@@ -1,0 +1,218 @@
+import axios from "axios";
+import { getAccessToken, removeAccessToken } from "./utils/token";
+
+const pendingRequests = new Map<string, boolean>();
+
+const generateRequestKey = (config: any) => {
+  return `${config.method}-${config.url}-${JSON.stringify(config.data || {})}`;
+};
+
+export const clearPendingRequests = () => {
+  pendingRequests.clear();
+};
+
+export const normalCall = axios.create({
+  baseURL: process.env.NEXT_PUBLIC_BASE_URL,
+  timeout: 600000,
+  headers: {
+    "Content-Type": "application/json",
+  },
+});
+
+export const attachmentCall = axios.create({
+  baseURL: process.env.NEXT_PUBLIC_BASE_URL,
+  timeout: 600000,
+  headers: {
+    "Content-Type": "multipart/form-data",
+  },
+});
+
+export const tokenCall = axios.create({
+  baseURL: process.env.NEXT_PUBLIC_BASE_URL,
+  timeout: 600000,
+  headers: {
+    "Content-Type": "application/x-www-form-urlencoded",
+  },
+});
+
+attachmentCall.interceptors.request.use(
+  async (req) => {
+    const token = getAccessToken();
+    if (token) {
+      req.headers.Authorization = `Bearer ${token}`;
+      return req;
+    }
+    return req;
+  },
+  (error) => {
+    return Promise.reject(error);
+  }
+);
+
+tokenCall.interceptors.request.use(
+  async (req) => {
+    const token = getAccessToken();
+    
+    if (token) {
+      req.headers.Authorization = `Bearer ${token}`;
+    }
+    
+    if (req.method && ['post', 'put', 'patch', 'delete'].includes(req.method.toLowerCase())) {
+      const requestKey = generateRequestKey(req);
+      if (pendingRequests.has(requestKey)) {
+        return Promise.reject(new axios.CanceledError('Duplicate request'));
+      }
+      pendingRequests.set(requestKey, true);
+    }
+    
+    return req;
+  },
+  (error) => {
+    return Promise.reject(error);
+  }
+);
+
+tokenCall.interceptors.response.use(
+  (response) => {
+    const requestKey = generateRequestKey(response.config);
+    pendingRequests.delete(requestKey);
+    return response;
+  },
+  async (error) => {
+    if (error.config) {
+      const requestKey = generateRequestKey(error.config);
+      pendingRequests.delete(requestKey);
+    }
+    
+    if (error.response?.status === 401 || error.response?.status === 400) {
+      if (error.config?.url?.includes('/auth/get-me')) {
+        removeAccessToken();
+        return Promise.reject(error);
+      }
+      removeAccessToken();
+    }
+    return Promise.reject(error);
+  }
+);
+
+normalCall.interceptors.request.use(
+  async (req) => {
+    const url = req.url || '';
+    const isAuthEndpoint = url.includes('/auth/signin') || url.includes('/auth/signup');
+    const isBetaStatus = url.includes('/beta/status');
+
+    if (isAuthEndpoint) {
+      if (req.headers) {
+        delete req.headers.Authorization;
+        delete req.headers.authorization;
+      }
+      const requestKey = generateRequestKey(req);
+      if (pendingRequests.has(requestKey)) {
+        return Promise.reject(new axios.CanceledError('Duplicate request'));
+      }
+      pendingRequests.set(requestKey, true);
+      return req;
+    }
+
+    if (isBetaStatus) {
+      if (req.headers) {
+        delete req.headers.Authorization;
+        delete req.headers.authorization;
+      }
+      return req;
+    }
+
+    let token: string | null = null;
+    
+    token = getAccessToken();
+    
+    if (!token) {
+      try {
+        const supabase = createClient();
+        const { data: { session }, error } = await supabase.auth.getSession();
+        if (session?.access_token && !error) {
+          token = session.access_token;
+          setAccessToken(token);
+        }
+      } catch (error) {
+        console.warn('[Axios] Failed to get session from Supabase, using localStorage token:', error);
+      }
+    } else {
+      try {
+        const supabase = createClient();
+        const { data: { session }, error } = await supabase.auth.getSession();
+        if (session?.access_token && !error && session.access_token !== token) {
+          token = session.access_token;
+          setAccessToken(token);
+        }
+      } catch (error) {
+      }
+    }
+    
+    if (token) {
+      req.headers.Authorization = `Bearer ${token}`;
+    } else {
+      console.warn('[Axios] No token available for request:', req.url);
+    }
+    
+    return req;
+  },
+  (error) => {
+    console.error("error in request interceptor", error);
+    return Promise.reject(error);
+  }
+);
+
+normalCall.interceptors.response.use(
+  (response) => {
+    if (response.config.url?.includes('/auth/')) {
+      const requestKey = generateRequestKey(response.config);
+      pendingRequests.delete(requestKey);
+    }
+    return Promise.resolve(response);
+  },
+  async (error) => {
+    if (error.config?.url?.includes('/auth/')) {
+      const requestKey = generateRequestKey(error.config);
+      pendingRequests.delete(requestKey);
+    }
+
+    if (error.config?.url?.includes('/beta/status')) {
+      return Promise.reject(error);
+    }
+
+    if (error.response?.status === 401) {
+      if (error.config?.url?.includes('/notifications/preferences')) {
+        return Promise.reject(error);
+      }
+
+      try {
+        const supabase = createClient();
+        const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+        
+        if (session?.access_token && !sessionError) {
+          setAccessToken(session.access_token);
+          
+          if (error.config && error.config.method?.toLowerCase() === 'get' && !error.config._retry) {
+            error.config._retry = true;
+            error.config.headers.Authorization = `Bearer ${session.access_token}`;
+            return normalCall.request(error.config);
+          }
+        } else {
+          removeAccessToken();
+          if (typeof window !== 'undefined' && !error.config?.url?.includes('/auth/')) {
+            window.location.href = '/login';
+          }
+        }
+      } catch (refreshError) {
+        console.error('[Axios] Failed to refresh token:', refreshError);
+        removeAccessToken();
+        if (typeof window !== 'undefined' && !error.config?.url?.includes('/auth/')) {
+          window.location.href = '/login';
+        }
+      }
+    }
+    
+    return Promise.reject(error);
+  }
+);

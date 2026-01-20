@@ -1,0 +1,255 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Loader2, CreditCard, Calendar, Upload, X, Camera } from "lucide-react";
+import { AvatarImage } from "@/components/ui/avatar-image";
+import { useToast } from "@/hooks/use-toast";
+import { AccountSkeleton } from "@/components/skeletons/account-skeleton";
+import { useAuth } from "@/hooks/use-auth";
+
+export default function AccountPage() {
+  const [user, setUser] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [email, setEmail] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [subscriptionData, setSubscriptionData] = useState<any>(null);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const router = useRouter();
+  const { toast } = useToast();
+  const supabase = createClient();
+
+  useEffect(() => {
+    async function loadUser() {
+      const {user} = useAuth();
+      if (!user) {
+        router.push("/login");
+        return;
+      }
+      setUser(user);
+      setEmail(user.email || "");
+      setFullName(user.user_metadata?.full_name || "");
+      
+      const { data: userData } = await supabase
+        .from('users')
+        .select('subscription_status, subscription_plan, stripe_customer_id, avatar_url')
+        .eq('id', user.id)
+        .single();
+      
+      setSubscriptionData(userData);
+      setAvatarUrl(userData?.avatar_url || null);
+      setLoading(false);
+    }
+    loadUser();
+  }, []);
+
+  const compressImage = async (file: File): Promise<Blob> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = (event) => {
+        const img = document.createElement('img');
+        img.src = event.target?.result as string;
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d');
+          
+          const MAX_WIDTH = 400;
+          const MAX_HEIGHT = 400;
+          
+          let width = img.width;
+          let height = img.height;
+          
+          if (width > height) {
+            if (width > MAX_WIDTH) {
+              height *= MAX_WIDTH / width;
+              width = MAX_WIDTH;
+            }
+          } else {
+            if (height > MAX_HEIGHT) {
+              width *= MAX_HEIGHT / height;
+              height = MAX_HEIGHT;
+            }
+          }
+          
+          canvas.width = width;
+          canvas.height = height;
+          ctx?.drawImage(img, 0, 0, width, height);
+          
+          canvas.toBlob(
+            (blob) => {
+              if (blob) {
+                resolve(blob);
+              } else {
+                reject(new Error('Canvas to Blob conversion failed'));
+              }
+            },
+            'image/jpeg',
+            0.85 
+          );
+        };
+        img.onerror = reject;
+      };
+      reader.onerror = reject;
+    });
+  };
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      toast({
+        title: "Invalid file type",
+        description: "Please upload an image file",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const compressedBlob = await compressImage(file);
+      const compressedFile = new File([compressedBlob], file.name, {
+        type: 'image/jpeg',
+      });
+
+      const formData = new FormData();
+      formData.append('file', compressedFile);
+
+      const response = await fetch('/api/upload-avatar', {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Upload failed');
+      }
+
+      const { avatar_url } = await response.json();
+      setAvatarUrl(avatar_url);
+
+      toast({
+        title: "Success",
+        description: "Profile picture updated successfully",
+      });
+    } catch (error: any) {
+      toast({
+        title: "Upload failed",
+        description: error.message || "Failed to upload image",
+        variant: "destructive",
+      });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    setUploading(true);
+    try {
+      const response = await fetch('/api/upload-avatar', {
+        method: 'DELETE',
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to remove avatar');
+      }
+
+      setAvatarUrl(null);
+      toast({
+        title: "Success",
+        description: "Profile picture removed",
+      });
+    } catch (error: any) {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to remove avatar",
+        variant: "destructive",
+      });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleSaveName = async () => {
+    setSaving(true);
+    try {
+      const { error } = await supabase.auth.updateUser({
+        data: { full_name: fullName }
+      });
+
+      if (error) throw error;
+
+      toast({
+        title: "Success",
+        description: "Your name has been updated",
+      });
+    } catch (error: any) {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update name",
+        variant: "destructive",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return <AccountSkeleton />;
+  }
+
+  return (
+    <div className="space-y-8">
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900">Profile</h1>
+        <p className="text-sm text-gray-600 mt-1">
+          Manage your personal information and account settings
+        </p>
+      </div>
+
+      <div className="bg-white rounded-xl p-6">
+        <div className="mb-6">
+          <h2 className="text-xl font-bold text-gray-900">Profile Information</h2>
+          <p className="text-base text-gray-700 mt-1">
+            Update your personal details and profile picture
+          </p>
+        </div>
+              <div className="space-y-6">
+                {}
+                <div className="flex flex-col items-center gap-4 pb-6 border-b">
+                  <div className="relative">
+                    <AvatarImage
+                      src={avatarUrl}
+                      alt={fullName || email}
+                      fallbackText={fullName}
+                      size="xl"
+                    />
+                    {uploading && (
+                      <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-full">
+                        <Loader2 className="h-6 w-6 animate-spin text-white" />
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <label htmlFor="avatar-upload">
+                      <button
+                        type="button"
+                        disabled={uploading}
+                        className="group inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-white text-sm font-normal text-gray-900 border border-gray-300 px-4 py-2.5 hover:bg-gray-50 transition-colors cursor-pointer disabled:opacity-50"
+                        onClick={() => document.getElementById('avatar-upload')?.click()}
+                      >
+                        <Camera className="mr-2 h-4 w-4 text-gray-900 group-hover:text-[#1D4ED8] transition-colors" />
+                        <span className="group-hover:text-[#1D4ED8] transition-colors">{avatarUrl ? 'Change Photo' : 'Upload Photo'}</span>
+                      </button>
+                    </label>
+                    <input
+                      id="avatar-upload"
+                      type="file"
+                      accept="image

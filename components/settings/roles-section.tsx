@@ -1,0 +1,212 @@
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
+import { Button } from "@/components/ui/button";
+import { Loader2, Trash2, Users, UserCheck, User, ChevronRight } from "lucide-react";
+import { TemplateManagementDialog } from "@/components/team/template-management-dialog";
+import { useToast } from "@/hooks/use-toast";
+import { createClient } from "@/lib/supabase/client";
+
+interface RolesSectionProps {
+  projectId: string;
+}
+
+export function RolesSection({ projectId }: RolesSectionProps) {
+  const [templates, setTemplates] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const { toast } = useToast();
+  const supabase = createClient();
+
+  const getAuthHeaders = useCallback(async () => {
+    try {
+      const { data: { session }, error } = await supabase.auth.getSession();
+      let currentSession = session;
+
+      if (
+        currentSession?.expires_at &&
+        currentSession.expires_at <= Math.floor(Date.now() / 1000) + 60
+      ) {
+        const { data, error: refreshError } = await supabase.auth.refreshSession();
+        if (refreshError) {
+          console.error("Error refreshing session:", refreshError);
+        } else {
+          currentSession = data.session ?? currentSession;
+        }
+      }
+
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (currentSession?.access_token) {
+        headers.Authorization = `Bearer ${currentSession.access_token}`;
+      } else if (error) {
+        console.error("Error getting session:", error);
+      }
+      return headers;
+    } catch (error) {
+      console.error("Error in getAuthHeaders:", error);
+      return { "Content-Type": "application/json" };
+    }
+  }, [supabase]);
+
+  const loadTemplates = useCallback(async () => {
+    setLoading(true);
+    try {
+      const headers = await getAuthHeaders();
+
+      const response = await fetch(`/api/projects/${projectId}/permissions`, {
+        headers,
+        credentials: "include",
+        cache: "no-store",
+      });
+      
+      if (response.ok) {
+        const data = await response.json();
+        const templateData = (data.roles || []).filter(
+          (r: any) => r.role !== "Owner" && r.permissions?.is_template === true
+        );
+        setTemplates(templateData);
+      } else {
+        const errorData = await response.json().catch(() => ({ error: "Unknown error" }));
+        console.error("Failed to load templates:", response.status, response.statusText, errorData);
+        if (response.status === 401) {
+          toast({
+            title: "Authentication error",
+            description: "Please refresh the page and try again",
+            variant: "destructive",
+          });
+        }
+      }
+    } catch (error) {
+      console.error("Error loading templates:", error);
+      toast({
+        title: "Error",
+        description: "Failed to load permission templates",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [projectId, getAuthHeaders, toast]);
+
+  useEffect(() => {
+    loadTemplates();
+  }, [loadTemplates]);
+
+  async function handleDeleteTemplate(templateName: string) {
+    if (!confirm(`Delete template "${templateName}"?`)) return;
+
+    setDeletingId(templateName);
+    try {
+      const headers = await getAuthHeaders();
+      const response = await fetch(
+        `/api/projects/${projectId}/permissions/${encodeURIComponent(templateName)}`,
+        {
+          method: "DELETE",
+          headers,
+          credentials: "include",
+        }
+      );
+
+      if (response.ok) {
+        toast({ title: "Template deleted" });
+        loadTemplates();
+      } else {
+        const data = await response.json();
+        toast({ title: "Error", description: data.error, variant: "destructive" });
+      }
+    } catch (error) {
+      toast({ title: "Error", description: "Failed to delete", variant: "destructive" });
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  const getTierIcon = (tier: string) => {
+    switch (tier) {
+      case 'admin': return <Users className="h-4 w-4 text-gray-400" />;
+      case 'freelancer': return <UserCheck className="h-4 w-4 text-gray-400" />;
+      case 'guest': return <User className="h-4 w-4 text-gray-400" />;
+      default: return <UserCheck className="h-4 w-4 text-gray-400" />;
+    }
+  };
+
+  const getTierLabel = (tier: string) => {
+    switch (tier) {
+      case 'admin': return 'Team Member';
+      case 'freelancer': return 'Freelancer';
+      case 'guest': return 'Guest';
+      default: return 'Freelancer';
+    }
+  };
+
+  const getPermissionCount = (permissions: any) => {
+    if (!permissions) return 0;
+    return Object.entries(permissions).filter(([key, value]) => value === true && key.startsWith('can_')).length;
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-xl font-semibold text-gray-900">Permission Templates</h1>
+          <p className="text-sm text-gray-600 mt-1">Quick presets for inviting members</p>
+        </div>
+        <TemplateManagementDialog projectId={projectId} onSaved={loadTemplates} />
+      </div>
+
+      {templates.length === 0 ? (
+        <div className="text-center py-16">
+          <p className="text-base text-gray-500 mb-4">No templates yet</p>
+          <TemplateManagementDialog projectId={projectId} onSaved={loadTemplates} />
+        </div>
+      ) : (
+        <div className="bg-gray-50 rounded-xl overflow-hidden divide-y divide-gray-200">
+          {templates.map((template) => {
+            const tier = template.permissions?.role_tier || 'freelancer';
+            const permCount = getPermissionCount(template.permissions);
+            return (
+              <div key={template.role} className="flex items-center bg-white hover:bg-gray-50 transition-colors">
+                <div className="flex-1 flex items-center gap-3 px-4 py-3">
+                  {getTierIcon(tier)}
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-gray-900 truncate">{template.role}</p>
+                    <p className="text-xs text-gray-500">{getTierLabel(tier)} · {permCount} permissions</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 px-2">
+                  <TemplateManagementDialog
+                    projectId={projectId}
+                    mode="edit"
+                    existingTemplate={template}
+                    onSaved={loadTemplates}
+                  />
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8"
+                    onClick={() => handleDeleteTemplate(template.role)}
+                    disabled={deletingId === template.role}
+                  >
+                    {deletingId === template.role ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-4 w-4 text-gray-400 hover:text-red-500" />
+                    )}
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

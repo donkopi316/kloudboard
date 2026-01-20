@@ -1,0 +1,154 @@
+import { createClient } from "@/lib/supabase/client";
+import {
+  CONTENT_FORMAT_OPTIONS,
+  PLATFORM_OPTIONS,
+  PAYMENT_APP_OPTIONS,
+  AVAILABLE_TOOLS,
+} from "./config";
+import type { OnboardingFormData } from "./types";
+
+export class OnboardingService {
+  private supabase = createClient();
+
+  async createProject(formData: OnboardingFormData, isFirstProject: boolean) {
+    const { data: { user } } = await this.supabase.auth.getUser();
+    if (!user) throw new Error("Not authenticated");
+
+    const { data: project, error: projectError } = await this.supabase
+      .from("projects")
+      .insert({
+        user_id: user.id,
+        name: formData.projectName,
+        description: "",
+      })
+      .select()
+      .single();
+
+    if (projectError) throw projectError;
+
+    if (isFirstProject) {
+      await this.saveOnboardingAnswers(user.id, project.id, formData);
+    }
+
+    localStorage.setItem("selectedProjectId", project.id);
+
+    return project.id;
+  }
+
+  private async saveOnboardingAnswers(
+    userId: string,
+    projectId: string,
+    formData: OnboardingFormData
+  ) {
+    const formatsData = this.prepareFormatsData(formData.selectedFormats);
+    const platformsData = this.preparePlatformsData(
+      formData.selectedPlatforms,
+      formData.otherPlatformText
+    );
+    const paymentData = this.preparePaymentData(formData);
+    const toolsData = this.prepareToolsData(
+      formData.selectedTools,
+      formData.otherToolText
+    );
+
+    await this.supabase
+      .from("onboarding_answers")
+      .upsert(
+        {
+          user_id: userId,
+          project_id: projectId,
+          usage_type: { value: formData.usageType },
+          content_formats: formatsData,
+          platforms: platformsData,
+          team_size: { value: formData.teamSize },
+          tools: toolsData,
+          payment_methods: paymentData,
+        },
+        {
+          onConflict: "user_id",
+        }
+      );
+  }
+
+  private prepareFormatsData(selectedFormats: string[]) {
+    return selectedFormats.map((id) => {
+      const format = CONTENT_FORMAT_OPTIONS.find((f) => f.id === id);
+      return {
+        id: id,
+        name: format?.name || id,
+        description: format?.description || "",
+      };
+    });
+  }
+
+  private preparePlatformsData(
+    selectedPlatforms: string[],
+    otherPlatformText: string
+  ) {
+    return selectedPlatforms
+      .map((id) => {
+        const platform = PLATFORM_OPTIONS.find((p) => p.id === id);
+        if (id === "other" && otherPlatformText) {
+          const customPlatforms = otherPlatformText
+            .split(",")
+            .map((t) => t.trim())
+            .filter(Boolean);
+          return customPlatforms.map((customPlatform) => ({
+            id: `custom_${customPlatform.toLowerCase().replace(/\s+/g, "_")}`,
+            name: customPlatform,
+            custom: true,
+          }));
+        }
+        return {
+          id: id,
+          name: platform?.name || id,
+          custom: false,
+        };
+      })
+      .flat();
+  }
+
+  private preparePaymentData(formData: OnboardingFormData) {
+    return {
+      method: formData.paymentMethod,
+      apps:
+        formData.paymentMethod === "manual"
+          ? formData.selectedPaymentApps.map((id) => {
+              const app = PAYMENT_APP_OPTIONS.find((a) => a.id === id);
+              return {
+                id: id,
+                name: app?.name || id,
+              };
+            })
+          : [],
+      automation_description:
+        formData.paymentMethod === "automated"
+          ? formData.automationDescription
+          : undefined,
+    };
+  }
+
+  private prepareToolsData(selectedTools: string[], otherToolText: string) {
+    return selectedTools
+      .map((id) => {
+        const tool = AVAILABLE_TOOLS.find((t) => t.id === id);
+        if (id === "other" && otherToolText) {
+          const customTools = otherToolText
+            .split(",")
+            .map((t) => t.trim())
+            .filter(Boolean);
+          return customTools.map((customTool) => ({
+            id: `custom_${customTool.toLowerCase().replace(/\s+/g, "_")}`,
+            name: customTool,
+            custom: true,
+          }));
+        }
+        return {
+          id: id,
+          name: tool?.name || id,
+          custom: false,
+        };
+      })
+      .flat();
+  }
+}

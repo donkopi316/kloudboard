@@ -1,0 +1,20 @@
+{
+  "trailingSlash": false,
+  "rewrites": [
+    {
+      "source": "/api/webhooks/stripe/",
+      "destination": "/api/webhooks/stripe"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/api/webhooks/stripe",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, no-cache, must-revalidate"
+        }
+      ]
+    }
+  ]
+}

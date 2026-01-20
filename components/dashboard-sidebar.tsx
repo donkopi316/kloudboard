@@ -1,0 +1,672 @@
+"use client";
+
+import { useState, useEffect, useCallback, useRef } from "react";
+import Link from "next/link";
+import { useRouter, usePathname } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetTrigger,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
+import {
+  LayoutDashboard,
+  SlidersHorizontal,
+  MessageSquare,
+  Trello,
+  Wallet,
+  BarChart3,
+  Menu,
+  Calendar,
+  HardDrive,
+  LogOut,
+  ChevronUp,
+  User,
+  Sidebar as SidebarIcon,
+  FileText,
+  TrendingUp,
+  TrendingDown,
+  Send,
+  CreditCard,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import { ChannelSelector } from "@/components/channel-selector";
+import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { createClient } from "@/lib/supabase/client";
+import { normalCall, tokenCall } from "@/lib/axios";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { FeedbackWidget } from "@/components/feedback-widget";
+import { AvatarImage } from "@/components/ui/avatar-image";
+import { playChatSound } from "@/lib/notifications/notification-helpers";
+import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
+import { ProjectSettingsDialog } from "@/components/board/project-settings-dialog";
+import { useAuth } from "@/contexts/auth-context";
+
+interface DashboardSidebarProps {
+  projects?: Array<{ id: string; name: string; logo_url?: string | null }>;
+  currentProjectId?: string;
+  userEmail?: string;
+}
+
+const ICON_COL_WIDTH = "w-6"; 
+const SIDEBAR_PADDING_X = "px-3";
+
+export function DashboardSidebar({
+  projects = [],
+  currentProjectId,
+  userEmail,
+}: DashboardSidebarProps) {
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const sidebarMode = "expanded";
+  const [isHovered, setIsHovered] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [fullName, setFullName] = useState<string | null>(null);
+  const [chatCatchUpCount, setChatCatchUpCount] = useState(0);
+  const [notificationPreferences, setNotificationPreferences] =
+    useState<NotificationPreferences | null>(null);
+  const previousCatchUpCount = useRef<number | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
+
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(
+    new Set(["content"])
+  );
+
+  const pathname = usePathname();
+  const router = useRouter();
+  const supabase = createClient();
+  const {
+    permissions,
+    can,
+    loading: permissionsLoading,
+  } = useProjectPermissions(currentProjectId || "");
+
+  const { user } = useAuth();
+
+  useEffect(() => {
+    async function fetchUserProfile() {
+      if (user?.user?.id) {
+        setUserId(user.user.id);
+        const { data: userData } = await supabase
+          .from("users")
+          .select("avatar_url, full_name")
+          .eq("id", user.user.id)
+          .single();
+
+        if (userData) {
+          setAvatarUrl(userData.avatar_url);
+          setFullName(userData.full_name);
+        }
+      }
+    }
+    fetchUserProfile();
+  }, [supabase]);
+
+  useEffect(() => {
+    if (!userId) return;
+
+    const loadPreferences = async () => {
+      try {
+        const response = await tokenCall.get("/notifications/preferences");
+        
+        if (response.status === 200 && response.data) {
+          setNotificationPreferences(response.data.preferences || response.data);
+        } else {
+          setNotificationPreferences(null);
+        }
+      } catch (error: any) {
+        setNotificationPreferences(null);
+      }
+    };
+    loadPreferences();
+  }, [userId, supabase]);
+
+  const fetchCatchUpCount = useCallback(async () => {
+    if (!currentProjectId || !userId) return;
+
+    try {
+      const { count, error } = await supabase
+        .from("chat_inbox")
+        .select("*", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .eq("project_id", currentProjectId)
+        .eq("read", false);
+
+      if (!error) {
+        const newCount = count ?? 0;
+
+        if (
+          previousCatchUpCount.current !== null &&
+          newCount > previousCatchUpCount.current
+        ) {
+          playChatSound(notificationPreferences);
+        }
+
+        previousCatchUpCount.current = newCount;
+        setChatCatchUpCount(newCount);
+      }
+    } catch (error) {
+      console.error("Error fetching catch-up count:", error);
+    }
+  }, [currentProjectId, userId, supabase, notificationPreferences]);
+
+  useEffect(() => {
+    if (!currentProjectId || !userId) return;
+
+    fetchCatchUpCount();
+
+    const channel = supabase
+      .channel(`sidebar_catchup_${currentProjectId}_${userId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "chat_inbox",
+          filter: `user_id=eq.${userId}`,
+        },
+        () => {
+          fetchCatchUpCount();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [currentProjectId, userId, supabase, fetchCatchUpCount]);
+
+  const isCollapsed = sidebarMode !== "expanded";
+  const isVisuallyExpanded =
+    sidebarMode === "expanded" || (sidebarMode === "expandable" && isHovered);
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    router.push("/login");
+  };
+
+  const isActive = (path: string) => {
+    if (path === "/dashboard") {
+      return pathname === "/dashboard";
+    }
+    return pathname.startsWith(path);
+  };
+
+  const navigate = (path: string) => {
+    router.push(path);
+    setMobileOpen(false);
+  };
+
+  const toggleSection = (section: string) => {
+    setExpandedSections((prev) => {
+      const newSet = new Set<string>();
+      if (!prev.has(section)) {
+        newSet.add(section);
+      }
+      return newSet;
+    });
+  };
+
+  const SidebarRow = ({
+    children,
+    className,
+    onClick,
+    title,
+    as = "button",
+  }: {
+    children: React.ReactNode;
+    className?: string;
+    onClick?: () => void;
+    title?: string;
+    as?: "button" | "div";
+  }) => {
+    const Comp: any = as;
+
+    return (
+      <Comp
+        type={as === "button" ? "button" : undefined}
+        onClick={onClick}
+        title={isVisuallyExpanded ? undefined : title}
+        className={cn(
+          "w-full flex items-center rounded-md text-sm font-medium transition-colors cursor-pointer overflow-hidden",
+          SIDEBAR_PADDING_X,
+          className
+        )}
+      >
+        {children}
+      </Comp>
+    );
+  };
+
+  const IconSlot = ({ children }: { children: React.ReactNode }) => (
+    <div
+      className={cn(
+        ICON_COL_WIDTH,
+        "flex items-center justify-center shrink-0 pointer-events-none"
+      )}
+    >
+      {children}
+    </div>
+  );
+
+  const NavItem = ({
+    icon: Icon,
+    label,
+    path,
+    badge,
+    hasChildren = false,
+    isExpanded = false,
+    onToggle,
+    isChild = false,
+  }: {
+    icon: any;
+    label: string;
+    path?: string;
+    badge?: string;
+    hasChildren?: boolean;
+    isExpanded?: boolean;
+    onToggle?: () => void;
+    isChild?: boolean;
+  }) => {
+    const active = path ? isActive(path) : false;
+
+    const handleClick = () => {
+      if (hasChildren && onToggle) {
+        onToggle();
+      } else if (path) {
+        navigate(path);
+      }
+    };
+
+    const linkClasses = cn(
+      "w-full flex items-center h-10 px-3 rounded-lg transition-colors cursor-pointer text-left relative",
+      isChild && "ml-4 h-9 rounded-lg",
+      active
+        ? "bg-blue-50 text-blue-600 font-medium"
+        : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+    );
+
+    if (path && !hasChildren) {
+      return (
+        <Link
+          href={path}
+          className={linkClasses}
+          onClick={() => setMobileOpen(false)}
+        >
+          <Icon
+            size={isChild ? 16 : 18}
+            strokeWidth={1.5}
+            className={cn(
+              "mr-3 shrink-0",
+              active ? "text-blue-600" : "text-gray-500"
+            )}
+          />
+          <span
+            className={cn(
+              "truncate",
+              isChild ? "text-sm" : "text-sm font-medium"
+            )}
+          >
+            {label}
+          </span>
+          {badge && (
+            <span
+              className={cn(
+                "ml-auto text-[10px] font-medium rounded-full min-w-4 h-4 px-1.5 flex items-center justify-center",
+                active
+                  ? "bg-blue-600 text-white shadow-sm"
+                  : "bg-gray-200 text-gray-600"
+              )}
+            >
+              {badge}
+            </span>
+          )}
+        </Link>
+      );
+    }
+
+    return (
+      <button onClick={handleClick} className={linkClasses}>
+        <Icon
+          size={isChild ? 16 : 18}
+          strokeWidth={1.5}
+          className={cn(
+            "mr-3 shrink-0",
+            active ? "text-blue-600" : "text-gray-500"
+          )}
+        />
+
+        <span
+          className={cn(
+            "truncate",
+            isChild ? "text-sm" : "text-sm font-medium"
+          )}
+        >
+          {label}
+        </span>
+
+        {hasChildren && (
+          <svg
+            className={cn(
+              "ml-auto w-4 h-4 text-gray-400 transition-transform",
+              isExpanded && "rotate-90"
+            )}
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={1.5}
+              d="M9 5l7 7-7 7"
+            />
+          </svg>
+        )}
+
+        {badge && !hasChildren && (
+          <span
+            className={cn(
+              "ml-auto text-[10px] font-medium rounded-full min-w-4 h-4 px-1.5 flex items-center justify-center",
+              active
+                ? "bg-blue-600 text-white shadow-sm"
+                : "bg-gray-200 text-gray-600"
+            )}
+          >
+            {badge}
+          </span>
+        )}
+      </button>
+    );
+  };
+
+  const SidebarContent = ({
+    forceExpanded = false,
+  }: {
+    forceExpanded?: boolean;
+  }) => {
+    const showExpanded = forceExpanded || isVisuallyExpanded;
+    const effectiveSidebarMode = forceExpanded ? "expanded" : sidebarMode;
+
+    return (
+      <>
+        <div className="flex-1 flex flex-col pt-4 overflow-y-auto overflow-x-hidden">
+          <div className="mb-4 px-3 relative z-10 pointer-events-auto">
+            <ChannelSelector
+              projects={projects}
+              currentProjectId={currentProjectId}
+              sidebarMode={forceExpanded ? "expanded" : sidebarMode}
+              isVisuallyExpanded={forceExpanded || isVisuallyExpanded}
+              onOpenSettings={() => setSettingsDialogOpen(true)}
+            />
+          </div>
+
+          <nav className="space-y-0.5 px-3">
+            <div
+              className={cn(
+                currentProjectId && !permissionsLoading && permissions && !can("page_dashboard") && "hidden"
+              )}
+            >
+              <NavItem icon={LayoutDashboard} label="Home" path="/dashboard" />
+            </div>
+
+            <div
+              className={cn(currentProjectId && !permissionsLoading && permissions && !can("page_board") && "hidden")}
+            >
+              <NavItem
+                icon={Trello}
+                label="Content"
+                hasChildren={true}
+                isExpanded={expandedSections.has("content")}
+                onToggle={() => toggleSection("content")}
+              />
+              {expandedSections.has("content") && (
+                <div className="space-y-1 mt-1">
+                  <NavItem
+                    icon={Calendar}
+                    label="Calendar"
+                    path="/dashboard/calendar"
+                    isChild
+                  />
+                  <NavItem
+                    icon={FileText}
+                    label="Board"
+                    path="/dashboard/board"
+                    isChild
+                  />
+                  <NavItem
+                    icon={HardDrive}
+                    label="Assets"
+                    path={
+                      currentProjectId
+                        ? `/dashboard/projects/${currentProjectId}/drive`
+                        : "/dashboard/drive"
+                    }
+                    isChild
+                  />
+                </div>
+              )}
+            </div>
+
+            <div
+              className={cn(
+                currentProjectId &&
+                  !permissionsLoading &&
+                  permissions &&
+                  !can("page_economy") &&
+                  !can("economy_view_wallet") &&
+                  "hidden"
+              )}
+            >
+              <NavItem
+                icon={Wallet}
+                label="Economy"
+                hasChildren={true}
+                isExpanded={expandedSections.has("economy")}
+                onToggle={() => toggleSection("economy")}
+              />
+              {expandedSections.has("economy") && (
+                <div className="space-y-1 mt-1">
+                  <NavItem
+                    icon={BarChart3}
+                    label="Overview"
+                    path="/dashboard/economy"
+                    isChild
+                  />
+                  <NavItem
+                    icon={TrendingUp}
+                    label="Income"
+                    path="/dashboard/income"
+                    isChild
+                  />
+                  <NavItem
+                    icon={TrendingDown}
+                    label="Expenses"
+                    path="/dashboard/expenses"
+                    isChild
+                  />
+                  <NavItem
+                    icon={Send}
+                    label="Payouts"
+                    path="/dashboard/economy/payouts"
+                    isChild
+                  />
+                  <NavItem
+                    icon={CreditCard}
+                    label="My Wallet"
+                    path="/dashboard/economy/wallet"
+                    isChild
+                  />
+                </div>
+              )}
+            </div>
+
+            <div
+              className={cn(currentProjectId && !permissionsLoading && permissions && !can("page_chat") && "hidden")}
+            >
+              <NavItem
+                icon={MessageSquare}
+                label="Chat"
+                path="/dashboard/chat"
+                badge={
+                  chatCatchUpCount > 0 ? String(chatCatchUpCount) : undefined
+                }
+              />
+            </div>
+
+            <div
+              className={cn(
+                currentProjectId && !permissionsLoading && permissions && !can("page_settings") && "hidden"
+              )}
+            >
+              <NavItem icon={User} label="Team" path="/dashboard/team" />
+            </div>
+
+            <div
+              className={cn(
+                currentProjectId && !permissionsLoading && permissions && !can("page_settings") && "hidden"
+              )}
+            >
+              <NavItem
+                icon={SlidersHorizontal}
+                label="Settings"
+                path="/dashboard/settings"
+              />
+            </div>
+          </nav>
+        </div>
+
+        <div className="mt-auto pb-4 space-y-2">
+          <div className={cn(SIDEBAR_PADDING_X, "relative")}>
+            <FeedbackWidget sidebarMode={sidebarMode} />
+          </div>
+
+          <div
+            className={cn(
+              SIDEBAR_PADDING_X,
+              "relative z-10 pointer-events-auto"
+            )}
+          >
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  title={
+                    isVisuallyExpanded ? undefined : userEmail || "Account"
+                  }
+                  className={cn(
+                    "w-full flex items-center rounded-lg text-sm font-medium transition-all duration-200 cursor-pointer overflow-hidden pointer-events-auto",
+                    "hover:bg-gray-100 py-2.5 px-3 mb-1"
+                  )}
+                >
+                  <div className="w-6 flex items-center justify-center shrink-0">
+                    <AvatarImage
+                      src={avatarUrl}
+                      alt={fullName || userEmail || "User"}
+                      fallbackText={fullName || userEmail}
+                      size="sm"
+                    />
+                  </div>
+
+                  <div
+                    className={cn(
+                      "flex-1 text-left min-w-0 ml-3 transition-all duration-200",
+                      sidebarMode === "expanded"
+                        ? "opacity-100 w-auto"
+                        : "opacity-0 w-0 group-hover/sidebar:w-auto group-hover/sidebar:opacity-100"
+                    )}
+                  >
+                    <p className="text-sm font-semibold text-gray-900 truncate">
+                      {fullName || userEmail?.split("@")[0] || "User"}
+                    </p>
+                    <p className="text-xs text-gray-500 truncate">
+                      {userEmail}
+                    </p>
+                  </div>
+
+                  <ChevronUp
+                    className={cn(
+                      "h-4 w-4 text-muted-foreground shrink-0 transition-all duration-200",
+                      sidebarMode === "expanded"
+                        ? "opacity-100 ml-auto"
+                        : "opacity-0 w-0 group-hover/sidebar:opacity-100 group-hover/sidebar:ml-auto"
+                    )}
+                  />
+                </button>
+              </DropdownMenuTrigger>
+
+              <DropdownMenuContent align="end" side="top" className="w-56 mb-2">
+                <DropdownMenuItem
+                  onClick={() => router.push("/dashboard/account")}
+                  className="cursor-pointer"
+                >
+                  <User className="h-4 w-4 mr-2" />
+                  Account settings
+                </DropdownMenuItem>
+
+                <DropdownMenuSeparator />
+
+                <DropdownMenuItem
+                  onClick={handleLogout}
+                  className="text-red-600 focus:text-red-600 focus:bg-red-50 cursor-pointer"
+                >
+                  <LogOut className="h-4 w-4 mr-2" />
+                  Log out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+      </>
+    );
+  };
+
+  return (
+    <>
+      <div className="lg:hidden fixed top-4 left-4 z-50">
+        <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+          <SheetTrigger asChild>
+            <Button variant="outline" size="icon">
+              <Menu className="h-5 w-5" />
+            </Button>
+          </SheetTrigger>
+          <SheetContent side="left" className="w-64 p-0">
+            <VisuallyHidden>
+              <SheetTitle>Navigation Menu</SheetTitle>
+            </VisuallyHidden>
+            <div className="flex flex-col h-full">
+              <SidebarContent forceExpanded={true} />
+            </div>
+          </SheetContent>
+        </Sheet>
+      </div>
+
+      <aside className="hidden lg:flex flex-col h-full bg-[#F8F9FC] z-40 shrink-0 w-64 border-r border-[#e2e5e9]">
+        <SidebarContent />
+      </aside>
+
+      {currentProjectId && (
+        <ProjectSettingsDialog
+          open={settingsDialogOpen}
+          onOpenChange={setSettingsDialogOpen}
+          projectId={currentProjectId}
+          currentName={
+            projects.find((p) => p.id === currentProjectId)?.name || ""
+          }
+          currentLogoUrl={
+            projects.find((p) => p.id === currentProjectId)?.logo_url
+          }
+          onSuccess={() => router.refresh()}
+        />
+      )}
+    </>
+  );
+}

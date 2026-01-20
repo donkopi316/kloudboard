@@ -1,0 +1,819 @@
+"use client";
+
+import { useState, useEffect, useCallback, useRef } from "react";
+import { useParams, useSearchParams } from "next/navigation";
+import { Loader2, HardDrive, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { DriveToolbar } from "@/components/drive/drive-toolbar";
+import { DriveContent } from "@/components/drive/drive-content";
+import { UploadModal } from "@/components/drive/upload-modal";
+import { useProjectUploads } from "@/contexts/upload-context";
+import { CreateFolderModal } from "@/components/drive/create-folder-modal";
+import { CreateDocumentModal } from "@/components/drive/create-document-modal";
+import { RenameModal } from "@/components/drive/rename-modal";
+import { FilePreviewModal } from "@/components/drive/file-preview-modal";
+import { ReviewViewer } from "@/components/drive/review-viewer";
+import { FolderPermissionsDialog } from "@/components/drive/folder-permissions-dialog";
+import { StorageDetailsPopover } from "@/components/drive/storage-details-popover";
+import { StorageLimitBanner, StorageBlockedModal } from "@/components/storage";
+import {
+  PageLayout,
+  PageNavbar,
+  PageContentFullHeight,
+} from "@/components/page-layout";
+import { useToast } from "@/hooks/use-toast";
+import { useStorageQuota } from "@/hooks/use-storage-quota";
+import { formatBytes } from "@/lib/storage";
+import {
+  DriveFile,
+  ViewMode,
+  SortBy,
+  SortOrder,
+} from "@/lib/types/drive.types";
+import { cn } from "@/lib/utils";
+import { useRouter } from "next/navigation";
+
+export default function ProjectDrivePage() {
+  const params = useParams();
+  const searchParams = useSearchParams();
+  const projectId = params.projectId as string;
+  const { toast } = useToast();
+
+  const [viewMode, setViewMode] = useState<ViewMode>("grid");
+  const [sortBy, setSortBy] = useState<SortBy>("name");
+  const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
+  const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
+  const [searchQuery, setSearchQuery] = useState("");
+  const [currentFolder, setCurrentFolder] = useState<string | null>(null);
+  const [folderPath, setFolderPath] = useState<{ id: string; name: string }[]>(
+    []
+  );
+  const [uploadModalOpen, setUploadModalOpen] = useState(false);
+  const [createFolderModalOpen, setCreateFolderModalOpen] = useState(false);
+  const [createDocumentOpen, setCreateDocumentOpen] = useState(false);
+  const [previewFile, setPreviewFile] = useState<DriveFile | null>(null);
+  const [reviewFile, setReviewFile] = useState<DriveFile | null>(null);
+  const [renameFile, setRenameFile] = useState<DriveFile | null>(null);
+  const [shareFolder, setShareFolder] = useState<DriveFile | null>(null);
+  const [files, setFiles] = useState<DriveFile[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [storageBlockedOpen, setStorageBlockedOpen] = useState(false);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const router = useRouter();
+
+  const { isUploading, completedCount } = useProjectUploads(projectId);
+  const prevCompletedCountRef = useRef(0);
+  const prevIsUploadingRef = useRef(false);
+
+  const {
+    quota,
+    teamCounts,
+    warningLevel,
+    refresh: refreshQuota,
+  } = useStorageQuota(projectId);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchQuery), 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const fetchFiles = useCallback(async () => {
+    try {
+      setLoading(true);
+      setLoadError(null);
+      
+      const params = new URLSearchParams();
+      if (debouncedSearch.trim()) {
+        params.set("q", debouncedSearch.trim());
+      } else if (currentFolder) {
+        params.set("parent_id", currentFolder);
+      }
+      
+      const rawBase =
+        process.env.NEXT_PUBLIC_BACKEND_URL ||
+        process.env.NEXT_PUBLIC_BASE_URL ||
+        "http://localhost:5000";
+      const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
+
+      const url = `${base}/api/projects/${projectId}/drive/files?${params.toString()}`;
+      console.log('[Drive] Fetching files from:', url);
+      
+      const { createClient } = await import("@/lib/supabase/client");
+      const { getAccessToken } = await import("@/lib/utils/token");
+      const supabase = createClient();
+      let token: string | null = getAccessToken();
+      
+      if (!token) {
+        try {
+          const { data: { session }, error } = await supabase.auth.getSession();
+          if (session?.access_token && !error) {
+            token = session.access_token;
+          }
+        } catch (error) {
+          console.warn('[Drive] Failed to get session from Supabase:', error);
+        }
+      }
+      
+      const headers: HeadersInit = {
+        'Content-Type': 'application/json',
+      };
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+      
+      const response = await fetch(url, {
+        credentials: "include",
+        headers,
+      });
+
+      if (response.status === 404) {
+        setFiles([]);
+        setLoading(false);
+        return;
+      }
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        console.error('[Drive] Fetch files error:', {
+          status: response.status,
+          statusText: response.statusText,
+          error: errorData
+        });
+        
+        if (response.status === 401) {
+          try {
+            const { createClient } = await import("@/lib/supabase/client");
+            const supabase = createClient();
+            const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+            
+            if (session?.access_token && !sessionError) {
+              console.log('[Drive] Retrying with fresh token...');
+              const retryHeaders: HeadersInit = {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${session.access_token}`,
+              };
+              
+              const retryResponse = await fetch(url, {
+                credentials: "include",
+                headers: retryHeaders,
+              });
+              
+              if (retryResponse.ok) {
+                const retryData = await retryResponse.json();
+                setFiles(retryData.files || []);
+                setLoading(false);
+                return;
+              }
+            }
+          } catch (retryError) {
+            console.error('[Drive] Retry failed:', retryError);
+          }
+        }
+        
+        throw new Error(errorData.error || errorData.details || "Failed to fetch files");
+      }
+
+      const data = await response.json();
+      const filesList = data.files || [];
+      
+      console.log('[Drive] Files fetched successfully:', {
+        count: filesList.length,
+        files: filesList.map((f: DriveFile) => ({ id: f.id, name: f.name }))
+      });
+      
+      setFiles(filesList);
+      
+      if (filesList.length > 0) {
+        console.log('[Drive] Files list updated, total files:', filesList.length);
+      }
+    } catch (error) {
+      console.error("Error fetching files:", error);
+      const errorMessage =
+        error instanceof Error ? error.message : "Failed to load files";
+      setLoadError(errorMessage);
+      if (errorMessage !== "Failed to fetch files") {
+        toast({
+          title: "Error",
+          description: errorMessage,
+          variant: "destructive",
+        });
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [projectId, currentFolder, debouncedSearch, toast]);
+
+  useEffect(() => {
+    fetchFiles();
+  }, [fetchFiles]);
+
+  useEffect(() => {
+    const fileId = searchParams.get("file");
+    const openReview = searchParams.get("review") === "true";
+
+    if (fileId && openReview) {
+      const fetchAndOpenFile = async () => {
+        try {
+          const { createClient } = await import("@/lib/supabase/client");
+          const { getAccessToken } = await import("@/lib/utils/token");
+          const supabase = createClient();
+          let token: string | null = getAccessToken();
+          
+          if (!token) {
+            try {
+              const { data: { session }, error } = await supabase.auth.getSession();
+              if (session?.access_token && !error) {
+                token = session.access_token;
+              }
+            } catch (error) {
+              console.warn('[Drive] Failed to get session for file fetch:', error);
+            }
+          }
+          
+          const headers: HeadersInit = {
+            'Content-Type': 'application/json',
+          };
+          if (token) {
+            headers.Authorization = `Bearer ${token}`;
+          }
+          
+          const response = await fetch(
+            `/api/projects/${projectId}/drive/files/${fileId}`,
+            {
+              credentials: "include",
+              headers,
+            }
+          );
+          if (response.ok) {
+            const data = await response.json();
+            if (data.file) {
+              setReviewFile(data.file);
+              router.replace(`/dashboard/projects/${projectId}/drive`, {
+                scroll: false,
+              });
+            }
+          }
+        } catch (error) {
+          console.error("Error fetching file for review:", error);
+        }
+      };
+      fetchAndOpenFile();
+    }
+  }, [searchParams, projectId, router]);
+
+  const handleSelectItem = (id: string) => {
+    const newSelected = new Set(selectedItems);
+    if (newSelected.has(id)) {
+      newSelected.delete(id);
+    } else {
+      newSelected.add(id);
+    }
+    setSelectedItems(newSelected);
+  };
+
+  const handleSelectAll = () => {
+    if (selectedItems.size === files.length) {
+      setSelectedItems(new Set());
+    } else {
+      setSelectedItems(new Set(files.map((f) => f.id)));
+    }
+  };
+
+  const handleClearSelection = () => {
+    setSelectedItems(new Set());
+  };
+
+  const handleOpenFolder = (id: string) => {
+    const folder = files.find((f) => f.id === id);
+    if (folder) {
+      const existingIndex = folderPath.findIndex((f) => f.id === id);
+      if (existingIndex >= 0) {
+        const newPath = folderPath.slice(0, existingIndex + 1);
+        setFolderPath(newPath);
+      } else {
+        setFolderPath([...folderPath, { id: folder.id, name: folder.name }]);
+      }
+      setCurrentFolder(id);
+      setSelectedItems(new Set());
+    }
+  };
+
+  const handleNavigateToFolder = (index: number) => {
+    if (index === -1) {
+      setFolderPath([]);
+      setCurrentFolder(null);
+    } else {
+      const newPath = folderPath.slice(0, index + 1);
+      setFolderPath(newPath);
+      setCurrentFolder(newPath[newPath.length - 1]?.id || null);
+    }
+    setSelectedItems(new Set());
+  };
+
+  const handlePreviewFile = (file: DriveFile) => {
+    const isKloudboardDoc = file.mime_type?.startsWith(
+      "application/kloudboard."
+    );
+    if (isKloudboardDoc) {
+      router.push(`/dashboard/projects/${projectId}/drive/doc/${file.id}`);
+      return;
+    }
+
+    const isReviewable =
+      file.mime_type?.startsWith("video/") ||
+      file.mime_type?.startsWith("image/");
+    if (isReviewable) {
+      setReviewFile(file);
+    } else {
+      setPreviewFile(file);
+    }
+  };
+
+  useEffect(() => {
+    if (completedCount > prevCompletedCountRef.current && prevCompletedCountRef.current > 0) {
+      console.log('[Drive] Upload completed, refreshing files...', {
+        prev: prevCompletedCountRef.current,
+        current: completedCount
+      });
+      
+      fetchFiles();
+      refreshQuota();
+      
+      const refreshTimes = [500, 1000, 2000, 3000, 5000];
+      refreshTimes.forEach(delay => {
+        setTimeout(() => {
+          console.log(`[Drive] Refresh after upload (${delay}ms)`);
+          fetchFiles();
+          refreshQuota();
+        }, delay);
+      });
+    }
+    prevCompletedCountRef.current = completedCount;
+  }, [completedCount, fetchFiles, refreshQuota]);
+
+  useEffect(() => {
+    if (prevIsUploadingRef.current && !isUploading && completedCount > 0) {
+      console.log('[Drive] Upload finished (isUploading changed), refreshing...');
+      
+      fetchFiles();
+      refreshQuota();
+      
+      setTimeout(() => {
+        console.log('[Drive] Refresh after upload finished (1.5s)');
+        fetchFiles();
+        refreshQuota();
+      }, 1500);
+      
+      setTimeout(() => {
+        console.log('[Drive] Refresh after upload finished (3s)');
+        fetchFiles();
+        refreshQuota();
+      }, 3000);
+      
+      setTimeout(() => {
+        console.log('[Drive] Refresh after upload finished (5s)');
+        fetchFiles();
+        refreshQuota();
+      }, 5000);
+    }
+    prevIsUploadingRef.current = isUploading;
+  }, [isUploading, completedCount, fetchFiles, refreshQuota]);
+
+  useEffect(() => {
+    if (!uploadModalOpen && completedCount > 0) {
+      const timeoutId = setTimeout(() => {
+        console.log('[Drive] Upload modal closed, refreshing files...');
+        fetchFiles();
+        refreshQuota();
+      }, 500);
+      
+      return () => clearTimeout(timeoutId);
+    }
+  }, [uploadModalOpen, completedCount, fetchFiles, refreshQuota]);
+
+  useEffect(() => {
+    const handleUploadComplete = (event: CustomEvent) => {
+      const { projectId: uploadProjectId, parentId, fileName } = event.detail;
+      
+      console.log('[Drive] Received fileUploadCompleted event:', {
+        uploadProjectId,
+        currentProjectId: projectId,
+        parentId,
+        currentFolder,
+        fileName,
+        matches: uploadProjectId === projectId
+      });
+      
+      if (uploadProjectId === projectId) {
+        if (!currentFolder || parentId === currentFolder) {
+          console.log('[Drive] Refreshing files after upload completion event');
+          
+          fetchFiles();
+          refreshQuota();
+          
+          const refreshDelays = [300, 800, 1500, 2500, 4000, 6000];
+          refreshDelays.forEach((delay, index) => {
+            setTimeout(() => {
+              console.log(`[Drive] Refresh after upload event (${delay}ms) - attempt ${index + 1}`);
+              fetchFiles();
+              refreshQuota();
+            }, delay);
+          });
+        } else {
+          console.log('[Drive] Upload completed in different folder, skipping refresh');
+        }
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('fileUploadCompleted', handleUploadComplete as EventListener);
+      
+      return () => {
+        window.removeEventListener('fileUploadCompleted', handleUploadComplete as EventListener);
+      };
+    }
+  }, [projectId, currentFolder, fetchFiles, refreshQuota]);
+
+  const handleFolderCreated = () => {
+    setCreateFolderModalOpen(false);
+    fetchFiles();
+  };
+
+  const handleDownload = async (file: DriveFile) => {
+    if (!file.url) {
+      toast({
+        title: "Error",
+        description: "File URL not available",
+        variant: "destructive",
+      });
+      return;
+    }
+    const a = document.createElement("a");
+    a.href = file.url;
+    a.download = file.name;
+    a.click();
+    toast({ title: "Download started", description: file.name });
+  };
+
+  const handleDelete = async (fileIds: string[]) => {
+    try {
+      const { createClient } = await import("@/lib/supabase/client");
+      const { getAccessToken } = await import("@/lib/utils/token");
+      const supabase = createClient();
+      let token: string | null = getAccessToken();
+      
+      if (!token) {
+        try {
+          const { data: { session }, error } = await supabase.auth.getSession();
+          if (session?.access_token && !error) {
+            token = session.access_token;
+          }
+        } catch (error) {
+          console.warn('[Drive] Failed to get session for delete:', error);
+        }
+      }
+      
+      const headers: HeadersInit = {
+        'Content-Type': 'application/json',
+      };
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+      
+      await Promise.all(
+        fileIds.map((id) =>
+          fetch(`/api/projects/${projectId}/drive/files/${id}`, {
+            method: "DELETE",
+            credentials: "include",
+            headers,
+          })
+        )
+      );
+      toast({
+        title: "Deleted",
+        description: `${fileIds.length} item(s) deleted`,
+      });
+      setSelectedItems(new Set());
+      fetchFiles();
+    } catch (error) {
+      console.error("Error deleting files:", error);
+      toast({
+        title: "Error",
+        description: "Failed to delete files",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleRename = async (fileId: string, newName: string) => {
+    try {
+      const { createClient } = await import("@/lib/supabase/client");
+      const { getAccessToken } = await import("@/lib/utils/token");
+      const supabase = createClient();
+      let token: string | null = getAccessToken();
+      
+      if (!token) {
+        try {
+          const { data: { session }, error } = await supabase.auth.getSession();
+          if (session?.access_token && !error) {
+            token = session.access_token;
+          }
+        } catch (error) {
+          console.warn('[Drive] Failed to get session for rename:', error);
+        }
+      }
+      
+      const headers: HeadersInit = {
+        "Content-Type": "application/json",
+      };
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+      
+      const response = await fetch(
+        `/api/projects/${projectId}/drive/files/${fileId}`,
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers,
+          body: JSON.stringify({ name: newName }),
+        }
+      );
+      if (!response.ok) throw new Error("Failed to rename");
+      toast({ title: "Renamed", description: `File renamed to ${newName}` });
+      setRenameFile(null);
+      fetchFiles();
+    } catch (error) {
+      console.error("Error renaming file:", error);
+      toast({
+        title: "Error",
+        description: "Failed to rename file",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleDownloadSelected = () => {
+    const selectedFiles = files.filter(
+      (f) => selectedItems.has(f.id) && f.type === "file"
+    );
+    selectedFiles.forEach((file) => handleDownload(file));
+  };
+
+  const handleDeleteSelected = () => {
+    handleDelete(Array.from(selectedItems));
+  };
+
+  const sortedFiles = [...files].sort((a, b) => {
+    if (a.type !== b.type) {
+      return a.type === "folder" ? -1 : 1;
+    }
+
+    let comparison = 0;
+    switch (sortBy) {
+      case "name":
+        comparison = a.name.localeCompare(b.name);
+        break;
+      case "modified":
+        comparison =
+          new Date(a.updated_at).getTime() - new Date(b.updated_at).getTime();
+        break;
+      case "size":
+        comparison = (a.size || 0) - (b.size || 0);
+        break;
+      case "type":
+        comparison = (a.mime_type || "").localeCompare(b.mime_type || "");
+        break;
+    }
+
+    return sortOrder === "asc" ? comparison : -comparison;
+  });
+
+  return (
+    <PageLayout>
+      <PageNavbar
+        title={
+          <div className="flex items-center gap-4">
+            <span className="text-2xl font-bold text-[#1A202C]">Drive</span>
+            {quota && (
+              <StorageDetailsPopover
+                quota={quota}
+                teamCounts={teamCounts}
+                warningLevel={warningLevel}
+                onUpgrade={() =>
+                  router.push(
+                    `/dashboard/projects/${projectId}/settings?tab=billing`
+                  )
+                }
+              >
+                <div className="flex items-center gap-2">
+                  <div className="w-32">
+                    <Progress
+                      value={Math.min(100, quota.percentUsed)}
+                      className={cn(
+                        "h-2 rounded-full bg-[#E0E7ED] overflow-hidden",
+                        warningLevel === "blocked" && "[&>div]:bg-red-500",
+                        warningLevel === "critical" && "[&>div]:bg-amber-500",
+                        warningLevel === "warning" && "[&>div]:bg-yellow-500",
+                        warningLevel === "ok" && "[&>div]:bg-[#B8C2ED]"
+                      )}
+                    />
+                  </div>
+                  <span
+                    className={cn(
+                      "text-xs font-medium",
+                      warningLevel === "blocked" && "text-red-600",
+                      warningLevel === "critical" && "text-amber-600",
+                      warningLevel === "warning" && "text-yellow-600",
+                      warningLevel === "ok" && "text-gray-600"
+                    )}
+                  >
+                    {formatBytes(quota.used)} / {formatBytes(quota.limit)}
+                  </span>
+                </div>
+              </StorageDetailsPopover>
+            )}
+          </div>
+        }
+      />
+
+      <PageContentFullHeight>
+        <div className="flex h-full overflow-hidden">
+          <main className="flex flex-1 flex-col overflow-hidden bg-white">
+            {quota && !bannerDismissed && warningLevel !== "ok" && (
+              <StorageLimitBanner
+                quota={quota}
+                warningLevel={warningLevel}
+                onAddStorage={() =>
+                  router.push(
+                    `/dashboard/projects/${projectId}/settings?tab=billing`
+                  )
+                }
+                onDismiss={() => setBannerDismissed(true)}
+                className="mx-4 mt-3"
+              />
+            )}
+
+            {debouncedSearch && (
+              <div className="flex items-center gap-2 px-4 py-2 bg-blue-50 border-b border-blue-100">
+                <Search className="h-4 w-4 text-blue-600" />
+                <span className="text-sm text-blue-800">
+                  {loading
+                    ? "Searching..."
+                    : `${files.length} result${
+                        files.length !== 1 ? "s" : ""
+                      } for "${debouncedSearch}"`}
+                </span>
+                <button
+                  onClick={() => setSearchQuery("")}
+                  className="ml-auto text-xs text-blue-600 hover:text-blue-800 font-medium"
+                >
+                  Clear search
+                </button>
+              </div>
+            )}
+
+            <DriveToolbar
+              viewMode={viewMode}
+              onViewModeChange={setViewMode}
+              sortBy={sortBy}
+              onSortByChange={setSortBy}
+              sortOrder={sortOrder}
+              onSortOrderChange={setSortOrder}
+              selectedCount={selectedItems.size}
+              onClearSelection={handleClearSelection}
+              onUpload={() => setUploadModalOpen(true)}
+              onCreateFolder={() => setCreateFolderModalOpen(true)}
+              onCreateDocument={() => setCreateDocumentOpen(true)}
+              onDownloadSelected={handleDownloadSelected}
+              onDeleteSelected={handleDeleteSelected}
+              folderPath={folderPath}
+              onNavigateToFolder={handleNavigateToFolder}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+            />
+
+            {loading ? (
+              <div className="flex-1 flex items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin text-[#2563eb]" />
+              </div>
+            ) : loadError ? (
+              <div className="flex-1 flex items-center justify-center p-8">
+                <div className="text-center">
+                  <div className="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-red-50">
+                    <HardDrive className="h-10 w-10 text-red-400" />
+                  </div>
+                  <h3 className="mb-2 text-lg font-semibold text-red-600">
+                    Failed to load files
+                  </h3>
+                  <p className="mb-6 text-sm text-muted-foreground">
+                    {loadError}
+                  </p>
+                  <Button onClick={fetchFiles} variant="outline">
+                    Try again
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <DriveContent
+                files={sortedFiles}
+                viewMode={viewMode}
+                selectedItems={selectedItems}
+                onSelectItem={handleSelectItem}
+                onSelectAll={handleSelectAll}
+                onOpenFolder={handleOpenFolder}
+                onPreviewFile={handlePreviewFile}
+                onUpload={() => setUploadModalOpen(true)}
+                onCreateFolder={() => setCreateFolderModalOpen(true)}
+                onDownload={handleDownload}
+                onRename={(file) => setRenameFile(file)}
+                onDelete={(file) => handleDelete([file.id])}
+                onShare={(file) => setShareFolder(file)}
+              />
+            )}
+          </main>
+        </div>
+      </PageContentFullHeight>
+
+      <UploadModal
+        open={uploadModalOpen}
+        onOpenChange={setUploadModalOpen}
+        projectId={projectId}
+        parentId={currentFolder}
+        onStorageLimitHit={() => setStorageBlockedOpen(true)}
+      />
+
+      <CreateFolderModal
+        open={createFolderModalOpen}
+        onOpenChange={setCreateFolderModalOpen}
+        projectId={projectId}
+        parentId={currentFolder}
+        onFolderCreated={handleFolderCreated}
+      />
+
+      <CreateDocumentModal
+        open={createDocumentOpen}
+        onOpenChange={setCreateDocumentOpen}
+        projectId={projectId}
+        parentId={currentFolder}
+        onDocumentCreated={(fileId) => {
+          setCreateDocumentOpen(false);
+          fetchFiles();
+          router.push(`/dashboard/projects/${projectId}/drive/doc/${fileId}`);
+        }}
+      />
+
+      {previewFile && (
+        <FilePreviewModal
+          file={previewFile}
+          open={!!previewFile}
+          onOpenChange={(open: boolean) => !open && setPreviewFile(null)}
+          onDelete={(file) => handleDelete([file.id])}
+        />
+      )}
+
+      {reviewFile && (
+        <ReviewViewer
+          file={reviewFile}
+          projectId={projectId}
+          onClose={() => setReviewFile(null)}
+        />
+      )}
+
+      <RenameModal
+        file={renameFile}
+        open={!!renameFile}
+        onOpenChange={(open) => !open && setRenameFile(null)}
+        onRename={handleRename}
+      />
+
+      {quota && (
+        <StorageBlockedModal
+          open={storageBlockedOpen}
+          onOpenChange={setStorageBlockedOpen}
+          quota={quota}
+          onAddStorage={() => {
+            setStorageBlockedOpen(false);
+            router.push(
+              `/dashboard/projects/${projectId}/settings?tab=billing`
+            );
+          }}
+          onManageFiles={() => setStorageBlockedOpen(false)}
+        />
+      )}
+
+      {shareFolder && (
+        <FolderPermissionsDialog
+          open={!!shareFolder}
+          onOpenChange={(open) => !open && setShareFolder(null)}
+          projectId={projectId}
+          folderId={shareFolder.id}
+          folderName={shareFolder.name}
+        />
+      )}
+    </PageLayout>
+  );
+}

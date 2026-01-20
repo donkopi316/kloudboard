@@ -1,0 +1,143 @@
+
+export type SocialPlatform = 'youtube' | 'instagram' | 'tiktok' | 'facebook' | 'twitter';
+
+export interface SocialConnection {
+  id: string;
+  user_id: string;
+  platform: SocialPlatform;
+  access_token: string | null;
+  refresh_token: string | null;
+  token_expires_at: string | null;
+  platform_user_id: string | null;
+  platform_username: string | null;
+  platform_display_name: string | null;
+  platform_avatar_url: string | null;
+  channel_url: string | null;
+  is_connected: boolean;
+  last_sync_at: string | null;
+  connection_error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SocialChannelStats {
+  id: string;
+  connection_id: string;
+  subscribers_count: number;
+  total_views: number;
+  total_watch_hours: number;
+  total_videos: number;
+  estimated_revenue: number;
+  ad_revenue: number;
+  likes_count: number;
+  comments_count: number;
+  shares_count: number;
+  period_start: string | null;
+  period_end: string | null;
+  fetched_at: string;
+  created_at: string;
+}
+
+export interface PlatformConfig {
+  id: SocialPlatform;
+  name: string;
+  icon: string;
+  color: string;
+  bgColor: string;
+  borderColor: string;
+  description: string;
+  metrics: string[];
+  hasRevenue: boolean;
+}
+
+export const PLATFORM_CONFIGS: Record<SocialPlatform, PlatformConfig> = {
+  youtube: {
+    id: 'youtube',
+    name: 'YouTube',
+    icon: 'youtube',
+    color: 'text-red-600',
+    bgColor: 'bg-red-50',
+    borderColor: 'border-red-200',
+    description: 'Connect your YouTube channel to track views, subscribers, and ad revenue',
+    metrics: ['subscribers', 'views', 'watch_hours', 'videos', 'revenue'],
+    hasRevenue: true,
+  },
+  instagram: {
+    id: 'instagram',
+    name: 'Instagram',
+    icon: 'instagram',
+    color: 'text-pink-600',
+    bgColor: 'bg-gradient-to-br from-purple-50 to-pink-50',
+    borderColor: 'border-pink-200',
+    description: 'Connect your Instagram to track followers, reach, and engagement',
+    metrics: ['followers', 'reach', 'engagement', 'posts'],
+    hasRevenue: false,
+  },
+  tiktok: {
+    id: 'tiktok',
+    name: 'TikTok',
+    icon: 'tiktok',
+    color: 'text-gray-900',
+    bgColor: 'bg-gray-50',
+    borderColor: 'border-gray-200',
+    description: 'Connect your TikTok to track followers, views, and engagement',
+    metrics: ['followers', 'views', 'likes', 'videos'],
+    hasRevenue: false,
+  },
+  facebook: {
+    id: 'facebook',
+    name: 'Facebook',
+    icon: 'facebook',
+    color: 'text-blue-600',
+    bgColor: 'bg-blue-50',
+    borderColor: 'border-blue-200',
+    description: 'Connect your Facebook page to track followers and engagement',
+    metrics: ['followers', 'reach', 'engagement', 'posts'],
+    hasRevenue: false,
+  },
+  twitter: {
+    id: 'twitter',
+    name: 'X (Twitter)',
+    icon: 'twitter',
+    color: 'text-gray-900',
+    bgColor: 'bg-gray-50',
+    borderColor: 'border-gray-200',
+    description: 'Connect your X account to track followers and impressions',
+    metrics: ['followers', 'impressions', 'engagement', 'posts'],
+    hasRevenue: false,
+  },
+};
+
+export const ALL_PLATFORMS: SocialPlatform[] = ['youtube', 'instagram', 'tiktok', 'facebook', 'twitter'];
+
+export function formatNumber(num: number): string {
+  if (num >= 1_000_000_000) {
+    return (num / 1_000_000_000).toFixed(1) + 'B';
+  }
+  if (num >= 1_000_000) {
+    return (num / 1_000_000).toFixed(1) + 'M';
+  }
+  if (num >= 1_000) {
+    return (num / 1_000).toFixed(1) + 'K';
+  }
+  return num.toString();
+}
+
+export function formatRevenue(amount: number): string {
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(amount);
+}
+
+export function formatWatchHours(hours: number): string {
+  if (hours >= 1_000_000) {
+    return (hours / 1_000_000).toFixed(1) + 'M hrs';
+  }
+  if (hours >= 1_000) {
+    return (hours / 1_000).toFixed(1) + 'K hrs';
+  }
+  return hours.toFixed(0) + ' hrs';
+}

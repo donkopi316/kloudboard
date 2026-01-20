@@ -1,0 +1,133 @@
+@keyframes fadeOutStatic {
+  0%, 5% { opacity: 1; }
+  5.1%, 100% { opacity: 0.2; }
+}
+
+@keyframes dragCard {
+  0% {
+    transform: translate(0, 0) rotate(0deg) scale(1);
+    opacity: 0;
+  }
+  5% {
+    opacity: 0;
+    transform: translate(0, 0) scale(1);
+  }
+  5.1% {
+    opacity: 1;
+  }
+  10% {
+    transform: translate(0, -4px) rotate(-2deg) scale(1.05);
+    box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+  }
+  30% {
+     transform: translate(120px, -8px) rotate(1deg) scale(1.05);
+  }
+  45% {
+    transform: translate(240px, -4px) rotate(-2deg) scale(1.05);
+  }
+  65% {
+    transform: translate(320px, -8px) rotate(1deg) scale(1.05);
+  }
+  85% {
+    transform: translate(400px, -4px) rotate(-2deg) scale(1.05);
+    box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+  }
+  90% {
+    transform: translate(400px, 0) rotate(0deg) scale(1);
+    box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+  }
+  95% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(400px, 0) rotate(0deg) scale(1);
+    opacity: 0;
+  }
+}
+
+@keyframes moveCursor {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  5% {
+    transform: translate(0, 0);
+    opacity: 1;
+  }
+  8% {
+    transform: translate(0, 0) scale(0.9); /* Click */
+  }
+  10% {
+    transform: translate(0, 0) scale(1); /* Grab */
+  }
+  30% {
+     transform: translate(120px, -4px);
+  }
+  45% {
+    transform: translate(240px, 0);
+  }
+  65% {
+    transform: translate(320px, -4px);
+  }
+  85% {
+    transform: translate(400px, 0);
+  }
+  90% {
+    transform: translate(400px, 0) scale(0.9); /* Release click */
+  }
+  95% {
+    transform: translate(400px, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(400px, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes showPlaceholder {
+  0%, 20% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  85% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  90%, 100% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+@keyframes cursorPulse {
+  0%, 100% { opacity: 0; transform: scale(1); }
+  8% { opacity: 1; transform: scale(1.5); }
+  15% { opacity: 0; transform: scale(2); }
+  90% { opacity: 1; transform: scale(1.5); }
+  95% { opacity: 0; transform: scale(2); }
+}
+
+.animate-fade-out-static {
+  animation: fadeOutStatic 4s ease-in-out infinite;
+}
+
+.animate-drag-card {
+  animation: dragCard 4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.animate-move-cursor {
+  animation: moveCursor 4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.animate-show-placeholder {
+  animation: showPlaceholder 4s ease-in-out infinite;
+}
+
+.animate-cursor-pulse {
+  animation: cursorPulse 4s infinite;
+}

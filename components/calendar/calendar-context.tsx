@@ -1,0 +1,135 @@
+"use client";
+
+import React, { createContext, useContext, useState, useEffect } from "react";
+import { addMonths, subMonths, addWeeks, subWeeks, addDays, subDays, startOfDay } from "date-fns";
+
+export type CalendarView = 'month' | 'week' | 'day';
+
+export interface CalendarEvent {
+    id: string;
+    title: string;
+    description?: string;
+    start_time?: string;
+    end_time?: string;
+    due_date?: string;
+    event_date?: string;
+    all_day?: boolean;
+    color?: string;
+    type: 'video' | 'meeting' | 'reminder' | 'expense';
+    uniqueKey?: string;
+    project_id?: string;
+    status?: string;
+    meet_link?: string;
+    amount?: number;
+    frequency?: string;
+}
+
+interface CalendarFilters {
+    videos: boolean;
+    meetings: boolean;
+    reminders: boolean;
+    expenses: boolean;
+}
+
+interface CalendarContextType {
+    currentDate: Date;
+    setCurrentDate: (date: Date) => void;
+    view: CalendarView;
+    setView: (view: CalendarView) => void;
+    filters: CalendarFilters;
+    setFilters: React.Dispatch<React.SetStateAction<CalendarFilters>>;
+    events: CalendarEvent[];
+    setEvents: (events: CalendarEvent[]) => void;
+    navigatePrevious: () => void;
+    navigateNext: () => void;
+    navigateToday: () => void;
+}
+
+const CalendarContext = createContext<CalendarContextType | undefined>(undefined);
+
+export function CalendarProvider({ children }: { children: React.ReactNode }) {
+    const [currentDate, setCurrentDate] = useState(new Date());
+    const [view, setViewState] = useState<'month' | 'week' | 'day'>(() => {
+        if (typeof window !== 'undefined') {
+            const savedView = localStorage.getItem('calendarView');
+            if (savedView === 'month' || savedView === 'week' || savedView === 'day') {
+                return savedView;
+            }
+        }
+        return 'month';
+    });
+    const [events, setEvents] = useState<CalendarEvent[]>([]);
+    const [filters, setFilters] = useState<CalendarFilters>({
+        videos: true,
+        meetings: true,
+        reminders: true,
+        expenses: true,
+    });
+
+    const setView = (newView: 'month' | 'week' | 'day') => {
+        setViewState(newView);
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('calendarView', newView);
+        }
+    };
+
+    const navigatePrevious = () => {
+        switch (view) {
+            case 'month':
+                setCurrentDate(prev => subMonths(prev, 1));
+                break;
+            case 'week':
+                setCurrentDate(prev => subWeeks(prev, 1));
+                break;
+            case 'day':
+                setCurrentDate(prev => subDays(prev, 1));
+                break;
+        }
+    };
+
+    const navigateNext = () => {
+        switch (view) {
+            case 'month':
+                setCurrentDate(prev => addMonths(prev, 1));
+                break;
+            case 'week':
+                setCurrentDate(prev => addWeeks(prev, 1));
+                break;
+            case 'day':
+                setCurrentDate(prev => addDays(prev, 1));
+                break;
+        }
+    };
+
+    const navigateToday = () => {
+        setCurrentDate(new Date());
+    };
+
+    return (
+        <CalendarContext.Provider
+            value={{
+                currentDate,
+                setCurrentDate,
+                view,
+                setView,
+                filters,
+                setFilters,
+                events,
+                setEvents,
+                navigatePrevious,
+                navigateNext,
+                navigateToday,
+            }}
+        >
+            {children}
+        </CalendarContext.Provider>
+    );
+}
+
+export function useCalendar() {
+    const context = useContext(CalendarContext);
+    if (context === undefined) {
+        throw new Error("useCalendar must be used within a CalendarProvider");
+    }
+    return context;
+}

@@ -1,0 +1,176 @@
+"use client";
+
+import { useState } from "react";
+import { DriveFile } from "@/lib/types/drive.types";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Folder, File, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FileVideo, FileAudio, FileText, FileSpreadsheet, FileCode, Play, Presentation, Share2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
+
+const isImage = (mimeType?: string) => mimeType?.startsWith("image/");
+const isVideo = (mimeType?: string) => mimeType?.startsWith("video/");
+const isAudio = (mimeType?: string) => mimeType?.startsWith("audio/");
+const isPdf = (mimeType?: string) => mimeType === "application/pdf";
+const isSpreadsheet = (mimeType?: string) => 
+  mimeType?.includes("spreadsheet") || mimeType?.includes("excel") || mimeType === "text/csv";
+const isDocument = (mimeType?: string) => 
+  mimeType?.includes("document") || mimeType?.includes("word") || mimeType === "text/plain";
+const isCode = (mimeType?: string) => 
+  mimeType?.includes("javascript") || mimeType?.includes("json") || mimeType?.includes("html") || mimeType?.includes("css");
+const isKloudboardDoc = (mimeType?: string) => mimeType === "application/kloudboard.document";
+
+interface FileCardProps {
+  file: DriveFile;
+  selected: boolean;
+  onSelect: () => void;
+  onOpen: () => void;
+  onDownload?: () => void;
+  onRename?: () => void;
+  onDelete?: () => void;
+  onShare?: () => void;
+}
+
+export function FileCard({ file, selected, onSelect, onOpen, onDownload, onRename, onDelete, onShare }: FileCardProps) {
+  const [imageError, setImageError] = useState(false);
+  const mimeType = file.mime_type || file.mimeType;
+  
+  const showImagePreview = isImage(mimeType) && file.url && !imageError;
+  const showVideoPreview = isVideo(mimeType) && file.url && !imageError;
+
+  const getFileIcon = () => {
+    if (isKloudboardDoc(mimeType)) {
+      return (
+        <svg viewBox="0 0 48 48" className="h-8 w-8">
+          <path fill="#2196F3" d="M37,45H11c-1.657,0-3-1.343-3-3V6c0-1.657,1.343-3,3-3h19l10,10v29C40,43.657,38.657,45,37,45z"/>
+          <path fill="#BBDEFB" d="M40,13H30V3L40,13z"/>
+          <path fill="#1565C0" d="M30,13l10,10V13H30z"/>
+          <path fill="#E3F2FD" d="M15,23h18v2H15V23z M15,27h18v2H15V27z M15,31h18v2H15V31z M15,35h10v2H15V35z"/>
+        </svg>
+      );
+    }
+    if (isVideo(mimeType)) return <FileVideo className="h-8 w-8 text-purple-500" />;
+    if (isAudio(mimeType)) return <FileAudio className="h-8 w-8 text-pink-500" />;
+    if (isPdf(mimeType)) return <FileText className="h-8 w-8 text-red-500" />;
+    if (isSpreadsheet(mimeType)) return <FileSpreadsheet className="h-8 w-8 text-green-500" />;
+    if (isDocument(mimeType)) return <FileText className="h-8 w-8 text-blue-500" />;
+    if (isCode(mimeType)) return <FileCode className="h-8 w-8 text-orange-500" />;
+    return <File className="h-8 w-8 text-muted-foreground" />;
+  };
+
+  return (
+    <div
+      className={cn(
+        "group relative flex flex-col rounded-lg border border-[#E5E7EB] bg-white p-2 transition-all cursor-pointer",
+        "hover:border-[#D1D5DB] hover:shadow-sm",
+        selected && "border-[#2463EB] bg-[#EEF2FA]"
+      )}
+      onClick={onOpen}
+    >
+      <div className="absolute left-1 top-1 z-10" onClick={(e) => e.stopPropagation()}>
+        <Checkbox
+          checked={selected}
+          onCheckedChange={onSelect}
+          className="h-3.5 w-3.5 bg-background shadow-sm opacity-0 group-hover:opacity-100 transition-opacity"
+        />
+      </div>
+
+      <div className="absolute right-1 top-1 z-10" onClick={(e) => e.stopPropagation()}>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-6 w-6 bg-background shadow-sm opacity-0 group-hover:opacity-100 transition-opacity"
+            >
+              <MoreVertical className="h-3 w-3" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onOpen(); }}>
+              <ExternalLink className="h-4 w-4 mr-2" />
+              Open
+            </DropdownMenuItem>
+            {file.type === "file" && (
+              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onDownload?.(); }}>
+                <Download className="h-4 w-4 mr-2" />
+                Download
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onRename?.(); }}>
+              <Pencil className="h-4 w-4 mr-2" />
+              Rename
+            </DropdownMenuItem>
+            {file.type === "folder" && onShare && (
+              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onShare(); }}>
+                <Share2 className="h-4 w-4 mr-2" />
+                Share
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem 
+              className="text-[#ef4444] focus:text-[#ef4444] focus:bg-[#FEF2F2]"
+              onClick={(e) => { e.stopPropagation(); onDelete?.(); }}
+            >
+              <Trash2 className="h-4 w-4 mr-2 text-[#ef4444]" />
+              Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
+      <div className="mb-1.5 flex aspect-square items-center justify-center rounded-lg bg-[#F3F4F6] overflow-hidden">
+        {file.type === "folder" ? (
+          <Folder className="h-8 w-8 text-primary" fill="currentColor" />
+        ) : showImagePreview ? (
+          <img 
+            src={file.url} 
+            alt={file.name} 
+            className="h-full w-full object-cover"
+            onError={() => setImageError(true)}
+          />
+        ) : showVideoPreview ? (
+          <div className="relative h-full w-full bg-black">
+            <video 
+              src={file.url} 
+              className="h-full w-full object-cover"
+              onError={() => setImageError(true)}
+              muted
+              preload="metadata"
+            />
+            <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+              <div className="rounded-full bg-white/90 p-1.5">
+                <Play className="h-4 w-4 text-black fill-black" />
+              </div>
+            </div>
+          </div>
+        ) : file.thumbnail ? (
+          <img 
+            src={file.thumbnail} 
+            alt={file.name} 
+            className="h-full w-full object-cover"
+            onError={() => setImageError(true)}
+          />
+        ) : (
+          getFileIcon()
+        )}
+      </div>
+
+      <div className="flex items-start gap-1">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-xs font-medium leading-tight text-gray-900">{file.name}</p>
+        </div>
+        <div className="flex gap-0.5">
+          {file.starred && <Star className="h-3 w-3 shrink-0 fill-yellow-500 text-yellow-500" />}
+          {file.shared && <Users className="h-3 w-3 shrink-0 text-muted-foreground" />}
+        </div>
+      </div>
+    </div>
+  );
+}

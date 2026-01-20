@@ -1,0 +1,64 @@
+export interface DriveFile {
+  id: string;
+  name: string;
+  type: "file" | "folder";
+  mime_type?: string;
+  mimeType?: string;
+  size?: number;
+  storage_path?: string;
+  uploaded_by: string;
+  starred: boolean;
+  trashed: boolean;
+  shared?: boolean; 
+  metadata?: Record<string, any>;
+  created_at: string;
+  updated_at: string;
+  modifiedAt?: Date;
+  modifiedBy?: string;
+  owner?: string;
+  url?: string;
+  thumbnail?: string; 
+  uploader?: {
+    full_name?: string;
+    email?: string;
+    avatar_url?: string;
+  };
+}
+
+export interface FileReview {
+  id: string;
+  file_id: string;
+  user_id: string;
+  content: string;
+  timestamp_seconds?: number;
+  position_x?: number;
+  position_y?: number;
+  resolved: boolean;
+  resolved_by?: string;
+  resolved_at?: string;
+  parent_id?: string;
+  created_at: string;
+  updated_at: string;
+  reviewer?: {
+    user_id: string;
+    full_name?: string;
+    email?: string;
+    avatar_url?: string;
+  };
+  annotations?: FileReviewAnnotation[];
+  replies?: FileReview[];
+}
+
+export interface FileReviewAnnotation {
+  id: string;
+  review_id: string;
+  type: "freehand" | "circle" | "rectangle" | "arrow" | "text";
+  color: string;
+  stroke_width: number;
+  points: { x: number; y: number }[];
+  text_content?: string;
+}
+
+export type ViewMode = "grid" | "list";
+export type SortBy = "name" | "modified" | "size" | "type";
+export type SortOrder = "asc" | "desc";

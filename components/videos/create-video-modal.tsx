@@ -1,0 +1,201 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
+import { Loader2, Calendar, Tag, Users } from "lucide-react";
+import { VideoTemplate } from "@/lib/types/video.types";
+
+interface CreateVideoModalProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  projectId: string;
+  onSuccess: () => void;
+}
+
+export function CreateVideoModal({
+  open,
+  onOpenChange,
+  projectId,
+  onSuccess,
+}: CreateVideoModalProps) {
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [templateId, setTemplateId] = useState<string>("");
+  const [dueDate, setDueDate] = useState("");
+  const [templates, setTemplates] = useState<VideoTemplate[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
+  const { toast } = useToast();
+
+  useEffect(() => {
+    if (open) {
+      fetchTemplates();
+    }
+  }, [open, projectId]);
+
+  const fetchTemplates = async () => {
+    setLoadingTemplates(true);
+    try {
+      const response = await fetch(`/api/projects/${projectId}/templates`);
+      if (response.ok) {
+        const data = await response.json();
+        setTemplates(data.templates || []);
+      }
+    } catch (error) {
+      console.error("Error fetching templates:", error);
+    } finally {
+      setLoadingTemplates(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!title.trim()) {
+      toast({
+        title: "Error",
+        description: "Please enter a video title",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const response = await fetch(`/api/projects/${projectId}/videos`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: title.trim(),
+          description: description.trim() || undefined,
+          template_id: templateId || undefined,
+          due_date: dueDate ? new Date(`${dueDate}T23:59:59`).toISOString() : undefined,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        console.error("API error:", errorData);
+        throw new Error(errorData.error || "Failed to create video");
+      }
+
+      toast({
+        title: "Success",
+        description: "Video created successfully",
+      });
+
+      setTitle("");
+      setDescription("");
+      setTemplateId("");
+      setDueDate("");
+      onOpenChange(false);
+      onSuccess();
+    } catch (error) {
+      console.error("Error creating video:", error);
+      toast({
+        title: "Error",
+        description: "Failed to create item",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[500px] bg-[hsl(210deg_20%_98.04%)]">
+        <DialogHeader>
+          <DialogTitle>Create New Item</DialogTitle>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <Label htmlFor="title">Title *</Label>
+            <Input
+              id="title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="New Item Title"
+              disabled={loading}
+            />
+          </div>
+
+          <div>
+            <Label htmlFor="description">Description</Label>
+            <Textarea
+              id="description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Brief description of the item..."
+              rows={3}
+              disabled={loading}
+            />
+          </div>
+
+          <div>
+            <Label htmlFor="template">Template (Optional)</Label>
+            <Select
+              value={templateId || "none"}
+              onValueChange={(value) => setTemplateId(value === "none" ? "" : value)}
+              disabled={loading || loadingTemplates}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Start from scratch or choose a template" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">No template (blank)</SelectItem>
+                {templates.map((template) => (
+                  <SelectItem key={template.id} value={template.id}>
+                    {template.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {loadingTemplates && (
+              <p className="text-xs text-muted-foreground mt-1">
+                Loading templates...
+              </p>
+            )}
+          </div>
+
+          <div>
+            <Label htmlFor="dueDate" className="flex items-center gap-2">
+              <Calendar className="h-4 w-4" />
+              Due Date (Optional)
+            </Label>
+            <Input
+              id="dueDate"
+              type="date"
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+              disabled={loading}
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={loading}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={loading}>
+              {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Create Video
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

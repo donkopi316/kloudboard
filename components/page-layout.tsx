@@ -1,0 +1,125 @@
+"use client";
+
+import { ReactNode } from "react";
+import { GlobalInbox } from "@/components/notifications/global-inbox";
+
+interface PageLayoutProps {
+  children: ReactNode;
+  className?: string;
+}
+
+interface PageNavbarProps {
+  title: string | ReactNode;
+  description?: string;
+  actions?: ReactNode;
+  className?: string;
+}
+
+interface PageToolbarProps {
+  children: ReactNode;
+  className?: string;
+}
+
+interface PageContentProps {
+  children: ReactNode;
+  className?: string;
+  scrollable?: boolean;
+}
+
+export function PageLayout({ children, className = "" }: PageLayoutProps) {
+  return (
+    <div className={`h-full w-full flex flex-col overflow-hidden bg-[#FAFAFA] ${className}`}>
+      {children}
+    </div>
+  );
+}
+
+export function PageNavbar({ 
+  title, 
+  description, 
+  actions,
+  className = "" 
+}: PageNavbarProps) {
+  return (
+    <header className={`flex-shrink-0 h-16 px-8 bg-[#FAFAFA] border-b border-[#e2e5e9] flex items-center ${className}`}>
+      <div className="flex items-center justify-between gap-6 w-full">
+        <div className="flex items-center gap-4 min-w-0">
+          <h1 className="text-xl font-semibold text-gray-900 whitespace-nowrap leading-none">
+            {title}
+          </h1>
+          {description && (
+            <p className="text-sm text-gray-500 truncate leading-none">
+              {description}
+            </p>
+          )}
+        </div>
+        <div className="flex items-center gap-3 flex-shrink-0">
+          {actions}
+          <GlobalInbox />
+        </div>
+      </div>
+    </header>
+  );
+}
+
+export function PageToolbar({ 
+  children,
+  className = "" 
+}: PageToolbarProps) {
+  return (
+    <div className={`flex-shrink-0 h-14 px-8 bg-[#FAFAFA] border-b border-[#e2e5e9] flex items-center ${className}`}>
+      {children}
+    </div>
+  );
+}
+
+export function PageContent({ 
+  children, 
+  className = "",
+  scrollable = true 
+}: PageContentProps) {
+  const overflowClass = scrollable ? "overflow-auto" : "overflow-hidden";
+  
+  return (
+    <div className={`flex-1 px-8 py-6 ${overflowClass} ${className}`}>
+      {children}
+    </div>
+  );
+}
+
+export function PageContentWithSidebar({ 
+  children, 
+  className = "" 
+}: PageContentProps) {
+  return (
+    <div className={`flex-1 overflow-hidden ${className}`}>
+      <div className="w-full h-full bg-white overflow-hidden">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function PageContentFullHeight({ 
+  children, 
+  className = "" 
+}: PageContentProps) {
+  return (
+    <div className={`h-0 flex-1 flex flex-col min-h-0 overflow-hidden ${className}`}>
+      {children}
+    </div>
+  );
+}
+
+export function PageContentNoScroll({ 
+  children, 
+  className = "" 
+}: PageContentProps) {
+  return (
+    <div className={`flex-1 px-8 pt-8 pb-8 overflow-hidden ${className}`}>
+      <div className="w-full h-full">
+        {children}
+      </div>
+    </div>
+  );
+}
