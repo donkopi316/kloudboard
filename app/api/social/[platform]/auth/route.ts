@@ -12,12 +12,15 @@ function generatePKCE() {
   return { verifier, challenge };
 }
 
-const OAUTH_CONFIGS: Record<SocialPlatform, { 
-  authUrl: string; 
-  scopes: string[];
-  clientIdEnv: string;
-  clientSecretEnv: string;
-}> = {
+const OAUTH_CONFIGS: Record<
+  SocialPlatform,
+  {
+    authUrl: string;
+    scopes: string[];
+    clientIdEnv: string;
+    clientSecretEnv: string;
+  }
+> = {
   youtube: {
     authUrl: "https://accounts.google.com/o/oauth2/v2/auth",
     scopes: [
@@ -35,64 +38,72 @@ const OAUTH_CONFIGS: Record<SocialPlatform, {
     clientSecretEnv: "INSTAGRAM_CLIENT_SECRET",
   },
   tiktok: {
-    authUrl: "https:
+    authUrl: "https://www.tiktok.com/auth/authorize/", // Replace with actual TikTok OAuth URL
     scopes: ["user.info.basic", "video.list"],
     clientIdEnv: "TIKTOK_CLIENT_ID",
     clientSecretEnv: "TIKTOK_CLIENT_SECRET",
   },
   facebook: {
-    authUrl: "https:
+    authUrl: "https://www.facebook.com/v17.0/dialog/oauth", // Replace with actual Facebook OAuth URL
     scopes: ["pages_show_list", "pages_read_engagement", "read_insights"],
     clientIdEnv: "FACEBOOK_CLIENT_ID",
     clientSecretEnv: "FACEBOOK_CLIENT_SECRET",
   },
   twitter: {
-    authUrl: "https:
+    authUrl: "https://twitter.com/i/oauth2/authorize", // Replace with actual Twitter OAuth2 URL
     scopes: ["tweet.read", "users.read", "offline.access"],
     clientIdEnv: "TWITTER_CLIENT_ID",
     clientSecretEnv: "TWITTER_CLIENT_SECRET",
   },
 };
 
-const VALID_PLATFORMS: SocialPlatform[] = ["youtube", "instagram", "tiktok", "facebook", "twitter"];
-
+const VALID_PLATFORMS: SocialPlatform[] = [
+  "youtube",
+  "instagram",
+  "tiktok",
+  "facebook",
+  "twitter",
+];
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: Promise<{ platform: string }> }
+  { params }: { params: Promise<{ platform: string }> },
 ) {
   try {
     const { platform } = await params;
-    
+
     if (!VALID_PLATFORMS.includes(platform as SocialPlatform)) {
-      return NextResponse.json(
-        { error: "Invalid platform" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Invalid platform" }, { status: 400 });
     }
 
     let user = null;
     const authHeader = req.headers.get("authorization");
-    
+
     if (authHeader?.startsWith("Bearer ")) {
       const token = authHeader.replace("Bearer ", "").trim();
       try {
-        const { createClient: createSupabaseClient } = await import("@supabase/supabase-js");
+        const { createClient: createSupabaseClient } =
+          await import("@supabase/supabase-js");
         const supabaseClient = createSupabaseClient(
           process.env.NEXT_PUBLIC_SUPABASE_URL!,
-          process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+          process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
         );
-        const { data: { user: tokenUser }, error: tokenError } = await supabaseClient.auth.getUser(token);
+        const {
+          data: { user: tokenUser },
+          error: tokenError,
+        } = await supabaseClient.auth.getUser(token);
         if (!tokenError && tokenUser) {
           user = tokenUser;
         }
-      } catch (tokenAuthError) {
-      }
+      } catch (tokenAuthError) {}
     }
-    
+
     if (!user) {
       const supabase = await createClient();
-      const { data: { user: cookieUser }, error: authError } = await supabase.auth.getUser();
+      const {
+        data: { user: cookieUser },
+        error: authError,
+      } = await supabase.auth.getUser();
       if (authError || !cookieUser) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
       }
@@ -101,26 +112,29 @@ export async function GET(
 
     const config = OAUTH_CONFIGS[platform as SocialPlatform];
     const clientId = process.env[config.clientIdEnv];
-    const redirectUri = `${process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_BASE_URL?.replace('/api', '') || 'http:
+    const redirectUri = `${process.env.NEXT_PUBLIC_APP_URL || (process.env.NEXT_PUBLIC_BASE_URL ? process.env.NEXT_PUBLIC_BASE_URL.replace("/api", "") : "http://localhost:3000")}/api/social/${platform}/callback`;
 
     if (!clientId) {
       return NextResponse.json(
-        { 
+        {
           error: "not_configured",
-          message: `${platform} OAuth is not configured yet. Please add ${config.clientIdEnv} to your environment variables.`
+          message: `${platform} OAuth is not configured yet. Please add ${config.clientIdEnv} to your environment variables.`,
         },
-        { status: 503 }
+        { status: 503 },
       );
     }
 
-    const pkce = (platform === "twitter" || platform === "tiktok") ? generatePKCE() : null;
+    const pkce =
+      platform === "twitter" || platform === "tiktok" ? generatePKCE() : null;
 
-    const state = Buffer.from(JSON.stringify({ 
-      userId: user.id,
-      platform,
-      timestamp: Date.now(),
-      codeVerifier: pkce?.verifier
-    })).toString("base64url");
+    const state = Buffer.from(
+      JSON.stringify({
+        userId: user.id,
+        platform,
+        timestamp: Date.now(),
+        codeVerifier: pkce?.verifier,
+      }),
+    ).toString("base64url");
 
     const authUrl = new URL(config.authUrl);
     authUrl.searchParams.set("client_id", clientId);
@@ -128,7 +142,7 @@ export async function GET(
     authUrl.searchParams.set("response_type", "code");
     authUrl.searchParams.set("scope", config.scopes.join(" "));
     authUrl.searchParams.set("state", state);
-    
+
     if (platform === "youtube") {
       authUrl.searchParams.set("access_type", "offline");
       authUrl.searchParams.set("prompt", "consent");
@@ -145,7 +159,7 @@ export async function GET(
     console.error("Error generating OAuth URL:", error);
     return NextResponse.json(
       { error: "Failed to generate auth URL" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

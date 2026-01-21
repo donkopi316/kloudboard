@@ -1,4 +1,54 @@
 "use client";
+// Utility: Should show date divider between messages
+function shouldShowDateDivider(
+  current: ChannelMessageWithUser,
+  previous: ChannelMessageWithUser | null,
+): boolean {
+  if (!previous) return true;
+  const currentDate = new Date(current.created_at);
+  const previousDate = new Date(previous.created_at);
+  return currentDate.toDateString() !== previousDate.toDateString();
+}
+
+// Utility: Is message sequential (same user, same day, within 5 minutes)
+function isMessageSequential(
+  current: ChannelMessageWithUser,
+  previous: ChannelMessageWithUser | null,
+): boolean {
+  if (!previous) return false;
+  if (current.user_id !== previous.user_id) return false;
+  const currentDate = new Date(current.created_at);
+  const previousDate = new Date(previous.created_at);
+  return (
+    currentDate.toDateString() === previousDate.toDateString() &&
+    Math.abs(currentDate.getTime() - previousDate.getTime()) < 5 * 60 * 1000
+  );
+}
+
+// Utility: Date divider component
+function DateDivider({ date }: { date: Date }) {
+  const today = new Date();
+  let label = format(date, "MMMM d, yyyy");
+  if (isToday(date)) label = "Today";
+  else if (isYesterday(date)) label = "Yesterday";
+  return (
+    <div className="flex items-center my-4">
+      <div className="flex-1 h-px bg-border" />
+      <span className="mx-3 text-xs text-muted-foreground bg-background px-2 py-0.5 rounded">
+        {label}
+      </span>
+      <div className="flex-1 h-px bg-border" />
+    </div>
+  );
+}
+
+// Utility: Get initials from name
+function getInitials(name: string): string {
+  if (!name) return "?";
+  const parts = name.split(" ");
+  if (parts.length === 1) return parts[0][0].toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
 
 import { useState, useEffect, useCallback } from "react";
 import { ChannelMessageWithUser } from "@/lib/types/chat.types";
@@ -6,11 +56,11 @@ import { ReactionGroup } from "@/lib/types/reactions.types";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { 
-  MoreVertical, 
-  Edit2, 
-  Trash2, 
-  Reply, 
+import {
+  MoreVertical,
+  Edit2,
+  Trash2,
+  Reply,
   Smile,
   Copy,
   Pin,
@@ -50,12 +100,12 @@ import { useToast } from "@/hooks/use-toast";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🎉", "🤔", "👏", "🔥", "✅"];
 
-function CardReference({ 
-  cardNumber, 
-  projectId, 
-  onCardClick 
-}: { 
-  cardNumber: number; 
+function CardReference({
+  cardNumber,
+  projectId,
+  onCardClick,
+}: {
+  cardNumber: number;
   projectId: string;
   onCardClick?: (cardNumber: number) => void;
 }) {
@@ -75,31 +125,39 @@ function CardReference({
 }
 
 function normalizeFileName(name: string): string {
-  return name.replace(/×/g, 'x');
+  return name.replace(/×/g, "x");
 }
 
-const attachmentsCache = new Map<string, { 
-  data: Record<string, string>; 
-  timestamp: number;
-  promise?: Promise<Record<string, string>>;
-}>();
-const ATTACHMENTS_CACHE_TTL = 30000; 
+const attachmentsCache = new Map<
+  string,
+  {
+    data: Record<string, string>;
+    timestamp: number;
+    promise?: Promise<Record<string, string>>;
+  }
+>();
+const ATTACHMENTS_CACHE_TTL = 30000;
 
-async function fetchChannelAttachments(projectId: string, channelId: string): Promise<Record<string, string>> {
+async function fetchChannelAttachments(
+  projectId: string,
+  channelId: string,
+): Promise<Record<string, string>> {
   const cacheKey = channelId;
   const cached = attachmentsCache.get(cacheKey);
-  
+
   if (cached && Date.now() - cached.timestamp < ATTACHMENTS_CACHE_TTL) {
     return cached.data;
   }
-  
+
   if (cached?.promise) {
     return cached.promise;
   }
-  
-  const fetchPromise = fetch(`/api/projects/${projectId}/chat/channels/${channelId}/attachments`)
-    .then(res => res.json())
-    .then(data => {
+
+  const fetchPromise = fetch(
+    `/api/projects/${projectId}/chat/channels/${channelId}/attachments`,
+  )
+    .then((res) => res.json())
+    .then((data) => {
       const urlMap: Record<string, string> = {};
       (data.attachments || []).forEach((att: any) => {
         if (att.message_id && att.url) {
@@ -113,22 +171,22 @@ async function fetchChannelAttachments(projectId: string, channelId: string): Pr
       attachmentsCache.delete(cacheKey);
       return {};
     });
-  
-  attachmentsCache.set(cacheKey, { 
-    data: cached?.data || {}, 
+
+  attachmentsCache.set(cacheKey, {
+    data: cached?.data || {},
     timestamp: cached?.timestamp || 0,
-    promise: fetchPromise 
+    promise: fetchPromise,
   });
-  
+
   return fetchPromise;
 }
 
-function ImageAttachment({ 
-  fileName, 
+function ImageAttachment({
+  fileName,
   imageUrl,
-  isLoading 
-}: { 
-  fileName: string; 
+  isLoading,
+}: {
+  fileName: string;
   imageUrl: string | null;
   isLoading: boolean;
 }) {
@@ -160,19 +218,24 @@ function ImageAttachment({
 
   return (
     <div className="mt-1">
-      <a href={imageUrl} target="_blank" rel="noopener noreferrer" className="block">
+      <a
+        href={imageUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="block"
+      >
         <div className="relative max-w-sm">
           {!imageLoaded && (
             <div className="w-64 h-48 rounded-lg overflow-hidden">
               <Skeleton className="w-full h-full" />
             </div>
           )}
-          <img 
-            src={imageUrl} 
+          <img
+            src={imageUrl}
             alt={fileName}
             className={cn(
               "max-w-sm max-h-64 rounded-lg border border-border shadow-sm hover:shadow-md transition-shadow cursor-pointer",
-              !imageLoaded && "absolute opacity-0 pointer-events-none"
+              !imageLoaded && "absolute opacity-0 pointer-events-none",
             )}
             onLoad={() => setImageLoaded(true)}
             onError={() => setImageError(true)}
@@ -187,17 +250,17 @@ function ImageAttachment({
   );
 }
 
-function MessageContent({ 
-  content, 
-  projectId, 
+function MessageContent({
+  content,
+  projectId,
   channelId,
   messageId,
   attachmentUrls,
   onCardClick,
   userName,
-}: { 
-  content: string; 
-  projectId: string; 
+}: {
+  content: string;
+  projectId: string;
   channelId: string;
   messageId: string;
   attachmentUrls: Record<string, string>;
@@ -210,10 +273,10 @@ function MessageContent({
     const reviewUrl = `/dashboard/projects/${projectId}/drive?file=${fileId}&review=true`;
     return (
       <div className="flex items-start gap-3 py-2">
-        <img 
-          src="/logo.png" 
-          alt="Kloudie" 
-          className="h-10 w-10 rounded-full flex-shrink-0"
+        <img
+          src="/logo.png"
+          alt="Kloudie"
+          className="h-10 w-10 rounded-full shrink-0"
         />
         <div className="flex-1">
           <div className="flex items-baseline gap-2 mb-1">
@@ -221,14 +284,14 @@ function MessageContent({
             <span className="text-xs text-muted-foreground">System</span>
           </div>
           <div className="flex items-center gap-2 p-3 bg-primary/5 rounded-lg border border-primary/20">
-            <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+            <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
               <span className="text-lg">🔍</span>
             </div>
             <div className="flex-1">
               <p className="text-sm font-medium text-foreground">
                 New Review from {userName || "a team member"}
               </p>
-              <a 
+              <a
                 href={reviewUrl}
                 className="text-sm text-primary hover:underline"
               >
@@ -242,32 +305,37 @@ function MessageContent({
   }
 
   const isAttachment = content.startsWith("📎 ");
-  
+
   if (isAttachment) {
     const fileName = content.replace("📎 ", "");
     const isImage = /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(fileName);
     const imageUrl = attachmentUrls[messageId] || null;
-    
+
     if (isImage) {
       return (
-        <ImageAttachment 
-          fileName={fileName} 
+        <ImageAttachment
+          fileName={fileName}
           imageUrl={imageUrl}
           isLoading={Object.keys(attachmentUrls).length === 0}
         />
       );
     }
-    
+
     const fileUrl = attachmentUrls[messageId];
     return (
       <div className="flex items-center gap-2 p-3 bg-muted/50 rounded-lg border border-border max-w-sm">
-        <FileText className="h-8 w-8 text-primary flex-shrink-0" />
+        <FileText className="h-8 w-8 text-primary shrink-0" />
         <div className="flex-1 min-w-0">
           <p className="text-sm font-medium truncate">{fileName}</p>
           <p className="text-xs text-muted-foreground">Attachment</p>
         </div>
         {fileUrl && (
-          <Button variant="ghost" size="icon" className="h-8 w-8 flex-shrink-0" asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 shrink-0"
+            asChild
+          >
             <a href={fileUrl} target="_blank" rel="noopener noreferrer">
               <Download className="h-4 w-4" />
             </a>
@@ -276,23 +344,23 @@ function MessageContent({
       </div>
     );
   }
-  
+
   const formattedContent = parseMarkdown(content, projectId, onCardClick);
-  
+
   return (
-    <div className="text-sm leading-relaxed break-words">
+    <div className="text-sm leading-relaxed wrap-break-word">
       {formattedContent}
     </div>
   );
 }
 
 function parseMarkdown(
-  text: string, 
-  projectId: string, 
-  onCardClick?: (cardNumber: number) => void
+  text: string,
+  projectId: string,
+  onCardClick?: (cardNumber: number) => void,
 ): React.ReactNode {
-  const lines = text.split('\n');
-  
+  const lines = text.split("\n");
+
   const parsedLines = lines.map((line, lineIndex) => {
     const listMatch = line.match(/^[-*]\s+(.+)$/);
     if (listMatch) {
@@ -302,7 +370,7 @@ function parseMarkdown(
         </li>
       );
     }
-    
+
     return (
       <span key={lineIndex}>
         {parseInlineMarkdown(line, projectId, onCardClick)}
@@ -310,77 +378,91 @@ function parseMarkdown(
       </span>
     );
   });
-  
-  const hasListItems = lines.some(line => /^[-*]\s+/.test(line));
-  
+
+  const hasListItems = lines.some((line) => /^[-*]\s+/.test(line));
+
   if (hasListItems) {
     return <ul className="list-inside">{parsedLines}</ul>;
   }
-  
+
   return <>{parsedLines}</>;
 }
 
 function parseInlineMarkdown(
   text: string,
   projectId: string,
-  onCardClick?: (cardNumber: number) => void
+  onCardClick?: (cardNumber: number) => void,
 ): React.ReactNode {
   const parts: React.ReactNode[] = [];
   let remaining = text;
   let key = 0;
-  
+
   while (remaining.length > 0) {
     const cardMatch = remaining.match(/^#video(\d+)/i);
     if (cardMatch) {
       const cardNumber = parseInt(cardMatch[1], 10);
       parts.push(
-        <CardReference 
-          key={key++} 
-          cardNumber={cardNumber} 
+        <CardReference
+          key={key++}
+          cardNumber={cardNumber}
           projectId={projectId}
           onCardClick={onCardClick}
-        />
+        />,
       );
       remaining = remaining.slice(cardMatch[0].length);
       continue;
     }
-    
+
     const mentionMatch = remaining.match(/^@(\w+(?:\s\w+)?)/);
     if (mentionMatch) {
       parts.push(
-        <span key={key++} className="px-1 py-0.5 bg-primary/10 text-primary rounded font-medium">
+        <span
+          key={key++}
+          className="px-1 py-0.5 bg-primary/10 text-primary rounded font-medium"
+        >
           @{mentionMatch[1]}
-        </span>
+        </span>,
       );
       remaining = remaining.slice(mentionMatch[0].length);
       continue;
     }
-    
+
     const boldMatch = remaining.match(/^\*\*(.+?)\*\*/);
     if (boldMatch) {
-      parts.push(<strong key={key++} className="font-semibold">{boldMatch[1]}</strong>);
+      parts.push(
+        <strong key={key++} className="font-semibold">
+          {boldMatch[1]}
+        </strong>,
+      );
       remaining = remaining.slice(boldMatch[0].length);
       continue;
     }
-    
+
     const italicMatch = remaining.match(/^\*(.+?)\*/);
     if (italicMatch) {
-      parts.push(<em key={key++} className="italic">{italicMatch[1]}</em>);
+      parts.push(
+        <em key={key++} className="italic">
+          {italicMatch[1]}
+        </em>,
+      );
       remaining = remaining.slice(italicMatch[0].length);
       continue;
     }
-    
+
     const codeMatch = remaining.match(/^`(.+?)`/);
     if (codeMatch) {
       parts.push(
-        <code key={key++} className="px-1.5 py-0.5 bg-muted rounded text-sm font-mono">
+        <code
+          key={key++}
+          className="px-1.5 py-0.5 bg-muted rounded text-sm font-mono"
+        >
           {codeMatch[1]}
-        </code>
+        </code>,
       );
       remaining = remaining.slice(codeMatch[0].length);
       continue;
     }
-    
+
     const nextSpecial = remaining.search(/[\*`@#]/);
     if (nextSpecial === -1) {
       parts.push(remaining);
@@ -393,7 +475,7 @@ function parseInlineMarkdown(
       remaining = remaining.slice(nextSpecial);
     }
   }
-  
+
   return <>{parts}</>;
 }
 
@@ -405,12 +487,21 @@ interface TeamMember {
   full_name?: string;
 }
 
-const reactionsCache = new Map<string, { data: ReactionGroup[]; timestamp: number }>();
+const reactionsCache = new Map<
+  string,
+  { data: ReactionGroup[]; timestamp: number }
+>();
 const CACHE_TTL = 30000;
 
-const bulkReactionsCache = new Map<string, { data: Record<string, ReactionGroup[]>; timestamp: number }>();
+const bulkReactionsCache = new Map<
+  string,
+  { data: Record<string, ReactionGroup[]>; timestamp: number }
+>();
 
-const pinnedMessagesCache = new Map<string, { data: Set<string>; timestamp: number }>();
+const pinnedMessagesCache = new Map<
+  string,
+  { data: Set<string>; timestamp: number }
+>();
 
 interface MessageListProps {
   messages: ChannelMessageWithUser[];
@@ -437,10 +528,21 @@ export function MessageList({
   onCardClick,
   messagesEndRef,
 }: MessageListProps) {
-  const [bulkReactions, setBulkReactions] = useState<Record<string, ReactionGroup[]>>({});
-  const [bulkThreads, setBulkThreads] = useState<Record<string, { reply_count: number; last_reply_at: string; last_replier_name?: string }>>({});
-  const [attachmentUrls, setAttachmentUrls] = useState<Record<string, string>>({});
-  const [pinnedMessageIds, setPinnedMessageIds] = useState<Set<string>>(new Set());
+  const [bulkReactions, setBulkReactions] = useState<
+    Record<string, ReactionGroup[]>
+  >({});
+  const [bulkThreads, setBulkThreads] = useState<
+    Record<
+      string,
+      { reply_count: number; last_reply_at: string; last_replier_name?: string }
+    >
+  >({});
+  const [attachmentUrls, setAttachmentUrls] = useState<Record<string, string>>(
+    {},
+  );
+  const [pinnedMessageIds, setPinnedMessageIds] = useState<Set<string>>(
+    new Set(),
+  );
   const [pinnedMessages, setPinnedMessages] = useState<any[]>([]);
   const [showPinnedBanner, setShowPinnedBanner] = useState(false);
 
@@ -458,15 +560,20 @@ export function MessageList({
     const fetchPinnedMessages = async () => {
       try {
         const response = await fetch(
-          `/api/projects/${projectId}/chat/channels/${channelId}/pins`
+          `/api/projects/${projectId}/chat/channels/${channelId}/pins`,
         );
         if (response.ok) {
           const data = await response.json();
           const pins = data.pins || [];
-          const pinIds = new Set<string>(pins.map((p: any) => p.message?.id).filter(Boolean));
+          const pinIds = new Set<string>(
+            pins.map((p: any) => p.message?.id).filter(Boolean),
+          );
           setPinnedMessageIds(pinIds);
           setPinnedMessages(pins);
-          pinnedMessagesCache.set(channelId, { data: pinIds, timestamp: Date.now() });
+          pinnedMessagesCache.set(channelId, {
+            data: pinIds,
+            timestamp: Date.now(),
+          });
         }
       } catch (error) {
         console.error("Error fetching pinned messages:", error);
@@ -478,23 +585,25 @@ export function MessageList({
 
   useEffect(() => {
     if (messages.length === 0 || !channelId) return;
-    
-    const attachmentMessages = messages.filter(m => m.content?.startsWith("📎 "));
+
+    const attachmentMessages = messages.filter((m) =>
+      m.content?.startsWith("📎 "),
+    );
     if (attachmentMessages.length === 0) return;
 
-    fetchChannelAttachments(projectId, channelId).then(urls => {
+    fetchChannelAttachments(projectId, channelId).then((urls) => {
       setAttachmentUrls(urls);
     });
   }, [messages, projectId, channelId]);
 
   useEffect(() => {
     if (messages.length === 0) return;
-    
+
     if (!channelId) return;
 
-    const cacheKey = `${channelId}-${messages.length}-${messages.map(m => m.id).join(',')}`;
+    const cacheKey = `${channelId}-${messages.length}-${messages.map((m) => m.id).join(",")}`;
     const cached = bulkReactionsCache.get(cacheKey);
-    
+
     if (cached && Date.now() - cached.timestamp < 5000) {
       setBulkReactions(cached.data);
       return;
@@ -502,9 +611,9 @@ export function MessageList({
 
     const fetchBulkReactions = async () => {
       try {
-        const messageIds = messages.map(m => m.id).join(',');
+        const messageIds = messages.map((m) => m.id).join(",");
         const response = await fetch(
-          `/api/projects/${projectId}/chat/channels/${channelId}/messages/bulk-metadata?message_ids=${messageIds}`
+          `/api/projects/${projectId}/chat/channels/${channelId}/messages/bulk-metadata?message_ids=${messageIds}`,
         );
         if (response.ok) {
           const data = await response.json();
@@ -512,17 +621,20 @@ export function MessageList({
           const threads = data.threads || {};
           setBulkReactions(reactions);
           setBulkThreads(threads);
-          bulkReactionsCache.set(cacheKey, { data: reactions, timestamp: Date.now() });
-          
+          bulkReactionsCache.set(cacheKey, {
+            data: reactions,
+            timestamp: Date.now(),
+          });
+
           Object.entries(reactions).forEach(([msgId, reactionData]) => {
-            reactionsCache.set(`${channelId}-${msgId}`, { 
-              data: reactionData as ReactionGroup[], 
-              timestamp: Date.now() 
+            reactionsCache.set(`${channelId}-${msgId}`, {
+              data: reactionData as ReactionGroup[],
+              timestamp: Date.now(),
             });
           });
         }
       } catch (error) {
-        console.error('Error fetching bulk reactions:', error);
+        console.error("Error fetching bulk reactions:", error);
       }
     };
 
@@ -532,19 +644,24 @@ export function MessageList({
   const refreshPinnedMessages = useCallback(() => {
     if (!channelId) return;
     pinnedMessagesCache.delete(channelId);
-    
+
     const fetchPins = async () => {
       try {
         const response = await fetch(
-          `/api/projects/${projectId}/chat/channels/${channelId}/pins`
+          `/api/projects/${projectId}/chat/channels/${channelId}/pins`,
         );
         if (response.ok) {
           const data = await response.json();
           const pins = data.pins || [];
-          const pinIds = new Set<string>(pins.map((p: any) => p.message?.id).filter(Boolean));
+          const pinIds = new Set<string>(
+            pins.map((p: any) => p.message?.id).filter(Boolean),
+          );
           setPinnedMessageIds(pinIds);
           setPinnedMessages(pins);
-          pinnedMessagesCache.set(channelId, { data: pinIds, timestamp: Date.now() });
+          pinnedMessagesCache.set(channelId, {
+            data: pinIds,
+            timestamp: Date.now(),
+          });
         }
       } catch (error) {
         console.error("Error refreshing pinned messages:", error);
@@ -559,7 +676,7 @@ export function MessageList({
         <div className="space-y-6">
           {[...Array(5)].map((_, i) => (
             <div key={i} className="flex gap-3">
-              <Skeleton className="h-10 w-10 rounded-full flex-shrink-0" />
+              <Skeleton className="h-10 w-10 rounded-full shrink-0" />
               <div className="flex-1 space-y-2">
                 <Skeleton className="h-4 w-32" />
                 <Skeleton className="h-20 w-full" />
@@ -584,69 +701,84 @@ export function MessageList({
 
   return (
     <div className="px-6 py-4 space-y-1">
-        {pinnedMessages.length > 0 && (
-          <div className="mb-4">
-            <button
-              onClick={() => setShowPinnedBanner(!showPinnedBanner)}
-              className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors w-full"
-            >
-              <Pin className="h-4 w-4" />
-              <span>{pinnedMessages.length} pinned message{pinnedMessages.length !== 1 ? 's' : ''}</span>
-              <span className="text-xs">({showPinnedBanner ? 'click to hide' : 'click to show'})</span>
-            </button>
-            
-            {showPinnedBanner && (
-              <div className="mt-2 space-y-2 p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-lg">
-                {pinnedMessages.map((pin) => {
-                  const msg = pin.message;
-                  if (!msg) return null;
-                  const sender = teamMembers.find(m => m.user_id === msg.user_id);
-                  return (
-                    <div key={pin.id} className="flex items-start gap-2 text-sm">
-                      <Pin className="h-3 w-3 mt-1 text-amber-600 flex-shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <span className="font-medium">{sender?.full_name || sender?.email?.split('@')[0] || 'Unknown'}: </span>
-                        <span className="text-muted-foreground truncate">{msg.content?.substring(0, 100)}{msg.content?.length > 100 ? '...' : ''}</span>
-                      </div>
+      {pinnedMessages.length > 0 && (
+        <div className="mb-4">
+          <button
+            onClick={() => setShowPinnedBanner(!showPinnedBanner)}
+            className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors w-full"
+          >
+            <Pin className="h-4 w-4" />
+            <span>
+              {pinnedMessages.length} pinned message
+              {pinnedMessages.length !== 1 ? "s" : ""}
+            </span>
+            <span className="text-xs">
+              ({showPinnedBanner ? "click to hide" : "click to show"})
+            </span>
+          </button>
+
+          {showPinnedBanner && (
+            <div className="mt-2 space-y-2 p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-lg">
+              {pinnedMessages.map((pin) => {
+                const msg = pin.message;
+                if (!msg) return null;
+                const sender = teamMembers.find(
+                  (m) => m.user_id === msg.user_id,
+                );
+                return (
+                  <div key={pin.id} className="flex items-start gap-2 text-sm">
+                    <Pin className="h-3 w-3 mt-1 text-amber-600 shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <span className="font-medium">
+                        {sender?.full_name ||
+                          sender?.email?.split("@")[0] ||
+                          "Unknown"}
+                        :{" "}
+                      </span>
+                      <span className="text-muted-foreground truncate">
+                        {msg.content?.substring(0, 100)}
+                        {msg.content?.length > 100 ? "..." : ""}
+                      </span>
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
-        {messages.map((message, index) => {
-          const previousMessage = index > 0 ? messages[index - 1] : null;
-          const showDateDivider = shouldShowDateDivider(message, previousMessage);
-          const isSequential = isMessageSequential(message, previousMessage);
-
-          return (
-            <div key={message.id}>
-              {showDateDivider && (
-                <DateDivider date={new Date(message.created_at)} />
-              )}
-              <MessageItem
-                message={message}
-                isSequential={isSequential}
-                isOwnMessage={message.user_id === userId}
-                userId={userId}
-                projectId={projectId}
-                onEdit={onEditMessage}
-                onDelete={onDeleteMessage}
-                onReplyInThread={onReplyInThread}
-                onCardClick={onCardClick}
-                teamMembers={teamMembers}
-                initialReactions={bulkReactions[message.id] || []}
-                attachmentUrls={attachmentUrls}
-                isPinned={pinnedMessageIds.has(message.id)}
-                onPinChange={refreshPinnedMessages}
-                threadInfo={bulkThreads[message.id]}
-              />
+                  </div>
+                );
+              })}
             </div>
-          );
-        })}
-        {messagesEndRef && <div ref={messagesEndRef} />}
+          )}
+        </div>
+      )}
+
+      {messages.map((message, index) => {
+        const previousMessage = index > 0 ? messages[index - 1] : null;
+        const showDateDivider = shouldShowDateDivider(message, previousMessage);
+        const isSequential = isMessageSequential(message, previousMessage);
+
+        return (
+          <div key={message.id}>
+            {showDateDivider && (
+              <DateDivider date={new Date(message.created_at)} />
+            )}
+            <MessageItem
+              message={message}
+              isSequential={isSequential}
+              isOwnMessage={message.user_id === userId}
+              userId={userId}
+              projectId={projectId}
+              onEdit={onEditMessage}
+              onDelete={onDeleteMessage}
+              onReplyInThread={onReplyInThread}
+              onCardClick={onCardClick}
+              teamMembers={teamMembers}
+              initialReactions={bulkReactions[message.id] || []}
+              attachmentUrls={attachmentUrls}
+              isPinned={pinnedMessageIds.has(message.id)}
+              onPinChange={refreshPinnedMessages}
+              threadInfo={bulkThreads[message.id]}
+            />
+          </div>
+        );
+      })}
+      {messagesEndRef && <div ref={messagesEndRef} />}
     </div>
   );
 }
@@ -666,7 +798,11 @@ interface MessageItemProps {
   attachmentUrls: Record<string, string>;
   isPinned?: boolean;
   onPinChange?: () => void;
-  threadInfo?: { reply_count: number; last_reply_at: string; last_replier_name?: string };
+  threadInfo?: {
+    reply_count: number;
+    last_reply_at: string;
+    last_replier_name?: string;
+  };
 }
 
 function MessageItem({
@@ -702,18 +838,22 @@ function MessageItem({
   }, [initialIsPinned]);
 
   const isAttachment = message.content.startsWith("📎 ");
-  const attachmentFileName = isAttachment ? message.content.replace("📎 ", "") : null;
+  const attachmentFileName = isAttachment
+    ? message.content.replace("📎 ", "")
+    : null;
   const attachmentUrl = isAttachment ? attachmentUrls[message.id] : null;
-  
-  const isImageAttachment = isAttachment && /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(message.content);
-  const isVideoAttachment = isAttachment && /\.(mp4|webm|mov|avi)$/i.test(message.content);
+
+  const isImageAttachment =
+    isAttachment && /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(message.content);
+  const isVideoAttachment =
+    isAttachment && /\.(mp4|webm|mov|avi)$/i.test(message.content);
   const isReviewableAttachment = isImageAttachment || isVideoAttachment;
-  
+
   const imageFileName = attachmentFileName;
   const imageUrl = attachmentUrl;
 
   const uploaderName = message.user_name || "Unknown User";
-  const currentUserMemberInfo = teamMembers.find(m => m.user_id === userId);
+  const currentUserMemberInfo = teamMembers.find((m) => m.user_id === userId);
 
   useEffect(() => {
     if (initialReactions.length > 0) {
@@ -721,59 +861,80 @@ function MessageItem({
     }
   }, [initialReactions]);
 
-  const fetchReactions = useCallback(async (forceRefresh = false) => {
-    const cacheKey = `${message.channel_id}-${message.id}`;
-    const cached = reactionsCache.get(cacheKey);
-    
-    if (!forceRefresh && cached && Date.now() - cached.timestamp < CACHE_TTL) {
-      setReactions(cached.data);
-      return;
-    }
+  const fetchReactions = useCallback(
+    async (forceRefresh = false) => {
+      const cacheKey = `${message.channel_id}-${message.id}`;
+      const cached = reactionsCache.get(cacheKey);
 
-    try {
-      const response = await fetch(
-        `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/reactions`
-      );
-      if (response.ok) {
-        const data = await response.json();
-        const grouped = data.grouped || [];
-        setReactions(grouped);
-        reactionsCache.set(cacheKey, { data: grouped, timestamp: Date.now() });
+      if (
+        !forceRefresh &&
+        cached &&
+        Date.now() - cached.timestamp < CACHE_TTL
+      ) {
+        setReactions(cached.data);
+        return;
       }
-    } catch (error) {
-      console.error("Error fetching reactions:", error);
-    }
-  }, [projectId, message.channel_id, message.id]);
+
+      try {
+        const response = await fetch(
+          `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/reactions`,
+        );
+        if (response.ok) {
+          const data = await response.json();
+          const grouped = data.grouped || [];
+          setReactions(grouped);
+          reactionsCache.set(cacheKey, {
+            data: grouped,
+            timestamp: Date.now(),
+          });
+        }
+      } catch (error) {
+        console.error("Error fetching reactions:", error);
+      }
+    },
+    [projectId, message.channel_id, message.id],
+  );
 
   const handleAddReaction = async (emoji: string) => {
-    const existingReaction = reactions.find(r => r.emoji === emoji && r.hasReacted);
-    
+    const existingReaction = reactions.find(
+      (r) => r.emoji === emoji && r.hasReacted,
+    );
+
     if (existingReaction) {
-      setReactions(prev => prev.map(r => 
-        r.emoji === emoji 
-          ? { ...r, count: r.count - 1, hasReacted: false }
-          : r
-      ).filter(r => r.count > 0));
+      setReactions((prev) =>
+        prev
+          .map((r) =>
+            r.emoji === emoji
+              ? { ...r, count: r.count - 1, hasReacted: false }
+              : r,
+          )
+          .filter((r) => r.count > 0),
+      );
     } else {
-      const existing = reactions.find(r => r.emoji === emoji);
+      const existing = reactions.find((r) => r.emoji === emoji);
       if (existing) {
-        setReactions(prev => prev.map(r => 
-          r.emoji === emoji 
-            ? { ...r, count: r.count + 1, hasReacted: true }
-            : r
-        ));
+        setReactions((prev) =>
+          prev.map((r) =>
+            r.emoji === emoji
+              ? { ...r, count: r.count + 1, hasReacted: true }
+              : r,
+          ),
+        );
       } else {
-        setReactions(prev => [...prev, { emoji, count: 1, users: [userId], hasReacted: true }]);
+        setReactions((prev) => [
+          ...prev,
+          { emoji, count: 1, users: [userId], hasReacted: true },
+        ]);
       }
     }
-    
+
     setReactionPickerOpen(false);
 
     try {
       if (existingReaction) {
         const res = await fetch(
           `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/reactions?emoji=${encodeURIComponent(emoji)}`,
-          { method: "DELETE" }
+          { method: "DELETE" },
         );
         if (!res.ok) {
           const error = await res.json();
@@ -791,7 +952,7 @@ function MessageItem({
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ emoji }),
-          }
+          },
         );
         if (!res.ok) {
           const error = await res.json();
@@ -821,14 +982,14 @@ function MessageItem({
       if (isPinned) {
         const res = await fetch(
           `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/pin`,
-          { method: "DELETE" }
+          { method: "DELETE" },
         );
         if (!res.ok) {
           const error = await res.json();
           throw new Error(error.error || "Failed to unpin message");
         }
         setIsPinned(false);
-        onPinChange?.(); 
+        onPinChange?.();
         toast({
           title: "Message unpinned",
           description: "The message has been unpinned from this channel",
@@ -836,7 +997,7 @@ function MessageItem({
       } else {
         const res = await fetch(
           `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/pin`,
-          { method: "POST" }
+          { method: "POST" },
         );
         if (!res.ok) {
           const error = await res.json();
@@ -853,7 +1014,8 @@ function MessageItem({
       console.error("Pin error:", error);
       toast({
         title: "Error",
-        description: error instanceof Error ? error.message : "Failed to update pin",
+        description:
+          error instanceof Error ? error.message : "Failed to update pin",
         variant: "destructive",
       });
     } finally {
@@ -878,23 +1040,30 @@ function MessageItem({
   const timestamp = format(new Date(message.created_at), "h:mm a");
   const shortTimestamp = format(new Date(message.created_at), "h:mm");
 
-  const isReviewNotification = message.content.startsWith("🔍 REVIEW_NOTIFICATION:");
+  const isReviewNotification = message.content.startsWith(
+    "🔍 REVIEW_NOTIFICATION:",
+  );
 
-  const currentUserMember = teamMembers.find(m => m.user_id === userId);
-  const currentUserName = currentUserMember?.full_name || currentUserMember?.email?.split('@')[0] || '';
-  const isMentioned = currentUserName && message.content.toLowerCase().includes(`@${currentUserName.toLowerCase()}`);
+  const currentUserMember = teamMembers.find((m) => m.user_id === userId);
+  const currentUserName =
+    currentUserMember?.full_name ||
+    currentUserMember?.email?.split("@")[0] ||
+    "";
+  const isMentioned =
+    currentUserName &&
+    message.content.toLowerCase().includes(`@${currentUserName.toLowerCase()}`);
 
   if (isReviewNotification) {
     return (
       <div className="py-2 px-2">
-        <MessageContent 
-          content={message.content} 
-          projectId={projectId} 
-          channelId={message.channel_id} 
-          messageId={message.id} 
-          attachmentUrls={attachmentUrls} 
-          onCardClick={onCardClick} 
-          userName={userName} 
+        <MessageContent
+          content={message.content}
+          projectId={projectId}
+          channelId={message.channel_id}
+          messageId={message.id}
+          attachmentUrls={attachmentUrls}
+          onCardClick={onCardClick}
+          userName={userName}
         />
       </div>
     );
@@ -905,26 +1074,32 @@ function MessageItem({
       className={cn(
         "group relative -mx-2 px-2 rounded-md transition-colors",
         isSequential ? "py-0.5" : "py-2 mt-2",
-        isMentioned && "bg-yellow-50 border-l-2 border-yellow-400"
+        isMentioned && "bg-yellow-50 border-l-2 border-yellow-400",
       )}
-      style={{ backgroundColor: isHovered ? (isMentioned ? 'rgba(250, 204, 21, 0.15)' : 'rgba(0,0,0,0.03)') : (isMentioned ? 'rgba(254, 249, 195, 0.5)' : 'transparent') }}
+      style={{
+        backgroundColor: isHovered
+          ? isMentioned
+            ? "rgba(250, 204, 21, 0.15)"
+            : "rgba(0,0,0,0.03)"
+          : isMentioned
+            ? "rgba(254, 249, 195, 0.5)"
+            : "transparent",
+      }}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
       <div className="flex gap-3">
         {!isSequential ? (
-          <Avatar className="h-10 w-10 flex-shrink-0">
+          <Avatar className="h-10 w-10 shrink-0">
             <AvatarImage src={message.user_avatar_url} />
-            <AvatarFallback>
-              {getInitials(userName)}
-            </AvatarFallback>
+            <AvatarFallback>{getInitials(userName)}</AvatarFallback>
           </Avatar>
         ) : (
-          <div className="w-10 flex-shrink-0 flex items-center justify-end pr-1">
-            <span 
+          <div className="w-10 shrink-0 flex items-center justify-end pr-1">
+            <span
               className={cn(
                 "text-[10px] text-muted-foreground whitespace-nowrap transition-opacity duration-100",
-                isHovered ? "opacity-100" : "opacity-0"
+                isHovered ? "opacity-100" : "opacity-0",
               )}
             >
               {shortTimestamp}
@@ -935,21 +1110,15 @@ function MessageItem({
         <div className="flex-1 min-w-0">
           {!isSequential && (
             <div className="flex items-baseline gap-2 mb-1">
-              <span className="font-semibold text-sm">
-                {userName}
-              </span>
+              <span className="font-semibold text-sm">{userName}</span>
               {userRole && (
                 <Badge variant="secondary" className="text-xs h-5">
                   {userRole}
                 </Badge>
               )}
-              <span className="text-xs text-muted-foreground">
-                {timestamp}
-              </span>
+              <span className="text-xs text-muted-foreground">{timestamp}</span>
               {message.is_edited && (
-                <span className="text-xs text-muted-foreground">
-                  (edited)
-                </span>
+                <span className="text-xs text-muted-foreground">(edited)</span>
               )}
               {isPinned && (
                 <span className="inline-flex items-center gap-1 text-xs text-amber-600">
@@ -980,7 +1149,15 @@ function MessageItem({
             </div>
           ) : (
             <>
-              <MessageContent content={message.content} projectId={projectId} channelId={message.channel_id} messageId={message.id} attachmentUrls={attachmentUrls} onCardClick={onCardClick} userName={message.user_name} />
+              <MessageContent
+                content={message.content}
+                projectId={projectId}
+                channelId={message.channel_id}
+                messageId={message.id}
+                attachmentUrls={attachmentUrls}
+                onCardClick={onCardClick}
+                userName={message.user_name}
+              />
               {reactions.length > 0 && (
                 <div className="flex flex-wrap gap-1 mt-2">
                   {reactions.map((reaction) => (
@@ -993,15 +1170,19 @@ function MessageItem({
                               "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-sm border transition-colors",
                               reaction.hasReacted
                                 ? "bg-primary/10 border-primary/30 text-primary"
-                                : "bg-muted/50 border-border hover:bg-muted"
+                                : "bg-muted/50 border-border hover:bg-muted",
                             )}
                           >
                             <span>{reaction.emoji}</span>
-                            <span className="text-xs font-medium">{reaction.count}</span>
+                            <span className="text-xs font-medium">
+                              {reaction.count}
+                            </span>
                           </button>
                         </TooltipTrigger>
                         <TooltipContent>
-                          {reaction.hasReacted ? "Click to remove" : "Click to add"}
+                          {reaction.hasReacted
+                            ? "Click to remove"
+                            : "Click to add"}
                         </TooltipContent>
                       </Tooltip>
                     </TooltipProvider>
@@ -1036,7 +1217,8 @@ function MessageItem({
                 >
                   <Reply className="h-3.5 w-3.5" />
                   <span className="font-medium">
-                    {threadInfo.reply_count} {threadInfo.reply_count === 1 ? 'reply' : 'replies'}
+                    {threadInfo.reply_count}{" "}
+                    {threadInfo.reply_count === 1 ? "reply" : "replies"}
                   </span>
                   {threadInfo.last_replier_name && (
                     <span className="text-muted-foreground">
@@ -1045,7 +1227,10 @@ function MessageItem({
                   )}
                   {threadInfo.last_reply_at && (
                     <span className="text-muted-foreground">
-                      · {formatDistanceToNow(new Date(threadInfo.last_reply_at), { addSuffix: true })}
+                      ·{" "}
+                      {formatDistanceToNow(new Date(threadInfo.last_reply_at), {
+                        addSuffix: true,
+                      })}
                     </span>
                   )}
                 </button>
@@ -1054,106 +1239,123 @@ function MessageItem({
           )}
         </div>
 
-        <div 
+        <div
           className={cn(
             "absolute top-0 right-2 bg-background border border-border rounded-md shadow-sm flex transition-opacity duration-100",
-            isHovered && !isEditing ? "opacity-100" : "opacity-0 pointer-events-none"
+            isHovered && !isEditing
+              ? "opacity-100"
+              : "opacity-0 pointer-events-none",
           )}
-          style={{ transform: 'translateY(-50%)' }}
+          style={{ transform: "translateY(-50%)" }}
         >
-            <Popover open={reactionPickerOpen} onOpenChange={setReactionPickerOpen}>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8"
-                  title="Add reaction"
-                >
-                  <Smile className="h-4 w-4" />
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-2" align="center" sideOffset={4}>
-                <div className="grid grid-cols-4 gap-1">
-                  {QUICK_REACTIONS.map((emoji) => (
-                    <button
-                      key={emoji}
-                      onClick={() => handleAddReaction(emoji)}
-                      className="p-2 text-xl hover:bg-accent rounded transition-colors"
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-              </PopoverContent>
-            </Popover>
-
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8"
-              title="Reply in thread"
-              onClick={() => onReplyInThread?.(message)}
+          <Popover
+            open={reactionPickerOpen}
+            onOpenChange={setReactionPickerOpen}
+          >
+            <PopoverTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                title="Add reaction"
+              >
+                <Smile className="h-4 w-4" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent
+              className="w-auto p-2"
+              align="center"
+              sideOffset={4}
             >
-              <Reply className="h-4 w-4" />
-            </Button>
-            
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-8 w-8">
-                  <MoreVertical className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => navigator.clipboard.writeText(message.content)}>
-                  <Copy className="h-4 w-4 mr-2" />
-                  Copy text
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={handlePinMessage} disabled={pinLoading}>
-                  <Pin className="h-4 w-4 mr-2" />
-                  {isPinned ? "Unpin message" : "Pin message"}
-                </DropdownMenuItem>
-                {isAttachment && (
-                  <>
-                    <DropdownMenuSeparator />
-                    {isReviewableAttachment && attachmentUrl && (
-                      <DropdownMenuItem onClick={() => setShowImageReview(true)}>
-                        <MessageSquarePlus className="h-4 w-4 mr-2" />
-                        Review {isImageAttachment ? "Image" : "Video"}
-                      </DropdownMenuItem>
-                    )}
-                    {attachmentUrl && (
-                      <DropdownMenuItem onClick={() => setShowSaveToDrive(true)}>
-                        <HardDrive className="h-4 w-4 mr-2" />
-                        Save to Drive
-                      </DropdownMenuItem>
-                    )}
-                    {!attachmentUrl && (
-                      <DropdownMenuItem disabled className="text-muted-foreground">
-                        <HardDrive className="h-4 w-4 mr-2" />
-                        Loading attachment...
-                      </DropdownMenuItem>
-                    )}
-                  </>
-                )}
-                {isOwnMessage && (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => setIsEditing(true)}>
-                      <Edit2 className="h-4 w-4 mr-2" />
-                      Edit message
+              <div className="grid grid-cols-4 gap-1">
+                {QUICK_REACTIONS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    onClick={() => handleAddReaction(emoji)}
+                    className="p-2 text-xl hover:bg-accent rounded transition-colors"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </PopoverContent>
+          </Popover>
+
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            title="Reply in thread"
+            onClick={() => onReplyInThread?.(message)}
+          >
+            <Reply className="h-4 w-4" />
+          </Button>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-8 w-8">
+                <MoreVertical className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                onClick={() => navigator.clipboard.writeText(message.content)}
+              >
+                <Copy className="h-4 w-4 mr-2" />
+                Copy text
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={handlePinMessage}
+                disabled={pinLoading}
+              >
+                <Pin className="h-4 w-4 mr-2" />
+                {isPinned ? "Unpin message" : "Pin message"}
+              </DropdownMenuItem>
+              {isAttachment && (
+                <>
+                  <DropdownMenuSeparator />
+                  {isReviewableAttachment && attachmentUrl && (
+                    <DropdownMenuItem onClick={() => setShowImageReview(true)}>
+                      <MessageSquarePlus className="h-4 w-4 mr-2" />
+                      Review {isImageAttachment ? "Image" : "Video"}
                     </DropdownMenuItem>
-                    <DropdownMenuItem 
-                      onClick={() => onDelete(message.id)}
-                      className="text-destructive"
+                  )}
+                  {attachmentUrl && (
+                    <DropdownMenuItem onClick={() => setShowSaveToDrive(true)}>
+                      <HardDrive className="h-4 w-4 mr-2" />
+                      Save to Drive
+                    </DropdownMenuItem>
+                  )}
+                  {!attachmentUrl && (
+                    <DropdownMenuItem
+                      disabled
+                      className="text-muted-foreground"
                     >
-                      <Trash2 className="h-4 w-4 mr-2" />
-                      Delete message
+                      <HardDrive className="h-4 w-4 mr-2" />
+                      Loading attachment...
                     </DropdownMenuItem>
-                  </>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
+                  )}
+                </>
+              )}
+              {isOwnMessage && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => setIsEditing(true)}>
+                    <Edit2 className="h-4 w-4 mr-2" />
+                    Edit message
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => onDelete(message.id)}
+                    className="text-destructive"
+                  >
+                    <Trash2 className="h-4 w-4 mr-2" />
+                    Delete message
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
 
       {showImageReview && attachmentUrl && attachmentFileName && (
@@ -1165,6 +1367,7 @@ function MessageItem({
             mime_type: isImageAttachment ? "image/*" : "video/*",
             url: attachmentUrl,
           }}
+          projectId={projectId}
           onClose={() => setShowImageReview(false)}
         />
       )}

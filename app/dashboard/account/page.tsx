@@ -1,5 +1,7 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -26,7 +28,7 @@ export default function AccountPage() {
 
   useEffect(() => {
     async function loadUser() {
-      const {user} = useAuth();
+      const { user } = useAuth();
       if (!user) {
         router.push("/login");
         return;
@@ -34,13 +36,15 @@ export default function AccountPage() {
       setUser(user);
       setEmail(user.email || "");
       setFullName(user.user_metadata?.full_name || "");
-      
+
       const { data: userData } = await supabase
-        .from('users')
-        .select('subscription_status, subscription_plan, stripe_customer_id, avatar_url')
-        .eq('id', user.id)
+        .from("users")
+        .select(
+          "subscription_status, subscription_plan, stripe_customer_id, avatar_url",
+        )
+        .eq("id", user.id)
         .single();
-      
+
       setSubscriptionData(userData);
       setAvatarUrl(userData?.avatar_url || null);
       setLoading(false);
@@ -53,18 +57,18 @@ export default function AccountPage() {
       const reader = new FileReader();
       reader.readAsDataURL(file);
       reader.onload = (event) => {
-        const img = document.createElement('img');
+        const img = document.createElement("img");
         img.src = event.target?.result as string;
         img.onload = () => {
-          const canvas = document.createElement('canvas');
-          const ctx = canvas.getContext('2d');
-          
+          const canvas = document.createElement("canvas");
+          const ctx = canvas.getContext("2d");
+
           const MAX_WIDTH = 400;
           const MAX_HEIGHT = 400;
-          
+
           let width = img.width;
           let height = img.height;
-          
+
           if (width > height) {
             if (width > MAX_WIDTH) {
               height *= MAX_WIDTH / width;
@@ -76,21 +80,21 @@ export default function AccountPage() {
               height = MAX_HEIGHT;
             }
           }
-          
+
           canvas.width = width;
           canvas.height = height;
           ctx?.drawImage(img, 0, 0, width, height);
-          
+
           canvas.toBlob(
             (blob) => {
               if (blob) {
                 resolve(blob);
               } else {
-                reject(new Error('Canvas to Blob conversion failed'));
+                reject(new Error("Canvas to Blob conversion failed"));
               }
             },
-            'image/jpeg',
-            0.85 
+            "image/jpeg",
+            0.85,
           );
         };
         img.onerror = reject;
@@ -103,7 +107,7 @@ export default function AccountPage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
+    if (!file.type.startsWith("image/")) {
       toast({
         title: "Invalid file type",
         description: "Please upload an image file",
@@ -116,20 +120,20 @@ export default function AccountPage() {
     try {
       const compressedBlob = await compressImage(file);
       const compressedFile = new File([compressedBlob], file.name, {
-        type: 'image/jpeg',
+        type: "image/jpeg",
       });
 
       const formData = new FormData();
-      formData.append('file', compressedFile);
+      formData.append("file", compressedFile);
 
-      const response = await fetch('/api/upload-avatar', {
-        method: 'POST',
+      const response = await fetch("/api/upload-avatar", {
+        method: "POST",
         body: formData,
       });
 
       if (!response.ok) {
         const error = await response.json();
-        throw new Error(error.error || 'Upload failed');
+        throw new Error(error.error || "Upload failed");
       }
 
       const { avatar_url } = await response.json();
@@ -153,12 +157,12 @@ export default function AccountPage() {
   const handleRemoveAvatar = async () => {
     setUploading(true);
     try {
-      const response = await fetch('/api/upload-avatar', {
-        method: 'DELETE',
+      const response = await fetch("/api/upload-avatar", {
+        method: "DELETE",
       });
 
       if (!response.ok) {
-        throw new Error('Failed to remove avatar');
+        throw new Error("Failed to remove avatar");
       }
 
       setAvatarUrl(null);
@@ -181,7 +185,7 @@ export default function AccountPage() {
     setSaving(true);
     try {
       const { error } = await supabase.auth.updateUser({
-        data: { full_name: fullName }
+        data: { full_name: fullName },
       });
 
       if (error) throw error;
@@ -216,40 +220,132 @@ export default function AccountPage() {
 
       <div className="bg-white rounded-xl p-6">
         <div className="mb-6">
-          <h2 className="text-xl font-bold text-gray-900">Profile Information</h2>
+          <h2 className="text-xl font-bold text-gray-900">
+            Profile Information
+          </h2>
           <p className="text-base text-gray-700 mt-1">
             Update your personal details and profile picture
           </p>
         </div>
-              <div className="space-y-6">
-                {}
-                <div className="flex flex-col items-center gap-4 pb-6 border-b">
-                  <div className="relative">
-                    <AvatarImage
-                      src={avatarUrl}
-                      alt={fullName || email}
-                      fallbackText={fullName}
-                      size="xl"
-                    />
-                    {uploading && (
-                      <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-full">
-                        <Loader2 className="h-6 w-6 animate-spin text-white" />
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex gap-2">
-                    <label htmlFor="avatar-upload">
-                      <button
-                        type="button"
-                        disabled={uploading}
-                        className="group inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-white text-sm font-normal text-gray-900 border border-gray-300 px-4 py-2.5 hover:bg-gray-50 transition-colors cursor-pointer disabled:opacity-50"
-                        onClick={() => document.getElementById('avatar-upload')?.click()}
-                      >
-                        <Camera className="mr-2 h-4 w-4 text-gray-900 group-hover:text-[#1D4ED8] transition-colors" />
-                        <span className="group-hover:text-[#1D4ED8] transition-colors">{avatarUrl ? 'Change Photo' : 'Upload Photo'}</span>
-                      </button>
-                    </label>
-                    <input
-                      id="avatar-upload"
-                      type="file"
-                      accept="image
+        <div className="space-y-6">
+          {}
+          <div className="flex flex-col items-center gap-4 pb-6 border-b">
+            <div className="relative">
+              <AvatarImage
+                src={avatarUrl}
+                alt={fullName || email}
+                fallbackText={fullName}
+                size="xl"
+              />
+              {uploading && (
+                <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-full">
+                  <Loader2 className="h-6 w-6 animate-spin text-white" />
+                </div>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <label htmlFor="avatar-upload">
+                <button
+                  type="button"
+                  disabled={uploading}
+                  className="group inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-white text-sm font-normal text-gray-900 border border-gray-300 px-4 py-2.5 hover:bg-gray-50 transition-colors cursor-pointer disabled:opacity-50"
+                  onClick={() =>
+                    document.getElementById("avatar-upload")?.click()
+                  }
+                >
+                  <Camera className="mr-2 h-4 w-4 text-gray-900 group-hover:text-[#1D4ED8] transition-colors" />
+                  <span className="group-hover:text-[#1D4ED8] transition-colors">
+                    {avatarUrl ? "Change Photo" : "Upload Photo"}
+                  </span>
+                </button>
+              </label>
+              <input
+                id="avatar-upload"
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleAvatarUpload}
+                disabled={uploading}
+              />
+              {avatarUrl && (
+                <button
+                  type="button"
+                  onClick={handleRemoveAvatar}
+                  disabled={uploading}
+                  className="group inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-white text-sm font-normal text-gray-900 border border-gray-300 px-4 py-2.5 hover:bg-gray-50 transition-colors disabled:opacity-50"
+                >
+                  <X className="mr-2 h-4 w-4 text-gray-900 group-hover:text-[#1D4ED8] transition-colors" />
+                  <span className="group-hover:text-[#1D4ED8] transition-colors">
+                    Remove
+                  </span>
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-gray-500 text-center">
+              JPG, PNG, or WebP. Max 5MB. Will be resized to 400x400px.
+            </p>
+          </div>
+
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label
+                htmlFor="fullName"
+                className="text-sm font-bold text-gray-900"
+              >
+                Full Name
+              </Label>
+              <Input
+                id="fullName"
+                type="text"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="Enter your full name"
+                className="h-10 rounded-lg border-gray-200 text-base text-gray-900"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSaveName}
+              disabled={saving || !fullName.trim()}
+              className="inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-[#2463EB] text-white text-base font-semibold px-4 py-2 border-0 shadow-sm hover:bg-[#3B82F6] hover:shadow-md active:bg-[#1D4ED8] transition-all disabled:bg-[#8dadf2] disabled:cursor-not-allowed"
+            >
+              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Save Name
+            </button>
+
+            <div className="space-y-2">
+              <Label
+                htmlFor="email"
+                className="text-sm font-bold text-gray-900"
+              >
+                Email
+              </Label>
+              <Input
+                id="email"
+                type="email"
+                value={email}
+                disabled
+                className="h-10 rounded-lg border-gray-200 bg-white text-base text-gray-600"
+              />
+              <p className="text-xs text-gray-500 italic">
+                Your email address cannot be changed
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label className="text-sm font-bold text-gray-900">
+                Member Since
+              </Label>
+              <Input
+                value={new Date(user?.created_at).toLocaleDateString()}
+                disabled
+                className="h-10 rounded-lg border-gray-200 bg-white text-base text-gray-600"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

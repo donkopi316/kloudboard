@@ -1,17 +1,36 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, CheckCircle2, XCircle, AlertCircle, Plus } from "lucide-react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Calendar as CalendarIcon,
+  CheckCircle2,
+  XCircle,
+  AlertCircle,
+  Plus,
+} from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { PageLayout } from "@/components/page-layout";
 import { CalendarSidebar } from "@/components/calendar/calendar-sidebar";
 import { CreateEventDialog } from "@/components/calendar/create-event-dialog";
 import { DayDetailsDialog } from "@/components/calendar/day-details-dialog";
 import { EventDetailDialog } from "@/components/calendar/event-detail-dialog";
-import { CalendarProvider, useCalendar } from "@/components/calendar/calendar-context";
+import {
+  CalendarProvider,
+  useCalendar,
+} from "@/components/calendar/calendar-context";
 import { MonthView } from "@/components/calendar/views/month-view";
 import { WeekView } from "@/components/calendar/views/week-view";
 import { DayView } from "@/components/calendar/views/day-view";
@@ -47,14 +66,16 @@ function CalendarPageContent() {
     events,
     navigatePrevious,
     navigateNext,
-    navigateToday
+    navigateToday,
   } = useCalendar();
 
   const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
   const [eventDialogOpen, setEventDialogOpen] = useState(false);
   const [detailsDialogOpen, setDetailsDialogOpen] = useState(false);
   const [eventDetailDialogOpen, setEventDetailDialogOpen] = useState(false);
-  const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
+  const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(
+    null,
+  );
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [selectedEndDate, setSelectedEndDate] = useState<Date | null>(null);
   const [loading, setLoading] = useState(false);
@@ -62,36 +83,91 @@ function CalendarPageContent() {
   const [videoEvents, setVideoEvents] = useState<VideoEvent[]>([]);
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
-  const [recurringExpenses, setRecurringExpenses] = useState<CalendarEvent[]>([]);
+  const [recurringExpenses, setRecurringExpenses] = useState<CalendarEvent[]>(
+    [],
+  );
 
-  const [eventToEdit, setEventToEdit] = useState<CalendarEvent | undefined>(undefined);
+  const [eventToEdit, setEventToEdit] = useState<CalendarEvent | undefined>(
+    undefined,
+  );
   const [isGoogleConnected, setIsGoogleConnected] = useState(false);
-  const [checkingGoogleConnection, setCheckingGoogleConnection] = useState(true);
+  const [checkingGoogleConnection, setCheckingGoogleConnection] =
+    useState(true);
   const { toast } = useToast();
   const router = useRouter();
   const supabase = createClient();
 
+  type DayDetailsEvent = {
+    id: string;
+    title: string;
+    description?: string;
+    start_time?: string;
+    end_time?: string;
+    due_date?: string;
+    event_date?: string;
+    all_day?: boolean;
+    color?: string;
+    type: "video" | "meeting" | "reminder";
+    uniqueKey: string;
+    project_id?: string;
+    status?: string;
+    meet_link?: string;
+  };
+  const getEventsForDate = (date: Date): DayDetailsEvent[] => {
+    return events
+      .filter((event) => {
+        const eventDate =
+          event.due_date || event.start_time || event.event_date;
+        return (
+          eventDate &&
+          isSameDay(parseISO(eventDate), date) &&
+          (event.type === "video" ||
+            event.type === "meeting" ||
+            event.type === "reminder")
+        );
+      })
+      .map((event) => ({
+        id: event.id,
+        title: event.title,
+        description: event.description,
+        start_time: event.start_time,
+        end_time: event.end_time,
+        due_date: event.due_date,
+        event_date: event.event_date,
+        all_day: event.all_day,
+        color: event.color,
+        type: event.type as "video" | "meeting" | "reminder",
+        uniqueKey: event.uniqueKey ?? String(event.id ?? ""),
+        project_id: event.project_id,
+        status: event.status,
+        meet_link: event.meet_link,
+      }));
+  };
   useEffect(() => {
     checkGoogleConnection();
 
     const urlParams = new URLSearchParams(window.location.search);
-    if (urlParams.get('google_connected') === 'true') {
+    if (urlParams.get("google_connected") === "true") {
       toast({
         title: "Connected!",
         description: "Google Calendar has been successfully connected",
       });
-      window.history.replaceState({}, '', '/dashboard/calendar');
-    } else if (urlParams.get('error')) {
-      const error = urlParams.get('error');
+      window.history.replaceState({}, "", "/dashboard/calendar");
+    } else if (urlParams.get("error")) {
+      const error = urlParams.get("error");
       toast({
         title: "Connection Failed",
-        description: error === 'no_code' ? 'Authorization code missing' :
-          error === 'invalid_state' ? 'Invalid state parameter' :
-            error === 'oauth_failed' ? 'OAuth authorization failed' :
-              'Failed to connect Google Calendar',
+        description:
+          error === "no_code"
+            ? "Authorization code missing"
+            : error === "invalid_state"
+              ? "Invalid state parameter"
+              : error === "oauth_failed"
+                ? "OAuth authorization failed"
+                : "Failed to connect Google Calendar",
         variant: "destructive",
       });
-      window.history.replaceState({}, '', '/dashboard/calendar');
+      window.history.replaceState({}, "", "/dashboard/calendar");
     }
   }, []);
 
@@ -100,15 +176,15 @@ function CalendarPageContent() {
       const user = useAuth();
       if (user) {
         const { data } = await supabase
-          .from('users')
-          .select('google_refresh_token')
-          .eq('id', user.user.id)
+          .from("users")
+          .select("google_refresh_token")
+          .eq("id", user.user.id)
           .single();
 
         setIsGoogleConnected(!!data?.google_refresh_token);
       }
     } catch (error) {
-      console.error('Error checking Google connection:', error);
+      console.error("Error checking Google connection:", error);
     } finally {
       setCheckingGoogleConnection(false);
     }
@@ -116,7 +192,7 @@ function CalendarPageContent() {
 
   const handleConnectGoogle = async () => {
     try {
-      const response = await fetch('/api/google/auth');
+      const response = await fetch("/api/google/auth");
       const { authUrl } = await response.json();
       window.location.href = authUrl;
     } catch (error) {
@@ -130,7 +206,9 @@ function CalendarPageContent() {
 
   const handleDisconnectGoogle = async () => {
     try {
-      const response = await fetch('/api/google/disconnect', { method: 'POST' });
+      const response = await fetch("/api/google/disconnect", {
+        method: "POST",
+      });
       if (response.ok) {
         setIsGoogleConnected(false);
         toast({
@@ -158,7 +236,8 @@ function CalendarPageContent() {
     };
 
     window.addEventListener("projectChange" as any, handleProjectChange);
-    return () => window.removeEventListener("projectChange" as any, handleProjectChange);
+    return () =>
+      window.removeEventListener("projectChange" as any, handleProjectChange);
   }, []);
 
   useEffect(() => {
@@ -178,28 +257,32 @@ function CalendarPageContent() {
     const combinedEvents: any[] = [];
 
     if (filters.videos) {
-      combinedEvents.push(...videoEvents.map(v => ({
-        ...v,
-        type: 'video',
-        uniqueKey: `video-${v.id}-${v.project_id}`
-      })));
+      combinedEvents.push(
+        ...videoEvents.map((v) => ({
+          ...v,
+          type: "video",
+          uniqueKey: `video-${v.id}-${v.project_id}`,
+        })),
+      );
     }
 
     if (filters.meetings) {
-      const meetingEvents = meetings.map(m => ({
+      const meetingEvents = meetings.map((m) => ({
         ...m,
-        type: 'meeting',
-        uniqueKey: `meeting-${m.id}`
+        type: "meeting",
+        uniqueKey: `meeting-${m.id}`,
       }));
       combinedEvents.push(...meetingEvents);
     }
 
     if (filters.reminders) {
-      combinedEvents.push(...calendarEvents.map(e => ({
-        ...e,
-        type: 'reminder',
-        uniqueKey: `reminder-${e.id}`
-      })));
+      combinedEvents.push(
+        ...calendarEvents.map((e) => ({
+          ...e,
+          type: "reminder",
+          uniqueKey: `reminder-${e.id}`,
+        })),
+      );
     }
 
     if (filters.expenses) {
@@ -207,24 +290,36 @@ function CalendarPageContent() {
     }
 
     setEvents(combinedEvents);
-  }, [videoEvents, meetings, calendarEvents, recurringExpenses, filters, setEvents]);
+  }, [
+    videoEvents,
+    meetings,
+    calendarEvents,
+    recurringExpenses,
+    filters,
+    setEvents,
+  ]);
 
   const fetchUpcomingVideos = async () => {
     if (!currentProjectId) return;
 
     setLoading(true);
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http:'
+      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http:";
       const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       const token = session?.access_token;
-      
-      const response = await fetch(`${baseUrl}/projects/${currentProjectId}/videos`, {
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          'Content-Type': 'application/json',
+
+      const response = await fetch(
+        `${baseUrl}/projects/${currentProjectId}/videos`,
+        {
+          headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            "Content-Type": "application/json",
+          },
         },
-      });
+      );
       if (response.ok) {
         const { videos } = await response.json();
         const videosWithDates = videos
@@ -249,21 +344,26 @@ function CalendarPageContent() {
     if (!currentProjectId) return;
 
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http:'
+      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http:";
       const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       const token = session?.access_token;
-      
-      const response = await fetch(`${baseUrl}/meetings?projectId=${currentProjectId}`, {
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          'Content-Type': 'application/json',
+
+      const response = await fetch(
+        `${baseUrl}/meetings?projectId=${currentProjectId}`,
+        {
+          headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            "Content-Type": "application/json",
+          },
         },
-      });
+      );
       if (response.ok) {
         const { meetings: fetchedMeetings } = await response.json();
         const activeMeetings = (fetchedMeetings || []).filter(
-          (meeting: any) => meeting.sync_status !== 'deleted'
+          (meeting: any) => meeting.sync_status !== "deleted",
         );
         setMeetings(activeMeetings);
       }
@@ -276,17 +376,22 @@ function CalendarPageContent() {
     if (!currentProjectId) return;
 
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http:'
+      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http:";
       const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       const token = session?.access_token;
-      
-      const response = await fetch(`${baseUrl}/events?projectId=${currentProjectId}`, {
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          'Content-Type': 'application/json',
+
+      const response = await fetch(
+        `${baseUrl}/events?projectId=${currentProjectId}`,
+        {
+          headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            "Content-Type": "application/json",
+          },
         },
-      });
+      );
       if (response.ok) {
         const { events: fetchedEvents } = await response.json();
         setCalendarEvents(fetchedEvents || []);
@@ -302,26 +407,42 @@ function CalendarPageContent() {
     try {
       const expenseEvents: CalendarEvent[] = [];
       const now = new Date();
-      now.setHours(0, 0, 0, 0); 
+      now.setHours(0, 0, 0, 0);
 
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http:'
+      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http:";
       const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       const token = session?.access_token;
-      
-      const recurringResponse = await fetch(`${baseUrl}/projects/${currentProjectId}/economy/recurring-costs`, {
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          'Content-Type': 'application/json',
+
+      const recurringResponse = await fetch(
+        `${baseUrl}/projects/${currentProjectId}/economy/recurring-costs`,
+        {
+          headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            "Content-Type": "application/json",
+          },
         },
-      });
+      );
       if (recurringResponse.ok) {
         const { costs } = await recurringResponse.json();
 
         (costs || []).forEach((cost: any) => {
-          if (cost.type === 'recurring' && cost.frequency && cost.category === 'wage') {
-            const startDate = cost.next_payment_date ? new Date(cost.next_payment_date) : now;
-            const dates = generateRecurringDatesFromStart(cost.frequency, startDate, now, 3);
+          if (
+            cost.type === "recurring" &&
+            cost.frequency &&
+            cost.category === "wage"
+          ) {
+            const startDate = cost.next_payment_date
+              ? new Date(cost.next_payment_date)
+              : now;
+            const dates = generateRecurringDatesFromStart(
+              cost.frequency,
+              startDate,
+              now,
+              3,
+            );
 
             dates.forEach((date, index) => {
               expenseEvents.push({
@@ -330,8 +451,8 @@ function CalendarPageContent() {
                 description: `Wage: $${cost.amount} ${cost.frequency}`,
                 event_date: date.toISOString(),
                 all_day: true,
-                type: 'expense',
-                color: '#f59e0b', 
+                type: "expense",
+                color: "#f59e0b",
                 uniqueKey: `wage-${cost.id}-${date.toISOString()}`,
                 amount: cost.amount,
                 frequency: cost.frequency,
@@ -341,19 +462,24 @@ function CalendarPageContent() {
         });
       }
 
-      const expensesResponse = await fetch(`${baseUrl}/projects/${currentProjectId}/economy/expenses`, {
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          'Content-Type': 'application/json',
+      const expensesResponse = await fetch(
+        `${baseUrl}/projects/${currentProjectId}/economy/expenses`,
+        {
+          headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            "Content-Type": "application/json",
+          },
         },
-      });
+      );
       if (expensesResponse.ok) {
         const { expenses } = await expensesResponse.json();
 
         (expenses || []).forEach((expense: any) => {
           if (!expense.date) return;
 
-          const expenseStartDate = new Date(expense.recurring_start_date || expense.date);
+          const expenseStartDate = new Date(
+            expense.recurring_start_date || expense.date,
+          );
           expenseStartDate.setHours(0, 0, 0, 0);
 
           if (expense.is_recurring && expense.recurring_interval) {
@@ -361,7 +487,7 @@ function CalendarPageContent() {
               expense.recurring_interval,
               expenseStartDate,
               now,
-              3
+              3,
             );
 
             dates.forEach((date, index) => {
@@ -371,8 +497,8 @@ function CalendarPageContent() {
                 description: `Recurring ${expense.recurring_interval}: $${expense.amount}`,
                 event_date: date.toISOString(),
                 all_day: true,
-                type: 'expense',
-                color: '#8b5cf6',
+                type: "expense",
+                color: "#8b5cf6",
                 uniqueKey: `expense-recurring-${expense.id}-${date.toISOString()}`,
                 amount: expense.amount,
                 frequency: expense.recurring_interval,
@@ -389,8 +515,8 @@ function CalendarPageContent() {
                 description: `Expense: $${expense.amount}`,
                 event_date: expense.date,
                 all_day: true,
-                type: 'expense',
-                color: '#ef4444', 
+                type: "expense",
+                color: "#ef4444",
                 uniqueKey: `expense-${expense.id}`,
                 amount: expense.amount,
               });
@@ -409,7 +535,7 @@ function CalendarPageContent() {
     frequency: string,
     startDate: Date,
     now: Date,
-    monthsAhead: number
+    monthsAhead: number,
   ): Date[] => {
     const dates: Date[] = [];
     const endDate = new Date(now);
@@ -420,19 +546,19 @@ function CalendarPageContent() {
 
     while (current < now) {
       switch (frequency) {
-        case 'daily':
+        case "daily":
           current.setDate(current.getDate() + 1);
           break;
-        case 'weekly':
+        case "weekly":
           current.setDate(current.getDate() + 7);
           break;
-        case 'biweekly':
+        case "biweekly":
           current.setDate(current.getDate() + 14);
           break;
-        case 'monthly':
+        case "monthly":
           current.setMonth(current.getMonth() + 1);
           break;
-        case 'yearly':
+        case "yearly":
           current.setFullYear(current.getFullYear() + 1);
           break;
         default:
@@ -444,19 +570,19 @@ function CalendarPageContent() {
       dates.push(new Date(current));
 
       switch (frequency) {
-        case 'daily':
+        case "daily":
           current.setDate(current.getDate() + 1);
           break;
-        case 'weekly':
+        case "weekly":
           current.setDate(current.getDate() + 7);
           break;
-        case 'biweekly':
+        case "biweekly":
           current.setDate(current.getDate() + 14);
           break;
-        case 'monthly':
+        case "monthly":
           current.setMonth(current.getMonth() + 1);
           break;
-        case 'yearly':
+        case "yearly":
           current.setFullYear(current.getFullYear() + 1);
           break;
         default:
@@ -479,13 +605,13 @@ function CalendarPageContent() {
     setSelectedDate(date);
     setCurrentDate(date);
 
-    if (view === 'month') {
+    if (view === "month") {
       setDetailsDialogOpen(true);
     }
   };
 
   const handleEventClick = (event: any) => {
-    if (event.type === 'video') {
+    if (event.type === "video") {
       router.push(`/dashboard/board?video=${event.id}`);
       return;
     }
@@ -514,13 +640,15 @@ function CalendarPageContent() {
   };
 
   const handleDeleteEvent = async (eventId: string) => {
-    setCalendarEvents(prev => prev.filter(e => e.id !== eventId.replace('reminder-', '')));
+    setCalendarEvents((prev) =>
+      prev.filter((e) => e.id !== eventId.replace("reminder-", "")),
+    );
   };
 
   const handleDeleteSelectedEvent = async () => {
     if (!selectedEvent) return;
 
-    if (selectedEvent.type !== 'reminder') {
+    if (selectedEvent.type !== "reminder") {
       toast({
         title: "Cannot delete",
         description: "Only calendar events can be deleted from here.",
@@ -530,23 +658,26 @@ function CalendarPageContent() {
     }
 
     try {
-      const eventId = selectedEvent.id || selectedEvent.uniqueKey?.replace('reminder-', '');
-      let baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http:'
-      baseUrl = baseUrl.replace(/\/api\/?$/, '');
+      const eventId =
+        selectedEvent.id || selectedEvent.uniqueKey?.replace("reminder-", "");
+      let baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http:";
+      baseUrl = baseUrl.replace(/\/api\/?$/, "");
       const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       const token = session?.access_token;
-      
+
       const response = await fetch(`${baseUrl}/api/events/${eventId}`, {
-        method: 'DELETE',
+        method: "DELETE",
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          'Content-Type': 'application/json',
+          "Content-Type": "application/json",
         },
       });
 
       if (response.ok) {
-        setCalendarEvents(prev => prev.filter(e => e.id !== eventId));
+        setCalendarEvents((prev) => prev.filter((e) => e.id !== eventId));
         setEventDetailDialogOpen(false);
         setSelectedEvent(null);
         toast({
@@ -577,17 +708,10 @@ function CalendarPageContent() {
     setEventDialogOpen(true);
   };
 
-  const getEventsForDate = (date: Date) => {
-    return events.filter(event => {
-      const eventDate = event.due_date || event.start_time || event.event_date;
-      return eventDate && isSameDay(parseISO(eventDate), date);
-    });
-  };
-
   return (
     <PageLayout>
       <div className="flex flex-col h-full bg-[#FAFAFA]">
-        <div className="flex-shrink-0 px-6 py-3 flex items-center justify-between border-b border-gray-200 bg-white">
+        <div className="shrink-0 px-6 py-3 flex items-center justify-between border-b border-gray-200 bg-white">
           <h1 className="text-2xl font-semibold text-gray-900">Calendar</h1>
 
           <div className="flex items-center gap-3">
@@ -638,7 +762,7 @@ function CalendarPageContent() {
 
             <div className="flex items-center border border-gray-200 rounded-md bg-white">
               <Select value={view} onValueChange={(v: any) => setView(v)}>
-                <SelectTrigger className="w-[80px] h-8 text-sm border-0 focus:ring-0">
+                <SelectTrigger className="w-20 h-8 text-sm border-0 focus:ring-0">
                   <SelectValue placeholder="View" />
                 </SelectTrigger>
                 <SelectContent>
@@ -680,28 +804,24 @@ function CalendarPageContent() {
 
         <div className="flex-1 flex min-h-0 p-4">
           <div className="w-full h-full flex rounded-xl overflow-hidden border border-gray-200 bg-white">
-            <CalendarSidebar
-              onNewEvent={() => setEventDialogOpen(true)}
-            />
+            <CalendarSidebar onNewEvent={() => setEventDialogOpen(true)} />
 
             <div className="flex-1 flex flex-col bg-white min-h-0 overflow-y-auto visible-scrollbar">
-              {view === 'month' && (
-                <MonthView onDayClick={handleDayClick} />
-              )}
-              {view === 'week' && (
+              {view === "month" && <MonthView onDayClick={handleDayClick} />}
+              {view === "week" && (
                 <WeekView
                   onEventClick={handleEventClick}
                   onTimeSlotClick={handleTimeSlotClick}
                   onRangeSelect={handleRangeSelect}
-                  onClearDragState={() => { }}
+                  onClearDragState={() => {}}
                 />
               )}
-              {view === 'day' && (
+              {view === "day" && (
                 <DayView
                   onEventClick={handleEventClick}
                   onTimeSlotClick={handleTimeSlotClick}
                   onRangeSelect={handleRangeSelect}
-                  onClearDragState={() => { }}
+                  onClearDragState={() => {}}
                 />
               )}
             </div>

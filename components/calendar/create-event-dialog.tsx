@@ -64,12 +64,13 @@ export function CreateEventDialog({
         try {
             const { data: { session } = {} as any } = await supabase.auth.getSession();
             const token = session?.access_token;
+            const headers: Record<string, string> = { "Content-Type": "application/json" };
             if (token) {
                 let clean = String(token).trim().replace(/^\"|\"$/g, '');
                 clean = clean.replace(/\r|\n|\s+/g, '');
-                return { Authorization: `Bearer ${clean}`, "Content-Type": "application/json" };
+                headers["Authorization"] = `Bearer ${clean}`;
             }
-            return { "Content-Type": "application/json" };
+            return headers;
         } catch {
             return { "Content-Type": "application/json" };
         }
@@ -577,7 +578,7 @@ export function CreateEventDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto  bg-[hsl(210deg_20%_98.04%)]" >
+            <DialogContent className="sm:max-w-125 max-h-[90vh] overflow-y-auto bg-[hsl(210deg_20%_98.04%)]" >
             <DialogHeader>
                     <DialogTitle>
                         {eventType === "video" ? "Add New Video to Calendar" : eventType === "meeting" ? "Schedule Meeting" : "Create Event"}
@@ -702,7 +703,7 @@ export function CreateEventDialog({
                             <div className="flex items-start gap-3">
                                 {isGoogleConnected ? (
                                     <>
-                                        <CheckCircle2 className="h-5 w-5 text-green-600 mt-0.5 flex-shrink-0" />
+                                        <CheckCircle2 className="h-5 w-5 text-green-600 mt-0.5 shrink-0" />
                                         <div className="flex-1">
                                             <p className="text-sm font-medium text-gray-900">Google Calendar Connected</p>
                                             <p className="text-xs text-gray-600 mt-0.5">
@@ -712,7 +713,7 @@ export function CreateEventDialog({
                                     </>
                                 ) : (
                                     <>
-                                        <AlertCircle className="h-5 w-5 text-amber-600 mt-0.5 flex-shrink-0" />
+                                        <AlertCircle className="h-5 w-5 text-amber-600 mt-0.5 shrink-0" />
                                         <div className="flex-1">
                                             <p className="text-sm font-medium text-gray-900">Google Calendar Not Connected</p>
                                             <p className="text-xs text-gray-600 mt-0.5 mb-2">
@@ -875,9 +876,9 @@ export function CreateEventDialog({
 
                             <div className="relative">
                                 <Label htmlFor="custom-color" className="sr-only">Custom Color</Label>
-                                <div className="flex items-center gap-2 px-3 py-1.5 border border-gray-200 rounded-md hover:border-gray-300 transition-colors cursor-pointer h-[60px]">
+                                <div className="flex items-center gap-2 px-3 py-1.5 border border-gray-200 rounded-md hover:border-gray-300 transition-colors cursor-pointer h-15">
                                     <div
-                                        className="w-5 h-5 rounded border border-gray-300 flex-shrink-0"
+                                        className="w-5 h-5 rounded border border-gray-300 shrink-0"
                                         style={{ backgroundColor: color }}
                                     />
                                     <span className="text-xs text-gray-600 whitespace-nowrap">Custom</span>

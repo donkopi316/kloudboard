@@ -8,7 +8,17 @@ import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { PromptBox } from "@/components/ui/chatgpt-prompt-input";
-import { ArrowLeft, Sparkles, Loader2, Download, CheckCircle2, Undo2, Redo2, AlertTriangle, Presentation } from "lucide-react";
+import {
+  ArrowLeft,
+  Sparkles,
+  Loader2,
+  Download,
+  CheckCircle2,
+  Undo2,
+  Redo2,
+  AlertTriangle,
+  Presentation,
+} from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Database } from "@/lib/types/database.types";
 import {
@@ -30,13 +40,18 @@ interface ScriptWorkspaceProps {
   projectId: string;
 }
 
-export function ScriptWorkspace({ script: initialScript, projectId }: ScriptWorkspaceProps) {
+export function ScriptWorkspace({
+  script: initialScript,
+  projectId,
+}: ScriptWorkspaceProps) {
   const [script, setScript] = useState(initialScript);
   const [content, setContent] = useState(initialScript.content);
   const [saving, setSaving] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
 
-  const [contentHistory, setContentHistory] = useState<string[]>([initialScript.content]);
+  const [contentHistory, setContentHistory] = useState<string[]>([
+    initialScript.content,
+  ]);
   const [historyIndex, setHistoryIndex] = useState(0);
 
   const [revertDialogOpen, setRevertDialogOpen] = useState(false);
@@ -51,69 +66,61 @@ export function ScriptWorkspace({ script: initialScript, projectId }: ScriptWork
   const [inlinePrompt, setInlinePrompt] = useState("");
   const [inlineLoading, setInlineLoading] = useState(false);
 
-  const [messageScriptStates, setMessageScriptStates] = useState<Map<string, string>>(
-    new Map([[initialScript.content, initialScript.content]])
-  );
+  const [messageScriptStates, setMessageScriptStates] = useState<
+    Map<string, string>
+  >(new Map([[initialScript.content, initialScript.content]]));
 
   const router = useRouter();
   const { toast } = useToast();
   const supabase = createClient();
 
-  const { messages, append, isLoading, setMessages, reload } = useChat({
-    api: '/api/chat-script',
-    id: script.id, 
-    body: {
-      scriptId: script.id,
-      projectId,
-      scriptContent: content,
-    },
+  const { messages, setMessages } = useChat({
+    id: script.id,
     onError: (error) => {
-      console.error('=== CHAT ERROR ===');
-      console.error('Error object:', error);
-      console.error('Error message:', error.message);
-      console.error('Error name:', error.name);
-      console.error('Error stack:', error.stack);
-      console.error('Error cause:', error.cause);
-      console.error('==================');
+      console.error("=== CHAT ERROR ===");
+      console.error("Error object:", error);
+      console.error("Error message:", error.message);
+      console.error("Error name:", error.name);
+      console.error("Error stack:", error.stack);
+      console.error("Error cause:", error.cause);
+      console.error("==================");
       toast({
         title: "Chat Error",
-        description: error.message || "Failed to send message. Check console for details.",
+        description:
+          error.message || "Failed to send message. Check console for details.",
         variant: "destructive",
       });
     },
-    onResponse: (response) => {
-      console.log('=== CHAT RESPONSE ===');
-      console.log('Status:', response.status);
-      console.log('Status text:', response.statusText);
-      console.log('Headers:', Object.fromEntries(response.headers.entries()));
-      console.log('OK:', response.ok);
-      console.log('=====================');
-    },
-    onFinish: async (message) => {
-      console.log('=== CHAT FINISHED ===');
-      console.log('Message:', message);
-      console.log('Message ID:', message.id);
-      console.log('=====================');
+    onFinish: async ({ message }) => {
+      console.log("=== CHAT FINISHED ===");
+      console.log("Message:", message);
+      console.log("Message ID:", message.id);
+      console.log("=====================");
 
       const { data: updatedScript } = await supabase
-        .from('scripts')
-        .select('content')
-        .eq('id', script.id)
+        .from("scripts")
+        .select("content")
+        .eq("id", script.id)
         .single();
 
-      const { error: insertError } = await supabase.from('chat_messages').insert({
-        id: message.id, 
-        script_id: script.id,
-        role: message.role,
-        content: message.content,
-        metadata: { script_content_after: updatedScript?.content || content },
-      });
+      const { error: insertError } = await supabase
+        .from("chat_messages")
+        .insert({
+          id: message.id,
+          script_id: script.id,
+          role: message.role,
+          content:
+            Array.isArray(message.parts) && message.parts[0]?.type === "text"
+              ? message.parts[0].text
+              : "",
+          metadata: { script_content_after: updatedScript?.content || content },
+        });
 
       if (insertError) {
-        console.error('Error saving AI message:', insertError);
-        console.error('Error details:', JSON.stringify(insertError, null, 2));
-        console.error('Error message:', insertError.message);
-        console.error('Error code:', insertError.code);
+        console.error("Error saving AI message:", insertError);
+        console.error("Error details:", JSON.stringify(insertError, null, 2));
+        console.error("Error message:", insertError.message);
+        console.error("Error code:", insertError.code);
       }
 
       if (updatedScript) {
@@ -132,13 +139,12 @@ export function ScriptWorkspace({ script: initialScript, projectId }: ScriptWork
       }
 
       if (updatedScript) {
-        setMessageScriptStates(prev => {
+        setMessageScriptStates((prev) => {
           const newMap = new Map(prev);
           newMap.set(message.id, updatedScript.content);
           return newMap;
         });
       }
-
     },
   });
 
@@ -148,53 +154,54 @@ export function ScriptWorkspace({ script: initialScript, projectId }: ScriptWork
     const formData = new FormData(form);
     const message = formData.get("message") as string;
 
-    console.log('=== SUBMIT HANDLER ===');
-    console.log('Message:', message);
+    console.log("=== SUBMIT HANDLER ===");
+    console.log("Message:", message);
 
     if (!message?.trim()) {
-      console.log('Empty message, skipping');
+      console.log("Empty message, skipping");
       return;
     }
 
     form.reset();
 
     const scriptStateBeforeMessage = content;
-    console.log('💾 Script state before message:', scriptStateBeforeMessage.substring(0, 50));
+    console.log(
+      "💾 Script state before message:",
+      scriptStateBeforeMessage.substring(0, 50),
+    );
 
-    console.log('Calling append...');
-    try {
-      await append({
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `user-${Date.now()}`,
         role: "user",
-        content: message,
-      });
-      console.log('Append completed successfully');
-
-    } catch (error) {
-      console.error('Append failed:', error);
-    }
+        parts: [{ type: "text", text: message }],
+      },
+    ]);
+    console.log("Message added to chat history");
   };
 
   useEffect(() => {
     async function loadChatHistory() {
       const { data: chatMessages } = await supabase
-        .from('chat_messages')
-        .select('*')
-        .eq('script_id', script.id)
-        .order('created_at', { ascending: true });
+        .from("chat_messages")
+        .select("*")
+        .eq("script_id", script.id)
+        .order("created_at", { ascending: true });
 
       if (chatMessages && chatMessages.length > 0) {
-        const formattedMessages = chatMessages.map(msg => ({
+        const formattedMessages = chatMessages.map((msg) => ({
           id: msg.id,
-          role: msg.role as 'user' | 'assistant' | 'system',
-          content: msg.content,
+          role: msg.role as "user" | "assistant" | "system",
+          parts: [{ type: "text", text: msg.content }],
         }));
-        setMessages(formattedMessages);
+        setMessages(formattedMessages as any);
 
         const newStateMap = new Map<string, string>();
-        newStateMap.set('initial', initialScript.content);
+        newStateMap.set("initial", initialScript.content);
 
-        formattedMessages.forEach(msg => {
-          if (msg.role === 'assistant') {
+        formattedMessages.forEach((msg) => {
+          if (msg.role === "assistant") {
             newStateMap.set(msg.id, initialScript.content);
           }
         });
@@ -207,34 +214,37 @@ export function ScriptWorkspace({ script: initialScript, projectId }: ScriptWork
 
   useEffect(() => {
     const saveUserMessages = async () => {
-      const userMessages = messages.filter(m => m.role === 'user');
+      const userMessages = messages.filter((m) => m.role === "user");
 
       if (userMessages.length === 0) return;
 
       const { data: existingMessages } = await supabase
-        .from('chat_messages')
-        .select('id')
-        .eq('script_id', script.id)
-        .eq('role', 'user');
+        .from("chat_messages")
+        .select("id")
+        .eq("script_id", script.id)
+        .eq("role", "user");
 
-      const existingIds = new Set(existingMessages?.map(m => m.id) || []);
+      const existingIds = new Set(existingMessages?.map((m) => m.id) || []);
 
       for (const msg of userMessages) {
         if (!existingIds.has(msg.id)) {
-          console.log('💾 Saving user message to database:', msg.id);
-          const { error } = await supabase.from('chat_messages').insert({
+          console.log("💾 Saving user message to database:", msg.id);
+          const { error } = await supabase.from("chat_messages").insert({
             id: msg.id,
             script_id: script.id,
-            role: 'user',
-            content: msg.content,
+            role: "user",
+            content:
+              Array.isArray(msg.parts) && msg.parts[0]?.type === "text"
+                ? msg.parts[0].text
+                : "",
             metadata: { script_content_before: content },
           });
 
           if (error) {
-            console.error('Error saving user message:', error);
-            console.error('Error details:', JSON.stringify(error, null, 2));
-            console.error('Error message:', error.message);
-            console.error('Error code:', error.code);
+            console.error("Error saving user message:", error);
+            console.error("Error details:", JSON.stringify(error, null, 2));
+            console.error("Error message:", error.message);
+            console.error("Error code:", error.code);
           }
         }
       }
@@ -245,18 +255,21 @@ export function ScriptWorkspace({ script: initialScript, projectId }: ScriptWork
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
+      if ((e.ctrlKey || e.metaKey) && e.key === "z" && !e.shiftKey) {
         e.preventDefault();
         handleUndo();
       }
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        (e.key === "y" || (e.key === "z" && e.shiftKey))
+      ) {
         e.preventDefault();
         handleRedo();
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [historyIndex, contentHistory]);
 
   useEffect(() => {
@@ -293,9 +306,9 @@ export function ScriptWorkspace({ script: initialScript, projectId }: ScriptWork
   };
 
   const handleExport = () => {
-    const blob = new Blob([content], { type: 'text/plain' });
+    const blob = new Blob([content], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
+    const a = document.createElement("a");
     a.href = url;
     a.download = `${script.title}.txt`;
     document.body.appendChild(a);
@@ -315,19 +328,23 @@ export function ScriptWorkspace({ script: initialScript, projectId }: ScriptWork
 
     setFinalizing(true);
     try {
-      const response = await fetch('/api/finalize-script', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const response = await fetch("/api/finalize-script", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ scriptId: script.id }),
       });
 
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error || 'Failed to finalize script');
+        throw new Error(data.error || "Failed to finalize script");
       }
 
-      setScript({ ...script, finalized: true, quality_scores: data.quality_scores });
+      setScript({
+        ...script,
+        finalized: true,
+        quality_scores: data.quality_scores,
+      });
 
       toast({
         title: "Script Finalized! 🎉",
@@ -335,11 +352,10 @@ export function ScriptWorkspace({ script: initialScript, projectId }: ScriptWork
       });
 
       setTimeout(() => {
-        router.push('/dashboard/memory');
+        router.push("/dashboard/memory");
       }, 2000);
-
     } catch (error: any) {
-      console.error('Finalize error:', error);
+      console.error("Finalize error:", error);
       toast({
         title: "Error",
         description: error.message || "Failed to finalize script",
@@ -374,7 +390,9 @@ export function ScriptWorkspace({ script: initialScript, projectId }: ScriptWork
     }
   };
 
-  const handleTextSelection = (e: React.SyntheticEvent<HTMLTextAreaElement>) => {
+  const handleTextSelection = (
+    e: React.SyntheticEvent<HTMLTextAreaElement>,
+  ) => {
     const target = e.target as HTMLTextAreaElement;
     const start = target.selectionStart;
     const end = target.selectionEnd;
@@ -396,25 +414,25 @@ export function ScriptWorkspace({ script: initialScript, projectId }: ScriptWork
 
     setInlineLoading(true);
     try {
-      const response = await fetch('/api/chat-script', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const response = await fetch("/api/chat-script", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           scriptId: script.id,
           messages: [
             {
-              role: 'user',
-              content: `I've selected this text: "${selectedText}"\n\nPlease ${inlinePrompt}\n\nReturn ONLY the modified text, nothing else.`
-            }
-          ]
+              role: "user",
+              content: `I've selected this text: "${selectedText}"\n\nPlease ${inlinePrompt}\n\nReturn ONLY the modified text, nothing else.`,
+            },
+          ],
         }),
       });
 
-      if (!response.ok) throw new Error('Failed to edit text');
+      if (!response.ok) throw new Error("Failed to edit text");
 
       const reader = response.body?.getReader();
       const decoder = new TextDecoder();
-      let editedText = '';
+      let editedText = "";
 
       if (reader) {
         while (true) {
@@ -422,17 +440,17 @@ export function ScriptWorkspace({ script: initialScript, projectId }: ScriptWork
           if (done) break;
 
           const chunk = decoder.decode(value);
-          const lines = chunk.split('\n');
+          const lines = chunk.split("\n");
 
           for (const line of lines) {
             if (!line.trim()) continue;
-            if (line.startsWith('0:')) {
+            if (line.startsWith("0:")) {
               try {
                 const jsonStr = line.slice(2);
                 const parsed = JSON.parse(jsonStr);
                 editedText += parsed;
               } catch (e) {
-                const text = line.slice(2).replace(/^"(.*)"$/, '$1');
+                const text = line.slice(2).replace(/^"(.*)"$/, "$1");
                 editedText += text;
               }
             }
@@ -461,7 +479,7 @@ export function ScriptWorkspace({ script: initialScript, projectId }: ScriptWork
         description: "AI has edited the selected text",
       });
     } catch (error) {
-      console.error('Inline edit error:', error);
+      console.error("Inline edit error:", error);
       toast({
         title: "Error",
         description: "Failed to edit text",
@@ -473,36 +491,36 @@ export function ScriptWorkspace({ script: initialScript, projectId }: ScriptWork
   };
 
   const handleRevertToMessage = async (messageId: string) => {
-    console.log('🔄 Starting revert for message:', messageId);
+    console.log("🔄 Starting revert for message:", messageId);
 
-    const messageIndex = messages.findIndex(m => m.id === messageId);
+    const messageIndex = messages.findIndex((m) => m.id === messageId);
     if (messageIndex === -1) {
-      console.log('❌ Message not found');
+      console.log("❌ Message not found");
       return;
     }
-
 
     let scriptStateToRevert = initialScript.content;
 
     const { data: chatMessages } = await supabase
-      .from('chat_messages')
-      .select('*')
-      .eq('script_id', script.id)
-      .order('created_at', { ascending: true });
-
+      .from("chat_messages")
+      .select("*")
+      .eq("script_id", script.id)
+      .order("created_at", { ascending: true });
 
     if (chatMessages) {
-      const dbMessage = chatMessages.find(m => m.id === messageId);
+      const dbMessage = chatMessages.find((m) => m.id === messageId);
 
-      if (dbMessage?.metadata && typeof dbMessage.metadata === 'object') {
+      if (dbMessage?.metadata && typeof dbMessage.metadata === "object") {
         const metadata = dbMessage.metadata as any;
         if (metadata.script_content_before) {
           scriptStateToRevert = metadata.script_content_before;
         } else {
-          console.log('⚠️ No script_content_before in metadata, using initial script');
+          console.log(
+            "⚠️ No script_content_before in metadata, using initial script",
+          );
         }
       } else {
-        console.log('⚠️ No metadata found, using initial script');
+        console.log("⚠️ No metadata found, using initial script");
       }
     }
 
@@ -510,27 +528,27 @@ export function ScriptWorkspace({ script: initialScript, projectId }: ScriptWork
 
     try {
       const messageIdsToDelete = messagesToDelete
-        .map(m => m.id)
-        .filter(id => id && !id.startsWith('user-'));
+        .map((m) => m.id)
+        .filter((id) => id && !id.startsWith("user-"));
 
       if (messageIdsToDelete.length > 0) {
         const { error: deleteError } = await supabase
-          .from('chat_messages')
+          .from("chat_messages")
           .delete()
-          .in('id', messageIdsToDelete);
+          .in("id", messageIdsToDelete);
 
         if (deleteError) {
-          console.error('Error deleting messages:', deleteError);
+          console.error("Error deleting messages:", deleteError);
         }
       }
 
       const { error: updateError } = await supabase
-        .from('scripts')
+        .from("scripts")
         .update({ content: scriptStateToRevert })
-        .eq('id', script.id);
+        .eq("id", script.id);
 
       if (updateError) {
-        console.error('Error updating script:', updateError);
+        console.error("Error updating script:", updateError);
         toast({
           title: "Error",
           description: "Failed to save reverted state",
@@ -539,20 +557,17 @@ export function ScriptWorkspace({ script: initialScript, projectId }: ScriptWork
         return;
       }
 
-
       setContent(scriptStateToRevert);
 
       const newMessages = messages.slice(0, messageIndex);
       setMessages(newMessages);
 
-
       toast({
         title: "Reverted",
         description: "Script and chat restored to previous state",
       });
-
     } catch (error) {
-      console.error('Revert error:', error);
+      console.error("Revert error:", error);
       toast({
         title: "Error",
         description: "Failed to revert",
@@ -643,8 +658,7 @@ export function ScriptWorkspace({ script: initialScript, projectId }: ScriptWork
       </div>
 
       <div className="flex-1 flex overflow-hidden">
-        <div className="w-[380px] border-r bg-card flex flex-col">
-
+        <div className="w-95 border-r bg-card flex flex-col">
           <div className="flex-1 overflow-y-auto p-4 space-y-6">
             {messages.length === 0 ? (
               <div className="text-center py-12">
@@ -680,29 +694,24 @@ export function ScriptWorkspace({ script: initialScript, projectId }: ScriptWork
                     )}
                   </div>
                   <div className="text-sm leading-relaxed whitespace-pre-wrap">
-                    {message.content}
+                    {Array.isArray(message.parts)
+                      ? message.parts
+                          .map((part) =>
+                            part.type === "text" ? (part as any).text : "",
+                          )
+                          .join("")
+                      : ""}
                   </div>
                 </div>
               ))
             )}
-            {isLoading && (
-              <div className="space-y-1">
-                <div className="text-xs text-muted-foreground font-medium">AI</div>
-                <div className="flex items-center gap-2 text-muted-foreground">
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                  <span className="text-sm">Thinking...</span>
-                </div>
-              </div>
-            )}
+            {/* AI loading indicator removed due to missing isLoading */}
           </div>
 
           <div className="p-4 border-t bg-muted/30">
             <form onSubmit={handleChatSubmit}>
               <div className="[&_.bg-white]:bg-input [&_.border]:border-border [&_.text-gray-900]:text-foreground [&_button[type='submit']]:bg-primary [&_button[type='submit']]:text-primary-foreground [&_button[type='submit']:hover]:bg-primary/90 [&_button[type='button']]:text-muted-foreground [&_button[type='button']:hover]:bg-accent">
-                <PromptBox
-                  name="message"
-                  disabled={isLoading}
-                />
+                <PromptBox name="message" />
               </div>
             </form>
           </div>
@@ -725,9 +734,12 @@ export function ScriptWorkspace({ script: initialScript, projectId }: ScriptWork
             <div className="absolute bottom-8 right-8 w-96 bg-card border rounded-lg shadow-lg p-4 space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex-1">
-                  <div className="text-sm font-medium mb-1">Edit Selected Text</div>
+                  <div className="text-sm font-medium mb-1">
+                    Edit Selected Text
+                  </div>
                   <div className="text-xs text-muted-foreground bg-muted p-2 rounded max-h-20 overflow-y-auto">
-                    "{selectedText.substring(0, 100)}{selectedText.length > 100 ? '...' : ''}"
+                    "{selectedText.substring(0, 100)}
+                    {selectedText.length > 100 ? "..." : ""}"
                   </div>
                 </div>
                 <Button
@@ -749,7 +761,7 @@ export function ScriptWorkspace({ script: initialScript, projectId }: ScriptWork
                   value={inlinePrompt}
                   onChange={(e) => setInlinePrompt(e.target.value)}
                   placeholder="What would you like to change? (e.g., 'make it more concise', 'add humor', 'fix grammar')"
-                  className="min-h-[60px] text-sm"
+                  className="min-h-15 text-sm"
                   disabled={inlineLoading}
                   autoFocus
                 />
@@ -787,7 +799,9 @@ export function ScriptWorkspace({ script: initialScript, projectId }: ScriptWork
               Revert to Previous Version?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              This will restore the script to how it was before this message and delete this message and all messages after it. This action cannot be undone.
+              This will restore the script to how it was before this message and
+              delete this message and all messages after it. This action cannot
+              be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

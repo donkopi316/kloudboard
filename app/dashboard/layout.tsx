@@ -23,18 +23,16 @@ const PresenceContext = createContext<PresenceContextType>({
 
 export const usePresenceContext = () => useContext(PresenceContext);
 
-function DashboardLayoutInner({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   const { user, loading: authLoading } = useAuth();
   const [projects, setProjects] = useState<any[]>([]);
   const [currentProjectId, setCurrentProjectId] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [isFirstProject, setIsFirstProject] = useState(true);
-  const [betaStatus, setBetaStatus] = useState<'loading' | 'allowed' | 'blocked'>('loading');
+  const [betaStatus, setBetaStatus] = useState<
+    "loading" | "allowed" | "blocked"
+  >("loading");
   const router = useRouter();
   const isLoadingRef = useRef(false);
 
@@ -43,54 +41,59 @@ function DashboardLayoutInner({
       if (isLoadingRef.current) {
         return;
       }
-      
+
       isLoadingRef.current = true;
-      
+
       try {
         if (!user) {
           router.push("/login");
           return;
         }
 
-          if (!user?.user_metadata?.betaData || user.user_metadata.betaData.notified !== true) {
-            setBetaStatus('blocked');
-            setLoading(false);
-            return;
-          }
-
-          setBetaStatus('allowed');
-
-          const pendingInvitation = localStorage.getItem("pendingInvitation");
-          if (pendingInvitation) {
-            localStorage.removeItem("pendingInvitation");
-            router.push(`/invite/${pendingInvitation}`);
-            return;
-          }
-
-          await new Promise(resolve => setTimeout(resolve, 300));
-          
-          const { data: projectsResponse } = await tokenCall.get('/projects');
-          const projectsData = projectsResponse?.data?.projects || projectsResponse?.projects || [];
-
-          if (projectsData) {
-            setProjects(projectsData);
-            setIsFirstProject(projectsData.length === 0);
-
-            if (projectsData.length === 0) {
-              setShowOnboarding(true);
-            } else {
-              const savedProjectId = localStorage.getItem("selectedProjectId");
-              const initialProjectId =
-                savedProjectId && projectsData.some(p => p.id === savedProjectId)
-                  ? savedProjectId
-                  : projectsData[0].id;
-
-              setCurrentProjectId(initialProjectId);
-              localStorage.setItem("selectedProjectId", initialProjectId);
-            }
-          }
-
+        if (
+          !user?.user_metadata?.betaData ||
+          user.user_metadata.betaData.notified !== true
+        ) {
+          setBetaStatus("blocked");
           setLoading(false);
+          return;
+        }
+
+        setBetaStatus("allowed");
+
+        const pendingInvitation = localStorage.getItem("pendingInvitation");
+        if (pendingInvitation) {
+          localStorage.removeItem("pendingInvitation");
+          router.push(`/invite/${pendingInvitation}`);
+          return;
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, 300));
+
+        const { data: projectsResponse } = await tokenCall.get("/projects");
+        const projectsData =
+          projectsResponse?.data?.projects || projectsResponse?.projects || [];
+
+        if (projectsData) {
+          setProjects(projectsData);
+          setIsFirstProject(projectsData.length === 0);
+
+          if (projectsData.length === 0) {
+            setShowOnboarding(true);
+          } else {
+            const savedProjectId = localStorage.getItem("selectedProjectId");
+            const initialProjectId =
+              savedProjectId &&
+              projectsData.some((p: { id: string }) => p.id === savedProjectId)
+                ? savedProjectId
+                : projectsData[0].id;
+
+            setCurrentProjectId(initialProjectId);
+            localStorage.setItem("selectedProjectId", initialProjectId);
+          }
+        }
+
+        setLoading(false);
       } catch (error) {
         router.push("/login");
         return;
@@ -136,15 +139,18 @@ function DashboardLayoutInner({
 
   const handleOnboardingComplete = async (projectId: string) => {
     try {
-      const { data: projectsResponse } = await tokenCall.get('/projects');
-      const projectsData = projectsResponse?.data?.projects || projectsResponse?.projects || [];
+      const { data: projectsResponse } = await tokenCall.get("/projects");
+      const projectsData =
+        projectsResponse?.data?.projects || projectsResponse?.projects || [];
 
       if (projectsData) {
         setProjects(projectsData);
         setCurrentProjectId(projectId);
         localStorage.setItem("selectedProjectId", projectId);
 
-        window.dispatchEvent(new CustomEvent("projectChange", { detail: projectId }));
+        window.dispatchEvent(
+          new CustomEvent("projectChange", { detail: projectId }),
+        );
       }
     } catch (error) {
       console.error("Error handling onboarding complete:", error);
@@ -172,7 +178,7 @@ function DashboardLayoutInner({
           </DashboardLayout>
 
           {}
-          {betaStatus === 'allowed' && (
+          {betaStatus === "allowed" && (
             <OnboardingModal
               open={showOnboarding}
               onClose={isFirstProject ? undefined : handleOnboardingClose}

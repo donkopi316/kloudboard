@@ -4,7 +4,17 @@ import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Plus, Trash2, Paperclip, ExternalLink, Image, Eye, HardDrive, MoreHorizontal } from "lucide-react";
+import {
+  Loader2,
+  Plus,
+  Trash2,
+  Paperclip,
+  ExternalLink,
+  Image,
+  Eye,
+  HardDrive,
+  MoreHorizontal,
+} from "lucide-react";
 import { VideoAttachment } from "@/lib/types/video.types";
 import { formatDistanceToNow } from "date-fns";
 import { SaveToDriveModal } from "@/components/drive/save-to-drive-modal";
@@ -23,10 +33,12 @@ interface VideoAttachmentsTabProps {
 }
 
 function isImageUrl(url: string): boolean {
-  return /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(url) || 
-         url.includes("image") ||
-         url.includes("imgur") ||
-         url.includes("cloudinary");
+  return (
+    /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(url) ||
+    url.includes("image") ||
+    url.includes("imgur") ||
+    url.includes("cloudinary")
+  );
 }
 
 function isVideoUrl(url: string): boolean {
@@ -43,14 +55,14 @@ function isAllowedAttachment(url: string): boolean {
   return !isVideo && !isAudio;
 }
 
-function AttachmentItem({ 
-  attachment, 
+function AttachmentItem({
+  attachment,
   projectId,
   videoId,
   videoTitle,
-  onDelete 
-}: { 
-  attachment: VideoAttachment; 
+  onDelete,
+}: {
+  attachment: VideoAttachment;
   projectId: string;
   videoId: string;
   videoTitle?: string;
@@ -60,24 +72,29 @@ function AttachmentItem({
   const [showSaveToDrive, setShowSaveToDrive] = useState(false);
   const { toast } = useToast();
 
-  const isImage = attachment.file_type === "image" || isImageUrl(attachment.file_url);
+  const isImage =
+    attachment.file_type === "image" || isImageUrl(attachment.file_url);
   const isReviewable = isImage;
 
-  const fileName = attachment.name || attachment.file_url.split("/").pop() || "file";
+  const fileName =
+    attachment.name || attachment.file_url.split("/").pop() || "file";
 
   return (
     <>
       <div className="flex items-center justify-between p-3 border rounded-lg group hover:bg-muted/50">
         <div className="flex items-center gap-3 flex-1 min-w-0">
           {isImage ? (
-            <Image className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+            <Image className="h-4 w-4 text-muted-foreground shrink-0" />
           ) : (
-            <Paperclip className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+            <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />
           )}
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium truncate">{attachment.name}</p>
             <p className="text-xs text-muted-foreground">
-              Added {formatDistanceToNow(new Date(attachment.created_at), { addSuffix: true })}
+              Added{" "}
+              {formatDistanceToNow(new Date(attachment.created_at), {
+                addSuffix: true,
+              })}
             </p>
           </div>
         </div>
@@ -90,7 +107,7 @@ function AttachmentItem({
           >
             <ExternalLink className="h-4 w-4" />
           </Button>
-          
+
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" className="h-8 w-8">
@@ -124,9 +141,11 @@ function AttachmentItem({
             id: attachment.id,
             name: fileName,
             type: "file",
-            mime_type: isImage ? "image/*" : "video/*",
             url: attachment.file_url,
+            mimeType: isImage ? "image/*" : "video/*",
+            mime_type: isImage ? "image/*" : "video/*",
           }}
+          projectId={projectId}
           onClose={() => setShowReview(false)}
         />
       )}
@@ -136,11 +155,9 @@ function AttachmentItem({
           open={showSaveToDrive}
           onOpenChange={setShowSaveToDrive}
           file={{
-            id: attachment.id,
             name: fileName,
-            type: "file",
-            mime_type: isImage ? "image/*" : "video/*",
             url: attachment.file_url,
+            mimeType: isImage ? "image/*" : "video/*",
           }}
           projectId={projectId}
         />
@@ -149,7 +166,10 @@ function AttachmentItem({
   );
 }
 
-export function VideoAttachmentsTab({ projectId, videoId }: VideoAttachmentsTabProps) {
+export function VideoAttachmentsTab({
+  projectId,
+  videoId,
+}: VideoAttachmentsTabProps) {
   const [attachments, setAttachments] = useState<VideoAttachment[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -162,7 +182,9 @@ export function VideoAttachmentsTab({ projectId, videoId }: VideoAttachmentsTabP
   const fetchAttachments = async () => {
     try {
       setLoading(true);
-      const response = await fetch(`/api/projects/${projectId}/videos/${videoId}/attachments`);
+      const response = await fetch(
+        `/api/projects/${projectId}/videos/${videoId}/attachments`,
+      );
       if (response.ok) {
         const data = await response.json();
         setAttachments(data);
@@ -189,7 +211,7 @@ export function VideoAttachmentsTab({ projectId, videoId }: VideoAttachmentsTabP
     try {
       const response = await fetch(
         `/api/projects/${projectId}/videos/${videoId}/attachments/${attachmentId}`,
-        { method: "DELETE" }
+        { method: "DELETE" },
       );
       if (response.ok) {
         setAttachments(attachments.filter((a) => a.id !== attachmentId));
@@ -214,7 +236,9 @@ export function VideoAttachmentsTab({ projectId, videoId }: VideoAttachmentsTabP
     }
   };
 
-  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
@@ -237,7 +261,7 @@ export function VideoAttachmentsTab({ projectId, videoId }: VideoAttachmentsTabP
         {
           method: "POST",
           body: formData,
-        }
+        },
       );
 
       if (response.ok) {
@@ -291,7 +315,9 @@ export function VideoAttachmentsTab({ projectId, videoId }: VideoAttachmentsTabP
             variant="outline"
             size="sm"
             disabled={uploading}
-            onClick={() => document.getElementById("attachment-upload")?.click()}
+            onClick={() =>
+              document.getElementById("attachment-upload")?.click()
+            }
           >
             {uploading ? (
               <>

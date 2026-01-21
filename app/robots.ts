@@ -17,6 +17,6 @@ export default function robots(): MetadataRoute.Robots {
         ],
       },
     ],
-    sitemap: 'https:
+    sitemap: 'https://kloudboard.com/sitemap.xml',
   };
 }
