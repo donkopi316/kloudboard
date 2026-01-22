@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import Link from "next/link";
-import { normalCall, clearPendingRequests } from "@/lib/axios";
+import { authCall, clearPendingRequests } from "@/lib/axios";
 import axios from "axios";
 import { setAccessToken } from "@/lib/utils/token";
 
@@ -65,7 +65,7 @@ export function AuthForm() {
           }, 1000);
         }
       } else {
-        const {data} = await normalCall.post("/auth/signin", {
+        const { data } = await authCall.post("/auth/signin", {
           email,
           password,
         });
@@ -153,7 +153,7 @@ export function AuthForm() {
                 return;
               }
             } else {
-              const {data} = await normalCall.post("/auth/signin", {
+              const { data } = await authCall.post("/auth/signin", {
                 email,
                 password,
               });

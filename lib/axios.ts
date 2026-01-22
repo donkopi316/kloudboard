@@ -26,6 +26,14 @@ export const normalCall = axios.create({
   },
 });
 
+export const authCall = axios.create({
+  baseURL: backendBaseUrl,
+  timeout: 600000,
+  headers: {
+    "Content-Type": "application/json",
+  },
+});
+
 export const attachmentCall = axios.create({
   baseURL: process.env.NEXT_PUBLIC_BASE_URL,
   timeout: 600000,
