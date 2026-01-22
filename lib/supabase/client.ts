@@ -4,7 +4,8 @@ export function createClient() {
   if (typeof window === "undefined") {
     return null as unknown as ReturnType<typeof createBrowserClient>
   }
-
+  console.log("process.env.NEXT_PUBLIC_SUPABASE_URL------------------>", process.env.NEXT_PUBLIC_SUPABASE_URL)
+  console.log("process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY------------------>", process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   if (!supabaseUrl || !supabaseAnonKey) {
