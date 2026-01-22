@@ -203,6 +203,11 @@ function BetaForm({ variant = "default" }: { variant?: "default" | "hero" }) {
   const [teamSize, setTeamSize] = useState("");
   const [reason, setReason] = useState("");
   const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
+
+  const getBackendOrigin = () => {
+    if (!backendUrl) return "";
+    return backendUrl.replace(/\/?api\/?$/, "");
+  };
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const { toast } = useToast();
@@ -243,7 +248,7 @@ function BetaForm({ variant = "default" }: { variant?: "default" | "hero" }) {
         );
       }
 
-      const response = await fetch(`${backendUrl}/api/beta/signup`, {
+      const response = await fetch(`${getBackendOrigin()}/api/beta/signup`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
