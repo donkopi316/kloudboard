@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'kloudboard — Join the Beta Waitlist',
     description: 'Sign up for early access to the all-in-one workspace for creative teams. Beta launching January 2026. Get 50% off for life.',
-    url: 'https://dev.d2cepym8dp8rmt.amplifyapp.com/beta',
+    url: 'https://app.kloudboard.com/beta',
     images: [
       {
         url: '/og-image.png',
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
     images: ['/og-image.png'],
   },
   alternates: {
-    canonical: 'https://dev.d2cepym8dp8rmt.amplifyapp.com/beta',
+    canonical: 'https://app.kloudboard.com/beta',
   },
 };
 

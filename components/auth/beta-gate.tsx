@@ -133,7 +133,7 @@ export function BetaGate({ children, userEmail }: BetaGateProps) {
             
             <div className="bg-blue-50 rounded-xl p-4 mb-6 text-sm text-blue-800">
               Have any questions? Email us at <br/>
-              <a href="mailto:support@kloudboard.com" className="font-semibold hover:underline">support@kloudboard.com</a>
+              <a href="mailto:support@app.kloudboard.com" className="font-semibold hover:underline">support@app.kloudboard.com</a>
             </div>
           </div>
         </div>

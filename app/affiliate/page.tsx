@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 
 export default function AffiliatePage() {
   useEffect(() => {
-    window.location.href = "https://kloudboard.com/affiliate";
+    window.location.href = "https://app.kloudboard.com/affiliate";
   }, []);
 
   return (

@@ -189,8 +189,8 @@ export default function PrivacyPage() {
             <h2 className="text-2xl font-semibold mb-4">12. Contact Us</h2>
             <p className="text-muted-foreground leading-relaxed">
               If you have questions about this Privacy Policy, please contact us at:{" "}
-              <a href="mailto:support@kloudboard.com" className="text-primary hover:underline">
-                support@kloudboard.com
+              <a href="mailto:support@app.kloudboard.com" className="text-primary hover:underline">
+                support@app.kloudboard.com
               </a>
             </p>
           </section>

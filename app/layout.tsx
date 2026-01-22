@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     template: '%s | kloudboard',
   },
   description: 'The all-in-one workspace for content creators and creative teams. Manage projects, pay your team globally, communicate, and collaborate — all in one place. Launching January 2026.',
-  metadataBase: new URL('https://kloudboard.com'),
+  metadataBase: new URL('https://app.kloudboard.com'),
   keywords: [
     'content creator workspace',
     'creative team management',
@@ -63,7 +63,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'kloudboard — The Workspace for Creative Teams',
     description: 'The all-in-one workspace for content creators. Manage projects, pay your team globally, and collaborate — all in one place. Sign up for the beta waitlist.',
-    url: 'https://kloudboard.com',
+    url: 'https://app.kloudboard.com',
     siteName: 'kloudboard',
     images: [
       {
@@ -97,7 +97,7 @@ export const metadata: Metadata = {
     },
   },
   alternates: {
-    canonical: 'https://kloudboard.com',
+    canonical: 'https://app.kloudboard.com',
   },
 };
 

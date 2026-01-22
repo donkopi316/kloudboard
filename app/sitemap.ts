@@ -1,7 +1,7 @@
 import { MetadataRoute } from "next";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = "https://kloudboard.com";
+  const baseUrl = "https://app.kloudboard.com";
 
   return [
     {
