@@ -239,7 +239,7 @@ export function AuthForm() {
     setLoading(true);
 
     try {
-      const { error } = await supabase.auth.signInWithOAuth({
+      const { error, data } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
           redirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
@@ -249,6 +249,12 @@ export function AuthForm() {
           },
         },
       });
+
+      const {data: {session}} = await supabase.auth.getSession();
+      if (session) {
+        setAccessToken(session.access_token);
+        router.push("/dashboard");
+      }
 
       if (error) throw error;
     } catch (error: any) {
