@@ -202,6 +202,7 @@ function BetaForm({ variant = "default" }: { variant?: "default" | "hero" }) {
   const [website, setWebsite] = useState("");
   const [teamSize, setTeamSize] = useState("");
   const [reason, setReason] = useState("");
+  const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const { toast } = useToast();
@@ -236,7 +237,13 @@ function BetaForm({ variant = "default" }: { variant?: "default" | "hero" }) {
     setLoading(true);
 
     try {
-      const response = await fetch("/api/waitlist", {
+      if (!backendUrl) {
+        throw new Error(
+          "Backend URL is not configured. Please set NEXT_PUBLIC_BACKEND_URL.",
+        );
+      }
+
+      const response = await fetch(`${backendUrl}/api/beta/signup`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
