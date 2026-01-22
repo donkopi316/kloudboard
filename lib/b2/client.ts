@@ -18,14 +18,14 @@ export const B2_BUCKETS = {
 export type B2Bucket = (typeof B2_BUCKETS)[keyof typeof B2_BUCKETS];
 
 function createB2Client(): S3Client {
-  const endpoint = process.env.B2_ENDPOINT;
-  const accessKeyId = process.env.B2_APPLICATION_KEY_ID;
-  const secretAccessKey = process.env.B2_APPLICATION_KEY;
-  const region = process.env.B2_REGION || "us-west-004";
+  const endpoint = process.env.NEXT_PUBLIC_B2_ENDPOINT;
+  const accessKeyId = process.env.NEXT_PUBLIC_B2_APPLICATION_KEY_ID;
+  const secretAccessKey = process.env.NEXT_PUBLIC_B2_APPLICATION_KEY;
+  const region = process.env.NEXT_PUBLIC_B2_REGION || "us-west-004";
 
   if (!endpoint || !accessKeyId || !secretAccessKey) {
     throw new Error(
-      "Missing B2 configuration. Required: B2_ENDPOINT, B2_APPLICATION_KEY_ID, B2_APPLICATION_KEY"
+      "Missing B2 configuration. Required: NEXT_PUBLIC_B2_ENDPOINT, NEXT_PUBLIC_B2_APPLICATION_KEY_ID, NEXT_PUBLIC_B2_APPLICATION_KEY",
     );
   }
 
@@ -52,15 +52,25 @@ export function getB2Client(): S3Client {
 const MAX_FILE_SIZE = 100 * 1024 * 1024;
 
 const ALLOWED_MIME_TYPES = new Set([
-  'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml',
-  'application/pdf',
-  'text/plain', 'text/csv', 'text/markdown',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.ms-excel',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'video/mp4', 'video/webm', 'video/quicktime',
-  'audio/mpeg', 'audio/wav', 'audio/ogg',
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+  "image/svg+xml",
+  "application/pdf",
+  "text/plain",
+  "text/csv",
+  "text/markdown",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+  "audio/mpeg",
+  "audio/wav",
+  "audio/ogg",
 ]);
 
 export async function uploadToB2(
@@ -72,10 +82,10 @@ export async function uploadToB2(
     cacheControl?: string;
     metadata?: Record<string, string>;
     skipTypeValidation?: boolean;
-  }
+  },
 ): Promise<{ key: string; bucket: B2Bucket }> {
-  if (key.includes('..') || key.startsWith('/')) {
-    throw new Error('Invalid file key');
+  if (key.includes("..") || key.startsWith("/")) {
+    throw new Error("Invalid file key");
   }
 
   if (!options?.skipTypeValidation && !ALLOWED_MIME_TYPES.has(contentType)) {
@@ -83,7 +93,7 @@ export async function uploadToB2(
   }
 
   if (body instanceof Buffer && body.length > MAX_FILE_SIZE) {
-    throw new Error('File too large');
+    throw new Error("File too large");
   }
 
   const client = getB2Client();
@@ -107,12 +117,12 @@ const MAX_SIGNED_URL_EXPIRY = 86400;
 export async function getSignedDownloadUrl(
   bucket: B2Bucket,
   key: string,
-  expiresInSeconds: number = 3600
+  expiresInSeconds: number = 3600,
 ): Promise<string> {
   const safeExpiry = Math.min(expiresInSeconds, MAX_SIGNED_URL_EXPIRY);
-  
-  if (key.includes('..') || key.startsWith('/')) {
-    throw new Error('Invalid file key');
+
+  if (key.includes("..") || key.startsWith("/")) {
+    throw new Error("Invalid file key");
   }
 
   const client = getB2Client();
@@ -129,12 +139,12 @@ export async function getSignedUploadUrl(
   bucket: B2Bucket,
   key: string,
   contentType: string,
-  expiresInSeconds: number = 3600
+  expiresInSeconds: number = 3600,
 ): Promise<string> {
   const safeExpiry = Math.min(expiresInSeconds, MAX_SIGNED_URL_EXPIRY);
-  
-  if (key.includes('..') || key.startsWith('/')) {
-    throw new Error('Invalid file key');
+
+  if (key.includes("..") || key.startsWith("/")) {
+    throw new Error("Invalid file key");
   }
 
   const client = getB2Client();
@@ -149,26 +159,26 @@ export async function getSignedUploadUrl(
 }
 
 export function getPublicUrl(bucket: B2Bucket, key: string): string {
-  if (key.includes('..') || key.startsWith('/')) {
-    throw new Error('Invalid file key');
+  if (key.includes("..") || key.startsWith("/")) {
+    throw new Error("Invalid file key");
   }
 
-  const publicUrl = process.env.B2_PUBLIC_URL;
+  const publicUrl = process.env.NEXT_PUBLIC_B2_PUBLIC_URL;
   if (publicUrl) {
     return `${publicUrl}/file/${bucket}/${key}`;
   }
-  
-  const region = process.env.B2_REGION || "us-west-004";
+
+  const region = process.env.NEXT_PUBLIC_B2_REGION || "us-west-004";
   const cluster = region.split("-").pop() || "004";
   return `https://f${cluster}.backblazeb2.com/file/${bucket}/${key}`;
 }
 
 export async function deleteFromB2(
   bucket: B2Bucket,
-  key: string
+  key: string,
 ): Promise<void> {
-  if (key.includes('..') || key.startsWith('/')) {
-    throw new Error('Invalid file key');
+  if (key.includes("..") || key.startsWith("/")) {
+    throw new Error("Invalid file key");
   }
 
   const client = getB2Client();
@@ -183,17 +193,17 @@ export async function deleteFromB2(
 
 export async function deleteMultipleFromB2(
   bucket: B2Bucket,
-  keys: string[]
+  keys: string[],
 ): Promise<void> {
   await Promise.all(keys.map((key) => deleteFromB2(bucket, key)));
 }
 
 export async function fileExistsInB2(
   bucket: B2Bucket,
-  key: string
+  key: string,
 ): Promise<boolean> {
-  if (key.includes('..') || key.startsWith('/')) {
-    throw new Error('Invalid file key');
+  if (key.includes("..") || key.startsWith("/")) {
+    throw new Error("Invalid file key");
   }
 
   const client = getB2Client();

@@ -1,8 +1,8 @@
-import { google } from 'googleapis';
+import { google } from "googleapis";
 
 const SCOPES = [
-  'https://www.googleapis.com/auth/calendar',
-  'https://www.googleapis.com/auth/calendar.events',
+  "https://www.googleapis.com/auth/calendar",
+  "https://www.googleapis.com/auth/calendar.events",
 ];
 
 interface GoogleTokens {
@@ -14,7 +14,7 @@ interface GoogleTokens {
 interface MeetingAttendee {
   email: string;
   name?: string;
-  type: 'internal' | 'external';
+  type: "internal" | "external";
 }
 
 interface CreateEventParams {
@@ -32,9 +32,9 @@ interface CreateEventParams {
 
 export function getOAuth2Client(tokens: GoogleTokens) {
   const oauth2Client = new google.auth.OAuth2(
-    process.env.GOOGLE_CLIENT_ID,
-    process.env.GOOGLE_CLIENT_SECRET,
-    process.env.GOOGLE_REDIRECT_URI
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID,
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_SECRET,
+    process.env.NEXT_PUBLIC_GOOGLE_REDIRECT_URI,
   );
 
   oauth2Client.setCredentials({
@@ -48,15 +48,15 @@ export function getOAuth2Client(tokens: GoogleTokens) {
 
 export function getAuthUrl(state?: string) {
   const oauth2Client = new google.auth.OAuth2(
-    process.env.GOOGLE_CLIENT_ID,
-    process.env.GOOGLE_CLIENT_SECRET,
-    process.env.GOOGLE_REDIRECT_URI
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID,
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_SECRET,
+    process.env.NEXT_PUBLIC_GOOGLE_REDIRECT_URI,
   );
 
   const url = oauth2Client.generateAuthUrl({
-    access_type: 'offline',
+    access_type: "offline",
     scope: SCOPES,
-    prompt: 'consent',
+    prompt: "consent",
     state: state,
   });
 
@@ -65,9 +65,9 @@ export function getAuthUrl(state?: string) {
 
 export async function getTokensFromCode(code: string) {
   const oauth2Client = new google.auth.OAuth2(
-    process.env.GOOGLE_CLIENT_ID,
-    process.env.GOOGLE_CLIENT_SECRET,
-    process.env.GOOGLE_REDIRECT_URI
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID,
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_SECRET,
+    process.env.NEXT_PUBLIC_GOOGLE_REDIRECT_URI,
   );
 
   const { tokens } = await oauth2Client.getToken(code);
@@ -76,9 +76,9 @@ export async function getTokensFromCode(code: string) {
 
 export async function refreshAccessToken(refreshToken: string) {
   const oauth2Client = new google.auth.OAuth2(
-    process.env.GOOGLE_CLIENT_ID,
-    process.env.GOOGLE_CLIENT_SECRET,
-    process.env.GOOGLE_REDIRECT_URI
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID,
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_SECRET,
+    process.env.NEXT_PUBLIC_GOOGLE_REDIRECT_URI,
   );
 
   oauth2Client.setCredentials({
@@ -91,15 +91,15 @@ export async function refreshAccessToken(refreshToken: string) {
 
 export async function createCalendarEvent(
   tokens: GoogleTokens,
-  params: CreateEventParams
+  params: CreateEventParams,
 ) {
   const oauth2Client = getOAuth2Client(tokens);
-  const calendar = google.calendar({ version: 'v3', auth: oauth2Client });
+  const calendar = google.calendar({ version: "v3", auth: oauth2Client });
 
-  const attendees = params.attendees.map(attendee => ({
+  const attendees = params.attendees.map((attendee) => ({
     email: attendee.email,
     displayName: attendee.name,
-    responseStatus: 'needsAction',
+    responseStatus: "needsAction",
   }));
 
   const event = {
@@ -107,26 +107,26 @@ export async function createCalendarEvent(
     description: params.description,
     start: {
       dateTime: params.startTime.toISOString(),
-      timeZone: 'UTC',
+      timeZone: "UTC",
     },
     end: {
       dateTime: params.endTime.toISOString(),
-      timeZone: 'UTC',
+      timeZone: "UTC",
     },
     attendees: attendees,
     conferenceData: {
       createRequest: {
         requestId: params.meetingId || `meet-${Date.now()}`,
         conferenceSolutionKey: {
-          type: 'hangoutsMeet',
+          type: "hangoutsMeet",
         },
       },
     },
     reminders: {
       useDefault: false,
       overrides: [
-        { method: 'email', minutes: 24 * 60 },
-        { method: 'popup', minutes: 30 },
+        { method: "email", minutes: 24 * 60 },
+        { method: "popup", minutes: 30 },
       ],
     },
     guestsCanModify: false,
@@ -135,9 +135,9 @@ export async function createCalendarEvent(
   };
 
   const response = await calendar.events.insert({
-    calendarId: 'primary',
+    calendarId: "primary",
     conferenceDataVersion: 1,
-    sendUpdates: 'all',
+    sendUpdates: "all",
     requestBody: event,
   });
 
@@ -152,38 +152,39 @@ export async function createCalendarEvent(
 export async function updateCalendarEvent(
   tokens: GoogleTokens,
   eventId: string,
-  params: Partial<CreateEventParams>
+  params: Partial<CreateEventParams>,
 ) {
   const oauth2Client = getOAuth2Client(tokens);
-  const calendar = google.calendar({ version: 'v3', auth: oauth2Client });
+  const calendar = google.calendar({ version: "v3", auth: oauth2Client });
 
   const updateData: any = {};
 
   if (params.title) updateData.summary = params.title;
-  if (params.description !== undefined) updateData.description = params.description;
+  if (params.description !== undefined)
+    updateData.description = params.description;
   if (params.startTime) {
     updateData.start = {
       dateTime: params.startTime.toISOString(),
-      timeZone: 'UTC',
+      timeZone: "UTC",
     };
   }
   if (params.endTime) {
     updateData.end = {
       dateTime: params.endTime.toISOString(),
-      timeZone: 'UTC',
+      timeZone: "UTC",
     };
   }
   if (params.attendees) {
-    updateData.attendees = params.attendees.map(attendee => ({
+    updateData.attendees = params.attendees.map((attendee) => ({
       email: attendee.email,
       displayName: attendee.name,
     }));
   }
 
   const response = await calendar.events.patch({
-    calendarId: 'primary',
+    calendarId: "primary",
     eventId: eventId,
-    sendUpdates: 'all',
+    sendUpdates: "all",
     requestBody: updateData,
   });
 
@@ -192,27 +193,24 @@ export async function updateCalendarEvent(
 
 export async function deleteCalendarEvent(
   tokens: GoogleTokens,
-  eventId: string
+  eventId: string,
 ) {
   const oauth2Client = getOAuth2Client(tokens);
-  const calendar = google.calendar({ version: 'v3', auth: oauth2Client });
+  const calendar = google.calendar({ version: "v3", auth: oauth2Client });
 
   await calendar.events.delete({
-    calendarId: 'primary',
+    calendarId: "primary",
     eventId: eventId,
-    sendUpdates: 'all',
+    sendUpdates: "all",
   });
 }
 
-export async function getEventAttendees(
-  tokens: GoogleTokens,
-  eventId: string
-) {
+export async function getEventAttendees(tokens: GoogleTokens, eventId: string) {
   const oauth2Client = getOAuth2Client(tokens);
-  const calendar = google.calendar({ version: 'v3', auth: oauth2Client });
+  const calendar = google.calendar({ version: "v3", auth: oauth2Client });
 
   const response = await calendar.events.get({
-    calendarId: 'primary',
+    calendarId: "primary",
     eventId: eventId,
   });
 
@@ -222,16 +220,16 @@ export async function getEventAttendees(
 export async function watchCalendar(
   tokens: GoogleTokens,
   webhookUrl: string,
-  channelId: string
+  channelId: string,
 ) {
   const oauth2Client = getOAuth2Client(tokens);
-  const calendar = google.calendar({ version: 'v3', auth: oauth2Client });
+  const calendar = google.calendar({ version: "v3", auth: oauth2Client });
 
   const response = await calendar.events.watch({
-    calendarId: 'primary',
+    calendarId: "primary",
     requestBody: {
       id: channelId,
-      type: 'web_hook',
+      type: "web_hook",
       address: webhookUrl,
     },
   });

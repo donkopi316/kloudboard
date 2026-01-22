@@ -1,6 +1,6 @@
-import { Resend } from 'resend';
+import { Resend } from "resend";
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+const resend = new Resend(process.env.NEXT_PUBLIC_RESEND_API_KEY);
 
 export async function sendInvitationEmail({
   to,
@@ -17,7 +17,7 @@ export async function sendInvitationEmail({
 }) {
   try {
     const { data, error } = await resend.emails.send({
-      from: `${process.env.RESEND_FROM_NAME} <${process.env.RESEND_FROM_EMAIL}>`,
+      from: `${process.env.NEXT_PUBLIC_RESEND_FROM_NAME} <${process.env.NEXT_PUBLIC_RESEND_FROM_EMAIL}>`,
       to: [to],
       subject: `You've been invited to join ${projectName}`,
       html: `
@@ -50,13 +50,13 @@ export async function sendInvitationEmail({
     });
 
     if (error) {
-      console.error('Error sending invitation email:', error);
+      console.error("Error sending invitation email:", error);
       return { success: false, error };
     }
 
     return { success: true, data };
   } catch (error) {
-    console.error('Error in sendInvitationEmail:', error);
+    console.error("Error in sendInvitationEmail:", error);
     return { success: false, error };
   }
 }
@@ -64,9 +64,9 @@ export async function sendInvitationEmail({
 export async function sendBetaWelcomeEmail(to: string) {
   try {
     const { data, error } = await resend.emails.send({
-      from: `${process.env.RESEND_FROM_NAME} <${process.env.RESEND_FROM_EMAIL}>`,
+      from: `${process.env.NEXT_PUBLIC_RESEND_FROM_NAME} <${process.env.NEXT_PUBLIC_RESEND_FROM_EMAIL}>`,
       to: [to],
-      subject: 'You\'re on the list!',
+      subject: "You're on the list!",
       html: `
         <!DOCTYPE html PUBLIC "-
         <html style="height:100%" dir="ltr" lang="en">
@@ -94,13 +94,13 @@ export async function sendBetaWelcomeEmail(to: string) {
     });
 
     if (error) {
-      console.error('Error sending beta welcome email:', error);
+      console.error("Error sending beta welcome email:", error);
       return { success: false, error };
     }
 
     return { success: true, data };
   } catch (error) {
-    console.error('Error in sendBetaWelcomeEmail:', error);
+    console.error("Error in sendBetaWelcomeEmail:", error);
     return { success: false, error };
   }
 }
@@ -108,9 +108,9 @@ export async function sendBetaWelcomeEmail(to: string) {
 export async function sendBetaAcceptanceEmail(to: string) {
   try {
     const { data, error } = await resend.emails.send({
-      from: `${process.env.RESEND_FROM_NAME} <${process.env.RESEND_FROM_EMAIL}>`,
+      from: `${process.env.NEXT_PUBLIC_RESEND_FROM_NAME} <${process.env.NEXT_PUBLIC_RESEND_FROM_EMAIL}>`,
       to: [to],
-      subject: 'You\'re in!',
+      subject: "You're in!",
       html: `
         <!DOCTYPE html PUBLIC "-
         <html style="height:100%" dir="ltr" lang="en">
@@ -151,13 +151,13 @@ export async function sendBetaAcceptanceEmail(to: string) {
     });
 
     if (error) {
-      console.error('Error sending beta acceptance email:', error);
+      console.error("Error sending beta acceptance email:", error);
       return { success: false, error };
     }
 
     return { success: true, data };
   } catch (error) {
-    console.error('Error in sendBetaAcceptanceEmail:', error);
+    console.error("Error in sendBetaAcceptanceEmail:", error);
     return { success: false, error };
   }
 }
@@ -175,7 +175,7 @@ export async function sendNotificationEmail({
 }) {
   try {
     const { data, error } = await resend.emails.send({
-      from: `${process.env.RESEND_FROM_NAME} <${process.env.RESEND_FROM_EMAIL}>`,
+      from: `${process.env.NEXT_PUBLIC_RESEND_FROM_NAME} <${process.env.NEXT_PUBLIC_RESEND_FROM_EMAIL}>`,
       to: [to],
       subject: title,
       html: `
@@ -195,13 +195,17 @@ export async function sendNotificationEmail({
                     ${message}
                   </p>
                   
-                  ${link ? `
+                  ${
+                    link
+                      ? `
                     <div style="margin:32px 0">
                       <a href="${link}" style="display:inline-block;background-color:#3B82F6;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:600;font-size:16px">
                         View Details →
                       </a>
                     </div>
-                  ` : ''}
+                  `
+                      : ""
+                  }
                   
                   <p style="font-size:14px;color:#6B7280;margin-top:32px;padding-top:24px;border-top:1px solid #E5E7EB">
                     – kloudboard team<br/>
@@ -216,13 +220,13 @@ export async function sendNotificationEmail({
     });
 
     if (error) {
-      console.error('Error sending notification email:', error);
+      console.error("Error sending notification email:", error);
       return { success: false, error };
     }
 
     return { success: true, data };
   } catch (error) {
-    console.error('Error in sendNotificationEmail:', error);
+    console.error("Error in sendNotificationEmail:", error);
     return { success: false, error };
   }
 }

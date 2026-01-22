@@ -20,7 +20,7 @@ type Payload = {
 
 export async function POST(request: Request) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const serviceRoleKey = process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY;
 
   if (!supabaseUrl || !serviceRoleKey) {
     return NextResponse.json(
@@ -45,21 +45,19 @@ export async function POST(request: Request) {
 
   try {
     const supabase = createServiceClient();
-    const { error } = await supabase
-      .from("onboarding_answers")
-      .upsert(
-        {
-          user_id: payload.userId,
-          project_id: payload.projectId,
-          usage_type: payload.usageType,
-          content_formats: payload.contentFormats,
-          platforms: payload.platforms,
-          team_size: payload.teamSize,
-          tools: payload.tools,
-          payment_methods: payload.paymentMethods,
-        },
-        { onConflict: "user_id" },
-      );
+    const { error } = await supabase.from("onboarding_answers").upsert(
+      {
+        user_id: payload.userId,
+        project_id: payload.projectId,
+        usage_type: payload.usageType,
+        content_formats: payload.contentFormats,
+        platforms: payload.platforms,
+        team_size: payload.teamSize,
+        tools: payload.tools,
+        payment_methods: payload.paymentMethods,
+      },
+      { onConflict: "user_id" },
+    );
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });

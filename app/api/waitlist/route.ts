@@ -12,7 +12,7 @@ const SUPPORTED_SOURCES = new Set(["beta", "beta-page", "landing"]);
 
 export async function POST(request: Request) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const serviceRoleKey = process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY;
 
   if (!supabaseUrl || !serviceRoleKey) {
     return NextResponse.json(
@@ -33,9 +33,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Email is required" }, { status: 400 });
   }
 
-  const source = payload.source && SUPPORTED_SOURCES.has(payload.source)
-    ? payload.source
-    : "beta";
+  const source =
+    payload.source && SUPPORTED_SOURCES.has(payload.source)
+      ? payload.source
+      : "beta";
 
   try {
     const supabase = createServiceClient();

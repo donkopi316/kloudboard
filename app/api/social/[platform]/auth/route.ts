@@ -40,8 +40,8 @@ const OAUTH_CONFIGS: Record<
   tiktok: {
     authUrl: "https://www.tiktok.com/auth/authorize/", // Replace with actual TikTok OAuth URL
     scopes: ["user.info.basic", "video.list"],
-    clientIdEnv: "TIKTOK_CLIENT_ID",
-    clientSecretEnv: "TIKTOK_CLIENT_SECRET",
+    clientIdEnv: "NEXT_PUBLIC_TIKTOK_CLIENT_ID",
+    clientSecretEnv: "NEXT_PUBLIC_TIKTOK_CLIENT_SECRET",
   },
   facebook: {
     authUrl: "https://www.facebook.com/v17.0/dialog/oauth", // Replace with actual Facebook OAuth URL
@@ -52,8 +52,8 @@ const OAUTH_CONFIGS: Record<
   twitter: {
     authUrl: "https://twitter.com/i/oauth2/authorize", // Replace with actual Twitter OAuth2 URL
     scopes: ["tweet.read", "users.read", "offline.access"],
-    clientIdEnv: "TWITTER_CLIENT_ID",
-    clientSecretEnv: "TWITTER_CLIENT_SECRET",
+    clientIdEnv: "NEXT_PUBLIC_TWITTER_CLIENT_ID",
+    clientSecretEnv: "NEXT_PUBLIC_TWITTER_CLIENT_SECRET",
   },
 };
 
