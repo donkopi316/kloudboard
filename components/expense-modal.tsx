@@ -178,14 +178,15 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
       if (existingCategory) {
         categoryId = existingCategory.id;
       } else {
-        if (user) {
+        const userId = user?.id ?? user?.user?.id;
+        if (userId) {
           const colors = ['#3B82F6', '#8B5CF6', '#10B981', '#F59E0B', '#EF4444', '#6366F1', '#EC4899', '#14B8A6'];
           const randomColor = colors[Math.floor(Math.random() * colors.length)];
           
           const { data: newCategory } = await supabase
             .from('categories')
             .insert({
-              user_id: user.user.id,
+              user_id: userId,
               project_id: projectId,
               name: data.category,
               type: 'expense',
@@ -211,11 +212,12 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
       if (existingSource) {
         paymentSourceId = existingSource.id;
       } else {
-        if (user) {
+        const userId = user?.id ?? user?.user?.id;
+        if (userId) {
           const { data: newSource } = await supabase
             .from('payment_sources')
             .insert({
-              user_id: user.user.id,
+              user_id: userId,
               name: data.payment_source,
               type: 'expense',
             })
@@ -250,14 +252,15 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
     setLoading(true);
 
     try {
-      if (!user) throw new Error("Not authenticated");
+      const userId = user?.id ?? user?.user?.id;
+      if (!userId) throw new Error("Not authenticated");
 
       const amount = parseFloat(formData.amount);
 
       let error;
       if (expense) {
         const expenseData = {
-          user_id: user.user.id,
+          user_id: userId,
           project_id: projectId,
           name: formData.name,
           amount: amount,
@@ -279,7 +282,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
         error = result.error;
       } else {
         const expenseData = {
-          user_id: user.user.id,
+          user_id: userId,
           project_id: projectId,
           name: formData.name,
           amount: amount,
