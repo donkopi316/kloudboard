@@ -236,16 +236,15 @@ function BetaForm({ variant = "default" }: { variant?: "default" | "hero" }) {
     setLoading(true);
 
     try {
-      let baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
-      baseUrl = baseUrl.replace(/\/?api\/?$/, "");
-      const response = await normalCall.post(`${baseUrl}/api/beta/signup`, {
-        email,
-        creatorType,
-        website,
-        teamSize,
-        reason,
+      const response = await fetch("/api/waitlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email,
+          source: "beta",
+        }),
       });
-      if (!response.data.success) throw new Error("Failed to submit");
+      if (!response.ok) throw new Error("Failed to submit");
 
       setSubmitted(true);
       toast({

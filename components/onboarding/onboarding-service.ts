@@ -51,23 +51,20 @@ export class OnboardingService {
       formData.otherToolText
     );
 
-    await this.supabase
-      .from("onboarding_answers")
-      .upsert(
-        {
-          user_id: userId,
-          project_id: projectId,
-          usage_type: { value: formData.usageType },
-          content_formats: formatsData,
-          platforms: platformsData,
-          team_size: { value: formData.teamSize },
-          tools: toolsData,
-          payment_methods: paymentData,
-        },
-        {
-          onConflict: "user_id",
-        }
-      );
+    await fetch("/api/onboarding/answers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userId,
+        projectId,
+        usageType: { value: formData.usageType },
+        contentFormats: formatsData,
+        platforms: platformsData,
+        teamSize: { value: formData.teamSize },
+        tools: toolsData,
+        paymentMethods: paymentData,
+      }),
+    });
   }
 
   private prepareFormatsData(selectedFormats: string[]) {
