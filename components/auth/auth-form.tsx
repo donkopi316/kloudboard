@@ -13,7 +13,7 @@ import { setAccessToken } from "@/lib/utils/token";
 
 export function AuthForm() {
   const searchParams = useSearchParams();
-  const mode = searchParams.get("mode");
+  const mode = searchParams?.get("mode");
   const [isSignUp, setIsSignUp] = useState(mode === "signup");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
