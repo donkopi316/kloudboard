@@ -6,6 +6,7 @@ export function createClient() {
   }
   console.log("process.env.NEXT_PUBLIC_SUPABASE_URL------------------>", process.env.NEXT_PUBLIC_SUPABASE_URL)
   console.log("process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY------------------>", process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
+  console.log("process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY------------------>", process.env.B2_APPLICATION_KEY_ID)
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   if (!supabaseUrl || !supabaseAnonKey) {
