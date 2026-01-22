@@ -16,11 +16,10 @@ export const clearPendingRequests = () => {
   pendingRequests.clear();
 };
 
-const backendBaseUrl =
-  process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL;
+const backendBaseUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
 
 export const normalCall = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_BASE_URL,
+  baseURL: backendBaseUrl || process.env.NEXT_PUBLIC_BASE_URL,
   timeout: 600000,
   headers: {
     "Content-Type": "application/json",
@@ -59,6 +58,12 @@ attachmentCall.interceptors.request.use(
 
 tokenCall.interceptors.request.use(
   async (req) => {
+    if (!backendBaseUrl) {
+      return Promise.reject(
+        new Error("NEXT_PUBLIC_BACKEND_URL is required for auth requests"),
+      );
+    }
+
     const token = getAccessToken();
 
     if (token) {
@@ -114,9 +119,12 @@ normalCall.interceptors.request.use(
     const isBetaStatus = url.includes("/beta/status");
 
     if (isAuthEndpoint) {
-      if (backendBaseUrl) {
-        req.baseURL = backendBaseUrl;
+      if (!backendBaseUrl) {
+        return Promise.reject(
+          new Error("NEXT_PUBLIC_BACKEND_URL is required for auth requests"),
+        );
       }
+      req.baseURL = backendBaseUrl;
       if (req.headers) {
         delete req.headers.Authorization;
         delete req.headers.authorization;
