@@ -40,12 +40,13 @@ export function AddPaymentSourceModal({ isOpen, onClose, type, onAdd, paymentSou
 
     setLoading(true);
     try {
-      if (!user) throw new Error("Not authenticated");
+      const userId = user?.id ?? user?.user?.id;
+      if (!userId) throw new Error("Not authenticated");
 
       const { data: newSource, error } = await supabase
         .from('payment_sources')
         .insert({
-          user_id: user.user.id,
+          user_id: userId,
           name: name.trim(),
           type: type,
         })
