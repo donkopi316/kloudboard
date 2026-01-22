@@ -16,6 +16,9 @@ export const clearPendingRequests = () => {
   pendingRequests.clear();
 };
 
+const backendBaseUrl =
+  process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL;
+
 export const normalCall = axios.create({
   baseURL: process.env.NEXT_PUBLIC_BASE_URL,
   timeout: 600000,
@@ -33,7 +36,7 @@ export const attachmentCall = axios.create({
 });
 
 export const tokenCall = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_BASE_URL,
+  baseURL: backendBaseUrl,
   timeout: 600000,
   headers: {
     "Content-Type": "application/x-www-form-urlencoded",
@@ -111,6 +114,9 @@ normalCall.interceptors.request.use(
     const isBetaStatus = url.includes("/beta/status");
 
     if (isAuthEndpoint) {
+      if (backendBaseUrl) {
+        req.baseURL = backendBaseUrl;
+      }
       if (req.headers) {
         delete req.headers.Authorization;
         delete req.headers.authorization;
