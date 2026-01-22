@@ -11,8 +11,8 @@ export function SettingsSkeleton() {
           </div>
         </div>
 
-        <div className="flex-1 overflow-hidden rounded-xl border shadow-sm bg-background flex">
-          <div className="w-64 border-r bg-gray-50/30 p-4 hidden lg:block">
+        <div className="flex-1 overflow-hidden rounded-xl border border-[#e2e5e9] shadow-sm bg-background flex">
+          <div className="w-64 border-r border-[#e2e5e9] bg-gray-50/30 p-4 hidden lg:block">
             <div className="space-y-6">
               {[...Array(3)].map((_, i) => (
                 <div key={i} className="space-y-2">
@@ -30,7 +30,7 @@ export function SettingsSkeleton() {
           <div className="flex-1 overflow-y-auto p-8">
             <div className="w-full space-y-6">
               {[...Array(3)].map((_, i) => (
-                <div key={i} className="space-y-4 border-b pb-6 last:border-0">
+                <div key={i} className="space-y-4 border-b border-[#e2e5e9] pb-6 last:border-0">
                   <div className="space-y-2">
                     <Skeleton className="h-5 w-48" />
                     <Skeleton className="h-4 w-96" />

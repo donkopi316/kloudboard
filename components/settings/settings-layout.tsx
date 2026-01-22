@@ -71,57 +71,59 @@ interface SettingsLayoutProps {
 
 export function SettingsLayout({ children, currentSection, isOwner }: SettingsLayoutProps) {
   return (
-    <div className="flex flex-1 min-h-0 bg-[#FAFAFA]">
-      <aside className="w-56 flex flex-col border-r border-[#e2e5e9] shrink-0 bg-white">
-        <div className="flex-1 overflow-y-auto">
-          <nav className="space-y-6 px-4 pt-6 pb-4">
-            {settingsSections.map((section) => {
-              const visibleItems = section.items.filter(
-                (item) => !item.ownerOnly || isOwner
-              );
-              if (visibleItems.length === 0) return null;
+    <div className="flex flex-1 min-h-0 bg-[#FAFAFA] p-6">
+      <div className="flex flex-1 overflow-hidden rounded-2xl border border-[#e2e5e9] bg-white shadow-sm">
+        <aside className="w-60 flex flex-col border-r border-[#e2e5e9] shrink-0 bg-[#f8fafc]">
+          <div className="flex-1 overflow-y-auto">
+            <nav className="space-y-6 px-4 pt-6 pb-4">
+              {settingsSections.map((section) => {
+                const visibleItems = section.items.filter(
+                  (item) => !item.ownerOnly || isOwner
+                );
+                if (visibleItems.length === 0) return null;
 
-              return (
-                <div key={section.id} className="space-y-1">
-                  <p className="text-[11px] font-bold text-gray-900 uppercase tracking-wider mb-3 px-3">
-                    {section.label}
-                  </p>
-                  <div className="space-y-1">
-                    {visibleItems.map((item) => {
-                      const Icon = item.icon;
-                      const isActive = currentSection === item.id;
-                      return (
-                        <Link
-                          key={item.id}
-                          href={item.href || `/dashboard/settings?section=${item.id}`}
-                          className={cn(
-                            "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-200 h-10",
-                            isActive
-                              ? "bg-[#2463EB] text-white font-medium"
-                              : "text-gray-700 hover:bg-gray-100 hover:text-gray-900"
-                          )}
-                        >
-                          <Icon className={cn(
-                            "h-4 w-4 shrink-0",
-                            isActive ? "text-white" : "text-gray-500"
-                          )} />
-                          <span>{item.label}</span>
-                        </Link>
-                      );
-                    })}
+                return (
+                  <div key={section.id} className="space-y-1">
+                    <p className="text-[11px] font-bold text-[#6b7280] uppercase tracking-wider mb-3 px-3">
+                      {section.label}
+                    </p>
+                    <div className="space-y-1">
+                      {visibleItems.map((item) => {
+                        const Icon = item.icon;
+                        const isActive = currentSection === item.id;
+                        return (
+                          <Link
+                            key={item.id}
+                            href={item.href || `/dashboard/settings?section=${item.id}`}
+                            className={cn(
+                              "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-200 h-10",
+                              isActive
+                                ? "bg-[#2463EB] text-white font-medium"
+                                : "text-[#4b5563] hover:bg-white hover:text-[#111827]"
+                            )}
+                          >
+                            <Icon className={cn(
+                              "h-4 w-4 shrink-0",
+                              isActive ? "text-white" : "text-[#9ca3af]"
+                            )} />
+                            <span>{item.label}</span>
+                          </Link>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </nav>
-        </div>
-      </aside>
+                );
+              })}
+            </nav>
+          </div>
+        </aside>
 
-      <main className="flex-1 overflow-y-auto bg-[#FAFAFA]">
-        <div className="p-8">
-          {children}
-        </div>
-      </main>
+        <main className="flex-1 overflow-y-auto bg-white">
+          <div className="p-8">
+            {children}
+          </div>
+        </main>
+      </div>
     </div>
   );
 }
