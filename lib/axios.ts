@@ -64,6 +64,44 @@ attachmentCall.interceptors.request.use(
   },
 );
 
+authCall.interceptors.request.use(
+  async (req) => {
+    if (!backendBaseUrl) {
+      return Promise.reject(
+        new Error("NEXT_PUBLIC_BACKEND_URL is required for auth requests"),
+      );
+    }
+
+    req.baseURL = backendBaseUrl;
+
+    const requestKey = generateRequestKey(req);
+    if (pendingRequests.has(requestKey)) {
+      return Promise.reject(new axios.CanceledError("Duplicate request"));
+    }
+    pendingRequests.set(requestKey, true);
+
+    return req;
+  },
+  (error) => {
+    return Promise.reject(error);
+  },
+);
+
+authCall.interceptors.response.use(
+  (response) => {
+    const requestKey = generateRequestKey(response.config);
+    pendingRequests.delete(requestKey);
+    return response;
+  },
+  (error) => {
+    if (error.config) {
+      const requestKey = generateRequestKey(error.config);
+      pendingRequests.delete(requestKey);
+    }
+    return Promise.reject(error);
+  },
+);
+
 tokenCall.interceptors.request.use(
   async (req) => {
     if (!backendBaseUrl) {

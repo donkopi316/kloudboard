@@ -22,6 +22,15 @@ export function AuthForm() {
   const { toast } = useToast();
   const supabase = createClient();
   const isSubmittingRef = useRef(false);
+  const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
+
+  const ensureBackendUrl = () => {
+    if (!backendUrl) {
+      throw new Error(
+        "Backend URL is not configured. Please set NEXT_PUBLIC_BACKEND_URL.",
+      );
+    }
+  };
 
   useEffect(() => {
     setIsSignUp(mode === "signup");
@@ -65,6 +74,7 @@ export function AuthForm() {
           }, 1000);
         }
       } else {
+        ensureBackendUrl();
         const { data } = await authCall.post("/auth/signin", {
           email,
           password,
@@ -153,6 +163,7 @@ export function AuthForm() {
                 return;
               }
             } else {
+              ensureBackendUrl();
               const { data } = await authCall.post("/auth/signin", {
                 email,
                 password,
