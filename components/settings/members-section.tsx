@@ -25,6 +25,14 @@ import { RoleTier, Permissions, PermissionKey, PartialPermissions } from "@/lib/
 import { getDefaultPermissions } from "@/lib/permissions/defaults";
 import { createClient } from "@/lib/supabase/client";
 
+const getBackendBase = () => {
+  const rawBase =
+    process.env.NEXT_PUBLIC_BACKEND_URL ||
+    process.env.NEXT_PUBLIC_BASE_URL ||
+    "http://localhost:5000";
+  return rawBase.replace(/\/$/, "").replace(/\/api$/, "");
+};
+
 interface PayoutConfig {
   type: "recurring" | "per_item" | "per_hour" | "none";
   amount: number;
@@ -110,7 +118,7 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
     setLoading(true);
     try {
       const headers = await getAuthHeaders();
-      const response = await fetch(`/api/projects/${projectId}/team`, {
+      const response = await fetch(`${getBackendBase()}/api/projects/${projectId}/team`, {
         headers,
         credentials: "include",
         cache: "no-store",
@@ -167,7 +175,7 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
     
     try {
       const headers = await getAuthHeaders();
-      const res = await fetch(`/api/projects/${projectId}/team/${member.id}/payout-config`, {
+      const res = await fetch(`${getBackendBase()}/api/projects/${projectId}/team/${member.id}/payout-config`, {
         headers,
         credentials: "include",
       });
@@ -219,7 +227,7 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
     try {
       const headers = await getAuthHeaders();
       
-      const response = await fetch(`/api/projects/${projectId}/team/${editingMember.id}`, {
+      const response = await fetch(`${getBackendBase()}/api/projects/${projectId}/team/${editingMember.id}`, {
         method: "PATCH",
         headers,
         credentials: "include",
@@ -234,7 +242,7 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
         throw new Error(error.error || "Failed to update member");
       }
 
-      await fetch(`/api/projects/${projectId}/team/${editingMember.id}/payout-config`, {
+      await fetch(`${getBackendBase()}/api/projects/${projectId}/team/${editingMember.id}/payout-config`, {
         method: "PUT",
         headers,
         credentials: "include",
@@ -264,7 +272,7 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
     setActionLoading(memberId);
     try {
       const headers = await getAuthHeaders();
-      const response = await fetch(`/api/projects/${projectId}/team/${memberId}`, {
+      const response = await fetch(`${getBackendBase()}/api/projects/${projectId}/team/${memberId}`, {
         method: "DELETE",
         headers,
         credentials: "include",
@@ -299,7 +307,7 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
     setActionLoading(invitationId);
     try {
       const headers = await getAuthHeaders();
-      const response = await fetch(`/api/projects/${projectId}/invitations/${invitationId}`, {
+      const response = await fetch(`${getBackendBase()}/api/projects/${projectId}/invitations/${invitationId}`, {
         method: "DELETE",
         headers,
         credentials: "include",
