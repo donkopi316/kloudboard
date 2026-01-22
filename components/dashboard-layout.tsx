@@ -20,14 +20,14 @@ export function DashboardLayout({
   return (
     <TooltipProvider>
       <div className="h-screen w-screen flex overflow-hidden">
-        {}
+        { }
         <DashboardSidebar
           projects={projects}
           currentProjectId={currentProjectId}
           userEmail={userEmail}
         />
 
-        {}
+        { }
         <main className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
           {children}
         </main>

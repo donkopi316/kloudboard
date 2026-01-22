@@ -37,7 +37,7 @@ export function StorageLimitBanner({
       )}
     >
       <div className={cn(
-        "flex-shrink-0 p-2 rounded-full",
+        "shrink-0 p-2 rounded-full",
         isBlocked && "bg-red-100",
         isCritical && "bg-amber-100",
         warningLevel === 'warning' && "bg-yellow-100"
@@ -51,21 +51,21 @@ export function StorageLimitBanner({
 
       <div className="flex-1 min-w-0">
         <p className="font-medium text-sm">
-          {isBlocked 
-            ? "You're out of storage" 
-            : isCritical 
-              ? "Storage almost full" 
+          {isBlocked
+            ? "You're out of storage"
+            : isCritical
+              ? "Storage almost full"
               : "Storage running low"}
         </p>
         <p className="text-sm opacity-80">
-          {isBlocked 
-            ? "Free up space or add 1TB for $10/mo." 
+          {isBlocked
+            ? "Free up space or add 1TB for $10/mo."
             : `${formatBytes(quota.remaining)} remaining of ${formatBytes(quota.limit)}`}
         </p>
-        
+
         <div className="mt-2 flex items-center gap-3">
-          <Progress 
-            value={Math.min(100, quota.percentUsed)} 
+          <Progress
+            value={Math.min(100, quota.percentUsed)}
             className={cn(
               "h-2 flex-1",
               isBlocked && "[&>div]:bg-red-500",

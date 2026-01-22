@@ -120,11 +120,10 @@ export function FeedbackWidget({
             <MessageSquare size={20} strokeWidth={1.75} className="text-current" />
           </div>
           <span
-            className={`truncate transition-all duration-200 pointer-events-none ${
-              sidebarMode === "expanded"
+            className={`truncate transition-all duration-200 pointer-events-none ${sidebarMode === "expanded"
                 ? "opacity-100 w-auto"
                 : "opacity-0 w-0 group-hover/sidebar:w-auto group-hover/sidebar:opacity-100"
-            }`}
+              }`}
           >
             Feedback
           </span>
@@ -167,18 +166,16 @@ export function FeedbackWidget({
                 onClick={handleSubmit}
                 disabled={!feedback.trim() || isSubmitting}
                 size="sm"
-                className={`gap-2 rounded-md shadow-sm transition-colors ${
-                  feedback.trim()
+                className={`gap-2 rounded-md shadow-sm transition-colors ${feedback.trim()
                     ? "bg-[#155dfc] text-white border border-[#155dfc] hover:bg-[#0f4fd8] hover:border-[#0f4fd8]"
                     : "bg-[#90b0f4] text-white border border-[#90b0f4] hover:bg-[#7a9ee3] hover:border-[#7a9ee3]"
-                }`}
+                  }`}
               >
                 Send
-                <kbd className={`pointer-events-none inline-flex h-4 select-none items-center gap-1 rounded px-1 font-mono text-[10px] font-medium opacity-100 ${
-                  feedback.trim()
+                <kbd className={`pointer-events-none inline-flex h-4 select-none items-center gap-1 rounded px-1 font-mono text-[10px] font-medium opacity-100 ${feedback.trim()
                     ? "bg-white/20 text-white"
                     : "bg-white/20 text-white"
-                }`}>
+                  }`}>
                   <Command className="h-2 w-2" />↵
                 </kbd>
               </Button>

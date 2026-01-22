@@ -42,15 +42,15 @@ interface EconomyChartProps {
   onChartTypeChange?: (type: "area" | "bar") => void;
 }
 
-export function EconomyChart({ 
-  income, 
-  expenses, 
+export function EconomyChart({
+  income,
+  expenses,
   chartType = "area",
-  onChartTypeChange 
+  onChartTypeChange
 }: EconomyChartProps) {
   const chartData = useMemo(() => {
     const monthlyData: Record<string, { income: number; expenses: number }> = {};
-    
+
     const now = new Date();
     for (let i = 11; i >= 0; i--) {
       const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
@@ -144,16 +144,16 @@ export function EconomyChart({
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                <XAxis 
-                  dataKey="date" 
-                  tick={{ fontSize: 12 }} 
+                <XAxis
+                  dataKey="date"
+                  tick={{ fontSize: 12 }}
                   tickLine={false}
                   axisLine={false}
                   className="text-muted-foreground"
                 />
-                <YAxis 
-                  tickFormatter={formatCurrency} 
-                  tick={{ fontSize: 12 }} 
+                <YAxis
+                  tickFormatter={formatCurrency}
+                  tick={{ fontSize: 12 }}
                   tickLine={false}
                   axisLine={false}
                   className="text-muted-foreground"
@@ -180,15 +180,15 @@ export function EconomyChart({
             ) : (
               <BarChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                <XAxis 
-                  dataKey="date" 
-                  tick={{ fontSize: 12 }} 
+                <XAxis
+                  dataKey="date"
+                  tick={{ fontSize: 12 }}
                   tickLine={false}
                   axisLine={false}
                 />
-                <YAxis 
-                  tickFormatter={formatCurrency} 
-                  tick={{ fontSize: 12 }} 
+                <YAxis
+                  tickFormatter={formatCurrency}
+                  tick={{ fontSize: 12 }}
                   tickLine={false}
                   axisLine={false}
                 />

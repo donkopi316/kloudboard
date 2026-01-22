@@ -42,7 +42,7 @@ export function useUploadContextSafe() {
 export function useProjectUploads(projectId: string | null) {
   const context = useContext(UploadContext);
   if (!context || !projectId) return { hasUploads: false, isUploading: false, completedCount: 0 };
-  
+
   const projectUploads = context.uploads.filter(u => u.projectId === projectId);
   return {
     hasUploads: projectUploads.length > 0,
@@ -79,12 +79,12 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
 
   const addUploads = useCallback((files: File[], projectId: string, parentId: string | null) => {
     const newUploads: UploadItem[] = [];
-    
+
     for (const file of files) {
       const fileKey = `${projectId}-${parentId}-${file.name}-${file.size}-${file.lastModified}`;
-      
+
       if (processedFilesRef.current.has(fileKey)) continue;
-      
+
       processedFilesRef.current.add(fileKey);
       newUploads.push({
         id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
@@ -95,7 +95,7 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
         status: "pending",
       });
     }
-    
+
     if (newUploads.length > 0) {
       setUploads(prev => [...prev, ...newUploads]);
     }
@@ -103,19 +103,19 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
 
   const processUploads = useCallback(async () => {
     if (isUploadingRef.current) return;
-    
+
     const pendingUpload = uploads.find(u => u.status === "pending");
     if (!pendingUpload) return;
-    
+
     isUploadingRef.current = true;
-    
-    setUploads(prev => prev.map(u => 
+
+    setUploads(prev => prev.map(u =>
       u.id === pendingUpload.id ? { ...u, status: "uploading" as const, progress: 30 } : u
     ));
 
     try {
       let token: string | null = getAccessToken();
-      
+
       if (!token) {
         try {
           const supabase = createClient();
@@ -163,11 +163,11 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
 
       const responseData = await response.json().catch(() => null);
       console.log('[Upload] File uploaded successfully:', responseData?.file?.name || pendingUpload.file.name);
-      
-      setUploads(prev => prev.map(u => 
+
+      setUploads(prev => prev.map(u =>
         u.id === pendingUpload.id ? { ...u, status: "complete" as const, progress: 100 } : u
       ));
-      
+
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('fileUploadCompleted', {
           detail: {
@@ -179,15 +179,15 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
       }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : "Upload failed";
-      setUploads(prev => prev.map(u => 
+      setUploads(prev => prev.map(u =>
         u.id === pendingUpload.id ? { ...u, status: "error" as const, error: errorMessage } : u
       ));
-      
+
       if (errorMessage === "Storage limit reached") {
         onStorageLimitHit?.();
       }
     }
-    
+
     isUploadingRef.current = false;
   }, [uploads, onStorageLimitHit]);
 
@@ -199,7 +199,7 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
   }, [uploads, processUploads]);
 
   const retryFailed = useCallback(() => {
-    setUploads(prev => prev.map(u => 
+    setUploads(prev => prev.map(u =>
       u.status === "error" ? { ...u, status: "pending" as const, progress: 0, error: undefined } : u
     ));
   }, []);

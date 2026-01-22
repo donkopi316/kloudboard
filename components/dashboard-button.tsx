@@ -28,7 +28,7 @@ export function DashboardButton({ children, className, size, variant }: Dashboar
   };
 
   return (
-    <Button 
+    <Button
       onClick={handleClick}
       className={className}
       size={size}

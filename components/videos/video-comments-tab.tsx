@@ -146,7 +146,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
   const items: ActivityItem[] = [
     ...comments.map(c => ({ type: "comment" as const, data: c, date: new Date(c.created_at) })),
     ...logs
-      .filter(l => l.action_type !== "add_comment") 
+      .filter(l => l.action_type !== "add_comment")
       .map(l => ({ type: "log" as const, data: l, date: new Date(l.created_at) }))
   ].sort((a, b) => b.date.getTime() - a.date.getTime());
 
@@ -221,7 +221,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
         </Button>
       </div>
 
-      {}
+      { }
       <div className="space-y-2">
         {editingComment && (
           <div className="flex items-center justify-between p-2 bg-blue-50 dark:bg-blue-950 rounded">
@@ -260,7 +260,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
         </div>
       </div>
 
-      {}
+      { }
       <div className="space-y-6 max-h-[500px] overflow-y-auto pr-2">
         {loading ? (
           <div className="space-y-4">

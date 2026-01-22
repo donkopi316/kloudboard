@@ -217,23 +217,23 @@ export function PayoutLinesTable({
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        {}
+                        { }
                         <DropdownMenuItem onClick={() => setViewingLine(line)}>
                           <Eye className="h-4 w-4 mr-2" />
                           View Details
                         </DropdownMenuItem>
-                        
-                        {}
+
+                        { }
                         {(line.status === "pending_approval" || line.status === "approved_unpaid") && onEditAmount && (
                           <DropdownMenuItem onClick={() => handleEditOpen(line)}>
                             <Edit className="h-4 w-4 mr-2" />
                             Edit Amount
                           </DropdownMenuItem>
                         )}
-                        
+
                         <DropdownMenuSeparator />
-                        
-                        {}
+
+                        { }
                         {viewType === "approvals" && canApprove && (
                           <>
                             <DropdownMenuItem onClick={() => onApprove([line.id])} className="text-green-600">
@@ -246,8 +246,8 @@ export function PayoutLinesTable({
                             </DropdownMenuItem>
                           </>
                         )}
-                        
-                        {}
+
+                        { }
                         {viewType === "payout_queue" && canPayout && (
                           <>
                             <DropdownMenuItem onClick={() => onPayout([line.id])} className="text-green-600">
@@ -260,16 +260,16 @@ export function PayoutLinesTable({
                             </DropdownMenuItem>
                           </>
                         )}
-                        
-                        {}
+
+                        { }
                         {line.status === "denied" && onReopen && (
                           <DropdownMenuItem onClick={() => onReopen(line.id)}>
                             <Undo2 className="h-4 w-4 mr-2" />
                             Reopen
                           </DropdownMenuItem>
                         )}
-                        
-                        {}
+
+                        { }
                         {line.video_id && (
                           <>
                             <DropdownMenuSeparator />
@@ -288,14 +288,14 @@ export function PayoutLinesTable({
           })}
         </TableBody>
       </Table>
-      
+
       {loading && (
         <div className="absolute inset-0 bg-background/50 flex items-center justify-center">
           <Loader2 className="h-6 w-6 animate-spin" />
         </div>
       )}
 
-      {}
+      { }
       <Dialog open={!!editingLine} onOpenChange={(open) => !open && setEditingLine(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -338,7 +338,7 @@ export function PayoutLinesTable({
         </DialogContent>
       </Dialog>
 
-      {}
+      { }
       <Dialog open={!!denyingLine} onOpenChange={(open) => !open && setDenyingLine(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -366,7 +366,7 @@ export function PayoutLinesTable({
         </DialogContent>
       </Dialog>
 
-      {}
+      { }
       <Dialog open={!!viewingLine} onOpenChange={(open) => !open && setViewingLine(null)}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
@@ -390,7 +390,7 @@ export function PayoutLinesTable({
                   )}
                 </div>
               </div>
-              
+
               <div className="grid grid-cols-2 gap-4 pt-4 border-t">
                 <div>
                   <p className="text-sm text-muted-foreground">Amount</p>

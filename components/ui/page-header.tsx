@@ -23,7 +23,7 @@ export function PageHeader({
     <div className={cn('border-b border-border bg-background', className)}>
       <div className="page-container">
         {breadcrumbs && <div className="mb-4">{breadcrumbs}</div>}
-        
+
         <div className="flex items-start justify-between gap-4 pb-6">
           <div className="flex items-start gap-4 flex-1 min-w-0">
             {Icon && (
@@ -38,7 +38,7 @@ export function PageHeader({
               )}
             </div>
           </div>
-          
+
           {actions && <div className="flex items-center gap-2">{actions}</div>}
         </div>
       </div>

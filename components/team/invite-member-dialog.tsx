@@ -48,17 +48,17 @@ interface InviteMemberDialogProps {
   onOpenChange?: (open: boolean) => void;
 }
 
-export function InviteMemberDialog({ 
-  projectId, 
-  onInviteSent, 
-  open: controlledOpen, 
-  onOpenChange 
+export function InviteMemberDialog({
+  projectId,
+  onInviteSent,
+  open: controlledOpen,
+  onOpenChange
 }: InviteMemberDialogProps) {
   const [internalOpen, setInternalOpen] = useState(false);
   const isControlled = controlledOpen !== undefined;
   const open = isControlled ? controlledOpen : internalOpen;
   const setOpen = onOpenChange ?? setInternalOpen;
-  
+
   const [email, setEmail] = useState("");
   const [templates, setTemplates] = useState<TemplateData[]>([]);
   const [selectedTemplate, setSelectedTemplate] = useState("");
@@ -68,7 +68,7 @@ export function InviteMemberDialog({
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
   const [templateName, setTemplateName] = useState("");
   const [userType, setUserType] = useState<'admin' | 'freelancer' | 'guest'>('freelancer');
-  const [permissions, setPermissions] = useState<Partial<Permissions>>(() => 
+  const [permissions, setPermissions] = useState<Partial<Permissions>>(() =>
     getDefaultPermissions('freelancer')
   );
   const { toast } = useToast();
@@ -111,7 +111,7 @@ export function InviteMemberDialog({
         headers: await getAuthHeaders(),
       });
       if (!response.ok) return;
-      
+
       const data = await response.json();
       const templateData = (data.roles || [])
         .filter((r: any) => r.role !== "Owner" && r.permissions?.is_template === true)
@@ -229,8 +229,8 @@ export function InviteMemberDialog({
       const response = await fetch(url, {
         method: "POST",
         headers: await getAuthHeaders(),
-        body: JSON.stringify({ 
-          email, 
+        body: JSON.stringify({
+          email,
           user_type: userType,
           permissions: dbPermissions,
         }),
@@ -240,7 +240,7 @@ export function InviteMemberDialog({
 
       if (response.ok) {
         const inviteLink = `${window.location.origin}/invite/${data.invitation.token}`;
-        
+
         try {
           await navigator.clipboard.writeText(inviteLink);
           toast({
@@ -255,7 +255,7 @@ export function InviteMemberDialog({
             duration: 10000,
           });
         }
-        
+
         setEmail("");
         setUserType('freelancer');
         setPermissions(getDefaultPermissions('freelancer'));
@@ -301,7 +301,7 @@ export function InviteMemberDialog({
             Send an invitation to add a new member to your project team.
           </DialogDescription>
         </DialogHeader>
-        
+
         <div className="space-y-6 py-4">
           <div className="space-y-2">
             <Label htmlFor="email">Email Address</Label>
@@ -317,9 +317,9 @@ export function InviteMemberDialog({
 
           <div className="space-y-2">
             <Label>Apply Template (optional)</Label>
-            <Select 
-              value={selectedTemplate} 
-              onValueChange={applyTemplate} 
+            <Select
+              value={selectedTemplate}
+              onValueChange={applyTemplate}
               disabled={loading || loadingTemplates}
             >
               <SelectTrigger>
@@ -352,11 +352,10 @@ export function InviteMemberDialog({
                 type="button"
                 onClick={() => setUserType('admin')}
                 disabled={loading}
-                className={`flex flex-col items-center gap-2 p-4 rounded-lg border transition-all ${
-                  userType === 'admin'
-                    ? 'border-blue-500 bg-blue-50'
-                    : 'border-gray-200 hover:border-gray-300 bg-white'
-                }`}
+                className={`flex flex-col items-center gap-2 p-4 rounded-lg border transition-all ${userType === 'admin'
+                  ? 'border-blue-500 bg-blue-50'
+                  : 'border-gray-200 hover:border-gray-300 bg-white'
+                  }`}
               >
                 <Users className="h-5 w-5" />
                 <span className="font-medium">Team Member</span>
@@ -368,11 +367,10 @@ export function InviteMemberDialog({
                 type="button"
                 onClick={() => setUserType('freelancer')}
                 disabled={loading}
-                className={`flex flex-col items-center gap-2 p-4 rounded-lg border transition-all ${
-                  userType === 'freelancer'
-                    ? 'border-blue-500 bg-blue-50'
-                    : 'border-gray-200 hover:border-gray-300 bg-white'
-                }`}
+                className={`flex flex-col items-center gap-2 p-4 rounded-lg border transition-all ${userType === 'freelancer'
+                  ? 'border-blue-500 bg-blue-50'
+                  : 'border-gray-200 hover:border-gray-300 bg-white'
+                  }`}
               >
                 <UserCheck className="h-5 w-5" />
                 <span className="font-medium">Freelancer</span>
@@ -384,11 +382,10 @@ export function InviteMemberDialog({
                 type="button"
                 onClick={() => setUserType('guest')}
                 disabled={loading}
-                className={`flex flex-col items-center gap-2 p-4 rounded-lg border transition-all ${
-                  userType === 'guest'
-                    ? 'border-blue-500 bg-blue-50'
-                    : 'border-gray-200 hover:border-gray-300 bg-white'
-                }`}
+                className={`flex flex-col items-center gap-2 p-4 rounded-lg border transition-all ${userType === 'guest'
+                  ? 'border-blue-500 bg-blue-50'
+                  : 'border-gray-200 hover:border-gray-300 bg-white'
+                  }`}
               >
                 <User className="h-5 w-5" />
                 <span className="font-medium">Guest</span>

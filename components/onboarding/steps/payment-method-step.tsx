@@ -1,5 +1,3 @@
-
-
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { PAYMENT_METHOD_OPTIONS, PAYMENT_APP_OPTIONS } from "../config";
@@ -43,10 +41,9 @@ export function PaymentMethodStep({
               type="button"
               className={`
                 h-auto p-4 rounded-lg text-left transition-all
-                ${
-                  isSelected
-                    ? "bg-[#2463EB] border-0 text-white"
-                    : "bg-white border border-gray-200 hover:border-gray-300 text-gray-900"
+                ${isSelected
+                  ? "bg-[#2463EB] border-0 text-white"
+                  : "bg-white border border-gray-200 hover:border-gray-300 text-gray-900"
                 }
               `}
             >
@@ -65,7 +62,7 @@ export function PaymentMethodStep({
             {PAYMENT_APP_OPTIONS.map((app) => {
               const isSelected = selectedPaymentApps.includes(app.id);
               const icon = app.iconName ? getIcon(app.iconName, app.customIcon) : null;
-              
+
               return (
                 <button
                   key={app.id}
@@ -73,10 +70,9 @@ export function PaymentMethodStep({
                   type="button"
                   className={`
                     h-auto p-4 rounded-lg text-left transition-all flex items-center gap-2
-                    ${
-                      isSelected
-                        ? "bg-[#2463EB] border-0 text-white"
-                        : "bg-white border border-gray-200 hover:border-gray-300 text-gray-900"
+                    ${isSelected
+                      ? "bg-[#2463EB] border-0 text-white"
+                      : "bg-white border border-gray-200 hover:border-gray-300 text-gray-900"
                     }
                   `}
                 >

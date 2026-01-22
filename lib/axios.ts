@@ -223,7 +223,7 @@ normalCall.interceptors.request.use(
           token = session.access_token;
           setAccessToken(token);
         }
-      } catch (error) {}
+      } catch (error) { }
     }
 
     if (token) {

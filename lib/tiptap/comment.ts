@@ -57,14 +57,14 @@ export const Comment = Mark.create<CommentOptions>({
     return {
       setComment:
         (commentId: string) =>
-        ({ commands }) => {
-          return commands.setMark(this.name, { commentId });
-        },
+          ({ commands }) => {
+            return commands.setMark(this.name, { commentId });
+          },
       unsetComment:
         () =>
-        ({ commands }) => {
-          return commands.unsetMark(this.name);
-        },
+          ({ commands }) => {
+            return commands.unsetMark(this.name);
+          },
     };
   },
 });

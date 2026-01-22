@@ -41,8 +41,8 @@ export function AITransactionInput({ type, onParsed, existingPaymentSources, cur
       const response = await fetch('/api/parse-transaction', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          message: input, 
+        body: JSON.stringify({
+          message: input,
           type,
           existingPaymentSources,
           currentData,
@@ -57,7 +57,7 @@ export function AITransactionInput({ type, onParsed, existingPaymentSources, cur
       const { data } = await response.json();
       onParsed(data);
       setInput("");
-      
+
       toast({
         title: "✨ AI filled the form",
         description: "Review the details and submit when ready.",
@@ -89,8 +89,8 @@ export function AITransactionInput({ type, onParsed, existingPaymentSources, cur
             isEditing
               ? 'Update specific fields... (e.g., "change date to Oct 3rd 2025")'
               : type === 'income'
-              ? 'Describe your income...'
-              : 'Describe your expense...'
+                ? 'Describe your income...'
+                : 'Describe your expense...'
           }
           value={input}
           onChange={(e) => setInput(e.target.value)}

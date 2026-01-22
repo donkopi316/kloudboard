@@ -4,7 +4,7 @@ export function shouldShowNotification(
   notificationType: string,
   preferences: NotificationPreferences | null
 ): boolean {
-  if (!preferences) return true; 
+  if (!preferences) return true;
 
   const typeMap: Record<string, keyof NotificationPreferences> = {
     'chat_mention': 'notif_chat_mentions',
@@ -22,7 +22,7 @@ export function shouldShowNotification(
   };
 
   const prefKey = typeMap[notificationType];
-  if (!prefKey) return true; 
+  if (!prefKey) return true;
 
   return preferences[prefKey] as boolean;
 }
@@ -109,7 +109,7 @@ export function shouldPlayInboxSound(
   inboxItemType: 'dm' | 'mention' | 'thread_reply' | 'starred_channel' | 'message',
   preferences: NotificationPreferences | null
 ): boolean {
-  if (!preferences) return true; 
+  if (!preferences) return true;
   if (!preferences.audio_enabled) return false;
 
   const pref = preferences.chat_audio_preference;
@@ -182,7 +182,7 @@ export function playChatSound(preferences: NotificationPreferences | null) {
     });
 
     const playPromise = audio.play();
-    
+
     if (playPromise !== undefined) {
       playPromise
         .then(() => {

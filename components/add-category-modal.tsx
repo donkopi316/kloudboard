@@ -42,7 +42,7 @@ export function AddCategoryModal({ isOpen, onClose, type, projectId, onAdd, onUp
       const userId = user?.id ?? user?.user?.id;
       if (!userId) throw new Error("Not authenticated");
 
-      const colors = type === 'income' 
+      const colors = type === 'income'
         ? ['#10B981', '#3B82F6', '#8B5CF6', '#F59E0B', '#14B8A6', '#EC4899']
         : ['#3B82F6', '#8B5CF6', '#10B981', '#F59E0B', '#EF4444', '#6366F1', '#EC4899', '#14B8A6'];
       const randomColor = colors[Math.floor(Math.random() * colors.length)];
@@ -132,11 +132,10 @@ export function AddCategoryModal({ isOpen, onClose, type, projectId, onAdd, onUp
               <button
                 type="submit"
                 disabled={loading || !name.trim()}
-                className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-white text-base font-semibold px-5 py-2.5 border-0 shadow-sm transition-all duration-200 ${
-                  loading || !name.trim()
+                className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-white text-base font-semibold px-5 py-2.5 border-0 shadow-sm transition-all duration-200 ${loading || !name.trim()
                     ? "bg-[#8dadf2] cursor-not-allowed"
                     : "bg-[#2463EB] hover:bg-[#3B82F6] hover:shadow-md active:bg-[#1D4ED8] active:scale-[0.98]"
-                }`}
+                  }`}
               >
                 {loading && <Loader2 className="h-4 w-4 animate-spin" />}
                 Add Category

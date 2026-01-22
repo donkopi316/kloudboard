@@ -68,7 +68,7 @@ export function ChannelSelector({ projects, currentProjectId, isCollapsed, sideb
       )}
     >
       <div className="flex items-center w-full">
-        {}
+        { }
         <div className="w-11 h-11 flex items-center justify-center flex-shrink-0">
           <Avatar className="h-7 w-7 rounded-lg">
             <AvatarImage src={currentProject?.logo_url || "/logo.png"} alt={currentProject?.name || "Project"} className="object-contain" />
@@ -78,7 +78,7 @@ export function ChannelSelector({ projects, currentProjectId, isCollapsed, sideb
           </Avatar>
         </div>
 
-        {}
+        { }
         <div className={cn(
           "flex items-center gap-2 flex-1 overflow-hidden transition-all duration-200",
           sidebarMode === "expanded"

@@ -4,9 +4,9 @@ import { useState, useCallback } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { 
-  ChevronRight, 
-  ChevronDown, 
+import {
+  ChevronRight,
+  ChevronDown,
   Lock,
   LayoutDashboard,
   Kanban,
@@ -228,11 +228,11 @@ export function PermissionEditor({
 
   const togglePageAccess = (page: PageConfig, enabled: boolean) => {
     const updates: PartialPermissions = { [page.accessKey]: enabled };
-    
+
     if (enabled) {
       setExpandedPage(page.id);
     }
-    
+
     if (onBulkChange) {
       onBulkChange(updates);
     } else {
@@ -247,7 +247,7 @@ export function PermissionEditor({
         updates[item.key] = enabled;
       }
     });
-    
+
     if (onBulkChange) {
       onBulkChange(updates);
     } else {
@@ -267,22 +267,22 @@ export function PermissionEditor({
         const accessLocked = isLocked(page.accessKey);
 
         return (
-          <div 
-            key={page.id} 
+          <div
+            key={page.id}
             className={cn(
               "rounded-lg overflow-hidden transition-all shadow-sm",
-              accessLocked 
-                ? "bg-[#f7f8f9] border border-[#ebedf0]" 
+              accessLocked
+                ? "bg-[#f7f8f9] border border-[#ebedf0]"
                 : hasAccess
                   ? "bg-[#eef2fa] border border-[#e2e5e9]"
                   : "bg-white border-0"
             )}
           >
-            {}
+            { }
             <div className={cn(
               "flex items-center gap-4 p-4",
-              accessLocked 
-                ? "bg-[#f7f8f9]" 
+              accessLocked
+                ? "bg-[#f7f8f9]"
                 : hasAccess
                   ? "bg-[#eef2fa]"
                   : "bg-white"

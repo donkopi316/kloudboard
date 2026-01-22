@@ -197,7 +197,7 @@ export function processRecurringConfigs(
           payoutLine.metadata.is_prorated,
           payoutLine.metadata.proration_factor || null,
           'success',
-          null 
+          null
         )
       );
     } catch (error) {

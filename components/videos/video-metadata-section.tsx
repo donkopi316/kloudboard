@@ -130,15 +130,15 @@ export function VideoMetadataSection({
         fetchLabels();
         toast({ title: "Label created" });
       } else {
-        toast({ 
-          title: "Feature not available", 
+        toast({
+          title: "Feature not available",
           description: "Labels feature requires database migration. Run: supabase db push",
           variant: "destructive"
         });
       }
     } catch (error) {
-      toast({ 
-        title: "Feature not available", 
+      toast({
+        title: "Feature not available",
         description: "Labels feature requires database migration. Run: supabase db push",
         variant: "destructive"
       });
@@ -157,8 +157,8 @@ export function VideoMetadataSection({
         fetchAssignedLabels();
         onUpdate();
       } else {
-        toast({ 
-          title: "Feature not available", 
+        toast({
+          title: "Feature not available",
           description: "Labels feature requires database migration.",
           variant: "destructive"
         });
@@ -196,8 +196,8 @@ export function VideoMetadataSection({
         fetchAssignees();
         onUpdate();
       } else {
-        toast({ 
-          title: "Feature not available", 
+        toast({
+          title: "Feature not available",
           description: "Assignees feature requires database migration.",
           variant: "destructive"
         });
@@ -227,7 +227,7 @@ export function VideoMetadataSection({
     const newDateTime = newDate ? new Date(newDate).getTime() : null;
     const currentDateTime = dueDate ? new Date(dueDate).getTime() : null;
     if (newDateTime === currentDateTime) return;
-    
+
     try {
       const response = await fetch(`/api/projects/${projectId}/videos/${videoId}`, {
         method: "PATCH",
@@ -258,7 +258,7 @@ export function VideoMetadataSection({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: checklistTitle,
-          stage_name: "default", 
+          stage_name: "default",
           is_header: true,
         }),
       });
@@ -307,9 +307,9 @@ export function VideoMetadataSection({
 
   return (
     <>
-      {}
+      { }
       <div className="flex items-center gap-2 flex-wrap mb-4">
-        {}
+        { }
         <Popover>
           <PopoverTrigger asChild>
             <Button variant="outline" size="sm" className="h-8">
@@ -367,7 +367,7 @@ export function VideoMetadataSection({
           </PopoverContent>
         </Popover>
 
-        {}
+        { }
         <Popover>
           <PopoverTrigger asChild>
             <Button variant="outline" size="sm" className="h-8">
@@ -377,7 +377,7 @@ export function VideoMetadataSection({
           </PopoverTrigger>
           <PopoverContent className="w-auto p-0" align="start">
             <div className="sm:flex">
-              {}
+              { }
               <div>
                 <div className="px-3 py-2 text-sm font-medium border-b">
                   Day
@@ -398,78 +398,78 @@ export function VideoMetadataSection({
                   initialFocus
                 />
               </div>
-              
+
               <div className="flex flex-col">
                 <div className="px-3 py-2 text-sm font-medium border-b">
                   Time
                 </div>
                 <div className="flex flex-row divide-x">
-                  {}
+                  { }
                   <ScrollArea className="h-[300px]">
                     <div className="flex flex-col p-2 gap-1 min-w-[80px]">
-                    {Array.from({ length: 24 }, (_, i) => i)
-                      .reverse()
-                      .map((hour) => {
-                        const currentHour = dueDate ? new Date(dueDate).getHours() : -1;
+                      {Array.from({ length: 24 }, (_, i) => i)
+                        .reverse()
+                        .map((hour) => {
+                          const currentHour = dueDate ? new Date(dueDate).getHours() : -1;
+                          return (
+                            <Button
+                              key={hour}
+                              size="sm"
+                              variant={currentHour === hour ? "default" : "ghost"}
+                              className="w-full shrink-0"
+                              onClick={() => {
+                                const date = dueDate ? new Date(dueDate) : new Date();
+                                date.setHours(hour);
+                                handleUpdateDueDate(date.toISOString());
+                              }}
+                            >
+                              {hour.toString().padStart(2, "0")}
+                            </Button>
+                          );
+                        })}
+                    </div>
+                    <ScrollBar orientation="vertical" />
+                  </ScrollArea>
+
+                  { }
+                  <ScrollArea className="h-[300px]">
+                    <div className="flex flex-col p-2 gap-1 min-w-[80px]">
+                      {Array.from({ length: 12 }, (_, i) => i * 5).map((minute) => {
+                        const currentMinute = dueDate ? new Date(dueDate).getMinutes() : -1;
                         return (
                           <Button
-                            key={hour}
+                            key={minute}
                             size="sm"
-                            variant={currentHour === hour ? "default" : "ghost"}
+                            variant={currentMinute === minute ? "default" : "ghost"}
                             className="w-full shrink-0"
                             onClick={() => {
                               const date = dueDate ? new Date(dueDate) : new Date();
-                              date.setHours(hour);
+                              date.setMinutes(minute);
                               handleUpdateDueDate(date.toISOString());
                             }}
                           >
-                            {hour.toString().padStart(2, "0")}
+                            {minute.toString().padStart(2, "0")}
                           </Button>
                         );
                       })}
                     </div>
                     <ScrollBar orientation="vertical" />
                   </ScrollArea>
-                  
-                  {}
-                  <ScrollArea className="h-[300px]">
-                    <div className="flex flex-col p-2 gap-1 min-w-[80px]">
-                    {Array.from({ length: 12 }, (_, i) => i * 5).map((minute) => {
-                      const currentMinute = dueDate ? new Date(dueDate).getMinutes() : -1;
-                      return (
-                        <Button
-                          key={minute}
-                          size="sm"
-                          variant={currentMinute === minute ? "default" : "ghost"}
-                          className="w-full shrink-0"
-                          onClick={() => {
-                            const date = dueDate ? new Date(dueDate) : new Date();
-                            date.setMinutes(minute);
-                            handleUpdateDueDate(date.toISOString());
-                          }}
-                        >
-                          {minute.toString().padStart(2, "0")}
-                        </Button>
-                      );
-                    })}
-                    </div>
-                    <ScrollBar orientation="vertical" />
-                  </ScrollArea>
                 </div>
               </div>
             </div>
-            {}
+            { }
             <div className="flex gap-2 p-3 border-t">
-              <Button 
-                size="sm" 
-                variant="ghost" 
+              <Button
+                size="sm"
+                variant="ghost"
                 className="flex-1"
                 onClick={() => handleUpdateDueDate("")}
               >
                 Clear
               </Button>
-              <Button 
-                size="sm" 
+              <Button
+                size="sm"
                 className="flex-1"
                 onClick={() => handleUpdateDueDate(new Date().toISOString())}
               >
@@ -479,7 +479,7 @@ export function VideoMetadataSection({
           </PopoverContent>
         </Popover>
 
-        {}
+        { }
         <Popover open={isChecklistPopoverOpen} onOpenChange={setIsChecklistPopoverOpen}>
           <PopoverTrigger asChild>
             <Button variant="outline" size="sm" className="h-8">
@@ -500,7 +500,7 @@ export function VideoMetadataSection({
                   <X className="h-4 w-4" />
                 </Button>
               </div>
-              
+
               <div className="space-y-2">
                 <Label htmlFor="checklist-title" className="text-xs font-semibold text-foreground">
                   Title
@@ -519,8 +519,8 @@ export function VideoMetadataSection({
                 />
               </div>
 
-              <Button 
-                size="sm" 
+              <Button
+                size="sm"
                 onClick={handleCreateChecklist}
                 className="w-full h-9"
               >
@@ -530,55 +530,55 @@ export function VideoMetadataSection({
           </PopoverContent>
         </Popover>
 
-        {}
+        { }
         <Popover>
-        <PopoverTrigger asChild>
-          <Button variant="outline" size="sm" className="h-8">
-            <User className="h-3 w-3 mr-1" />
-            Members
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-64 p-3">
-          <div className="space-y-3">
-            <h3 className="text-sm font-semibold">Members</h3>
-            <div className="space-y-1 max-h-64 overflow-y-auto">
-              {teamMembers.map((member) => {
-                const isAssigned = assignees.some((a) => a.user_id === member.user_id);
-                return (
-                  <div
-                    key={member.user_id}
-                    className="flex items-center justify-between p-2 rounded-md hover:bg-accent cursor-pointer transition-colors"
-                    onClick={() =>
-                      isAssigned
-                        ? handleRemoveAssignee(member.user_id)
-                        : handleAddAssignee(member.user_id)
-                    }
-                  >
-                    <div className="flex items-center gap-2">
-                      <Avatar className="h-7 w-7 border border-border">
-                        <AvatarFallback className="text-xs bg-primary text-primary-foreground">
-                          {(member.full_name || member.email || "?")[0].toUpperCase()}
-                        </AvatarFallback>
-                      </Avatar>
-                      <span className="text-sm font-medium text-foreground">
-                        {member.full_name || member.email || "Unknown"}
-                      </span>
-                    </div>
-                    {isAssigned && (
-                      <div className="h-4 w-4 rounded-sm bg-primary flex items-center justify-center">
-                        <X className="h-3 w-3 text-primary-foreground" />
+          <PopoverTrigger asChild>
+            <Button variant="outline" size="sm" className="h-8">
+              <User className="h-3 w-3 mr-1" />
+              Members
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-64 p-3">
+            <div className="space-y-3">
+              <h3 className="text-sm font-semibold">Members</h3>
+              <div className="space-y-1 max-h-64 overflow-y-auto">
+                {teamMembers.map((member) => {
+                  const isAssigned = assignees.some((a) => a.user_id === member.user_id);
+                  return (
+                    <div
+                      key={member.user_id}
+                      className="flex items-center justify-between p-2 rounded-md hover:bg-accent cursor-pointer transition-colors"
+                      onClick={() =>
+                        isAssigned
+                          ? handleRemoveAssignee(member.user_id)
+                          : handleAddAssignee(member.user_id)
+                      }
+                    >
+                      <div className="flex items-center gap-2">
+                        <Avatar className="h-7 w-7 border border-border">
+                          <AvatarFallback className="text-xs bg-primary text-primary-foreground">
+                            {(member.full_name || member.email || "?")[0].toUpperCase()}
+                          </AvatarFallback>
+                        </Avatar>
+                        <span className="text-sm font-medium text-foreground">
+                          {member.full_name || member.email || "Unknown"}
+                        </span>
                       </div>
-                    )}
-                  </div>
-                );
-              })}
+                      {isAssigned && (
+                        <div className="h-4 w-4 rounded-sm bg-primary flex items-center justify-center">
+                          <X className="h-3 w-3 text-primary-foreground" />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        </PopoverContent>
-      </Popover>
+          </PopoverContent>
+        </Popover>
       </div>
 
-      {}
+      { }
       {assignees && assignees.length > 0 && (
         <div className="mb-4">
           <h4 className="text-sm font-semibold mb-2">Members</h4>
@@ -587,9 +587,9 @@ export function VideoMetadataSection({
               const teamMember = teamMembers.find(m => m.user_id === assignee.user_id);
               const displayName = teamMember?.full_name || teamMember?.email || "Unknown";
               const initial = displayName[0]?.toUpperCase() || "U";
-              
+
               console.log("Assignee:", assignee, "Team Member:", teamMember, "Display Name:", displayName);
-              
+
               return (
                 <div
                   key={assignee.id}
@@ -617,7 +617,7 @@ export function VideoMetadataSection({
         </div>
       )}
 
-      {}
+      { }
       {assignedLabels && assignedLabels.length > 0 && (
         <div className="mb-4">
           <h4 className="text-sm font-semibold mb-2">Labels</h4>

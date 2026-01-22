@@ -1,8 +1,8 @@
 export const STORAGE_PER_ROLE = {
-  owner: 10 * 1024 * 1024 * 1024,    
-  admin: 10 * 1024 * 1024 * 1024,     
-  freelancer: 4 * 1024 * 1024 * 1024, 
-  guest: 0,                            
+  owner: 10 * 1024 * 1024 * 1024,
+  admin: 10 * 1024 * 1024 * 1024,
+  freelancer: 4 * 1024 * 1024 * 1024,
+  guest: 0,
 } as const;
 
 export const EXTRA_STORAGE_PACK = 1024 * 1024 * 1024 * 1024;
@@ -61,11 +61,11 @@ export function calculateStorageQuota(
 
 export function formatBytes(bytes: number): string {
   if (bytes === 0) return '0 B';
-  
+
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   const k = 1024;
   const i = Math.floor(Math.log(bytes) / Math.log(k));
-  
+
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${units[i]}`;
 }
 

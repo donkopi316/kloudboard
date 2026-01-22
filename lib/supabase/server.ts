@@ -28,7 +28,7 @@ export async function createClient() {
                 options?: any;
               }) => cookieStore.set(name, value, options),
             );
-          } catch {}
+          } catch { }
         },
       },
       auth: {

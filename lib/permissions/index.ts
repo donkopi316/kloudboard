@@ -9,8 +9,8 @@ export * from './hooks';
 export * from './legacy-compat';
 
 
-import { 
-  PERMISSION_REGISTRY, 
+import {
+  PERMISSION_REGISTRY,
   getPermissionMeta,
   getPagePermissions as getPages,
   getChildPermissions as getChildren,
@@ -20,7 +20,7 @@ import {
   CATEGORY_INFO,
 } from './registry';
 
-import { 
+import {
   getDefaultPermissions as getDefaults,
   getAllPermissionKeys as getAllKeys,
   createEmptyPermissions as createEmpty,
@@ -41,15 +41,15 @@ export const Perms = {
   getPages,
   getChildren,
   getByCategory,
-  
+
   isTierAllowed,
   getLockedForTier,
-  
+
   getDefaults,
   getAllKeys,
   createEmpty,
   mergeDefaults,
-  
+
   createHelpers,
   convertLegacy,
   getRoutePermission,

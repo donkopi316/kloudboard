@@ -32,7 +32,7 @@ export function PermissionGuard({
   }
 
   const permissions = Array.isArray(require) ? require : [require];
-  const hasPermission = mode === 'all' 
+  const hasPermission = mode === 'all'
     ? helpers.canAll(...permissions)
     : helpers.canAny(...permissions);
 
@@ -57,13 +57,13 @@ export function PermissionGate({ require, children }: PermissionGateProps) {
   }
 
   const result = helpers.check(require);
-  const reason = result.reason === 'tier_locked' 
+  const reason = result.reason === 'tier_locked'
     ? 'Upgrade required'
     : result.reason === 'owner_only'
-    ? 'Owner only'
-    : result.reason === 'denied'
-    ? 'Permission denied'
-    : undefined;
+      ? 'Owner only'
+      : result.reason === 'denied'
+        ? 'Permission denied'
+        : undefined;
 
   return <>{children(result.allowed, reason)}</>;
 }
@@ -79,7 +79,7 @@ export function RequireOwner({ fallback = null, children }: RequireOwnerProps) {
 
   if (loading) return null;
   if (!isOwner) return <>{fallback}</>;
-  
+
   return <>{children}</>;
 }
 
@@ -94,6 +94,6 @@ export function RequireAdmin({ fallback = null, children }: RequireAdminProps) {
 
   if (loading) return null;
   if (!isOwner && tier !== 'admin') return <>{fallback}</>;
-  
+
   return <>{children}</>;
 }

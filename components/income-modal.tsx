@@ -90,7 +90,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
       loadCategories();
       loadPaymentSources();
       loadCompanies();
-      
+
       if (income) {
         setFormData({
           name: income.name,
@@ -134,9 +134,9 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
       const baseDate = new Date(formData.date);
       const today = new Date();
       today.setHours(0, 0, 0, 0);
-      
+
       let nextDate = new Date(baseDate);
-      
+
       while (nextDate <= today) {
         switch (formData.recurring_interval) {
           case 'daily':
@@ -153,7 +153,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
             break;
         }
       }
-      
+
       const formattedDate = nextDate.toISOString().split('T')[0];
       setNextPaymentDate(formattedDate);
       setFormData(prev => ({ ...prev, recurring_start_date: formData.date }));
@@ -196,7 +196,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
       const existingCategory = categories.find(
         (c) => c.name.toLowerCase() === data.category.toLowerCase()
       );
-      
+
       if (existingCategory) {
         categoryId = existingCategory.id;
       } else {
@@ -204,7 +204,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
         if (userId) {
           const colors = ['#10B981', '#3B82F6', '#8B5CF6', '#F59E0B', '#14B8A6', '#EC4899'];
           const randomColor = colors[Math.floor(Math.random() * colors.length)];
-          
+
           const { data: newCategory } = await supabase
             .from('categories')
             .insert({
@@ -216,7 +216,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
             })
             .select()
             .single();
-          
+
           if (newCategory) {
             setCategories([...categories, newCategory]);
             categoryId = newCategory.id;
@@ -230,7 +230,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
       const existingSource = paymentSources.find(
         (s) => s.name.toLowerCase() === data.payment_source.toLowerCase()
       );
-      
+
       if (existingSource) {
         paymentSourceId = existingSource.id;
       } else {
@@ -245,7 +245,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
             })
             .select()
             .single();
-          
+
           if (newSource) {
             setPaymentSources([...paymentSources, newSource]);
             paymentSourceId = newSource.id;
@@ -298,7 +298,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
           recurring_interval: isRecurring ? formData.recurring_interval : null,
           recurring_start_date: isRecurring ? formData.recurring_start_date : null,
         };
-        
+
         const result = await supabase
           .from("income")
           .update(incomeData)
@@ -321,7 +321,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
           recurring_interval: isRecurring ? formData.recurring_interval : null,
           recurring_start_date: isRecurring ? formData.recurring_start_date : null,
         };
-        
+
         const result = await supabase.from("income").insert(incomeData);
         error = result.error;
       }
@@ -330,7 +330,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
 
       toast({
         title: income ? "Income updated" : "Income added",
-        description: income 
+        description: income
           ? "Your income entry has been updated successfully."
           : "Your income entry has been created successfully.",
       });
@@ -389,8 +389,8 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
               ← Change income type
             </Button>
 
-            <AITransactionInput 
-              type="income" 
+            <AITransactionInput
+              type="income"
               onParsed={handleAIParsed}
               existingPaymentSources={paymentSources.map(s => s.name)}
             />
@@ -406,133 +406,70 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
               </div>
             </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="name">
-                Name <span className="text-red-500">*</span>
-              </Label>
-              <Input
-                id="name"
-                placeholder="e.g., Ad Revenue, Sponsorship"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                required
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="amount">
-                Amount <span className="text-red-500">*</span>
-              </Label>
-              <Input
-                id="amount"
-                type="number"
-                step="0.01"
-                placeholder="0.00"
-                value={formData.amount}
-                onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-                required
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="date">
-                Date <span className="text-red-500">*</span>
-              </Label>
-              <Input
-                id="date"
-                type="date"
-                value={formData.date}
-                onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-                required
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="category">Category</Label>
-              <div className="flex gap-2">
-                <Select
-                  value={formData.category_id}
-                  onValueChange={(value) => setFormData({ ...formData, category_id: value })}
-                >
-                  <SelectTrigger className="flex-1">
-                    <SelectValue placeholder="Select category" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {categories.map((category) => (
-                      <SelectItem key={category.id} value={category.id}>
-                        <div className="flex items-center gap-2">
-                          <div
-                            className="h-3 w-3 rounded-full"
-                            style={{ backgroundColor: category.color }}
-                          />
-                          {category.name}
-                        </div>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  onClick={() => setShowCategoryModal(true)}
-                  title="Add new category"
-                >
-                  <Plus className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="payment_source">Payment Source</Label>
-              <div className="flex gap-2">
-                <Select
-                  value={formData.payment_source}
-                  onValueChange={(value) => setFormData({ ...formData, payment_source: value })}
-                >
-                  <SelectTrigger className="flex-1">
-                    <SelectValue placeholder="Select payment source" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {paymentSources.map((source) => (
-                      <SelectItem key={source.id} value={source.id}>
-                        {source.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  onClick={() => setShowPaymentSourceModal(true)}
-                  title="Add new payment source"
-                >
-                  <Plus className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-
-            {incomeType === 'sponsorship' && (
+            <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="company">Company <span className="text-destructive">*</span></Label>
+                <Label htmlFor="name">
+                  Name <span className="text-red-500">*</span>
+                </Label>
+                <Input
+                  id="name"
+                  placeholder="e.g., Ad Revenue, Sponsorship"
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="amount">
+                  Amount <span className="text-red-500">*</span>
+                </Label>
+                <Input
+                  id="amount"
+                  type="number"
+                  step="0.01"
+                  placeholder="0.00"
+                  value={formData.amount}
+                  onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="date">
+                  Date <span className="text-red-500">*</span>
+                </Label>
+                <Input
+                  id="date"
+                  type="date"
+                  value={formData.date}
+                  onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="category">Category</Label>
                 <div className="flex gap-2">
                   <Select
-                    value={formData.company_id}
-                    onValueChange={(value) => setFormData({ ...formData, company_id: value })}
+                    value={formData.category_id}
+                    onValueChange={(value) => setFormData({ ...formData, category_id: value })}
                   >
                     <SelectTrigger className="flex-1">
-                      <SelectValue placeholder="Select company" />
+                      <SelectValue placeholder="Select category" />
                     </SelectTrigger>
                     <SelectContent>
-                      {companies.map((company) => (
-                        <SelectItem key={company.id} value={company.id}>
-                          {company.name}
+                      {categories.map((category) => (
+                        <SelectItem key={category.id} value={category.id}>
+                          <div className="flex items-center gap-2">
+                            <div
+                              className="h-3 w-3 rounded-full"
+                              style={{ backgroundColor: category.color }}
+                            />
+                            {category.name}
+                          </div>
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -541,98 +478,161 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
                     type="button"
                     variant="outline"
                     size="icon"
-                    onClick={() => setShowCompanyModal(true)}
-                    title="Add new company"
+                    onClick={() => setShowCategoryModal(true)}
+                    title="Add new category"
                   >
                     <Plus className="h-4 w-4" />
                   </Button>
                 </div>
               </div>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="notes">Notes</Label>
-            <Textarea
-              id="notes"
-              placeholder="Additional details..."
-              rows={3}
-              value={formData.notes}
-              onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-            />
-          </div>
-
-          <div className="space-y-4">
-            <div className="flex items-center space-x-2">
-              <input
-                type="checkbox"
-                id="recurring"
-                checked={isRecurring}
-                onChange={(e) => setIsRecurring(e.target.checked)}
-                className="h-4 w-4 rounded border-gray-300"
-              />
-              <Label htmlFor="recurring" className="cursor-pointer">
-                This is recurring income
-              </Label>
             </div>
 
-            {isRecurring && (
-              <div className="grid grid-cols-2 gap-4 pl-6">
-                <div className="space-y-2">
-                  <Label htmlFor="recurring_interval">Frequency</Label>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="payment_source">Payment Source</Label>
+                <div className="flex gap-2">
                   <Select
-                    value={formData.recurring_interval}
-                    onValueChange={(value) =>
-                      setFormData({ ...formData, recurring_interval: value })
-                    }
+                    value={formData.payment_source}
+                    onValueChange={(value) => setFormData({ ...formData, payment_source: value })}
                   >
-                    <SelectTrigger>
-                      <SelectValue />
+                    <SelectTrigger className="flex-1">
+                      <SelectValue placeholder="Select payment source" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="daily">Daily</SelectItem>
-                      <SelectItem value="weekly">Weekly</SelectItem>
-                      <SelectItem value="monthly">Monthly</SelectItem>
-                      <SelectItem value="yearly">Yearly</SelectItem>
+                      {paymentSources.map((source) => (
+                        <SelectItem key={source.id} value={source.id}>
+                          {source.name}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="next_payment_date">Next Payment Date</Label>
-                  <Input
-                    id="next_payment_date"
-                    type="text"
-                    value={nextPaymentDate ? new Date(nextPaymentDate).toLocaleDateString('en-US', { 
-                      month: 'short', 
-                      day: 'numeric', 
-                      year: 'numeric' 
-                    }) : ''}
-                    disabled
-                    className="bg-muted"
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    Auto-calculated based on frequency
-                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    onClick={() => setShowPaymentSourceModal(true)}
+                    title="Add new payment source"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </Button>
                 </div>
               </div>
-            )}
-          </div>
 
-          <div className="flex justify-end gap-3 pt-4">
-            <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
-              Cancel
-            </Button>
-            <Button 
-              type="submit" 
-              disabled={loading}
-              className="bg-[#2463eb] text-white hover:bg-[#4a7cf5] active:bg-[#1d4ed8]"
-            >
-              {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {income ? "Update Income" : "Add Income"}
-            </Button>
-          </div>
-        </form>
+              {incomeType === 'sponsorship' && (
+                <div className="space-y-2">
+                  <Label htmlFor="company">Company <span className="text-destructive">*</span></Label>
+                  <div className="flex gap-2">
+                    <Select
+                      value={formData.company_id}
+                      onValueChange={(value) => setFormData({ ...formData, company_id: value })}
+                    >
+                      <SelectTrigger className="flex-1">
+                        <SelectValue placeholder="Select company" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {companies.map((company) => (
+                          <SelectItem key={company.id} value={company.id}>
+                            {company.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      onClick={() => setShowCompanyModal(true)}
+                      title="Add new company"
+                    >
+                      <Plus className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="notes">Notes</Label>
+              <Textarea
+                id="notes"
+                placeholder="Additional details..."
+                rows={3}
+                value={formData.notes}
+                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+              />
+            </div>
+
+            <div className="space-y-4">
+              <div className="flex items-center space-x-2">
+                <input
+                  type="checkbox"
+                  id="recurring"
+                  checked={isRecurring}
+                  onChange={(e) => setIsRecurring(e.target.checked)}
+                  className="h-4 w-4 rounded border-gray-300"
+                />
+                <Label htmlFor="recurring" className="cursor-pointer">
+                  This is recurring income
+                </Label>
+              </div>
+
+              {isRecurring && (
+                <div className="grid grid-cols-2 gap-4 pl-6">
+                  <div className="space-y-2">
+                    <Label htmlFor="recurring_interval">Frequency</Label>
+                    <Select
+                      value={formData.recurring_interval}
+                      onValueChange={(value) =>
+                        setFormData({ ...formData, recurring_interval: value })
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="daily">Daily</SelectItem>
+                        <SelectItem value="weekly">Weekly</SelectItem>
+                        <SelectItem value="monthly">Monthly</SelectItem>
+                        <SelectItem value="yearly">Yearly</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="next_payment_date">Next Payment Date</Label>
+                    <Input
+                      id="next_payment_date"
+                      type="text"
+                      value={nextPaymentDate ? new Date(nextPaymentDate).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric'
+                      }) : ''}
+                      disabled
+                      className="bg-muted"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Auto-calculated based on frequency
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-3 pt-4">
+              <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={loading}
+                className="bg-[#2463eb] text-white hover:bg-[#4a7cf5] active:bg-[#1d4ed8]"
+              >
+                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {income ? "Update Income" : "Add Income"}
+              </Button>
+            </div>
+          </form>
         )}
       </DialogContent>
 

@@ -5,7 +5,7 @@ import { sendNotificationEmail } from '@/lib/email';
 
 export async function createNotification(params: CreateNotificationParams): Promise<Notification | null> {
   const supabase = await createClient();
-  
+
   const { data, error } = await supabase
     .from('notifications')
     .insert({
@@ -50,7 +50,7 @@ export async function createNotification(params: CreateNotificationParams): Prom
 
 export async function getUserNotifications(userId: string, limit = 50): Promise<Notification[]> {
   const supabase = await createClient();
-  
+
   const { data, error } = await supabase
     .from('notifications')
     .select('*')
@@ -68,7 +68,7 @@ export async function getUserNotifications(userId: string, limit = 50): Promise<
 
 export async function getUnreadCount(userId: string): Promise<number> {
   const supabase = await createClient();
-  
+
   const { count, error } = await supabase
     .from('notifications')
     .select('*', { count: 'exact', head: true })
@@ -85,7 +85,7 @@ export async function getUnreadCount(userId: string): Promise<number> {
 
 export async function markAsRead(notificationId: string): Promise<boolean> {
   const supabase = await createClient();
-  
+
   const { error } = await supabase
     .from('notifications')
     .update({ read: true })
@@ -102,7 +102,7 @@ export async function markAsRead(notificationId: string): Promise<boolean> {
 
 export async function markAllAsRead(userId: string): Promise<boolean> {
   const supabase = await createClient();
-  
+
   const { error } = await supabase
     .from('notifications')
     .update({ read: true })
@@ -119,7 +119,7 @@ export async function markAllAsRead(userId: string): Promise<boolean> {
 
 export async function deleteNotification(notificationId: string): Promise<boolean> {
   const supabase = await createClient();
-  
+
   const { error } = await supabase
     .from('notifications')
     .delete()
@@ -136,7 +136,7 @@ export async function deleteNotification(notificationId: string): Promise<boolea
 
 export async function deleteReadNotifications(userId: string): Promise<boolean> {
   const supabase = await createClient();
-  
+
   const { error } = await supabase
     .from('notifications')
     .delete()

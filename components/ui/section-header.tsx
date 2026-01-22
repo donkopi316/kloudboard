@@ -7,11 +7,11 @@ interface SectionHeaderProps {
   className?: string;
 }
 
-export function SectionHeader({ 
-  title, 
-  description, 
+export function SectionHeader({
+  title,
+  description,
   action,
-  className = "" 
+  className = ""
 }: SectionHeaderProps) {
   return (
     <div className={`flex items-start justify-between mb-6 ${className}`}>

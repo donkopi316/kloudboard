@@ -15,7 +15,7 @@ interface CreateTemplateModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: string;
-  template?: any; 
+  template?: any;
   onSuccess: () => void;
 }
 
@@ -75,7 +75,7 @@ export function CreateTemplateModal({
       const { getAccessToken } = await import("@/lib/utils/token");
       const supabase = createClient();
       let token: string | null = getAccessToken();
-      
+
       if (!token) {
         try {
           const { data: { session }, error } = await supabase.auth.getSession();
@@ -86,19 +86,19 @@ export function CreateTemplateModal({
           console.warn('[Template Modal] Failed to get session for stages:', error);
         }
       }
-      
+
       const headers: HeadersInit = {
         'Content-Type': 'application/json',
       };
       if (token) {
         headers.Authorization = `Bearer ${token}`;
       }
-      
+
       const response = await fetch(`/api/projects/${projectId}/stages`, {
         credentials: "include",
         headers,
       });
-      
+
       if (response.ok) {
         const data = await response.json();
         setStages(data.stages || []);
@@ -151,7 +151,7 @@ export function CreateTemplateModal({
       const { getAccessToken } = await import("@/lib/utils/token");
       const supabase = createClient();
       let token: string | null = getAccessToken();
-      
+
       if (!token) {
         try {
           const { data: { session }, error } = await supabase.auth.getSession();
@@ -162,11 +162,11 @@ export function CreateTemplateModal({
           console.warn('[Template Modal] Failed to get session:', error);
         }
       }
-      
+
       const url = template
         ? `/api/projects/${projectId}/templates/${template.id}`
         : `/api/projects/${projectId}/templates`;
-      
+
       const method = template ? "PATCH" : "POST";
 
       const headers: HeadersInit = {
@@ -281,7 +281,7 @@ export function CreateTemplateModal({
 
           <div className="space-y-3 pt-4 border-t border-[#E5E7EB]">
             <Label className="text-base font-semibold text-[#1F2937]">Checklist Items by Stage</Label>
-            
+
             <div className="flex gap-2 overflow-x-auto pb-2">
               {stages.map((stage) => (
                 <Button
@@ -309,11 +309,11 @@ export function CreateTemplateModal({
               <p className="text-sm text-[#374151]">
                 Add tasks for <strong className="font-semibold text-[#1F2937]">{currentStage}</strong> stage
               </p>
-              <Button 
-                type="button" 
-                onClick={addChecklistItem} 
-                size="sm" 
-                variant="outline" 
+              <Button
+                type="button"
+                onClick={addChecklistItem}
+                size="sm"
+                variant="outline"
                 disabled={loading}
                 className="bg-white border-[#CBD5E1] text-[#1E293B] rounded-md hover:bg-gray-50 hover:border-[#94A3B8]"
               >
@@ -327,52 +327,52 @@ export function CreateTemplateModal({
                 .map((item, index) => ({ item, originalIndex: index }))
                 .filter(({ item }) => item.stage_name === currentStage)
                 .map(({ item, originalIndex }) => (
-                <div key={originalIndex} className="p-3 border border-[#D1D5DB] rounded-lg space-y-2 bg-white">
-                  <div className="flex items-start gap-2">
-                    <GripVertical className="h-5 w-5 text-[#6B7280] mt-2 cursor-move" />
-                    <div className="flex-1 space-y-2">
-                      <Input
-                        placeholder="Task title *"
-                        value={item.title}
-                        onChange={(e) => updateChecklistItem(originalIndex, "title", e.target.value)}
-                        disabled={loading}
-                        className="border-[#D1D5DB] placeholder:text-[#9CA3AF]"
-                      />
-                      <Input
-                        placeholder="Description (optional)"
-                        value={item.description}
-                        onChange={(e) => updateChecklistItem(originalIndex, "description", e.target.value)}
-                        disabled={loading}
-                        className="border-[#D1D5DB] placeholder:text-[#9CA3AF]"
-                      />
-                      <div className="flex gap-2">
-                        <label className="flex items-center gap-2 text-sm text-[#374151]">
-                          <input
-                            type="checkbox"
-                            checked={item.is_required}
-                            onChange={(e) =>
-                              updateChecklistItem(originalIndex, "is_required", e.target.checked)
-                            }
-                            disabled={loading}
-                            className="rounded border-[#D1D5DB]"
-                          />
-                          Required
-                        </label>
+                  <div key={originalIndex} className="p-3 border border-[#D1D5DB] rounded-lg space-y-2 bg-white">
+                    <div className="flex items-start gap-2">
+                      <GripVertical className="h-5 w-5 text-[#6B7280] mt-2 cursor-move" />
+                      <div className="flex-1 space-y-2">
+                        <Input
+                          placeholder="Task title *"
+                          value={item.title}
+                          onChange={(e) => updateChecklistItem(originalIndex, "title", e.target.value)}
+                          disabled={loading}
+                          className="border-[#D1D5DB] placeholder:text-[#9CA3AF]"
+                        />
+                        <Input
+                          placeholder="Description (optional)"
+                          value={item.description}
+                          onChange={(e) => updateChecklistItem(originalIndex, "description", e.target.value)}
+                          disabled={loading}
+                          className="border-[#D1D5DB] placeholder:text-[#9CA3AF]"
+                        />
+                        <div className="flex gap-2">
+                          <label className="flex items-center gap-2 text-sm text-[#374151]">
+                            <input
+                              type="checkbox"
+                              checked={item.is_required}
+                              onChange={(e) =>
+                                updateChecklistItem(originalIndex, "is_required", e.target.checked)
+                              }
+                              disabled={loading}
+                              className="rounded border-[#D1D5DB]"
+                            />
+                            Required
+                          </label>
+                        </div>
                       </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => removeChecklistItem(originalIndex)}
+                        disabled={loading}
+                        className="mt-2 hover:bg-red-50"
+                      >
+                        <Trash2 className="h-4 w-4 text-[#EF4444]" />
+                      </Button>
                     </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => removeChecklistItem(originalIndex)}
-                      disabled={loading}
-                      className="mt-2 hover:bg-red-50"
-                    >
-                      <Trash2 className="h-4 w-4 text-[#EF4444]" />
-                    </Button>
                   </div>
-                </div>
-              ))}
+                ))}
 
               {checklistItems.filter(item => item.stage_name === currentStage).length === 0 && (
                 <div className="text-center py-8 text-muted-foreground text-sm">
@@ -392,8 +392,8 @@ export function CreateTemplateModal({
             >
               Cancel
             </Button>
-            <Button 
-              type="submit" 
+            <Button
+              type="submit"
               disabled={loading}
               className="bg-[#316BF5] text-white hover:bg-[#2563EB] hover:shadow-md active:scale-[0.98] disabled:bg-[#E5E7EB] disabled:text-[#6B7280]"
             >

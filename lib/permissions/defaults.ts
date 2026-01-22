@@ -231,7 +231,7 @@ export const ADMIN_DEFAULTS: Permissions = {
 export const FREELANCER_DEFAULTS: Permissions = {
   page_dashboard: false,
   page_board: true,
-  page_economy: false, 
+  page_economy: false,
   page_chat: true,
   page_team: false,
   page_settings: false,

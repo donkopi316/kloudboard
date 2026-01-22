@@ -1,5 +1,3 @@
-
-
 import { Input } from "@/components/ui/input";
 import type { OnboardingStepProps } from "../types";
 

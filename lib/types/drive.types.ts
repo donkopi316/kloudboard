@@ -9,7 +9,7 @@ export interface DriveFile {
   uploaded_by: string;
   starred: boolean;
   trashed: boolean;
-  shared?: boolean; 
+  shared?: boolean;
   metadata?: Record<string, any>;
   created_at: string;
   updated_at: string;
@@ -17,7 +17,7 @@ export interface DriveFile {
   modifiedBy?: string;
   owner?: string;
   url?: string;
-  thumbnail?: string; 
+  thumbnail?: string;
   uploader?: {
     full_name?: string;
     email?: string;

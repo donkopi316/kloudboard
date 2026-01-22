@@ -1,9 +1,9 @@
 import { useState, useEffect, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { UserProjectPermissions } from "@/lib/types/team.types";
-import { 
-  PermissionKey, 
-  RoleTier, 
+import {
+  PermissionKey,
+  RoleTier,
   Permissions,
   createPermissionHelpers,
   convertLegacyPermissions,
@@ -36,7 +36,7 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
       setLoading(false);
       return;
     }
-    
+
     try {
       setLoading(true);
       setError(null);
@@ -62,7 +62,7 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
 
       if (data && data.length > 0) {
         const legacyPerms = data[0];
-        
+
         try {
           const { data: memberData, error: memberError } = await supabase
             .from("project_members")
@@ -70,7 +70,7 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
             .eq("project_id", projectId)
             .eq("user_id", user?.id || "")
             .maybeSingle();
-          
+
           if (memberError) {
             setJsonbPermissions(null);
           } else if (memberData) {
@@ -85,7 +85,7 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
         } catch (err: any) {
           setJsonbPermissions(null);
         }
-        
+
         setPermissions(legacyPerms);
       } else {
         setPermissions(null);
@@ -132,10 +132,10 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
       can_move_videos: permissions.can_move_videos,
     };
 
-    const detectedTier: RoleTier = permissions.is_owner 
-      ? 'owner' 
+    const detectedTier: RoleTier = permissions.is_owner
+      ? 'owner'
       : ((permissions as any).role_tier || 'freelancer');
-    
+
     const newPerms = convertLegacyPermissions(legacyPerms);
     const permHelpers = createPermissionHelpers(
       newPerms,
@@ -144,9 +144,9 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
       permissions.is_owner
     );
 
-    return { 
-      perms: newPerms, 
-      helpers: permHelpers, 
+    return {
+      perms: newPerms,
+      helpers: permHelpers,
       isOwner: permissions.is_owner,
       tier: detectedTier,
     };
@@ -156,22 +156,22 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
     if (isOwner) {
       return true;
     }
-    
+
     if (jsonbPermissions && key in jsonbPermissions) {
       return jsonbPermissions[key] === true;
     }
-    
+
     if (!helpers) {
       return false;
     }
     return helpers.can(key);
   };
 
-  return { 
-    permissions, 
+  return {
+    permissions,
     perms,
     helpers,
-    loading, 
+    loading,
     error,
     can,
     isOwner,

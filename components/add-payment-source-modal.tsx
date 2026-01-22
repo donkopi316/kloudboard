@@ -126,11 +126,10 @@ export function AddPaymentSourceModal({ isOpen, onClose, type, onAdd, paymentSou
               <button
                 type="submit"
                 disabled={loading || !name.trim()}
-                className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-white text-base font-semibold px-5 py-2.5 border-0 shadow-sm transition-all duration-200 ${
-                  loading || !name.trim()
+                className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-white text-base font-semibold px-5 py-2.5 border-0 shadow-sm transition-all duration-200 ${loading || !name.trim()
                     ? "bg-[#8dadf2] cursor-not-allowed"
                     : "bg-[#2463EB] hover:bg-[#3B82F6] hover:shadow-md active:bg-[#1D4ED8] active:scale-[0.98]"
-                }`}
+                  }`}
               >
                 {loading && <Loader2 className="h-4 w-4 animate-spin" />}
                 Add Payment Source

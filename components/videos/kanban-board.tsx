@@ -59,28 +59,24 @@ function CompletionDropZone({
   return (
     <div
       ref={setNodeRef}
-      className={`fixed right-0 top-0 bottom-0 w-[10%] min-w-[80px] z-50 flex items-center justify-center transition-all duration-200 ${
-        isOver
+      className={`fixed right-0 top-0 bottom-0 w-[10%] min-w-[80px] z-50 flex items-center justify-center transition-all duration-200 ${isOver
           ? "bg-green-500/30 border-l-4 border-green-500"
           : "bg-gray-500/10 border-l-4 border-gray-400/50"
-      }`}
+        }`}
     >
       <div
-        className={`flex flex-col items-center gap-2 transition-transform ${
-          isOver ? "scale-110" : "scale-100"
-        }`}
+        className={`flex flex-col items-center gap-2 transition-transform ${isOver ? "scale-110" : "scale-100"
+          }`}
       >
         <div
-          className={`p-3 rounded-full ${
-            isOver ? "bg-green-500 text-white" : "bg-gray-200 text-gray-600"
-          }`}
+          className={`p-3 rounded-full ${isOver ? "bg-green-500 text-white" : "bg-gray-200 text-gray-600"
+            }`}
         >
           <Check className="h-6 w-6" />
         </div>
         <span
-          className={`text-sm font-medium ${
-            isOver ? "text-green-700" : "text-gray-600"
-          }`}
+          className={`text-sm font-medium ${isOver ? "text-green-700" : "text-gray-600"
+            }`}
         >
           {isOver ? "Release to complete" : "Drop to complete"}
         </span>
@@ -361,7 +357,7 @@ export function KanbanBoard({
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
-      
+
       const res = await fetch(`${baseUrl}/projects/${projectId}/videos/${videoId}`, {
         method: "PATCH",
         headers: {
@@ -373,11 +369,11 @@ export function KanbanBoard({
 
       if (!res.ok) {
         console.error("Error updating video status");
-        fetchData(); 
+        fetchData();
       }
     } catch (error) {
       console.error("Error updating video status:", error);
-      fetchData(); 
+      fetchData();
     }
   };
 
@@ -441,7 +437,7 @@ export function KanbanBoard({
 
   return (
     <div className="flex flex-col h-full w-full overflow-hidden">
-      {}
+      { }
       <div className="flex-1 w-full min-w-0 overflow-x-auto overflow-y-auto">
         <div className="inline-flex gap-5 min-h-full pb-4">
           {stages.length === 0 ? (
@@ -479,7 +475,7 @@ export function KanbanBoard({
                 );
               })}
 
-              {}
+              { }
               <div
                 className={cn(
                   "flex flex-col flex-shrink-0 bg-background/50 backdrop-blur-sm rounded-lg shadow-sm border border-border/40 overflow-hidden transition-all duration-300 ease-in-out",
@@ -571,7 +567,7 @@ export function KanbanBoard({
                 )}
               </div>
 
-              {}
+              { }
               <CompletionDropZone
                 isOver={isOverCompletionZone}
                 isDragging={isDragging}
@@ -587,7 +583,7 @@ export function KanbanBoard({
                   <div className="w-full">
                     <VideoCard
                       video={activeVideo}
-                      onClick={() => {}}
+                      onClick={() => { }}
                       isOverlay
                       style={{
                         height: activeVideo.attachments?.some(
@@ -605,7 +601,7 @@ export function KanbanBoard({
         </div>
       </div>
 
-      {}
+      { }
       {videoToComplete && (
         <VideoCompletionModal
           open={completionModalOpen}

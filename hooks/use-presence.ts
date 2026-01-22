@@ -30,7 +30,7 @@ export function usePresence(projectId: string, userId: string): PresenceState {
     channel.on("presence", { event: "sync" }, () => {
       const state = channel.presenceState();
       const users = new Set<string>();
-      
+
       Object.keys(state).forEach((key) => {
         const presences = state[key] as Array<{ user_id?: string }>;
         presences.forEach((presence) => {
@@ -39,7 +39,7 @@ export function usePresence(projectId: string, userId: string): PresenceState {
           }
         });
       });
-      
+
       setOnlineUsers(users);
     });
 
@@ -97,7 +97,7 @@ export function usePresence(projectId: string, userId: string): PresenceState {
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
-    
+
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };

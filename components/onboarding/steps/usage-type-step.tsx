@@ -1,5 +1,3 @@
-
-
 import { USAGE_TYPE_OPTIONS } from "../config";
 import type { OnboardingStepProps } from "../types";
 
@@ -25,27 +23,24 @@ export function UsageTypeStep({ value, onChange }: OnboardingStepProps) {
               type="button"
               className={`
                 h-auto p-4 rounded-lg text-left transition-all
-                ${
-                  isSelected
-                    ? "bg-[#2463EB] border-0"
-                    : "bg-white border border-gray-200 hover:border-gray-300"
+                ${isSelected
+                  ? "bg-[#2463EB] border-0"
+                  : "bg-white border border-gray-200 hover:border-gray-300"
                 }
               `}
             >
               <div className="flex flex-col items-start space-y-1">
                 <span
-                  className={`text-base font-semibold ${
-                    isSelected ? "text-white" : "text-gray-900"
-                  }`}
+                  className={`text-base font-semibold ${isSelected ? "text-white" : "text-gray-900"
+                    }`}
                 >
                   {option.name}
                 </span>
                 <span
-                  className={`text-sm ${
-                    isSelected
+                  className={`text-sm ${isSelected
                       ? "text-white/80"
                       : "text-gray-500"
-                  }`}
+                    }`}
                 >
                   {option.description}
                 </span>

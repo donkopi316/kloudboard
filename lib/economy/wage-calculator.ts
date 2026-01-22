@@ -18,7 +18,7 @@ export function getDaysInFrequency(frequency: PayoutFrequency, customDays?: numb
     case 'biweekly':
       return 14;
     case 'monthly':
-      return 30; 
+      return 30;
     case 'custom':
       return customDays || 30;
     default:
@@ -213,7 +213,7 @@ export function calculateProration(
 export function calculateBonuses(baseAmount: number, bonuses: BonusConfig[]): BonusCalculation[] {
   return bonuses.map((config) => {
     let calculatedAmount: number;
-    
+
     if (config.type === 'flat') {
       calculatedAmount = config.amount;
     } else {
@@ -232,10 +232,10 @@ export function calculateWage(
   bonuses: BonusConfig[] = []
 ): WageCalculationResult {
   const baseAmount = config.amount;
-  
+
   let proration: ProrationResult | null = null;
   let effectiveAmount = baseAmount;
-  
+
   if (memberJoinedAt) {
     proration = calculateProration(baseAmount, memberJoinedAt, periodStart, periodEnd);
     effectiveAmount = proration.proratedAmount;
@@ -245,7 +245,7 @@ export function calculateWage(
   const totalBonuses = bonusCalculations.reduce((sum, b) => sum + b.calculatedAmount, 0);
 
   const grossAmount = effectiveAmount + totalBonuses;
-  
+
   const netAmount = grossAmount;
 
   return {
@@ -315,7 +315,7 @@ export function getUpcomingPayouts(
 
     if (dueResult.nextPayout.date <= cutoff) {
       const memberJoined = config.memberJoinedAt ? new Date(config.memberJoinedAt) : undefined;
-      const proration = memberJoined 
+      const proration = memberJoined
         ? calculateProration(config.amount, memberJoined, dueResult.nextPayout.periodStart, dueResult.nextPayout.periodEnd)
         : null;
 

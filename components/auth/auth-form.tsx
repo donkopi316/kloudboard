@@ -38,11 +38,11 @@ export function AuthForm() {
 
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (isSubmittingRef.current || loading) {
       return;
     }
-    
+
     isSubmittingRef.current = true;
     setLoading(true);
 
@@ -57,7 +57,7 @@ export function AuthForm() {
         });
 
         if (error) throw error;
-        
+
         if (signUpData?.user && !signUpData?.session) {
           toast({
             title: "Check your email",
@@ -81,49 +81,49 @@ export function AuthForm() {
         });
         const accessToken = data.data.session?.access_token;
         const refreshToken = data.data.session?.refresh_token;
-        
+
         if (!accessToken) {
           throw new Error("No access token received from server");
         }
-        
+
         const { error: setSessionError } = await supabase.auth.setSession({
           access_token: accessToken,
           refresh_token: refreshToken || '',
         });
-        
+
         if (setSessionError) {
           console.error("Error setting Supabase session:", setSessionError);
           throw new Error("Failed to establish session: " + setSessionError.message);
         }
-        
+
         let verifySession = null;
         let retries = 5;
         while (retries > 0) {
           const { data: { session }, error: verifyError } = await supabase.auth.getSession();
-          
+
           if (session?.access_token === accessToken) {
             verifySession = session;
             break;
           }
-          
+
           if (retries > 1) {
             await new Promise(resolve => setTimeout(resolve, 200));
           }
           retries--;
         }
-        
+
         if (!verifySession || verifySession.access_token !== accessToken) {
           console.error("Session verification failed after retries");
           throw new Error("Session verification failed - session not properly set");
         }
-        
+
         setAccessToken(accessToken);
 
         toast({
           title: "Success",
           description: "You've been successfully signed in!",
         });
-        
+
         await new Promise(resolve => setTimeout(resolve, 500));
         router.push("/dashboard");
       }
@@ -144,7 +144,7 @@ export function AuthForm() {
               });
 
               if (signUpError) throw signUpError;
-              
+
               if (signUpData?.user && !signUpData?.session) {
                 toast({
                   title: "Check your email",
@@ -170,26 +170,26 @@ export function AuthForm() {
               });
               const accessToken = data.data.session?.access_token;
               const refreshToken = data.data.session?.refresh_token;
-              
+
               if (!accessToken) {
                 throw new Error("No access token received from server");
               }
-              
+
               const { error: setSessionError } = await supabase.auth.setSession({
                 access_token: accessToken,
                 refresh_token: refreshToken || '',
               });
-              
+
               if (setSessionError) {
                 throw new Error("Failed to establish session: " + setSessionError.message);
               }
-              
+
               setAccessToken(accessToken);
               toast({
                 title: "Success",
                 description: "You've been successfully signed in!",
               });
-              
+
               await new Promise(resolve => setTimeout(resolve, 500));
               router.push("/dashboard");
               return;
@@ -201,11 +201,11 @@ export function AuthForm() {
           return;
         }
       }
-      
+
       console.error("Auth error details:", error);
-      
+
       let errorMessage = "Failed to sign in. Please check your credentials.";
-      
+
       if (error.response) {
         if (error.response.status === 401) {
           errorMessage = error.response.data?.message || error.response.data?.error || "Invalid email or password. Please check your credentials.";
@@ -223,7 +223,7 @@ export function AuthForm() {
       } else if (error.message) {
         errorMessage = error.message;
       }
-      
+
       toast({
         title: "Authentication Failed",
         description: errorMessage,
@@ -239,7 +239,7 @@ export function AuthForm() {
     setLoading(true);
 
     try {
-      const { error, data } = await supabase.auth.signInWithOAuth({
+      const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
           redirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
@@ -250,7 +250,7 @@ export function AuthForm() {
         },
       });
 
-      const {data: {session}} = await supabase.auth.getSession();
+      const { data: { session } } = await supabase.auth.getSession();
       if (session) {
         setAccessToken(session.access_token);
         router.push("/dashboard");
@@ -332,11 +332,10 @@ export function AuthForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className={`h-9 text-sm focus-visible:ring-0 ${
-                email
-                  ? "bg-blue-50 border-blue-300 text-blue-700 focus-visible:bg-blue-50 focus-visible:border-blue-600"
-                  : "focus-visible:bg-blue-50 focus-visible:border-blue-600"
-              }`}
+              className={`h-9 text-sm focus-visible:ring-0 ${email
+                ? "bg-blue-50 border-blue-300 text-blue-700 focus-visible:bg-blue-50 focus-visible:border-blue-600"
+                : "focus-visible:bg-blue-50 focus-visible:border-blue-600"
+                }`}
             />
           </div>
 
@@ -355,11 +354,10 @@ export function AuthForm() {
               onChange={(e) => setPassword(e.target.value)}
               required
               minLength={6}
-              className={`h-9 text-sm focus-visible:ring-0 ${
-                password
-                  ? "bg-blue-50 border-blue-300 text-gray-900 focus-visible:bg-blue-50 focus-visible:border-blue-600"
-                  : "focus-visible:bg-blue-50 focus-visible:border-blue-600"
-              }`}
+              className={`h-9 text-sm focus-visible:ring-0 ${password
+                ? "bg-blue-50 border-blue-300 text-gray-900 focus-visible:bg-blue-50 focus-visible:border-blue-600"
+                : "focus-visible:bg-blue-50 focus-visible:border-blue-600"
+                }`}
             />
           </div>
 

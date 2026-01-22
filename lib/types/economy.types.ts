@@ -159,7 +159,7 @@ export const VALID_STATUS_TRANSITIONS: Record<PayoutLineStatus, PayoutLineStatus
   'pending_approval': ['approved_unpaid', 'denied'],
   'denied': [],
   'approved_unpaid': ['paid'],
-  'paid': [], 
+  'paid': [],
 };
 
 export function canTransitionStatus(from: PayoutLineStatus, to: PayoutLineStatus): boolean {

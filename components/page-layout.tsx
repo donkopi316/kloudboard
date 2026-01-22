@@ -34,11 +34,11 @@ export function PageLayout({ children, className = "" }: PageLayoutProps) {
   );
 }
 
-export function PageNavbar({ 
-  title, 
-  description, 
+export function PageNavbar({
+  title,
+  description,
   actions,
-  className = "" 
+  className = ""
 }: PageNavbarProps) {
   return (
     <header className={`flex-shrink-0 h-16 px-8 bg-[#FAFAFA] border-b border-[#e2e5e9] flex items-center ${className}`}>
@@ -62,9 +62,9 @@ export function PageNavbar({
   );
 }
 
-export function PageToolbar({ 
+export function PageToolbar({
   children,
-  className = "" 
+  className = ""
 }: PageToolbarProps) {
   return (
     <div className={`flex-shrink-0 h-14 px-8 bg-[#FAFAFA] border-b border-[#e2e5e9] flex items-center ${className}`}>
@@ -73,13 +73,13 @@ export function PageToolbar({
   );
 }
 
-export function PageContent({ 
-  children, 
+export function PageContent({
+  children,
   className = "",
-  scrollable = true 
+  scrollable = true
 }: PageContentProps) {
   const overflowClass = scrollable ? "overflow-auto" : "overflow-hidden";
-  
+
   return (
     <div className={`flex-1 px-8 py-6 ${overflowClass} ${className}`}>
       {children}
@@ -87,9 +87,9 @@ export function PageContent({
   );
 }
 
-export function PageContentWithSidebar({ 
-  children, 
-  className = "" 
+export function PageContentWithSidebar({
+  children,
+  className = ""
 }: PageContentProps) {
   return (
     <div className={`flex-1 overflow-hidden ${className}`}>
@@ -100,9 +100,9 @@ export function PageContentWithSidebar({
   );
 }
 
-export function PageContentFullHeight({ 
-  children, 
-  className = "" 
+export function PageContentFullHeight({
+  children,
+  className = ""
 }: PageContentProps) {
   return (
     <div className={`h-0 flex-1 flex flex-col min-h-0 overflow-hidden ${className}`}>
@@ -111,9 +111,9 @@ export function PageContentFullHeight({
   );
 }
 
-export function PageContentNoScroll({ 
-  children, 
-  className = "" 
+export function PageContentNoScroll({
+  children,
+  className = ""
 }: PageContentProps) {
   return (
     <div className={`flex-1 px-8 pt-8 pb-8 overflow-hidden ${className}`}>

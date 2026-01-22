@@ -40,7 +40,7 @@ export async function requirePermission(
   redirectTo: string = "/dashboard"
 ) {
   const hasPermission = await checkPermission(projectId, permission);
-  
+
   if (!hasPermission) {
     redirect(redirectTo);
   }

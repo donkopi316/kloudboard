@@ -33,7 +33,7 @@ function DashboardButtonNav() {
   };
 
   return (
-    <button 
+    <button
       onClick={handleClick}
       className="h-10 px-5 text-sm font-medium bg-green-500 hover:bg-green-600 text-white rounded-full transition-colors"
     >
@@ -74,10 +74,10 @@ export function Navbar() {
         <div className="max-w-7xl mx-auto px-6 h-full">
           <div className="flex h-full items-center justify-between">
             <Link href="/" className="flex items-center gap-2.5">
-              <Image 
-                src="/logo.png" 
-                alt="kloudboard" 
-                width={32} 
+              <Image
+                src="/logo.png"
+                alt="kloudboard"
+                width={32}
                 height={32}
                 className="object-contain"
               />
@@ -95,10 +95,10 @@ export function Navbar() {
         <div className="flex h-full items-center justify-between">
           <div className="flex items-center gap-10">
             <Link href="/" className="flex items-center gap-2.5">
-              <Image 
-                src="/logo.png" 
-                alt="kloudboard" 
-                width={32} 
+              <Image
+                src="/logo.png"
+                alt="kloudboard"
+                width={32}
                 height={32}
                 className="object-contain"
               />
@@ -188,7 +188,7 @@ export function Navbar() {
                 <Link href="/affiliate" className="text-sm font-medium text-gray-700 hover:text-gray-900 py-3 border-b border-gray-100">
                   Affiliates
                 </Link>
-                
+
                 {user ? (
                   <div className="pt-4 mt-4">
                     <p className="text-xs text-gray-500 mb-4">{user.email}</p>
@@ -199,7 +199,7 @@ export function Navbar() {
                           Account Settings
                         </button>
                       </Link>
-                      <button 
+                      <button
                         className="w-full text-left text-sm font-medium text-red-600 hover:text-red-700 py-2"
                         onClick={handleSignOut}
                       >

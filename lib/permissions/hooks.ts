@@ -32,21 +32,21 @@ export interface LegacyPermissions {
 export function convertLegacyPermissions(legacy: LegacyPermissions): Permissions {
   const tier = legacy.is_owner ? 'owner' : (legacy.role_tier || 'freelancer');
   const base = getDefaultPermissions(tier);
-  
+
   return {
     ...base,
-    
+
     page_dashboard: legacy.can_view_dashboard,
     page_board: legacy.can_view_videos,
     page_economy: legacy.can_view_economy || legacy.can_view_expenses || legacy.can_view_income,
     page_chat: legacy.can_view_chat,
     page_team: legacy.can_view_team,
     page_settings: legacy.can_view_settings,
-    
+
     dashboard_view_analytics: legacy.can_view_dashboard,
     dashboard_view_revenue: legacy.can_view_dashboard && (legacy.can_view_income || legacy.can_view_expenses),
     dashboard_view_performance: legacy.can_view_dashboard,
-    
+
     board_view_all_videos: legacy.can_view_videos && (tier === 'admin' || tier === 'owner'),
     board_view_assigned_only: legacy.can_view_videos,
     board_create_video: legacy.can_create_videos,
@@ -56,7 +56,7 @@ export function convertLegacyPermissions(legacy: LegacyPermissions): Permissions
     board_complete_video: legacy.can_complete_videos,
     board_add_comments: legacy.can_view_videos,
     board_manage_files: legacy.can_edit_videos,
-    
+
     economy_view_overview: legacy.can_view_economy,
     economy_view_income: legacy.can_view_income,
     economy_view_expenses: legacy.can_view_expenses,
@@ -65,10 +65,10 @@ export function convertLegacyPermissions(legacy: LegacyPermissions): Permissions
     economy_execute_payouts: legacy.can_execute_payouts,
     economy_view_wallet: legacy.can_view_wallet,
     economy_request_payout: legacy.can_view_wallet,
-    
+
     chat_send_messages: legacy.can_view_chat,
     chat_delete_own_messages: legacy.can_view_chat,
-    
+
     team_view_members: legacy.can_view_team,
     team_view_roles: legacy.can_view_team,
     team_invite_members: legacy.can_manage_team,
@@ -77,7 +77,7 @@ export function convertLegacyPermissions(legacy: LegacyPermissions): Permissions
     team_create_roles: legacy.can_manage_team,
     team_edit_roles: legacy.can_manage_team,
     team_delete_roles: legacy.can_manage_team,
-    
+
     settings_view_project: legacy.can_view_settings,
     settings_edit_project: legacy.can_manage_settings,
     settings_manage_branding: legacy.can_manage_settings,
@@ -105,7 +105,7 @@ export function createPermissionHelpers(
   role: string,
   isOwner: boolean
 ): UsePermissionsResult {
-  
+
   const can = (key: PermissionKey): boolean => {
     if (isOwner) return true;
     return permissions[key] === true;
@@ -125,26 +125,26 @@ export function createPermissionHelpers(
     if (isOwner) {
       return { allowed: true, reason: 'granted' };
     }
-    
+
     const meta = PERMISSION_REGISTRY[key];
     if (meta.minTier === 'owner') {
       return { allowed: false, reason: 'owner_only' };
     }
-    
+
     if (!isPermissionAvailableForTier(key, tier)) {
       return { allowed: false, reason: 'tier_locked' };
     }
-    
+
     if (permissions[key] === true) {
       return { allowed: true, reason: 'granted' };
     }
-    
+
     return { allowed: false, reason: 'denied' };
   };
 
   const canAccessPage = (page: string): boolean => {
     if (isOwner) return true;
-    
+
     const pagePermissionMap: Record<string, PermissionKey> = {
       'dashboard': 'page_dashboard',
       'board': 'page_board',
@@ -159,10 +159,10 @@ export function createPermissionHelpers(
       'templates': 'page_templates',
       'memory': 'page_memory',
     };
-    
+
     const permKey = pagePermissionMap[page.toLowerCase()];
-    if (!permKey) return true; 
-    
+    if (!permKey) return true;
+
     return can(permKey);
   };
 
@@ -210,12 +210,12 @@ export function getRequiredPermissionForRoute(pathname: string): PermissionKey |
   if (PAGE_PERMISSION_MAP[pathname]) {
     return PAGE_PERMISSION_MAP[pathname];
   }
-  
+
   for (const [route, permission] of Object.entries(PAGE_PERMISSION_MAP)) {
     if (pathname.startsWith(route + '/')) {
       return permission;
     }
   }
-  
+
   return null;
 }

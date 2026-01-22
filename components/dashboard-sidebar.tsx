@@ -56,7 +56,7 @@ interface DashboardSidebarProps {
   userEmail?: string;
 }
 
-const ICON_COL_WIDTH = "w-6"; 
+const ICON_COL_WIDTH = "w-6";
 const SIDEBAR_PADDING_X = "px-3";
 
 export function DashboardSidebar({
@@ -116,7 +116,7 @@ export function DashboardSidebar({
     const loadPreferences = async () => {
       try {
         const response = await tokenCall.get("/notifications/preferences");
-        
+
         if (response.status === 200 && response.data) {
           setNotificationPreferences(response.data.preferences || response.data);
         } else {
@@ -459,11 +459,11 @@ export function DashboardSidebar({
             <div
               className={cn(
                 currentProjectId &&
-                  !permissionsLoading &&
-                  permissions &&
-                  !can("page_economy") &&
-                  !can("economy_view_wallet") &&
-                  "hidden"
+                !permissionsLoading &&
+                permissions &&
+                !can("page_economy") &&
+                !can("economy_view_wallet") &&
+                "hidden"
               )}
             >
               <NavItem

@@ -71,12 +71,12 @@ export function AvatarImage({
         </div>
       ) : (
         <>
-          {}
+          { }
           {isLoading && (
             <div className="absolute inset-0 bg-muted animate-pulse" />
           )}
-          
-          {}
+
+          { }
           <Image
             src={src}
             alt={alt}

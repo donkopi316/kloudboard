@@ -54,7 +54,7 @@ export function VideoDetailModal({
 
   const fetchVideo = async () => {
     if (!videoId) return;
-    
+
     try {
       const response = await fetch(`/api/projects/${projectId}/videos/${videoId}`);
       if (response.ok) {
@@ -383,13 +383,13 @@ export function VideoDetailModal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[1000px] max-h-[90vh] overflow-hidden p-0">
-        {}
+        { }
         <DialogHeader className="sr-only">
           <DialogTitle>{video?.title || "Loading item..."}</DialogTitle>
         </DialogHeader>
-        
+
         <div className="flex h-full max-h-[90vh]">
-          {}
+          { }
           <div className="flex-1 overflow-y-auto">
             <div className="p-6">
               {!video ? (
@@ -400,231 +400,230 @@ export function VideoDetailModal({
                 </>
               ) : (
                 <>
-              {}
-              <Select value={video.status} onValueChange={handleStatusChange}>
-                <SelectTrigger className="w-fit border-0 bg-primary/10 hover:bg-primary/20 h-8 px-3 text-sm font-medium mb-3">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {stages.map((stage) => (
-                    <SelectItem key={stage.id} value={stage.name}>
-                      <div className="flex items-center gap-2">
-                        <div className="w-2 h-2 rounded-full" style={{ backgroundColor: stage.color }} />
-                        {stage.name}
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                  { }
+                  <Select value={video.status} onValueChange={handleStatusChange}>
+                    <SelectTrigger className="w-fit border-0 bg-primary/10 hover:bg-primary/20 h-8 px-3 text-sm font-medium mb-3">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {stages.map((stage) => (
+                        <SelectItem key={stage.id} value={stage.name}>
+                          <div className="flex items-center gap-2">
+                            <div className="w-2 h-2 rounded-full" style={{ backgroundColor: stage.color }} />
+                            {stage.name}
+                          </div>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
 
-              {}
-              <h2 className="text-2xl font-semibold mb-4">{video.title}</h2>
+                  { }
+                  <h2 className="text-2xl font-semibold mb-4">{video.title}</h2>
 
-              {}
-              <VideoMetadataSection
-                projectId={projectId}
-                videoId={video.id}
-                dueDate={video.due_date}
-                onUpdate={handleVideoUpdated}
-              />
-
-              {}
-              <div className="mb-6">
-                <div className="flex items-center gap-2 mb-3">
-                  <FileText className="h-5 w-5" />
-                  <h3 className="font-semibold">Description</h3>
-                </div>
-                {isEditingDescription ? (
-                  <div className="space-y-2">
-                    <Textarea
-                      value={description}
-                      onChange={(e) => setDescription(e.target.value)}
-                      placeholder="Add a more detailed description..."
-                      rows={4}
-                      className="resize-none"
-                      autoFocus
-                    />
-                    <div className="flex gap-2">
-                      <Button size="sm" onClick={handleUpdateDescription}>
-                        Save
-                      </Button>
-                      <Button 
-                        size="sm" 
-                        variant="ghost" 
-                        onClick={() => {
-                          setIsEditingDescription(false);
-                          setDescription(video.description || "");
-                        }}
-                      >
-                        Cancel
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <div 
-                    className="min-h-[80px] text-sm text-muted-foreground p-3 rounded-md cursor-text hover:bg-muted/30 transition-colors border-2 border-input"
-                    onClick={() => setIsEditingDescription(true)}
-                  >
-                    {video.description || (
-                      <span className="italic text-muted-foreground/60">
-                        Add a more detailed description...
-                      </span>
-                    )}
-                  </div>
-                )}
-              </div>
-
-          {}
-          {totalItems > 0 && (
-          <div className="mt-6">
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="h-5 w-5" />
-                <h3 className="font-semibold">Checklist</h3>
-              </div>
-              <Button variant="ghost" size="sm" className="h-8 text-xs">
-                Delete
-              </Button>
-            </div>
-
-            {}
-            {totalItems > 0 && (
-              <div className="mb-3">
-                <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
-                  <span>{Math.round((completedItems / totalItems) * 100)}%</span>
-                </div>
-                <div className="w-full bg-muted rounded-full h-2">
-                  <div
-                    className="bg-primary h-2 rounded-full transition-all"
-                    style={{ width: `${(completedItems / totalItems) * 100}%` }}
+                  { }
+                  <VideoMetadataSection
+                    projectId={projectId}
+                    videoId={video.id}
+                    dueDate={video.due_date}
+                    onUpdate={handleVideoUpdated}
                   />
-                </div>
-              </div>
-            )}
 
-            <div className="space-y-2">
-              {video.checklist_items
-                ?.filter((item: any) => item.stage_name === video.status)
-                .map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-start gap-3 p-4 rounded-lg border bg-card hover:bg-muted/50 hover:shadow-md group transition-all cursor-move"
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.effectAllowed = "move";
-                    e.dataTransfer.setData("text/plain", item.id);
-                    e.currentTarget.style.opacity = "0.5";
-                  }}
-                  onDragEnd={(e) => {
-                    e.currentTarget.style.opacity = "1";
-                  }}
-                >
-                  <div
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onDragStart={(e) => e.preventDefault()}
-                    draggable={false}
-                  >
-                    <Checkbox
-                      checked={item.is_completed}
-                      onCheckedChange={() => handleToggleChecklistItem(item)}
-                      className="mt-1 flex-shrink-0"
+                  { }
+                  <div className="mb-6">
+                    <div className="flex items-center gap-2 mb-3">
+                      <FileText className="h-5 w-5" />
+                      <h3 className="font-semibold">Description</h3>
+                    </div>
+                    {isEditingDescription ? (
+                      <div className="space-y-2">
+                        <Textarea
+                          value={description}
+                          onChange={(e) => setDescription(e.target.value)}
+                          placeholder="Add a more detailed description..."
+                          rows={4}
+                          className="resize-none"
+                          autoFocus
+                        />
+                        <div className="flex gap-2">
+                          <Button size="sm" onClick={handleUpdateDescription}>
+                            Save
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setIsEditingDescription(false);
+                              setDescription(video.description || "");
+                            }}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div
+                        className="min-h-[80px] text-sm text-muted-foreground p-3 rounded-md cursor-text hover:bg-muted/30 transition-colors border-2 border-input"
+                        onClick={() => setIsEditingDescription(true)}
+                      >
+                        {video.description || (
+                          <span className="italic text-muted-foreground/60">
+                            Add a more detailed description...
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  { }
+                  {totalItems > 0 && (
+                    <div className="mt-6">
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="flex items-center gap-2">
+                          <CheckCircle2 className="h-5 w-5" />
+                          <h3 className="font-semibold">Checklist</h3>
+                        </div>
+                        <Button variant="ghost" size="sm" className="h-8 text-xs">
+                          Delete
+                        </Button>
+                      </div>
+
+                      { }
+                      {totalItems > 0 && (
+                        <div className="mb-3">
+                          <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
+                            <span>{Math.round((completedItems / totalItems) * 100)}%</span>
+                          </div>
+                          <div className="w-full bg-muted rounded-full h-2">
+                            <div
+                              className="bg-primary h-2 rounded-full transition-all"
+                              style={{ width: `${(completedItems / totalItems) * 100}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="space-y-2">
+                        {video.checklist_items
+                          ?.filter((item: any) => item.stage_name === video.status)
+                          .map((item) => (
+                            <div
+                              key={item.id}
+                              className="flex items-start gap-3 p-4 rounded-lg border bg-card hover:bg-muted/50 hover:shadow-md group transition-all cursor-move"
+                              draggable
+                              onDragStart={(e) => {
+                                e.dataTransfer.effectAllowed = "move";
+                                e.dataTransfer.setData("text/plain", item.id);
+                                e.currentTarget.style.opacity = "0.5";
+                              }}
+                              onDragEnd={(e) => {
+                                e.currentTarget.style.opacity = "1";
+                              }}
+                            >
+                              <div
+                                onMouseDown={(e) => e.stopPropagation()}
+                                onDragStart={(e) => e.preventDefault()}
+                                draggable={false}
+                              >
+                                <Checkbox
+                                  checked={item.is_completed}
+                                  onCheckedChange={() => handleToggleChecklistItem(item)}
+                                  className="mt-1 flex-shrink-0"
+                                />
+                              </div>
+                              <div className="flex-1 min-w-0 select-none">
+                                <span
+                                  className={`block text-base font-medium ${item.is_completed ? "line-through text-muted-foreground" : ""
+                                    }`}
+                                >
+                                  {item.title}
+                                </span>
+                                {item.description && (
+                                  <p className="text-sm text-muted-foreground mt-1">
+                                    {item.description}
+                                  </p>
+                                )}
+                                <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+                                  <span>Assigned to</span>
+                                  <Select
+                                    value={item.assigned_to || "unassigned"}
+                                    onValueChange={(value) =>
+                                      handleAssignChecklistItem(item.id, value === "unassigned" ? null : value)
+                                    }
+                                  >
+                                    <SelectTrigger className="h-7 w-40 text-xs">
+                                      <SelectValue placeholder="Unassigned" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="unassigned">Unassigned</SelectItem>
+                                      {teamMembers.map((member) => (
+                                        <SelectItem key={member.user_id} value={member.user_id}>
+                                          {member.email || member.user_id}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                </div>
+                              </div>
+                              <div
+                                onMouseDown={(e) => e.stopPropagation()}
+                                onDragStart={(e) => e.preventDefault()}
+                                draggable={false}
+                              >
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 opacity-0 group-hover:opacity-100 flex-shrink-0"
+                                  onClick={() => handleDeleteChecklistItem(item.id)}
+                                >
+                                  <X className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            </div>
+                          ))}
+
+                        {video.checklist_items?.filter((item: any) => item.stage_name === video.status).length === 0 && (
+                          <div className="text-center py-8 text-muted-foreground">
+                            <p className="text-sm">No tasks for this stage yet.</p>
+                            <p className="text-xs mt-1">Add a task below to get started.</p>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex gap-2 pt-2 border-t">
+                        <Input
+                          placeholder="Add checklist item..."
+                          value={newChecklistItem}
+                          onChange={(e) => setNewChecklistItem(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              handleAddChecklistItem();
+                            }
+                          }}
+                        />
+                        <Button onClick={handleAddChecklistItem} size="sm">
+                          <Plus className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  { }
+                  <div className="mt-6">
+                    <div className="flex items-center gap-2 mb-3">
+                      <Paperclip className="h-5 w-5" />
+                      <h3 className="font-semibold">Attachments</h3>
+                    </div>
+                    <VideoAttachmentsTab
+                      projectId={projectId}
+                      videoId={videoId || ""}
                     />
                   </div>
-                  <div className="flex-1 min-w-0 select-none">
-                    <span
-                      className={`block text-base font-medium ${
-                        item.is_completed ? "line-through text-muted-foreground" : ""
-                      }`}
-                    >
-                      {item.title}
-                    </span>
-                    {item.description && (
-                      <p className="text-sm text-muted-foreground mt-1">
-                        {item.description}
-                      </p>
-                    )}
-                    <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-                      <span>Assigned to</span>
-                      <Select
-                        value={item.assigned_to || "unassigned"}
-                        onValueChange={(value) =>
-                          handleAssignChecklistItem(item.id, value === "unassigned" ? null : value)
-                        }
-                      >
-                        <SelectTrigger className="h-7 w-40 text-xs">
-                          <SelectValue placeholder="Unassigned" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="unassigned">Unassigned</SelectItem>
-                          {teamMembers.map((member) => (
-                            <SelectItem key={member.user_id} value={member.user_id}>
-                              {member.email || member.user_id}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                  <div
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onDragStart={(e) => e.preventDefault()}
-                    draggable={false}
-                  >
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 opacity-0 group-hover:opacity-100 flex-shrink-0"
-                      onClick={() => handleDeleteChecklistItem(item.id)}
-                    >
-                      <X className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
-              
-              {video.checklist_items?.filter((item: any) => item.stage_name === video.status).length === 0 && (
-                <div className="text-center py-8 text-muted-foreground">
-                  <p className="text-sm">No tasks for this stage yet.</p>
-                  <p className="text-xs mt-1">Add a task below to get started.</p>
-                </div>
-              )}
-            </div>
-
-            <div className="flex gap-2 pt-2 border-t">
-              <Input
-                placeholder="Add checklist item..."
-                value={newChecklistItem}
-                onChange={(e) => setNewChecklistItem(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    handleAddChecklistItem();
-                  }
-                }}
-              />
-              <Button onClick={handleAddChecklistItem} size="sm">
-                <Plus className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-          )}
-
-          {}
-          <div className="mt-6">
-            <div className="flex items-center gap-2 mb-3">
-              <Paperclip className="h-5 w-5" />
-              <h3 className="font-semibold">Attachments</h3>
-            </div>
-            <VideoAttachmentsTab
-              projectId={projectId}
-              videoId={videoId || ""}
-            />
-          </div>
                 </>
               )}
             </div>
           </div>
 
-          {}
+          { }
           <div className="w-96 border-l bg-muted/20 overflow-y-auto">
             <div className="p-6">
               <div className="mb-4">

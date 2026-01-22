@@ -47,7 +47,7 @@ export function ExportDataButton({ income, expenses, timeFilter }: ExportDataBut
 
   const exportToCSV = (type: "income" | "expenses" | "all") => {
     setExporting(true);
-    
+
     try {
       let csvContent = "";
       const timestamp = new Date().toISOString().split('T')[0];

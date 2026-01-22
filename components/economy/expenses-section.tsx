@@ -54,7 +54,7 @@ export function ExpensesSection({ expenses, timeFilter, onTimeFilterChange, onAd
         <StatCard label="Recurring" value={formatCurrency(recurringExpenses)} />
       </StatGrid>
 
-      {}
+      { }
       {expenses.length === 0 ? (
         <div className="text-center py-16 bg-gray-50 rounded-xl">
           <p className="text-gray-500 mb-4">No expenses yet</p>

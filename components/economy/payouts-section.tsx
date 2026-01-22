@@ -70,7 +70,7 @@ export function PayoutsSection({
 
   return (
     <div className="p-6 space-y-6">
-      {}
+      { }
       <div className="flex items-center justify-between">
         <h1 className="text-lg font-semibold text-gray-900">Payouts</h1>
       </div>
@@ -99,11 +99,11 @@ export function PayoutsSection({
             </TabsTrigger>
           </TabsList>
 
-          {}
+          { }
           <div className="flex items-center gap-2">
             {payoutTab === "approvals" && canApprove && payoutLines.length > 0 && (
-              <Button 
-                size="sm" 
+              <Button
+                size="sm"
                 variant="outline"
                 onClick={handleApproveAll}
                 disabled={actionLoading}
@@ -112,8 +112,8 @@ export function PayoutsSection({
               </Button>
             )}
             {payoutTab === "payout_queue" && canPayout && payoutLines.length > 0 && (
-              <Button 
-                size="sm" 
+              <Button
+                size="sm"
                 onClick={handlePayoutAll}
                 disabled={actionLoading}
               >
@@ -123,7 +123,7 @@ export function PayoutsSection({
           </div>
         </div>
 
-        {}
+        { }
         {selectedIds.length > 0 && (
           <div className="mb-4 py-3 px-4 rounded-lg border border-primary/20 bg-primary/5">
             <div className="flex items-center justify-between">
@@ -138,19 +138,19 @@ export function PayoutsSection({
               <div className="flex items-center gap-2">
                 {payoutTab === "approvals" && canApprove && (
                   <>
-                    <Button 
-                      size="sm" 
-                      onClick={() => onApprove(selectedIds)} 
+                    <Button
+                      size="sm"
+                      onClick={() => onApprove(selectedIds)}
                       disabled={actionLoading}
                     >
                       {actionLoading ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Check className="h-4 w-4 mr-1" />}
                       Approve
                     </Button>
-                    <Button 
-                      size="sm" 
-                      variant="outline" 
-                      className="text-destructive hover:bg-destructive/10" 
-                      onClick={() => onDeny(selectedIds)} 
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="text-destructive hover:bg-destructive/10"
+                      onClick={() => onDeny(selectedIds)}
                       disabled={actionLoading}
                     >
                       <X className="h-4 w-4 mr-1" />
@@ -159,9 +159,9 @@ export function PayoutsSection({
                   </>
                 )}
                 {payoutTab === "payout_queue" && canPayout && (
-                  <Button 
-                    size="sm" 
-                    onClick={() => onPayout(selectedIds)} 
+                  <Button
+                    size="sm"
+                    onClick={() => onPayout(selectedIds)}
                     disabled={actionLoading}
                   >
                     {actionLoading ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <DollarSign className="h-4 w-4 mr-1" />}
@@ -174,58 +174,58 @@ export function PayoutsSection({
         )}
 
         <TabsContent value="approvals" className="mt-0">
-          <PayoutLinesTable 
-            payoutLines={payoutLines} 
-            selectedIds={selectedIds} 
-            onSelectChange={onSelectChange} 
-            onApprove={onApprove} 
-            onDeny={onDeny} 
-            onPayout={onPayout} 
+          <PayoutLinesTable
+            payoutLines={payoutLines}
+            selectedIds={selectedIds}
+            onSelectChange={onSelectChange}
+            onApprove={onApprove}
+            onDeny={onDeny}
+            onPayout={onPayout}
             onViewVideo={onViewVideo}
             onEditAmount={onEditAmount}
             onReopen={onReopen}
-            showActions={true} 
-            viewType="approvals" 
-            canApprove={canApprove} 
-            canPayout={canPayout} 
-            loading={actionLoading} 
+            showActions={true}
+            viewType="approvals"
+            canApprove={canApprove}
+            canPayout={canPayout}
+            loading={actionLoading}
           />
         </TabsContent>
 
         <TabsContent value="payout_queue" className="mt-0">
-          <PayoutLinesTable 
-            payoutLines={payoutLines} 
-            selectedIds={selectedIds} 
-            onSelectChange={onSelectChange} 
-            onApprove={onApprove} 
-            onDeny={onDeny} 
-            onPayout={onPayout} 
+          <PayoutLinesTable
+            payoutLines={payoutLines}
+            selectedIds={selectedIds}
+            onSelectChange={onSelectChange}
+            onApprove={onApprove}
+            onDeny={onDeny}
+            onPayout={onPayout}
             onViewVideo={onViewVideo}
             onEditAmount={onEditAmount}
             onReopen={onReopen}
-            showActions={true} 
-            viewType="payout_queue" 
-            canApprove={canApprove} 
-            canPayout={canPayout} 
-            loading={actionLoading} 
+            showActions={true}
+            viewType="payout_queue"
+            canApprove={canApprove}
+            canPayout={canPayout}
+            loading={actionLoading}
           />
         </TabsContent>
 
         <TabsContent value="history" className="mt-0">
-          <PayoutLinesTable 
-            payoutLines={payoutLines} 
-            selectedIds={[]} 
-            onSelectChange={() => {}} 
-            onApprove={() => {}} 
-            onDeny={() => {}} 
-            onPayout={() => {}} 
+          <PayoutLinesTable
+            payoutLines={payoutLines}
+            selectedIds={[]}
+            onSelectChange={() => { }}
+            onApprove={() => { }}
+            onDeny={() => { }}
+            onPayout={() => { }}
             onViewVideo={onViewVideo}
             onReopen={onReopen}
-            showActions={true} 
-            viewType="history" 
-            canApprove={false} 
-            canPayout={false} 
-            loading={false} 
+            showActions={true}
+            viewType="history"
+            canApprove={false}
+            canPayout={false}
+            loading={false}
           />
         </TabsContent>
       </Tabs>

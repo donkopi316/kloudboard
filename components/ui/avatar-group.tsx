@@ -24,7 +24,7 @@ const sizeClasses = {
 export function AvatarGroup({ users, max = 3, size = 'md', className }: AvatarGroupProps) {
   const displayUsers = users.slice(0, max);
   const remaining = users.length - max;
-  
+
   return (
     <div className={cn('flex items-center -space-x-2', className)}>
       {displayUsers.map((user) => (

@@ -16,7 +16,7 @@ export interface NotificationPreferences {
   notif_deadline_reminders: boolean;
   notif_system_messages: boolean;
   notif_payment_confirmations: boolean;
-  notif_meeting_invitations: boolean; 
+  notif_meeting_invitations: boolean;
   notif_task_assignments: boolean;
   notif_project_updates: boolean;
   notif_payment_sent: boolean;
@@ -42,7 +42,7 @@ export interface NotificationPreferences {
 export interface ChatInboxItem {
   id: string;
   user_id: string;
-  message_id: string; 
+  message_id: string;
   channel_id: string;
   project_id: string;
   type: 'reply' | 'mention' | 'thread';

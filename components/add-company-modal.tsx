@@ -97,9 +97,9 @@ export function AddCompanyModal({ isOpen, onClose, onAdd }: AddCompanyModalProps
           </div>
 
           <div className="flex justify-between pt-4">
-            <Button 
-              type="button" 
-              variant="ghost" 
+            <Button
+              type="button"
+              variant="ghost"
               onClick={() => setShowManageModal(true)}
               disabled={loading}
             >
@@ -122,7 +122,7 @@ export function AddCompanyModal({ isOpen, onClose, onAdd }: AddCompanyModalProps
       <ManageCompaniesModal
         isOpen={showManageModal}
         onClose={() => setShowManageModal(false)}
-        onUpdate={() => {}}
+        onUpdate={() => { }}
       />
     </Dialog>
   );

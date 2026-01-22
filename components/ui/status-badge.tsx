@@ -45,7 +45,7 @@ const statusConfig = {
 
 export function StatusBadge({ status, children, className, showDot = true }: StatusBadgeProps) {
   const config = statusConfig[status];
-  
+
   return (
     <span className={cn('status-badge', config.className, className)}>
       {showDot && (

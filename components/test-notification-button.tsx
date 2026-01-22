@@ -39,9 +39,9 @@ export function TestNotificationButton() {
           <Bell className="h-5 w-5 text-blue-600" />
           <h3 className="font-semibold text-sm">Test Notification Sound</h3>
         </div>
-        
-        <Button 
-          onClick={sendTestNotification} 
+
+        <Button
+          onClick={sendTestNotification}
           disabled={loading}
           className="w-full"
           size="sm"

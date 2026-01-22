@@ -14,7 +14,7 @@ export function useGoogleCalendarPrompt() {
   const checkIfShouldShowPrompt = async () => {
     try {
       const user = useAuth();
-      
+
       if (!user) {
         setIsChecking(false);
         return;

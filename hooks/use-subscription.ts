@@ -10,7 +10,7 @@ export function useSubscription() {
   useEffect(() => {
     async function checkSubscription() {
       const user = useAuth();
-      
+
       if (!user) {
         setIsSubscribed(false);
         setLoading(false);

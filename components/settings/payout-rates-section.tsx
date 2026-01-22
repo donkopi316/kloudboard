@@ -98,7 +98,7 @@ export function PayoutRatesSection({ projectId }: PayoutRatesSectionProps) {
       if (response.ok) {
         const data = await response.json();
         const teamMembers = (data.members || []).filter((m: TeamMember) => !m.is_owner);
-        
+
         const membersWithConfigs = await Promise.all(
           teamMembers.map(async (member: TeamMember) => {
             try {
@@ -115,7 +115,7 @@ export function PayoutRatesSection({ projectId }: PayoutRatesSectionProps) {
             return member;
           })
         );
-        
+
         setMembers(membersWithConfigs);
       }
     } catch (error) {
@@ -177,12 +177,12 @@ export function PayoutRatesSection({ projectId }: PayoutRatesSectionProps) {
 
   function getPayoutSummary(config?: PayoutConfig): string {
     if (!config || config.type === 'none') return 'No payout configured';
-    
+
     const amount = `$${config.amount.toFixed(2)}`;
-    
+
     switch (config.type) {
       case 'recurring':
-        const freq = config.frequency === 'custom' 
+        const freq = config.frequency === 'custom'
           ? `every ${config.custom_days} days`
           : config.frequency;
         return `${amount} ${freq}`;
@@ -218,7 +218,7 @@ export function PayoutRatesSection({ projectId }: PayoutRatesSectionProps) {
 
   return (
     <div className="space-y-8">
-      {}
+      { }
       <div>
         <h1 className="text-xl font-semibold text-foreground">Payout Rates</h1>
         <p className="text-sm text-muted-foreground mt-1">
@@ -226,12 +226,12 @@ export function PayoutRatesSection({ projectId }: PayoutRatesSectionProps) {
         </p>
       </div>
 
-      {}
+      { }
       <div className="space-y-4">
         <h2 className="text-sm font-medium text-muted-foreground">
           Team Members ({members.length})
         </h2>
-        
+
         {members.length === 0 ? (
           <div className="text-center py-8">
             <p className="text-sm text-muted-foreground">No team members yet.</p>
@@ -251,7 +251,7 @@ export function PayoutRatesSection({ projectId }: PayoutRatesSectionProps) {
                       {getInitials(member.email)}
                     </AvatarFallback>
                   </Avatar>
-                  
+
                   <div>
                     <p className="text-sm font-medium">{member.email}</p>
                     <p className="text-xs text-muted-foreground capitalize">
@@ -261,14 +261,13 @@ export function PayoutRatesSection({ projectId }: PayoutRatesSectionProps) {
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <span className={`text-sm ${
-                    member.payout_config?.type && member.payout_config.type !== 'none'
+                  <span className={`text-sm ${member.payout_config?.type && member.payout_config.type !== 'none'
                       ? 'text-foreground font-medium'
                       : 'text-muted-foreground'
-                  }`}>
+                    }`}>
                     {getPayoutSummary(member.payout_config)}
                   </span>
-                  
+
                   <Pencil className="h-4 w-4 text-muted-foreground" />
                 </div>
               </div>
@@ -277,7 +276,7 @@ export function PayoutRatesSection({ projectId }: PayoutRatesSectionProps) {
         )}
       </div>
 
-      {}
+      { }
       <Dialog open={!!editingMember} onOpenChange={(open) => !open && setEditingMember(null)}>
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
@@ -288,18 +287,17 @@ export function PayoutRatesSection({ projectId }: PayoutRatesSectionProps) {
           </DialogHeader>
 
           <div className="space-y-6 py-4">
-            {}
+            { }
             <div className="space-y-3">
               <Label>Payout Type</Label>
               <div className="space-y-2">
                 {PAYOUT_TYPES.map((type) => (
                   <label
                     key={type.value}
-                    className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
-                      payoutConfig.type === type.value
+                    className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${payoutConfig.type === type.value
                         ? 'border-primary bg-primary/5'
                         : 'border-border hover:bg-muted/50'
-                    }`}
+                      }`}
                   >
                     <input
                       type="radio"
@@ -318,11 +316,11 @@ export function PayoutRatesSection({ projectId }: PayoutRatesSectionProps) {
               </div>
             </div>
 
-            {}
+            { }
             {payoutConfig.type !== 'none' && (
               <>
                 <Separator />
-                
+
                 <div className="space-y-2">
                   <Label htmlFor="amount">
                     Amount (USD)
@@ -346,7 +344,7 @@ export function PayoutRatesSection({ projectId }: PayoutRatesSectionProps) {
               </>
             )}
 
-            {}
+            { }
             {payoutConfig.type === 'recurring' && (
               <div className="space-y-2">
                 <Label>Payment Frequency</Label>
@@ -368,7 +366,7 @@ export function PayoutRatesSection({ projectId }: PayoutRatesSectionProps) {
               </div>
             )}
 
-            {}
+            { }
             {payoutConfig.type === 'recurring' && payoutConfig.frequency === 'custom' && (
               <div className="space-y-2">
                 <Label htmlFor="customDays">Pay every X days</Label>
@@ -383,7 +381,7 @@ export function PayoutRatesSection({ projectId }: PayoutRatesSectionProps) {
               </div>
             )}
 
-            {}
+            { }
             {payoutConfig.type === 'recurring' && (
               <div className="space-y-2">
                 <Label>When to Generate Payout</Label>
@@ -408,7 +406,7 @@ export function PayoutRatesSection({ projectId }: PayoutRatesSectionProps) {
               </div>
             )}
 
-            {}
+            { }
             {payoutConfig.type === 'recurring' && payoutConfig.schedule_timing === 'custom_day' && (
               <div className="space-y-2">
                 <Label htmlFor="scheduleDay">
@@ -424,7 +422,7 @@ export function PayoutRatesSection({ projectId }: PayoutRatesSectionProps) {
                   onChange={(e) => setPayoutConfig({ ...payoutConfig, schedule_day: parseInt(e.target.value) || undefined })}
                 />
                 <p className="text-xs text-muted-foreground">
-                  {payoutConfig.frequency === 'weekly' 
+                  {payoutConfig.frequency === 'weekly'
                     ? '1 = Monday, 7 = Sunday'
                     : 'Payouts will be generated on this day each month'}
                 </p>

@@ -83,7 +83,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
     if (isOpen) {
       loadCategories();
       loadPaymentSources();
-      
+
       if (expense) {
         setFormData({
           name: expense.name,
@@ -121,9 +121,9 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
       const baseDate = new Date(formData.date);
       const today = new Date();
       today.setHours(0, 0, 0, 0);
-      
+
       let nextDate = new Date(baseDate);
-      
+
       while (nextDate <= today) {
         switch (formData.recurring_interval) {
           case 'daily':
@@ -140,7 +140,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
             break;
         }
       }
-      
+
       const formattedDate = nextDate.toISOString().split('T')[0];
       setNextPaymentDate(formattedDate);
       setFormData(prev => ({ ...prev, recurring_start_date: formData.date }));
@@ -174,7 +174,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
       const existingCategory = categories.find(
         (c) => c.name.toLowerCase() === data.category.toLowerCase()
       );
-      
+
       if (existingCategory) {
         categoryId = existingCategory.id;
       } else {
@@ -182,7 +182,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
         if (userId) {
           const colors = ['#3B82F6', '#8B5CF6', '#10B981', '#F59E0B', '#EF4444', '#6366F1', '#EC4899', '#14B8A6'];
           const randomColor = colors[Math.floor(Math.random() * colors.length)];
-          
+
           const { data: newCategory } = await supabase
             .from('categories')
             .insert({
@@ -194,7 +194,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
             })
             .select()
             .single();
-          
+
           if (newCategory) {
             setCategories([...categories, newCategory]);
             categoryId = newCategory.id;
@@ -208,7 +208,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
       const existingSource = paymentSources.find(
         (s) => s.name.toLowerCase() === data.payment_source.toLowerCase()
       );
-      
+
       if (existingSource) {
         paymentSourceId = existingSource.id;
       } else {
@@ -223,7 +223,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
             })
             .select()
             .single();
-          
+
           if (newSource) {
             setPaymentSources([...paymentSources, newSource]);
             paymentSourceId = newSource.id;
@@ -274,7 +274,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
           recurring_interval: isRecurring ? formData.recurring_interval : null,
           recurring_start_date: isRecurring ? formData.recurring_start_date : null,
         };
-        
+
         const result = await supabase
           .from("expenses")
           .update(expenseData)
@@ -296,7 +296,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
           recurring_interval: isRecurring ? formData.recurring_interval : null,
           recurring_start_date: isRecurring ? formData.recurring_start_date : null,
         };
-        
+
         const result = await supabase.from("expenses").insert(expenseData);
         error = result.error;
       }
@@ -305,7 +305,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
 
       toast({
         title: expense ? "Expense updated" : "Expense added",
-        description: expense 
+        description: expense
           ? "Your expense has been updated successfully."
           : "Your expense has been recorded successfully.",
       });
@@ -349,8 +349,8 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-6">
-          <AITransactionInput 
-            type="expense" 
+          <AITransactionInput
+            type="expense"
             onParsed={handleAIParsed}
             existingPaymentSources={paymentSources.map(s => s.name)}
             currentData={expense ? {
@@ -561,10 +561,10 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
                   <Input
                     id="next_payment_date"
                     type="text"
-                    value={nextPaymentDate ? new Date(nextPaymentDate).toLocaleDateString('en-US', { 
-                      month: 'short', 
-                      day: 'numeric', 
-                      year: 'numeric' 
+                    value={nextPaymentDate ? new Date(nextPaymentDate).toLocaleDateString('en-US', {
+                      month: 'short',
+                      day: 'numeric',
+                      year: 'numeric'
                     }) : ''}
                     disabled
                     className="bg-white text-[#6B7280] border-[#E0E7ED]"
@@ -578,17 +578,17 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
           </div>
 
           <div className="flex justify-end gap-3 pt-4">
-            <Button 
-              type="button" 
-              variant="outline" 
-              onClick={onClose} 
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
               disabled={loading}
               className="border-[#E0E7ED] bg-white text-[#1A202C] hover:bg-[#F9FAFB] hover:border-[#D1D5DB] active:bg-[#F3F4F6]"
             >
               Cancel
             </Button>
-            <Button 
-              type="submit" 
+            <Button
+              type="submit"
               disabled={loading}
               className="border-0 bg-[#2563EB] text-white hover:bg-[#1d4ed8] active:bg-[#1e40af]"
             >

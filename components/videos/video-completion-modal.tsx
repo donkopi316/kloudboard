@@ -111,7 +111,7 @@ export function VideoCompletionModal({
           .filter((m: any) => !m.is_owner)
           .map(async (m: any) => {
             let payoutRate = profilesMap.get(m.user_id) || 0;
-            
+
             try {
               const configRes = await fetch(`/api/projects/${projectId}/team/${m.id}/payout-config`);
               if (configRes.ok) {
@@ -278,8 +278,8 @@ export function VideoCompletionModal({
                     <div
                       key={member.user_id}
                       className={`p-3 border rounded-lg transition-colors ${isSelected
-                          ? "border-primary bg-primary/5"
-                          : "border-border hover:border-muted-foreground/30"
+                        ? "border-primary bg-primary/5"
+                        : "border-border hover:border-muted-foreground/30"
                         }`}
                     >
                       <div className="flex items-center gap-3">

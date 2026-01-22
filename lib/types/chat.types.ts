@@ -54,8 +54,8 @@ export interface ChannelMessageWithUser extends ChannelMessage {
 export interface CreateChannelRequest {
   name: string;
   description?: string;
-  member_ids?: string[]; 
-  role_permissions?: Array<{ role: string; has_access: boolean }>; 
+  member_ids?: string[];
+  role_permissions?: Array<{ role: string; has_access: boolean }>;
 }
 
 export interface CreateChannelResponse {
@@ -124,7 +124,7 @@ export interface GetChannelsResponse {
 }
 
 export interface CreateDMRequest {
-  user_id: string; 
+  user_id: string;
 }
 
 export interface CreateDMResponse {

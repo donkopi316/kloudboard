@@ -51,7 +51,7 @@ export function StorageBlockedModal({
             </span>
           </div>
           <Progress value={100} className="h-3 [&>div]:bg-red-500" />
-          
+
           <div className="mt-4 p-3 bg-muted/50 rounded-lg text-sm">
             <p className="font-medium mb-1">Your storage breakdown:</p>
             <ul className="space-y-1 text-muted-foreground">

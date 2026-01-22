@@ -69,13 +69,13 @@ export function UpcomingPayouts({
     try {
       setLoading(true);
       setError(null);
-      
+
       const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000';
       const { createClient } = await import("@/lib/supabase/client");
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
-      
+
       const response = await fetch(
         `${baseUrl}/projects/${projectId}/economy/generate-recurring?days=30`,
         {
@@ -110,13 +110,13 @@ export function UpcomingPayouts({
   async function handleGenerate() {
     try {
       setGenerating(true);
-      
+
       const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000';
       const { createClient } = await import("@/lib/supabase/client");
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
-      
+
       const response = await fetch(
         `${baseUrl}/projects/${projectId}/economy/generate-recurring`,
         {
@@ -169,7 +169,7 @@ export function UpcomingPayouts({
 
   return (
     <div className="space-y-4">
-      {}
+      { }
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-sm font-medium text-[#c2c8c9]">
@@ -200,7 +200,7 @@ export function UpcomingPayouts({
         )}
       </div>
 
-      {}
+      { }
       {upcoming.length > 0 && (
         <div className="flex items-center gap-6 py-3 px-4 rounded-lg bg-gray-50">
           <div>
@@ -219,7 +219,7 @@ export function UpcomingPayouts({
         </div>
       )}
 
-      {}
+      { }
       {upcoming.length === 0 ? (
         <div className="text-center py-6">
           <Calendar className="h-8 w-8 mx-auto text-muted-foreground/50 mb-2" />
@@ -239,9 +239,8 @@ export function UpcomingPayouts({
             return (
               <div
                 key={payout.memberId}
-                className={`flex items-center justify-between py-3 px-4 rounded-lg border transition-colors ${
-                  isDue ? "border-primary/30 bg-primary/5" : "border-gray-100"
-                }`}
+                className={`flex items-center justify-between py-3 px-4 rounded-lg border transition-colors ${isDue ? "border-primary/30 bg-primary/5" : "border-gray-100"
+                  }`}
               >
                 <div className="flex items-center gap-3">
                   <Avatar className="h-8 w-8">

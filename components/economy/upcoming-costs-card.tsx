@@ -114,7 +114,7 @@ export function UpcomingCostsCard({ projectId }: UpcomingCostsCardProps) {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {}
+        { }
         <div className="p-4 rounded-lg bg-muted/50">
           <div className="flex items-center justify-between">
             <div>
@@ -129,7 +129,7 @@ export function UpcomingCostsCard({ projectId }: UpcomingCostsCardProps) {
           </div>
         </div>
 
-        {}
+        { }
         {recurringCosts.length === 0 ? (
           <div className="text-center py-4 text-muted-foreground text-sm">
             <Users className="h-8 w-8 mx-auto mb-2 opacity-50" />

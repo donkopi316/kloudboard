@@ -44,21 +44,21 @@ export function KanbanColumn({ stage, videos, onVideoClick }: KanbanColumnProps)
   const columnColor = stage.color || "#E5E7EB";
 
   return (
-    <div 
+    <div
       ref={setNodeRef}
       className="flex flex-col w-80 flex-shrink-0 bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden hover:shadow-md transition-shadow"
     >
-      {}
+      { }
       <div
         className="px-4 py-3 border-b border-gray-100"
-        style={{ 
+        style={{
           borderTop: `3px solid ${columnColor}`,
           backgroundColor: '#fafafa'
         }}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <div 
+            <div
               className="w-2 h-2 rounded-full"
               style={{ backgroundColor: columnColor }}
             />
@@ -66,9 +66,9 @@ export function KanbanColumn({ stage, videos, onVideoClick }: KanbanColumnProps)
               {stage.name}
             </span>
           </div>
-          <span 
+          <span
             className="text-xs font-medium px-2 py-0.5 rounded-full"
-            style={{ 
+            style={{
               backgroundColor: `${columnColor}15`,
               color: columnColor
             }}
@@ -78,20 +78,19 @@ export function KanbanColumn({ stage, videos, onVideoClick }: KanbanColumnProps)
         </div>
       </div>
 
-      {}
+      { }
       <div
-        className={`flex-1 p-4 space-y-3 min-h-[100px] transition-all duration-200 ${
-          isOver 
-            ? "ring-2 ring-inset" 
+        className={`flex-1 p-4 space-y-3 min-h-[100px] transition-all duration-200 ${isOver
+            ? "ring-2 ring-inset"
             : "bg-gradient-to-b from-white to-gray-50/30"
-        }`}
+          }`}
         style={
           isOver
             ? {
-                backgroundColor: `${columnColor}08`,
-                boxShadow: `inset 0 0 0 2px ${columnColor}40`,
-                borderColor: columnColor,
-              }
+              backgroundColor: `${columnColor}08`,
+              boxShadow: `inset 0 0 0 2px ${columnColor}40`,
+              borderColor: columnColor,
+            }
             : undefined
         }
       >

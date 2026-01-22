@@ -1,11 +1,11 @@
 export type ContentFormat =
-  | 'long_video'   
-  | 'medium_video'  
-  | 'short_video'     
-  | 'audio'          
-  | 'written'     
-  | 'images'       
-  | 'animations';   
+  | 'long_video'
+  | 'medium_video'
+  | 'short_video'
+  | 'audio'
+  | 'written'
+  | 'images'
+  | 'animations';
 
 export type Platform =
   | 'youtube'
@@ -15,18 +15,18 @@ export type Platform =
   | 'twitter'
   | 'linkedin'
   | 'snapchat'
-  | 'podcast'         
-  | 'blog'         
-  | 'website'        
+  | 'podcast'
+  | 'blog'
+  | 'website'
   | 'other';
 
 export type UsageType =
-  | 'creator'         
-  | 'agency';       
+  | 'creator'
+  | 'agency';
 
 export type PaymentMethod =
-  | 'manual'         
-  | 'automated';      
+  | 'manual'
+  | 'automated';
 
 export type PaymentApp =
   | 'paypal'

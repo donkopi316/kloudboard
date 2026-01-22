@@ -58,7 +58,7 @@ export function RolesSection({ projectId }: RolesSectionProps) {
         credentials: "include",
         cache: "no-store",
       });
-      
+
       if (response.ok) {
         const data = await response.json();
         const templateData = (data.roles || []).filter(

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { 
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -55,11 +55,11 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
   const [payoutConfig, setPayoutConfig] = useState<PayoutConfig>({ type: "none", amount: 0 });
   const [saving, setSaving] = useState(false);
   const [showUnsavedWarning, setShowUnsavedWarning] = useState(false);
-  
+
   const [originalTier, setOriginalTier] = useState<RoleTier>('freelancer');
   const [originalPayoutConfig, setOriginalPayoutConfig] = useState<PayoutConfig>({ type: "none", amount: 0 });
   const [originalPermissions, setOriginalPermissions] = useState<Partial<Permissions>>({});
-  
+
   const { toast } = useToast();
   const supabase = createClient();
 
@@ -92,12 +92,12 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
       return { "Content-Type": "application/json" };
     }
   }, [supabase]);
-  
+
   const permissionsChanged = () => {
     const currentKeys = Object.keys(memberPermissions) as PermissionKey[];
     const originalKeys = Object.keys(originalPermissions) as PermissionKey[];
     const allKeys = new Set([...currentKeys, ...originalKeys]);
-    
+
     for (const key of allKeys) {
       if (memberPermissions[key] !== originalPermissions[key]) {
         return true;
@@ -105,7 +105,7 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
     }
     return false;
   };
-  
+
   const hasUnsavedChanges = editingMember && (
     memberTier !== originalTier ||
     payoutConfig.type !== originalPayoutConfig.type ||
@@ -165,14 +165,14 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
     const tier = (member.role_tier as RoleTier) || 'freelancer';
     setMemberTier(tier);
     setOriginalTier(tier);
-    
+
     const savedPermissions = (member as any).permissions;
     const perms = savedPermissions && Object.keys(savedPermissions).length > 0
       ? savedPermissions
       : getDefaultPermissions(tier);
     setMemberPermissions(perms);
     setOriginalPermissions(perms);
-    
+
     try {
       const headers = await getAuthHeaders();
       const res = await fetch(`${getBackendBase()}/api/projects/${projectId}/team/${member.id}/payout-config`, {
@@ -193,7 +193,7 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
       setOriginalPayoutConfig({ type: "none", amount: 0 });
     }
   }
-  
+
   function handleCloseDialog() {
     if (hasUnsavedChanges) {
       setShowUnsavedWarning(true);
@@ -201,7 +201,7 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
       setEditingMember(null);
     }
   }
-  
+
   function handleDiscardChanges() {
     setShowUnsavedWarning(false);
     setEditingMember(null);
@@ -226,12 +226,12 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
     setSaving(true);
     try {
       const headers = await getAuthHeaders();
-      
+
       const response = await fetch(`${getBackendBase()}/api/projects/${projectId}/team/${editingMember.id}`, {
         method: "PATCH",
         headers,
         credentials: "include",
-        body: JSON.stringify({ 
+        body: JSON.stringify({
           role_tier: memberTier,
           permissions: memberPermissions,
         }),
@@ -355,7 +355,7 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
     const expires = new Date(expiresAt);
     const diffMs = expires.getTime() - now.getTime();
     const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-    
+
     if (diffDays < 0) return "Expired";
     if (diffDays === 0) return "Expires today";
     if (diffDays === 1) return "Expires tomorrow";
@@ -400,7 +400,7 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
         <h2 className="text-sm font-medium text-muted-foreground">
           Active Members ({members.length})
         </h2>
-        
+
         {members.length === 0 ? (
           <p className="text-sm text-muted-foreground py-8 text-center">
             No team members yet
@@ -410,11 +410,10 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
             {members.map((member) => (
               <div
                 key={member.id}
-                className={`flex items-center justify-between py-3 px-4 rounded-lg border border-gray-100 transition-all duration-200 ${
-                  member.is_owner 
-                    ? 'bg-gray-50/50' 
+                className={`flex items-center justify-between py-3 px-4 rounded-lg border border-gray-100 transition-all duration-200 ${member.is_owner
+                    ? 'bg-gray-50/50'
                     : 'hover:bg-gray-50 cursor-pointer'
-                }`}
+                  }`}
                 onClick={() => !member.is_owner && isOwner && openEditDialog(member)}
               >
                 <div className="flex items-center gap-3 flex-1">
@@ -435,7 +434,7 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
                     </p>
                   </div>
                 </div>
-                
+
                 {isOwner && !member.is_owner && (
                   <div className="flex items-center gap-1">
                     <Button
@@ -466,12 +465,12 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
       {isOwner && invitations.length > 0 && (
         <>
           <div className="border-t border-gray-100" />
-          
+
           <div className="space-y-4">
             <h2 className="text-sm font-medium text-gray-900">
               Pending Invitations ({invitations.length})
             </h2>
-            
+
             <div className="space-y-2">
               {invitations.map((invitation) => (
                 <div
@@ -589,11 +588,10 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
                       key={role.id}
                       type="button"
                       onClick={() => handleTierChange(role.id)}
-                      className={`w-full text-left p-4 rounded-lg border-2 transition-all ${
-                        isSelected
+                      className={`w-full text-left p-4 rounded-lg border-2 transition-all ${isSelected
                           ? "border-primary bg-primary/5"
                           : "border-border hover:border-muted-foreground/30 hover:bg-muted/50"
-                      }`}
+                        }`}
                     >
                       <div className="flex items-start gap-3">
                         <div className={`mt-0.5 p-2 rounded-md ${isSelected ? "bg-primary/10" : "bg-muted"}`}>
@@ -638,11 +636,10 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
                       key={type.id}
                       type="button"
                       onClick={() => setPayoutConfig({ ...payoutConfig, type: type.id as PayoutConfig["type"] })}
-                      className={`p-3 rounded-lg border-2 text-sm font-medium transition-all ${
-                        payoutConfig.type === type.id
+                      className={`p-3 rounded-lg border-2 text-sm font-medium transition-all ${payoutConfig.type === type.id
                           ? "border-primary bg-primary/5 text-primary"
                           : "border-border hover:border-muted-foreground/30"
-                      }`}
+                        }`}
                     >
                       {type.label}
                     </button>
@@ -687,11 +684,10 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
                             key={freq.id}
                             type="button"
                             onClick={() => setPayoutConfig({ ...payoutConfig, frequency: freq.id as PayoutConfig["frequency"] })}
-                            className={`p-2.5 rounded-lg border-2 text-sm font-medium transition-all ${
-                              (payoutConfig.frequency || "monthly") === freq.id
+                            className={`p-2.5 rounded-lg border-2 text-sm font-medium transition-all ${(payoutConfig.frequency || "monthly") === freq.id
                                 ? "border-primary bg-primary/5 text-primary"
                                 : "border-border hover:border-muted-foreground/30"
-                            }`}
+                              }`}
                           >
                             {freq.label}
                           </button>

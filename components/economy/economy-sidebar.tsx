@@ -21,9 +21,9 @@ interface NavItem {
   badge?: number;
 }
 
-export function EconomySidebar({ 
-  activeSection, 
-  onSectionChange, 
+export function EconomySidebar({
+  activeSection,
+  onSectionChange,
   showWallet = true,
   showAdminSections = true,
   pendingApprovalsCount = 0,
@@ -38,7 +38,7 @@ export function EconomySidebar({
 
   const filteredAdminItems = showAdminSections ? adminItems : adminItems.filter(item => item.id === "dashboard");
 
-  const items: NavItem[] = showWallet 
+  const items: NavItem[] = showWallet
     ? [...filteredAdminItems, { id: "wallet" as const, icon: Wallet, label: "My Wallet" }]
     : filteredAdminItems;
 

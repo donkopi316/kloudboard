@@ -23,14 +23,14 @@ interface StatGridProps {
   className?: string;
 }
 
-export function StatCard({ 
-  label, 
-  value, 
-  className, 
-  valueClassName, 
+export function StatCard({
+  label,
+  value,
+  className,
+  valueClassName,
   icon: Icon,
   trend,
-  gradient 
+  gradient
 }: StatCardProps) {
   return (
     <div className={cn(
@@ -39,10 +39,10 @@ export function StatCard({
       gradient,
       className
     )}>
-      {}
+      { }
       <div className="absolute inset-0 bg-gradient-to-br from-white/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-      
-      {}
+
+      { }
       <div className="relative">
         <div className="flex items-start justify-between mb-3">
           <p className="text-sm font-medium text-gray-600 leading-none">{label}</p>
@@ -52,7 +52,7 @@ export function StatCard({
             </div>
           )}
         </div>
-        
+
         <div className="space-y-2">
           <p className={cn(
             "text-3xl font-bold text-gray-900 leading-none tracking-tight",
@@ -60,13 +60,13 @@ export function StatCard({
           )}>
             {value}
           </p>
-          
+
           {trend && (
             <div className="flex items-center gap-1.5">
               <div className={cn(
                 "flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium",
-                trend.isPositive 
-                  ? "bg-green-50 text-green-700" 
+                trend.isPositive
+                  ? "bg-green-50 text-green-700"
                   : "bg-red-50 text-red-700"
               )}>
                 <span className={cn(

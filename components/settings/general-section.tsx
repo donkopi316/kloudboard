@@ -183,7 +183,7 @@ export function GeneralSection({ project, onUpdate, isOwner }: GeneralSectionPro
 
   const handleDeleteProject = async () => {
     if (!project) return;
-    
+
     if (deleteConfirmation !== project.name) {
       toast({
         title: "Confirmation failed",
@@ -287,13 +287,13 @@ export function GeneralSection({ project, onUpdate, isOwner }: GeneralSectionPro
                 {getInitials(projectName)}
               </AvatarFallback>
             </Avatar>
-            
+
             {uploadingLogo && (
               <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-xl">
                 <Loader2 className="h-5 w-5 animate-spin text-white" />
               </div>
             )}
-            
+
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
@@ -326,7 +326,7 @@ export function GeneralSection({ project, onUpdate, isOwner }: GeneralSectionPro
                 "Upload"
               )}
             </Button>
-            
+
             {logoUrl && (
               <Button
                 type="button"
@@ -350,7 +350,7 @@ export function GeneralSection({ project, onUpdate, isOwner }: GeneralSectionPro
 
       <div className="space-y-4">
         <h2 className="text-sm font-medium text-muted-foreground">Project Details</h2>
-        
+
         <div className="space-y-2">
           <Label htmlFor="projectName" className="text-sm">Name</Label>
           <Input
@@ -467,7 +467,7 @@ export function GeneralSection({ project, onUpdate, isOwner }: GeneralSectionPro
               This action cannot be undone. This will permanently delete your project and all associated data!
             </DialogDescription>
           </DialogHeader>
-          
+
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label htmlFor="delete-confirm" className="text-base font-semibold text-gray-900">
@@ -500,11 +500,10 @@ export function GeneralSection({ project, onUpdate, isOwner }: GeneralSectionPro
               type="button"
               onClick={handleDeleteProject}
               disabled={deleting || deleteConfirmation !== project?.name}
-              className={`inline-flex items-center justify-center whitespace-nowrap rounded-lg text-white text-base font-semibold px-4 py-2 border-0 transition-colors ${
-                deleting || deleteConfirmation !== project?.name
-                  ? "bg-[#FCA5A5] cursor-not-allowed"
-                  : "bg-[#EF4444] hover:bg-[#DC2626] active:bg-[#B91C1C]"
-              }`}
+              className={`inline-flex items-center justify-center whitespace-nowrap rounded-lg text-white text-base font-semibold px-4 py-2 border-0 transition-colors ${deleting || deleteConfirmation !== project?.name
+                ? "bg-[#FCA5A5] cursor-not-allowed"
+                : "bg-[#EF4444] hover:bg-[#DC2626] active:bg-[#B91C1C]"
+                }`}
             >
               {deleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Delete Project

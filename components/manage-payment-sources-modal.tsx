@@ -20,11 +20,11 @@ interface ManagePaymentSourcesModalProps {
   onUpdate: () => void;
 }
 
-export function ManagePaymentSourcesModal({ 
-  isOpen, 
-  onClose, 
+export function ManagePaymentSourcesModal({
+  isOpen,
+  onClose,
   type,
-  onUpdate 
+  onUpdate
 }: ManagePaymentSourcesModalProps) {
   const [paymentSources, setPaymentSources] = useState<Array<{ id: string; name: string }>>([]);
   const [loading, setLoading] = useState(false);

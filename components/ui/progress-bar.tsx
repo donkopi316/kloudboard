@@ -32,7 +32,7 @@ export function ProgressBar({
   className,
 }: ProgressBarProps) {
   const percentage = Math.min(Math.max((value / max) * 100, 0), 100);
-  
+
   return (
     <div className={cn('w-full', className)}>
       {showLabel && (

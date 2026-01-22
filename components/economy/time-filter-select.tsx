@@ -30,7 +30,7 @@ export function getDateRange(filter: TimeFilter): { start: Date; end: Date } {
   const now = new Date();
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
   let start: Date;
-  
+
   switch (filter) {
     case "this_month":
       start = new Date(now.getFullYear(), now.getMonth(), 1);

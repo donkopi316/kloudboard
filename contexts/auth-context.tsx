@@ -42,14 +42,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const {data} = await tokenCall('/auth/get-me');
+    const { data } = await tokenCall('/auth/get-me');
 
-    
+
     if (!data.success) {
       logout();
       return;
     }
-    
+
     const nextUser = data.data.user || null;
     if (!nextUser) {
       logout();

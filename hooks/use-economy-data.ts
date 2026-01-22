@@ -44,10 +44,10 @@ interface UseEconomyDataReturn {
   completedVideos: any[];
   pendingApprovalsCount: number;
   pendingPayoutsCount: number;
-  
+
   loading: boolean;
   actionLoading: boolean;
-  
+
   loadIncome: () => Promise<void>;
   loadExpenses: () => Promise<void>;
   loadPayoutLines: (tab: PayoutTab) => Promise<void>;
@@ -105,7 +105,7 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
-      
+
       const res = await fetch(`${baseUrl}/projects/${projectId}/economy/overview`, {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -130,7 +130,7 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
-      
+
       const [approvalRes, payoutRes] = await Promise.all([
         fetch(`${baseUrl}/projects/${projectId}/economy/payout-lines?status=pending_approval&limit=1`, {
           headers: {
@@ -160,10 +160,10 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
 
   const loadPayoutLines = useCallback(async (tab: PayoutTab) => {
     if (!projectId) return;
-    const statusMap = { 
-      approvals: "pending_approval", 
-      payout_queue: "approved_unpaid", 
-      history: "denied,paid" 
+    const statusMap = {
+      approvals: "pending_approval",
+      payout_queue: "approved_unpaid",
+      history: "denied,paid"
     };
     try {
       const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
@@ -171,7 +171,7 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
-      
+
       const res = await fetch(`${baseUrl}/projects/${projectId}/economy/payout-lines?status=${statusMap[tab]}&limit=100`, {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -195,7 +195,7 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
-      
+
       const res = await fetch(`${baseUrl}/projects/${projectId}/economy/payout-lines?freelancer_user_id=${userId}&limit=100`, {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -219,7 +219,7 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
-      
+
       try {
         const res = await fetch(`${baseUrl}/projects/${projectId}/videos/completed?userId=${userId}`, {
           headers: {
@@ -227,7 +227,7 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
             'Content-Type': 'application/json',
           },
         });
-        
+
         if (res.ok) {
           const data = await res.json();
           setCompletedVideos(data.videos || []);
@@ -236,7 +236,7 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
       } catch (apiError) {
         console.error("Error loading completed videos:", apiError);
       }
-      
+
       setCompletedVideos([]);
     } catch (e) {
       console.error("Error loading completed videos:", e);
@@ -283,7 +283,7 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
-      
+
       const res = await fetch(`${baseUrl}/projects/${projectId}/economy/payout-lines/approve`, {
         method: "POST",
         headers: {
@@ -310,7 +310,7 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
-      
+
       const res = await fetch(`${baseUrl}/projects/${projectId}/economy/payout-lines/deny`, {
         method: "POST",
         headers: {
@@ -337,7 +337,7 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
-      
+
       const res = await fetch(`${baseUrl}/projects/${projectId}/economy/payout-lines/payout`, {
         method: "POST",
         headers: {

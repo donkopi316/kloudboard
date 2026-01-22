@@ -37,18 +37,18 @@ interface TemplateManagementDialogProps {
   mode?: 'create' | 'edit';
 }
 
-export function TemplateManagementDialog({ 
-  projectId, 
-  onSaved, 
-  existingTemplate, 
-  mode = 'create' 
+export function TemplateManagementDialog({
+  projectId,
+  onSaved,
+  existingTemplate,
+  mode = 'create'
 }: TemplateManagementDialogProps) {
   const [open, setOpen] = useState(false);
   const isEditMode = mode === 'edit';
   const [templateName, setTemplateName] = useState("");
   const [userType, setUserType] = useState<'admin' | 'freelancer' | 'guest'>('freelancer');
   const [loading, setLoading] = useState(false);
-  const [permissions, setPermissions] = useState<Partial<Permissions>>(() => 
+  const [permissions, setPermissions] = useState<Partial<Permissions>>(() =>
     getDefaultPermissions('freelancer')
   );
   const { toast } = useToast();
@@ -131,13 +131,13 @@ export function TemplateManagementDialog({
 
     setLoading(true);
     try {
-      const url = isEditMode 
+      const url = isEditMode
         ? `/api/projects/${projectId}/permissions/${encodeURIComponent(existingTemplate?.role || '')}`
         : `/api/projects/${projectId}/permissions`;
-      
+
       const dbPermissions = toDbPermissions(permissions, userType);
       const headers = await getAuthHeaders();
-      
+
       const response = await fetch(url, {
         method: isEditMode ? "PATCH" : "POST",
         headers,
@@ -203,7 +203,7 @@ export function TemplateManagementDialog({
             {isEditMode ? 'Edit permission template' : 'Create a new permission template'}
           </DialogDescription>
         </DialogHeader>
-        
+
         <div className="px-6 space-y-5">
           <div className="space-y-1.5">
             <Label htmlFor="templateName" className="text-sm font-semibold text-[#555567]">Name</Label>
@@ -230,11 +230,10 @@ export function TemplateManagementDialog({
                   type="button"
                   onClick={() => setUserType(type)}
                   disabled={loading}
-                  className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border transition-all text-sm shadow-sm ${
-                    userType === type
-                      ? 'bg-[#eef2fa] text-[#368ff3] border-[#2463eb] hover:bg-[#e0e8f5] active:scale-[0.98] font-medium'
-                      : 'bg-white text-gray-900 border-[#E5E7EB] hover:bg-gray-50 hover:border-gray-300 font-normal'
-                  }`}
+                  className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border transition-all text-sm shadow-sm ${userType === type
+                    ? 'bg-[#eef2fa] text-[#368ff3] border-[#2463eb] hover:bg-[#e0e8f5] active:scale-[0.98] font-medium'
+                    : 'bg-white text-gray-900 border-[#E5E7EB] hover:bg-gray-50 hover:border-gray-300 font-normal'
+                    }`}
                 >
                   <Icon className={`h-4 w-4 ${userType === type ? 'text-[#368ff3]' : 'text-gray-900'}`} />
                   {label}
@@ -261,18 +260,18 @@ export function TemplateManagementDialog({
         </div>
 
         <DialogFooter className="px-6 py-4 border-t border-[#E5E7EB] mt-4">
-          <Button 
-            variant="outline" 
-            size="sm" 
-            onClick={() => { resetForm(); setOpen(false); }} 
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => { resetForm(); setOpen(false); }}
             disabled={loading}
             className="bg-white border-[#CBD5E1] text-[#1E293B] hover:bg-gray-50 hover:border-[#94A3B8]"
           >
             Cancel
           </Button>
-          <Button 
-            size="sm" 
-            onClick={handleSave} 
+          <Button
+            size="sm"
+            onClick={handleSave}
             disabled={loading}
             className="bg-[#2463EB] text-white hover:bg-[#1e52d4] active:scale-[0.98] disabled:bg-[#E5E7EB] disabled:text-[#6B7280]"
           >

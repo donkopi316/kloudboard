@@ -195,17 +195,16 @@ export async function sendNotificationEmail({
                     ${message}
                   </p>
                   
-                  ${
-                    link
-                      ? `
+                  ${link
+          ? `
                     <div style="margin:32px 0">
                       <a href="${link}" style="display:inline-block;background-color:#3B82F6;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:600;font-size:16px">
                         View Details →
                       </a>
                     </div>
                   `
-                      : ""
-                  }
+          : ""
+        }
                   
                   <p style="font-size:14px;color:#6B7280;margin-top:32px;padding-top:24px;border-top:1px solid #E5E7EB">
                     – kloudboard team<br/>

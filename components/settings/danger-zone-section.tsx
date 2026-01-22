@@ -32,7 +32,7 @@ export function DangerZoneSection({ project }: DangerZoneSectionProps) {
 
   const handleDeleteProject = async () => {
     if (!project) return;
-    
+
     if (deleteConfirmation !== project.name) {
       toast({
         title: "Confirmation failed",
@@ -100,8 +100,8 @@ export function DangerZoneSection({ project }: DangerZoneSectionProps) {
               <li>All chat messages and comments</li>
             </ul>
           </div>
-          <Button 
-            variant="destructive" 
+          <Button
+            variant="destructive"
             onClick={() => setShowDeleteDialog(true)}
           >
             Delete Project
@@ -117,7 +117,7 @@ export function DangerZoneSection({ project }: DangerZoneSectionProps) {
               This action cannot be undone. This will permanently delete your project and all associated data.
             </DialogDescription>
           </DialogHeader>
-          
+
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label htmlFor="delete-confirm">

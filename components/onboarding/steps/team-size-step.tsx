@@ -1,5 +1,3 @@
-
-
 import { TEAM_SIZE_OPTIONS } from "../config";
 import type { OnboardingStepProps } from "../types";
 
@@ -25,10 +23,9 @@ export function TeamSizeStep({ value, onChange }: OnboardingStepProps) {
               type="button"
               className={`
                 h-auto p-4 rounded-lg text-left transition-all
-                ${
-                  isSelected
-                    ? "bg-[#2463EB] border-0 text-white"
-                    : "bg-white border border-gray-200 hover:border-gray-300 text-gray-900"
+                ${isSelected
+                  ? "bg-[#2463EB] border-0 text-white"
+                  : "bg-white border border-gray-200 hover:border-gray-300 text-gray-900"
                 }
               `}
             >

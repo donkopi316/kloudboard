@@ -106,7 +106,7 @@ export const VideoCard = React.memo(function VideoCard({
       `}
       onClick={onClick}
     >
-      {}
+      { }
       {video.attachments?.find((a: any) => a.is_cover) && (
         <div className="w-full h-32 bg-muted">
           <img
@@ -118,7 +118,7 @@ export const VideoCard = React.memo(function VideoCard({
       )}
 
       <div className="p-2.5 space-y-1.5">
-        {}
+        { }
         {video.labels && video.labels.length > 0 && (
           <div className="flex gap-1 flex-wrap">
             {video.labels.slice(0, 3).map((labelAssignment) => (
@@ -138,7 +138,7 @@ export const VideoCard = React.memo(function VideoCard({
           </div>
         )}
 
-        {}
+        { }
         <div className="flex items-center gap-1">
           <div
             {...attributes}
@@ -151,11 +151,11 @@ export const VideoCard = React.memo(function VideoCard({
           <h4 className="font-medium text-sm flex-1 leading-tight truncate select-none">{video.title}</h4>
         </div>
 
-        {}
+        { }
         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-          {}
+          { }
           <div className="flex items-center gap-1.5">
-            {}
+            { }
             {video.due_date && (
               <div className={`flex items-center gap-0.5 ${isOverdue ? 'text-red-600 dark:text-red-400' : isDueSoon ? 'text-orange-600 dark:text-orange-400' : ''
                 }`} title={format(new Date(video.due_date), "MMM d")}>
@@ -164,7 +164,7 @@ export const VideoCard = React.memo(function VideoCard({
               </div>
             )}
 
-            {}
+            { }
             {video.checklist_stats.total > 0 && (
               <div className={`flex items-center gap-0.5 ${checklistProgress === 100 ? 'text-green-600 dark:text-green-400' : ''
                 }`}>
@@ -173,7 +173,7 @@ export const VideoCard = React.memo(function VideoCard({
               </div>
             )}
 
-            {}
+            { }
             {(video.comment_count ?? 0) > 0 && (
               <div className="flex items-center gap-0.5">
                 <MessageSquare className="h-3 w-3" />
@@ -181,7 +181,7 @@ export const VideoCard = React.memo(function VideoCard({
               </div>
             )}
 
-            {}
+            { }
             {video.attachments && video.attachments.length > 0 && (
               <div className="flex items-center gap-0.5">
                 <Paperclip className="h-3 w-3" />
@@ -190,7 +190,7 @@ export const VideoCard = React.memo(function VideoCard({
             )}
           </div>
 
-          {}
+          { }
           {video.assignees && video.assignees.length > 0 && (
             <div className="flex -space-x-1">
               {video.assignees.slice(0, 2).map((assignee) => (
