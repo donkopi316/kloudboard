@@ -39,7 +39,8 @@ export function AddCategoryModal({ isOpen, onClose, type, projectId, onAdd, onUp
 
     setLoading(true);
     try {
-      if (!user) throw new Error("Not authenticated");
+      const userId = user?.id ?? user?.user?.id;
+      if (!userId) throw new Error("Not authenticated");
 
       const colors = type === 'income' 
         ? ['#10B981', '#3B82F6', '#8B5CF6', '#F59E0B', '#14B8A6', '#EC4899']
@@ -49,7 +50,7 @@ export function AddCategoryModal({ isOpen, onClose, type, projectId, onAdd, onUp
       const { data: newCategory, error } = await supabase
         .from('categories')
         .insert({
-          user_id: user.user.id,
+          user_id: userId,
           project_id: projectId,
           name: name.trim(),
           type: type,

@@ -200,15 +200,15 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
       if (existingCategory) {
         categoryId = existingCategory.id;
       } else {
-        const user = useAuth();
-        if (user) {
+        const userId = user?.id ?? user?.user?.id;
+        if (userId) {
           const colors = ['#10B981', '#3B82F6', '#8B5CF6', '#F59E0B', '#14B8A6', '#EC4899'];
           const randomColor = colors[Math.floor(Math.random() * colors.length)];
           
           const { data: newCategory } = await supabase
             .from('categories')
             .insert({
-              user_id: user.user.id,
+              user_id: userId,
               project_id: projectId,
               name: data.category,
               type: 'income',
@@ -234,12 +234,12 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
       if (existingSource) {
         paymentSourceId = existingSource.id;
       } else {
-        const user = useAuth();
-        if (user) {
+        const userId = user?.id ?? user?.user?.id;
+        if (userId) {
           const { data: newSource } = await supabase
             .from('payment_sources')
             .insert({
-              user_id: user.user.id,
+              user_id: userId,
               name: data.payment_source,
               type: 'income',
             })
@@ -275,14 +275,15 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
     setLoading(true);
 
     try {
-      if (!user) throw new Error("Not authenticated");
+      const userId = user?.id ?? user?.user?.id;
+      if (!userId) throw new Error("Not authenticated");
 
       const amount = parseFloat(formData.amount);
 
       let error;
       if (income) {
         const incomeData = {
-          user_id: user.user.id,
+          user_id: userId,
           project_id: projectId,
           name: formData.name,
           amount: amount,
@@ -305,7 +306,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
         error = result.error;
       } else {
         const incomeData = {
-          user_id: user.user.id,
+          user_id: userId,
           project_id: projectId,
           name: formData.name,
           amount: amount,
