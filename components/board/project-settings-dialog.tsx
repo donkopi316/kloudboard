@@ -196,10 +196,12 @@ export function ProjectSettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="sm:max-w-[480px] bg-white border border-[#e2e5e9] rounded-2xl p-6">
         <DialogHeader>
-          <DialogTitle>Project Settings</DialogTitle>
-          <DialogDescription>
+          <DialogTitle className="text-xl font-semibold text-[#111827]">
+            Project Settings
+          </DialogTitle>
+          <DialogDescription className="text-sm text-[#6b7280]">
             Update your project name and logo
           </DialogDescription>
         </DialogHeader>
@@ -208,9 +210,9 @@ export function ProjectSettingsDialog({
           {}
           <div className="flex flex-col items-center gap-4">
             <div className="relative group">
-              <Avatar className="h-24 w-24 border-2 border-muted">
+              <Avatar className="h-20 w-20 border border-[#e2e5e9]">
                 <AvatarImage src={logoUrl || undefined} alt={name} />
-                <AvatarFallback className="text-2xl bg-primary/10 text-primary">
+                <AvatarFallback className="text-xl bg-[#eef2ff] text-[#2563eb]">
                   {getInitials(name)}
                 </AvatarFallback>
               </Avatar>
@@ -246,6 +248,7 @@ export function ProjectSettingsDialog({
                 size="sm"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={uploadingLogo}
+                className="rounded-full border-[#e2e5e9] text-[#111827] hover:bg-[#f8fafc] hover:text-[#111827]"
               >
                 {uploadingLogo ? (
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
@@ -262,7 +265,7 @@ export function ProjectSettingsDialog({
                   size="sm"
                   onClick={handleRemoveLogo}
                   disabled={uploadingLogo}
-                  className="text-destructive hover:text-destructive"
+                  className="rounded-full border-[#e2e5e9] text-[#ef4444] hover:text-[#dc2626] hover:border-[#f3b4b4]"
                 >
                   <Trash2 className="h-4 w-4 mr-2" />
                   Remove
@@ -273,12 +276,15 @@ export function ProjectSettingsDialog({
 
           {}
           <div className="space-y-2">
-            <Label htmlFor="projectName">Project Name</Label>
+            <Label htmlFor="projectName" className="text-sm font-medium text-[#111827]">
+              Project Name
+            </Label>
             <Input
               id="projectName"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Enter project name"
+              className="h-10 border-[#e2e5e9] text-[#111827] placeholder:text-[#9aa3b2] focus-visible:ring-0 focus-visible:border-[#cbd5f5]"
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !saving) {
                   handleSave();
@@ -293,12 +299,14 @@ export function ProjectSettingsDialog({
             variant="outline"
             onClick={() => onOpenChange(false)}
             disabled={saving}
+            className="rounded-full border-[#e2e5e9] text-[#111827] hover:bg-[#f8fafc]"
           >
             Cancel
           </Button>
           <Button
             onClick={handleSave}
             disabled={saving || !name.trim()}
+            className="rounded-full bg-[#2563eb] text-white hover:bg-[#1d4ed8] disabled:bg-[#c7d2fe] disabled:text-white"
           >
             {saving ? "Saving..." : "Save Changes"}
           </Button>

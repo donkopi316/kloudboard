@@ -79,7 +79,7 @@ export function ManageCategoriesModal({ isOpen, onClose, type, projectId, onUpda
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md bg-white">
         <DialogHeader>
           <DialogTitle>Manage {type === 'income' ? 'Income' : 'Expense'} Categories</DialogTitle>
           <DialogDescription>
