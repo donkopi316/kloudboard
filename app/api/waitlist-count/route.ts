@@ -7,7 +7,7 @@ const FALLBACK_COUNT = 247;
 
 export async function GET() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!supabaseUrl || !serviceRoleKey) {
     return NextResponse.json({
@@ -19,7 +19,7 @@ export async function GET() {
   try {
     const supabase = createServiceClient();
     const { count, error } = await supabase
-      .from("waitlist")
+      .from("beta_signups")
       .select("id", { count: "exact", head: true });
 
     if (error) {

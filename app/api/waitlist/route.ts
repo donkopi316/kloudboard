@@ -3,16 +3,17 @@ import { createServiceClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
-type WaitlistPayload = {
+type BetaSignupPayload = {
   email?: string;
-  source?: string;
+  creatorType?: string;
+  website?: string;
+  teamSize?: string;
+  reason?: string;
 };
-
-const SUPPORTED_SOURCES = new Set(["beta", "beta-page", "landing"]);
 
 export async function POST(request: Request) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!supabaseUrl || !serviceRoleKey) {
     return NextResponse.json(
@@ -21,9 +22,9 @@ export async function POST(request: Request) {
     );
   }
 
-  let payload: WaitlistPayload = {};
+  let payload: BetaSignupPayload = {};
   try {
-    payload = (await request.json()) as WaitlistPayload;
+    payload = (await request.json()) as BetaSignupPayload;
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
@@ -33,16 +34,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Email is required" }, { status: 400 });
   }
 
-  const source =
-    payload.source && SUPPORTED_SOURCES.has(payload.source)
-      ? payload.source
-      : "beta";
-
   try {
     const supabase = createServiceClient();
-    const { error } = await supabase.from("waitlist").insert({
+    const { error } = await supabase.from("beta_signups").insert({
       email,
-      source,
+      creator_type: payload.creatorType?.trim() || null,
+      website: payload.website?.trim() || null,
+      team_size: payload.teamSize?.trim() || null,
+      reason: payload.reason?.trim() || null,
+      notified: false,
+      added_to_resend_general: false,
+      created_at: new Date().toISOString(),
     });
 
     if (error) {

@@ -241,7 +241,10 @@ function BetaForm({ variant = "default" }: { variant?: "default" | "hero" }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email,
-          source: "beta",
+          creatorType,
+          website,
+          teamSize,
+          reason,
         }),
       });
       if (!response.ok) throw new Error("Failed to submit");
