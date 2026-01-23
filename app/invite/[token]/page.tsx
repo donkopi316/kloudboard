@@ -12,7 +12,11 @@ import { useToast } from "@/hooks/use-toast";
 import Link from "next/link";
 import { useAuth } from "@/contexts/auth-context";
 
-export default function InvitationPage({ params }: { params: Promise<{ token: string }> }) {
+interface PageProps {
+  params: Promise<{ token: string }>;
+}
+
+export default function InvitationPage({ params }: PageProps) {
   const [token, setToken] = useState<string>("");
   const [invitation, setInvitation] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -114,6 +118,7 @@ export default function InvitationPage({ params }: { params: Promise<{ token: st
   }
 
   async function handleDecline() {
+    const user = auth?.user;
     if (!user) {
       router.push(`/login?redirect=/invite/${token}`);
       return;
