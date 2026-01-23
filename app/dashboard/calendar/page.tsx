@@ -2,7 +2,7 @@
 
 export const dynamic = "force-dynamic";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
@@ -95,6 +95,7 @@ function CalendarPageContent() {
     useState(true);
   const { toast } = useToast();
   const router = useRouter();
+  const user = useAuth();
   const supabase = createClient();
 
   type DayDetailsEvent = {
@@ -143,9 +144,32 @@ function CalendarPageContent() {
         meet_link: event.meet_link,
       }));
   };
-  useEffect(() => {
-    checkGoogleConnection();
 
+  const checkGoogleConnection = useCallback(async () => {
+    try {
+      if (user) {
+        const { data } = await supabase
+          .from("users")
+          .select("google_refresh_token")
+          .eq("id", user.user.id)
+          .single();
+
+        setIsGoogleConnected(!!data?.google_refresh_token);
+      }
+    } catch (error) {
+      console.error("Error checking Google connection:", error);
+    } finally {
+      setCheckingGoogleConnection(false);
+    }
+  }, [user, supabase]);
+
+  useEffect(() => {
+    if (user) {
+      checkGoogleConnection();
+    }
+  }, [user, checkGoogleConnection]);
+
+  useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
     if (urlParams.get("google_connected") === "true") {
       toast({
@@ -169,26 +193,7 @@ function CalendarPageContent() {
       });
       window.history.replaceState({}, "", "/dashboard/calendar");
     }
-  }, []);
-
-  const checkGoogleConnection = async () => {
-    try {
-      const user = useAuth();
-      if (user) {
-        const { data } = await supabase
-          .from("users")
-          .select("google_refresh_token")
-          .eq("id", user.user.id)
-          .single();
-
-        setIsGoogleConnected(!!data?.google_refresh_token);
-      }
-    } catch (error) {
-      console.error("Error checking Google connection:", error);
-    } finally {
-      setCheckingGoogleConnection(false);
-    }
-  };
+  }, [toast]);
 
   const handleConnectGoogle = async () => {
     try {

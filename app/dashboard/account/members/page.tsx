@@ -37,80 +37,101 @@ export default function MembersOverviewPage() {
   const [totals, setTotals] = useState({ admins: 0, freelancers: 0, guests: 0 });
   const router = useRouter();
   const supabase = createClient();
+  const auth = useAuth();
 
   useEffect(() => {
     async function loadData() {
-      const user = useAuth();
+      const user = auth?.user;
       if (!user) {
-        router.push("/login");
+        if (auth !== undefined) {
+          // Auth is loaded but no user, redirect to login
+          router.push("/login");
+        }
         return;
       }
 
-      const { data: userProjects } = await supabase
-        .from('projects')
-        .select('id, name')
-        .eq('user_id', user.user.id);
+      try {
+        const { data: userProjects } = await supabase
+          .from('projects')
+          .select('id, name')
+          .eq('user_id', user.id);
 
-      if (!userProjects || userProjects.length === 0) {
-        setLoading(false);
-        return;
-      }
+        if (!userProjects || userProjects.length === 0) {
+          setProjects([]);
+          setTotals({ admins: 0, freelancers: 0, guests: 0 });
+          setLoading(false);
+          return;
+        }
 
-      const projectGroups: ProjectGroup[] = [];
-      const uniqueAdmins = new Set<string>();
-      const uniqueFreelancers = new Set<string>();
-      const uniqueGuests = new Set<string>();
+        const projectGroups: ProjectGroup[] = [];
+        const uniqueAdmins = new Set<string>();
+        const uniqueFreelancers = new Set<string>();
+        const uniqueGuests = new Set<string>();
 
-      for (const project of userProjects) {
-        const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http:'
-        const { createClient } = await import("@/lib/supabase/client");
-        const supabase = createClient();
+        const baseUrl = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL || '';
         const { data: { session } } = await supabase.auth.getSession();
         const token = session?.access_token;
-        
-        const response = await fetch(`${baseUrl}/projects/${project.id}/team`, {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            'Content-Type': 'application/json',
-          },
-        });
-        if (response.ok) {
-          const data = await response.json();
-          const members = (data.members || []).map((m: any) => ({
-            ...m,
-            project_id: project.id,
-            project_name: project.name,
-          }));
 
-          members.forEach((m: ProjectMember) => {
-            if (!m.is_owner && m.user_id) {
-              if (m.role_tier === 'admin') uniqueAdmins.add(m.user_id);
-              else if (m.role_tier === 'freelancer') uniqueFreelancers.add(m.user_id);
-              else if (m.role_tier === 'guest') uniqueGuests.add(m.user_id);
-            }
-          });
+        for (const project of userProjects) {
+          if (!baseUrl) {
+            console.warn('NEXT_PUBLIC_BACKEND_URL or NEXT_PUBLIC_BASE_URL not set');
+            continue;
+          }
 
-          if (members.length > 0) {
-            projectGroups.push({
-              project_id: project.id,
-              project_name: project.name,
-              members,
+          try {
+            const response = await fetch(`${baseUrl}/projects/${project.id}/team`, {
+              headers: {
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                'Content-Type': 'application/json',
+              },
             });
+            
+            if (response.ok) {
+              const data = await response.json();
+              const members = (data.members || []).map((m: any) => ({
+                ...m,
+                project_id: project.id,
+                project_name: project.name,
+              }));
+
+              members.forEach((m: ProjectMember) => {
+                if (!m.is_owner && m.user_id) {
+                  if (m.role_tier === 'admin') uniqueAdmins.add(m.user_id);
+                  else if (m.role_tier === 'freelancer') uniqueFreelancers.add(m.user_id);
+                  else if (m.role_tier === 'guest') uniqueGuests.add(m.user_id);
+                }
+              });
+
+              if (members.length > 0) {
+                projectGroups.push({
+                  project_id: project.id,
+                  project_name: project.name,
+                  members,
+                });
+              }
+            }
+          } catch (error) {
+            console.error(`Error fetching team for project ${project.id}:`, error);
           }
         }
-      }
 
-      setProjects(projectGroups);
-      setTotals({ 
-        admins: uniqueAdmins.size, 
-        freelancers: uniqueFreelancers.size, 
-        guests: uniqueGuests.size 
-      });
-      setLoading(false);
+        setProjects(projectGroups);
+        setTotals({ 
+          admins: uniqueAdmins.size, 
+          freelancers: uniqueFreelancers.size, 
+          guests: uniqueGuests.size 
+        });
+      } catch (error) {
+        console.error('Error loading members data:', error);
+        setProjects([]);
+        setTotals({ admins: 0, freelancers: 0, guests: 0 });
+      } finally {
+        setLoading(false);
+      }
     }
 
     loadData();
-  }, []);
+  }, [auth, router, supabase]);
 
   if (loading) {
     return <AccountSkeleton />;

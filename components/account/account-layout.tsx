@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode } from "react";
+import { ReactNode, useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -11,6 +11,7 @@ import {
   CreditCard,
   Users
 } from "lucide-react";
+import { AccountSkeleton } from "@/components/skeletons/account-skeleton";
 
 interface AccountSection {
   id: string;
@@ -109,6 +110,26 @@ function AccountSidebarNav() {
 }
 
 export function AccountLayout({ children }: AccountLayoutProps) {
+  const pathname = usePathname();
+  const [isLoading, setIsLoading] = useState(false);
+  const [prevPathname, setPrevPathname] = useState(pathname);
+
+  useEffect(() => {
+    if (pathname !== prevPathname) {
+      setIsLoading(true);
+      setPrevPathname(pathname);
+      
+      // Show loading skeleton briefly during navigation
+      const timer = setTimeout(() => {
+        setIsLoading(false);
+      }, 200);
+      
+      return () => clearTimeout(timer);
+    } else {
+      setIsLoading(false);
+    }
+  }, [pathname, prevPathname]);
+
   return (
     <div className="flex flex-1 min-h-0 bg-[#FAFAFA]">
       <aside className="w-56 flex flex-col border-r border-[#e2e5e9] shrink-0 bg-white">
@@ -118,8 +139,8 @@ export function AccountLayout({ children }: AccountLayoutProps) {
       </aside>
 
       <main className="flex-1 overflow-y-auto bg-[#FAFAFA]">
-        <div className="p-8">
-          {children}
+        <div className="p-8" key={pathname}>
+          {isLoading ? <AccountSkeleton /> : children}
         </div>
       </main>
     </div>

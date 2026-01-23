@@ -1,6 +1,18 @@
 "use client";
 
-import { Grid3x3, List, ArrowUpDown, FolderPlus, Upload, X, ChevronRight, Home, Plus, FileText, Search } from "lucide-react";
+import {
+  Grid3x3,
+  List,
+  ArrowUpDown,
+  FolderPlus,
+  Upload,
+  X,
+  ChevronRight,
+  Home,
+  Plus,
+  FileText,
+  Search,
+} from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -65,7 +77,10 @@ export function DriveToolbar({
             <span>Drive</span>
           </button>
           {folderPath.map((folder, index) => (
-            <div key={`${folder.id}-${index}`} className="flex items-center gap-1">
+            <div
+              key={`${folder.id}-${index}`}
+              className="flex items-center gap-1"
+            >
               <ChevronRight className="h-4 w-4 text-muted-foreground" />
               <button
                 onClick={() => onNavigateToFolder?.(index)}
@@ -73,7 +88,7 @@ export function DriveToolbar({
                   "hover:text-foreground transition-colors",
                   index === folderPath.length - 1
                     ? "text-foreground font-medium"
-                    : "text-muted-foreground"
+                    : "text-muted-foreground",
                 )}
               >
                 {folder.name}
@@ -85,65 +100,70 @@ export function DriveToolbar({
 
       <div className="flex h-14 items-center justify-between gap-4 px-6">
         <div className="flex items-center gap-2">
-        {selectedCount > 0 ? (
-          <>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onClearSelection}
-              className="h-9 gap-2"
-            >
-              <X className="h-4 w-4" />
-              <span>{selectedCount} selected</span>
-            </Button>
-            <div className="h-6 w-px bg-border" />
-            <Button variant="ghost" size="sm" className="h-9" onClick={onDownloadSelected}>
-              Download
-            </Button>
-            <Button 
-              variant="ghost" 
-              size="sm" 
-              className="h-9 text-destructive hover:text-destructive"
-              onClick={onDeleteSelected}
-            >
-              Delete
-            </Button>
-          </>
-        ) : (
-          <>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-9 gap-2 rounded-lg border-[#E0E7ED] bg-white text-[#1A202C] hover:bg-gray-50 hover:border-gray-300 active:bg-gray-100"
-                >
-                  <Plus className="h-4 w-4 text-[#1A202C]" />
-                  <span className="hidden sm:inline">New</span>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-48">
-                <DropdownMenuItem onClick={onCreateFolder}>
-                  <FolderPlus className="h-4 w-4 mr-2" />
-                  New Folder
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => onCreateDocument?.()}>
-                  <FileText className="h-4 w-4 mr-2 text-blue-500" />
-                  Document
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <Button
-              size="sm"
-              onClick={onUpload}
-              className="h-9 gap-2 rounded-lg border-0 bg-[#2563EB] text-white shadow-sm hover:bg-[#1d4ed8] active:bg-[#1e40af]"
-            >
-              <Upload className="h-4 w-4 text-white" />
-              <span className="hidden sm:inline">Upload</span>
-            </Button>
-          </>
-        )}
+          {selectedCount > 0 ? (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={onClearSelection}
+                className="h-9 gap-2"
+              >
+                <X className="h-4 w-4" />
+                <span>{selectedCount} selected</span>
+              </Button>
+              <div className="h-6 w-px bg-border" />
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-9"
+                onClick={onDownloadSelected}
+              >
+                Download
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-9 text-destructive hover:text-destructive"
+                onClick={onDeleteSelected}
+              >
+                Delete
+              </Button>
+            </>
+          ) : (
+            <>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-9 gap-2 rounded-lg border-[#E0E7ED] bg-white text-[#1A202C] hover:bg-gray-50 hover:border-gray-300 active:bg-gray-100 cursor-pointer rounded-[12%]"
+                  >
+                    <Plus className="h-4 w-4 text-[#1A202C]" />
+                    <span className="hidden sm:inline">New</span>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-48">
+                  <DropdownMenuItem onClick={onCreateFolder}>
+                    <FolderPlus className="h-4 w-4 mr-2" />
+                    New Folder
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => onCreateDocument?.()}>
+                    <FileText className="h-4 w-4 mr-2 text-blue-500" />
+                    Document
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Button
+                size="sm"
+                onClick={onUpload}
+                className="h-9 gap-2 rounded-lg border-0 bg-[#2563EB] text-white shadow-sm hover:bg-[#1d4ed8] active:bg-[#1e40af]"
+              >
+                <Upload className="h-4 w-4 text-white" />
+                <span className="hidden sm:inline">Upload</span>
+              </Button>
+            </>
+          )}
         </div>
 
         {}
@@ -201,10 +221,15 @@ export function DriveToolbar({
               onClick={() => onViewModeChange("grid")}
               className={cn(
                 "h-9 w-9 rounded-r-none border-0",
-                viewMode === "grid" ? "bg-[#F3F4F6]" : "bg-white"
+                viewMode === "grid" ? "bg-[#F3F4F6]" : "bg-white",
               )}
             >
-              <Grid3x3 className={cn("h-4 w-4", viewMode === "grid" ? "text-[#374151]" : "text-[#6B7280]")} />
+              <Grid3x3
+                className={cn(
+                  "h-4 w-4",
+                  viewMode === "grid" ? "text-[#374151]" : "text-[#6B7280]",
+                )}
+              />
             </Button>
             <div className="h-6 w-px bg-[#E4E7EB]" />
             <Button
@@ -213,10 +238,15 @@ export function DriveToolbar({
               onClick={() => onViewModeChange("list")}
               className={cn(
                 "h-9 w-9 rounded-l-none border-0",
-                viewMode === "list" ? "bg-[#F3F4F6]" : "bg-white"
+                viewMode === "list" ? "bg-[#F3F4F6]" : "bg-white",
               )}
             >
-              <List className={cn("h-4 w-4", viewMode === "list" ? "text-[#374151]" : "text-[#6B7280]")} />
+              <List
+                className={cn(
+                  "h-4 w-4",
+                  viewMode === "list" ? "text-[#374151]" : "text-[#6B7280]",
+                )}
+              />
             </Button>
           </div>
         </div>

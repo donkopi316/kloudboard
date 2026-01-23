@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useRef, useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import {
   Select,
@@ -31,6 +32,10 @@ interface ChannelSelectorProps {
 export function ChannelSelector({ projects, currentProjectId, isCollapsed, sidebarMode = "expanded", isVisuallyExpanded = true, onOpenSettings }: ChannelSelectorProps) {
   const router = useRouter();
   const pathname = usePathname();
+  const [isOpen, setIsOpen] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
+  const projectSelectorTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const projectSelectorIsAnimating = useRef(false);
 
   const currentProject = projects.find(p => p.id === currentProjectId);
 
@@ -58,12 +63,21 @@ export function ChannelSelector({ projects, currentProjectId, isCollapsed, sideb
       .toUpperCase();
   };
 
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (projectSelectorTimeoutRef.current) {
+        clearTimeout(projectSelectorTimeoutRef.current);
+      }
+    };
+  }, []);
+
 
 
   const trigger = (
     <SelectTrigger
       className={cn(
-        "h-11 transition-all duration-200 rounded-lg [&>span>svg]:hidden [&>svg]:hidden justify-start border-0 bg-primary/5 hover:bg-primary/10 overflow-hidden cursor-pointer",
+        "h-11 transition-all duration-200 rounded-lg [&>span>svg]:hidden [&>svg]:hidden justify-start border-0 shadow-none bg-[#f2f2f2] hover:bg-[#eeeeee] active:bg-[#e8e8e8] overflow-hidden cursor-pointer",
         sidebarMode === "expanded" ? "w-full px-3" : "w-11 px-0 group-hover/sidebar:w-full group-hover/sidebar:px-3"
       )}
     >
@@ -94,10 +108,50 @@ export function ChannelSelector({ projects, currentProjectId, isCollapsed, sideb
     </SelectTrigger>
   );
 
+  const handleOpenChange = (open: boolean) => {
+    // Prevent multiple rapid closing calls
+    if (!open && projectSelectorIsAnimating.current) {
+      return;
+    }
+
+    // Clear any existing timeout
+    if (projectSelectorTimeoutRef.current) {
+      clearTimeout(projectSelectorTimeoutRef.current);
+      projectSelectorTimeoutRef.current = null;
+    }
+
+    if (open) {
+      // Cancel any closing animation
+      projectSelectorIsAnimating.current = false;
+      setIsClosing(false);
+      // Only update state if it's not already open to prevent re-renders
+      if (!isOpen) {
+        setIsOpen(true);
+      }
+    } else {
+      // Prevent closing if already closed
+      if (!isOpen) {
+        return;
+      }
+      // Start closing animation
+      projectSelectorIsAnimating.current = true;
+      setIsClosing(true);
+      // Wait for animation to complete before setting isOpen to false
+      projectSelectorTimeoutRef.current = setTimeout(() => {
+        setIsOpen(false);
+        setIsClosing(false);
+        projectSelectorIsAnimating.current = false;
+        projectSelectorTimeoutRef.current = null;
+      }, 300);
+    }
+  };
+
   return (
     <Select
       value={currentProjectId}
       onValueChange={handleChange}
+      open={isOpen}
+      onOpenChange={handleOpenChange}
     >
       {!isVisuallyExpanded ? (
         <Tooltip>
@@ -111,16 +165,19 @@ export function ChannelSelector({ projects, currentProjectId, isCollapsed, sideb
       ) : (
         trigger
       )}
-      <SelectContent align="start" className="w-[240px]">
-        <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
-          Projects
-        </div>
+      <SelectContent 
+        align="start" 
+        className={cn(
+          "w-[206px] [&_[data-highlighted]]:bg-[#eeeeee] [&_[data-highlighted]]:active:bg-[#e8e8e8] project-select-dropdown",
+          isClosing && "project-select-dropdown-closing"
+        )}
+      >
         {projects.map((project) => (
-          <SelectItem key={project.id} value={project.id} className="text-sm py-2 cursor-pointer">
-            <div className="flex items-center gap-2">
-              <Avatar className="h-5 w-5 rounded-md bg-transparent flex-shrink-0">
+          <SelectItem key={project.id} value={project.id} className="text-xs py-1.5 cursor-pointer !data-[highlighted]:bg-[#eeeeee] !focus:bg-[#eeeeee] !active:bg-[#e8e8e8]">
+            <div className="flex items-center gap-1.5">
+              <Avatar className="h-4 w-4 rounded-md bg-transparent flex-shrink-0">
                 <AvatarImage src={project.logo_url || "/logo.png"} alt={project.name} className="object-contain" />
-                <AvatarFallback className="rounded-md bg-primary/10 text-primary text-[10px] font-bold">
+                <AvatarFallback className="rounded-md bg-primary/10 text-primary text-[8px] font-bold">
                   {getInitials(project.name)}
                 </AvatarFallback>
               </Avatar>
@@ -131,18 +188,18 @@ export function ChannelSelector({ projects, currentProjectId, isCollapsed, sideb
         {currentProjectId && onOpenSettings && (
           <>
             <SelectSeparator />
-            <SelectItem value="__settings__" className="text-sm py-2 cursor-pointer">
-              <div className="flex items-center gap-2">
-                <Settings className="h-4 w-4" />
+            <SelectItem value="__settings__" className="text-xs py-1.5 cursor-pointer !data-[highlighted]:bg-[#eeeeee] !focus:bg-[#eeeeee] !active:bg-[#e8e8e8]">
+              <div className="flex items-center gap-1.5">
+                <Settings className="h-3.5 w-3.5" />
                 <span>Project Settings</span>
               </div>
             </SelectItem>
           </>
         )}
         <SelectSeparator />
-        <SelectItem value="new-channel" className="text-sm py-2 cursor-pointer">
-          <div className="flex items-center gap-2">
-            <PlusCircle className="h-4 w-4" />
+        <SelectItem value="new-channel" className="text-xs py-1.5 cursor-pointer !data-[highlighted]:bg-[#eeeeee] !focus:bg-[#eeeeee] !active:bg-[#e8e8e8]">
+          <div className="flex items-center gap-1.5">
+            <PlusCircle className="h-3.5 w-3.5" />
             <span>Create Project</span>
           </div>
         </SelectItem>

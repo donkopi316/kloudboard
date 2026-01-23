@@ -19,7 +19,7 @@ export function DashboardLayout({
 }: DashboardLayoutProps) {
   return (
     <TooltipProvider>
-      <div className="h-screen w-screen flex overflow-hidden">
+      <div className="h-screen w-screen flex overflow-hidden p-2 bg-[#f2f2f2]">
         { }
         <DashboardSidebar
           projects={projects}

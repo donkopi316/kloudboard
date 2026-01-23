@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { MessageSquare, X, Send, Command } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -11,6 +11,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 
 interface FeedbackWidgetProps {
   sidebarMode?: "expandable" | "expanded" | "collapsed";
@@ -20,10 +21,13 @@ export function FeedbackWidget({
   sidebarMode = "expanded",
 }: FeedbackWidgetProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const feedbackTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const feedbackIsAnimating = useRef(false);
 
   const handleSubmit = async () => {
     if (!feedback.trim()) return;
@@ -99,6 +103,15 @@ export function FeedbackWidget({
     }
   };
 
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (feedbackTimeoutRef.current) {
+        clearTimeout(feedbackTimeoutRef.current);
+      }
+    };
+  }, []);
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
       e.preventDefault();
@@ -108,8 +121,46 @@ export function FeedbackWidget({
 
   const isCollapsed = sidebarMode !== "expanded";
 
+  const handleOpenChange = (open: boolean) => {
+    // Prevent multiple rapid closing calls
+    if (!open && feedbackIsAnimating.current) {
+      return;
+    }
+
+    // Clear any existing timeout
+    if (feedbackTimeoutRef.current) {
+      clearTimeout(feedbackTimeoutRef.current);
+      feedbackTimeoutRef.current = null;
+    }
+
+    if (open) {
+      // Cancel any closing animation
+      feedbackIsAnimating.current = false;
+      setIsClosing(false);
+      // Only update state if it's not already open to prevent re-renders
+      if (!isOpen) {
+        setIsOpen(true);
+      }
+    } else {
+      // Prevent closing if already closed
+      if (!isOpen) {
+        return;
+      }
+      // Start closing animation
+      feedbackIsAnimating.current = true;
+      setIsClosing(true);
+      // Wait for animation to complete before closing
+      feedbackTimeoutRef.current = setTimeout(() => {
+        setIsOpen(false);
+        setIsClosing(false);
+        feedbackIsAnimating.current = false;
+        feedbackTimeoutRef.current = null;
+      }, 300);
+    }
+  };
+
   return (
-    <Popover open={isOpen} onOpenChange={setIsOpen}>
+    <Popover open={isOpen} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -130,7 +181,7 @@ export function FeedbackWidget({
         </button>
       </PopoverTrigger>
       <PopoverContent
-        className="w-80 p-4"
+        className="w-80 p-4 popover-slide-content"
         align="start"
         side="top"
         sideOffset={8}

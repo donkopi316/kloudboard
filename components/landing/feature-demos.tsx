@@ -37,16 +37,45 @@ import * as simpleIcons from "simple-icons";
 import "./landing-animations.css";
 
 function getSimpleIcon(iconName: string) {
-  const key = `si${iconName.charAt(0).toUpperCase()}${iconName.slice(1)}` as keyof typeof simpleIcons;
+  const key =
+    `si${iconName.charAt(0).toUpperCase()}${iconName.slice(1)}` as keyof typeof simpleIcons;
   return simpleIcons[key] as { path: string; hex: string } | undefined;
 }
 
 export function PaymentDemo() {
   const payments = [
-    { method: "PayPal", name: "Rina Santoso", amount: "$345.67", status: "Completed", region: "Indonesia", iconName: "paypal" },
-    { method: "Revolut", name: "Lucas Silva", amount: "$712.34", status: "Completed", region: "Brazil", iconName: "revolut" },
-    { method: "Bank Transfer", name: "Hiroshi Tanaka", amount: "$256.89", status: "Pending", region: "Japan", iconName: "bank" },
-    { method: "Crypto", name: "Liam O'Reilly", amount: "$478.12", status: "Completed", region: "Canada", iconName: "bitcoin" },
+    {
+      method: "PayPal",
+      name: "Rina Santoso",
+      amount: "$345.67",
+      status: "Completed",
+      region: "Indonesia",
+      iconName: "paypal",
+    },
+    {
+      method: "Revolut",
+      name: "Lucas Silva",
+      amount: "$712.34",
+      status: "Completed",
+      region: "Brazil",
+      iconName: "revolut",
+    },
+    {
+      method: "Bank Transfer",
+      name: "Hiroshi Tanaka",
+      amount: "$256.89",
+      status: "Pending",
+      region: "Japan",
+      iconName: "bank",
+    },
+    {
+      method: "Crypto",
+      name: "Liam O'Reilly",
+      amount: "$478.12",
+      status: "Completed",
+      region: "Canada",
+      iconName: "bitcoin",
+    },
   ];
 
   return (
@@ -76,7 +105,11 @@ export function PaymentDemo() {
                 {payment.iconName === "bank" ? (
                   <CreditCard className="h-4 w-4 text-gray-500" />
                 ) : icon ? (
-                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill={`#${icon.hex}`}>
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="h-4 w-4"
+                    fill={`#${icon.hex}`}
+                  >
                     <path d={icon.path} />
                   </svg>
                 ) : (
@@ -84,10 +117,19 @@ export function PaymentDemo() {
                 )}
                 {payment.method}
               </span>
-              <span className="text-gray-800 font-medium truncate">{payment.name}</span>
-              <span className="text-gray-800 font-semibold">{payment.amount}</span>
-              <span className={`inline-flex items-center gap-1 ${payment.status === "Completed" ? "text-green-600" : "text-amber-600"
-                }`}>
+              <span className="text-gray-800 font-medium truncate">
+                {payment.name}
+              </span>
+              <span className="text-gray-800 font-semibold">
+                {payment.amount}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 ${
+                  payment.status === "Completed"
+                    ? "text-green-600"
+                    : "text-amber-600"
+                }`}
+              >
                 {payment.status === "Completed" ? (
                   <CheckCircle2 className="h-3 w-3" />
                 ) : (
@@ -159,8 +201,12 @@ export function EconomyDemo() {
           <div className="bg-gray-50 rounded-lg p-4 border border-gray-100 flex-1 flex flex-col">
             <div className="flex items-center justify-between mb-3">
               <div>
-                <div className="text-xs font-medium text-gray-800">Income vs Expenses</div>
-                <div className="text-[9px] text-gray-400">Monthly financial overview (last 12 months)</div>
+                <div className="text-xs font-medium text-gray-800">
+                  Income vs Expenses
+                </div>
+                <div className="text-[9px]" style={{ color: "#707f93" }}>
+                  Monthly financial overview (last 12 months)
+                </div>
               </div>
             </div>
 
@@ -177,13 +223,52 @@ export function EconomyDemo() {
 
               {}
               <div className="flex-1 relative">
-                <svg className="w-full h-full" viewBox="0 0 300 120" preserveAspectRatio="none">
+                <svg
+                  className="w-full h-full"
+                  viewBox="0 0 300 120"
+                  preserveAspectRatio="none"
+                >
                   {}
-                  <line x1="0" y1="0" x2="300" y2="0" stroke="#E5E7EB" strokeWidth="0.5" />
-                  <line x1="0" y1="30" x2="300" y2="30" stroke="#E5E7EB" strokeWidth="0.5" />
-                  <line x1="0" y1="60" x2="300" y2="60" stroke="#E5E7EB" strokeWidth="0.5" />
-                  <line x1="0" y1="90" x2="300" y2="90" stroke="#E5E7EB" strokeWidth="0.5" />
-                  <line x1="0" y1="120" x2="300" y2="120" stroke="#E5E7EB" strokeWidth="0.5" />
+                  <line
+                    x1="0"
+                    y1="0"
+                    x2="300"
+                    y2="0"
+                    stroke="#E5E7EB"
+                    strokeWidth="0.5"
+                  />
+                  <line
+                    x1="0"
+                    y1="30"
+                    x2="300"
+                    y2="30"
+                    stroke="#E5E7EB"
+                    strokeWidth="0.5"
+                  />
+                  <line
+                    x1="0"
+                    y1="60"
+                    x2="300"
+                    y2="60"
+                    stroke="#E5E7EB"
+                    strokeWidth="0.5"
+                  />
+                  <line
+                    x1="0"
+                    y1="90"
+                    x2="300"
+                    y2="90"
+                    stroke="#E5E7EB"
+                    strokeWidth="0.5"
+                  />
+                  <line
+                    x1="0"
+                    y1="120"
+                    x2="300"
+                    y2="120"
+                    stroke="#E5E7EB"
+                    strokeWidth="0.5"
+                  />
 
                   {}
                   <path
@@ -274,7 +359,9 @@ export function WalletDemo() {
       </div>
 
       <div className="space-y-2">
-        <div className="text-xs font-semibold text-gray-500 mb-2">Recent Transactions</div>
+        <div className="text-xs font-semibold text-gray-500 mb-2">
+          Recent Transactions
+        </div>
         {transactions.map((tx, i) => (
           <div
             key={i}
@@ -282,9 +369,12 @@ export function WalletDemo() {
             style={{ animationDelay: `${i * 0.15}s` }}
           >
             <div className="flex items-center gap-2">
-              <div className={`h-7 w-7 rounded-full flex items-center justify-center ${tx.type === 'income' ? 'bg-green-100' : 'bg-red-100'
-                }`}>
-                {tx.type === 'income' ? (
+              <div
+                className={`h-7 w-7 rounded-full flex items-center justify-center ${
+                  tx.type === "income" ? "bg-green-100" : "bg-red-100"
+                }`}
+              >
+                {tx.type === "income" ? (
                   <ArrowDownLeft className="h-3.5 w-3.5 text-green-600" />
                 ) : (
                   <ArrowUpRight className="h-3.5 w-3.5 text-red-600" />
@@ -292,8 +382,11 @@ export function WalletDemo() {
               </div>
               <span className="text-sm text-gray-800">{tx.name}</span>
             </div>
-            <span className={`text-sm font-semibold ${tx.type === 'income' ? 'text-green-600' : 'text-red-600'
-              }`}>
+            <span
+              className={`text-sm font-semibold ${
+                tx.type === "income" ? "text-green-600" : "text-red-600"
+              }`}
+            >
               {tx.amount}
             </span>
           </div>
@@ -332,11 +425,15 @@ export function DriveDemo() {
         <div className="flex gap-3">
           <div className="w-16 h-16 bg-gray-50 rounded-lg border border-gray-200 flex flex-col items-center justify-center p-1.5 hover:bg-gray-100 cursor-pointer">
             <Folder className="h-6 w-6 text-blue-500 mb-1" />
-            <span className="text-[8px] text-gray-600 truncate w-full text-center">Videos</span>
+            <span className="text-[8px] text-gray-600 truncate w-full text-center">
+              Videos
+            </span>
           </div>
           <div className="w-16 h-16 bg-gray-50 rounded-lg border border-gray-200 flex flex-col items-center justify-center p-1.5 hover:bg-gray-100 cursor-pointer">
             <Folder className="h-6 w-6 text-blue-500 mb-1" />
-            <span className="text-[7px] text-gray-600 truncate w-full text-center">Brand Assets</span>
+            <span className="text-[7px] text-gray-600 truncate w-full text-center">
+              Brand Assets
+            </span>
           </div>
         </div>
       </div>
@@ -349,7 +446,9 @@ export function DriveDemo() {
           <div className="h-20 bg-gray-50 rounded-lg border border-gray-200 flex flex-col items-center justify-center p-1 cursor-pointer hover:bg-gray-100 relative">
             <Play className="h-5 w-5 text-blue-500 mb-1" />
             <span className="text-[7px] text-gray-500">Intro.mp4</span>
-            <span className="absolute bottom-1 right-1 text-[6px] text-gray-400">2:34</span>
+            <span className="absolute bottom-1 right-1 text-[6px] text-gray-400">
+              2:34
+            </span>
           </div>
           {}
           <div className="h-20 bg-gray-50 rounded-lg border border-gray-200 flex flex-col items-center justify-center p-1 cursor-pointer hover:bg-gray-100">
@@ -365,7 +464,9 @@ export function DriveDemo() {
           <div className="h-20 bg-gray-50 rounded-lg border border-gray-200 flex flex-col items-center justify-center p-1 cursor-pointer hover:bg-gray-100 relative">
             <Play className="h-5 w-5 text-blue-500 mb-1" />
             <span className="text-[7px] text-gray-500">Ep_24.mp4</span>
-            <span className="absolute bottom-1 right-1 text-[6px] text-gray-400">5:12</span>
+            <span className="absolute bottom-1 right-1 text-[6px] text-gray-400">
+              5:12
+            </span>
           </div>
           {}
           <div className="h-20 bg-gray-50 rounded-lg border border-gray-200 flex flex-col items-center justify-center p-1 cursor-pointer hover:bg-gray-100">
@@ -376,7 +477,9 @@ export function DriveDemo() {
           <div className="h-20 bg-gray-50 rounded-lg border border-gray-200 flex flex-col items-center justify-center p-1 cursor-pointer hover:bg-gray-100 relative">
             <Play className="h-5 w-5 text-blue-500 mb-1" />
             <span className="text-[7px] text-gray-500">BTS.mp4</span>
-            <span className="absolute bottom-1 right-1 text-[6px] text-gray-400">1:45</span>
+            <span className="absolute bottom-1 right-1 text-[6px] text-gray-400">
+              1:45
+            </span>
           </div>
           {}
           <div className="h-20 bg-gray-50 rounded-lg border border-gray-200 flex flex-col items-center justify-center p-1 cursor-pointer hover:bg-gray-100">
@@ -402,23 +505,23 @@ export function ReviewDemo() {
 
   useEffect(() => {
     let i = 0;
-    let phase: 'typing' | 'showing' = 'typing';
+    let phase: "typing" | "showing" = "typing";
 
     const animate = () => {
-      if (phase === 'typing') {
+      if (phase === "typing") {
         if (i < fullText.length) {
           setTypingText(fullText.slice(0, i + 1));
           i++;
           return 60;
         } else {
-          phase = 'showing';
+          phase = "showing";
           setIsTyping(false);
           setTypingText("");
           setShowNewComment(true);
           return 3000;
         }
       } else {
-        phase = 'typing';
+        phase = "typing";
         i = 0;
         setShowNewComment(false);
         setIsTyping(true);
@@ -445,12 +548,18 @@ export function ReviewDemo() {
         <div className="flex items-center gap-2">
           <X className="h-4 w-4 text-gray-400 cursor-pointer" />
           <div>
-            <div className="text-xs font-medium text-gray-800">Episode_24_Final.mp4</div>
-            <div className="text-[9px] text-gray-400">Video Review • Synced to Kanban</div>
+            <div className="text-xs font-medium text-gray-800">
+              Episode_24_Final.mp4
+            </div>
+            <div className="text-[9px] text-gray-400">
+              Video Review • Synced to Kanban
+            </div>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-[9px] bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-medium">Linked to Card #142</span>
+          <span className="text-[9px] bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-medium">
+            Linked to Card #142
+          </span>
         </div>
       </div>
 
@@ -499,8 +608,12 @@ export function ReviewDemo() {
         {}
         <div className="flex-1 bg-gray-100 flex flex-col border-l border-gray-200">
           <div className="px-3 py-2 border-b border-gray-200 flex items-center justify-between">
-            <span className="text-xs font-semibold text-gray-800">Comments</span>
-            <span className="text-[9px] text-blue-600">{showNewComment ? '2' : '1'} total</span>
+            <span className="text-xs font-semibold text-gray-800">
+              Comments
+            </span>
+            <span className="text-[9px] text-blue-600">
+              {showNewComment ? "2" : "1"} total
+            </span>
           </div>
 
           {}
@@ -508,23 +621,35 @@ export function ReviewDemo() {
             {}
             <div className="bg-white border border-gray-200 rounded-lg p-2 shadow-sm">
               <div className="flex items-center gap-1.5 mb-1">
-                <div className="w-5 h-5 bg-purple-500 rounded-full flex items-center justify-center text-[8px] font-bold text-white">S</div>
+                <div className="w-5 h-5 bg-purple-500 rounded-full flex items-center justify-center text-[8px] font-bold text-white">
+                  S
+                </div>
                 <div className="flex-1 min-w-0">
-                  <div className="text-[10px] font-medium text-gray-800">Sarah</div>
+                  <div className="text-[10px] font-medium text-gray-800">
+                    Sarah
+                  </div>
                   <div className="text-[8px] text-gray-400">@ 0:04</div>
                 </div>
               </div>
-              <p className="text-[10px] text-gray-600">Love the intro animation!</p>
+              <p className="text-[10px] text-gray-600">
+                Love the intro animation!
+              </p>
             </div>
 
             {}
             {showNewComment && (
               <div className="bg-amber-50 border border-amber-200 rounded-lg p-2 shadow-sm animate-in slide-in-from-bottom fade-in duration-500">
                 <div className="flex items-center gap-1.5 mb-1">
-                  <div className="w-5 h-5 bg-blue-500 rounded-full flex items-center justify-center text-[8px] font-bold text-white">Y</div>
+                  <div className="w-5 h-5 bg-blue-500 rounded-full flex items-center justify-center text-[8px] font-bold text-white">
+                    Y
+                  </div>
                   <div className="flex-1 min-w-0">
-                    <div className="text-[10px] font-medium text-gray-800">You</div>
-                    <div className="text-[8px] text-amber-600 font-medium">@ 0:12</div>
+                    <div className="text-[10px] font-medium text-gray-800">
+                      You
+                    </div>
+                    <div className="text-[8px] text-amber-600 font-medium">
+                      @ 0:12
+                    </div>
                   </div>
                 </div>
                 <p className="text-[10px] text-gray-700">{fullText}</p>
@@ -538,9 +663,14 @@ export function ReviewDemo() {
               <MessageSquare className="h-3 w-3 text-gray-400" />
               <div className="flex-1 min-w-0">
                 {isTyping ? (
-                  <span className="text-[10px] text-gray-800">{typingText}<span className="animate-pulse text-blue-500">|</span></span>
+                  <span className="text-[10px] text-gray-800">
+                    {typingText}
+                    <span className="animate-pulse text-blue-500">|</span>
+                  </span>
                 ) : (
-                  <span className="text-[10px] text-gray-400">Add comment...</span>
+                  <span className="text-[10px] text-gray-400">
+                    Add comment...
+                  </span>
                 )}
               </div>
               {isTyping && typingText.length > 0 && (
@@ -576,20 +706,30 @@ export function DocumentDemo() {
       <div className="bg-gray-50 rounded-lg p-4 font-mono text-sm">
         {}
         <div className="space-y-3">
-          <div className="text-lg font-bold text-gray-800">Episode 24: The Future of AI</div>
+          <div className="text-lg font-bold text-gray-800">
+            Episode 24: The Future of AI
+          </div>
           <div className="h-px bg-gray-200" />
 
           <div className="space-y-2 text-gray-700">
             <div className="flex items-start gap-2">
-              <span className="text-[10px] bg-blue-100 text-blue-600 px-1.5 py-0.5 rounded font-semibold">INTRO</span>
+              <span className="text-[10px] bg-blue-100 text-blue-600 px-1.5 py-0.5 rounded font-semibold">
+                INTRO
+              </span>
             </div>
             <p className="text-xs leading-relaxed">
-              Hey everyone, welcome back to the channel! Today we're diving into something that's been
-              <span className="bg-yellow-100 px-0.5">completely changing the game</span>...
+              Hey everyone, welcome back to the channel! Today we're diving into
+              something that's been
+              <span className="bg-yellow-100 px-0.5">
+                completely changing the game
+              </span>
+              ...
             </p>
 
             <div className="flex items-start gap-2 mt-3">
-              <span className="text-[10px] bg-green-100 text-green-600 px-1.5 py-0.5 rounded font-semibold">HOOK</span>
+              <span className="text-[10px] bg-green-100 text-green-600 px-1.5 py-0.5 rounded font-semibold">
+                HOOK
+              </span>
             </div>
             <p className="text-xs leading-relaxed text-gray-600">
               What if I told you that by the end of this video
@@ -601,12 +741,20 @@ export function DocumentDemo() {
         {}
         <div className="flex items-center gap-2 mt-4 pt-3 border-t border-gray-200">
           <div className="flex items-center gap-1 text-gray-400">
-            <span className="text-[10px] font-bold px-1.5 py-0.5 bg-gray-100 rounded">B</span>
-            <span className="text-[10px] italic px-1.5 py-0.5 bg-gray-100 rounded">I</span>
-            <span className="text-[10px] underline px-1.5 py-0.5 bg-gray-100 rounded">U</span>
+            <span className="text-[10px] font-bold px-1.5 py-0.5 bg-gray-100 rounded">
+              B
+            </span>
+            <span className="text-[10px] italic px-1.5 py-0.5 bg-gray-100 rounded">
+              I
+            </span>
+            <span className="text-[10px] underline px-1.5 py-0.5 bg-gray-100 rounded">
+              U
+            </span>
           </div>
           <span className="text-[10px] text-gray-400">|</span>
-          <span className="text-[10px] text-gray-400">Lists, headers, and more...</span>
+          <span className="text-[10px] text-gray-400">
+            Lists, headers, and more...
+          </span>
         </div>
       </div>
     </div>
@@ -615,9 +763,27 @@ export function DocumentDemo() {
 
 export function ChatDemo() {
   const messages = [
-    { user: "Sarah", avatar: "S", color: "bg-pink-100 text-pink-600", message: "Just uploaded the new intro! Check it out 🎬", time: "2m ago" },
-    { user: "Marcus", avatar: "M", color: "bg-blue-100 text-blue-600", message: "Looks great! Can we make the logo bigger?", time: "1m ago" },
-    { user: "You", avatar: "Y", color: "bg-green-100 text-green-600", message: "On it! Will update in 10 mins", time: "Just now" },
+    {
+      user: "Sarah",
+      avatar: "S",
+      color: "bg-pink-100 text-pink-600",
+      message: "Just uploaded the new intro! Check it out 🎬",
+      time: "2m ago",
+    },
+    {
+      user: "Marcus",
+      avatar: "M",
+      color: "bg-blue-100 text-blue-600",
+      message: "Looks great! Can we make the logo bigger?",
+      time: "1m ago",
+    },
+    {
+      user: "You",
+      avatar: "Y",
+      color: "bg-green-100 text-green-600",
+      message: "On it! Will update in 10 mins",
+      time: "Just now",
+    },
   ];
 
   return (
@@ -660,17 +826,23 @@ export function ChatDemo() {
           </div>
 
           {}
-          <div className="font-semibold text-gray-700 mt-3 mb-1">Direct Messages</div>
+          <div className="font-semibold text-gray-700 mt-3 mb-1">
+            Direct Messages
+          </div>
           <div className="flex items-center gap-1.5 px-2 py-1 hover:bg-gray-50 rounded">
             <div className="relative">
-              <div className="h-4 w-4 rounded-full bg-pink-100 flex items-center justify-center text-[8px] font-bold text-pink-600">S</div>
+              <div className="h-4 w-4 rounded-full bg-pink-100 flex items-center justify-center text-[8px] font-bold text-pink-600">
+                S
+              </div>
               <div className="absolute -bottom-0.5 -right-0.5 h-2 w-2 bg-green-500 rounded-full border border-white" />
             </div>
             <span>Sarah</span>
           </div>
           <div className="flex items-center gap-1.5 px-2 py-1 hover:bg-gray-50 rounded">
             <div className="relative">
-              <div className="h-4 w-4 rounded-full bg-blue-100 flex items-center justify-center text-[8px] font-bold text-blue-600">M</div>
+              <div className="h-4 w-4 rounded-full bg-blue-100 flex items-center justify-center text-[8px] font-bold text-blue-600">
+                M
+              </div>
               <div className="absolute -bottom-0.5 -right-0.5 h-2 w-2 bg-green-500 rounded-full border border-white" />
             </div>
             <span>Marcus</span>
@@ -685,12 +857,16 @@ export function ChatDemo() {
               className="flex gap-2 animate-message-slide"
               style={{ animationDelay: `${i * 0.2}s` }}
             >
-              <div className={`h-7 w-7 rounded-full ${msg.color} flex items-center justify-center text-xs font-bold flex-shrink-0`}>
+              <div
+                className={`h-7 w-7 rounded-full ${msg.color} flex items-center justify-center text-xs font-bold flex-shrink-0`}
+              >
                 {msg.avatar}
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-gray-800">{msg.user}</span>
+                  <span className="text-xs font-semibold text-gray-800">
+                    {msg.user}
+                  </span>
                   <span className="text-[10px] text-gray-400">{msg.time}</span>
                 </div>
                 <p className="text-xs text-gray-600 mt-0.5">{msg.message}</p>
@@ -702,10 +878,18 @@ export function ChatDemo() {
           <div className="flex items-center gap-2 pt-2">
             <div className="flex gap-1">
               <div className="h-1.5 w-1.5 bg-gray-400 rounded-full animate-typing-dot" />
-              <div className="h-1.5 w-1.5 bg-gray-400 rounded-full animate-typing-dot" style={{ animationDelay: '0.2s' }} />
-              <div className="h-1.5 w-1.5 bg-gray-400 rounded-full animate-typing-dot" style={{ animationDelay: '0.4s' }} />
+              <div
+                className="h-1.5 w-1.5 bg-gray-400 rounded-full animate-typing-dot"
+                style={{ animationDelay: "0.2s" }}
+              />
+              <div
+                className="h-1.5 w-1.5 bg-gray-400 rounded-full animate-typing-dot"
+                style={{ animationDelay: "0.4s" }}
+              />
             </div>
-            <span className="text-[10px] text-gray-400">Sarah is typing...</span>
+            <span className="text-[10px] text-gray-400">
+              Sarah is typing...
+            </span>
           </div>
         </div>
       </div>
@@ -715,13 +899,13 @@ export function ChatDemo() {
 
 export function CalendarDemo() {
   const weekDays = [
-    { day: 'SUN', date: 30 },
-    { day: 'MON', date: 1, isToday: true },
-    { day: 'TUE', date: 2 },
-    { day: 'WED', date: 3 },
-    { day: 'THU', date: 4 },
-    { day: 'FRI', date: 5 },
-    { day: 'SAT', date: 6 },
+    { day: "SUN", date: 30 },
+    { day: "MON", date: 1, isToday: true },
+    { day: "TUE", date: 2 },
+    { day: "WED", date: 3 },
+    { day: "THU", date: 4 },
+    { day: "FRI", date: 5 },
+    { day: "SAT", date: 6 },
   ];
 
   return (
@@ -729,16 +913,26 @@ export function CalendarDemo() {
       {}
       <div className="px-3 py-2 border-b border-gray-100 flex items-center justify-between -mx-6 -mt-6">
         <div className="flex items-center gap-2">
-          <button className="text-[10px] text-gray-600 bg-gray-100 px-2 py-1 rounded">Today</button>
+          <button className="text-[10px] text-gray-600 bg-gray-100 px-2 py-1 rounded">
+            Today
+          </button>
           <div className="flex items-center gap-1 text-gray-400">
             <span className="cursor-pointer">‹</span>
             <span className="cursor-pointer">›</span>
           </div>
-          <span className="text-sm font-semibold text-gray-800">December 2025</span>
+          <span className="text-sm font-semibold text-gray-800">
+            December 2025
+          </span>
         </div>
         <div className="flex items-center gap-2">
           <button className="text-[9px] text-gray-600 bg-gray-100 px-2 py-1 rounded flex items-center gap-1">
-            <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg
+              className="h-3 w-3"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
               <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
               <line x1="16" y1="2" x2="16" y2="6" />
               <line x1="8" y1="2" x2="8" y2="6" />
@@ -746,7 +940,9 @@ export function CalendarDemo() {
             </svg>
             Connect Google
           </button>
-          <button className="text-[9px] text-white bg-blue-500 px-2 py-1 rounded">+ Create Event</button>
+          <button className="text-[9px] text-white bg-blue-500 px-2 py-1 rounded">
+            + Create Event
+          </button>
         </div>
       </div>
 
@@ -763,15 +959,17 @@ export function CalendarDemo() {
               </div>
             </div>
             <div className="grid grid-cols-7 gap-0.5 text-[7px] text-gray-400 mb-0.5">
-              {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
-                <div key={i} className="text-center">{d}</div>
+              {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => (
+                <div key={i} className="text-center">
+                  {d}
+                </div>
               ))}
             </div>
             <div className="grid grid-cols-7 gap-0.5 text-[7px]">
               {[...Array(31)].map((_, i) => (
                 <div
                   key={i}
-                  className={`text-center py-0.5 rounded ${i === 0 ? 'bg-blue-500 text-white' : 'text-gray-600 hover:bg-gray-100'}`}
+                  className={`text-center py-0.5 rounded ${i === 0 ? "bg-blue-500 text-white" : "text-gray-600 hover:bg-gray-100"}`}
                 >
                   {i + 1}
                 </div>
@@ -784,22 +982,38 @@ export function CalendarDemo() {
             <div className="font-medium text-gray-700 mb-1.5">My Calendars</div>
             <div className="space-y-1">
               <label className="flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" defaultChecked className="w-2.5 h-2.5 rounded text-blue-500" />
+                <input
+                  type="checkbox"
+                  defaultChecked
+                  className="w-2.5 h-2.5 rounded text-blue-500"
+                />
                 <span className="w-2 h-2 bg-blue-500 rounded-sm" />
                 <span className="text-gray-600">Projects</span>
               </label>
               <label className="flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" defaultChecked className="w-2.5 h-2.5 rounded text-green-500" />
+                <input
+                  type="checkbox"
+                  defaultChecked
+                  className="w-2.5 h-2.5 rounded text-green-500"
+                />
                 <span className="w-2 h-2 bg-green-500 rounded-sm" />
                 <span className="text-gray-600">Meetings</span>
               </label>
               <label className="flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" defaultChecked className="w-2.5 h-2.5 rounded text-purple-500" />
+                <input
+                  type="checkbox"
+                  defaultChecked
+                  className="w-2.5 h-2.5 rounded text-purple-500"
+                />
                 <span className="w-2 h-2 bg-purple-500 rounded-sm" />
                 <span className="text-gray-600">Events</span>
               </label>
               <label className="flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" defaultChecked className="w-2.5 h-2.5 rounded text-amber-500" />
+                <input
+                  type="checkbox"
+                  defaultChecked
+                  className="w-2.5 h-2.5 rounded text-amber-500"
+                />
                 <span className="w-2 h-2 bg-amber-500 rounded-sm" />
                 <span className="text-gray-600">Expenses</span>
               </label>
@@ -816,9 +1030,14 @@ export function CalendarDemo() {
             {}
             <div className="flex-1 grid grid-cols-7">
               {weekDays.map((d, i) => (
-                <div key={i} className="text-center py-2 border-l border-gray-100">
+                <div
+                  key={i}
+                  className="text-center py-2 border-l border-gray-100"
+                >
                   <div className="text-[8px] text-gray-400">{d.day}</div>
-                  <div className={`text-sm font-medium ${d.isToday ? 'w-6 h-6 bg-blue-500 text-white rounded-full mx-auto flex items-center justify-center' : 'text-gray-700'}`}>
+                  <div
+                    className={`text-sm font-medium ${d.isToday ? "w-6 h-6 bg-blue-500 text-white rounded-full mx-auto flex items-center justify-center" : "text-gray-700"}`}
+                  >
                     {d.date}
                   </div>
                 </div>
@@ -876,36 +1095,60 @@ export function AnalyticsDemo() {
           <div className="h-8 w-8 bg-cyan-100 rounded-lg flex items-center justify-center">
             <BarChart3 className="h-4 w-4 text-cyan-600" />
           </div>
-          <span className="font-semibold text-gray-800">Analytics Overview</span>
+          <span className="font-semibold text-gray-800">
+            Analytics Overview
+          </span>
         </div>
         <div className="flex items-center gap-2 text-[10px]">
-          <span className="px-2 py-1 bg-gray-100 rounded text-gray-600">YouTube</span>
-          <span className="px-2 py-1 bg-gray-100 rounded text-gray-600">TikTok</span>
-          <span className="px-2 py-1 bg-blue-100 rounded text-blue-600 font-medium">All</span>
+          <span className="px-2 py-1 bg-gray-100 rounded text-gray-600">
+            YouTube
+          </span>
+          <span className="px-2 py-1 bg-gray-100 rounded text-gray-600">
+            TikTok
+          </span>
+          <span className="px-2 py-1 bg-blue-100 rounded text-blue-600 font-medium">
+            All
+          </span>
         </div>
       </div>
 
       <div className="grid grid-cols-3 gap-3 mb-4">
         <div className="text-center p-2 bg-gray-50 rounded-lg">
           <Eye className="h-4 w-4 text-gray-400 mx-auto mb-1" />
-          <div className="text-lg font-bold text-gray-800 animate-number-count">2.4M</div>
+          <div className="text-lg font-bold text-gray-800 animate-number-count">
+            2.4M
+          </div>
           <div className="text-[10px] text-gray-500">Views</div>
         </div>
         <div className="text-center p-2 bg-gray-50 rounded-lg">
           <Users className="h-4 w-4 text-gray-400 mx-auto mb-1" />
-          <div className="text-lg font-bold text-gray-800 animate-number-count" style={{ animationDelay: '0.1s' }}>156K</div>
+          <div
+            className="text-lg font-bold text-gray-800 animate-number-count"
+            style={{ animationDelay: "0.1s" }}
+          >
+            156K
+          </div>
           <div className="text-[10px] text-gray-500">Subscribers</div>
         </div>
         <div className="text-center p-2 bg-gray-50 rounded-lg">
           <TrendingUp className="h-4 w-4 text-green-500 mx-auto mb-1" />
-          <div className="text-lg font-bold text-green-600 animate-number-count" style={{ animationDelay: '0.2s' }}>+24%</div>
+          <div
+            className="text-lg font-bold text-green-600 animate-number-count"
+            style={{ animationDelay: "0.2s" }}
+          >
+            +24%
+          </div>
           <div className="text-[10px] text-gray-500">Growth</div>
         </div>
       </div>
 
       {}
       <div className="h-24 bg-gradient-to-t from-blue-50 to-transparent rounded-lg relative overflow-hidden mb-3">
-        <svg className="w-full h-full" viewBox="0 0 300 80" preserveAspectRatio="none">
+        <svg
+          className="w-full h-full"
+          viewBox="0 0 300 80"
+          preserveAspectRatio="none"
+        >
           <path
             d="M0,60 Q30,55 60,50 T120,40 T180,45 T240,25 T300,30"
             fill="none"
@@ -982,16 +1225,24 @@ export function AIToolsDemo() {
         {}
         <div className="grid grid-cols-2 gap-2">
           <div className="p-2 bg-violet-50 rounded-lg text-center">
-            <div className="text-[10px] font-medium text-violet-700">Custom Prompts</div>
+            <div className="text-[10px] font-medium text-violet-700">
+              Custom Prompts
+            </div>
           </div>
           <div className="p-2 bg-violet-50 rounded-lg text-center">
-            <div className="text-[10px] font-medium text-violet-700">Team Shared</div>
+            <div className="text-[10px] font-medium text-violet-700">
+              Team Shared
+            </div>
           </div>
           <div className="p-2 bg-violet-50 rounded-lg text-center">
-            <div className="text-[10px] font-medium text-violet-700">Workflow Integration</div>
+            <div className="text-[10px] font-medium text-violet-700">
+              Workflow Integration
+            </div>
           </div>
           <div className="p-2 bg-violet-50 rounded-lg text-center">
-            <div className="text-[10px] font-medium text-violet-700">Context Aware</div>
+            <div className="text-[10px] font-medium text-violet-700">
+              Context Aware
+            </div>
           </div>
         </div>
       </div>

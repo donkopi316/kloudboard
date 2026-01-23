@@ -20,18 +20,17 @@ export default function InvitationPage({ params }: { params: Promise<{ token: st
   const [declining, setDeclining] = useState(false);
   const [status, setStatus] = useState<"pending" | "accepted" | "declined" | "error">("pending");
   const [errorMessage, setErrorMessage] = useState("");
-  const [user, setUser] = useState<any>(null);
   const router = useRouter();
   const supabase = createClient();
   const { toast } = useToast();
+  const auth = useAuth();
 
   useEffect(() => {
     async function init() {
       const resolvedParams = await params;
       setToken(resolvedParams.token);
       
-      const user = useAuth();
-      setUser(user);
+      const user = auth?.user;
       
       await loadInvitation(resolvedParams.token);
       
@@ -44,7 +43,7 @@ export default function InvitationPage({ params }: { params: Promise<{ token: st
     }
     
     init();
-  }, [params, supabase]);
+  }, [params, supabase, auth]);
 
   async function loadInvitation(inviteToken: string) {
     try {
@@ -58,6 +57,7 @@ export default function InvitationPage({ params }: { params: Promise<{ token: st
   }
 
   async function handleAccept() {
+    const user = auth?.user;
     if (!user) {
       localStorage.setItem("pendingInvitation", token);
       
@@ -232,7 +232,7 @@ export default function InvitationPage({ params }: { params: Promise<{ token: st
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {!user && (
+          {!auth?.user && (
             <div className="p-4 bg-muted rounded-lg">
               <p className="text-sm text-center">
                 Please log in or sign up to accept this invitation

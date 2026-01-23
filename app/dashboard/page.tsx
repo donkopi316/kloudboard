@@ -45,7 +45,7 @@ export default function DashboardPage() {
   const [showConnectModal, setShowConnectModal] = useState(false);
   const [refreshingAll, setRefreshingAll] = useState(false);
   const [refreshingPlatform, setRefreshingPlatform] = useState<string | null>(
-    null
+    null,
   );
   const [initialFetchDone, setInitialFetchDone] = useState(false);
   const handleConnect = async (platform: SocialPlatform) => {
@@ -85,7 +85,8 @@ export default function DashboardPage() {
       console.error("OAuth connect error:", data?.error || response.statusText);
       toast({
         title: "Connection failed",
-        description: data?.error || data?.message || "Unable to start OAuth flow.",
+        description:
+          data?.error || data?.message || "Unable to start OAuth flow.",
         variant: "destructive",
       });
     } catch (error) {
@@ -155,8 +156,8 @@ export default function DashboardPage() {
             text: `Check out my revenue: ${formatRevenue(
               filteredStats.reduce(
                 (acc, stat) => acc + (stat.estimated_revenue || 0),
-                0
-              )
+                0,
+              ),
             )}`,
           });
         } else if (blob) {
@@ -179,7 +180,7 @@ export default function DashboardPage() {
   };
 
   const filteredConnections = connections.filter((c) =>
-    selectedPlatforms.has(c.platform)
+    selectedPlatforms.has(c.platform),
   );
 
   const getDateRange = (period: string): { startDate: Date; endDate: Date } => {
@@ -196,7 +197,7 @@ export default function DashboardPage() {
       case "90d":
         startDate = new Date(endDate.getTime() - 90 * 24 * 60 * 60 * 1000);
         break;
-      default: 
+      default:
         startDate = new Date(0);
     }
 
@@ -320,7 +321,7 @@ export default function DashboardPage() {
 
     return Object.values(dataByDate).sort(
       (a: any, b: any) =>
-        new Date(a.date).getTime() - new Date(b.date).getTime()
+        new Date(a.date).getTime() - new Date(b.date).getTime(),
     );
   };
 
@@ -339,7 +340,7 @@ export default function DashboardPage() {
 
       if (p === "twitter") return [p, "#38bdf8"];
       return [p, colorMap[colorClass] || "#000000"];
-    }) as [SocialPlatform, string][]
+    }) as [SocialPlatform, string][],
   ) as Record<SocialPlatform, string>;
 
   const loadConnections = useCallback(async () => {
@@ -398,13 +399,17 @@ export default function DashboardPage() {
         return false;
       }
     },
-    [supabase]
+    [supabase],
   );
 
   useEffect(() => {
     async function loadData() {
       try {
-        const {data: { data: {user} }} = await tokenCall.get('/auth/get-me');
+        const {
+          data: {
+            data: { user },
+          },
+        } = await tokenCall.get("/auth/get-me");
         if (!user) {
           router.push("/login");
           return;
@@ -414,7 +419,10 @@ export default function DashboardPage() {
         await loadConnections();
         setLoading(false);
       } catch (error: any) {
-        if (error?.response?.status === 401 || error?.response?.status === 400) {
+        if (
+          error?.response?.status === 401 ||
+          error?.response?.status === 400
+        ) {
           router.push("/login");
           return;
         }
@@ -428,7 +436,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     const connectedPlatform = searchParams.get(
-      "social_connected"
+      "social_connected",
     ) as SocialPlatform | null;
     const socialError = searchParams.get("social_error");
 
@@ -580,7 +588,7 @@ export default function DashboardPage() {
               headers: {
                 Authorization: `Bearer ${session.access_token}`,
               },
-            }
+            },
           );
 
           if (!response.ok) {
@@ -646,15 +654,17 @@ export default function DashboardPage() {
                 {new Date().getHours() < 12
                   ? "morning"
                   : new Date().getHours() < 17
-                  ? "afternoon"
-                  : "evening"}
+                    ? "afternoon"
+                    : "evening"}
               </h1>
               <p className="text-base text-muted-foreground font-medium">
-                {new Date().toLocaleDateString("en-US", {
-                  weekday: "long",
-                  month: "long",
-                  day: "numeric",
-                })}
+                <span style={{ color: "#6581b1" }}>
+                  {new Date().toLocaleDateString("en-US", {
+                    weekday: "long",
+                    month: "long",
+                    day: "numeric",
+                  })}
+                </span>
               </p>
             </div>
 
@@ -697,7 +707,7 @@ export default function DashboardPage() {
                             .reduce((acc, connection) => {
                               const stat =
                                 filteredStats.find(
-                                  (s) => s.connection_id === connection.id
+                                  (s) => s.connection_id === connection.id,
                                 ) || stats[connection.id];
                               return acc + (stat?.subscribers_count || 0);
                             }, 0)
@@ -716,10 +726,10 @@ export default function DashboardPage() {
                             filteredConnections.reduce((acc, connection) => {
                               const stat =
                                 filteredStats.find(
-                                  (s) => s.connection_id === connection.id
+                                  (s) => s.connection_id === connection.id,
                                 ) || stats[connection.id];
                               return acc + (stat?.estimated_revenue || 0);
-                            }, 0)
+                            }, 0),
                           )}
                         </div>
                       </div>
@@ -734,7 +744,7 @@ export default function DashboardPage() {
                             .reduce((acc, connection) => {
                               const stat =
                                 filteredStats.find(
-                                  (s) => s.connection_id === connection.id
+                                  (s) => s.connection_id === connection.id,
                                 ) || stats[connection.id];
                               return acc + (stat?.total_videos || 0);
                             }, 0)
@@ -753,7 +763,7 @@ export default function DashboardPage() {
                             .reduce((acc, connection) => {
                               const stat =
                                 filteredStats.find(
-                                  (s) => s.connection_id === connection.id
+                                  (s) => s.connection_id === connection.id,
                                 ) || stats[connection.id];
                               return acc + (stat?.total_views || 0);
                             }, 0)
@@ -771,10 +781,10 @@ export default function DashboardPage() {
                             filteredConnections.reduce((acc, connection) => {
                               const stat =
                                 filteredStats.find(
-                                  (s) => s.connection_id === connection.id
+                                  (s) => s.connection_id === connection.id,
                                 ) || stats[connection.id];
                               return acc + (stat?.total_watch_hours || 0);
-                            }, 0)
+                            }, 0),
                           ).toLocaleString()}
                         </div>
                         <div className="text-sm font-medium text-gray-500">
@@ -790,7 +800,7 @@ export default function DashboardPage() {
                             .reduce((acc, connection) => {
                               const stat =
                                 filteredStats.find(
-                                  (s) => s.connection_id === connection.id
+                                  (s) => s.connection_id === connection.id,
                                 ) || stats[connection.id];
                               return acc + (stat?.likes_count || 0);
                             }, 0)
@@ -837,7 +847,7 @@ export default function DashboardPage() {
                     filteredConnections.map((connection, index) => {
                       const stat =
                         filteredStats.find(
-                          (s) => s.connection_id === connection.id
+                          (s) => s.connection_id === connection.id,
                         ) || stats[connection.id];
                       const platform = connection.platform as SocialPlatform;
                       const isActive = stat && stat.subscribers_count > 0;
@@ -854,7 +864,7 @@ export default function DashboardPage() {
                               <div
                                 className={cn(
                                   "absolute -bottom-1 -right-1 w-3 h-3 rounded-full border-2 border-white",
-                                  isActive ? "bg-green-500" : "bg-yellow-400"
+                                  isActive ? "bg-green-500" : "bg-yellow-400",
                                 )}
                               />
                             </div>

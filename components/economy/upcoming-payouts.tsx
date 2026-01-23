@@ -70,10 +70,13 @@ export function UpcomingPayouts({
       setLoading(true);
       setError(null);
 
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000';
+      const baseUrl =
+        process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
       const { createClient } = await import("@/lib/supabase/client");
       const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       const token = session?.access_token;
 
       const response = await fetch(
@@ -81,9 +84,9 @@ export function UpcomingPayouts({
         {
           headers: {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            'Content-Type': 'application/json',
+            "Content-Type": "application/json",
           },
-        }
+        },
       );
 
       if (response.status === 404) {
@@ -111,10 +114,13 @@ export function UpcomingPayouts({
     try {
       setGenerating(true);
 
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000';
+      const baseUrl =
+        process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
       const { createClient } = await import("@/lib/supabase/client");
       const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       const token = session?.access_token;
 
       const response = await fetch(
@@ -123,9 +129,9 @@ export function UpcomingPayouts({
           method: "POST",
           headers: {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            'Content-Type': 'application/json',
+            "Content-Type": "application/json",
           },
-        }
+        },
       );
 
       if (response.ok) {
@@ -161,18 +167,18 @@ export function UpcomingPayouts({
 
   const totalEstimated = upcoming.reduce(
     (sum, p) => sum + p.estimatedAmount,
-    0
+    0,
   );
   const hasDuePayouts = upcoming.some(
-    (p) => new Date(p.nextPayout.date) <= new Date()
+    (p) => new Date(p.nextPayout.date) <= new Date(),
   );
 
   return (
     <div className="space-y-4">
-      { }
+      {}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-sm font-medium text-[#c2c8c9]">
+          <h2 className="text-sm font-medium" style={{ color: "#657591" }}>
             Upcoming Recurring Payouts
           </h2>
           {upcoming.length > 0 && (
@@ -200,7 +206,7 @@ export function UpcomingPayouts({
         )}
       </div>
 
-      { }
+      {}
       {upcoming.length > 0 && (
         <div className="flex items-center gap-6 py-3 px-4 rounded-lg bg-gray-50">
           <div>
@@ -219,14 +225,17 @@ export function UpcomingPayouts({
         </div>
       )}
 
-      { }
+      {}
       {upcoming.length === 0 ? (
         <div className="text-center py-6">
-          <Calendar className="h-8 w-8 mx-auto text-muted-foreground/50 mb-2" />
-          <p className="text-sm text-muted-foreground">
+          <Calendar
+            className="h-8 w-8 mx-auto mb-2"
+            style={{ color: "#8a7d8b" }}
+          />
+          <p className="text-sm" style={{ color: "#8a7d8b" }}>
             No upcoming recurring payouts
           </p>
-          <p className="text-xs text-muted-foreground mt-1">
+          <p className="text-xs mt-1" style={{ color: "#8a7d8b" }}>
             Configure recurring rates in Payout Settings
           </p>
         </div>
@@ -239,8 +248,9 @@ export function UpcomingPayouts({
             return (
               <div
                 key={payout.memberId}
-                className={`flex items-center justify-between py-3 px-4 rounded-lg border transition-colors ${isDue ? "border-primary/30 bg-primary/5" : "border-gray-100"
-                  }`}
+                className={`flex items-center justify-between py-3 px-4 rounded-lg border transition-colors ${
+                  isDue ? "border-primary/30 bg-primary/5" : "border-gray-100"
+                }`}
               >
                 <div className="flex items-center gap-3">
                   <Avatar className="h-8 w-8">

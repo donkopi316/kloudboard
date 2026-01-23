@@ -88,18 +88,23 @@ export function AuthForm() {
 
         const { error: setSessionError } = await supabase.auth.setSession({
           access_token: accessToken,
-          refresh_token: refreshToken || '',
+          refresh_token: refreshToken || "",
         });
 
         if (setSessionError) {
           console.error("Error setting Supabase session:", setSessionError);
-          throw new Error("Failed to establish session: " + setSessionError.message);
+          throw new Error(
+            "Failed to establish session: " + setSessionError.message,
+          );
         }
 
         let verifySession = null;
         let retries = 5;
         while (retries > 0) {
-          const { data: { session }, error: verifyError } = await supabase.auth.getSession();
+          const {
+            data: { session },
+            error: verifyError,
+          } = await supabase.auth.getSession();
 
           if (session?.access_token === accessToken) {
             verifySession = session;
@@ -107,14 +112,16 @@ export function AuthForm() {
           }
 
           if (retries > 1) {
-            await new Promise(resolve => setTimeout(resolve, 200));
+            await new Promise((resolve) => setTimeout(resolve, 200));
           }
           retries--;
         }
 
         if (!verifySession || verifySession.access_token !== accessToken) {
           console.error("Session verification failed after retries");
-          throw new Error("Session verification failed - session not properly set");
+          throw new Error(
+            "Session verification failed - session not properly set",
+          );
         }
 
         setAccessToken(accessToken);
@@ -124,24 +131,31 @@ export function AuthForm() {
           description: "You've been successfully signed in!",
         });
 
-        await new Promise(resolve => setTimeout(resolve, 500));
+        await new Promise((resolve) => setTimeout(resolve, 500));
         router.push("/dashboard");
       }
     } catch (error: any) {
-      if (axios.isCancel(error) || (error.name === 'CanceledError' && error.message === 'Duplicate request')) {
-        const { data: { session } } = await supabase.auth.getSession();
+      if (
+        axios.isCancel(error) ||
+        (error.name === "CanceledError" &&
+          error.message === "Duplicate request")
+      ) {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
         if (!session?.access_token) {
           clearPendingRequests();
-          await new Promise(resolve => setTimeout(resolve, 100));
+          await new Promise((resolve) => setTimeout(resolve, 100));
           try {
             if (isSignUp) {
-              const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-                email,
-                password,
-                options: {
-                  emailRedirectTo: `${window.location.origin}/auth/callback?next=/login`,
-                },
-              });
+              const { data: signUpData, error: signUpError } =
+                await supabase.auth.signUp({
+                  email,
+                  password,
+                  options: {
+                    emailRedirectTo: `${window.location.origin}/auth/callback?next=/login`,
+                  },
+                });
 
               if (signUpError) throw signUpError;
 
@@ -175,13 +189,17 @@ export function AuthForm() {
                 throw new Error("No access token received from server");
               }
 
-              const { error: setSessionError } = await supabase.auth.setSession({
-                access_token: accessToken,
-                refresh_token: refreshToken || '',
-              });
+              const { error: setSessionError } = await supabase.auth.setSession(
+                {
+                  access_token: accessToken,
+                  refresh_token: refreshToken || "",
+                },
+              );
 
               if (setSessionError) {
-                throw new Error("Failed to establish session: " + setSessionError.message);
+                throw new Error(
+                  "Failed to establish session: " + setSessionError.message,
+                );
               }
 
               setAccessToken(accessToken);
@@ -190,7 +208,7 @@ export function AuthForm() {
                 description: "You've been successfully signed in!",
               });
 
-              await new Promise(resolve => setTimeout(resolve, 500));
+              await new Promise((resolve) => setTimeout(resolve, 500));
               router.push("/dashboard");
               return;
             }
@@ -208,18 +226,27 @@ export function AuthForm() {
 
       if (error.response) {
         if (error.response.status === 401) {
-          errorMessage = error.response.data?.message || error.response.data?.error || "Invalid email or password. Please check your credentials.";
+          errorMessage =
+            error.response.data?.message ||
+            error.response.data?.error ||
+            "Invalid email or password. Please check your credentials.";
         } else if (error.response.status === 400) {
-          errorMessage = error.response.data?.message || error.response.data?.error || "Invalid request. Please check your input.";
+          errorMessage =
+            error.response.data?.message ||
+            error.response.data?.error ||
+            "Invalid request. Please check your input.";
         } else if (error.response.status === 503) {
-          errorMessage = error.response.data?.message || "Unable to connect to the authentication service. Please check your internet connection and try again.";
+          errorMessage =
+            error.response.data?.message ||
+            "Unable to connect to the authentication service. Please check your internet connection and try again.";
         } else if (error.response.data?.message) {
           errorMessage = error.response.data.message;
         } else if (error.response.data?.error) {
           errorMessage = error.response.data.error;
         }
       } else if (error.request) {
-        errorMessage = "Unable to connect to the server. Please check your internet connection.";
+        errorMessage =
+          "Unable to connect to the server. Please check your internet connection.";
       } else if (error.message) {
         errorMessage = error.message;
       }
@@ -250,10 +277,12 @@ export function AuthForm() {
         },
       });
 
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       if (session) {
         setAccessToken(session.access_token);
-        router.push("/dashboard");
+        // router.push("/dashboard");
       }
 
       if (error) throw error;
@@ -310,10 +339,15 @@ export function AuthForm() {
 
         <div className="relative">
           <div className="absolute inset-0 flex items-center">
-            <span className="w-full border-t" />
+            <span
+              className="w-full border-t"
+              style={{ borderColor: "#65758b", borderTopWidth: 1 }}
+            />
           </div>
           <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-white px-2 text-muted-foreground">OR</span>
+            <span className="bg-white px-2" style={{ color: "#65758b" }}>
+              OR
+            </span>
           </div>
         </div>
 
@@ -332,10 +366,11 @@ export function AuthForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className={`h-9 text-sm focus-visible:ring-0 ${email
-                ? "bg-blue-50 border-blue-300 text-blue-700 focus-visible:bg-blue-50 focus-visible:border-blue-600"
-                : "focus-visible:bg-blue-50 focus-visible:border-blue-600"
-                }`}
+              className={`h-9 text-sm focus-visible:ring-0 ${
+                email
+                  ? "bg-blue-50 border-blue-300 text-blue-700 focus-visible:bg-blue-50 focus-visible:border-blue-600"
+                  : "focus-visible:bg-blue-50 focus-visible:border-blue-600"
+              }`}
             />
           </div>
 
@@ -354,10 +389,11 @@ export function AuthForm() {
               onChange={(e) => setPassword(e.target.value)}
               required
               minLength={6}
-              className={`h-9 text-sm focus-visible:ring-0 ${password
-                ? "bg-blue-50 border-blue-300 text-gray-900 focus-visible:bg-blue-50 focus-visible:border-blue-600"
-                : "focus-visible:bg-blue-50 focus-visible:border-blue-600"
-                }`}
+              className={`h-9 text-sm focus-visible:ring-0 ${
+                password
+                  ? "bg-blue-50 border-blue-300 text-gray-900 focus-visible:bg-blue-50 focus-visible:border-blue-600"
+                  : "focus-visible:bg-blue-50 focus-visible:border-blue-600"
+              }`}
             />
           </div>
 
@@ -370,7 +406,10 @@ export function AuthForm() {
           </Button>
         </form>
 
-        <p className="text-center text-sm text-muted-foreground">
+        <p
+          className="text-center text-sm text-muted-foreground"
+          style={{ color: "#65759c" }}
+        >
           {isSignUp ? "Already have an account?" : "Don't have an account?"}{" "}
           <Link
             href={isSignUp ? "/login" : "/login?mode=signup"}

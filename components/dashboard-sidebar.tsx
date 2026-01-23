@@ -23,6 +23,8 @@ import {
   HardDrive,
   LogOut,
   ChevronUp,
+  ChevronRight,
+  ChevronDown,
   User,
   Sidebar as SidebarIcon,
   FileText,
@@ -57,7 +59,8 @@ interface DashboardSidebarProps {
 }
 
 const ICON_COL_WIDTH = "w-6";
-const SIDEBAR_PADDING_X = "px-3";
+// Slightly tighter than px-2 (8px): ~7px to shift left ~5px vs px-3 (12px)
+const SIDEBAR_PADDING_X = "px-[7px]";
 
 export function DashboardSidebar({
   projects = [],
@@ -67,6 +70,7 @@ export function DashboardSidebar({
   const [mobileOpen, setMobileOpen] = useState(false);
   const sidebarMode = "expanded";
   const [isHovered, setIsHovered] = useState(false);
+  const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [fullName, setFullName] = useState<string | null>(null);
   const [chatCatchUpCount, setChatCatchUpCount] = useState(0);
@@ -77,8 +81,40 @@ export function DashboardSidebar({
   const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
 
   const [expandedSections, setExpandedSections] = useState<Set<string>>(
-    new Set(["content"])
+    new Set(["content"]),
   );
+  const [animatedSections, setAnimatedSections] = useState<Set<string>>(
+    new Set(["content"]),
+  );
+  const [animationComplete, setAnimationComplete] = useState<Set<string>>(
+    new Set(["content"]),
+  );
+  const [closingSections, setClosingSections] = useState<Set<string>>(
+    new Set(),
+  );
+  const contentRef = useRef<HTMLDivElement>(null);
+  const economyRef = useRef<HTMLDivElement>(null);
+  const userDropdownTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const lastUserDropdownState = useRef<boolean | null>(null);
+  const isProcessingUserDropdown = useRef(false);
+
+  // Control mobile sidebar animation manually
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const dialogContent = document.querySelector('[data-radix-dialog-content].mobile-sidebar-sheet') as HTMLElement;
+      if (!dialogContent) return;
+
+      if (mobileOpen) {
+        dialogContent.classList.remove('mobile-sidebar-closing');
+        dialogContent.classList.add('mobile-sidebar-opening');
+      } else {
+        dialogContent.classList.remove('mobile-sidebar-opening');
+        dialogContent.classList.add('mobile-sidebar-closing');
+      }
+    }, 10);
+
+    return () => clearTimeout(timer);
+  }, [mobileOpen]);
 
   const pathname = usePathname();
   const router = useRouter();
@@ -118,7 +154,9 @@ export function DashboardSidebar({
         const response = await tokenCall.get("/notifications/preferences");
 
         if (response.status === 200 && response.data) {
-          setNotificationPreferences(response.data.preferences || response.data);
+          setNotificationPreferences(
+            response.data.preferences || response.data,
+          );
         } else {
           setNotificationPreferences(null);
         }
@@ -158,6 +196,8 @@ export function DashboardSidebar({
     }
   }, [currentProjectId, userId, supabase, notificationPreferences]);
 
+
+
   useEffect(() => {
     if (!currentProjectId || !userId) return;
 
@@ -175,7 +215,7 @@ export function DashboardSidebar({
         },
         () => {
           fetchCatchUpCount();
-        }
+        },
       )
       .subscribe();
 
@@ -183,6 +223,16 @@ export function DashboardSidebar({
       supabase.removeChannel(channel);
     };
   }, [currentProjectId, userId, supabase, fetchCatchUpCount]);
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (userDropdownTimeoutRef.current) {
+        clearTimeout(userDropdownTimeoutRef.current);
+      }
+      lastUserDropdownState.current = null;
+    };
+  }, []);
 
   const isCollapsed = sidebarMode !== "expanded";
   const isVisuallyExpanded =
@@ -205,11 +255,107 @@ export function DashboardSidebar({
     setMobileOpen(false);
   };
 
+  // Handle user dropdown open/close with animation (only on open)
+  const handleUserDropdownChange = useCallback((open: boolean) => {
+    // Prevent processing if already processing
+    if (isProcessingUserDropdown.current) {
+      return;
+    }
+
+    // Prevent duplicate calls with same state
+    if (lastUserDropdownState.current === open) {
+      return;
+    }
+
+    // Mark as processing
+    isProcessingUserDropdown.current = true;
+
+    // Clear any existing timeout
+    if (userDropdownTimeoutRef.current) {
+      clearTimeout(userDropdownTimeoutRef.current);
+      userDropdownTimeoutRef.current = null;
+    }
+
+    if (open) {
+      // Mark state
+      lastUserDropdownState.current = true;
+      // Only update if not already open
+      if (!userDropdownOpen) {
+        setUserDropdownOpen(true);
+      }
+      // Allow processing again after state update
+      setTimeout(() => {
+        isProcessingUserDropdown.current = false;
+      }, 0);
+    } else {
+      // Close immediately without animation
+      if (!userDropdownOpen) {
+        lastUserDropdownState.current = false;
+        isProcessingUserDropdown.current = false;
+        return;
+      }
+      // Mark state and close immediately
+      lastUserDropdownState.current = false;
+      setUserDropdownOpen(false);
+      isProcessingUserDropdown.current = false;
+    }
+  }, [userDropdownOpen]);
+
   const toggleSection = (section: string) => {
     setExpandedSections((prev) => {
-      const newSet = new Set<string>();
-      if (!prev.has(section)) {
+      const newSet = new Set(prev);
+      if (newSet.has(section)) {
+        // Start closing animation
+        setClosingSections((prevClosing) => {
+          const newClosing = new Set(prevClosing);
+          newClosing.add(section);
+          return newClosing;
+        });
+        // Remove from expanded after animation completes (300ms)
+        setTimeout(() => {
+          newSet.delete(section);
+          setExpandedSections(new Set(newSet));
+          setClosingSections((prevClosing) => {
+            const newClosing = new Set(prevClosing);
+            newClosing.delete(section);
+            return newClosing;
+          });
+          // Remove completion state when collapsing so it can animate again if re-expanded
+          setAnimationComplete((prev) => {
+            const newSet = new Set(prev);
+            newSet.delete(section);
+            return newSet;
+          });
+          setAnimatedSections((prev) => {
+            const newSet = new Set(prev);
+            newSet.delete(section);
+            return newSet;
+          });
+        }, 300);
+      } else {
+        // Remove from closing if it was closing
+        setClosingSections((prevClosing) => {
+          const newClosing = new Set(prevClosing);
+          newClosing.delete(section);
+          return newClosing;
+        });
         newSet.add(section);
+        // Mark section as animated when it's first expanded
+        if (!animatedSections.has(section)) {
+          setAnimatedSections((prevAnimated) => {
+            const newAnimated = new Set(prevAnimated);
+            newAnimated.add(section);
+            return newAnimated;
+          });
+          // Mark animation as complete after it finishes (0.6s total)
+          setTimeout(() => {
+            setAnimationComplete((prev) => {
+              const newSet = new Set(prev);
+              newSet.add(section);
+              return newSet;
+            });
+          }, 600);
+        }
       }
       return newSet;
     });
@@ -236,9 +382,9 @@ export function DashboardSidebar({
         onClick={onClick}
         title={isVisuallyExpanded ? undefined : title}
         className={cn(
-          "w-full flex items-center rounded-md text-sm font-medium transition-colors cursor-pointer overflow-hidden",
+          "w-full flex items-center rounded-md text-[13px] font-medium transition-colors cursor-pointer overflow-hidden",
           SIDEBAR_PADDING_X,
-          className
+          className,
         )}
       >
         {children}
@@ -250,7 +396,7 @@ export function DashboardSidebar({
     <div
       className={cn(
         ICON_COL_WIDTH,
-        "flex items-center justify-center shrink-0 pointer-events-none"
+        "flex items-center justify-center shrink-0 pointer-events-none",
       )}
     >
       {children}
@@ -287,11 +433,11 @@ export function DashboardSidebar({
     };
 
     const linkClasses = cn(
-      "w-full flex items-center h-10 px-3 rounded-lg transition-colors cursor-pointer text-left relative",
-      isChild && "ml-4 h-9 rounded-lg",
+      `w-full flex items-center h-8 ${SIDEBAR_PADDING_X} rounded-lg transition-colors cursor-pointer text-left relative group`,
+      isChild && "ml-4 h-7 rounded-lg",
       active
-        ? "bg-blue-50 text-blue-600 font-medium"
-        : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+        ? "bg-[#e8e8e8] text-gray-900 font-medium"
+        : "text-gray-600 hover:bg-[#eeeeee] active:bg-[#e8e8e8] hover:text-gray-900",
     );
 
     if (path && !hasChildren) {
@@ -306,13 +452,13 @@ export function DashboardSidebar({
             strokeWidth={1.5}
             className={cn(
               "mr-3 shrink-0",
-              active ? "text-blue-600" : "text-gray-500"
+              active ? "text-gray-900" : "text-gray-500 group-hover:text-[#000736] hover:text-[#000736]",
             )}
           />
           <span
             className={cn(
               "truncate",
-              isChild ? "text-sm" : "text-sm font-medium"
+              isChild ? "text-[13px]" : "text-[13px] font-medium",
             )}
           >
             {label}
@@ -323,7 +469,7 @@ export function DashboardSidebar({
                 "ml-auto text-[10px] font-medium rounded-full min-w-4 h-4 px-1.5 flex items-center justify-center",
                 active
                   ? "bg-blue-600 text-white shadow-sm"
-                  : "bg-gray-200 text-gray-600"
+                  : "bg-gray-200 text-gray-600",
               )}
             >
               {badge}
@@ -340,36 +486,29 @@ export function DashboardSidebar({
           strokeWidth={1.5}
           className={cn(
             "mr-3 shrink-0",
-            active ? "text-blue-600" : "text-gray-500"
+            active ? "text-gray-900" : "text-gray-500 group-hover:text-[#000736] hover:text-[#000736]",
           )}
         />
 
         <span
           className={cn(
             "truncate",
-            isChild ? "text-sm" : "text-sm font-medium"
+            isChild ? "text-[13px]" : "text-[13px] font-medium",
           )}
         >
           {label}
         </span>
 
         {hasChildren && (
-          <svg
-            className={cn(
-              "ml-auto w-4 h-4 text-gray-400 transition-transform",
-              isExpanded && "rotate-90"
-            )}
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={1.5}
-              d="M9 5l7 7-7 7"
+          isExpanded ? (
+            <ChevronDown
+              className="ml-auto w-4 h-4 text-gray-400 shrink-0"
             />
-          </svg>
+          ) : (
+            <ChevronRight
+              className="ml-auto w-4 h-4 text-gray-400 shrink-0"
+            />
+          )
         )}
 
         {badge && !hasChildren && (
@@ -378,7 +517,7 @@ export function DashboardSidebar({
               "ml-auto text-[10px] font-medium rounded-full min-w-4 h-4 px-1.5 flex items-center justify-center",
               active
                 ? "bg-blue-600 text-white shadow-sm"
-                : "bg-gray-200 text-gray-600"
+                : "bg-gray-200 text-gray-600",
             )}
           >
             {badge}
@@ -398,8 +537,8 @@ export function DashboardSidebar({
 
     return (
       <>
-        <div className="flex-1 flex flex-col pt-4 overflow-y-auto overflow-x-hidden">
-          <div className="mb-4 px-3 relative z-10 pointer-events-auto">
+        <div className="flex-1 flex flex-col pt-0 overflow-y-auto overflow-x-hidden">
+          <div className={cn("mb-4 relative z-10 pointer-events-auto", SIDEBAR_PADDING_X)}>
             <ChannelSelector
               projects={projects}
               currentProjectId={currentProjectId}
@@ -409,17 +548,27 @@ export function DashboardSidebar({
             />
           </div>
 
-          <nav className="space-y-0.5 px-3">
+          <nav className={cn("space-y-0.5", SIDEBAR_PADDING_X)}>
             <div
               className={cn(
-                currentProjectId && !permissionsLoading && permissions && !can("page_dashboard") && "hidden"
+                currentProjectId &&
+                !permissionsLoading &&
+                permissions &&
+                !can("page_dashboard") &&
+                "hidden",
               )}
             >
               <NavItem icon={LayoutDashboard} label="Home" path="/dashboard" />
             </div>
 
             <div
-              className={cn(currentProjectId && !permissionsLoading && permissions && !can("page_board") && "hidden")}
+              className={cn(
+                currentProjectId &&
+                !permissionsLoading &&
+                permissions &&
+                !can("page_board") &&
+                "hidden",
+              )}
             >
               <NavItem
                 icon={Trello}
@@ -428,8 +577,16 @@ export function DashboardSidebar({
                 isExpanded={expandedSections.has("content")}
                 onToggle={() => toggleSection("content")}
               />
-              {expandedSections.has("content") && (
-                <div className="space-y-1 mt-1">
+              {(expandedSections.has("content") || closingSections.has("content")) && (
+                <div
+                  ref={contentRef}
+                  className={cn(
+                    "space-y-1 mt-1",
+                    closingSections.has("content") && "sidebar-expandable-content-closing",
+                    !closingSections.has("content") && animatedSections.has("content") && !animationComplete.has("content") && "sidebar-expandable-content",
+                    !closingSections.has("content") && animationComplete.has("content") && "sidebar-animation-complete"
+                  )}
+                >
                   <NavItem
                     icon={Calendar}
                     label="Calendar"
@@ -463,7 +620,7 @@ export function DashboardSidebar({
                 permissions &&
                 !can("page_economy") &&
                 !can("economy_view_wallet") &&
-                "hidden"
+                "hidden",
               )}
             >
               <NavItem
@@ -473,8 +630,16 @@ export function DashboardSidebar({
                 isExpanded={expandedSections.has("economy")}
                 onToggle={() => toggleSection("economy")}
               />
-              {expandedSections.has("economy") && (
-                <div className="space-y-1 mt-1">
+              {(expandedSections.has("economy") || closingSections.has("economy")) && (
+                <div
+                  ref={economyRef}
+                  className={cn(
+                    "space-y-1 mt-1",
+                    closingSections.has("economy") && "sidebar-expandable-content-closing",
+                    !closingSections.has("economy") && animatedSections.has("economy") && !animationComplete.has("economy") && "sidebar-expandable-content",
+                    !closingSections.has("economy") && animationComplete.has("economy") && "sidebar-animation-complete"
+                  )}
+                >
                   <NavItem
                     icon={BarChart3}
                     label="Overview"
@@ -510,7 +675,13 @@ export function DashboardSidebar({
             </div>
 
             <div
-              className={cn(currentProjectId && !permissionsLoading && permissions && !can("page_chat") && "hidden")}
+              className={cn(
+                currentProjectId &&
+                !permissionsLoading &&
+                permissions &&
+                !can("page_chat") &&
+                "hidden",
+              )}
             >
               <NavItem
                 icon={MessageSquare}
@@ -524,7 +695,11 @@ export function DashboardSidebar({
 
             <div
               className={cn(
-                currentProjectId && !permissionsLoading && permissions && !can("page_settings") && "hidden"
+                currentProjectId &&
+                !permissionsLoading &&
+                permissions &&
+                !can("page_settings") &&
+                "hidden",
               )}
             >
               <NavItem icon={User} label="Team" path="/dashboard/team" />
@@ -532,7 +707,11 @@ export function DashboardSidebar({
 
             <div
               className={cn(
-                currentProjectId && !permissionsLoading && permissions && !can("page_settings") && "hidden"
+                currentProjectId &&
+                !permissionsLoading &&
+                permissions &&
+                !can("page_settings") &&
+                "hidden",
               )}
             >
               <NavItem
@@ -552,10 +731,14 @@ export function DashboardSidebar({
           <div
             className={cn(
               SIDEBAR_PADDING_X,
-              "relative z-10 pointer-events-auto"
+              "relative z-10 pointer-events-auto",
             )}
           >
-            <DropdownMenu modal={false}>
+            <DropdownMenu
+              modal={false}
+              open={userDropdownOpen}
+              onOpenChange={handleUserDropdownChange}
+            >
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
@@ -564,7 +747,7 @@ export function DashboardSidebar({
                   }
                   className={cn(
                     "w-full flex items-center rounded-lg text-sm font-medium transition-all duration-200 cursor-pointer overflow-hidden pointer-events-auto",
-                    "hover:bg-gray-100 py-2.5 px-3 mb-1"
+                    `hover:bg-[#eeeeee] active:bg-[#e8e8e8] py-2.5 ${SIDEBAR_PADDING_X} mb-1`,
                   )}
                 >
                   <div className="w-6 flex items-center justify-center shrink-0">
@@ -581,7 +764,7 @@ export function DashboardSidebar({
                       "flex-1 text-left min-w-0 ml-3 transition-all duration-200",
                       sidebarMode === "expanded"
                         ? "opacity-100 w-auto"
-                        : "opacity-0 w-0 group-hover/sidebar:w-auto group-hover/sidebar:opacity-100"
+                        : "opacity-0 w-0 group-hover/sidebar:w-auto group-hover/sidebar:opacity-100",
                     )}
                   >
                     <p className="text-sm font-semibold text-gray-900 truncate">
@@ -597,13 +780,17 @@ export function DashboardSidebar({
                       "h-4 w-4 text-muted-foreground shrink-0 transition-all duration-200",
                       sidebarMode === "expanded"
                         ? "opacity-100 ml-auto"
-                        : "opacity-0 w-0 group-hover/sidebar:opacity-100 group-hover/sidebar:ml-auto"
+                        : "opacity-0 w-0 group-hover/sidebar:opacity-100 group-hover/sidebar:ml-auto",
                     )}
                   />
                 </button>
               </DropdownMenuTrigger>
 
-              <DropdownMenuContent align="end" side="top" className="w-56 mb-2">
+              <DropdownMenuContent
+                align="end"
+                side="top"
+                className="w-56 mb-2 dropdown-slide-content"
+              >
                 <DropdownMenuItem
                   onClick={() => router.push("/dashboard/account")}
                   className="cursor-pointer"
@@ -638,18 +825,25 @@ export function DashboardSidebar({
               <Menu className="h-5 w-5" />
             </Button>
           </SheetTrigger>
-          <SheetContent side="left" className="w-64 p-0">
+          <SheetContent
+            side="left"
+            forceMount
+            className="p-0 bg-[#dedede] w-[230px] mobile-sidebar-sheet overflow-hidden rounded-[3px]"
+          >
             <VisuallyHidden>
               <SheetTitle>Navigation Menu</SheetTitle>
             </VisuallyHidden>
-            <div className="flex flex-col h-full">
+            <div className="flex flex-col h-full bg-[#F8F9FC]">
               <SidebarContent forceExpanded={true} />
             </div>
           </SheetContent>
         </Sheet>
       </div>
 
-      <aside className="hidden lg:flex flex-col h-full bg-[#F8F9FC] z-40 shrink-0 w-64 border-r border-[#e2e5e9]">
+      <aside
+        className="hidden lg:flex flex-col h-full bg-[#f2f2f2] z-40 shrink-0 border-r border-[#e2e5e9]"
+        style={{ width: "230px" }}
+      >
         <SidebarContent />
       </aside>
 

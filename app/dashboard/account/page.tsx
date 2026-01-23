@@ -11,7 +11,7 @@ import { Loader2, CreditCard, Calendar, Upload, X, Camera } from "lucide-react";
 import { AvatarImage } from "@/components/ui/avatar-image";
 import { useToast } from "@/hooks/use-toast";
 import { AccountSkeleton } from "@/components/skeletons/account-skeleton";
-import { useAuth } from "@/hooks/use-auth";
+import { useAuth } from "@/contexts/auth-context";
 
 export default function AccountPage() {
   const [user, setUser] = useState<any>(null);
@@ -25,10 +25,11 @@ export default function AccountPage() {
   const router = useRouter();
   const { toast } = useToast();
   const supabase = createClient();
+  const auth = useAuth();
 
   useEffect(() => {
     async function loadUser() {
-      const { user } = useAuth();
+      const user = auth?.user;
       if (!user) {
         router.push("/login");
         return;
@@ -49,8 +50,10 @@ export default function AccountPage() {
       setAvatarUrl(userData?.avatar_url || null);
       setLoading(false);
     }
-    loadUser();
-  }, []);
+    if (auth?.user) {
+      loadUser();
+    }
+  }, [auth, router, supabase]);
 
   const compressImage = async (file: File): Promise<Blob> => {
     return new Promise((resolve, reject) => {
@@ -126,17 +129,73 @@ export default function AccountPage() {
       const formData = new FormData();
       formData.append("file", compressedFile);
 
-      const response = await fetch("/api/upload-avatar", {
+      // Get fresh session and refresh if needed
+      let { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      
+      // If no session or error, try to refresh
+      if (sessionError || !session?.access_token) {
+        const { data: { session: refreshedSession }, error: refreshError } = await supabase.auth.refreshSession();
+        if (refreshError || !refreshedSession?.access_token) {
+          toast({
+            title: "Authentication error",
+            description: "Please log in again to upload your avatar",
+            variant: "destructive",
+          });
+          setUploading(false);
+          return;
+        }
+        session = refreshedSession;
+      }
+      
+      // Verify we have a valid token
+      if (!session?.access_token) {
+        toast({
+          title: "Authentication error",
+          description: "No authentication token available. Please log in again.",
+          variant: "destructive",
+        });
+        setUploading(false);
+        return;
+      }
+
+      // Use backend API endpoint with fresh token
+      const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL || '';
+      let normalizedBackendUrl = backendUrl.replace(/\/$/, '');
+      
+      // Remove /api from end if present
+      if (normalizedBackendUrl.endsWith('/api')) {
+        normalizedBackendUrl = normalizedBackendUrl.replace(/\/api$/, '');
+      }
+      
+      const url = `${normalizedBackendUrl}/api/uploads/avatar`;
+
+      const response = await fetch(url, {
         method: "POST",
+        headers: {
+          'Authorization': `Bearer ${session.access_token}`,
+        },
         body: formData,
       });
 
       if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || "Upload failed");
+        let errorMessage = "Upload failed";
+        try {
+          const error = await response.json();
+          errorMessage = error.message || error.error || errorMessage;
+          
+          // If unauthorized, suggest refreshing the page
+          if (response.status === 401) {
+            errorMessage = "Authentication expired. Please refresh the page and try again.";
+          }
+        } catch (e) {
+          // If response isn't JSON, use status text
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
       }
 
-      const { avatar_url } = await response.json();
+      const data = await response.json();
+      const avatar_url = data.url || data.avatar_url || data.data?.url;
       setAvatarUrl(avatar_url);
 
       toast({
@@ -155,14 +214,28 @@ export default function AccountPage() {
   };
 
   const handleRemoveAvatar = async () => {
+    if (!auth?.user?.id) {
+      toast({
+        title: "Error",
+        description: "Please log in to remove your avatar",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setUploading(true);
     try {
-      const response = await fetch("/api/upload-avatar", {
-        method: "DELETE",
-      });
+      // Update user record to remove avatar URL
+      const { error } = await supabase
+        .from('users')
+        .update({ 
+          avatar_url: null,
+          avatar_manually_set: false
+        })
+        .eq('id', auth.user.id);
 
-      if (!response.ok) {
-        throw new Error("Failed to remove avatar");
+      if (error) {
+        throw new Error(error.message || "Failed to remove avatar");
       }
 
       setAvatarUrl(null);
@@ -338,7 +411,7 @@ export default function AccountPage() {
                 Member Since
               </Label>
               <Input
-                value={new Date(user?.created_at).toLocaleDateString()}
+                value={user?.created_at ? new Date(user.created_at).toLocaleDateString() : "N/A"}
                 disabled
                 className="h-10 rounded-lg border-gray-200 bg-white text-base text-gray-600"
               />

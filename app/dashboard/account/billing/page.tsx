@@ -44,10 +44,11 @@ export default function BillingPage() {
   const router = useRouter();
   const { toast } = useToast();
   const supabase = createClient();
+  const auth = useAuth();
 
   useEffect(() => {
     async function loadUser() {
-    const user = useAuth();
+      const user = auth?.user;
       if (!user) {
         router.push("/login");
         return;
@@ -57,7 +58,7 @@ export default function BillingPage() {
       const { data: userData } = await supabase
         .from('users')
         .select('subscription_status, subscription_plan, stripe_customer_id')
-        .eq('id', user.user.id)
+        .eq('id', user.id)
         .single();
       
       setSubscriptionData(userData);
@@ -66,7 +67,7 @@ export default function BillingPage() {
         const { data: userProjects } = await supabase
           .from('projects')
           .select('id')
-          .eq('user_id', user.user.id);
+          .eq('user_id', user.id);
 
         if (userProjects && userProjects.length > 0) {
           const projectIds = userProjects.map(p => p.id);
@@ -111,8 +112,10 @@ export default function BillingPage() {
       
       setLoading(false);
     }
-    loadUser();
-  }, []);
+    if (auth?.user) {
+      loadUser();
+    }
+  }, [auth, router, supabase]);
 
   if (loading) {
     return <AccountSkeleton />;

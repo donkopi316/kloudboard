@@ -87,7 +87,7 @@ export default function NotificationSettingsPage() {
 
   const fetchPreferences = async () => {
     try {
-      const response = await normalCall.get("/notifications/preferences");
+      const response = await normalCall.get("/api/notifications/preferences");
       
       if (response.status === 200 && response.data) {
         const preferences = response.data.preferences || response.data;
@@ -120,7 +120,19 @@ export default function NotificationSettingsPage() {
     try {
       const { id, user_id, created_at, updated_at, ...updateData } = preferences;
       
-      const response = await normalCall.put("/notifications/preferences", updateData);
+      // Ensure all boolean fields are properly typed
+      const sanitizedData: any = {};
+      Object.keys(updateData).forEach((key) => {
+        const value = (updateData as any)[key];
+        // Convert string booleans to actual booleans if needed
+        if (typeof value === 'string' && (value === 'true' || value === 'false')) {
+          sanitizedData[key] = value === 'true';
+        } else {
+          sanitizedData[key] = value;
+        }
+      });
+      
+      const response = await normalCall.put("/api/notifications/preferences", sanitizedData);
       
       if (response.status === 200 && response.data) {
         const savedPreferences = response.data.preferences || response.data;

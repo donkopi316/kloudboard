@@ -2,7 +2,13 @@
 
 import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -26,9 +32,15 @@ interface GeneralSectionProps {
   isOwner: boolean;
 }
 
-export function GeneralSection({ project, onUpdate, isOwner }: GeneralSectionProps) {
+export function GeneralSection({
+  project,
+  onUpdate,
+  isOwner,
+}: GeneralSectionProps) {
   const [projectName, setProjectName] = useState(project?.name || "");
-  const [projectDescription, setProjectDescription] = useState(project?.description || "");
+  const [projectDescription, setProjectDescription] = useState(
+    project?.description || "",
+  );
   const [logoUrl, setLogoUrl] = useState(project?.logo_url || null);
   const [saving, setSaving] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -56,7 +68,13 @@ export function GeneralSection({ project, onUpdate, isOwner }: GeneralSectionPro
     const file = e.target.files?.[0];
     if (!file || !project) return;
 
-    const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml"];
+    const allowedTypes = [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+      "image/gif",
+      "image/svg+xml",
+    ];
     if (!allowedTypes.includes(file.type)) {
       toast({
         title: "Invalid file type",
@@ -240,9 +258,12 @@ export function GeneralSection({ project, onUpdate, isOwner }: GeneralSectionPro
         throw new Error("Membership not found");
       }
 
-      const response = await fetch(`/api/projects/${project.id}/team/${membership.id}`, {
-        method: "DELETE",
-      });
+      const response = await fetch(
+        `/api/projects/${project.id}/team/${membership.id}`,
+        {
+          method: "DELETE",
+        },
+      );
 
       if (!response.ok) {
         const data = await response.json();
@@ -272,17 +293,24 @@ export function GeneralSection({ project, onUpdate, isOwner }: GeneralSectionPro
     <div className="space-y-8">
       <div>
         <h1 className="text-xl font-semibold text-foreground">General</h1>
-        <p className="text-sm text-muted-foreground mt-1">
+        <p className="text-sm text-gray-500 mt-1">
           Manage your project's basic information
+        </p>
+        <p className="text-sm mt-8" style={{ color: "white" }}>
+          Manage who has access to this project
         </p>
       </div>
 
       <div className="space-y-4">
-        <h2 className="text-sm font-medium text-muted-foreground">Project Logo</h2>
+        <h2 className="text-sm font-medium text-gray-500">Project Logo</h2>
         <div className="flex items-center gap-4">
           <div className="relative group">
             <Avatar className="h-16 w-16 rounded-xl border border-gray-100">
-              <AvatarImage src={logoUrl || "/logo.png"} alt={projectName} className="object-contain" />
+              <AvatarImage
+                src={logoUrl || "/logo.png"}
+                alt={projectName}
+                className="object-contain"
+              />
               <AvatarFallback className="text-lg rounded-xl bg-primary/10 text-primary">
                 {getInitials(projectName)}
               </AvatarFallback>
@@ -341,7 +369,7 @@ export function GeneralSection({ project, onUpdate, isOwner }: GeneralSectionPro
             )}
           </div>
         </div>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs text-gray-500 mt-1">
           Square image, at least 200×200px. Max 5MB.
         </p>
       </div>
@@ -349,10 +377,12 @@ export function GeneralSection({ project, onUpdate, isOwner }: GeneralSectionPro
       <div className="border-t border-gray-100" />
 
       <div className="space-y-4">
-        <h2 className="text-sm font-medium text-muted-foreground">Project Details</h2>
+        <h2 className="text-sm font-medium text-gray-500">Project Details</h2>
 
         <div className="space-y-2">
-          <Label htmlFor="projectName" className="text-sm">Name</Label>
+          <Label htmlFor="projectName" className="text-sm">
+            Name
+          </Label>
           <Input
             id="projectName"
             value={projectName}
@@ -363,7 +393,9 @@ export function GeneralSection({ project, onUpdate, isOwner }: GeneralSectionPro
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="projectDescription" className="text-sm">Description</Label>
+          <Label htmlFor="projectDescription" className="text-sm">
+            Description
+          </Label>
           <Textarea
             id="projectDescription"
             value={projectDescription}
@@ -378,7 +410,15 @@ export function GeneralSection({ project, onUpdate, isOwner }: GeneralSectionPro
           type="button"
           onClick={handleSave}
           disabled={saving}
-          className="inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-[#3B82F6] text-white text-base font-semibold px-4 py-2 border-0 hover:bg-[#2563EB] active:bg-[#1D4ED8] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border-0 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          style={{
+            width: "120px",
+            height: "30px",
+            padding: 0,
+            fontSize: "13px",
+            background: "#2463eb",
+            color: "#fff",
+          }}
         >
           {saving ? (
             <>
@@ -394,19 +434,36 @@ export function GeneralSection({ project, onUpdate, isOwner }: GeneralSectionPro
       <div className="border-t border-gray-100" />
 
       <div className="space-y-4">
-        <h2 className="text-base font-bold text-[#DC2626]">Danger Zone</h2>
+        <h2 className="text-[15px] font-medium text-[#ef4444] mb-2">
+          Danger Zone
+        </h2>
         {isOwner ? (
-          <div className="flex items-center justify-between py-3 px-4 border border-[#FECACA] rounded-lg bg-[#FEF2F2]">
+          <div
+            className="flex items-center justify-between px-4 py-2 border rounded-lg"
+            style={{ borderColor: "#fca5a5", background: "#fef6f6" }}
+          >
             <div>
-              <p className="text-lg font-bold text-gray-900">Delete project</p>
-              <p className="text-sm text-gray-500 font-normal">
+              <p className="text-[15px] font-semibold text-gray-900 mb-0">
+                Delete project
+              </p>
+              <p className="text-[14px] text-[#64748b] font-normal mt-1 mb-0">
                 Permanently delete this project and all data
               </p>
             </div>
             <button
               type="button"
               onClick={() => setShowDeleteDialog(true)}
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-md bg-[#EF4444] text-white text-base font-semibold px-4 py-2 border-0 hover:bg-[#DC2626] active:bg-[#B91C1C] transition-colors"
+              className="rounded-md text-white text-[14px] font-medium px-5 py-[7px] border-0 transition-colors"
+              style={{
+                background: "#ef4444",
+                minWidth: 70,
+                height: 32,
+                cursor: "pointer",
+              }}
+              onMouseOver={(e) =>
+                (e.currentTarget.style.background = "#dc2626")
+              }
+              onMouseOut={(e) => (e.currentTarget.style.background = "#ef4444")}
             >
               Delete
             </button>
@@ -433,9 +490,13 @@ export function GeneralSection({ project, onUpdate, isOwner }: GeneralSectionPro
       <Dialog open={showLeaveDialog} onOpenChange={setShowLeaveDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="text-destructive">Leave Project</DialogTitle>
+            <DialogTitle className="text-destructive">
+              Leave Project
+            </DialogTitle>
             <DialogDescription>
-              Are you sure you want to leave this project? You will lose access to all content and will need to be re-invited by the project owner to rejoin.
+              Are you sure you want to leave this project? You will lose access
+              to all content and will need to be re-invited by the project owner
+              to rejoin.
             </DialogDescription>
           </DialogHeader>
 
@@ -462,16 +523,23 @@ export function GeneralSection({ project, onUpdate, isOwner }: GeneralSectionPro
       <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
         <DialogContent className="bg-white">
           <DialogHeader>
-            <DialogTitle className="text-lg font-semibold text-[#DC2626]">Delete Project</DialogTitle>
+            <DialogTitle className="text-lg font-semibold text-[#DC2626]">
+              Delete Project
+            </DialogTitle>
             <DialogDescription className="text-base text-gray-700 font-normal">
-              This action cannot be undone. This will permanently delete your project and all associated data!
+              This action cannot be undone. This will permanently delete your
+              project and all associated data!
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label htmlFor="delete-confirm" className="text-base font-semibold text-gray-900">
-                Type <span className="font-bold">{project?.name}</span> to confirm
+              <Label
+                htmlFor="delete-confirm"
+                className="text-base font-semibold text-gray-900"
+              >
+                Type <span className="font-bold">{project?.name}</span> to
+                confirm
               </Label>
               <Input
                 id="delete-confirm"
@@ -500,10 +568,11 @@ export function GeneralSection({ project, onUpdate, isOwner }: GeneralSectionPro
               type="button"
               onClick={handleDeleteProject}
               disabled={deleting || deleteConfirmation !== project?.name}
-              className={`inline-flex items-center justify-center whitespace-nowrap rounded-lg text-white text-base font-semibold px-4 py-2 border-0 transition-colors ${deleting || deleteConfirmation !== project?.name
-                ? "bg-[#FCA5A5] cursor-not-allowed"
-                : "bg-[#EF4444] hover:bg-[#DC2626] active:bg-[#B91C1C]"
-                }`}
+              className={`inline-flex items-center justify-center whitespace-nowrap rounded-lg text-white text-base font-semibold px-4 py-2 border-0 transition-colors ${
+                deleting || deleteConfirmation !== project?.name
+                  ? "bg-[#FCA5A5] cursor-not-allowed"
+                  : "bg-[#EF4444] hover:bg-[#DC2626] active:bg-[#B91C1C]"
+              }`}
             >
               {deleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Delete Project
