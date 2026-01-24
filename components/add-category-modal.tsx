@@ -84,7 +84,7 @@ export function AddCategoryModal({ isOpen, onClose, type, projectId, onAdd, onUp
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="w-[600px] h-[300px] bg-white p-5">
+      <DialogContent className="w-[600px] h-[300px] bg-white p-5 !rounded-[5px] shadow-none">
         <DialogHeader>
           <DialogTitle className="text-lg font-semibold text-gray-900">
             Add {type === 'income' ? 'Income' : 'Expense'} Category
@@ -106,7 +106,7 @@ export function AddCategoryModal({ isOpen, onClose, type, projectId, onAdd, onUp
               onChange={(e) => setName(e.target.value)}
               autoFocus
               required
-              className="h-11 border-gray-300 rounded-lg placeholder:text-gray-400 placeholder:italic"
+              className="h-11 border-gray-300 rounded-[5px] shadow-none placeholder:text-gray-400 placeholder:not-italic"
             />
           </div>
 
@@ -115,7 +115,7 @@ export function AddCategoryModal({ isOpen, onClose, type, projectId, onAdd, onUp
               type="button"
               onClick={() => setShowManageModal(true)}
               disabled={loading}
-              className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-white text-gray-600 text-base font-normal px-4 py-2 border-0 shadow-sm hover:bg-gray-50 transition-all duration-200 disabled:pointer-events-none disabled:opacity-50"
+              className="h-[29px] inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[5px] bg-white text-gray-600 text-base font-normal px-4 border border-gray-200 hover:bg-gray-50 transition-all duration-200 disabled:pointer-events-none disabled:opacity-50 shadow-none cursor-pointer"
             >
               <Settings className="h-4 w-4" />
               Manage Categories
@@ -125,16 +125,16 @@ export function AddCategoryModal({ isOpen, onClose, type, projectId, onAdd, onUp
                 type="button"
                 onClick={onClose}
                 disabled={loading}
-                className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-white text-gray-600 text-base font-normal px-4 py-2 border-0 hover:bg-gray-50 transition-all duration-200 disabled:pointer-events-none disabled:opacity-50"
+                className="h-[29px] inline-flex items-center justify-center whitespace-nowrap rounded-[5px] bg-white text-gray-600 text-base font-normal px-4 border-0 hover:bg-gray-50 transition-all duration-200 disabled:pointer-events-none disabled:opacity-50 shadow-none"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={loading || !name.trim()}
-                className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-white text-base font-semibold px-5 py-2.5 border-0 shadow-sm transition-all duration-200 ${loading || !name.trim()
-                    ? "bg-[#8dadf2] cursor-not-allowed"
-                    : "bg-[#2463EB] hover:bg-[#3B82F6] hover:shadow-md active:bg-[#1D4ED8] active:scale-[0.98]"
+                className={`h-[29px] inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[5px] text-white text-base font-semibold px-5 border-0 shadow-none transition-all duration-200 ${loading || !name.trim()
+                  ? "bg-[#8dadf2] cursor-not-allowed"
+                  : "bg-[#2463EB] hover:bg-[#3B82F6] hover:shadow-none active:bg-[#1D4ED8] active:scale-[0.98] cursor-pointer"
                   }`}
               >
                 {loading && <Loader2 className="h-4 w-4 animate-spin" />}

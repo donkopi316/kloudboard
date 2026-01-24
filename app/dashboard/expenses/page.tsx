@@ -55,7 +55,7 @@ export default function ExpensesPage() {
       if (permissions.is_owner) {
         return;
       }
-      
+
       if (!permissions.can_view_expenses) {
         toast({
           title: "Access Denied",
@@ -102,11 +102,11 @@ export default function ExpensesPage() {
         .select("*")
         .order("updated_at", { ascending: false });
 
-      const initialProjectId = 
+      const initialProjectId =
         savedProjectId && projectsData?.some(p => p.id === savedProjectId)
           ? savedProjectId
-          : projectsData && projectsData.length > 0 
-            ? projectsData[0].id 
+          : projectsData && projectsData.length > 0
+            ? projectsData[0].id
             : "";
 
       setCurrentProjectId(initialProjectId);
@@ -180,15 +180,15 @@ export default function ExpensesPage() {
 
   const handleDelete = async (id: string) => {
     if (!confirm('Are you sure you want to delete this expense?')) return;
-    
+
     try {
       const { error } = await supabase
         .from('expenses')
         .delete()
         .eq('id', id);
-      
+
       if (error) throw error;
-      
+
       setExpenses(expenses.filter(e => e.id !== id));
       toast({
         title: "Expense deleted",
@@ -224,17 +224,17 @@ export default function ExpensesPage() {
             <h1 className="text-3xl font-bold text-gray-900">Expenses</h1>
           </div>
           <div className="flex gap-3">
-            <Button 
-              variant="outline" 
+            <Button
+              variant="outline"
               disabled={expenses.length === 0}
-              className="border-gray-300 text-gray-700 hover:bg-gray-50"
+              className="h-[35px] !rounded-[5px] border-gray-300 text-gray-700 hover:bg-gray-50 shadow-none hover:shadow-none"
             >
               <Download className="h-4 w-4 mr-2" />
               Export CSV
             </Button>
-            <Button 
+            <Button
               onClick={handleAddExpense}
-              className="bg-[#2563eb] hover:bg-[#1d4ed8] text-white shadow-sm"
+              className="h-[35px] !rounded-[5px] bg-[#2563eb] hover:bg-[#1d4ed8] text-white shadow-none hover:shadow-none"
             >
               <Plus className="h-4 w-4 mr-2" />
               Add Expense
@@ -248,127 +248,127 @@ export default function ExpensesPage() {
           </div>
         ) : (
           <>
-        <Card className="bg-white shadow-sm border-gray-200">
-          <CardContent className="pt-6 pb-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600 mb-2">Total Expenses</p>
-                <p className="text-4xl font-bold text-[#dc2626]">
-                  {formatCurrency(totalExpenses)}
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-sm font-medium text-gray-600 mb-2">Count</p>
-                <p className="text-4xl font-bold text-gray-900">
-                  {expenses.length}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+            <Card className="bg-white shadow-sm border-gray-200">
+              <CardContent className="pt-6 pb-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-gray-600 mb-2">Total Expenses</p>
+                    <p className="text-4xl font-bold text-[#dc2626]">
+                      {formatCurrency(totalExpenses)}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-sm font-medium text-gray-600 mb-2">Count</p>
+                    <p className="text-4xl font-bold text-gray-900">
+                      {expenses.length}
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
 
-        <Card className="bg-white shadow-sm border-gray-200">
-          <CardHeader className="border-b border-gray-100">
-            <CardTitle className="text-xl font-bold text-gray-900">All Expenses</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-6">
-            {expenses.length === 0 ? (
-              <div className="text-center py-16">
-                <p className="text-gray-500 mb-6 text-base">
-                  No expenses yet. Add your first expense to get started.
-                </p>
-                <Button 
-                  onClick={handleAddExpense}
-                  className="bg-[#2563eb] hover:bg-[#1d4ed8] text-white shadow-sm"
-                >
-                  <Plus className="h-4 w-4 mr-2" />
-                  Add First Expense
-                </Button>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b">
-                      <th className="text-left py-3 px-4 text-sm font-semibold">Date</th>
-                      <th className="text-left py-3 px-4 text-sm font-semibold">Name</th>
-                      <th className="text-left py-3 px-4 text-sm font-semibold">Category</th>
-                      <th className="text-right py-3 px-4 text-sm font-semibold">Amount</th>
-                      <th className="text-right py-3 px-4 text-sm font-semibold">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {expenses.map((expense) => {
-                      const category = categories.find((c) => c.id === expense.category_id);
-                      
-                      return (
-                        <tr key={expense.id} className="border-b hover:bg-muted/50 relative">
-                          <td className="py-3 px-4 text-sm text-muted-foreground">
-                            {formatDate(expense.date)}
-                          </td>
-                          <td className="py-3 px-4">
-                            <div className="flex items-center space-x-2">
-                              <span className="text-sm font-medium">{expense.name}</span>
-                              {expense.reference_link && (
-                                <a
-                                  href={expense.reference_link}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-primary hover:text-primary/80"
-                                >
-                                  <ExternalLink className="h-3 w-3" />
-                                </a>
-                              )}
-                            </div>
-                            {expense.notes && (
-                              <p className="text-xs text-muted-foreground mt-1">{expense.notes}</p>
-                            )}
-                          </td>
-                          <td className="py-3 px-4">
-                            {category && (
-                              <span
-                                className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium"
-                                style={{
-                                  backgroundColor: `${category.color}20`,
-                                  color: category.color,
-                                }}
-                              >
-                                {category.name}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 text-sm font-medium text-right text-red-600">
-                            {formatCurrency(expense.amount)}
-                          </td>
-                          <td className="py-3 px-4">
-                            <div className="flex items-center justify-end gap-2">
-                              <button
-                                type="button"
-                                onClick={() => handleEditExpense(expense)}
-                                className="inline-flex items-center justify-center h-8 w-8 rounded-md hover:bg-accent hover:text-accent-foreground transition-colors"
-                                aria-label="Edit expense"
-                              >
-                                <Edit2 className="h-4 w-4" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDelete(expense.id)}
-                                className="inline-flex items-center justify-center h-8 w-8 rounded-md text-destructive hover:bg-accent hover:text-destructive transition-colors"
-                                aria-label="Delete expense"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
-                            </div>
-                          </td>
+            <Card className="bg-white shadow-sm border-gray-200">
+              <CardHeader className="border-b border-gray-100">
+                <CardTitle className="text-xl font-bold text-gray-900">All Expenses</CardTitle>
+              </CardHeader>
+              <CardContent className="pt-6">
+                {expenses.length === 0 ? (
+                  <div className="text-center py-16">
+                    <p className="text-gray-500 mb-6 text-base">
+                      No expenses yet. Add your first expense to get started.
+                    </p>
+                    <Button
+                      onClick={handleAddExpense}
+                      className="bg-[#2563eb] hover:bg-[#1d4ed8] text-white shadow-sm"
+                    >
+                      <Plus className="h-4 w-4 mr-2" />
+                      Add First Expense
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full">
+                      <thead>
+                        <tr className="border-b">
+                          <th className="text-left py-3 px-4 text-sm font-semibold">Date</th>
+                          <th className="text-left py-3 px-4 text-sm font-semibold">Name</th>
+                          <th className="text-left py-3 px-4 text-sm font-semibold">Category</th>
+                          <th className="text-right py-3 px-4 text-sm font-semibold">Amount</th>
+                          <th className="text-right py-3 px-4 text-sm font-semibold">Actions</th>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+                      </thead>
+                      <tbody>
+                        {expenses.map((expense) => {
+                          const category = categories.find((c) => c.id === expense.category_id);
+
+                          return (
+                            <tr key={expense.id} className="border-b hover:bg-muted/50 relative">
+                              <td className="py-3 px-4 text-sm text-muted-foreground">
+                                {formatDate(expense.date)}
+                              </td>
+                              <td className="py-3 px-4">
+                                <div className="flex items-center space-x-2">
+                                  <span className="text-sm font-medium">{expense.name}</span>
+                                  {expense.reference_link && (
+                                    <a
+                                      href={expense.reference_link}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="text-primary hover:text-primary/80"
+                                    >
+                                      <ExternalLink className="h-3 w-3" />
+                                    </a>
+                                  )}
+                                </div>
+                                {expense.notes && (
+                                  <p className="text-xs text-muted-foreground mt-1">{expense.notes}</p>
+                                )}
+                              </td>
+                              <td className="py-3 px-4">
+                                {category && (
+                                  <span
+                                    className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium"
+                                    style={{
+                                      backgroundColor: `${category.color}20`,
+                                      color: category.color,
+                                    }}
+                                  >
+                                    {category.name}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-3 px-4 text-sm font-medium text-right text-red-600">
+                                {formatCurrency(expense.amount)}
+                              </td>
+                              <td className="py-3 px-4">
+                                <div className="flex items-center justify-end gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleEditExpense(expense)}
+                                    className="inline-flex items-center justify-center h-8 w-8 rounded-md hover:bg-accent hover:text-accent-foreground transition-colors"
+                                    aria-label="Edit expense"
+                                  >
+                                    <Edit2 className="h-4 w-4" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDelete(expense.id)}
+                                    className="inline-flex items-center justify-center h-8 w-8 rounded-md text-destructive hover:bg-accent hover:text-destructive transition-colors"
+                                    aria-label="Delete expense"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           </>
         )}
       </div>

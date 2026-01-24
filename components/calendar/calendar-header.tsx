@@ -17,14 +17,14 @@ export function CalendarHeader() {
                 <h1 className="text-3xl font-bold text-gray-900 min-w-[200px]">
                     {format(currentDate, dateFormat)}
                 </h1>
-                <div className="flex items-center bg-gray-100 rounded-full p-1">
-                    <Button variant="ghost" size="icon" onClick={navigatePrevious} className="rounded-full h-8 w-8 hover:bg-white hover:shadow-sm">
+                <div className="flex items-center bg-gray-100 rounded-[5px] p-1">
+                    <Button variant="ghost" size="icon" onClick={navigatePrevious} className="rounded-[5px] h-8 w-8 hover:bg-white hover:shadow-sm">
                         <ChevronLeft className="h-4 w-4" />
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={navigateToday} className="px-3 h-8 rounded-full hover:bg-white hover:shadow-sm text-xs font-medium">
+                    <Button variant="ghost" size="sm" onClick={navigateToday} className="px-3 h-8 !rounded-[5px] hover:bg-white hover:shadow-sm text-xs font-medium">
                         Today
                     </Button>
-                    <Button variant="ghost" size="icon" onClick={navigateNext} className="rounded-full h-8 w-8 hover:bg-white hover:shadow-sm">
+                    <Button variant="ghost" size="icon" onClick={navigateNext} className="rounded-[5px] h-8 w-8 hover:bg-white hover:shadow-sm">
                         <ChevronRight className="h-4 w-4" />
                     </Button>
                 </div>
@@ -32,7 +32,7 @@ export function CalendarHeader() {
 
             <div className="flex items-center gap-2">
                 <Select value={view} onValueChange={(v: any) => setView(v)}>
-                    <SelectTrigger className="w-[120px] bg-white border-gray-200">
+                    <SelectTrigger className="w-[120px] bg-white border-gray-200 rounded-[5px]">
                         <SelectValue placeholder="View" />
                     </SelectTrigger>
                     <SelectContent>

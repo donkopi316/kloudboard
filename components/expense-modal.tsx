@@ -340,7 +340,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto bg-[hsl(210deg_20%_98.04%)]">
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto bg-[hsl(210deg_20%_98.04%)] !rounded-[5px] shadow-none">
         <DialogHeader>
           <DialogTitle className="text-lg font-bold text-[#1A202C]">{expense ? "Edit Expense" : "Add Expense"}</DialogTitle>
           <DialogDescription className="text-sm text-[#6B7280]">
@@ -388,7 +388,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 required
-                className="placeholder:text-[#707070] placeholder:italic"
+                className="rounded-[5px] shadow-none placeholder:text-[#707070] placeholder:not-italic"
               />
             </div>
 
@@ -405,7 +405,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
                 value={formData.amount}
                 onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
                 required
-                className="placeholder:text-[#a0a0a0]"
+                className="rounded-[5px] shadow-none placeholder:text-[#a0a0a0]"
               />
             </div>
           </div>
@@ -422,6 +422,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
                 value={formData.date}
                 onChange={(e) => setFormData({ ...formData, date: e.target.value })}
                 required
+                className="rounded-[5px] shadow-none"
               />
             </div>
 
@@ -432,7 +433,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
                   value={formData.category_id}
                   onValueChange={(value) => setFormData({ ...formData, category_id: value })}
                 >
-                  <SelectTrigger className="flex-1 border-[#E0E0E0]">
+                  <SelectTrigger className="flex-1 rounded-[5px] shadow-none border-[#E0E0E0]">
                     <SelectValue placeholder="Select category" />
                   </SelectTrigger>
                   <SelectContent>
@@ -455,7 +456,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
                   size="icon"
                   onClick={() => setShowCategoryModal(true)}
                   title="Add new category"
-                  className="border-[#E0E0E0] bg-white hover:bg-gray-50 hover:border-gray-300 active:bg-gray-100"
+                  className="!rounded-[5px] shadow-none border-[#E0E0E0] bg-white hover:bg-gray-50 hover:border-gray-300 active:bg-gray-100"
                 >
                   <Plus className="h-5 w-5 font-bold text-[#212121]" />
                 </Button>
@@ -471,7 +472,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
                   value={formData.payment_source}
                   onValueChange={(value) => setFormData({ ...formData, payment_source: value })}
                 >
-                  <SelectTrigger className="flex-1">
+                  <SelectTrigger className="flex-1 rounded-[5px] shadow-none">
                     <SelectValue placeholder="Select payment source" />
                   </SelectTrigger>
                   <SelectContent>
@@ -488,7 +489,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
                   size="icon"
                   onClick={() => setShowPaymentSourceModal(true)}
                   title="Add new payment source"
-                  className="border-[#E4E7EB] bg-white hover:bg-gray-50 hover:border-gray-300 active:bg-gray-100"
+                  className="!rounded-[5px] shadow-none border-[#E4E7EB] bg-white hover:bg-gray-50 hover:border-gray-300 active:bg-gray-100"
                 >
                   <Plus className="h-5 w-5 font-bold text-[#1A202C]" />
                 </Button>
@@ -502,7 +503,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
                 placeholder="e.g., Team Member Name"
                 value={formData.assigned_to}
                 onChange={(e) => setFormData({ ...formData, assigned_to: e.target.value })}
-                className="placeholder:text-[#C2CAD4] placeholder:italic"
+                className="rounded-[5px] shadow-none placeholder:text-[#C2CAD4] placeholder:not-italic"
               />
               <p className="text-xs text-[#6B7280]">
                 Team member assignment (coming soon)
@@ -518,7 +519,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
               rows={3}
               value={formData.notes}
               onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-              className="placeholder:text-[#C2CAD4] placeholder:italic"
+              className="rounded-[5px] shadow-none placeholder:text-[#C2CAD4] placeholder:not-italic"
             />
           </div>
 
@@ -528,6 +529,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
                 id="recurring"
                 checked={isRecurring}
                 onCheckedChange={(checked) => setIsRecurring(checked === true)}
+                className="rounded-[5px] shadow-none"
               />
               <Label htmlFor="recurring" className="cursor-pointer text-[#1A202C] text-sm">
                 This is a recurring expense
@@ -544,7 +546,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
                       setFormData({ ...formData, recurring_interval: value })
                     }
                   >
-                    <SelectTrigger className="border-[#E0E7ED]">
+                    <SelectTrigger className="rounded-[5px] shadow-none border-[#E0E7ED]">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -567,7 +569,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
                       year: 'numeric'
                     }) : ''}
                     disabled
-                    className="bg-white text-[#6B7280] border-[#E0E7ED]"
+                    className="rounded-[5px] shadow-none bg-white text-[#6B7280] border-[#E0E7ED]"
                   />
                   <p className="text-xs text-[#6B7280]">
                     Auto-calculated based on frequency
@@ -583,14 +585,14 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
               variant="outline"
               onClick={onClose}
               disabled={loading}
-              className="border-[#E0E7ED] bg-white text-[#1A202C] hover:bg-[#F9FAFB] hover:border-[#D1D5DB] active:bg-[#F3F4F6]"
+              className="h-[36px] !rounded-[5px] shadow-none border-[#E0E7ED] bg-white text-[#1A202C] hover:bg-[#F9FAFB] hover:border-[#D1D5DB] active:bg-[#F3F4F6]"
             >
               Cancel
             </Button>
             <Button
               type="submit"
               disabled={loading}
-              className="border-0 bg-[#2563EB] text-white hover:bg-[#1d4ed8] active:bg-[#1e40af]"
+              className="h-[36px] !rounded-[5px] shadow-none border-0 bg-[#2563EB] text-white hover:bg-[#1d4ed8] active:bg-[#1e40af]"
             >
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {expense ? "Update Expense" : "Add Expense"}

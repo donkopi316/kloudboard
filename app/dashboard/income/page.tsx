@@ -237,14 +237,14 @@ export default function IncomePage() {
             <Button 
               variant="outline" 
               disabled={income.length === 0}
-              className="text-gray-600 border-gray-300 hover:bg-gray-50"
+              className="h-[35px] !rounded-[5px] text-gray-600 border-gray-300 hover:bg-gray-50 shadow-none hover:shadow-none"
             >
               <Download className="h-4 w-4 mr-2" />
               Export CSV
             </Button>
             <Button 
               onClick={handleAddIncome}
-              className="bg-blue-600 hover:bg-blue-700 text-white"
+              className="h-[35px] !rounded-[5px] bg-blue-600 hover:bg-blue-700 text-white shadow-none hover:shadow-none"
             >
               <Plus className="h-4 w-4 mr-2" />
               Add Income
@@ -252,7 +252,7 @@ export default function IncomePage() {
           </div>
         </div>
 
-        <Card className="mb-6 border-gray-200 shadow-sm">
+        <Card className="mb-6 border-gray-200 shadow-sm !rounded-[5px]">
           <CardContent className="pt-6 pb-6">
             <div className="flex items-center justify-between">
               <div>
@@ -271,7 +271,7 @@ export default function IncomePage() {
           </CardContent>
         </Card>
 
-        <Card className="border-gray-200 shadow-sm">
+        <Card className="border-gray-200 shadow-sm !rounded-[5px]">
           <CardHeader className="border-b border-gray-200">
             <CardTitle className="text-xl font-semibold text-gray-900">All Income</CardTitle>
           </CardHeader>
@@ -283,7 +283,7 @@ export default function IncomePage() {
                 </p>
                 <Button 
                   onClick={handleAddIncome}
-                  className="bg-blue-600 hover:bg-blue-700 text-white"
+                  className="h-[35px] !rounded-[5px] bg-blue-600 hover:bg-blue-700 text-white"
                 >
                   <Plus className="h-4 w-4 mr-2" />
                   Add First Income

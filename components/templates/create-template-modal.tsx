@@ -244,7 +244,7 @@ export function CreateTemplateModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[800px] max-h-[90vh] overflow-y-auto bg-white rounded-lg">
+      <DialogContent className="sm:max-w-[800px] max-h-[90vh] overflow-y-auto bg-white !rounded-[5px]">
         <DialogHeader>
           <DialogTitle className="text-[#1F2937] text-xl font-bold">
             {template ? "Edit Template" : "Create Template"}
@@ -262,7 +262,7 @@ export function CreateTemplateModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               disabled={loading}
-              className="border-[#CBD5E1] placeholder:text-[#9CA3AF] placeholder:italic"
+              className="rounded-[5px] border-[#e2e5e9] placeholder:text-[#9CA3AF] placeholder:italic shadow-none"
             />
           </div>
 
@@ -275,7 +275,7 @@ export function CreateTemplateModal({
               onChange={(e) => setDescription(e.target.value)}
               disabled={loading}
               rows={2}
-              className="border-[#CBD5E1] placeholder:text-[#9CA3AF] placeholder:italic"
+              className="border-[#CBD5E1] placeholder:text-[#9CA3AF] placeholder:italic shadow-none"
             />
           </div>
 
@@ -291,7 +291,7 @@ export function CreateTemplateModal({
                   size="sm"
                   onClick={() => setCurrentStage(stage.name)}
                   disabled={loading}
-                  className="shrink-0"
+                  className="shrink-0 !rounded-[5px]"
                 >
                   <div
                     className="w-2 h-2 rounded-full mr-2"
@@ -315,7 +315,7 @@ export function CreateTemplateModal({
                 size="sm"
                 variant="outline"
                 disabled={loading}
-                className="bg-white border-[#CBD5E1] text-[#1E293B] rounded-md hover:bg-gray-50 hover:border-[#94A3B8]"
+                className="bg-white border-[#e2e5e9] text-[#1E293B] rounded-[5px] hover:bg-gray-50 hover:border-[#94A3B8]"
               >
                 <Plus className="h-4 w-4 mr-2" />
                 Add Item
@@ -327,7 +327,7 @@ export function CreateTemplateModal({
                 .map((item, index) => ({ item, originalIndex: index }))
                 .filter(({ item }) => item.stage_name === currentStage)
                 .map(({ item, originalIndex }) => (
-                  <div key={originalIndex} className="p-3 border border-[#D1D5DB] rounded-lg space-y-2 bg-white">
+                  <div key={originalIndex} className="p-3 border border-[#e2e5e9] rounded-[5px] space-y-2 bg-white">
                     <div className="flex items-start gap-2">
                       <GripVertical className="h-5 w-5 text-[#6B7280] mt-2 cursor-move" />
                       <div className="flex-1 space-y-2">
@@ -336,14 +336,14 @@ export function CreateTemplateModal({
                           value={item.title}
                           onChange={(e) => updateChecklistItem(originalIndex, "title", e.target.value)}
                           disabled={loading}
-                          className="border-[#D1D5DB] placeholder:text-[#9CA3AF]"
+                          className="rounded-[5px] border-[#e2e5e9] placeholder:text-[#9CA3AF] shadow-none"
                         />
                         <Input
                           placeholder="Description (optional)"
                           value={item.description}
                           onChange={(e) => updateChecklistItem(originalIndex, "description", e.target.value)}
                           disabled={loading}
-                          className="border-[#D1D5DB] placeholder:text-[#9CA3AF]"
+                          className="rounded-[5px] border-[#e2e5e9] placeholder:text-[#9CA3AF] shadow-none"
                         />
                         <div className="flex gap-2">
                           <label className="flex items-center gap-2 text-sm text-[#374151]">
@@ -354,7 +354,7 @@ export function CreateTemplateModal({
                                 updateChecklistItem(originalIndex, "is_required", e.target.checked)
                               }
                               disabled={loading}
-                              className="rounded border-[#D1D5DB]"
+                              className="rounded-[5px] border-[#e2e5e9]"
                             />
                             Required
                           </label>
@@ -366,7 +366,7 @@ export function CreateTemplateModal({
                         size="icon"
                         onClick={() => removeChecklistItem(originalIndex)}
                         disabled={loading}
-                        className="mt-2 hover:bg-red-50"
+                        className="mt-2 hover:bg-red-50 !rounded-[5px]"
                       >
                         <Trash2 className="h-4 w-4 text-[#EF4444]" />
                       </Button>
@@ -388,14 +388,14 @@ export function CreateTemplateModal({
               variant="outline"
               onClick={() => onOpenChange(false)}
               disabled={loading}
-              className="bg-white border-[#CBD5E1] text-[#1E293B] font-medium rounded-md hover:bg-gray-50 hover:border-[#94A3B8]"
+              className="h-[36px] px-4 bg-white border-[#e2e5e9] text-[#1E293B] font-medium !rounded-[5px] hover:bg-gray-50 hover:border-[#94A3B8]"
             >
               Cancel
             </Button>
             <Button
               type="submit"
               disabled={loading}
-              className="bg-[#316BF5] text-white hover:bg-[#2563EB] hover:shadow-md active:scale-[0.98] disabled:bg-[#E5E7EB] disabled:text-[#6B7280]"
+              className="h-[36px] px-4 bg-[#2463eb] text-white hover:bg-[#3B82F6] active:bg-[#1D4ED8] active:scale-[0.98] disabled:bg-[#E5E7EB] disabled:text-[#6B7280] !rounded-[5px]"
             >
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {template ? "Update Template" : "Create Template"}

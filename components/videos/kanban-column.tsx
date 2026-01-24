@@ -46,7 +46,7 @@ export function KanbanColumn({ stage, videos, onVideoClick }: KanbanColumnProps)
   return (
     <div
       ref={setNodeRef}
-      className="flex flex-col w-80 flex-shrink-0 bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden hover:shadow-md transition-shadow"
+      className="flex flex-col w-80 flex-shrink-0 bg-white rounded-[5px] shadow-sm border border-gray-200 overflow-hidden hover:shadow-md transition-shadow"
     >
       { }
       <div

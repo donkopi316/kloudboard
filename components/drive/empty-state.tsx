@@ -25,14 +25,14 @@ export function EmptyState({ onUpload, onCreateFolder }: EmptyStateProps) {
           <Button 
             onClick={onCreateFolder} 
             variant="outline" 
-            className="gap-2 h-11 px-5 font-medium rounded-lg !border-[#E0E7ED] !bg-white !text-gray-900 hover:!bg-gray-50 hover:!border-gray-300 active:!bg-gray-100"
+            className="gap-2 h-[36px] px-5 font-medium !rounded-[5px] !border-[#E0E7ED] !bg-white !text-gray-900 hover:!bg-gray-50 hover:!border-gray-300 active:!bg-gray-100 shadow-none hover:shadow-none"
           >
             <FolderPlus className="h-4 w-4 !text-gray-900" />
             New Folder
           </Button>
           <Button 
             onClick={onUpload} 
-            className="gap-2 h-11 px-5 font-medium rounded-lg !bg-[#2563EB] !text-white hover:!bg-[#1d4ed8] active:!bg-[#1e40af] !border-0 !shadow-sm"
+            className="gap-2 h-[36px] px-5 font-medium !rounded-[5px] !bg-[#2563EB] !text-white hover:!bg-[#1d4ed8] active:!bg-[#1e40af] !border-0 shadow-none hover:shadow-none"
           >
             <Upload className="h-4 w-4 !text-white" />
             Upload Files

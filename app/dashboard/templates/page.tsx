@@ -150,7 +150,7 @@ export default function TemplatesPage() {
           </div>
           <Button 
             onClick={() => setCreateModalOpen(true)}
-            className="bg-[#2463eb] text-white font-medium rounded-md hover:bg-[#1e52d4] hover:shadow-md active:scale-[0.98]"
+            className="h-[36px] px-4 bg-[#2463eb] text-white font-medium !rounded-[5px] shadow-none hover:bg-[#1e52d4] hover:shadow-none active:scale-[0.98]"
           >
             <Plus className="h-4 w-4 mr-2" />
             New Template
@@ -173,7 +173,7 @@ export default function TemplatesPage() {
                 </p>
                 <Button 
                   onClick={() => setCreateModalOpen(true)}
-                  className="bg-[#2463eb] text-white font-medium rounded-md hover:bg-[#1e52d4] hover:shadow-md active:scale-[0.98]"
+                  className="h-[36px] px-4 bg-[#2463eb] text-white font-medium !rounded-[5px] shadow-none hover:bg-[#1e52d4] hover:shadow-none active:scale-[0.98]"
                 >
                   <Plus className="h-4 w-4 mr-2" />
                   Create Template

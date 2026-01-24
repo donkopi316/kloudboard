@@ -204,7 +204,7 @@ export function ManageColumnsModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto bg-white">
+      <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto bg-white !rounded-[5px]">
         <DialogHeader>
           <DialogTitle>Manage Board Columns</DialogTitle>
           <DialogDescription>
@@ -220,14 +220,14 @@ export function ManageColumnsModal({
               {stages.map((stage) => (
                 <div
                   key={stage.id}
-                  className="flex items-center gap-3 p-3 border rounded-lg bg-gray-50 hover:bg-gray-100 transition-colors"
+                  className="flex items-center gap-3 p-3 border border-[#e2e5e9] rounded-[5px] bg-gray-50 hover:bg-gray-100 transition-colors"
                 >
                   <div className="cursor-move text-gray-400">
                     <GripVertical className="h-5 w-5" />
                   </div>
                   
                   <div
-                    className="w-8 h-8 rounded-md shrink-0"
+                    className="w-8 h-8 rounded-[5px] shrink-0"
                     style={{ backgroundColor: stage.color }}
                   />
 
@@ -240,12 +240,13 @@ export function ManageColumnsModal({
                             s.id === stage.id ? { ...s, name: e.target.value } : s
                           ));
                         }}
-                        className="flex-1"
+                        className="flex-1 rounded-[5px]"
                       />
                       <Button
                         size="sm"
                         onClick={() => handleUpdateStage(stage.id, { name: stage.name, color: stage.color })}
                         disabled={loading}
+                        className="!rounded-[5px]"
                       >
                         Save
                       </Button>
@@ -256,6 +257,7 @@ export function ManageColumnsModal({
                           setEditingStage(null);
                           fetchStages();
                         }}
+                        className="!rounded-[5px]"
                       >
                         Cancel
                       </Button>
@@ -267,6 +269,7 @@ export function ManageColumnsModal({
                         size="sm"
                         variant="ghost"
                         onClick={() => setEditingStage(stage.id)}
+                        className="!rounded-[5px]"
                       >
                         <Pencil className="h-4 w-4" />
                       </Button>
@@ -275,6 +278,7 @@ export function ManageColumnsModal({
                         variant="ghost"
                         onClick={() => handleDeleteStage(stage.id)}
                         disabled={loading}
+                        className="!rounded-[5px]"
                       >
                         <Trash2 className="h-4 w-4 text-red-500" />
                       </Button>
@@ -296,7 +300,7 @@ export function ManageColumnsModal({
                   placeholder="e.g., Ideation, Review, Published"
                   value={newStageName}
                   onChange={(e) => setNewStageName(e.target.value)}
-                  className="mt-1 border-gray-300 rounded-lg placeholder:text-gray-400 placeholder:italic"
+                  className="mt-1 border-gray-300 rounded-[5px] placeholder:text-gray-400 placeholder:not-italic"
                 />
               </div>
 
@@ -310,7 +314,7 @@ export function ManageColumnsModal({
                 onClick={handleAddStage}
                 disabled={loading || !newStageName.trim()}
                 type="button"
-                className="w-full inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#2463EB] text-white text-base font-semibold px-5 py-2.5 border-0 shadow-sm hover:bg-[#3B82F6] hover:shadow-md active:bg-[#1D4ED8] active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50"
+                className="w-full inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[5px] bg-[#2463EB] text-white text-base font-semibold px-5 py-2.5 border-0 shadow-sm hover:bg-[#3B82F6] hover:shadow-md active:bg-[#1D4ED8] active:scale-[0.98] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50"
               >
                 <Plus className="h-4 w-4" />
                 Add Column
@@ -323,7 +327,7 @@ export function ManageColumnsModal({
           <Button 
             variant="outline" 
             onClick={() => onOpenChange(false)}
-            className="rounded-full bg-white text-gray-600 hover:bg-gray-50 border-0 font-normal"
+            className="!rounded-[5px] bg-white text-gray-600 hover:bg-gray-50 border-0 font-normal"
           >
             Close
           </Button>

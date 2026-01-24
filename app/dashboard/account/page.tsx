@@ -129,26 +129,23 @@ export default function AccountPage() {
       const formData = new FormData();
       formData.append("file", compressedFile);
 
-      // Get fresh session and refresh if needed
-      let { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      // Get fresh user to ensure token is valid (this will refresh session if needed)
+      const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
       
-      // If no session or error, try to refresh
-      if (sessionError || !session?.access_token) {
-        const { data: { session: refreshedSession }, error: refreshError } = await supabase.auth.refreshSession();
-        if (refreshError || !refreshedSession?.access_token) {
-          toast({
-            title: "Authentication error",
-            description: "Please log in again to upload your avatar",
-            variant: "destructive",
-          });
-          setUploading(false);
-          return;
-        }
-        session = refreshedSession;
+      if (userError || !currentUser) {
+        toast({
+          title: "Authentication error",
+          description: "Please log in again to upload your avatar",
+          variant: "destructive",
+        });
+        setUploading(false);
+        return;
       }
+
+      // Get session after getUser (which may have refreshed it)
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
       
-      // Verify we have a valid token
-      if (!session?.access_token) {
+      if (sessionError || !session?.access_token) {
         toast({
           title: "Authentication error",
           description: "No authentication token available. Please log in again.",
@@ -169,6 +166,7 @@ export default function AccountPage() {
       
       const url = `${normalizedBackendUrl}/api/uploads/avatar`;
 
+      // Ensure we don't set Content-Type header - browser will set it with boundary for FormData
       const response = await fetch(url, {
         method: "POST",
         headers: {
@@ -293,10 +291,10 @@ export default function AccountPage() {
 
       <div className="bg-white rounded-xl p-6">
         <div className="mb-6">
-          <h2 className="text-xl font-bold text-gray-900">
+          <h2 className="text-2xl font-bold text-[#1A1A1A]">
             Profile Information
           </h2>
-          <p className="text-base text-gray-700 mt-1">
+          <p className="text-base font-normal text-[#555555] mt-1">
             Update your personal details and profile picture
           </p>
         </div>
@@ -354,7 +352,7 @@ export default function AccountPage() {
                 </button>
               )}
             </div>
-            <p className="text-xs text-gray-500 text-center">
+            <p className="text-xs text-[#6B7280] text-center">
               JPG, PNG, or WebP. Max 5MB. Will be resized to 400x400px.
             </p>
           </div>
@@ -373,7 +371,7 @@ export default function AccountPage() {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="Enter your full name"
-                className="h-10 rounded-lg border-gray-200 text-base text-gray-900"
+                className="h-[38px] rounded-[6px] border-[#E5E7EB] text-base text-gray-900 placeholder:text-[#9CA3AF]"
               />
             </div>
 
@@ -381,7 +379,7 @@ export default function AccountPage() {
               type="button"
               onClick={handleSaveName}
               disabled={saving || !fullName.trim()}
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-[#2463EB] text-white text-base font-semibold px-4 py-2 border-0 shadow-sm hover:bg-[#3B82F6] hover:shadow-md active:bg-[#1D4ED8] transition-all disabled:bg-[#8dadf2] disabled:cursor-not-allowed"
+              className="inline-flex items-center justify-center whitespace-nowrap rounded-[6px] bg-[#9FB8FF] text-white text-base font-normal px-4 py-2 border-0 hover:bg-[#8BA5FF] active:bg-[#7D95FF] transition-colors disabled:bg-[#C4D4FF] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Save Name
@@ -399,9 +397,9 @@ export default function AccountPage() {
                 type="email"
                 value={email}
                 disabled
-                className="h-10 rounded-lg border-gray-200 bg-white text-base text-gray-600"
+                className="h-[38px] rounded-[6px] border-[#E5E7EB] bg-white text-base text-[#6B7280]"
               />
-              <p className="text-xs text-gray-500 italic">
+              <p className="text-xs text-[#9CA3AF] italic">
                 Your email address cannot be changed
               </p>
             </div>
@@ -413,7 +411,7 @@ export default function AccountPage() {
               <Input
                 value={user?.created_at ? new Date(user.created_at).toLocaleDateString() : "N/A"}
                 disabled
-                className="h-10 rounded-lg border-gray-200 bg-white text-base text-gray-600"
+                className="h-[38px] rounded-[6px] border-[#E5E7EB] bg-white text-base text-[#6B7280]"
               />
             </div>
           </div>

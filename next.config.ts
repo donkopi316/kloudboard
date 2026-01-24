@@ -30,7 +30,7 @@ const nextConfig: NextConfig = {
         protocol: "https",
         hostname: "s3.eu-central-003.backblazeb2.com",
         port: "",
-        pathname: "/file/**",
+        pathname: "/**",
       },
       {
         protocol: "https",

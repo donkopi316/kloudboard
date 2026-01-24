@@ -478,7 +478,7 @@ export function KanbanBoard({
               { }
               <div
                 className={cn(
-                  "flex flex-col flex-shrink-0 bg-background/50 backdrop-blur-sm rounded-lg shadow-sm border border-border/40 overflow-hidden transition-all duration-300 ease-in-out",
+                  "flex flex-col flex-shrink-0 bg-background/50 backdrop-blur-sm rounded-[5px] shadow-sm border border-[#e2e5e9] overflow-hidden transition-all duration-300 ease-in-out",
                   showArchive ? "w-96" : "w-16 cursor-pointer hover:bg-muted/30"
                 )}
                 onClick={() => !showArchive && setShowArchive(true)}
@@ -487,7 +487,7 @@ export function KanbanBoard({
                   className={cn(
                     "flex transition-all duration-300",
                     showArchive
-                      ? "h-auto px-3 py-3 border-b border-border/40 items-center gap-2 bg-muted/10 backdrop-blur-sm"
+                      ? "h-auto px-3 py-3 border-b border-[#e2e5e9] items-center gap-2 bg-muted/10 backdrop-blur-sm"
                       : "h-full flex-col items-center py-4 gap-6"
                   )}
                   style={{ borderTop: "3px solid #10b981" }}
@@ -536,14 +536,14 @@ export function KanbanBoard({
 
                 {showArchive && (
                   <div className="flex-1 flex flex-col overflow-hidden">
-                    <div className="p-2 border-b border-gray-100">
+                    <div className="p-2 border-b border-[#e2e5e9]">
                       <div className="relative">
                         <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
                         <Input
                           placeholder="Search completed..."
                           value={archiveSearch}
                           onChange={(e) => setArchiveSearch(e.target.value)}
-                          className="pl-8 h-8 text-sm bg-background/50 border-border/50 focus-visible:ring-1"
+                          className="pl-8 h-8 text-sm bg-background/50 border-[#e2e5e9] focus-visible:ring-1"
                         />
                       </div>
                     </div>

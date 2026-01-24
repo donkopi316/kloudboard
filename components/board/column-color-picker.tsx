@@ -61,7 +61,7 @@ export function ColumnColorPicker({ value, onChange, label }: ColumnColorPickerP
             key={color.value}
             type="button"
             onClick={() => handlePresetClick(color.value)}
-            className="relative group w-full aspect-square rounded-md border-2 transition-all hover:scale-110 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+            className="relative group w-full aspect-square rounded-[5px] border-2 transition-all hover:scale-110 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
             style={{
               backgroundColor: color.value,
               borderColor: value === color.value && !isCustom ? "#000000" : "transparent",
@@ -85,7 +85,7 @@ export function ColumnColorPicker({ value, onChange, label }: ColumnColorPickerP
               type="color"
               value={customColor}
               onChange={handleCustomColorChange}
-              className="w-20 h-10 rounded-lg cursor-pointer border border-gray-300"
+              className="w-20 h-10 rounded-[5px] cursor-pointer border border-gray-300"
             />
           </div>
           <div className="flex-1">
@@ -101,7 +101,7 @@ export function ColumnColorPicker({ value, onChange, label }: ColumnColorPickerP
                 }
               }}
               placeholder="#000000"
-              className="w-full px-3 py-2 text-base border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary"
+              className="w-full px-3 py-2 text-base border border-gray-300 rounded-[5px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary"
             />
           </div>
         </div>

@@ -68,9 +68,6 @@ function AccountSidebarNav() {
 
   return (
     <nav className="space-y-6 px-4 pt-6 pb-4">
-      <div className="px-3 mb-4">
-        <h2 className="text-xl font-bold text-gray-900">Account Settings</h2>
-      </div>
       {accountSections.map((section) => (
         <div key={section.id} className="space-y-1">
           <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 px-3">
@@ -132,7 +129,7 @@ export function AccountLayout({ children }: AccountLayoutProps) {
 
   return (
     <div className="flex flex-1 min-h-0 bg-[#FAFAFA]">
-      <aside className="w-56 flex flex-col border-r border-[#e2e5e9] shrink-0 bg-white">
+      <aside className="w-56 flex flex-col border-r border-[#FAFAFA] shrink-0 bg-[#FAFAFA]">
         <div className="flex-1 overflow-y-auto">
           <AccountSidebarNav />
         </div>

@@ -72,7 +72,7 @@ export function PageNavbar({
 export function PageToolbar({ children, className = "" }: PageToolbarProps) {
   return (
     <div
-      className={`flex-shrink-0 h-14 px-8 bg-[#f2eeee] border-b border-[#e2e5e9] flex items-center ${className}`}
+      className={`flex-shrink-0 h-14 px-8 bg-[#fafafa] border-b border-[#e2e5e9] flex items-center ${className}`}
     >
       {children}
     </div>

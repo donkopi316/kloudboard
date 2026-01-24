@@ -91,7 +91,7 @@ export default function BoardPage() {
               variant="outline" 
               size="sm"
               onClick={() => setManageColumnsOpen(true)}
-              className="bg-white"
+              className="bg-white !rounded-[5px]"
             >
               <Layout className="h-4 w-4 mr-2" />
               Manage Columns
@@ -100,7 +100,7 @@ export default function BoardPage() {
               variant="outline" 
               size="sm"
               onClick={handleManageTemplates} 
-              className="bg-white"
+              className="bg-white !rounded-[5px]"
             >
               <Settings className="h-4 w-4 mr-2" />
               Templates
@@ -109,7 +109,7 @@ export default function BoardPage() {
           <Button 
             onClick={handleCreateVideo} 
             size="sm"
-            className="bg-[#2463eb] text-white hover:bg-[#4a7cf5]"
+            className="bg-[#2463eb] text-white hover:bg-[#4a7cf5] !rounded-[5px]"
           >
             <Plus className="h-4 w-4 mr-2" />
             New Item

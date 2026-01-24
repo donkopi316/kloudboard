@@ -66,7 +66,7 @@ export function DriveToolbar({
 }: DriveToolbarProps) {
   return (
     <div className="flex flex-col border-b border-[#e2e5e9]">
-      {}
+      { }
       {folderPath.length > 0 && (
         <div className="flex items-center gap-1 px-6 py-2 text-sm border-b bg-muted/30">
           <button
@@ -136,7 +136,7 @@ export function DriveToolbar({
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-9 gap-2 rounded-lg border-[#E0E7ED] bg-white text-[#1A202C] hover:bg-gray-50 hover:border-gray-300 active:bg-gray-100 cursor-pointer rounded-[12%]"
+                    className="h-[29px] gap-2 !rounded-[5px] border-[#E0E7ED] bg-white text-[#1A202C] hover:bg-gray-50 hover:border-gray-300 active:bg-gray-100 cursor-pointer shadow-none hover:shadow-none"
                   >
                     <Plus className="h-4 w-4 text-[#1A202C]" />
                     <span className="hidden sm:inline">New</span>
@@ -157,7 +157,7 @@ export function DriveToolbar({
               <Button
                 size="sm"
                 onClick={onUpload}
-                className="h-9 gap-2 rounded-lg border-0 bg-[#2563EB] text-white shadow-sm hover:bg-[#1d4ed8] active:bg-[#1e40af]"
+                className="h-[29px] gap-2 !rounded-[5px] border-0 bg-[#2563EB] text-white shadow-none hover:shadow-none hover:bg-[#1d4ed8] active:bg-[#1e40af]"
               >
                 <Upload className="h-4 w-4 text-white" />
                 <span className="hidden sm:inline">Upload</span>
@@ -166,7 +166,7 @@ export function DriveToolbar({
           )}
         </div>
 
-        {}
+        { }
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#C2CAD4]" />
           <Input
@@ -174,7 +174,7 @@ export function DriveToolbar({
             placeholder="Search files..."
             value={searchQuery}
             onChange={(e) => onSearchChange?.(e.target.value)}
-            className="h-9 w-full pl-9 pr-8 bg-white border-[#E4E7EB] placeholder:text-[#C2CAD4] rounded-lg"
+            className="h-9 w-full pl-9 pr-8 bg-white border-[#E4E7EB] placeholder:text-[#C2CAD4] rounded-[5px] shadow-none"
           />
           {searchQuery && (
             <button
@@ -192,7 +192,7 @@ export function DriveToolbar({
               <Button
                 variant="outline"
                 size="sm"
-                className="h-9 gap-2 rounded-lg border-[#E4E7EB] bg-white text-[#6B7280] hover:bg-gray-50 hover:border-gray-300"
+                className="h-[29px] gap-2 !rounded-[5px] border-[#E4E7EB] bg-white text-[#6B7280] hover:bg-gray-50 hover:border-gray-300 shadow-none hover:shadow-none"
               >
                 <ArrowUpDown className="h-4 w-4 text-[#6B7280]" />
                 <span className="hidden sm:inline">Sort</span>
@@ -214,13 +214,13 @@ export function DriveToolbar({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <div className="flex items-center rounded-lg border border-[#E4E7EB] overflow-hidden">
+          <div className="flex items-center rounded-[5px] border border-[#E4E7EB] overflow-hidden shadow-none">
             <Button
               variant="ghost"
               size="icon"
               onClick={() => onViewModeChange("grid")}
               className={cn(
-                "h-9 w-9 rounded-r-none border-0",
+                "h-[27px] w-[27px] rounded-r-none border-0 shadow-none hover:shadow-none",
                 viewMode === "grid" ? "bg-[#F3F4F6]" : "bg-white",
               )}
             >
@@ -237,7 +237,7 @@ export function DriveToolbar({
               size="icon"
               onClick={() => onViewModeChange("list")}
               className={cn(
-                "h-9 w-9 rounded-l-none border-0",
+                "h-[27px] w-[27px] rounded-l-none border-0 shadow-none hover:shadow-none",
                 viewMode === "list" ? "bg-[#F3F4F6]" : "bg-white",
               )}
             >

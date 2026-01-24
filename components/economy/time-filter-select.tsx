@@ -12,7 +12,7 @@ interface TimeFilterSelectProps {
 export function TimeFilterSelect({ value, onChange }: TimeFilterSelectProps) {
   return (
     <Select value={value} onValueChange={(v) => onChange(v as TimeFilter)}>
-      <SelectTrigger className="w-[130px] h-9 text-sm">
+      <SelectTrigger className="w-[130px] h-[32px] text-sm !rounded-[5px]">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

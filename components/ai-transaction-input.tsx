@@ -96,13 +96,13 @@ export function AITransactionInput({ type, onParsed, existingPaymentSources, cur
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           disabled={loading}
-          className="flex-1"
+          className="flex-1 rounded-[5px] shadow-none"
         />
         <Button
           onClick={handleParse}
           disabled={loading || !input.trim()}
           size="icon"
-          className="shrink-0 bg-[#8dadf2] text-white hover:bg-[#7a9de8] active:bg-[#6b8dde] disabled:opacity-50"
+          className="shrink-0 !rounded-[5px] bg-[#8dadf2] text-white hover:bg-[#7a9de8] active:bg-[#6b8dde] disabled:opacity-50"
         >
           {loading ? (
             <Loader2 className="h-4 w-4 animate-spin text-white" />

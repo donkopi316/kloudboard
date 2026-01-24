@@ -111,7 +111,7 @@ export function CreateVideoModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px] bg-[hsl(210deg_20%_98.04%)]">
+      <DialogContent className="sm:max-w-[500px] bg-[#ffffff] !rounded-[5px]">
         <DialogHeader>
           <DialogTitle>Create New Item</DialogTitle>
         </DialogHeader>
@@ -125,6 +125,7 @@ export function CreateVideoModal({
               onChange={(e) => setTitle(e.target.value)}
               placeholder="New Item Title"
               disabled={loading}
+              className="rounded-[5px] border-[#e2e5e9] shadow-none"
             />
           </div>
 
@@ -137,6 +138,7 @@ export function CreateVideoModal({
               placeholder="Brief description of the item..."
               rows={3}
               disabled={loading}
+              className="rounded-[5px] border-[#e2e5e9] shadow-none"
             />
           </div>
 
@@ -147,7 +149,7 @@ export function CreateVideoModal({
               onValueChange={(value) => setTemplateId(value === "none" ? "" : value)}
               disabled={loading || loadingTemplates}
             >
-              <SelectTrigger>
+              <SelectTrigger className="rounded-[5px] border-[#e2e5e9] shadow-none">
                 <SelectValue placeholder="Start from scratch or choose a template" />
               </SelectTrigger>
               <SelectContent>
@@ -177,6 +179,7 @@ export function CreateVideoModal({
               value={dueDate}
               onChange={(e) => setDueDate(e.target.value)}
               disabled={loading}
+              className="rounded-[5px] border-[#e2e5e9] shadow-none"
             />
           </div>
 
@@ -186,10 +189,15 @@ export function CreateVideoModal({
               variant="outline"
               onClick={() => onOpenChange(false)}
               disabled={loading}
+              className="h-[34px] !rounded-[5px]"
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={loading}>
+            <Button
+              type="submit"
+              disabled={loading}
+              className="h-[34px] !rounded-[5px] bg-[#2463eb] hover:bg-[#3B82F6] active:bg-[#1D4ED8] text-white"
+            >
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Create Video
             </Button>

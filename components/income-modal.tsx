@@ -367,7 +367,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto bg-[#F9FAFB]">
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto bg-[#F9FAFB] !rounded-[5px]">
         <DialogHeader>
           <DialogTitle className="text-lg font-bold text-[#1A202C]">{income ? "Edit Income" : "Add Income"}</DialogTitle>
           <DialogDescription className="text-sm text-[#6B7280]">
@@ -384,7 +384,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
               variant="ghost"
               size="sm"
               onClick={() => setIncomeType(null)}
-              className="mb-4"
+              className="mb-4 h-[36px] !rounded-[5px]"
             >
               ← Change income type
             </Button>
@@ -417,6 +417,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   required
+                  className="rounded-[5px] shadow-none"
                 />
               </div>
 
@@ -432,6 +433,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
                   value={formData.amount}
                   onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
                   required
+                  className="rounded-[5px] shadow-none"
                 />
               </div>
             </div>
@@ -447,6 +449,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
                   value={formData.date}
                   onChange={(e) => setFormData({ ...formData, date: e.target.value })}
                   required
+                  className="rounded-[5px] shadow-none"
                 />
               </div>
 
@@ -457,7 +460,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
                     value={formData.category_id}
                     onValueChange={(value) => setFormData({ ...formData, category_id: value })}
                   >
-                    <SelectTrigger className="flex-1">
+                    <SelectTrigger className="flex-1 rounded-[5px] shadow-none">
                       <SelectValue placeholder="Select category" />
                     </SelectTrigger>
                     <SelectContent>
@@ -480,6 +483,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
                     size="icon"
                     onClick={() => setShowCategoryModal(true)}
                     title="Add new category"
+                    className="!rounded-[5px]"
                   >
                     <Plus className="h-4 w-4" />
                   </Button>
@@ -495,7 +499,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
                     value={formData.payment_source}
                     onValueChange={(value) => setFormData({ ...formData, payment_source: value })}
                   >
-                    <SelectTrigger className="flex-1">
+                    <SelectTrigger className="flex-1 rounded-[5px] shadow-none">
                       <SelectValue placeholder="Select payment source" />
                     </SelectTrigger>
                     <SelectContent>
@@ -512,6 +516,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
                     size="icon"
                     onClick={() => setShowPaymentSourceModal(true)}
                     title="Add new payment source"
+                    className="!rounded-[5px]"
                   >
                     <Plus className="h-4 w-4" />
                   </Button>
@@ -526,7 +531,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
                       value={formData.company_id}
                       onValueChange={(value) => setFormData({ ...formData, company_id: value })}
                     >
-                      <SelectTrigger className="flex-1">
+                      <SelectTrigger className="flex-1 rounded-[5px] shadow-none">
                         <SelectValue placeholder="Select company" />
                       </SelectTrigger>
                       <SelectContent>
@@ -543,6 +548,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
                       size="icon"
                       onClick={() => setShowCompanyModal(true)}
                       title="Add new company"
+                      className="!rounded-[5px]"
                     >
                       <Plus className="h-4 w-4" />
                     </Button>
@@ -559,6 +565,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
                 rows={3}
                 value={formData.notes}
                 onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                className="rounded-[5px] shadow-none"
               />
             </div>
 
@@ -569,7 +576,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
                   id="recurring"
                   checked={isRecurring}
                   onChange={(e) => setIsRecurring(e.target.checked)}
-                  className="h-4 w-4 rounded border-gray-300"
+                  className="h-4 w-4 rounded-[5px] border-gray-300"
                 />
                 <Label htmlFor="recurring" className="cursor-pointer">
                   This is recurring income
@@ -586,7 +593,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
                         setFormData({ ...formData, recurring_interval: value })
                       }
                     >
-                      <SelectTrigger>
+                      <SelectTrigger className="rounded-[5px] shadow-none">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -609,7 +616,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
                         year: 'numeric'
                       }) : ''}
                       disabled
-                      className="bg-muted"
+                      className="bg-muted rounded-[5px] shadow-none"
                     />
                     <p className="text-xs text-muted-foreground">
                       Auto-calculated based on frequency
@@ -620,13 +627,13 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
             </div>
 
             <div className="flex justify-end gap-3 pt-4">
-              <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
+              <Button type="button" variant="outline" onClick={onClose} disabled={loading} className="h-[36px] !rounded-[5px]">
                 Cancel
               </Button>
               <Button
                 type="submit"
                 disabled={loading}
-                className="bg-[#2463eb] text-white hover:bg-[#4a7cf5] active:bg-[#1d4ed8]"
+                className="h-[36px] !rounded-[5px] bg-[#2463eb] text-white hover:bg-[#4a7cf5] active:bg-[#1d4ed8]"
               >
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {income ? "Update Income" : "Add Income"}

@@ -165,13 +165,13 @@ export function FeedbackWidget({
         <button
           type="button"
           title={isCollapsed ? "Feedback" : undefined}
-          className="w-full flex items-center h-11 rounded-lg text-sm font-medium transition-colors cursor-pointer overflow-hidden text-gray-500 hover:bg-[#eef2ff] hover:text-[#6366f1]"
+          className="w-full flex items-center h-11 rounded-lg text-[13px] font-medium transition-colors cursor-pointer overflow-hidden text-gray-500 hover:bg-[#eeeeee] active:bg-[#e8e8e8]"
         >
           <div className="w-11 h-11 flex items-center justify-center shrink-0 pointer-events-none">
-            <MessageSquare size={20} strokeWidth={1.75} className="text-current" />
+            <MessageSquare size={13} strokeWidth={1.75} className="text-current" />
           </div>
           <span
-            className={`truncate transition-all duration-200 pointer-events-none ${sidebarMode === "expanded"
+            className={`truncate text-[13px] transition-all duration-200 pointer-events-none ${sidebarMode === "expanded"
                 ? "opacity-100 w-auto"
                 : "opacity-0 w-0 group-hover/sidebar:w-auto group-hover/sidebar:opacity-100"
               }`}

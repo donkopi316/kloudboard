@@ -112,7 +112,7 @@ export function ExportDataButton({ income, expenses, timeFilter }: ExportDataBut
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" disabled={exporting}>
+        <Button variant="outline" size="sm" disabled={exporting} className="h-[29px] !rounded-[5px]">
           {exporting ? (
             <Loader2 className="h-4 w-4 mr-2 animate-spin" />
           ) : (

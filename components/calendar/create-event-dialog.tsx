@@ -578,7 +578,7 @@ export function CreateEventDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-125 max-h-[90vh] overflow-y-auto bg-[hsl(210deg_20%_98.04%)]" >
+            <DialogContent className="sm:max-w-125 max-h-[90vh] overflow-y-auto bg-[hsl(210deg_20%_98.04%)] !rounded-[5px] shadow-none">
             <DialogHeader>
                     <DialogTitle>
                         {eventType === "video" ? "Add New Video to Calendar" : eventType === "meeting" ? "Schedule Meeting" : "Create Event"}
@@ -624,7 +624,7 @@ export function CreateEventDialog({
                             placeholder="e.g., Review project proposal"
                             value={title}
                             onChange={(e) => setTitle(e.target.value)}
-                            className="placeholder:italic"
+                            className="rounded-[5px] shadow-none placeholder:italic"
                         />
                     </div>
 
@@ -636,6 +636,7 @@ export function CreateEventDialog({
                             value={description}
                             onChange={(e) => setDescription(e.target.value)}
                             rows={3}
+                            className="rounded-[5px] shadow-none"
                         />
                     </div>
 
@@ -667,6 +668,7 @@ export function CreateEventDialog({
                                     type="date"
                                     value={date}
                                     onChange={(e) => setDate(e.target.value)}
+                                    className="rounded-[5px] shadow-none"
                                 />
                             </div>
                             <div className="space-y-2">
@@ -680,6 +682,7 @@ export function CreateEventDialog({
                                     value={time}
                                     onChange={(e) => setTime(e.target.value)}
                                     disabled={eventType === "event" && allDay}
+                                    className="rounded-[5px] shadow-none"
                                 />
                             </div>
                             <div className="space-y-2">
@@ -693,13 +696,14 @@ export function CreateEventDialog({
                                     value={endTime}
                                     onChange={(e) => setEndTime(e.target.value)}
                                     disabled={eventType === "event" && allDay}
+                                    className="rounded-[5px] shadow-none"
                                 />
                             </div>
                         </div>
                     )}
 
                     {eventType === "meeting" && !checkingGoogleConnection && (
-                        <div className="rounded-lg border p-3 bg-gray-50">
+                        <div className="rounded-[5px] border p-3 bg-gray-50 shadow-none">
                             <div className="flex items-start gap-3">
                                 {isGoogleConnected ? (
                                     <>
@@ -724,7 +728,7 @@ export function CreateEventDialog({
                                                 size="sm"
                                                 variant="outline"
                                                 onClick={handleConnectGoogle}
-                                                className="h-7 text-xs"
+                                                className="h-7 text-xs !rounded-[5px] shadow-none"
                                             >
                                                 Connect Now
                                             </Button>
@@ -745,7 +749,7 @@ export function CreateEventDialog({
                             {attendees.length > 0 && (
                                 <div className="space-y-1.5">
                                     {attendees.map((attendee, index) => (
-                                        <div key={index} className="flex items-center justify-between text-sm bg-gray-50 px-3 py-2 rounded-md">
+                                        <div key={index} className="flex items-center justify-between text-sm bg-gray-50 px-3 py-2 rounded-[5px]">
                                             <div className="flex items-center gap-2">
                                                 {attendee.type === "internal" ? (
                                                     <span className="px-1.5 py-0.5 text-xs bg-blue-100 text-blue-700 rounded">Team</span>
@@ -759,7 +763,7 @@ export function CreateEventDialog({
                                                 variant="ghost"
                                                 size="sm"
                                                 onClick={() => setAttendees(attendees.filter((_, i) => i !== index))}
-                                                className="h-6 w-6 p-0"
+                                                className="h-6 w-6 p-0 !rounded-[5px]"
                                             >
                                                 ×
                                             </Button>
@@ -768,7 +772,7 @@ export function CreateEventDialog({
                                 </div>
                             )}
 
-                            <div className="border rounded-lg p-3 space-y-3">
+                            <div className="border rounded-[5px] p-3 space-y-3 shadow-none">
                                 <RadioGroup value={attendeeType} onValueChange={(value: string) => setAttendeeType(value as "internal" | "external")}>
                                     <div className="flex items-center space-x-2">
                                         <RadioGroupItem value="internal" id="internal" />
@@ -783,7 +787,7 @@ export function CreateEventDialog({
                                 <div className="flex gap-2">
                                     {attendeeType === "internal" ? (
                                         <Select value={selectedInternalUser} onValueChange={setSelectedInternalUser}>
-                                            <SelectTrigger className="flex-1">
+                                            <SelectTrigger className="flex-1 rounded-[5px] shadow-none">
                                                 <SelectValue placeholder="Select team member" />
                                             </SelectTrigger>
                                             <SelectContent>
@@ -808,7 +812,7 @@ export function CreateEventDialog({
                                                     handleAddAttendee();
                                                 }
                                             }}
-                                            className="flex-1"
+                                            className="flex-1 rounded-[5px] shadow-none"
                                         />
                                     )}
                                     <Button
@@ -816,6 +820,7 @@ export function CreateEventDialog({
                                         onClick={handleAddAttendee}
                                         size="sm"
                                         disabled={attendeeType === "internal" ? !selectedInternalUser : !externalEmail.trim()}
+                                        className="!rounded-[5px] shadow-none"
                                     >
                                         Add
                                     </Button>
@@ -830,6 +835,7 @@ export function CreateEventDialog({
                                 id="all-day"
                                 checked={allDay}
                                 onCheckedChange={(checked) => setAllDay(checked as boolean)}
+                                className="rounded-[5px] shadow-none"
                             />
                             <Label htmlFor="all-day" className="text-sm font-normal cursor-pointer">
                                 All day event
@@ -848,7 +854,7 @@ export function CreateEventDialog({
                                             key={presetColor}
                                             type="button"
                                             onClick={() => setColor(presetColor)}
-                                            className={`w-7 h-7 rounded-md transition-all ${color === presetColor
+                                            className={`w-7 h-7 rounded-[5px] transition-all shadow-none ${color === presetColor
                                                 ? "ring-2 ring-offset-2 ring-gray-900 scale-110"
                                                 : "hover:scale-105"
                                                 }`}
@@ -863,7 +869,7 @@ export function CreateEventDialog({
                                             key={presetColor}
                                             type="button"
                                             onClick={() => setColor(presetColor)}
-                                            className={`w-7 h-7 rounded-md transition-all ${color === presetColor
+                                            className={`w-7 h-7 rounded-[5px] transition-all shadow-none ${color === presetColor
                                                 ? "ring-2 ring-offset-2 ring-gray-900 scale-110"
                                                 : "hover:scale-105"
                                                 }`}
@@ -876,9 +882,9 @@ export function CreateEventDialog({
 
                             <div className="relative">
                                 <Label htmlFor="custom-color" className="sr-only">Custom Color</Label>
-                                <div className="flex items-center gap-2 px-3 py-1.5 border border-gray-200 rounded-md hover:border-gray-300 transition-colors cursor-pointer h-15">
+                                <div className="flex items-center gap-2 px-3 py-1.5 border border-gray-200 rounded-[5px] hover:border-gray-300 transition-colors cursor-pointer h-15 shadow-none">
                                     <div
-                                        className="w-5 h-5 rounded border border-gray-300 shrink-0"
+                                        className="w-5 h-5 rounded-[5px] border border-gray-300 shrink-0"
                                         style={{ backgroundColor: color }}
                                     />
                                     <span className="text-xs text-gray-600 whitespace-nowrap">Custom</span>
@@ -897,14 +903,14 @@ export function CreateEventDialog({
                 </div>
 
                 <DialogFooter>
-                    <Button variant="outline" onClick={() => onOpenChange(false)}>
+                    <Button variant="outline" onClick={() => onOpenChange(false)} className="!rounded-[5px] shadow-none">
                         Cancel
                     </Button>
                     <Button 
                         onClick={handleCreateEvent} 
                         disabled={submitting}
                         style={{ backgroundColor: '#2563EB', color: '#FFFFFF' }}
-                        className="hover:bg-[#1d4ed8]"
+                        className="!rounded-[5px] shadow-none hover:bg-[#1d4ed8]"
                     >
                         {submitting ? (
                             <>

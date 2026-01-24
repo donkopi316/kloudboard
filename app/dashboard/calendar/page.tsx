@@ -747,7 +747,7 @@ function CalendarPageContent() {
             <Button
               onClick={() => setEventDialogOpen(true)}
               size="sm"
-              className="h-8 px-4 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium"
+              className="h-8 px-4 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-[5px]"
             >
               <Plus className="h-4 w-4 mr-1.5" />
               New Event
@@ -765,7 +765,7 @@ function CalendarPageContent() {
               </Button>
             )}
 
-            <div className="flex items-center border border-gray-200 rounded-md bg-white">
+            <div className="flex items-center border border-gray-200 rounded-[5px] bg-white">
               <Select value={view} onValueChange={(v: any) => setView(v)}>
                 <SelectTrigger className="w-20 h-8 text-sm border-0 focus:ring-0">
                   <SelectValue placeholder="View" />
@@ -800,7 +800,7 @@ function CalendarPageContent() {
               variant="outline"
               size="sm"
               onClick={navigateToday}
-              className="h-8 px-3 text-sm text-gray-600 hover:text-gray-900 border-gray-200"
+              className="h-8 px-3 text-sm text-gray-600 hover:text-gray-900 border-gray-200 !rounded-[5px]"
             >
               Today
             </Button>

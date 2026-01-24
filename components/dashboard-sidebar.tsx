@@ -412,6 +412,7 @@ export function DashboardSidebar({
     isExpanded = false,
     onToggle,
     isChild = false,
+    isParent,
   }: {
     icon: any;
     label: string;
@@ -421,6 +422,7 @@ export function DashboardSidebar({
     isExpanded?: boolean;
     onToggle?: () => void;
     isChild?: boolean;
+    isParent?: boolean;
   }) => {
     const active = path ? isActive(path) : false;
 
@@ -433,11 +435,11 @@ export function DashboardSidebar({
     };
 
     const linkClasses = cn(
-      `w-full flex items-center h-8 ${SIDEBAR_PADDING_X} rounded-lg transition-colors cursor-pointer text-left relative group`,
-      isChild && "ml-4 h-7 rounded-lg",
+      `w-full flex items-center h-8 ${SIDEBAR_PADDING_X} rounded-[5px] transition-colors cursor-pointer text-left relative group`,
+      isChild && "h-7 rounded-[5px]",
       active
-        ? "bg-[#e8e8e8] text-gray-900 font-medium"
-        : "text-gray-600 hover:bg-[#eeeeee] active:bg-[#e8e8e8] hover:text-gray-900",
+        ? "bg-[#e8e8e8] text-[#2e2e30] font-medium rounded-[5px]"
+        : "text-[#2e2e30] hover:bg-[#eeeeee] hover:rounded-[5px] active:bg-[#e8e8e8] active:rounded-[5px] hover:text-[#2e2e30]",
     );
 
     if (path && !hasChildren) {
@@ -447,14 +449,16 @@ export function DashboardSidebar({
           className={linkClasses}
           onClick={() => setMobileOpen(false)}
         >
-          <Icon
-            size={isChild ? 16 : 18}
-            strokeWidth={1.5}
-            className={cn(
-              "mr-3 shrink-0",
-              active ? "text-gray-900" : "text-gray-500 group-hover:text-[#000736] hover:text-[#000736]",
-            )}
-          />
+          {isParent ? (<></>) : (
+            <Icon
+              size={isChild ? 16 : 18}
+              strokeWidth={1.5}
+              className={cn(
+                "mr-3 shrink-0",
+                active ? "text-gray-900" : "text-gray-500 group-hover:text-[#000736] hover:text-[#000736]",
+              )}
+            />
+          )}
           <span
             className={cn(
               "truncate",
@@ -481,15 +485,16 @@ export function DashboardSidebar({
 
     return (
       <button onClick={handleClick} className={linkClasses}>
-        <Icon
-          size={isChild ? 16 : 18}
-          strokeWidth={1.5}
-          className={cn(
-            "mr-3 shrink-0",
-            active ? "text-gray-900" : "text-gray-500 group-hover:text-[#000736] hover:text-[#000736]",
-          )}
-        />
-
+        {isParent ? (<></>) : (
+          <Icon
+            size={isChild ? 16 : 18}
+            strokeWidth={1.5}
+            className={cn(
+              "mr-3 shrink-0",
+              active ? "text-[#2e2e30]" : "text-[#2e2e30] group-hover:text-[#2e2e30] hover:text-[#2e2e30]",
+            )}
+          />
+        )}
         <span
           className={cn(
             "truncate",
@@ -538,7 +543,7 @@ export function DashboardSidebar({
     return (
       <>
         <div className="flex-1 flex flex-col pt-0 overflow-y-auto overflow-x-hidden">
-          <div className={cn("mb-4 relative z-10 pointer-events-auto", SIDEBAR_PADDING_X)}>
+          <div className={cn("mb-[1px] relative z-10 pointer-events-auto", SIDEBAR_PADDING_X, "-ml-[4px]")}>
             <ChannelSelector
               projects={projects}
               currentProjectId={currentProjectId}
@@ -551,6 +556,7 @@ export function DashboardSidebar({
           <nav className={cn("space-y-0.5", SIDEBAR_PADDING_X)}>
             <div
               className={cn(
+                "mb-[15px]",
                 currentProjectId &&
                 !permissionsLoading &&
                 permissions &&
@@ -563,6 +569,7 @@ export function DashboardSidebar({
 
             <div
               className={cn(
+                "mb-[15px]",
                 currentProjectId &&
                 !permissionsLoading &&
                 permissions &&
@@ -576,6 +583,7 @@ export function DashboardSidebar({
                 hasChildren={true}
                 isExpanded={expandedSections.has("content")}
                 onToggle={() => toggleSection("content")}
+                isParent={true}
               />
               {(expandedSections.has("content") || closingSections.has("content")) && (
                 <div
@@ -615,6 +623,7 @@ export function DashboardSidebar({
 
             <div
               className={cn(
+                "mb-[15px]",
                 currentProjectId &&
                 !permissionsLoading &&
                 permissions &&
@@ -629,6 +638,7 @@ export function DashboardSidebar({
                 hasChildren={true}
                 isExpanded={expandedSections.has("economy")}
                 onToggle={() => toggleSection("economy")}
+                isParent={true}
               />
               {(expandedSections.has("economy") || closingSections.has("economy")) && (
                 <div
@@ -828,7 +838,7 @@ export function DashboardSidebar({
           <SheetContent
             side="left"
             forceMount
-            className="p-0 bg-[#dedede] w-[230px] mobile-sidebar-sheet overflow-hidden rounded-[3px]"
+            className="p-0 bg-[#dedede] w-[250px] mobile-sidebar-sheet overflow-hidden rounded-[3px]"
           >
             <VisuallyHidden>
               <SheetTitle>Navigation Menu</SheetTitle>
@@ -841,8 +851,8 @@ export function DashboardSidebar({
       </div>
 
       <aside
-        className="hidden lg:flex flex-col h-full bg-[#f2f2f2] z-40 shrink-0 border-r border-[#e2e5e9]"
-        style={{ width: "230px" }}
+        className="hidden lg:flex flex-col h-full bg-[#f2f2f2] z-40 shrink-0"
+        style={{ width: "250px" }}
       >
         <SidebarContent />
       </aside>

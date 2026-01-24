@@ -75,9 +75,8 @@ export default function DashboardPage() {
       if (data?.error === "not_configured") {
         toast({
           title: "Coming Soon",
-          description: `${
-            platform.charAt(0).toUpperCase() + platform.slice(1)
-          } connection is coming soon! OAuth integration is being set up.`,
+          description: `${platform.charAt(0).toUpperCase() + platform.slice(1)
+            } connection is coming soon! OAuth integration is being set up.`,
         });
         return;
       }
@@ -683,14 +682,14 @@ export default function DashboardPage() {
                   <div className="flex items-center gap-3">
                     <Button
                       variant="outline"
-                      className="text-sm bg-white border-gray-200 hover:bg-gray-50 transition-all shadow-sm font-medium rounded-lg"
+                      className="text-sm bg-white border-gray-200 hover:bg-gray-50 transition-all shadow-sm font-medium rounded-[5px] h-[36px] px-3.5"
                       onClick={() => router.push("/dashboard/board")}
                     >
-                      <Plus className="h-4 w-4 mr-2" />
+                      <Plus className="h-3.5 w-3.5 mr-1.5" />
                       Create Content
                     </Button>
                     <Button
-                      className="text-sm bg-blue-600 hover:bg-blue-700 text-white shadow-sm font-medium rounded-lg"
+                      className="text-sm bg-blue-600 hover:bg-blue-700 text-white shadow-sm font-medium rounded-[5px] h-[36px] px-3.5"
                       onClick={() => setShowConnectModal(true)}
                     >
                       Connect Platform
@@ -699,7 +698,7 @@ export default function DashboardPage() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
-                  <div className="bg-white rounded-2xl p-7 shadow-sm border border-gray-100">
+                  <div className="bg-white rounded-[5px] p-7 shadow-sm border border-gray-100">
                     <div className="flex flex-col h-full justify-between">
                       <div>
                         <div className="text-4xl font-bold text-gray-900 mb-1.5 tracking-tight">
@@ -736,7 +735,7 @@ export default function DashboardPage() {
                     </div>
                   </div>
 
-                  <div className="bg-white rounded-2xl p-7 shadow-sm border border-gray-100">
+                  <div className="bg-white rounded-[5px] p-7 shadow-sm border border-gray-100">
                     <div className="flex flex-col h-full justify-between">
                       <div>
                         <div className="text-4xl font-bold text-gray-900 mb-1.5 tracking-tight">
@@ -773,7 +772,7 @@ export default function DashboardPage() {
                     </div>
                   </div>
 
-                  <div className="bg-white rounded-2xl p-7 shadow-sm border border-gray-100">
+                  <div className="bg-white rounded-[5px] p-7 shadow-sm border border-gray-100">
                     <div className="flex flex-col h-full justify-between">
                       <div>
                         <div className="text-4xl font-bold text-gray-900 mb-1.5 tracking-tight">
@@ -838,7 +837,7 @@ export default function DashboardPage() {
                       </p>
                       <Button
                         onClick={() => setShowConnectModal(true)}
-                        className="bg-blue-600 hover:bg-blue-700 text-white shadow-sm px-6 rounded-lg font-medium"
+                        className="bg-blue-600 hover:bg-blue-700 text-white shadow-sm font-medium h-[36px] px-3.5 rounded-[5px]"
                       >
                         Connect Platform
                       </Button>
