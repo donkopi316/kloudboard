@@ -150,9 +150,9 @@ async function fetchChannelAttachments(
     return cached.promise;
   }
 
-  const fetchPromise = fetch(
-    `/api/projects/${projectId}/chat/channels/${channelId}/attachments`,
-  )
+  const base = getChatBackendBase();
+  const url = `${base}/api/projects/${projectId}/chat/channels/${channelId}/attachments`;
+  const fetchPromise = fetch(url)
     .then((res) => res.json())
     .then((data) => {
       const urlMap: Record<string, string> = {};
@@ -500,6 +500,15 @@ const pinnedMessagesCache = new Map<
   { data: Set<string>; timestamp: number }
 >();
 
+/** Base URL for chat APIs so requests hit the backend (e.g. port 5000 in dev), not the frontend. */
+function getChatBackendBase(): string {
+  if (typeof window !== "undefined" && window.location.port === "3000") {
+    return "http://localhost:5000";
+  }
+  const base = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
+  return base.replace(/\/$/, "").replace(/\/api$/, "");
+}
+
 interface MessageListProps {
   messages: ChannelMessageWithUser[];
   loading: boolean;
@@ -593,13 +602,9 @@ export function MessageList({
           headers["Authorization"] = `Bearer ${accessToken}`;
         }
 
-        const response = await fetch(
-          `/api/projects/${projectId}/chat/channels/${channelId}/pins`,
-          {
-            method: "GET",
-            headers,
-          },
-        );
+        const base = getChatBackendBase();
+        const url = `${base}/api/projects/${projectId}/chat/channels/${channelId}/pins`;
+        const response = await fetch(url, { method: "GET", headers, cache: "no-store" });
         if (response.ok) {
           const data = await response.json();
           const pins = data.pins || [];
@@ -657,8 +662,7 @@ export function MessageList({
           headers["Authorization"] = `Bearer ${accessToken}`;
         }
 
-        const rawBase = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000";
-        const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
+        const base = getChatBackendBase();
         const messageIds = messages.map((m) => m.id).join(",");
         const url = `${base}/api/projects/${projectId}/chat/channels/${channelId}/messages/bulk-metadata?message_ids=${encodeURIComponent(messageIds)}`;
         const response = await fetch(url, {
@@ -745,8 +749,7 @@ export function MessageList({
               headers["Authorization"] = `Bearer ${accessToken}`;
             }
 
-            const rawBase = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000";
-            const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
+            const base = getChatBackendBase();
             const url = `${base}/api/projects/${projectId}/chat/channels/${channelId}/messages/bulk-metadata?message_ids=${encodeURIComponent(parentId)}`;
 
             // Fetch updated thread metadata from backend
@@ -802,13 +805,9 @@ export function MessageList({
           headers["Authorization"] = `Bearer ${accessToken}`;
         }
 
-        const response = await fetch(
-          `/api/projects/${projectId}/chat/channels/${channelId}/pins`,
-          {
-            method: "GET",
-            headers,
-          },
-        );
+        const base = getChatBackendBase();
+        const url = `${base}/api/projects/${projectId}/chat/channels/${channelId}/pins`;
+        const response = await fetch(url, { method: "GET", headers, cache: "no-store" });
         if (response.ok) {
           const data = await response.json();
           const pins = data.pins || [];
@@ -1044,10 +1043,9 @@ function MessageItem({
           headers["Authorization"] = `Bearer ${accessToken}`;
         }
 
-        const response = await fetch(
-          `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/reactions`,
-          { headers },
-        );
+        const base = getChatBackendBase();
+        const url = `${base}/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/reactions`;
+        const response = await fetch(url, { headers });
         if (response.ok) {
           const data = await response.json();
           const grouped = data.grouped || [];
@@ -1110,13 +1108,12 @@ function MessageItem({
           deleteHeaders["Authorization"] = `Bearer ${accessToken}`;
         }
 
-        const res = await fetch(
-          `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/reactions?emoji=${encodeURIComponent(emoji)}`,
-          {
-            method: "DELETE",
-            headers: deleteHeaders,
-          },
-        );
+        const base = getChatBackendBase();
+        const deleteUrl = `${base}/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/reactions?emoji=${encodeURIComponent(emoji)}`;
+        const res = await fetch(deleteUrl, {
+          method: "DELETE",
+          headers: deleteHeaders,
+        });
         if (!res.ok) {
           const error = await res.json();
           console.error("Failed to remove reaction:", error);
@@ -1132,14 +1129,13 @@ function MessageItem({
           postHeaders["Authorization"] = `Bearer ${accessToken}`;
         }
 
-        const res = await fetch(
-          `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/reactions`,
-          {
-            method: "POST",
-            headers: postHeaders,
-            body: JSON.stringify({ emoji }),
-          },
-        );
+        const base = getChatBackendBase();
+        const postUrl = `${base}/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/reactions`;
+        const res = await fetch(postUrl, {
+          method: "POST",
+          headers: postHeaders,
+          body: JSON.stringify({ emoji }),
+        });
         if (!res.ok) {
           const error = await res.json();
           console.error("Failed to add reaction:", error);
@@ -1165,11 +1161,17 @@ function MessageItem({
   const handlePinMessage = async () => {
     setPinLoading(true);
     try {
+      const supabaseClient = createClient();
+      const session = await supabaseClient.auth.getSession();
+      const accessToken = session.data.session?.access_token;
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      if (accessToken) {
+        headers["Authorization"] = `Bearer ${accessToken}`;
+      }
+      const base = getChatBackendBase();
+      const pinUrl = `${base}/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/pin`;
       if (isPinned) {
-        const res = await fetch(
-          `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/pin`,
-          { method: "DELETE" },
-        );
+        const res = await fetch(pinUrl, { method: "DELETE", headers });
         if (!res.ok) {
           const error = await res.json();
           throw new Error(error.error || "Failed to unpin message");
@@ -1181,10 +1183,7 @@ function MessageItem({
           description: "The message has been unpinned from this channel",
         });
       } else {
-        const res = await fetch(
-          `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/pin`,
-          { method: "POST" },
-        );
+        const res = await fetch(pinUrl, { method: "POST", headers });
         if (!res.ok) {
           const error = await res.json();
           throw new Error(error.error || "Failed to pin message");

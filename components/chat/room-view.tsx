@@ -584,6 +584,53 @@ export function RoomView({
               }
             }
           )
+          .on(
+            "broadcast",
+            { event: "message_updated" },
+            (payload) => {
+              try {
+                const { message_id, channel_id, content, is_edited, updated_at } = payload.payload as {
+                  message_id: string;
+                  channel_id: string;
+                  content?: string;
+                  is_edited?: boolean;
+                  updated_at?: string;
+                };
+                if (channel_id !== channel.id) return;
+
+                setMessages(prev =>
+                  prev.map(msg =>
+                    msg.id === message_id
+                      ? {
+                          ...msg,
+                          ...(content !== undefined && { content }),
+                          ...(is_edited !== undefined && { is_edited }),
+                          ...(updated_at !== undefined && { updated_at }),
+                        }
+                      : msg
+                  ));
+              } catch {
+                // Silently handle
+              }
+            }
+          )
+          .on(
+            "broadcast",
+            { event: "message_deleted" },
+            (payload) => {
+              try {
+                const { message_id, channel_id } = payload.payload as {
+                  message_id: string;
+                  channel_id: string;
+                };
+                if (channel_id !== channel.id) return;
+                setMessages(prev => prev.filter(msg => msg.id !== message_id));
+                setThreadMessage(prev => (prev?.id === message_id ? null : prev));
+              } catch {
+                // Silently handle
+              }
+            }
+          )
           .subscribe((status, err) => {
             subscriptionStatusRef.current = status as any;
 
