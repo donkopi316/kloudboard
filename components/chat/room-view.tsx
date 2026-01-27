@@ -736,14 +736,17 @@ export function RoomView({
         headers["Authorization"] = `Bearer ${accessToken}`;
       }
 
-      const response = await fetch(`/api/projects/${projectId}/chat/messages`, {
+      const rawBase = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000";
+      const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
+      const messagesUrl = `${base}/api/projects/${projectId}/chat/messages`;
+
+      const response = await fetch(messagesUrl, {
         method: "POST",
         headers,
         body: JSON.stringify({
           channelId: channel.id,
           content: content.trim(),
         }),
-        // Prevent any redirects or navigation
         redirect: "manual",
       });
 
@@ -756,14 +759,13 @@ export function RoomView({
 
         if (newToken) {
           headers["Authorization"] = `Bearer ${newToken}`;
-          const retryResponse = await fetch(`/api/projects/${projectId}/chat/messages`, {
+          const retryResponse = await fetch(messagesUrl, {
             method: "POST",
             headers,
             body: JSON.stringify({
               channelId: channel.id,
               content: content.trim(),
             }),
-            // Prevent any redirects or navigation
             redirect: "manual",
           });
 
@@ -858,7 +860,11 @@ export function RoomView({
         headers["Authorization"] = `Bearer ${accessToken}`;
       }
 
-      const response = await fetch(`/api/projects/${projectId}/chat/messages/${messageId}`, {
+      const rawBase = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000";
+      const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
+      const url = `${base}/api/projects/${projectId}/chat/messages/${messageId}`;
+
+      const response = await fetch(url, {
         method: "PATCH",
         headers,
         body: JSON.stringify({
@@ -907,7 +913,11 @@ export function RoomView({
         headers["Authorization"] = `Bearer ${accessToken}`;
       }
 
-      const response = await fetch(`/api/projects/${projectId}/chat/messages/${messageId}`, {
+      const rawBase = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000";
+      const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
+      const url = `${base}/api/projects/${projectId}/chat/messages/${messageId}`;
+
+      const response = await fetch(url, {
         method: "DELETE",
         headers,
       });
