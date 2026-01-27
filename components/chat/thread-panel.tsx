@@ -41,6 +41,7 @@ export function ThreadPanel({
   const [replyContent, setReplyContent] = useState("");
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
   const supabase = createClient();
   const { toast } = useToast();
   const prevReplyCountRef = useRef(0);
@@ -362,10 +363,17 @@ export function ThreadPanel({
 
   const parentAuthor = teamMembers.find(tm => tm.user_id === parentMessage.user_id);
 
+  const handleClose = () => {
+    setIsClosing(true);
+    setTimeout(() => onClose(), 300);
+  };
+
   return (
-    <div className="w-96 border-l border-border bg-background flex flex-col h-full">
+    <div
+      className={`w-96 border-l border-[#e2e5e9] bg-background flex flex-col h-full shrink-0 ${isClosing ? "thread-panel-animate-out" : "thread-panel-animate-in"}`}
+    >
       { }
-      <div className="p-4 border-b border-border flex items-center justify-between flex-shrink-0">
+      <div className="h-16 px-4 border-b border-[#e2e5e9] flex items-center justify-between flex-shrink-0">
         <div className="flex items-center gap-2">
           <MessageSquare className="h-5 w-5" />
           <h3 className="font-semibold">Thread</h3>
@@ -373,14 +381,14 @@ export function ThreadPanel({
         <Button
           variant="ghost"
           size="icon"
-          onClick={onClose}
+          onClick={handleClose}
         >
           <X className="h-4 w-4" />
         </Button>
       </div>
 
       { }
-      <div className="p-4 border-b border-border bg-accent/50 flex-shrink-0">
+      <div className="p-4 border-b border-[#e2e5e9] bg-accent/50 flex-shrink-0">
         <div className="flex gap-3">
           <Avatar className="h-10 w-10 flex-shrink-0">
             <AvatarImage src={parentMessage.user_avatar_url} />
@@ -397,7 +405,7 @@ export function ThreadPanel({
                 {format(new Date(parentMessage.created_at), "h:mm a")}
               </span>
             </div>
-            <p className="text-sm break-words">
+            <p className="text-sm break-words text-[#8393ab]">
               {parentMessage.content}
             </p>
           </div>
@@ -473,7 +481,7 @@ export function ThreadPanel({
                         {format(new Date(reply.created_at), "h:mm a")}
                       </span>
                     </div>
-                    <p className="text-sm break-words">
+                    <p className="text-sm break-words text-[#8393ab]">
                       {reply.content}
                     </p>
                   </div>
@@ -484,7 +492,7 @@ export function ThreadPanel({
         )}
       </ScrollArea>
 
-      <Separator />
+      <Separator className="bg-[#e2e5e9]" />
 
       { }
       <div className="p-4 flex-shrink-0">

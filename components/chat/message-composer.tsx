@@ -183,7 +183,7 @@ export function MessageComposer({
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter") {
       if (e.shiftKey) {
-        return; 
+        return;
       }
 
       const cursorPos = textareaRef.current?.selectionStart || 0;
@@ -195,16 +195,16 @@ export function MessageComposer({
 
       if (isInListMode) {
         e.preventDefault();
-        
+
         if (currentLine.trim() === '-') {
-          const newText = message.substring(0, cursorPos - currentLine.length) + 
-                         message.substring(cursorPos);
+          const newText = message.substring(0, cursorPos - currentLine.length) +
+            message.substring(cursorPos);
           setMessage(newText);
         } else {
           const afterText = message.substring(cursorPos);
           const newText = textBeforeCursor + '\n- ' + afterText;
           setMessage(newText);
-          
+
           setTimeout(() => {
             if (textareaRef.current) {
               const newPos = cursorPos + 3;
@@ -236,7 +236,7 @@ export function MessageComposer({
 
     const textBeforeCursor = value.substring(0, cursorPos);
     const lastAtIndex = textBeforeCursor.lastIndexOf("@");
-    
+
     if (lastAtIndex !== -1) {
       const textAfterAt = textBeforeCursor.substring(lastAtIndex + 1);
       const charBeforeAt = lastAtIndex > 0 ? textBeforeCursor[lastAtIndex - 1] : " ";
@@ -256,16 +256,16 @@ export function MessageComposer({
 
   const handleEmojiSelect = (emojiData: { emoji: string }) => {
     if (!textareaRef.current) return;
-    
+
     const start = textareaRef.current.selectionStart;
     const end = textareaRef.current.selectionEnd;
     const beforeText = message.substring(0, start);
     const afterText = message.substring(end);
-    
+
     const newText = `${beforeText}${emojiData.emoji}${afterText}`;
     setMessage(newText);
     setEmojiPickerOpen(false);
-    
+
     setTimeout(() => {
       if (textareaRef.current) {
         const newCursorPos = start + emojiData.emoji.length;
@@ -277,17 +277,17 @@ export function MessageComposer({
 
   const handleMentionSelect = (member: TeamMember) => {
     if (mentionStartIndex === null || !textareaRef.current) return;
-    
+
     const displayName = member.full_name || member.email?.split("@")[0] || "user";
     const beforeMention = message.substring(0, mentionStartIndex);
     const cursorPos = textareaRef.current.selectionStart;
     const afterMention = message.substring(cursorPos);
-    
+
     const newText = `${beforeMention}@${displayName} ${afterMention}`;
     setMessage(newText);
     setMentionOpen(false);
     setMentionStartIndex(null);
-    
+
     setTimeout(() => {
       if (textareaRef.current) {
         const newCursorPos = beforeMention.length + displayName.length + 2;
@@ -299,17 +299,17 @@ export function MessageComposer({
 
   const handleAtButtonClick = () => {
     if (!textareaRef.current) return;
-    
+
     const start = textareaRef.current.selectionStart;
     const beforeText = message.substring(0, start);
     const afterText = message.substring(start);
-    
+
     const newText = `${beforeText}@${afterText}`;
     setMessage(newText);
     setMentionStartIndex(start);
     setMentionSearch("");
     setMentionOpen(true);
-    
+
     setTimeout(() => {
       if (textareaRef.current) {
         textareaRef.current.focus();
@@ -354,7 +354,7 @@ export function MessageComposer({
       if (file.type.startsWith("image/")) {
         newPreviews.push(URL.createObjectURL(file));
       } else {
-        newPreviews.push(""); 
+        newPreviews.push("");
       }
     }
 
@@ -370,7 +370,7 @@ export function MessageComposer({
 
   const filteredMembers = teamMembers.filter(member => {
     if (member.user_id === userId) return false;
-    
+
     const name = member.full_name?.toLowerCase() || "";
     const email = member.email?.toLowerCase() || "";
     return name.includes(mentionSearch) || email.includes(mentionSearch);
@@ -461,13 +461,13 @@ export function MessageComposer({
                   const cursorPos = textareaRef.current.selectionStart;
                   const beforeText = message.substring(0, cursorPos);
                   const afterText = message.substring(cursorPos);
-                  
+
                   const needsNewline = cursorPos > 0 && beforeText[cursorPos - 1] !== '\n';
                   const prefix = needsNewline ? '\n- ' : '- ';
-                  
+
                   const newText = beforeText + prefix + afterText;
                   setMessage(newText);
-                  
+
                   setTimeout(() => {
                     if (textareaRef.current) {
                       const newPos = cursorPos + prefix.length;
@@ -601,9 +601,7 @@ export function MessageComposer({
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           placeholder={`Message ${channelName}`}
-          className="min-h-[80px] max-h-[200px] resize-none bg-background/50 border-border/50 focus-visible:ring-1 focus-visible:ring-primary/20"
-          // Keep input enabled - user can type while message is sending
-          // Only disable send button to prevent duplicate sends
+          className="min-h-[80px] max-h-[200px] resize-none bg-background/50 border border-[#e2e5e9] focus-visible:ring-1 focus-visible:ring-primary/20"
         />
         <Button
           type="button"

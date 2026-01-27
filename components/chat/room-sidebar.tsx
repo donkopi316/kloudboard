@@ -101,7 +101,7 @@ export function RoomSidebar({
               placeholder="Search..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-8 h-8 text-sm bg-gray-50 border-[#e2e5e9] focus-visible:ring-1 focus-visible:ring-primary/20 transition-all"
+              className="pl-8 h-8 text-sm bg-gray-50 border-[#e2e5e9] rounded-[5px] shadow-none focus-visible:ring-1 focus-visible:ring-primary/20 transition-all"
             />
           </div>
 
@@ -119,7 +119,7 @@ export function RoomSidebar({
             {unreadInboxCount > 0 && (
               <Badge
                 variant="default"
-                className="ml-auto h-5 min-w-[20px] px-1.5 text-xs"
+                className="ml-auto h-5 min-w-[20px] px-1.5 text-xs rounded-full"
               >
                 {unreadInboxCount}
               </Badge>

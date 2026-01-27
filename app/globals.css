@@ -1202,3 +1202,31 @@ div[data-state="open"][role="listbox"] [role="option"]:nth-child(5) {
 div[data-state="open"][role="listbox"] [role="option"]:nth-child(n+6) {
   animation-delay: 0.3s;
 }
+
+/* Thread panel slide-in from right to left when opened */
+@keyframes thread-panel-slide-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.thread-panel-animate-in {
+  animation: thread-panel-slide-in 0.3s ease-out forwards;
+}
+
+/* Thread panel slide-out to the right when closed (multiply button) */
+@keyframes thread-panel-slide-out {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.thread-panel-animate-out {
+  animation: thread-panel-slide-out 0.3s ease-in forwards;
+}

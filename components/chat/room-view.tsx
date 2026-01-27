@@ -147,17 +147,16 @@ export function RoomView({
 
     setLoading(true);
     try {
-      // Use cached token if available, otherwise fetch and cache
+      // Use cached token if available, otherwise fetch and cache. Never call API without a token.
       let accessToken = accessTokenRef.current;
       if (!accessToken) {
         const session = await supabase.auth.getSession();
         accessToken = session.data.session?.access_token || null;
         accessTokenRef.current = accessToken;
       }
-
-      const headers: HeadersInit = { "Content-Type": "application/json" };
-      if (accessToken) {
-        headers["Authorization"] = `Bearer ${accessToken}`;
+      if (!accessToken) {
+        setLoading(false);
+        return; // Skip request when no session — avoids 401 from "No authorization token provided"
       }
 
       const rawBase =
@@ -167,10 +166,26 @@ export function RoomView({
       const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
       const apiUrl = `${base}/api/projects/${projectId}/chat/channels/${channel.id}/messages`;
 
-      const response = await fetch(apiUrl, {
-        method: "GET",
-        headers,
-      });
+      const doFetch = (token: string) => {
+        const headers: HeadersInit = {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        };
+        return fetch(apiUrl, { method: "GET", headers });
+      };
+
+      let response = await doFetch(accessToken);
+
+      // On 401, refresh session and retry once (handles expired token or stale cache)
+      if (response.status === 401) {
+        accessTokenRef.current = null;
+        const session = await supabase.auth.getSession();
+        const newToken = session.data.session?.access_token || null;
+        accessTokenRef.current = newToken;
+        if (newToken) {
+          response = await doFetch(newToken);
+        }
+      }
 
       if (!response.ok) {
         let errorMessage = "Failed to load messages";
@@ -265,11 +280,7 @@ export function RoomView({
               accessToken = session.data.session?.access_token || null;
               accessTokenRef.current = accessToken;
             }
-
-            const headers: HeadersInit = { "Content-Type": "application/json" };
-            if (accessToken) {
-              headers["Authorization"] = `Bearer ${accessToken}`;
-            }
+            if (!accessToken) return;
 
             const rawBase =
               process.env.NEXT_PUBLIC_BACKEND_URL ||
@@ -277,8 +288,20 @@ export function RoomView({
               "http://localhost:5000";
             const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
             const apiUrl = `${base}/api/projects/${projectId}/chat/channels/${channel.id}/messages`;
+            const doFetch = (token: string) =>
+              fetch(apiUrl, {
+                method: "GET",
+                headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+              });
 
-            const response = await fetch(apiUrl, { method: "GET", headers });
+            let response = await doFetch(accessToken);
+            if (response.status === 401) {
+              accessTokenRef.current = null;
+              const session = await supabase.auth.getSession();
+              const newToken = session.data.session?.access_token || null;
+              accessTokenRef.current = newToken;
+              if (newToken) response = await doFetch(newToken);
+            }
 
             if (response.ok) {
               const data = await response.json();
@@ -343,11 +366,7 @@ export function RoomView({
           accessToken = session.data.session?.access_token || null;
           accessTokenRef.current = accessToken;
         }
-
-        const headers: HeadersInit = { "Content-Type": "application/json" };
-        if (accessToken) {
-          headers["Authorization"] = `Bearer ${accessToken}`;
-        }
+        if (!accessToken) return;
 
         const rawBase =
           process.env.NEXT_PUBLIC_BACKEND_URL ||
@@ -355,11 +374,20 @@ export function RoomView({
           "http://localhost:5000";
         const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
         const apiUrl = `${base}/api/projects/${projectId}/chat/channels/${channel.id}/messages`;
+        const doFetch = (token: string) =>
+          fetch(apiUrl, {
+            method: "GET",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          });
 
-        const response = await fetch(apiUrl, {
-          method: "GET",
-          headers,
-        });
+        let response = await doFetch(accessToken);
+        if (response.status === 401) {
+          accessTokenRef.current = null;
+          const session = await supabase.auth.getSession();
+          const newToken = session.data.session?.access_token || null;
+          accessTokenRef.current = newToken;
+          if (newToken) response = await doFetch(newToken);
+        }
 
         if (response.ok) {
           const data = await response.json();
@@ -813,6 +841,14 @@ export function RoomView({
   };
 
   const handleEditMessage = async (messageId: string, content: string) => {
+    const trimmed = content.trim();
+    const previous = messages.find((m) => m.id === messageId);
+
+    // Optimistic update: show edited content immediately so there's no 2–3 second delay
+    setMessages((prev) =>
+      prev.map((m) => (m.id === messageId ? { ...m, content: trimmed, is_edited: true } : m))
+    );
+
     try {
       const session = await supabase.auth.getSession();
       const accessToken = session.data.session?.access_token;
@@ -826,7 +862,7 @@ export function RoomView({
         method: "PATCH",
         headers,
         body: JSON.stringify({
-          content: content.trim(),
+          content: trimmed,
         }),
       });
 
@@ -847,10 +883,21 @@ export function RoomView({
         description: message,
         variant: "destructive",
       });
+      // Revert to previous content on failure
+      if (previous) {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === messageId ? { ...previous } : m))
+        );
+      }
     }
   };
 
   const handleDeleteMessage = async (messageId: string) => {
+    // Optimistic update: remove from UI immediately so there's no 2–3 second delay
+    const removed = messages.find((m) => m.id === messageId);
+    setMessages((prev) => prev.filter((m) => m.id !== messageId));
+    if (threadMessage?.id === messageId) setThreadMessage(null);
+
     try {
       const session = await supabase.auth.getSession();
       const accessToken = session.data.session?.access_token;
@@ -873,6 +920,10 @@ export function RoomView({
         } catch {
           errorMessage = `HTTP ${response.status}: ${response.statusText}`;
         }
+        // Restore message on failure
+        if (removed) {
+          setMessages((prev) => [...prev, removed].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()));
+        }
         throw new Error(errorMessage);
       }
     } catch (error) {
@@ -882,6 +933,10 @@ export function RoomView({
         description: message,
         variant: "destructive",
       });
+      // Restore message on network/other error
+      if (removed) {
+        setMessages((prev) => [...prev, removed].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()));
+      }
     }
   };
 

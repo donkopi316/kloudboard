@@ -186,7 +186,7 @@ export function CreateChannelModal({
               placeholder="e.g., marketing, design, announcements"
               disabled={loading}
               style={{ borderRadius: '5px' }}
-              className="[&>input]:rounded-[5px]"
+              className="[&>input]:rounded-[5px] shadow-none"
             />
           </div>
 
@@ -199,7 +199,7 @@ export function CreateChannelModal({
               placeholder="What is this channel about?"
               disabled={loading}
               style={{ borderRadius: '5px' }}
-              className="[&>input]:rounded-[5px]"
+              className="[&>input]:rounded-[5px] shadow-none"
             />
           </div>
 
@@ -231,7 +231,7 @@ export function CreateChannelModal({
                 </Button>
               </div>
             </div>
-            <div className="space-y-2 max-h-48 overflow-y-auto border p-3" style={{ borderRadius: '5px' }}>
+            <div className="space-y-2 max-h-48 overflow-y-auto border border-[#e2e5e9] p-3" style={{ borderRadius: '5px' }}>
               {selectableMembers.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No team members available</p>
               ) : (

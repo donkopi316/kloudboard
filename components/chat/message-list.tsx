@@ -30,11 +30,11 @@ function DateDivider({ date }: { date: Date }) {
   else if (isYesterday(date)) label = "Yesterday";
   return (
     <div className="flex items-center my-4">
-      <div className="flex-1 h-px bg-border" />
+      <div className="flex-1 h-px bg-[#e2e5e9]" />
       <span className="mx-3 text-xs text-muted-foreground bg-background px-2 py-0.5 rounded">
         {label}
       </span>
-      <div className="flex-1 h-px bg-border" />
+      <div className="flex-1 h-px bg-[#e2e5e9]" />
     </div>
   );
 }
@@ -543,7 +543,7 @@ export function MessageList({
     setBulkThreads(prev => {
       const current = prev[parentMessageId];
       const now = new Date().toISOString();
-      
+
       return {
         ...prev,
         [parentMessageId]: {
@@ -708,12 +708,12 @@ export function MessageList({
         async (payload) => {
           try {
             const newMessage = payload.new as any;
-            
+
             // Only process replies (messages with parent_id)
             if (!newMessage.parent_id) return;
 
             const parentId = newMessage.parent_id;
-            
+
             // Check if this parent message is in our current messages list
             const parentMessage = messages.find(m => m.id === parentId);
             if (!parentMessage) return;
@@ -723,7 +723,7 @@ export function MessageList({
             // Update optimistically immediately
             const replier = teamMembers.find(tm => tm.user_id === newMessage.user_id);
             const replierName = replier?.full_name || replier?.email?.split('@')[0] || 'Unknown';
-            
+
             setBulkThreads(prev => {
               const current = prev[parentId] || { reply_count: 0, last_reply_at: '', last_replier_name: undefined };
               return {
@@ -1327,10 +1327,10 @@ function MessageItem({
                 autoFocus
               />
               <div className="flex gap-2">
-                <Button size="sm" onClick={handleSaveEdit}>
+                <Button size="sm" onClick={handleSaveEdit} className="rounded-[5px] bg-[#155dfc] text-white hover:bg-[#155dfc]/90">
                   Save
                 </Button>
-                <Button size="sm" variant="ghost" onClick={handleCancelEdit}>
+                <Button size="sm" variant="ghost" onClick={handleCancelEdit} className="rounded-[5px]">
                   Cancel
                 </Button>
               </div>
