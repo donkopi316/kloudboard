@@ -84,12 +84,31 @@ export function MessageComposer({
   const MAX_FILES = 10;
   const { toast } = useToast();
 
-  const handleSend = async () => {
+  const handleSend = async (e?: React.MouseEvent | React.FormEvent) => {
+    // Prevent any form submission or default behavior
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.nativeEvent?.stopImmediatePropagation?.();
+    }
+
     const hasMessage = message.trim();
     const hasFiles = pendingFiles.length > 0;
 
-    if (!hasMessage && !hasFiles) return;
-    if (sending || uploading) return;
+    if (!hasMessage && !hasFiles) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      return;
+    }
+    if (sending || uploading) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      return;
+    }
 
     if (hasFiles) {
       setUploading(true);
@@ -137,6 +156,11 @@ export function MessageComposer({
 
       if (textareaRef.current) {
         textareaRef.current.style.height = "auto";
+        // Immediately refocus so user can continue typing
+        // Use setTimeout to ensure focus happens after state updates
+        setTimeout(() => {
+          textareaRef.current?.focus();
+        }, 0);
       }
     }
   };
@@ -190,7 +214,8 @@ export function MessageComposer({
         }
       } else {
         e.preventDefault();
-        handleSend();
+        e.stopPropagation();
+        handleSend(e);
       }
     }
   };
@@ -577,10 +602,16 @@ export function MessageComposer({
           onBlur={() => setIsFocused(false)}
           placeholder={`Message ${channelName}`}
           className="min-h-[80px] max-h-[200px] resize-none bg-background/50 border-border/50 focus-visible:ring-1 focus-visible:ring-primary/20"
-          disabled={sending}
+          // Keep input enabled - user can type while message is sending
+          // Only disable send button to prevent duplicate sends
         />
         <Button
-          onClick={handleSend}
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            handleSend(e);
+          }}
           disabled={(!message.trim() && pendingFiles.length === 0) || sending || uploading}
           size="icon"
           className="h-10 w-10 flex-shrink-0"

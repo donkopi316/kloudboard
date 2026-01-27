@@ -55,7 +55,7 @@ export default function DrivePage() {
 
   const currentProjectId = projectId || getProjectId();
   const { completedCount, isUploading } = useProjectUploads(currentProjectId);
-  
+
   useEffect(() => {
     console.log('[Drive] Upload tracking state:', {
       projectId,
@@ -98,8 +98,7 @@ export default function DrivePage() {
       }
 
       const url = `/api/projects/${projectId}/drive/files?${params.toString()}`;
-      console.log('[Drive] Fetching files from:', url);
-      
+
       const response = await fetch(url, {
         credentials: "include",
         headers: {
@@ -108,7 +107,6 @@ export default function DrivePage() {
       });
 
       if (response.status === 404) {
-        console.log('[Drive] Files endpoint returned 404');
         setFiles([]);
         setLoading(false);
         return;
@@ -124,8 +122,7 @@ export default function DrivePage() {
       }
 
       const data = await response.json();
-      console.log('[Drive] Files fetched:', data.files?.length || 0, 'files');
-      
+
       const mappedFiles: DriveFile[] = (data.files || []).map(
         (file: any) => ({
           ...file,
@@ -136,8 +133,7 @@ export default function DrivePage() {
           shared: false,
         })
       );
-      
-      console.log('[Drive] Mapped files:', mappedFiles.length, 'files');
+
       setFiles(mappedFiles);
     } catch (error) {
       console.error("[Drive] Error fetching files:", error);
@@ -165,43 +161,38 @@ export default function DrivePage() {
   const uploadModalClosedRef = useRef(true);
   const wasUploadingRef = useRef(false);
   const refreshIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  
+
   useEffect(() => {
     if (completedCount !== prevCompletedCountRef.current) {
-      console.log(`[Drive] completedCount changed: ${prevCompletedCountRef.current} -> ${completedCount}, currentProjectId: ${currentProjectId}`);
       prevCompletedCountRef.current = completedCount;
     }
   }, [completedCount, currentProjectId]);
-  
+
   useEffect(() => {
     if (completedCount > prevCompletedCountRef.current && currentProjectId) {
-      console.log(`[Drive] Upload completed detected! Count: ${prevCompletedCountRef.current} -> ${completedCount}`);
-      
+
       if (refreshIntervalRef.current) {
         clearInterval(refreshIntervalRef.current);
         refreshIntervalRef.current = null;
       }
-      
-      console.log('[Drive] Immediate refresh after upload completion');
+
       fetchFiles();
       refreshQuota();
-      
+
       const delays = [500, 1000, 2000, 3000, 5000];
       delays.forEach((delay, index) => {
         setTimeout(() => {
-          console.log(`[Drive] Refresh attempt ${index + 2} after ${delay}ms`);
           fetchFiles();
           refreshQuota();
         }, delay);
       });
-      
+
       let pollCount = 0;
       refreshIntervalRef.current = setInterval(() => {
         pollCount++;
-        console.log(`[Drive] Polling for new files (attempt ${pollCount})`);
         fetchFiles();
         refreshQuota();
-        
+
         if (pollCount >= 5) {
           if (refreshIntervalRef.current) {
             clearInterval(refreshIntervalRef.current);
@@ -209,7 +200,7 @@ export default function DrivePage() {
           }
         }
       }, 2000);
-      
+
       return () => {
         if (refreshIntervalRef.current) {
           clearInterval(refreshIntervalRef.current);
@@ -223,28 +214,24 @@ export default function DrivePage() {
 
   useEffect(() => {
     if (wasUploadingRef.current && !isUploading && currentProjectId) {
-      console.log('[Drive] Upload state changed: uploading -> not uploading');
       fetchFiles();
       refreshQuota();
-      
+
       const timeout1 = setTimeout(() => {
-        console.log('[Drive] Refresh after upload state change (1.5s)');
         fetchFiles();
         refreshQuota();
       }, 1500);
-      
+
       const timeout2 = setTimeout(() => {
-        console.log('[Drive] Refresh after upload state change (3s)');
         fetchFiles();
         refreshQuota();
       }, 3000);
-      
+
       const timeout3 = setTimeout(() => {
-        console.log('[Drive] Refresh after upload state change (5s)');
         fetchFiles();
         refreshQuota();
       }, 5000);
-      
+
       wasUploadingRef.current = false;
       return () => {
         clearTimeout(timeout1);
@@ -254,18 +241,15 @@ export default function DrivePage() {
     }
     if (isUploading) {
       wasUploadingRef.current = true;
-      console.log('[Drive] Upload started');
     }
   }, [isUploading, fetchFiles, refreshQuota, currentProjectId]);
 
   useEffect(() => {
     if (!uploadModalOpen && uploadModalClosedRef.current === false) {
-      console.log('[Drive] Upload modal closed, refreshing files. currentProjectId:', currentProjectId);
-      
+
       const projectIdToUse = currentProjectId || getProjectId();
       if (projectIdToUse) {
         const timeoutId = setTimeout(() => {
-          console.log('[Drive] Refreshing files after modal close');
           fetchFiles();
           refreshQuota();
         }, 2000);
@@ -289,33 +273,23 @@ export default function DrivePage() {
     const handleUploadComplete = (event: CustomEvent) => {
       const { projectId: uploadProjectId, parentId } = event.detail;
       const currentProjectId = getProjectId();
-      
-      console.log('[Drive] Received fileUploadCompleted event:', {
-        uploadProjectId,
-        currentProjectId,
-        matches: uploadProjectId === currentProjectId
-      });
-      
+
       if (uploadProjectId === currentProjectId) {
         if (!currentFolder || parentId === currentFolder) {
-          console.log('[Drive] Refreshing files after upload completion event');
           fetchFiles();
           refreshQuota();
-          
+
           setTimeout(() => {
-            console.log('[Drive] Refresh after upload event (1s)');
             fetchFiles();
             refreshQuota();
           }, 1000);
-          
+
           setTimeout(() => {
-            console.log('[Drive] Refresh after upload event (2s)');
             fetchFiles();
             refreshQuota();
           }, 2000);
-          
+
           setTimeout(() => {
-            console.log('[Drive] Refresh after upload event (3s)');
             fetchFiles();
             refreshQuota();
           }, 3000);
@@ -324,7 +298,7 @@ export default function DrivePage() {
     };
 
     window.addEventListener('fileUploadCompleted', handleUploadComplete as EventListener);
-    
+
     return () => {
       window.removeEventListener('fileUploadCompleted', handleUploadComplete as EventListener);
     };
@@ -391,7 +365,7 @@ export default function DrivePage() {
           <main className="flex flex-1 flex-col overflow-hidden bg-white">
             <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-200 bg-white">
               <span className="text-sm font-semibold text-gray-900">Drive</span>
-              
+
               <div className="flex-1 max-w-[180px]">
                 <Progress
                   value={quota ? Math.min(100, quota.percentUsed) : 0}
@@ -404,13 +378,13 @@ export default function DrivePage() {
                   )}
                 />
               </div>
-              
+
               <span className="text-xs font-medium text-gray-600">
                 {quota
                   ? `${formatBytes(quota.used)} / ${formatBytes(quota.limit)}`
                   : "Loading..."}
               </span>
-              
+
               {warningLevel === "blocked" && (
                 <button
                   onClick={() => setStorageBlockedOpen(true)}
@@ -439,9 +413,8 @@ export default function DrivePage() {
                 <span className="text-sm text-blue-800">
                   {loading
                     ? "Searching..."
-                    : `${files.length} result${
-                        files.length !== 1 ? "s" : ""
-                      } for "${debouncedSearch}"`}
+                    : `${files.length} result${files.length !== 1 ? "s" : ""
+                    } for "${debouncedSearch}"`}
                 </span>
                 <button
                   onClick={() => setSearchQuery("")}

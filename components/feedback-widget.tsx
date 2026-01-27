@@ -59,10 +59,6 @@ export function FeedbackWidget({
       if (token) headers.Authorization = `Bearer ${token}`;
 
       const url = `${base}/api/feedback`;
-      console.log("[FeedbackWidget] Submitting feedback:", {
-        url,
-        hasToken: !!token,
-      });
 
       const response = await fetch(url, {
         method: "POST",
@@ -103,7 +99,6 @@ export function FeedbackWidget({
     }
   };
 
-  // Cleanup timeout on unmount
   useEffect(() => {
     return () => {
       if (feedbackTimeoutRef.current) {
@@ -122,34 +117,27 @@ export function FeedbackWidget({
   const isCollapsed = sidebarMode !== "expanded";
 
   const handleOpenChange = (open: boolean) => {
-    // Prevent multiple rapid closing calls
     if (!open && feedbackIsAnimating.current) {
       return;
     }
 
-    // Clear any existing timeout
     if (feedbackTimeoutRef.current) {
       clearTimeout(feedbackTimeoutRef.current);
       feedbackTimeoutRef.current = null;
     }
 
     if (open) {
-      // Cancel any closing animation
       feedbackIsAnimating.current = false;
       setIsClosing(false);
-      // Only update state if it's not already open to prevent re-renders
       if (!isOpen) {
         setIsOpen(true);
       }
     } else {
-      // Prevent closing if already closed
       if (!isOpen) {
         return;
       }
-      // Start closing animation
       feedbackIsAnimating.current = true;
       setIsClosing(true);
-      // Wait for animation to complete before closing
       feedbackTimeoutRef.current = setTimeout(() => {
         setIsOpen(false);
         setIsClosing(false);
@@ -172,8 +160,8 @@ export function FeedbackWidget({
           </div>
           <span
             className={`truncate text-[13px] transition-all duration-200 pointer-events-none ${sidebarMode === "expanded"
-                ? "opacity-100 w-auto"
-                : "opacity-0 w-0 group-hover/sidebar:w-auto group-hover/sidebar:opacity-100"
+              ? "opacity-100 w-auto"
+              : "opacity-0 w-0 group-hover/sidebar:w-auto group-hover/sidebar:opacity-100"
               }`}
           >
             Feedback
@@ -218,14 +206,14 @@ export function FeedbackWidget({
                 disabled={!feedback.trim() || isSubmitting}
                 size="sm"
                 className={`gap-2 rounded-md shadow-sm transition-colors ${feedback.trim()
-                    ? "bg-[#155dfc] text-white border border-[#155dfc] hover:bg-[#0f4fd8] hover:border-[#0f4fd8]"
-                    : "bg-[#90b0f4] text-white border border-[#90b0f4] hover:bg-[#7a9ee3] hover:border-[#7a9ee3]"
+                  ? "bg-[#155dfc] text-white border border-[#155dfc] hover:bg-[#0f4fd8] hover:border-[#0f4fd8]"
+                  : "bg-[#90b0f4] text-white border border-[#90b0f4] hover:bg-[#7a9ee3] hover:border-[#7a9ee3]"
                   }`}
               >
                 Send
                 <kbd className={`pointer-events-none inline-flex h-4 select-none items-center gap-1 rounded px-1 font-mono text-[10px] font-medium opacity-100 ${feedback.trim()
-                    ? "bg-white/20 text-white"
-                    : "bg-white/20 text-white"
+                  ? "bg-white/20 text-white"
+                  : "bg-white/20 text-white"
                   }`}>
                   <Command className="h-2 w-2" />↵
                 </kbd>

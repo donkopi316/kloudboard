@@ -129,9 +129,8 @@ export default function AccountPage() {
       const formData = new FormData();
       formData.append("file", compressedFile);
 
-      // Get fresh user to ensure token is valid (this will refresh session if needed)
       const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
-      
+
       if (userError || !currentUser) {
         toast({
           title: "Authentication error",
@@ -142,9 +141,8 @@ export default function AccountPage() {
         return;
       }
 
-      // Get session after getUser (which may have refreshed it)
       const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-      
+
       if (sessionError || !session?.access_token) {
         toast({
           title: "Authentication error",
@@ -155,18 +153,15 @@ export default function AccountPage() {
         return;
       }
 
-      // Use backend API endpoint with fresh token
       const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL || '';
       let normalizedBackendUrl = backendUrl.replace(/\/$/, '');
-      
-      // Remove /api from end if present
+
       if (normalizedBackendUrl.endsWith('/api')) {
         normalizedBackendUrl = normalizedBackendUrl.replace(/\/api$/, '');
       }
-      
+
       const url = `${normalizedBackendUrl}/api/uploads/avatar`;
 
-      // Ensure we don't set Content-Type header - browser will set it with boundary for FormData
       const response = await fetch(url, {
         method: "POST",
         headers: {
@@ -180,13 +175,11 @@ export default function AccountPage() {
         try {
           const error = await response.json();
           errorMessage = error.message || error.error || errorMessage;
-          
-          // If unauthorized, suggest refreshing the page
+
           if (response.status === 401) {
             errorMessage = "Authentication expired. Please refresh the page and try again.";
           }
         } catch (e) {
-          // If response isn't JSON, use status text
           errorMessage = response.statusText || errorMessage;
         }
         throw new Error(errorMessage);
@@ -223,10 +216,9 @@ export default function AccountPage() {
 
     setUploading(true);
     try {
-      // Update user record to remove avatar URL
       const { error } = await supabase
         .from('users')
-        .update({ 
+        .update({
           avatar_url: null,
           avatar_manually_set: false
         })
@@ -299,7 +291,7 @@ export default function AccountPage() {
           </p>
         </div>
         <div className="space-y-6">
-          {}
+          { }
           <div className="flex flex-col items-center gap-4 pb-6 border-b">
             <div className="relative">
               <AvatarImage

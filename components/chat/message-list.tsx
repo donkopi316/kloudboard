@@ -1,5 +1,4 @@
 "use client";
-// Utility: Should show date divider between messages
 function shouldShowDateDivider(
   current: ChannelMessageWithUser,
   previous: ChannelMessageWithUser | null,
@@ -10,7 +9,6 @@ function shouldShowDateDivider(
   return currentDate.toDateString() !== previousDate.toDateString();
 }
 
-// Utility: Is message sequential (same user, same day, within 5 minutes)
 function isMessageSequential(
   current: ChannelMessageWithUser,
   previous: ChannelMessageWithUser | null,
@@ -25,7 +23,6 @@ function isMessageSequential(
   );
 }
 
-// Utility: Date divider component
 function DateDivider({ date }: { date: Date }) {
   const today = new Date();
   let label = format(date, "MMMM d, yyyy");
@@ -42,7 +39,6 @@ function DateDivider({ date }: { date: Date }) {
   );
 }
 
-// Utility: Get initials from name
 function getInitials(name: string): string {
   if (!name) return "?";
   const parts = name.split(" ");
@@ -53,6 +49,7 @@ function getInitials(name: string): string {
 import { useState, useEffect, useCallback } from "react";
 import { ChannelMessageWithUser } from "@/lib/types/chat.types";
 import { ReactionGroup } from "@/lib/types/reactions.types";
+import { createClient } from "@/lib/supabase/client";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -514,6 +511,7 @@ interface MessageListProps {
   onReplyInThread?: (message: ChannelMessageWithUser) => void;
   onCardClick?: (cardNumber: number) => void;
   messagesEndRef?: React.RefObject<HTMLDivElement | null>;
+  onThreadReplySent?: (parentMessageId: string, replyCount: number, replierName?: string) => void;
 }
 
 export function MessageList({
@@ -527,6 +525,7 @@ export function MessageList({
   onReplyInThread,
   onCardClick,
   messagesEndRef,
+  onThreadReplySent,
 }: MessageListProps) {
   const [bulkReactions, setBulkReactions] = useState<
     Record<string, ReactionGroup[]>
@@ -537,6 +536,32 @@ export function MessageList({
       { reply_count: number; last_reply_at: string; last_replier_name?: string }
     >
   >({});
+
+  // Function to update thread metadata optimistically
+  const updateThreadMetadata = useCallback((parentMessageId: string, replyCount: number, replierName?: string) => {
+    console.log('[MessageList] Updating thread metadata optimistically:', { parentMessageId, replyCount, replierName });
+    setBulkThreads(prev => {
+      const current = prev[parentMessageId];
+      const now = new Date().toISOString();
+      
+      return {
+        ...prev,
+        [parentMessageId]: {
+          reply_count: replyCount,
+          last_reply_at: now,
+          last_replier_name: replierName || current?.last_replier_name,
+        },
+      };
+    });
+  }, []);
+
+  // Expose update function via callback prop
+  useEffect(() => {
+    if (onThreadReplySent) {
+      // Store the update function so parent can call it
+      (onThreadReplySent as any).updateThreadMetadata = updateThreadMetadata;
+    }
+  }, [onThreadReplySent, updateThreadMetadata]);
   const [attachmentUrls, setAttachmentUrls] = useState<Record<string, string>>(
     {},
   );
@@ -545,6 +570,7 @@ export function MessageList({
   );
   const [pinnedMessages, setPinnedMessages] = useState<any[]>([]);
   const [showPinnedBanner, setShowPinnedBanner] = useState(false);
+  const supabase = createClient();
 
   const channelId = messages[0]?.channel_id;
 
@@ -559,8 +585,20 @@ export function MessageList({
 
     const fetchPinnedMessages = async () => {
       try {
+        const session = await supabase.auth.getSession();
+        const accessToken = session.data.session?.access_token;
+
+        const headers: HeadersInit = { "Content-Type": "application/json" };
+        if (accessToken) {
+          headers["Authorization"] = `Bearer ${accessToken}`;
+        }
+
         const response = await fetch(
           `/api/projects/${projectId}/chat/channels/${channelId}/pins`,
+          {
+            method: "GET",
+            headers,
+          },
         );
         if (response.ok) {
           const data = await response.json();
@@ -611,9 +649,21 @@ export function MessageList({
 
     const fetchBulkReactions = async () => {
       try {
+        const session = await supabase.auth.getSession();
+        const accessToken = session.data.session?.access_token;
+
+        const headers: HeadersInit = { "Content-Type": "application/json" };
+        if (accessToken) {
+          headers["Authorization"] = `Bearer ${accessToken}`;
+        }
+
         const messageIds = messages.map((m) => m.id).join(",");
         const response = await fetch(
           `/api/projects/${projectId}/chat/channels/${channelId}/messages/bulk-metadata?message_ids=${messageIds}`,
+          {
+            method: "GET",
+            headers,
+          },
         );
         if (response.ok) {
           const data = await response.json();
@@ -641,14 +691,125 @@ export function MessageList({
     fetchBulkReactions();
   }, [messages, projectId, channelId]);
 
+  // Listen for new replies and update thread metadata
+  useEffect(() => {
+    if (!channelId || messages.length === 0) return;
+
+    const channel = supabase
+      .channel(`thread_metadata_${channelId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "channel_messages",
+          filter: `channel_id=eq.${channelId}`,
+        },
+        async (payload) => {
+          try {
+            const newMessage = payload.new as any;
+            
+            // Only process replies (messages with parent_id)
+            if (!newMessage.parent_id) return;
+
+            const parentId = newMessage.parent_id;
+            
+            // Check if this parent message is in our current messages list
+            const parentMessage = messages.find(m => m.id === parentId);
+            if (!parentMessage) return;
+
+            console.log('[MessageList] New reply detected via realtime, updating thread metadata for:', parentId);
+
+            // Update optimistically immediately
+            const replier = teamMembers.find(tm => tm.user_id === newMessage.user_id);
+            const replierName = replier?.full_name || replier?.email?.split('@')[0] || 'Unknown';
+            
+            setBulkThreads(prev => {
+              const current = prev[parentId] || { reply_count: 0, last_reply_at: '', last_replier_name: undefined };
+              return {
+                ...prev,
+                [parentId]: {
+                  reply_count: current.reply_count + 1,
+                  last_reply_at: newMessage.created_at || new Date().toISOString(),
+                  last_replier_name: replierName,
+                },
+              };
+            });
+
+            // Also fetch updated metadata from API to ensure accuracy (but don't wait for it)
+            const session = await supabase.auth.getSession();
+            const accessToken = session.data.session?.access_token;
+
+            const headers: HeadersInit = { "Content-Type": "application/json" };
+            if (accessToken) {
+              headers["Authorization"] = `Bearer ${accessToken}`;
+            }
+
+            // Fetch updated thread metadata in the background
+            fetch(
+              `/api/projects/${projectId}/chat/channels/${channelId}/messages/bulk-metadata?message_ids=${parentId}`,
+              {
+                method: "GET",
+                headers,
+              },
+            ).then(response => {
+              if (response.ok) {
+                return response.json();
+              }
+              return null;
+            }).then(data => {
+              if (data && data.threads) {
+                const threads = data.threads || {};
+                // Update with accurate data from API
+                setBulkThreads(prev => ({
+                  ...prev,
+                  ...threads,
+                }));
+                console.log('[MessageList] Thread metadata updated from API:', threads);
+              }
+            }).catch(error => {
+              console.error('[MessageList] Error fetching thread metadata from API:', error);
+              // Optimistic update already applied, so this is fine
+            });
+          } catch (error) {
+            console.error('[MessageList] Error updating thread metadata:', error);
+          }
+        }
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          console.log('[MessageList] Subscribed to thread metadata updates');
+        } else if (status === 'CHANNEL_ERROR') {
+          console.error('[MessageList] Thread metadata subscription error');
+        }
+      });
+
+    return () => {
+      console.log('[MessageList] Unsubscribing from thread metadata updates');
+      channel.unsubscribe();
+    };
+  }, [channelId, messages, projectId, supabase]);
+
   const refreshPinnedMessages = useCallback(() => {
     if (!channelId) return;
     pinnedMessagesCache.delete(channelId);
 
     const fetchPins = async () => {
       try {
+        const session = await supabase.auth.getSession();
+        const accessToken = session.data.session?.access_token;
+
+        const headers: HeadersInit = { "Content-Type": "application/json" };
+        if (accessToken) {
+          headers["Authorization"] = `Bearer ${accessToken}`;
+        }
+
         const response = await fetch(
           `/api/projects/${projectId}/chat/channels/${channelId}/pins`,
+          {
+            method: "GET",
+            headers,
+          },
         );
         if (response.ok) {
           const data = await response.json();
@@ -668,7 +829,7 @@ export function MessageList({
       }
     };
     fetchPins();
-  }, [channelId, projectId]);
+  }, [channelId, projectId, supabase]);
 
   if (loading) {
     return (
@@ -876,8 +1037,18 @@ function MessageItem({
       }
 
       try {
+        const supabaseClient = createClient();
+        const session = await supabaseClient.auth.getSession();
+        const accessToken = session.data.session?.access_token;
+
+        const headers: HeadersInit = {};
+        if (accessToken) {
+          headers["Authorization"] = `Bearer ${accessToken}`;
+        }
+
         const response = await fetch(
           `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/reactions`,
+          { headers },
         );
         if (response.ok) {
           const data = await response.json();
@@ -931,10 +1102,22 @@ function MessageItem({
     setReactionPickerOpen(false);
 
     try {
+      const supabaseClient = createClient();
+      const session = await supabaseClient.auth.getSession();
+      const accessToken = session.data.session?.access_token;
+
       if (existingReaction) {
+        const deleteHeaders: HeadersInit = {};
+        if (accessToken) {
+          deleteHeaders["Authorization"] = `Bearer ${accessToken}`;
+        }
+
         const res = await fetch(
           `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/reactions?emoji=${encodeURIComponent(emoji)}`,
-          { method: "DELETE" },
+          {
+            method: "DELETE",
+            headers: deleteHeaders,
+          },
         );
         if (!res.ok) {
           const error = await res.json();
@@ -946,11 +1129,16 @@ function MessageItem({
           });
         }
       } else {
+        const postHeaders: HeadersInit = { "Content-Type": "application/json" };
+        if (accessToken) {
+          postHeaders["Authorization"] = `Bearer ${accessToken}`;
+        }
+
         const res = await fetch(
           `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/reactions`,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: postHeaders,
             body: JSON.stringify({ emoji }),
           },
         );

@@ -60,8 +60,8 @@ function CompletionDropZone({
     <div
       ref={setNodeRef}
       className={`fixed right-0 top-0 bottom-0 w-[10%] min-w-[80px] z-50 flex items-center justify-center transition-all duration-200 ${isOver
-          ? "bg-green-500/30 border-l-4 border-green-500"
-          : "bg-gray-500/10 border-l-4 border-gray-400/50"
+        ? "bg-green-500/30 border-l-4 border-green-500"
+        : "bg-gray-500/10 border-l-4 border-gray-400/50"
         }`}
     >
       <div

@@ -52,6 +52,23 @@ export function RoomView({
   const router = useRouter();
   const supabase = createClient();
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const accessTokenRef = useRef<string | null>(null);
+  const updateThreadMetadataRef = useRef<((parentMessageId: string, replyCount: number, replierName?: string) => void) | null>(null);
+
+  // Get the update function from MessageList
+  const handleThreadReplySent = useCallback((parentMessageId: string, replyCount: number, replierName?: string) => {
+    // This is called by MessageList to expose its update function
+    const updateFn = (handleThreadReplySent as any).updateThreadMetadata;
+    if (updateFn) {
+      updateThreadMetadataRef.current = updateFn;
+    }
+  }, []);
+  const subscriptionStatusRef = useRef<'SUBSCRIBED' | 'TIMED_OUT' | 'CLOSED' | 'CHANNEL_ERROR' | null>(null);
+  const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const lastMessageIdRef = useRef<string | null>(null);
+  const lastBroadcastTimeRef = useRef<number>(Date.now());
+  const syncIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const shouldShowNewMessageToastRef = useRef(false);
 
   const handleCardClick = useCallback(async (cardNumber: number) => {
     try {
@@ -82,154 +99,496 @@ export function RoomView({
     }
   }, [projectId, supabase, router, toast]);
 
-  const currentUserName = teamMembers.find(m => m.user_id === userId)?.full_name 
-    || teamMembers.find(m => m.user_id === userId)?.email?.split('@')[0] 
+  const currentUserName = teamMembers.find(m => m.user_id === userId)?.full_name
+    || teamMembers.find(m => m.user_id === userId)?.email?.split('@')[0]
     || 'Someone';
 
-  useEffect(() => {
-    console.log('channel :>> ', channel);
-    if (!channel) {
-      setMessages([]);
-      return;
-    }
+  // Helper: Enrich message with user data
+  const enrichMessage = useCallback((msg: any): ChannelMessageWithUser => {
+    const member = teamMembers.find(tm => tm.user_id === msg.user_id);
+    return {
+      ...msg,
+      user_name: member?.full_name || member?.email?.split('@')[0] || "Unknown User",
+      user_email: member?.email,
+      user_role: member?.role,
+    };
+  }, [teamMembers]);
 
-    loadMessages();
-  }, [channel?.id]);
+  // Helper: Update last_read_at for channel
+  const updateLastReadAt = useCallback((channelId: string) => {
+    Promise.resolve(
+      supabase
+        .from("channel_members")
+        .update({ last_read_at: new Date().toISOString() })
+        .eq("channel_id", channelId)
+        .eq("user_id", userId)
+    ).catch(() => {
+      // Silently fail - non-critical
+    });
+  }, [supabase, userId]);
+
+  // Initialize token cache on mount
+  useEffect(() => {
+    const initToken = async () => {
+      if (!accessTokenRef.current) {
+        try {
+          const session = await supabase.auth.getSession();
+          accessTokenRef.current = session.data.session?.access_token || null;
+        } catch {
+          // Silently handle token initialization errors
+        }
+      }
+    };
+    initToken();
+  }, [supabase]);
 
   const loadMessages = useCallback(async () => {
     if (!channel) return;
 
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from("channel_messages")
-        .select("*")
-        .eq("channel_id", channel.id)
-        .eq("is_deleted", false)
-        .is("parent_id", null)
-        .order("created_at", { ascending: true });
+      // Use cached token if available, otherwise fetch and cache
+      let accessToken = accessTokenRef.current;
+      if (!accessToken) {
+        const session = await supabase.auth.getSession();
+        accessToken = session.data.session?.access_token || null;
+        accessTokenRef.current = accessToken;
+      }
 
-      if (error) throw error;
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      if (accessToken) {
+        headers["Authorization"] = `Bearer ${accessToken}`;
+      }
 
-      const enrichedMessages = (data || []).map(msg => {
-        const member = teamMembers.find(tm => tm.user_id === msg.user_id);
-        return {
-          ...msg,
-          user_name: member?.full_name || member?.email?.split('@')[0] || "Unknown User",
-          user_email: member?.email,
-          user_role: member?.role,
-        };
+      const rawBase =
+        process.env.NEXT_PUBLIC_BACKEND_URL ||
+        process.env.NEXT_PUBLIC_BASE_URL ||
+        "http://localhost:5000";
+      const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
+      const apiUrl = `${base}/api/projects/${projectId}/chat/channels/${channel.id}/messages`;
+
+      const response = await fetch(apiUrl, {
+        method: "GET",
+        headers,
       });
+
+      if (!response.ok) {
+        let errorMessage = "Failed to load messages";
+        try {
+          const error = await response.json();
+          errorMessage = error.error || error.message || errorMessage;
+        } catch {
+          errorMessage = `HTTP ${response.status}: ${response.statusText}`;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data = await response.json();
+      const messages = data.messages || [];
+      const enrichedMessages = messages.map(enrichMessage);
 
       setMessages(enrichedMessages);
 
-      await supabase
-        .from("channel_members")
-        .update({ last_read_at: new Date().toISOString() })
-        .eq("channel_id", channel.id)
-        .eq("user_id", userId);
-
-      await supabase
-        .from("chat_inbox")
-        .update({ read: true })
-        .eq("channel_id", channel.id)
-        .eq("user_id", userId)
-        .eq("read", false);
+      // Update last message ID and broadcast time for sync
+      if (enrichedMessages.length > 0) {
+        lastMessageIdRef.current = enrichedMessages[enrichedMessages.length - 1].id;
+        lastBroadcastTimeRef.current = Date.now(); // Reset sync timer when messages load
+      }
 
       setTimeout(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
       }, 100);
     } catch (error) {
-      console.error("Error loading messages:", error);
+      const message = error instanceof Error ? error.message : "Failed to load messages";
       toast({
         title: "Error",
-        description: "Failed to load messages",
+        description: message,
         variant: "destructive",
       });
     } finally {
       setLoading(false);
     }
-  }, [channel, supabase, teamMembers, userId, toast]);
+  }, [channel, projectId, supabase, teamMembers, userId, toast]);
+
+  useEffect(() => {
+    if (!channel) {
+      setMessages([]);
+      return;
+    }
+
+    loadMessages();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channel?.id]);
+
+  // Sync messages when tab becomes visible (catches missed broadcasts)
+  useEffect(() => {
+    if (!channel) return;
+
+    let lastVisibilitySync = 0;
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && channel) {
+        const now = Date.now();
+        if (now - lastVisibilitySync > 2000) {
+          lastVisibilitySync = now;
+          setTimeout(() => loadMessages(), 500);
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channel?.id]);
+
+  // Periodic sync to catch missed messages
+  useEffect(() => {
+    if (!channel) return;
+
+    syncIntervalRef.current = setInterval(() => {
+      const timeSinceLastBroadcast = Date.now() - lastBroadcastTimeRef.current;
+
+      // If we haven't received a broadcast in 8 seconds, check for new messages
+      if (timeSinceLastBroadcast > 8000) {
+        const loadNewMessages = async () => {
+          if (!channel || !lastMessageIdRef.current) {
+            loadMessages();
+            return;
+          }
+
+          try {
+            let accessToken = accessTokenRef.current;
+            if (!accessToken) {
+              const session = await supabase.auth.getSession();
+              accessToken = session.data.session?.access_token || null;
+              accessTokenRef.current = accessToken;
+            }
+
+            const headers: HeadersInit = { "Content-Type": "application/json" };
+            if (accessToken) {
+              headers["Authorization"] = `Bearer ${accessToken}`;
+            }
+
+            const rawBase =
+              process.env.NEXT_PUBLIC_BACKEND_URL ||
+              process.env.NEXT_PUBLIC_BASE_URL ||
+              "http://localhost:5000";
+            const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
+            const apiUrl = `${base}/api/projects/${projectId}/chat/channels/${channel.id}/messages`;
+
+            const response = await fetch(apiUrl, { method: "GET", headers });
+
+            if (response.ok) {
+              const data = await response.json();
+              const allMessages = data.messages || [];
+              const lastMessageIndex = allMessages.findIndex((m: any) => m.id === lastMessageIdRef.current);
+
+              if (lastMessageIndex >= 0 && lastMessageIndex < allMessages.length - 1) {
+                const newMessages = allMessages.slice(lastMessageIndex + 1);
+                const enrichedNewMessages = newMessages.map(enrichMessage);
+
+                setMessages(prev => {
+                  const existingIds = new Set(prev.map((m: ChannelMessageWithUser) => m.id));
+                  const uniqueNew = enrichedNewMessages.filter((m: ChannelMessageWithUser) => !existingIds.has(m.id));
+                  if (uniqueNew.length > 0) {
+                    lastMessageIdRef.current = uniqueNew[uniqueNew.length - 1].id;
+                    lastBroadcastTimeRef.current = Date.now();
+                    return [...prev, ...uniqueNew];
+                  }
+                  return prev;
+                });
+
+                setTimeout(() => {
+                  messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+                }, 100);
+              }
+            }
+          } catch (error) {
+            // Silently handle - will retry on next interval
+          }
+        };
+
+        loadNewMessages();
+      }
+    }, 8000); // Check every 8 seconds
+
+    return () => {
+      if (syncIntervalRef.current) {
+        clearInterval(syncIntervalRef.current);
+        syncIntervalRef.current = null;
+      }
+    };
+  }, [channel, projectId, supabase, teamMembers, loadMessages]);
+
+  // Fallback polling mechanism if real-time fails
+  const startPolling = useCallback(() => {
+    if (pollingIntervalRef.current) return; // Already polling
+
+    console.log('[Chat] Starting fallback polling for channel', channel?.id);
+    pollingIntervalRef.current = setInterval(async () => {
+      if (!channel || subscriptionStatusRef.current === 'SUBSCRIBED') {
+        if (pollingIntervalRef.current) {
+          clearInterval(pollingIntervalRef.current);
+          pollingIntervalRef.current = null;
+        }
+        return;
+      }
+
+      try {
+        let accessToken = accessTokenRef.current;
+        if (!accessToken) {
+          const session = await supabase.auth.getSession();
+          accessToken = session.data.session?.access_token || null;
+          accessTokenRef.current = accessToken;
+        }
+
+        const headers: HeadersInit = { "Content-Type": "application/json" };
+        if (accessToken) {
+          headers["Authorization"] = `Bearer ${accessToken}`;
+        }
+
+        const rawBase =
+          process.env.NEXT_PUBLIC_BACKEND_URL ||
+          process.env.NEXT_PUBLIC_BASE_URL ||
+          "http://localhost:5000";
+        const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
+        const apiUrl = `${base}/api/projects/${projectId}/chat/channels/${channel.id}/messages`;
+
+        const response = await fetch(apiUrl, {
+          method: "GET",
+          headers,
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          const newMessages = data.messages || [];
+
+          if (newMessages.length > 0) {
+            const lastMessage = newMessages[newMessages.length - 1];
+            if (lastMessage.id !== lastMessageIdRef.current) {
+              setMessages(newMessages.map(enrichMessage));
+              lastMessageIdRef.current = lastMessage.id;
+              setTimeout(() => {
+                messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+              }, 100);
+            }
+          }
+        }
+      } catch {
+        // Silently handle polling errors
+      }
+    }, 2000); // Poll every 2 seconds
+  }, [channel, projectId, supabase, teamMembers]);
+
+  const stopPolling = useCallback(() => {
+    if (pollingIntervalRef.current) {
+      clearInterval(pollingIntervalRef.current);
+      pollingIntervalRef.current = null;
+      console.log('[Chat] Stopped fallback polling');
+    }
+  }, []);
 
   useEffect(() => {
     if (!channel) return;
 
-    const messageSubscription = supabase
-      .channel(`rocketchat_messages_${channel.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "channel_messages",
-          filter: `channel_id=eq.${channel.id}`,
-        },
-        (payload) => {
-          const newMessage = payload.new as ChannelMessageWithUser;
+    let messageSubscription: any = null;
+    let subscriptionTimeout: NodeJS.Timeout | null = null;
 
-          if (newMessage.parent_id) return;
+    const setupSubscription = async () => {
+      try {
+        await supabase.auth.getSession();
 
-          const member = teamMembers.find(tm => tm.user_id === newMessage.user_id);
-          const enrichedMessage = {
-            ...newMessage,
-            user_name: member?.full_name || member?.email?.split('@')[0] || "Unknown User",
-            user_email: member?.email,
-            user_role: member?.role,
-          };
-
-          setMessages(prev => [...prev, enrichedMessage]);
-
-          setTimeout(() => {
-            messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-          }, 100);
-
-          if (newMessage.user_id !== userId) {
-            supabase
-              .from("channel_members")
-              .update({ last_read_at: new Date().toISOString() })
-              .eq("channel_id", channel.id)
-              .eq("user_id", userId)
-              .then();
+        subscriptionTimeout = setTimeout(() => {
+          if (subscriptionStatusRef.current !== 'SUBSCRIBED') {
+            startPolling();
           }
-        }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "channel_messages",
-          filter: `channel_id=eq.${channel.id}`,
-        },
-        (payload) => {
-          const updatedMessage = payload.new as ChannelMessageWithUser;
+        }, 5000);
 
-          setMessages(prev => prev.map(msg =>
-            msg.id === updatedMessage.id
-              ? { ...msg, ...updatedMessage }
-              : msg
-          ));
-        }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "DELETE",
-          schema: "public",
-          table: "channel_messages",
-          filter: `channel_id=eq.${channel.id}`,
-        },
-        (payload) => {
-          const deletedMessage = payload.old as ChannelMessageWithUser;
-          setMessages(prev => prev.filter(msg => msg.id !== deletedMessage.id));
-        }
-      )
-      .subscribe();
+        messageSubscription = supabase
+          .channel(`channel:${channel.id}`, {
+            config: {
+              broadcast: { self: true }, // Allow receiving our own broadcasts
+              presence: { key: userId },
+            },
+          })
+          .on(
+            "broadcast",
+            { event: "message" },
+            (payload) => {
+              try {
+                const broadcastData = payload.payload;
+
+                if (broadcastData.channel_id !== channel.id) {
+                  return;
+                }
+
+                // Reset toast flag
+                shouldShowNewMessageToastRef.current = false;
+
+                setMessages(prev => {
+                  if (prev.some(msg => msg.id === broadcastData.message_id)) {
+                    return prev;
+                  }
+
+                  // Create message object from broadcast data
+                  const newMessage: ChannelMessageWithUser = {
+                    id: broadcastData.message_id,
+                    channel_id: broadcastData.channel_id,
+                    user_id: broadcastData.user_id,
+                    content: broadcastData.content,
+                    created_at: broadcastData.created_at,
+                    updated_at: broadcastData.created_at,
+                    is_deleted: broadcastData.is_deleted || false,
+                    is_edited: broadcastData.is_edited || false,
+                    parent_id: broadcastData.parent_id || null,
+                  };
+
+                  if (newMessage.parent_id) {
+                    return prev; // Skip thread replies in main view
+                  }
+
+                  // Only show toast for messages from other users (recipients, not sender)
+                  if (broadcastData.user_id !== userId) {
+                    shouldShowNewMessageToastRef.current = true;
+                  }
+
+                  const enrichedMessage = enrichMessage(newMessage);
+                  lastMessageIdRef.current = enrichedMessage.id;
+                  lastBroadcastTimeRef.current = Date.now();
+                  return [...prev, enrichedMessage];
+                });
+
+                // Show toast only for new messages from other users (outside setState to avoid React error)
+                if (shouldShowNewMessageToastRef.current) {
+                  toast({
+                    title: "New Message",
+                    description: "New Message arrived. Check your inbox!",
+                  });
+                }
+
+                setTimeout(() => {
+                  messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+                }, 100);
+
+                if (broadcastData.user_id !== userId) {
+                  updateLastReadAt(channel.id);
+                }
+              } catch (error) {
+                // Silently handle - message will sync via periodic check
+              }
+            }
+          )
+          .on(
+            "postgres_changes",
+            {
+              event: "INSERT",
+              schema: "public",
+              table: "channel_messages",
+              filter: `channel_id=eq.${channel.id}`,
+            },
+            (payload) => {
+              try {
+                const newMessage = payload.new as ChannelMessageWithUser;
+
+                if (newMessage.parent_id) {
+                  return;
+                }
+
+                setMessages(prev => {
+                  if (prev.some(msg => msg.id === newMessage.id)) {
+                    return prev;
+                  }
+                  const enrichedMessage = enrichMessage(newMessage);
+                  lastMessageIdRef.current = enrichedMessage.id;
+                  return [...prev, enrichedMessage];
+                });
+
+                setTimeout(() => {
+                  messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+                }, 100);
+
+                if (newMessage.user_id !== userId) {
+                  updateLastReadAt(channel.id);
+                }
+              } catch (error) {
+                // Silently handle - message will sync via periodic check
+              }
+            }
+          )
+          .on(
+            "postgres_changes",
+            {
+              event: "UPDATE",
+              schema: "public",
+              table: "channel_messages",
+              filter: `channel_id=eq.${channel.id}`,
+            },
+            (payload) => {
+              try {
+                const updatedMessage = payload.new as ChannelMessageWithUser;
+
+                setMessages(prev => prev.map(msg =>
+                  msg.id === updatedMessage.id
+                    ? { ...msg, ...updatedMessage }
+                    : msg
+                ));
+              } catch (error) {
+                // Silently handle update errors
+              }
+            }
+          )
+          .on(
+            "postgres_changes",
+            {
+              event: "DELETE",
+              schema: "public",
+              table: "channel_messages",
+              filter: `channel_id=eq.${channel.id}`,
+            },
+            (payload) => {
+              try {
+                const deletedMessage = payload.old as ChannelMessageWithUser;
+                setMessages(prev => prev.filter(msg => msg.id !== deletedMessage.id));
+              } catch (error) {
+                // Silently handle delete errors
+              }
+            }
+          )
+          .subscribe((status, err) => {
+            subscriptionStatusRef.current = status as any;
+
+            if (status === 'SUBSCRIBED') {
+              if (subscriptionTimeout) clearTimeout(subscriptionTimeout);
+              stopPolling();
+            } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+              if (subscriptionTimeout) clearTimeout(subscriptionTimeout);
+              startPolling();
+              if (status !== 'CLOSED') {
+                toast({
+                  title: "Updates via polling",
+                  description: "Real-time isn't available right now. New messages will still appear every few seconds.",
+                });
+              }
+            }
+          });
+      } catch (error) {
+        startPolling();
+      }
+    };
+
+    setupSubscription();
 
     return () => {
-      messageSubscription.unsubscribe();
+      if (subscriptionTimeout) clearTimeout(subscriptionTimeout);
+      if (messageSubscription) {
+        messageSubscription.unsubscribe();
+      }
+      stopPolling();
+      subscriptionStatusRef.current = null;
     };
-  }, [channel, supabase, teamMembers, userId]);
+  }, [channel, supabase, userId, toast, startPolling, stopPolling]);
 
   useEffect(() => {
     if (!channel) return;
@@ -289,7 +648,9 @@ export function RoomView({
         user_name: currentUserName,
         is_typing: true,
       }
-    }).catch((err: any) => console.error('Error sending typing status:', err));
+    }).catch(() => {
+      // Silently handle typing errors
+    });
   }, [channel, userId, currentUserName]);
 
   const stopTyping = useCallback(() => {
@@ -303,7 +664,9 @@ export function RoomView({
         user_name: currentUserName,
         is_typing: false,
       }
-    }).catch((err: any) => console.error('Error sending typing stop:', err));
+    }).catch(() => {
+      // Silently handle typing errors
+    });
   }, [userId, currentUserName]);
 
   const handleSendMessage = async (content: string) => {
@@ -311,30 +674,139 @@ export function RoomView({
 
     stopTyping();
 
+    const tempId = `temp-${Date.now()}`;
+    const optimisticMessage: ChannelMessageWithUser = enrichMessage({
+      id: tempId,
+      channel_id: channel.id,
+      user_id: userId,
+      content: content.trim(),
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      is_deleted: false,
+      is_edited: false,
+      parent_id: null,
+    });
+
+    setMessages(prev => [...prev, optimisticMessage]);
+    setTimeout(() => {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }, 100);
+
+    // Don't block UI - send in background, user can continue typing
     setSending(true);
     try {
-      const { error } = await supabase
-        .from("channel_messages")
-        .insert({
-          channel_id: channel.id,
-          user_id: userId,
+      // Get access token (cached or fresh) - this is the key optimization
+      let accessToken = accessTokenRef.current;
+      if (!accessToken) {
+        const session = await supabase.auth.getSession();
+        accessToken = session.data.session?.access_token || null;
+        accessTokenRef.current = accessToken;
+      }
+
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      if (accessToken) {
+        headers["Authorization"] = `Bearer ${accessToken}`;
+      }
+
+      const response = await fetch(`/api/projects/${projectId}/chat/messages`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          channelId: channel.id,
           content: content.trim(),
-          is_edited: false,
-          is_deleted: false,
+        }),
+        // Prevent any redirects or navigation
+        redirect: "manual",
+      });
+
+      // If unauthorized, refresh token and retry once
+      if (response.status === 401 && accessToken) {
+        accessTokenRef.current = null; // Clear cached token
+        const session = await supabase.auth.getSession();
+        const newToken = session.data.session?.access_token;
+        accessTokenRef.current = newToken || null;
+
+        if (newToken) {
+          headers["Authorization"] = `Bearer ${newToken}`;
+          const retryResponse = await fetch(`/api/projects/${projectId}/chat/messages`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              channelId: channel.id,
+              content: content.trim(),
+            }),
+            // Prevent any redirects or navigation
+            redirect: "manual",
+          });
+
+          if (!retryResponse.ok) {
+            // Remove optimistic message on error
+            setMessages(prev => prev.filter(msg => msg.id !== tempId));
+            let errorMessage = "Failed to send message";
+            try {
+              const error = await retryResponse.json();
+              errorMessage = error.error || error.message || errorMessage;
+            } catch {
+              errorMessage = `HTTP ${retryResponse.status}: ${retryResponse.statusText}`;
+            }
+            throw new Error(errorMessage);
+          }
+
+          const result = await retryResponse.json();
+          const createdMessage = result.data;
+
+          if (createdMessage) {
+            setMessages(prev => {
+              const filtered = prev.filter(msg => msg.id !== tempId);
+              return [...filtered, enrichMessage(createdMessage)];
+            });
+
+            lastMessageIdRef.current = createdMessage.id;
+            setTimeout(() => {
+              messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+            }, 100);
+          }
+          return;
+        }
+      }
+
+      if (!response.ok) {
+        // Remove optimistic message on error
+        setMessages(prev => prev.filter(msg => msg.id !== tempId));
+        let errorMessage = "Failed to send message";
+        try {
+          const error = await response.json();
+          errorMessage = error.error || error.message || errorMessage;
+        } catch {
+          errorMessage = `HTTP ${response.status}: ${response.statusText}`;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const result = await response.json();
+      const createdMessage = result.data;
+
+      if (createdMessage) {
+        setMessages(prev => {
+          const filtered = prev.filter(msg => msg.id !== tempId);
+          return [...filtered, enrichMessage(createdMessage)];
         });
 
-      if (error) {
-        console.error("Supabase error sending message:", error.message, error.code, error.details);
-        throw new Error(error.message || "Database error");
+        lastMessageIdRef.current = createdMessage.id;
+        setTimeout(() => {
+          messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+        }, 100);
       }
     } catch (error) {
+      // Remove optimistic message on error
+      setMessages(prev => prev.filter(msg => msg.id !== tempId));
       const message = error instanceof Error ? error.message : "Failed to send message";
-      console.error("Error sending message:", message);
       toast({
         title: "Error",
         description: message,
         variant: "destructive",
       });
+      // Prevent error from propagating and causing page reload
     } finally {
       setSending(false);
     }
@@ -342,22 +814,37 @@ export function RoomView({
 
   const handleEditMessage = async (messageId: string, content: string) => {
     try {
-      const { error } = await supabase
-        .from("channel_messages")
-        .update({
-          content: content.trim(),
-          is_edited: true,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", messageId)
-        .eq("user_id", userId); 
+      const session = await supabase.auth.getSession();
+      const accessToken = session.data.session?.access_token;
 
-      if (error) throw error;
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      if (accessToken) {
+        headers["Authorization"] = `Bearer ${accessToken}`;
+      }
+
+      const response = await fetch(`/api/projects/${projectId}/chat/messages/${messageId}`, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({
+          content: content.trim(),
+        }),
+      });
+
+      if (!response.ok) {
+        let errorMessage = "Failed to edit message";
+        try {
+          const error = await response.json();
+          errorMessage = error.error || error.message || errorMessage;
+        } catch {
+          errorMessage = `HTTP ${response.status}: ${response.statusText}`;
+        }
+        throw new Error(errorMessage);
+      }
     } catch (error) {
-      console.error("Error editing message:", error);
+      const message = error instanceof Error ? error.message : "Failed to edit message";
       toast({
         title: "Error",
-        description: "Failed to edit message",
+        description: message,
         variant: "destructive",
       });
     }
@@ -365,21 +852,34 @@ export function RoomView({
 
   const handleDeleteMessage = async (messageId: string) => {
     try {
-      const { error } = await supabase
-        .from("channel_messages")
-        .update({
-          is_deleted: true,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", messageId)
-        .eq("user_id", userId);
+      const session = await supabase.auth.getSession();
+      const accessToken = session.data.session?.access_token;
 
-      if (error) throw error;
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      if (accessToken) {
+        headers["Authorization"] = `Bearer ${accessToken}`;
+      }
+
+      const response = await fetch(`/api/projects/${projectId}/chat/messages/${messageId}`, {
+        method: "DELETE",
+        headers,
+      });
+
+      if (!response.ok) {
+        let errorMessage = "Failed to delete message";
+        try {
+          const error = await response.json();
+          errorMessage = error.error || error.message || errorMessage;
+        } catch {
+          errorMessage = `HTTP ${response.status}: ${response.statusText}`;
+        }
+        throw new Error(errorMessage);
+      }
     } catch (error) {
-      console.error("Error deleting message:", error);
+      const message = error instanceof Error ? error.message : "Failed to delete message";
       toast({
         title: "Error",
-        description: "Failed to delete message",
+        description: message,
         variant: "destructive",
       });
     }
@@ -427,6 +927,7 @@ export function RoomView({
             onReplyInThread={(message: ChannelMessageWithUser) => setThreadMessage(message)}
             onCardClick={handleCardClick}
             messagesEndRef={messagesEndRef}
+            onThreadReplySent={handleThreadReplySent}
           />
         </div>
 
@@ -456,6 +957,21 @@ export function RoomView({
           userId={userId}
           projectId={projectId}
           teamMembers={teamMembers}
+          onReplySent={(parentMessageId, replyCount) => {
+            // Update thread metadata optimistically when reply is sent
+            // First try to get the update function from MessageList
+            const updateFn = (handleThreadReplySent as any).updateThreadMetadata;
+            if (updateFn) {
+              const replier = teamMembers.find(tm => tm.user_id === userId);
+              const replierName = replier?.full_name || replier?.email?.split('@')[0];
+              updateFn(parentMessageId, replyCount, replierName);
+            } else if (updateThreadMetadataRef.current) {
+              // Fallback to ref if available
+              const replier = teamMembers.find(tm => tm.user_id === userId);
+              const replierName = replier?.full_name || replier?.email?.split('@')[0];
+              updateThreadMetadataRef.current(parentMessageId, replyCount, replierName);
+            }
+          }}
         />
       )}
     </div>

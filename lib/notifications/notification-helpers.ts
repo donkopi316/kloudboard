@@ -156,7 +156,6 @@ export function shouldPlayChatAudio(
 export function playChatSound(preferences: NotificationPreferences | null) {
   try {
     if (preferences && preferences.audio_enabled === false) {
-      console.log('🔇 Sound disabled by user preferences');
       return;
     }
 
@@ -164,7 +163,6 @@ export function playChatSound(preferences: NotificationPreferences | null) {
     if (typeof volume !== 'number' || !isFinite(volume)) {
       volume = 0.5;
     }
-    console.log('🔊 Playing notification sound at volume:', volume);
 
     const audio = new Audio('/chatsound.mp3');
     audio.volume = volume;
@@ -200,7 +198,6 @@ export function playChatSound(preferences: NotificationPreferences | null) {
 
 function playFallbackTone(volume: number = 0.3) {
   try {
-    console.log('🔊 Playing fallback tone...');
     const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
     const oscillator = audioContext.createOscillator();
     const gainNode = audioContext.createGain();
@@ -217,7 +214,6 @@ function playFallbackTone(volume: number = 0.3) {
 
     oscillator.start(audioContext.currentTime);
     oscillator.stop(audioContext.currentTime + 0.3);
-    console.log('🔊 Fallback tone played');
   } catch (fallbackError) {
     console.error('🔊 Fallback sound also failed:', fallbackError);
   }

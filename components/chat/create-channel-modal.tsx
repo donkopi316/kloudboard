@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 
 interface TeamMember {
   id: string;
@@ -37,10 +38,16 @@ export function CreateChannelModal({
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
+  const submittingRef = useRef(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
+    if (submittingRef.current || loading) {
+      console.warn("[CreateChannel] Already submitting, ignoring duplicate request");
+      return;
+    }
+
     if (!name.trim()) {
       toast({
         title: "Error",
@@ -59,11 +66,41 @@ export function CreateChannelModal({
       return;
     }
 
+    submittingRef.current = true;
     setLoading(true);
     try {
-      const response = await fetch(`/api/projects/${projectId}/chat/channels`, {
+      const supabase = createClient();
+      const session = await supabase.auth.getSession();
+      const accessToken = session.data.session?.access_token;
+
+      console.log("[CreateChannel] Session check:", {
+        hasSession: !!session.data.session,
+        hasAccessToken: !!accessToken,
+        tokenPrefix: accessToken?.substring(0, 20),
+      });
+
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      if (accessToken) {
+        headers["Authorization"] = `Bearer ${accessToken}`;
+      } else {
+        console.warn("[CreateChannel] No access token available");
+      }
+
+      const rawBase =
+        process.env.NEXT_PUBLIC_BACKEND_URL ||
+        process.env.NEXT_PUBLIC_BASE_URL ||
+        "http://localhost:5000";
+      const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
+      const apiUrl = `${base}/api/projects/${projectId}/chat/channels`;
+
+      console.log("[CreateChannel] Sending request:", {
+        url: apiUrl,
+        hasAuthHeader: !!headers["Authorization"],
+      });
+
+      const response = await fetch(apiUrl, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           name: name.trim(),
           description: description.trim() || undefined,
@@ -72,9 +109,21 @@ export function CreateChannelModal({
       });
 
       if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || "Failed to create channel");
+        let errorMessage = "Failed to create channel";
+        try {
+          const error = await response.json();
+          errorMessage = error.error || error.message || errorMessage;
+          console.error("[CreateChannel] Backend error:", error);
+        } catch (parseError) {
+          const errorText = await response.text().catch(() => "");
+          errorMessage = errorText || `HTTP ${response.status}: ${response.statusText}`;
+          console.error("[CreateChannel] Failed to parse error response:", errorText);
+        }
+        throw new Error(errorMessage);
       }
+
+      const result = await response.json();
+      console.log("[CreateChannel] Channel created:", result);
 
       toast({
         title: "Success",
@@ -85,7 +134,7 @@ export function CreateChannelModal({
       setDescription("");
       setSelectedMembers([]);
       onOpenChange(false);
-      onSuccess();
+
     } catch (error: any) {
       console.error("Error creating channel:", error);
       toast({
@@ -95,6 +144,7 @@ export function CreateChannelModal({
       });
     } finally {
       setLoading(false);
+      submittingRef.current = false;
     }
   };
 
@@ -118,7 +168,7 @@ export function CreateChannelModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px]">
+      <DialogContent className="sm:max-w-[500px]" style={{ backgroundColor: '#ffffff' }}>
         <DialogHeader>
           <DialogTitle>Create New Channel</DialogTitle>
           <DialogDescription>
@@ -135,6 +185,8 @@ export function CreateChannelModal({
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g., marketing, design, announcements"
               disabled={loading}
+              style={{ borderRadius: '5px' }}
+              className="[&>input]:rounded-[5px]"
             />
           </div>
 
@@ -146,6 +198,8 @@ export function CreateChannelModal({
               onChange={(e) => setDescription(e.target.value)}
               placeholder="What is this channel about?"
               disabled={loading}
+              style={{ borderRadius: '5px' }}
+              className="[&>input]:rounded-[5px]"
             />
           </div>
 
@@ -160,6 +214,7 @@ export function CreateChannelModal({
                   onClick={selectAll}
                   disabled={loading}
                   className="h-7 text-xs"
+                  style={{ borderRadius: '5px' }}
                 >
                   Select all
                 </Button>
@@ -170,12 +225,13 @@ export function CreateChannelModal({
                   onClick={deselectAll}
                   disabled={loading}
                   className="h-7 text-xs"
+                  style={{ borderRadius: '5px' }}
                 >
                   Clear
                 </Button>
               </div>
             </div>
-            <div className="space-y-2 max-h-48 overflow-y-auto border rounded-md p-3">
+            <div className="space-y-2 max-h-48 overflow-y-auto border p-3" style={{ borderRadius: '5px' }}>
               {selectableMembers.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No team members available</p>
               ) : (
@@ -208,10 +264,29 @@ export function CreateChannelModal({
               variant="outline"
               onClick={() => onOpenChange(false)}
               disabled={loading}
+              style={{
+                borderRadius: '5px',
+                height: '28px',
+                padding: '4px 16px',
+                fontSize: '14px'
+              }}
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={loading || selectedMembers.length === 0}>
+            <Button
+              type="submit"
+              disabled={loading || selectedMembers.length === 0}
+              style={{
+                borderRadius: '5px',
+                height: '28px',
+                padding: '4px 16px',
+                fontSize: '14px',
+                backgroundColor: selectedMembers.length > 0 ? '#155dfc' : undefined,
+                color: selectedMembers.length > 0 ? '#ffffff' : undefined,
+                borderColor: selectedMembers.length > 0 ? '#155dfc' : undefined
+              }}
+              className={selectedMembers.length > 0 ? 'hover:bg-[#1249cc]' : ''}
+            >
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Create Channel
             </Button>

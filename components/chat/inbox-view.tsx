@@ -24,6 +24,24 @@ interface InboxItem {
   parent_message_content?: string;
 }
 
+function mapInboxItem(row: any): InboxItem {
+  const message = row.message ?? {};
+  const channel = row.channel ?? {};
+  return {
+    id: row.id,
+    type: (row.type || 'dm') as InboxItem['type'],
+    message_id: row.message_id ?? message.id ?? '',
+    channel_id: row.channel_id ?? '',
+    channel_name: channel.name ?? 'Channel',
+    content: message.content ?? row.content ?? '',
+    sender_name: message.user_name ?? row.sender_name ?? 'Unknown',
+    sender_email: message.user_email ?? row.sender_email ?? '',
+    created_at: row.created_at ?? message.created_at ?? new Date().toISOString(),
+    is_read: row.read ?? false,
+    parent_message_content: message.parent_message_content ?? row.parent_message_content,
+  };
+}
+
 interface InboxViewProps {
   projectId: string;
   onOpenMessage?: (channelId: string, messageId: string) => void;
@@ -38,43 +56,109 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
   const supabase = createClient();
   const previousUnreadCount = useRef<number | null>(null);
 
+  // Use flat select only — nested relations (message:channel_messages, etc.) cause 400 from PostgREST
+  const fetchInboxFromSupabase = useCallback(
+    async (userId: string, status: "unread" | "all"): Promise<any[]> => {
+      let q = supabase
+        .from("chat_inbox")
+        .select("id, message_id, channel_id, type, read, created_at, user_id, project_id")
+        .eq("user_id", userId)
+        .eq("project_id", projectId)
+        .order("created_at", { ascending: false });
+      if (status === "unread") {
+        q = q.eq("read", false);
+      }
+      const { data, error } = await q;
+      if (error) return [];
+      const rows = data ?? [];
+      if (rows.length === 0) return [];
+      try {
+        const channelIds = [...new Set(rows.map((r: any) => r.channel_id).filter(Boolean))];
+        const messageIds = [...new Set(rows.map((r: any) => r.message_id).filter(Boolean))];
+        const [channelRes, messageRes] = await Promise.all([
+          channelIds.length ? supabase.from("chat_channels").select("id, name").in("id", channelIds) : { data: [] },
+          messageIds.length ? supabase.from("channel_messages").select("id, content, user_id, created_at").in("id", messageIds) : { data: [] },
+        ]);
+        const channelMap = new Map((channelRes.data ?? []).map((c: { id: string; name: string }) => [c.id, c]));
+        const messageMap = new Map((messageRes.data ?? []).map((m: { id: string; content: string | null }) => [m.id, m]));
+        return rows.map((r: any) => ({
+          ...r,
+          channel: channelMap.get(r.channel_id) ?? { id: r.channel_id, name: "Channel" },
+          message: messageMap.get(r.message_id) ?? { id: r.message_id, content: "", user_id: "", created_at: r.created_at },
+        }));
+      } catch {
+        return rows.map((r: any) => ({
+          ...r,
+          channel: { id: r.channel_id, name: "Channel" },
+          message: { id: r.message_id, content: "", user_id: "", created_at: r.created_at },
+        }));
+      }
+    },
+    [projectId, supabase]
+  );
+
   const fetchInbox = useCallback(async (playSound = false) => {
     try {
-      const unreadRes = await fetch(`/api/projects/${projectId}/chat/inbox?status=unread`);
-      if (unreadRes.ok) {
-        const unreadData = await unreadRes.json();
-        const newUnreadItems = unreadData.inbox || [];
-        
-        if (playSound && previousUnreadCount.current !== null && newUnreadItems.length > previousUnreadCount.current) {
-          console.log('🔔 New catch-up item! Playing sound...', {
-            previous: previousUnreadCount.current,
-            new: newUnreadItems.length
-          });
-          playChatSound(null);
-        }
-        
-        previousUnreadCount.current = newUnreadItems.length;
-        setUnreadItems(newUnreadItems);
+      const session = await supabase.auth.getSession();
+      const accessToken = session.data.session?.access_token;
+      const userId = session.data.session?.user?.id;
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      if (accessToken) {
+        headers["Authorization"] = `Bearer ${accessToken}`;
       }
 
-      const allRes = await fetch(`/api/projects/${projectId}/chat/inbox?status=all`);
-      if (allRes.ok) {
-        const allData = await allRes.json();
-        setAllItems(allData.inbox || []);
+      const unreadRes = await fetch(`/api/projects/${projectId}/chat/inbox?status=unread`, { headers });
+      let rawUnread: any[] = [];
+      if (unreadRes.ok) {
+        try {
+          const unreadData = await unreadRes.json();
+          rawUnread = unreadData.items ?? unreadData.inbox ?? [];
+        } catch {
+          rawUnread = [];
+        }
       }
+      if (rawUnread.length === 0 && userId) {
+        const fallback = await fetchInboxFromSupabase(userId, "unread");
+        if (fallback.length > 0) rawUnread = fallback as any[];
+      }
+      const newUnreadItems = (rawUnread || []).map((x: any) => mapInboxItem(x));
+      if (playSound && previousUnreadCount.current !== null && newUnreadItems.length > previousUnreadCount.current) {
+        playChatSound(null);
+      }
+      previousUnreadCount.current = newUnreadItems.length;
+      setUnreadItems(newUnreadItems);
+
+      const allRes = await fetch(`/api/projects/${projectId}/chat/inbox?status=all`, { headers });
+      let rawAll: any[] = [];
+      if (allRes.ok) {
+        try {
+          const allData = await allRes.json();
+          rawAll = allData.items ?? allData.inbox ?? [];
+        } catch {
+          rawAll = [];
+        }
+      }
+      if (rawAll.length === 0 && userId) {
+        rawAll = await fetchInboxFromSupabase(userId, "all");
+      }
+      setAllItems((rawAll || []).map((x: any) => mapInboxItem(x)));
     } catch (error) {
       console.error("Error fetching inbox:", error);
     }
-  }, [projectId]);
+  }, [projectId, supabase, fetchInboxFromSupabase]);
 
   useEffect(() => {
     const initialFetch = async () => {
       setLoading(true);
+      const session = await supabase.auth.getSession();
+      if (!session.data.session?.access_token) {
+        await new Promise((r) => setTimeout(r, 400));
+      }
       await fetchInbox(false);
       setLoading(false);
     };
     initialFetch();
-  }, [fetchInbox]);
+  }, [fetchInbox, supabase]);
 
   useEffect(() => {
     const channel = supabase
@@ -87,13 +171,12 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
           table: "chat_inbox",
         },
         (payload) => {
-          console.log('📬 New inbox item received via realtime:', payload);
           fetchInbox(true);
           if (onInboxRead) onInboxRead();
         }
       )
       .subscribe((status) => {
-        console.log('📬 Inbox realtime subscription status:', status);
+        console.log('Inbox realtime subscription status:', status);
       });
 
     return () => {
@@ -105,16 +188,21 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
     if (unreadItems.length === 0) return;
 
     try {
+      const session = await supabase.auth.getSession();
+      const accessToken = session.data.session?.access_token;
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+
       const itemIds = unreadItems.map(item => item.id);
-      await fetch(`/api/projects/${projectId}/chat/inbox`, {
+      await fetch(`/api/projects/${projectId}/chat/inbox/mark-read-bulk`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ item_ids: itemIds }),
       });
 
       setUnreadItems([]);
-      setAllItems(prev => 
-        prev.map(item => 
+      setAllItems(prev =>
+        prev.map(item =>
           itemIds.includes(item.id) ? { ...item, is_read: true } : item
         )
       );
@@ -128,31 +216,31 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
   };
 
   const handleItemClick = async (item: InboxItem) => {
-    try {
-      await fetch(`/api/projects/${projectId}/chat/inbox`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          item_ids: [item.id],
-        }),
-      });
-
-      if (!item.is_read) {
-        setUnreadItems(prev => prev.filter(i => i.id !== item.id));
-        setAllItems(prev => 
-          prev.map(i => i.id === item.id ? { ...i, is_read: true } : i)
-        );
-
-        if (onInboxRead) {
-          onInboxRead();
-        }
-      }
-    } catch (error) {
-      console.error("Error marking item as read:", error);
+    // Optimistic update and navigate immediately so UX is smooth even if mark-read fails
+    if (!item.is_read) {
+      setUnreadItems(prev => prev.filter(i => i.id !== item.id));
+      setAllItems(prev =>
+        prev.map(i => i.id === item.id ? { ...i, is_read: true } : i)
+      );
+      if (onInboxRead) onInboxRead();
     }
-
     if (onOpenMessage) {
       onOpenMessage(item.channel_id, item.message_id);
+    }
+
+    try {
+      const session = await supabase.auth.getSession();
+      const accessToken = session.data.session?.access_token;
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+
+      await fetch(`/api/projects/${projectId}/chat/inbox/mark-read-bulk`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ item_ids: [item.id] }),
+      });
+    } catch {
+      // Ignore — already navigated; mark-read is best-effort
     }
   };
 
@@ -199,7 +287,7 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
         key={item.id}
         onClick={() => handleItemClick(item)}
         className={cn(
-          "p-4 border-b border-border cursor-pointer hover:bg-accent/50 transition-colors",
+          "p-4 border-b border-[#e2e5e9] cursor-pointer hover:bg-accent/50 transition-colors",
           !item.is_read && "bg-blue-50/50"
         )}
       >

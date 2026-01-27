@@ -59,7 +59,6 @@ interface DashboardSidebarProps {
 }
 
 const ICON_COL_WIDTH = "w-6";
-// Slightly tighter than px-2 (8px): ~7px to shift left ~5px vs px-3 (12px)
 const SIDEBAR_PADDING_X = "px-[7px]";
 
 export function DashboardSidebar({
@@ -98,7 +97,6 @@ export function DashboardSidebar({
   const lastUserDropdownState = useRef<boolean | null>(null);
   const isProcessingUserDropdown = useRef(false);
 
-  // Control mobile sidebar animation manually
   useEffect(() => {
     const timer = setTimeout(() => {
       const dialogContent = document.querySelector('[data-radix-dialog-content].mobile-sidebar-sheet') as HTMLElement;
@@ -224,7 +222,6 @@ export function DashboardSidebar({
     };
   }, [currentProjectId, userId, supabase, fetchCatchUpCount]);
 
-  // Cleanup timeout on unmount
   useEffect(() => {
     return () => {
       if (userDropdownTimeoutRef.current) {
@@ -255,46 +252,36 @@ export function DashboardSidebar({
     setMobileOpen(false);
   };
 
-  // Handle user dropdown open/close with animation (only on open)
   const handleUserDropdownChange = useCallback((open: boolean) => {
-    // Prevent processing if already processing
     if (isProcessingUserDropdown.current) {
       return;
     }
 
-    // Prevent duplicate calls with same state
     if (lastUserDropdownState.current === open) {
       return;
     }
 
-    // Mark as processing
     isProcessingUserDropdown.current = true;
 
-    // Clear any existing timeout
     if (userDropdownTimeoutRef.current) {
       clearTimeout(userDropdownTimeoutRef.current);
       userDropdownTimeoutRef.current = null;
     }
 
     if (open) {
-      // Mark state
       lastUserDropdownState.current = true;
-      // Only update if not already open
       if (!userDropdownOpen) {
         setUserDropdownOpen(true);
       }
-      // Allow processing again after state update
       setTimeout(() => {
         isProcessingUserDropdown.current = false;
       }, 0);
     } else {
-      // Close immediately without animation
       if (!userDropdownOpen) {
         lastUserDropdownState.current = false;
         isProcessingUserDropdown.current = false;
         return;
       }
-      // Mark state and close immediately
       lastUserDropdownState.current = false;
       setUserDropdownOpen(false);
       isProcessingUserDropdown.current = false;
@@ -305,13 +292,11 @@ export function DashboardSidebar({
     setExpandedSections((prev) => {
       const newSet = new Set(prev);
       if (newSet.has(section)) {
-        // Start closing animation
         setClosingSections((prevClosing) => {
           const newClosing = new Set(prevClosing);
           newClosing.add(section);
           return newClosing;
         });
-        // Remove from expanded after animation completes (300ms)
         setTimeout(() => {
           newSet.delete(section);
           setExpandedSections(new Set(newSet));
@@ -320,7 +305,6 @@ export function DashboardSidebar({
             newClosing.delete(section);
             return newClosing;
           });
-          // Remove completion state when collapsing so it can animate again if re-expanded
           setAnimationComplete((prev) => {
             const newSet = new Set(prev);
             newSet.delete(section);
@@ -333,21 +317,18 @@ export function DashboardSidebar({
           });
         }, 300);
       } else {
-        // Remove from closing if it was closing
         setClosingSections((prevClosing) => {
           const newClosing = new Set(prevClosing);
           newClosing.delete(section);
           return newClosing;
         });
         newSet.add(section);
-        // Mark section as animated when it's first expanded
         if (!animatedSections.has(section)) {
           setAnimatedSections((prevAnimated) => {
             const newAnimated = new Set(prevAnimated);
             newAnimated.add(section);
             return newAnimated;
           });
-          // Mark animation as complete after it finishes (0.6s total)
           setTimeout(() => {
             setAnimationComplete((prev) => {
               const newSet = new Set(prev);

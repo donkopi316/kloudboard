@@ -176,15 +176,6 @@ export function CreateTemplateModal({
         headers.Authorization = `Bearer ${token}`;
       }
 
-      console.log('[Create Template Modal] Submitting:', {
-        url,
-        method,
-        projectId,
-        hasToken: !!token,
-        templateName: name.trim(),
-        checklistItemsCount: checklistItems.filter((item) => item.title.trim()).length
-      });
-
       const response = await fetch(url, {
         method,
         credentials: "include",
@@ -201,13 +192,6 @@ export function CreateTemplateModal({
               is_required: item.is_required,
             })),
         }),
-      });
-
-      console.log('[Create Template Modal] Response:', {
-        status: response.status,
-        statusText: response.statusText,
-        ok: response.ok,
-        url: response.url
       });
 
       if (!response.ok) {

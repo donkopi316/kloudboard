@@ -49,30 +49,52 @@ export function ChatLayout({
   const [startDMOpen, setStartDMOpen] = useState(false);
   const [isInboxOpen, setIsInboxOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  
+
   const { isOnline } = usePresenceContext();
   const [unreadInboxCount, setUnreadInboxCount] = useState(0);
   const { toast } = useToast();
   const supabase = createClient();
+  const loadingRef = useRef(false);
+  const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   const loadChannels = useCallback(async () => {
-    try {
-      const { data, error } = await supabase
-        .from("chat_channels")
-        .select(`
-          *,
-          members:channel_members(
-            id,
-            user_id,
-            last_read_at,
-            joined_at,
-            is_starred
-          )
-        `)
-        .eq("project_id", projectId)
-        .order("created_at", { ascending: true });
+    if (loadingRef.current) {
+      console.log('[loadChannels] Already loading, skipping...');
+      return;
+    }
 
-      if (error) throw error;
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    try {
+      const session = await supabase.auth.getSession();
+      const accessToken = session.data.session?.access_token;
+
+      const rawBase =
+        process.env.NEXT_PUBLIC_BACKEND_URL ||
+        process.env.NEXT_PUBLIC_BASE_URL ||
+        "http://localhost:5000";
+      const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
+      const apiUrl = `${base}/api/projects/${projectId}/chat/channels`;
+
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      if (accessToken) {
+        headers["Authorization"] = `Bearer ${accessToken}`;
+      }
+
+      loadingRef.current = true;
+
+      const response = await fetch(apiUrl, { headers });
+
+      if (!response.ok) {
+        const errorText = await response.text().catch(() => "");
+        console.error('[loadChannels] Backend error:', response.status, errorText);
+        throw new Error(`Failed to fetch channels: ${response.status} ${response.statusText}`);
+      }
+
+      const result = await response.json();
+      const channelsData = result.channels || [];
 
       const { data: inboxData } = await supabase
         .from("chat_inbox")
@@ -92,9 +114,9 @@ export function ChatLayout({
       });
       setUnreadInboxCount(totalUnread);
 
-      const channelsWithUnread = (data || []).map((channel) => ({
+      const channelsWithUnread = channelsData.map((channel: any) => ({
         ...channel,
-        members: channel.members,
+        members: channel.members || [],
         unread_count: unreadByChannel.get(channel.id) || 0,
       }));
 
@@ -112,8 +134,18 @@ export function ChatLayout({
       });
     } finally {
       setLoading(false);
+      loadingRef.current = false;
     }
   }, [projectId, userId, selectedChannelId, supabase, toast]);
+
+  const debouncedLoadChannels = useCallback(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = setTimeout(() => {
+      loadChannels();
+    }, 500); // 500ms debounce
+  }, [loadChannels]);
 
   useEffect(() => {
     loadChannels();
@@ -137,7 +169,8 @@ export function ChatLayout({
           filter: `project_id=eq.${projectId}`,
         },
         () => {
-          loadChannels();
+          console.log('[Chat] Channel change detected, reloading channels...');
+          debouncedLoadChannels();
         }
       )
       .on(
@@ -145,24 +178,64 @@ export function ChatLayout({
         {
           event: "*",
           schema: "public",
-          table: "chat_inbox",
+          table: "channel_members",
           filter: `user_id=eq.${userId}`,
         },
-        () => {
-          loadChannels();
+        (payload) => {
+          console.log('[Chat] Channel member change detected:', payload);
+          debouncedLoadChannels();
         }
       )
+      // Removed chat_inbox listener - it was causing page reloads on every message
+      // Channel list updates are handled by broadcast events and channel/member changes only
       .subscribe();
 
     return () => {
       channelSubscription.unsubscribe();
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
     };
-  }, [projectId, userId, loadChannels, supabase]);
+  }, [projectId, userId, debouncedLoadChannels, supabase]);
 
   const handleChannelSelect = (channelId: string) => {
+    console.log('[ChatLayout] Selecting channel:', channelId);
     setSelectedChannelId(channelId);
     setIsInboxOpen(false);
   };
+
+  const handleStartDMWithMember = useCallback(async (targetUserId: string) => {
+    try {
+      const session = await supabase.auth.getSession();
+      const accessToken = session.data.session?.access_token;
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      if (accessToken) {
+        headers["Authorization"] = `Bearer ${accessToken}`;
+      }
+      const response = await fetch(`/api/projects/${projectId}/chat/dms`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ user_id: targetUserId }),
+      });
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || err.message || "Failed to start DM");
+      }
+      const data = await response.json();
+      const channelId = data?.channel?.id;
+      if (channelId) {
+        setSelectedChannelId(channelId);
+        setIsInboxOpen(false);
+        loadChannels();
+      }
+    } catch (error: unknown) {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to start direct message",
+        variant: "destructive",
+      });
+    }
+  }, [projectId, supabase, loadChannels, toast]);
 
   const handleOpenInbox = () => {
     setIsInboxOpen(true);
@@ -179,6 +252,17 @@ export function ChatLayout({
   };
 
   const selectedChannel = channels.find(c => c.id === selectedChannelId) || null;
+
+  // useEffect(() => {
+  //   if (selectedChannelId) {
+  //     console.log('[ChatLayout] Selected channel state:', {
+  //       selectedChannelId,
+  //       found: !!selectedChannel,
+  //       channelName: selectedChannel?.name,
+  //       totalChannels: channels.length,
+  //     });
+  //   }
+  // }, [selectedChannelId, selectedChannel, channels]);
 
   const handleMobileChannelSelect = (channelId: string) => {
     handleChannelSelect(channelId);
@@ -220,7 +304,7 @@ export function ChatLayout({
               selectedChannelId={selectedChannelId}
               onChannelSelect={handleMobileChannelSelect}
               onCreateChannel={() => { setCreateChannelOpen(true); setMobileMenuOpen(false); }}
-              onStartDM={() => { setStartDMOpen(true); setMobileMenuOpen(false); }}
+              onStartDMWithMember={(userId) => { handleStartDMWithMember(userId); setMobileMenuOpen(false); }}
               onOpenInbox={handleMobileInboxOpen}
               userId={userId}
               teamMembers={teamMembers}
@@ -239,7 +323,7 @@ export function ChatLayout({
           selectedChannelId={selectedChannelId}
           onChannelSelect={handleChannelSelect}
           onCreateChannel={() => setCreateChannelOpen(true)}
-          onStartDM={() => setStartDMOpen(true)}
+          onStartDMWithMember={handleStartDMWithMember}
           onOpenInbox={handleOpenInbox}
           userId={userId}
           teamMembers={teamMembers}

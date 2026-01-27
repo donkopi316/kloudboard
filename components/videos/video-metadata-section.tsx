@@ -66,7 +66,6 @@ export function VideoMetadataSection({
         setLabels([]);
       }
     } catch (error) {
-      console.log("Labels feature not available - migration not applied");
       setLabels([]);
     }
   };
@@ -81,7 +80,6 @@ export function VideoMetadataSection({
         setAssignedLabels([]);
       }
     } catch (error) {
-      console.log("Labels feature not available - migration not applied");
       setAssignedLabels([]);
     }
   };
@@ -96,7 +94,6 @@ export function VideoMetadataSection({
         setAssignees([]);
       }
     } catch (error) {
-      console.log("Assignees feature not available - migration not applied");
       setAssignees([]);
     }
   };
@@ -587,8 +584,6 @@ export function VideoMetadataSection({
               const teamMember = teamMembers.find(m => m.user_id === assignee.user_id);
               const displayName = teamMember?.full_name || teamMember?.email || "Unknown";
               const initial = displayName[0]?.toUpperCase() || "U";
-
-              console.log("Assignee:", assignee, "Team Member:", teamMember, "Display Name:", displayName);
 
               return (
                 <div

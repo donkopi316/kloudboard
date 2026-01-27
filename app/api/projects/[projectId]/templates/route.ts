@@ -14,10 +14,10 @@ export async function GET(
   try {
     const { projectId } = await context.params;
     const supabase = await createClient();
-    
+
     let user = null;
     const authHeader = request.headers.get("authorization");
-    
+
     if (authHeader?.startsWith("Bearer ")) {
       const token = authHeader.replace("Bearer ", "").trim();
       try {
@@ -33,7 +33,7 @@ export async function GET(
       } catch (tokenAuthError) {
       }
     }
-    
+
     if (!user) {
       const { data: { user: cookieUser }, error: authError } = await supabase.auth.getUser();
       if (authError || !cookieUser) {
@@ -108,19 +108,14 @@ export async function POST(
   request: NextRequest,
   context: RouteContext
 ) {
-  console.log('[Templates POST] Route handler called');
   try {
     const { projectId } = await context.params;
-    console.log('[Templates POST] Request received:', {
-      projectId,
-      url: request.url,
-      method: request.method
-    });
+
     const supabase = await createClient();
-    
+
     let user = null;
     const authHeader = request.headers.get("authorization");
-    
+
     if (authHeader?.startsWith("Bearer ")) {
       const token = authHeader.replace("Bearer ", "").trim();
       try {
@@ -136,7 +131,7 @@ export async function POST(
       } catch (tokenAuthError) {
       }
     }
-    
+
     if (!user) {
       const { data: { user: cookieUser }, error: authError } = await supabase.auth.getUser();
       if (authError || !cookieUser) {

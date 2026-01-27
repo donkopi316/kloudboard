@@ -162,7 +162,6 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
       }
 
       const responseData = await response.json().catch(() => null);
-      console.log('[Upload] File uploaded successfully:', responseData?.file?.name || pendingUpload.file.name);
 
       setUploads(prev => prev.map(u =>
         u.id === pendingUpload.id ? { ...u, status: "complete" as const, progress: 100 } : u

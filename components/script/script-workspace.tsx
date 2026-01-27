@@ -92,10 +92,6 @@ export function ScriptWorkspace({
       });
     },
     onFinish: async ({ message }) => {
-      console.log("=== CHAT FINISHED ===");
-      console.log("Message:", message);
-      console.log("Message ID:", message.id);
-      console.log("=====================");
 
       const { data: updatedScript } = await supabase
         .from("scripts")
@@ -154,21 +150,13 @@ export function ScriptWorkspace({
     const formData = new FormData(form);
     const message = formData.get("message") as string;
 
-    console.log("=== SUBMIT HANDLER ===");
-    console.log("Message:", message);
-
     if (!message?.trim()) {
-      console.log("Empty message, skipping");
       return;
     }
 
     form.reset();
 
     const scriptStateBeforeMessage = content;
-    console.log(
-      "💾 Script state before message:",
-      scriptStateBeforeMessage.substring(0, 50),
-    );
 
     setMessages((prev) => [
       ...prev,
@@ -178,7 +166,6 @@ export function ScriptWorkspace({
         parts: [{ type: "text", text: message }],
       },
     ]);
-    console.log("Message added to chat history");
   };
 
   useEffect(() => {
@@ -228,7 +215,6 @@ export function ScriptWorkspace({
 
       for (const msg of userMessages) {
         if (!existingIds.has(msg.id)) {
-          console.log("💾 Saving user message to database:", msg.id);
           const { error } = await supabase.from("chat_messages").insert({
             id: msg.id,
             script_id: script.id,
@@ -491,11 +477,9 @@ export function ScriptWorkspace({
   };
 
   const handleRevertToMessage = async (messageId: string) => {
-    console.log("🔄 Starting revert for message:", messageId);
 
     const messageIndex = messages.findIndex((m) => m.id === messageId);
     if (messageIndex === -1) {
-      console.log("❌ Message not found");
       return;
     }
 
@@ -696,10 +680,10 @@ export function ScriptWorkspace({
                   <div className="text-sm leading-relaxed whitespace-pre-wrap">
                     {Array.isArray(message.parts)
                       ? message.parts
-                          .map((part) =>
-                            part.type === "text" ? (part as any).text : "",
-                          )
-                          .join("")
+                        .map((part) =>
+                          part.type === "text" ? (part as any).text : "",
+                        )
+                        .join("")
                       : ""}
                   </div>
                 </div>

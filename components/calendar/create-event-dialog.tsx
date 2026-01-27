@@ -36,7 +36,7 @@ export function CreateEventDialog({
     projectId,
 }: CreateEventDialogProps) {
     const [eventType, setEventType] = useState<"video" | "meeting" | "event">("event");
-    
+
     const [title, setTitle] = useState("");
     const [description, setDescription] = useState("");
     const [date, setDate] = useState("");
@@ -88,7 +88,7 @@ export function CreateEventDialog({
         "#3b82f6",
         "#6366f1",
         "#8b5cf6",
-        "#d946ef", 
+        "#d946ef",
     ];
 
     useEffect(() => {
@@ -112,7 +112,7 @@ export function CreateEventDialog({
                     .select('google_refresh_token')
                     .eq('id', user.id)
                     .single();
-                
+
                 setIsGoogleConnected(!!data?.google_refresh_token);
             }
         } catch (error) {
@@ -138,7 +138,7 @@ export function CreateEventDialog({
 
     const fetchProjectMembers = async () => {
         if (!projectId) return;
-        
+
         try {
             const response = await fetch(`/api/projects/${projectId}/members`);
             if (response.ok) {
@@ -219,10 +219,10 @@ export function CreateEventDialog({
     const handleAddAttendee = () => {
         if (attendeeType === "internal") {
             if (!selectedInternalUser) return;
-            
+
             const member = projectMembers.find(m => m.id === selectedInternalUser);
             if (!member) return;
-            
+
             if (attendees.find(a => a.email === member.email)) {
                 toast({
                     title: "Already added",
@@ -231,7 +231,7 @@ export function CreateEventDialog({
                 });
                 return;
             }
-            
+
             setAttendees([...attendees, {
                 email: member.email,
                 name: member.full_name,
@@ -240,7 +240,7 @@ export function CreateEventDialog({
             setSelectedInternalUser("");
         } else {
             if (!externalEmail.trim()) return;
-            
+
             const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
             if (!emailRegex.test(externalEmail.trim())) {
                 toast({
@@ -250,7 +250,7 @@ export function CreateEventDialog({
                 });
                 return;
             }
-            
+
             if (attendees.find(a => a.email === externalEmail.trim())) {
                 toast({
                     title: "Already added",
@@ -259,7 +259,7 @@ export function CreateEventDialog({
                 });
                 return;
             }
-            
+
             setAttendees([...attendees, {
                 email: externalEmail.trim(),
                 name: externalEmail.trim(),
@@ -330,8 +330,8 @@ export function CreateEventDialog({
 
             const dueDate = parseDateTime(date, time);
 
-                const headers = await getAuthHeaders();
-                const response = await fetch(`${apiBase || ''}/api/projects/${projectId}/videos`, {
+            const headers = await getAuthHeaders();
+            const response = await fetch(`${apiBase || ''}/api/projects/${projectId}/videos`, {
                 method: "POST",
                 headers,
                 body: JSON.stringify({
@@ -360,7 +360,7 @@ export function CreateEventDialog({
                 try {
                     const error = await response.json();
                     errorMsg = error?.error || error?.message || errorMsg;
-                } catch (e) {}
+                } catch (e) { }
                 toast({
                     title: "Failed to create video",
                     description: errorMsg,
@@ -428,7 +428,7 @@ export function CreateEventDialog({
                 try {
                     const error = await response.json();
                     errorMsg = error?.error || error?.message || errorMsg;
-                } catch (e) {}
+                } catch (e) { }
                 toast({
                     title: "Failed to create meeting",
                     description: errorMsg,
@@ -496,15 +496,6 @@ export function CreateEventDialog({
             const fetchUrl = apiBase
                 ? (method === 'POST' && projectId ? `${apiBase}/api/events?projectId=${projectId}` : `${apiBase}/api/events/${eventToEdit?.id || ''}`)
                 : (method === 'POST' && projectId ? `${url}?projectId=${projectId}` : url);
-            
-            console.log('[Create Event] Sending request:', {
-                method,
-                url: fetchUrl,
-                body: {
-                    ...body,
-                    color: color,
-                }
-            });
 
             const response = await fetch(fetchUrl, {
                 method,
@@ -514,14 +505,13 @@ export function CreateEventDialog({
 
             if (response.ok) {
                 const responseData = await response.json().catch(() => ({}));
-                console.log('[Create Event] Event created successfully:', responseData);
-                
+
                 toast({
                     title: eventToEdit ? "Event updated!" : "Event created!",
                     description: "Your calendar has been updated",
                 });
                 resetForm();
-                
+
                 setTimeout(() => {
                     onSuccess();
                     onOpenChange(false);
@@ -537,7 +527,7 @@ export function CreateEventDialog({
                 try {
                     const error = await response.json();
                     errorMsg = error?.error || error?.message || errorMsg;
-                } catch (e) {}
+                } catch (e) { }
                 toast({
                     title: eventToEdit ? "Failed to update event" : "Failed to create event",
                     description: errorMsg,
@@ -579,7 +569,7 @@ export function CreateEventDialog({
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-125 max-h-[90vh] overflow-y-auto bg-[hsl(210deg_20%_98.04%)] !rounded-[5px] shadow-none">
-            <DialogHeader>
+                <DialogHeader>
                     <DialogTitle>
                         {eventType === "video" ? "Add New Video to Calendar" : eventType === "meeting" ? "Schedule Meeting" : "Create Event"}
                     </DialogTitle>
@@ -745,7 +735,7 @@ export function CreateEventDialog({
                                 <Users className="h-3 w-3" />
                                 Attendees *
                             </Label>
-                            
+
                             {attendees.length > 0 && (
                                 <div className="space-y-1.5">
                                     {attendees.map((attendee, index) => (
@@ -844,61 +834,61 @@ export function CreateEventDialog({
                     )}
 
                     {eventType === "event" && (
-                    <div className="space-y-2">
-                        <Label>Event Color</Label>
-                        <div className="flex items-start gap-3">
-                            <div className="flex flex-col gap-1.5">
-                                <div className="flex gap-1.5">
-                                    {predefinedColors.slice(0, 5).map((presetColor) => (
-                                        <button
-                                            key={presetColor}
-                                            type="button"
-                                            onClick={() => setColor(presetColor)}
-                                            className={`w-7 h-7 rounded-[5px] transition-all shadow-none ${color === presetColor
-                                                ? "ring-2 ring-offset-2 ring-gray-900 scale-110"
-                                                : "hover:scale-105"
-                                                }`}
-                                            style={{ backgroundColor: presetColor }}
-                                            title={presetColor}
-                                        />
-                                    ))}
+                        <div className="space-y-2">
+                            <Label>Event Color</Label>
+                            <div className="flex items-start gap-3">
+                                <div className="flex flex-col gap-1.5">
+                                    <div className="flex gap-1.5">
+                                        {predefinedColors.slice(0, 5).map((presetColor) => (
+                                            <button
+                                                key={presetColor}
+                                                type="button"
+                                                onClick={() => setColor(presetColor)}
+                                                className={`w-7 h-7 rounded-[5px] transition-all shadow-none ${color === presetColor
+                                                    ? "ring-2 ring-offset-2 ring-gray-900 scale-110"
+                                                    : "hover:scale-105"
+                                                    }`}
+                                                style={{ backgroundColor: presetColor }}
+                                                title={presetColor}
+                                            />
+                                        ))}
+                                    </div>
+                                    <div className="flex gap-1.5">
+                                        {predefinedColors.slice(5, 10).map((presetColor) => (
+                                            <button
+                                                key={presetColor}
+                                                type="button"
+                                                onClick={() => setColor(presetColor)}
+                                                className={`w-7 h-7 rounded-[5px] transition-all shadow-none ${color === presetColor
+                                                    ? "ring-2 ring-offset-2 ring-gray-900 scale-110"
+                                                    : "hover:scale-105"
+                                                    }`}
+                                                style={{ backgroundColor: presetColor }}
+                                                title={presetColor}
+                                            />
+                                        ))}
+                                    </div>
                                 </div>
-                                <div className="flex gap-1.5">
-                                    {predefinedColors.slice(5, 10).map((presetColor) => (
-                                        <button
-                                            key={presetColor}
-                                            type="button"
-                                            onClick={() => setColor(presetColor)}
-                                            className={`w-7 h-7 rounded-[5px] transition-all shadow-none ${color === presetColor
-                                                ? "ring-2 ring-offset-2 ring-gray-900 scale-110"
-                                                : "hover:scale-105"
-                                                }`}
-                                            style={{ backgroundColor: presetColor }}
-                                            title={presetColor}
-                                        />
-                                    ))}
-                                </div>
-                            </div>
 
-                            <div className="relative">
-                                <Label htmlFor="custom-color" className="sr-only">Custom Color</Label>
-                                <div className="flex items-center gap-2 px-3 py-1.5 border border-gray-200 rounded-[5px] hover:border-gray-300 transition-colors cursor-pointer h-15 shadow-none">
-                                    <div
-                                        className="w-5 h-5 rounded-[5px] border border-gray-300 shrink-0"
-                                        style={{ backgroundColor: color }}
-                                    />
-                                    <span className="text-xs text-gray-600 whitespace-nowrap">Custom</span>
-                                    <input
-                                        id="custom-color"
-                                        type="color"
-                                        value={color}
-                                        onChange={(e) => setColor(e.target.value)}
-                                        className="absolute inset-0 opacity-0 cursor-pointer"
-                                    />
+                                <div className="relative">
+                                    <Label htmlFor="custom-color" className="sr-only">Custom Color</Label>
+                                    <div className="flex items-center gap-2 px-3 py-1.5 border border-gray-200 rounded-[5px] hover:border-gray-300 transition-colors cursor-pointer h-15 shadow-none">
+                                        <div
+                                            className="w-5 h-5 rounded-[5px] border border-gray-300 shrink-0"
+                                            style={{ backgroundColor: color }}
+                                        />
+                                        <span className="text-xs text-gray-600 whitespace-nowrap">Custom</span>
+                                        <input
+                                            id="custom-color"
+                                            type="color"
+                                            value={color}
+                                            onChange={(e) => setColor(e.target.value)}
+                                            className="absolute inset-0 opacity-0 cursor-pointer"
+                                        />
+                                    </div>
                                 </div>
                             </div>
                         </div>
-                    </div>
                     )}
                 </div>
 
@@ -906,8 +896,8 @@ export function CreateEventDialog({
                     <Button variant="outline" onClick={() => onOpenChange(false)} className="!rounded-[5px] shadow-none">
                         Cancel
                     </Button>
-                    <Button 
-                        onClick={handleCreateEvent} 
+                    <Button
+                        onClick={handleCreateEvent}
                         disabled={submitting}
                         style={{ backgroundColor: '#2563EB', color: '#FFFFFF' }}
                         className="!rounded-[5px] shadow-none hover:bg-[#1d4ed8]"

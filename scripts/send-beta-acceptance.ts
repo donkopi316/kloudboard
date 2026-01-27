@@ -32,9 +32,6 @@ async function main() {
     process.exit(1);
   }
 
-  console.log(`Processing beta acceptance for: ${email}`);
-
-  // Check if we've already sent an acceptance email
   const { data: alreadySent } = await supabase
     .from("beta_acceptance_sent")
     .select("email, sent_at")
@@ -45,13 +42,10 @@ async function main() {
     console.log(
       `⊘ Acceptance email already sent to ${email} on ${new Date(alreadySent.sent_at).toLocaleString()}`,
     );
-    console.log("Skipping to prevent duplicate email.");
     process.exit(0);
   }
 
-  // If --accept flag is provided, update the database first
   if (shouldAccept) {
-    console.log("Updating notified status to true...");
     const { error: updateError } = await supabase
       .from("beta_signups")
       .update({ notified: true })
@@ -61,15 +55,11 @@ async function main() {
       console.error("Error updating beta signup:", updateError);
       process.exit(1);
     }
-    console.log("✓ Updated notified status");
   }
 
-  // Send the acceptance email
-  console.log("Sending acceptance email...");
   const result = await sendBetaAcceptanceEmail(email);
 
   if (result.success) {
-    // Track that we sent this email
     const { error: trackError } = await supabase
       .from("beta_acceptance_sent")
       .insert({ email });

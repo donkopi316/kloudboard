@@ -44,7 +44,6 @@ export default function MembersOverviewPage() {
       const user = auth?.user;
       if (!user) {
         if (auth !== undefined) {
-          // Auth is loaded but no user, redirect to login
           router.push("/login");
         }
         return;
@@ -85,7 +84,7 @@ export default function MembersOverviewPage() {
                 'Content-Type': 'application/json',
               },
             });
-            
+
             if (response.ok) {
               const data = await response.json();
               const members = (data.members || []).map((m: any) => ({
@@ -116,10 +115,10 @@ export default function MembersOverviewPage() {
         }
 
         setProjects(projectGroups);
-        setTotals({ 
-          admins: uniqueAdmins.size, 
-          freelancers: uniqueFreelancers.size, 
-          guests: uniqueGuests.size 
+        setTotals({
+          admins: uniqueAdmins.size,
+          freelancers: uniqueFreelancers.size,
+          guests: uniqueGuests.size
         });
       } catch (error) {
         console.error('Error loading members data:', error);

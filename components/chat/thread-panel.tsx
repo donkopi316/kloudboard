@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { ChannelMessageWithUser } from "@/lib/types/chat.types";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { format } from "date-fns";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
+import { useToast } from "@/hooks/use-toast";
 
 interface TeamMember {
   id: string;
@@ -25,6 +26,7 @@ interface ThreadPanelProps {
   userId: string;
   projectId: string;
   teamMembers: TeamMember[];
+  onReplySent?: (parentMessageId: string, replyCount: number) => void;
 }
 
 export function ThreadPanel({
@@ -33,12 +35,78 @@ export function ThreadPanel({
   userId,
   projectId,
   teamMembers,
+  onReplySent,
 }: ThreadPanelProps) {
   const [replies, setReplies] = useState<ChannelMessageWithUser[]>([]);
   const [replyContent, setReplyContent] = useState("");
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const supabase = createClient();
+  const { toast } = useToast();
+  const prevReplyCountRef = useRef(0);
+  const pendingReplyUpdateRef = useRef<{ parentId: string; count: number } | null>(null);
+
+  const loadReplies = useCallback(async () => {
+    if (!parentMessage) return;
+
+    setLoading(true);
+    try {
+      // Use backend API to fetch replies (bypasses RLS and ensures all users can see replies)
+      const session = await supabase.auth.getSession();
+      const accessToken = session.data.session?.access_token;
+
+      const rawBase = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000";
+      const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
+      const apiUrl = `${base}/api/projects/${projectId}/chat/channels/${parentMessage.channel_id}/messages/${parentMessage.id}/replies`;
+
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      if (accessToken) {
+        headers["Authorization"] = `Bearer ${accessToken}`;
+      }
+
+      const response = await fetch(apiUrl, { headers });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('[ThreadPanel] Error loading replies:', response.status, errorText);
+        throw new Error(`Failed to load replies: ${response.status}`);
+      }
+
+      const result = await response.json();
+      const enrichedReplies = result.replies || [];
+
+      console.log('[ThreadPanel] Loaded replies:', enrichedReplies.length);
+
+      // Merge with existing replies to preserve optimistic updates that might not be in DB yet
+      setReplies(prev => {
+        const existingIds = new Set(enrichedReplies.map((r: ChannelMessageWithUser) => r.id));
+        const optimisticReplies = prev.filter(r => !existingIds.has(r.id));
+        // Combine: existing DB replies + optimistic replies that aren't in DB yet
+        return [...enrichedReplies, ...optimisticReplies].sort((a, b) =>
+          new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+        );
+      });
+    } catch (error) {
+      console.error("Error loading replies:", error);
+      toast({
+        title: "Error",
+        description: "Failed to load replies. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [parentMessage, projectId, supabase, toast]);
+
+  // Notify parent when reply count changes (after render)
+  useEffect(() => {
+    if (pendingReplyUpdateRef.current && onReplySent) {
+      const { parentId, count } = pendingReplyUpdateRef.current;
+      console.log('[ThreadPanel] Notifying parent of reply count update:', { parentId, count });
+      onReplySent(parentId, count);
+      pendingReplyUpdateRef.current = null;
+    }
+  }, [replies.length, onReplySent]);
 
   useEffect(() => {
     if (!parentMessage) return;
@@ -56,6 +124,7 @@ export function ThreadPanel({
           filter: `parent_id=eq.${parentMessage.id}`,
         },
         (payload) => {
+          console.log('[ThreadPanel] Realtime reply received:', payload);
           const newReply = payload.new as ChannelMessageWithUser;
           const member = teamMembers.find(tm => tm.user_id === newReply.user_id);
           const enrichedReply = {
@@ -64,68 +133,226 @@ export function ThreadPanel({
             user_email: member?.email,
             user_role: member?.role,
           };
-          setReplies(prev => [...prev, enrichedReply]);
+          setReplies(prev => {
+            // Check if reply already exists to prevent duplicates
+            if (prev.some(r => r.id === enrichedReply.id)) {
+              console.log('[ThreadPanel] Realtime: Reply already exists, skipping duplicate');
+              return prev;
+            }
+            const newReplies = [...prev, enrichedReply];
+            console.log('[ThreadPanel] Realtime: Adding new reply');
+
+            // Store the update to be processed after render (for realtime updates too)
+            if (onReplySent && parentMessage) {
+              pendingReplyUpdateRef.current = {
+                parentId: parentMessage.id,
+                count: newReplies.length,
+              };
+            }
+
+            return newReplies;
+          });
         }
       )
-      .subscribe();
-
-    return () => {
-      channel.unsubscribe();
-    };
-  }, [parentMessage?.id, supabase, teamMembers]);
-
-  const loadReplies = async () => {
-    if (!parentMessage) return;
-
-    setLoading(true);
-    try {
-      const { data, error } = await supabase
-        .from("channel_messages")
-        .select("*")
-        .eq("parent_id", parentMessage.id)
-        .eq("is_deleted", false)
-        .order("created_at", { ascending: true });
-
-      if (error) throw error;
-
-      const enrichedReplies = (data || []).map(msg => {
-        const member = teamMembers.find(tm => tm.user_id === msg.user_id);
-        return {
-          ...msg,
-          user_name: member?.full_name || member?.email?.split('@')[0] || "Unknown User",
-          user_email: member?.email,
-          user_role: member?.role,
-        };
+      .subscribe((status) => {
+        console.log('[ThreadPanel] Subscription status:', status);
+        if (status === 'SUBSCRIBED') {
+          console.log('[ThreadPanel] Successfully subscribed to thread replies');
+        } else if (status === 'CHANNEL_ERROR') {
+          console.error('[ThreadPanel] Channel subscription error');
+        }
       });
 
-      setReplies(enrichedReplies);
-    } catch (error) {
-      console.error("Error loading replies:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    return () => {
+      console.log('[ThreadPanel] Unsubscribing from thread replies');
+      channel.unsubscribe();
+    };
+  }, [parentMessage?.id, supabase, teamMembers, loadReplies]);
 
   const handleSendReply = async () => {
     if (!replyContent.trim() || !parentMessage) return;
 
-    setSending(true);
-    try {
-      const { error } = await supabase
-        .from("channel_messages")
-        .insert({
-          channel_id: parentMessage.channel_id,
-          user_id: userId,
-          content: replyContent.trim(),
-          parent_id: parentMessage.id,
-          is_edited: false,
-          is_deleted: false,
-        });
+    // Validate required fields
+    if (!parentMessage.channel_id || !parentMessage.id) {
+      toast({
+        title: "Error",
+        description: "Invalid message data",
+        variant: "destructive",
+      });
+      return;
+    }
 
-      if (error) throw error;
-      setReplyContent("");
+    setSending(true);
+    const content = replyContent.trim();
+    setReplyContent(""); // Clear input immediately for better UX
+
+    try {
+      // Get access token for authentication
+      const session = await supabase.auth.getSession();
+      const accessToken = session.data.session?.access_token;
+
+      const headers: HeadersInit = {
+        "Content-Type": "application/json",
+      };
+      if (accessToken) {
+        headers["Authorization"] = `Bearer ${accessToken}`;
+      }
+
+      // Construct API URL with validation
+      const apiUrl = `/api/projects/${projectId}/chat/channels/${parentMessage.channel_id}/messages/${parentMessage.id}/reply`;
+
+      // Validate URL components
+      if (!projectId || !parentMessage.channel_id || !parentMessage.id) {
+        throw new Error("Missing required parameters for API request");
+      }
+
+      let response = await fetch(apiUrl, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          content: content,
+        }),
+        redirect: "manual", // Prevent redirects
+      });
+
+      // Handle 401 Unauthorized - refresh token and retry once
+      if (response.status === 401 && accessToken) {
+        const session = await supabase.auth.getSession();
+        const newToken = session.data.session?.access_token;
+
+        if (newToken) {
+          headers["Authorization"] = `Bearer ${newToken}`;
+          response = await fetch(apiUrl, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              content: content,
+            }),
+            redirect: "manual",
+          });
+        }
+      }
+
+      // Read response body once (can only be read once)
+      const responseText = await response.text();
+
+      if (!response.ok) {
+        let errorMessage = "Failed to send reply";
+        let errorDetails = "";
+
+        if (responseText) {
+          try {
+            const errorData = JSON.parse(responseText);
+            errorMessage = errorData.error || errorData.message || errorMessage;
+            errorDetails = errorData.details || "";
+          } catch {
+            // If not JSON, use the text as error message
+            errorMessage = responseText || errorMessage;
+          }
+        } else {
+          // If no response text, use status text
+          errorMessage = response.statusText || `HTTP ${response.status}: Failed to send reply`;
+        }
+
+        const fullErrorMessage = errorDetails
+          ? `${errorMessage}: ${errorDetails}`
+          : errorMessage;
+        throw new Error(fullErrorMessage);
+      }
+
+      // Parse successful response and add optimistically
+      if (responseText) {
+        try {
+          const result = JSON.parse(responseText);
+          console.log('[ThreadPanel] Reply created successfully:', result);
+
+          // Backend returns { success: true, data: messageData } or just the message object
+          const messageData = result.data || result;
+
+          // Optimistically add the reply to the UI immediately
+          if (messageData && messageData.id) {
+            const member = teamMembers.find(tm => tm.user_id === userId);
+            const optimisticReply: ChannelMessageWithUser = {
+              id: messageData.id,
+              channel_id: parentMessage.channel_id,
+              user_id: userId,
+              content: messageData.content || content,
+              parent_id: messageData.parent_id || parentMessage.id,
+              is_edited: messageData.is_edited || false,
+              is_deleted: messageData.is_deleted || false,
+              created_at: messageData.created_at || new Date().toISOString(),
+              updated_at: messageData.updated_at || new Date().toISOString(),
+              user_name: messageData.user_name || member?.full_name || member?.email?.split('@')[0] || "You",
+              user_email: messageData.user_email || member?.email,
+              user_role: member?.role,
+            };
+
+            console.log('[ThreadPanel] Adding optimistic reply:', optimisticReply);
+            setReplies(prev => {
+              // Check if reply already exists (from subscription)
+              if (prev.some(r => r.id === optimisticReply.id)) {
+                console.log('[ThreadPanel] Reply already exists, skipping duplicate');
+                return prev;
+              }
+              const newReplies = [...prev, optimisticReply];
+              console.log('[ThreadPanel] Adding new reply, total replies:', newReplies.length);
+
+              // Store the update to be processed after render
+              if (onReplySent && parentMessage) {
+                pendingReplyUpdateRef.current = {
+                  parentId: parentMessage.id,
+                  count: newReplies.length,
+                };
+              }
+
+              return newReplies;
+            });
+
+            // Don't reload immediately - rely on realtime subscription to update
+            // The reload was causing the reply to disappear due to RLS timing issues
+          } else {
+            // If response doesn't have expected structure, wait for realtime subscription
+            console.log('[ThreadPanel] Response missing id, waiting for realtime subscription');
+          }
+        } catch (parseError) {
+          console.error('[ThreadPanel] Error parsing response:', parseError);
+          // If parsing fails, wait for realtime subscription instead of reloading
+          // Reloading too early can cause RLS issues
+        }
+      } else {
+        // If no response body, wait for realtime subscription
+        console.log('[ThreadPanel] No response body, waiting for realtime subscription');
+      }
     } catch (error) {
-      console.error("Error sending reply:", error);
+      // Restore the content if sending failed
+      setReplyContent(content);
+
+      // Better error handling
+      let errorMessage = "Failed to send reply";
+      if (error instanceof TypeError && error.message.includes("fetch")) {
+        errorMessage = "Network error. Please check your connection.";
+      } else if (error instanceof Error) {
+        errorMessage = error.message;
+      } else if (typeof error === "string") {
+        errorMessage = error;
+      }
+
+      // Log error for debugging
+      console.error("Error sending reply:", {
+        error,
+        errorType: error?.constructor?.name,
+        message: errorMessage,
+        projectId,
+        channelId: parentMessage?.channel_id,
+        messageId: parentMessage?.id,
+        apiUrl: `/api/projects/${projectId}/chat/channels/${parentMessage?.channel_id}/messages/${parentMessage?.id}/reply`,
+      });
+
+      toast({
+        title: "Error",
+        description: errorMessage,
+        variant: "destructive",
+      });
     } finally {
       setSending(false);
     }
@@ -137,7 +364,7 @@ export function ThreadPanel({
 
   return (
     <div className="w-96 border-l border-border bg-background flex flex-col h-full">
-      {}
+      { }
       <div className="p-4 border-b border-border flex items-center justify-between flex-shrink-0">
         <div className="flex items-center gap-2">
           <MessageSquare className="h-5 w-5" />
@@ -152,7 +379,7 @@ export function ThreadPanel({
         </Button>
       </div>
 
-      {}
+      { }
       <div className="p-4 border-b border-border bg-accent/50 flex-shrink-0">
         <div className="flex gap-3">
           <Avatar className="h-10 w-10 flex-shrink-0">
@@ -177,7 +404,7 @@ export function ThreadPanel({
         </div>
       </div>
 
-      {}
+      { }
       <ScrollArea className="flex-1 p-4">
         {loading ? (
           <div className="text-center text-muted-foreground text-sm">
@@ -194,14 +421,14 @@ export function ThreadPanel({
             {replies.map((reply) => {
               const replyAuthor = teamMembers.find(tm => tm.user_id === reply.user_id);
               const reviewMatch = reply.content.match(/^🔍 REVIEW_NOTIFICATION:(.+)$/);
-              
+
               if (reviewMatch) {
                 const fileId = reviewMatch[1];
                 return (
                   <div key={reply.id} className="flex gap-3">
-                    <img 
-                      src="/logo.png" 
-                      alt="Kloudie" 
+                    <img
+                      src="/logo.png"
+                      alt="Kloudie"
                       className="h-8 w-8 rounded-full flex-shrink-0"
                     />
                     <div className="flex-1 min-w-0">
@@ -216,7 +443,7 @@ export function ThreadPanel({
                           <p className="text-sm font-medium">
                             New Review from {reply.user_name || replyAuthor?.full_name || "a team member"}
                           </p>
-                          <a 
+                          <a
                             href={`/dashboard/projects/${projectId}/drive?file=${fileId}&review=true`}
                             className="text-sm text-primary hover:underline"
                           >
@@ -228,7 +455,7 @@ export function ThreadPanel({
                   </div>
                 );
               }
-              
+
               return (
                 <div key={reply.id} className="flex gap-3">
                   <Avatar className="h-8 w-8 flex-shrink-0">
@@ -259,7 +486,7 @@ export function ThreadPanel({
 
       <Separator />
 
-      {}
+      { }
       <div className="p-4 flex-shrink-0">
         <div className="flex gap-2">
           <Textarea

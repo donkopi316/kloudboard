@@ -88,7 +88,7 @@ export default function NotificationSettingsPage() {
   const fetchPreferences = async () => {
     try {
       const response = await normalCall.get("/api/notifications/preferences");
-      
+
       if (response.status === 200 && response.data) {
         const preferences = response.data.preferences || response.data;
         setPreferences(preferences);
@@ -119,21 +119,19 @@ export default function NotificationSettingsPage() {
     setSaving(true);
     try {
       const { id, user_id, created_at, updated_at, ...updateData } = preferences;
-      
-      // Ensure all boolean fields are properly typed
+
       const sanitizedData: any = {};
       Object.keys(updateData).forEach((key) => {
         const value = (updateData as any)[key];
-        // Convert string booleans to actual booleans if needed
         if (typeof value === 'string' && (value === 'true' || value === 'false')) {
           sanitizedData[key] = value === 'true';
         } else {
           sanitizedData[key] = value;
         }
       });
-      
+
       const response = await normalCall.put("/api/notifications/preferences", sanitizedData);
-      
+
       if (response.status === 200 && response.data) {
         const savedPreferences = response.data.preferences || response.data;
         setOriginalPreferences(savedPreferences);
@@ -756,9 +754,9 @@ export default function NotificationSettingsPage() {
               }
             >
               <div className="flex items-center space-x-2">
-                <RadioGroupItem 
-                  value="immediate" 
-                  id="immediate" 
+                <RadioGroupItem
+                  value="immediate"
+                  id="immediate"
                   className="border-gray-300 data-[state=checked]:border-blue-600 data-[state=checked]:text-blue-600"
                 />
                 <Label
@@ -769,8 +767,8 @@ export default function NotificationSettingsPage() {
                 </Label>
               </div>
               <div className="flex items-center space-x-2">
-                <RadioGroupItem 
-                  value="daily" 
+                <RadioGroupItem
+                  value="daily"
                   id="daily"
                   className="border-gray-300 data-[state=checked]:border-blue-600 data-[state=checked]:text-blue-600"
                 />
@@ -779,8 +777,8 @@ export default function NotificationSettingsPage() {
                 </Label>
               </div>
               <div className="flex items-center space-x-2">
-                <RadioGroupItem 
-                  value="weekly" 
+                <RadioGroupItem
+                  value="weekly"
                   id="weekly"
                   className="border-gray-300 data-[state=checked]:border-blue-600 data-[state=checked]:text-blue-600"
                 />
@@ -789,8 +787,8 @@ export default function NotificationSettingsPage() {
                 </Label>
               </div>
               <div className="flex items-center space-x-2">
-                <RadioGroupItem 
-                  value="never" 
+                <RadioGroupItem
+                  value="never"
                   id="never"
                   className="border-gray-300 data-[state=checked]:border-blue-600 data-[state=checked]:text-blue-600"
                 />

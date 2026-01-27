@@ -60,7 +60,7 @@ export function SaveToDriveModal({
 
   useEffect(() => {
     if (!open) return;
-    
+
     async function fetchFolders() {
       setLoading(true);
       try {
@@ -77,7 +77,7 @@ export function SaveToDriveModal({
         setLoading(false);
       }
     }
-    
+
     fetchFolders();
   }, [open, projectId]);
 
@@ -98,7 +98,7 @@ export function SaveToDriveModal({
   const handleSave = async () => {
     setSaving(true);
     let savedFileId: string | undefined;
-    
+
     try {
       if (file.url) {
         const response = await fetch(
@@ -120,10 +120,9 @@ export function SaveToDriveModal({
           const error = await response.json();
           throw new Error(error.error || "Failed to save file");
         }
-        
+
         const data = await response.json();
         savedFileId = data.file?.id;
-        console.log("File saved to drive:", { savedFileId, data });
       } else if (file.blob) {
         const formData = new FormData();
         formData.append("file", file.blob, file.name);
@@ -143,7 +142,7 @@ export function SaveToDriveModal({
           const error = await response.json();
           throw new Error(error.message || "Failed to save file");
         }
-        
+
         const data = await response.json();
         savedFileId = data.file?.id;
       } else {
@@ -158,7 +157,7 @@ export function SaveToDriveModal({
           description: `${file.name} has been saved${selectedFolder ? " to the selected folder" : " to root"}`,
         });
       }
-      
+
       onOpenChange(false);
     } catch (error) {
       console.error("Error saving to drive:", error);
@@ -243,7 +242,7 @@ export function SaveToDriveModal({
           ) : (
             <ScrollArea className="h-64 border rounded-lg">
               <div className="p-2">
-                {}
+                { }
                 <button
                   onClick={() => setSelectedFolder(null)}
                   className={cn(
@@ -256,7 +255,7 @@ export function SaveToDriveModal({
                   <span>Drive Root</span>
                 </button>
 
-                {}
+                { }
                 {getRootFolders().map((folder) => renderFolder(folder))}
 
                 {folders.length === 0 && (
