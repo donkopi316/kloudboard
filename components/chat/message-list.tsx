@@ -657,14 +657,14 @@ export function MessageList({
           headers["Authorization"] = `Bearer ${accessToken}`;
         }
 
+        const rawBase = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000";
+        const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
         const messageIds = messages.map((m) => m.id).join(",");
-        const response = await fetch(
-          `/api/projects/${projectId}/chat/channels/${channelId}/messages/bulk-metadata?message_ids=${messageIds}`,
-          {
-            method: "GET",
-            headers,
-          },
-        );
+        const url = `${base}/api/projects/${projectId}/chat/channels/${channelId}/messages/bulk-metadata?message_ids=${encodeURIComponent(messageIds)}`;
+        const response = await fetch(url, {
+          method: "GET",
+          headers,
+        });
         if (response.ok) {
           const data = await response.json();
           const reactions = data.reactions || {};
@@ -745,14 +745,12 @@ export function MessageList({
               headers["Authorization"] = `Bearer ${accessToken}`;
             }
 
-            // Fetch updated thread metadata in the background
-            fetch(
-              `/api/projects/${projectId}/chat/channels/${channelId}/messages/bulk-metadata?message_ids=${parentId}`,
-              {
-                method: "GET",
-                headers,
-              },
-            ).then(response => {
+            const rawBase = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000";
+            const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
+            const url = `${base}/api/projects/${projectId}/chat/channels/${channelId}/messages/bulk-metadata?message_ids=${encodeURIComponent(parentId)}`;
+
+            // Fetch updated thread metadata from backend
+            fetch(url, { method: "GET", headers }).then(response => {
               if (response.ok) {
                 return response.json();
               }
