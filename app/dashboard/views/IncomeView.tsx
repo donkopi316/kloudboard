@@ -57,7 +57,7 @@ export default function IncomePage() {
       if (permissions.is_owner) {
         return;
       }
-      
+
       if (!permissions.can_view_income) {
         toast({
           title: "Access Denied",
@@ -104,11 +104,11 @@ export default function IncomePage() {
         .select("*")
         .order("updated_at", { ascending: false });
 
-      const initialProjectId = 
+      const initialProjectId =
         savedProjectId && projectsData?.some(p => p.id === savedProjectId)
           ? savedProjectId
-          : projectsData && projectsData.length > 0 
-            ? projectsData[0].id 
+          : projectsData && projectsData.length > 0
+            ? projectsData[0].id
             : "";
 
       setCurrentProjectId(initialProjectId);
@@ -184,15 +184,15 @@ export default function IncomePage() {
 
   const handleDelete = async (id: string) => {
     if (!confirm('Are you sure you want to delete this income entry?')) return;
-    
+
     try {
       const { error } = await supabase
         .from('income')
         .delete()
         .eq('id', id);
-      
+
       if (error) throw error;
-      
+
       setIncome(income.filter(i => i.id !== id));
       toast({
         title: "Income deleted",
@@ -234,15 +234,15 @@ export default function IncomePage() {
         <div className="flex items-center justify-between mb-8">
           <h1 className="text-4xl font-bold text-gray-900">Income</h1>
           <div className="flex gap-3">
-            <Button 
-              variant="outline" 
+            <Button
+              variant="outline"
               disabled={income.length === 0}
               className="h-[35px] !rounded-[5px] text-gray-600 border-gray-300 hover:bg-gray-50 shadow-none hover:shadow-none"
             >
               <Download className="h-4 w-4 mr-2" />
               Export CSV
             </Button>
-            <Button 
+            <Button
               onClick={handleAddIncome}
               className="h-[35px] !rounded-[5px] bg-blue-600 hover:bg-blue-700 text-white shadow-none hover:shadow-none"
             >
@@ -281,7 +281,7 @@ export default function IncomePage() {
                 <p className="text-gray-500 mb-6 text-base">
                   No income entries yet. Add your first income to get started.
                 </p>
-                <Button 
+                <Button
                   onClick={handleAddIncome}
                   className="h-[35px] !rounded-[5px] bg-blue-600 hover:bg-blue-700 text-white"
                 >
@@ -304,7 +304,7 @@ export default function IncomePage() {
                   <tbody className="bg-white">
                     {income.map((incomeItem) => {
                       const category = categories.find((c) => c.id === incomeItem.category_id);
-                      
+
                       return (
                         <tr key={incomeItem.id} className="border-b border-gray-200 hover:bg-gray-50 transition-colors">
                           <td className="py-4 px-6 text-sm text-gray-600">

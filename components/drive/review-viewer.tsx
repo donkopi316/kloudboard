@@ -46,6 +46,7 @@ import {
   MapPin,
   MousePointer,
 } from "lucide-react";
+import { getBackendBase } from "@/lib/chat-api";
 import { cn } from "@/lib/utils";
 import { formatDistanceToNow } from "date-fns";
 import {
@@ -2195,9 +2196,9 @@ export function ReviewViewer({
 
               if (channelId && messageId && savedFileId) {
                 const reviewMessage = `🔍 REVIEW_NOTIFICATION:${savedFileId}`;
-                
+                const base = getBackendBase();
                 const replyResponse = await fetch(
-                  `/api/projects/${projectId}/chat/channels/${channelId}/messages/${messageId}/reply`,
+                  `${base}/api/projects/${projectId}/chat/channels/${channelId}/messages/${messageId}/reply`,
                   {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },

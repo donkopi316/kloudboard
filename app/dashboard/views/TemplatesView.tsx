@@ -66,7 +66,7 @@ export default function TemplatesPage() {
     try {
       const { getAccessToken } = await import("@/lib/utils/token");
       let token: string | null = getAccessToken();
-      
+
       if (!token) {
         try {
           const { data: { session }, error } = await supabase.auth.getSession();
@@ -77,19 +77,19 @@ export default function TemplatesPage() {
           console.warn('[Templates Page] Failed to get session:', error);
         }
       }
-      
+
       const headers: HeadersInit = {
         'Content-Type': 'application/json',
       };
       if (token) {
         headers.Authorization = `Bearer ${token}`;
       }
-      
+
       const response = await fetch(`/api/projects/${projId}/templates`, {
         credentials: "include",
         headers,
       });
-      
+
       if (!response.ok) {
         console.error('[Templates Page] Failed to fetch templates:', response.status, response.statusText);
         if (response.status === 401) {
@@ -116,7 +116,7 @@ export default function TemplatesPage() {
         }
         return;
       }
-      
+
       const data = await response.json();
       setTemplates(data.templates || []);
     } catch (error) {
@@ -148,7 +148,7 @@ export default function TemplatesPage() {
           <div>
             <h1 className="text-3xl font-bold text-[#1F2937]">Templates</h1>
           </div>
-          <Button 
+          <Button
             onClick={() => setCreateModalOpen(true)}
             className="h-[36px] px-4 bg-[#2463eb] text-white font-medium !rounded-[5px] shadow-none hover:bg-[#1e52d4] hover:shadow-none active:scale-[0.98]"
           >
@@ -162,75 +162,75 @@ export default function TemplatesPage() {
             <Loader2 className="h-8 w-8 animate-spin text-[#2563eb]" />
           </div>
         ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {templates.length === 0 ? (
-            <Card className="col-span-full bg-white border border-[#E5E7EB] shadow-sm rounded-lg">
-              <CardContent className="flex flex-col items-center justify-center p-12">
-                <List className="h-12 w-12 text-[#6B7280] mb-4" />
-                <h3 className="text-lg font-semibold mb-2 text-[#374151]">No templates yet</h3>
-                <p className="text-sm text-[#6B7280] text-center mb-4">
-                  Create your first template to streamline your workflow
-                </p>
-                <Button 
-                  onClick={() => setCreateModalOpen(true)}
-                  className="h-[36px] px-4 bg-[#2463eb] text-white font-medium !rounded-[5px] shadow-none hover:bg-[#1e52d4] hover:shadow-none active:scale-[0.98]"
-                >
-                  <Plus className="h-4 w-4 mr-2" />
-                  Create Template
-                </Button>
-              </CardContent>
-            </Card>
-          ) : (
-            templates.map((template) => (
-              <Card key={template.id} className="hover:shadow-lg transition-shadow">
-                <CardHeader>
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <CardTitle className="text-lg">{template.name}</CardTitle>
-                      {template.description && (
-                        <CardDescription className="mt-1">
-                          {template.description}
-                        </CardDescription>
-                      )}
-                    </div>
-                    {template.color && (
-                      <div
-                        className="w-4 h-4 rounded-full shrink-0 ml-2"
-                        style={{ backgroundColor: template.color }}
-                      />
-                    )}
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-muted-foreground">
-                        {template.checklist_items?.length || 0} checklist items
-                      </span>
-                      <span className="text-muted-foreground">
-                        Used {template.use_count || 0} times
-                      </span>
-                    </div>
-                    <div className="flex gap-2 pt-2">
-                      <Button 
-                        variant="ghost" 
-                        size="sm" 
-                        className="flex-1"
-                        onClick={() => setEditingTemplate(template)}
-                      >
-                        <Edit2 className="h-4 w-4 mr-2" />
-                        Edit
-                      </Button>
-                      <Button variant="ghost" size="sm">
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
-                    </div>
-                  </div>
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {templates.length === 0 ? (
+              <Card className="col-span-full bg-white border border-[#E5E7EB] shadow-sm rounded-lg">
+                <CardContent className="flex flex-col items-center justify-center p-12">
+                  <List className="h-12 w-12 text-[#6B7280] mb-4" />
+                  <h3 className="text-lg font-semibold mb-2 text-[#374151]">No templates yet</h3>
+                  <p className="text-sm text-[#6B7280] text-center mb-4">
+                    Create your first template to streamline your workflow
+                  </p>
+                  <Button
+                    onClick={() => setCreateModalOpen(true)}
+                    className="h-[36px] px-4 bg-[#2463eb] text-white font-medium !rounded-[5px] shadow-none hover:bg-[#1e52d4] hover:shadow-none active:scale-[0.98]"
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Create Template
+                  </Button>
                 </CardContent>
               </Card>
-            ))
-          )}
-        </div>
+            ) : (
+              templates.map((template) => (
+                <Card key={template.id} className="hover:shadow-lg transition-shadow">
+                  <CardHeader>
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <CardTitle className="text-lg">{template.name}</CardTitle>
+                        {template.description && (
+                          <CardDescription className="mt-1">
+                            {template.description}
+                          </CardDescription>
+                        )}
+                      </div>
+                      {template.color && (
+                        <div
+                          className="w-4 h-4 rounded-full shrink-0 ml-2"
+                          style={{ backgroundColor: template.color }}
+                        />
+                      )}
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="text-muted-foreground">
+                          {template.checklist_items?.length || 0} checklist items
+                        </span>
+                        <span className="text-muted-foreground">
+                          Used {template.use_count || 0} times
+                        </span>
+                      </div>
+                      <div className="flex gap-2 pt-2">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="flex-1"
+                          onClick={() => setEditingTemplate(template)}
+                        >
+                          <Edit2 className="h-4 w-4 mr-2" />
+                          Edit
+                        </Button>
+                        <Button variant="ghost" size="sm">
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))
+            )}
+          </div>
         )}
       </div>
 

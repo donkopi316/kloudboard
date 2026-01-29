@@ -10,7 +10,11 @@ import { MessageComposer } from "./message-composer";
 import { ThreadPanel } from "./thread-panel";
 import { TypingIndicator } from "./typing-indicator";
 import { useToast } from "@/hooks/use-toast";
+import { getChatBackendBase } from "@/lib/chat-api";
 import { MessageCircle } from "lucide-react";
+import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
+import { showChatToast, detectMention } from "@/lib/notifications/chat-notification-service";
+import { playChatSound } from "@/lib/notifications/notification-helpers";
 
 interface TeamMember {
   id: string;
@@ -30,6 +34,25 @@ interface RoomViewProps {
   teamMembers: TeamMember[];
   isOnline?: (userId: string) => boolean;
   onChannelUpdated?: () => void;
+  onChannelStarred?: (channelId: string, isStarred: boolean) => void;
+}
+
+// Simple in-memory cache so switching back to a channel is instant.
+// Keyed by channel id, stored for the lifetime of this module (tab).
+const channelMessagesCache = new Map<
+  string,
+  { messages: ChannelMessageWithUser[]; hasMoreOlder: boolean }
+>();
+
+function countUnreadableCharacters(str: string): number {
+  let n = 0;
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    if (c <= 0x1f && c !== 0x09 && c !== 0x0a && c !== 0x0d) n++;
+    else if (c === 0x7f) n++;
+    else if (c >= 0x80 && c <= 0x9f) n++;
+  }
+  return n;
 }
 
 export function RoomView({
@@ -40,9 +63,12 @@ export function RoomView({
   teamMembers,
   isOnline = () => false,
   onChannelUpdated,
+  onChannelStarred,
 }: RoomViewProps) {
   const [messages, setMessages] = useState<ChannelMessageWithUser[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [hasMoreOlder, setHasMoreOlder] = useState(true);
   const [sending, setSending] = useState(false);
   const [threadMessage, setThreadMessage] = useState<ChannelMessageWithUser | null>(null);
   const [typingUsers, setTypingUsers] = useState<Array<{ name: string; id: string }>>([]);
@@ -52,8 +78,10 @@ export function RoomView({
   const router = useRouter();
   const supabase = createClient();
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const loadOlderSentinelRef = useRef<HTMLDivElement | null>(null);
   const accessTokenRef = useRef<string | null>(null);
-  const updateThreadMetadataRef = useRef<((parentMessageId: string, replyCount: number, replierName?: string) => void) | null>(null);
+  const updateThreadMetadataRef = useRef<((parentMessageId: string, replyCount: number, replierName?: string, replyId?: string) => void) | null>(null);
 
   // Get the update function from MessageList
   const handleThreadReplySent = useCallback((parentMessageId: string, replyCount: number, replierName?: string) => {
@@ -69,6 +97,47 @@ export function RoomView({
   const lastBroadcastTimeRef = useRef<number>(Date.now());
   const syncIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const shouldShowNewMessageToastRef = useRef(false);
+  const didAddNewInSyncRef = useRef(false);
+  const notificationPreferencesRef = useRef<NotificationPreferences | null>(null);
+
+  // Stable getter so ThreadPanel effect doesn't re-run after submit (avoids full thread reload)
+  const getAccessTokenForThread = useCallback(async () => {
+    if (accessTokenRef.current) return accessTokenRef.current;
+    const session = await supabase.auth.getSession();
+    accessTokenRef.current = session.data.session?.access_token || null;
+    return accessTokenRef.current;
+  }, [supabase]);
+
+  const handleThreadReplySentCallback = useCallback((parentMessageId: string, replyCount: number, replyId?: string) => {
+    const replier = teamMembers.find(tm => tm.user_id === userId);
+    const replierName = replier?.full_name || replier?.email?.split('@')[0];
+    const updateFn = (handleThreadReplySent as any).updateThreadMetadata;
+    if (updateFn) {
+      updateFn(parentMessageId, replyCount, replierName, replyId);
+    } else if (updateThreadMetadataRef.current) {
+      updateThreadMetadataRef.current(parentMessageId, replyCount, replierName, replyId);
+    }
+  }, [teamMembers, userId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data, error } = await supabase
+          .from("notification_preferences")
+          .select("*")
+          .single();
+        if (!cancelled && !error && data) {
+          notificationPreferencesRef.current = data as NotificationPreferences;
+        }
+      } catch {
+        // Keep ref null; toasts will show (default to enabled)
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [supabase]);
 
   const handleCardClick = useCallback(async (cardNumber: number) => {
     try {
@@ -127,6 +196,67 @@ export function RoomView({
     });
   }, [supabase, userId]);
 
+  // Helper: Check if sound should play for a message
+  const shouldPlaySoundForMessage = useCallback((
+    message: { user_id: string; content: string; parent_id?: string | null },
+    channel: ChatChannelWithMembers | null
+  ): boolean => {
+    const prefs = notificationPreferencesRef.current;
+    
+    // Don't play sound for own messages
+    if (message.user_id === userId) {
+      return false;
+    }
+
+    // Default to playing sound if preferences not loaded yet
+    if (!prefs) {
+      console.log('🔊 No preferences loaded, defaulting to play sound');
+      return true;
+    }
+
+    // If audio is explicitly disabled, don't play
+    if (prefs.audio_enabled === false) {
+      console.log('🔇 Audio disabled in preferences');
+      return false;
+    }
+
+    // If "all messages" is enabled, play for all messages
+    if (prefs.chat_audio_all_messages === true) {
+      console.log('🔊 Playing sound: all messages enabled');
+      return true;
+    }
+
+    // Check individual conditions
+    const isDM = channel?.type === 'dm';
+    const isMention = detectMention(message.content || '', userId, teamMembers);
+    const isReply = !!message.parent_id;
+    
+    // Check if channel is starred
+    const currentUserMember = channel?.members?.find(m => m.user_id === userId);
+    const isStarredChannel = currentUserMember?.is_starred === true;
+
+    // Check if any condition matches
+    if (isDM && prefs.chat_audio_direct_messages === true) {
+      console.log('🔊 Playing sound: direct message');
+      return true;
+    }
+    if (isMention && prefs.chat_audio_mentions === true) {
+      console.log('🔊 Playing sound: mention');
+      return true;
+    }
+    if (isReply && prefs.chat_audio_replies === true) {
+      console.log('🔊 Playing sound: reply');
+      return true;
+    }
+    if (isStarredChannel && prefs.chat_audio_starred_channels === true) {
+      console.log('🔊 Playing sound: starred channel');
+      return true;
+    }
+
+    console.log('🔇 Sound conditions not met for message');
+    return false;
+  }, [userId, teamMembers]);
+
   // Initialize token cache on mount
   useEffect(() => {
     const initToken = async () => {
@@ -142,12 +272,16 @@ export function RoomView({
     initToken();
   }, [supabase]);
 
-  const loadMessages = useCallback(async () => {
+  const MESSAGE_PAGE_SIZE = 50;
+
+  const loadMessages = useCallback(async (signal?: AbortSignal, hasInitialData = false) => {
     if (!channel) return;
 
-    setLoading(true);
+    if (!hasInitialData) {
+      setLoading(true);
+    }
+    setHasMoreOlder(true);
     try {
-      // Use cached token if available, otherwise fetch and cache. Never call API without a token.
       let accessToken = accessTokenRef.current;
       if (!accessToken) {
         const session = await supabase.auth.getSession();
@@ -156,28 +290,29 @@ export function RoomView({
       }
       if (!accessToken) {
         setLoading(false);
-        return; // Skip request when no session — avoids 401 from "No authorization token provided"
+        return;
       }
 
-      const rawBase =
-        process.env.NEXT_PUBLIC_BACKEND_URL ||
-        process.env.NEXT_PUBLIC_BASE_URL ||
-        "http://localhost:5000";
-      const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
-      const apiUrl = `${base}/api/projects/${projectId}/chat/channels/${channel.id}/messages`;
+      const base = getChatBackendBase();
+      const apiUrl = `${base}/api/projects/${projectId}/chat/channels/${channel.id}/messages?limit=${MESSAGE_PAGE_SIZE}`;
 
       const doFetch = (token: string) => {
         const headers: HeadersInit = {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         };
-        return fetch(apiUrl, { method: "GET", headers });
+        return fetch(apiUrl, {
+          method: "GET",
+          headers,
+          cache: "no-store",
+          ...(signal && { signal }),
+        });
       };
 
       let response = await doFetch(accessToken);
 
-      // On 401, refresh session and retry once (handles expired token or stale cache)
-      if (response.status === 401) {
+      // Retry on 401 (auth expired) or 404 (intermittent backend error)
+      if (response.status === 401 || response.status === 404) {
         accessTokenRef.current = null;
         const session = await supabase.auth.getSession();
         const newToken = session.data.session?.access_token || null;
@@ -188,6 +323,13 @@ export function RoomView({
       }
 
       if (!response.ok) {
+        // 404: channel or endpoint missing — show empty state without error toast
+        if (response.status === 404) {
+          setMessages([]);
+          setHasMoreOlder(false);
+          channelMessagesCache.set(channel.id, { messages: [], hasMoreOlder: false });
+          return;
+        }
         let errorMessage = "Failed to load messages";
         try {
           const error = await response.json();
@@ -203,17 +345,24 @@ export function RoomView({
       const enrichedMessages = messages.map(enrichMessage);
 
       setMessages(enrichedMessages);
+      setHasMoreOlder(!!data.hasMore);
 
-      // Update last message ID and broadcast time for sync
+      // Update cache for this channel so revisits are instant.
+      channelMessagesCache.set(channel.id, {
+        messages: enrichedMessages,
+        hasMoreOlder: !!data.hasMore,
+      });
+
       if (enrichedMessages.length > 0) {
         lastMessageIdRef.current = enrichedMessages[enrichedMessages.length - 1].id;
-        lastBroadcastTimeRef.current = Date.now(); // Reset sync timer when messages load
+        lastBroadcastTimeRef.current = Date.now();
       }
 
       setTimeout(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
       }, 100);
     } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
       const message = error instanceof Error ? error.message : "Failed to load messages";
       toast({
         title: "Error",
@@ -221,17 +370,93 @@ export function RoomView({
         variant: "destructive",
       });
     } finally {
-      setLoading(false);
+      if (!hasInitialData) {
+        setLoading(false);
+      }
     }
-  }, [channel, projectId, supabase, teamMembers, userId, toast]);
+  }, [channel, projectId, supabase, teamMembers, userId, toast, enrichMessage]);
+
+  const loadOlderMessages = useCallback(async () => {
+    if (!channel || messages.length === 0 || loadingOlder || !hasMoreOlder) return;
+
+    let accessToken = accessTokenRef.current;
+    if (!accessToken) {
+      const session = await supabase.auth.getSession();
+      accessToken = session.data.session?.access_token || null;
+      accessTokenRef.current = accessToken;
+    }
+    if (!accessToken) return;
+
+    const oldestId = messages[0].id;
+    setLoadingOlder(true);
+    const scrollEl = scrollContainerRef.current;
+    const prevScrollHeight = scrollEl?.scrollHeight ?? 0;
+    const prevScrollTop = scrollEl?.scrollTop ?? 0;
+
+    try {
+      const base = getChatBackendBase();
+      const apiUrl = `${base}/api/projects/${projectId}/chat/channels/${channel.id}/messages?limit=${MESSAGE_PAGE_SIZE}&before_id=${encodeURIComponent(oldestId)}`;
+
+      const headers: HeadersInit = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      };
+      let response = await fetch(apiUrl, { method: "GET", headers, cache: "no-store" });
+
+      // Retry on 401 (auth expired) or 404 (intermittent backend error)
+      if (response.status === 401 || response.status === 404) {
+        accessTokenRef.current = null;
+        const session = await supabase.auth.getSession();
+        const newToken = session.data.session?.access_token || null;
+        accessTokenRef.current = newToken;
+        if (newToken) {
+          headers["Authorization"] = `Bearer ${newToken}`;
+          response = await fetch(apiUrl, { method: "GET", headers, cache: "no-store" });
+        }
+      }
+
+      if (!response.ok) return;
+
+      const data = await response.json();
+      const older = (data.messages || []).map(enrichMessage);
+      setHasMoreOlder(!!data.hasMore);
+      setMessages((prev) => {
+        // Avoid duplicates when pagination overlaps or realtime/polling already added some
+        const existingIds = new Set(prev.map((m) => m.id));
+        const uniqueOlder = older.filter((m: any) => !existingIds.has(m.id));
+        if (uniqueOlder.length === 0) return prev;
+        return [...uniqueOlder, ...prev];
+      });
+
+      requestAnimationFrame(() => {
+        if (scrollEl) {
+          const newScrollHeight = scrollEl.scrollHeight;
+          scrollEl.scrollTop = newScrollHeight - prevScrollHeight + prevScrollTop;
+        }
+      });
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [channel, projectId, messages, loadingOlder, hasMoreOlder, supabase, teamMembers, enrichMessage]);
 
   useEffect(() => {
     if (!channel) {
       setMessages([]);
+      setHasMoreOlder(true);
       return;
     }
 
-    loadMessages();
+    // Hydrate from cache immediately so switching channels feels instant.
+    const cached = channelMessagesCache.get(channel.id);
+    if (cached) {
+      setMessages(cached.messages);
+      setHasMoreOlder(cached.hasMoreOlder);
+    }
+
+    const ac = new AbortController();
+    // If we have cached data, avoid showing the global loading skeleton.
+    loadMessages(ac.signal, !!cached);
+    return () => ac.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [channel?.id]);
 
@@ -282,20 +507,18 @@ export function RoomView({
             }
             if (!accessToken) return;
 
-            const rawBase =
-              process.env.NEXT_PUBLIC_BACKEND_URL ||
-              process.env.NEXT_PUBLIC_BASE_URL ||
-              "http://localhost:5000";
-            const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
-            const apiUrl = `${base}/api/projects/${projectId}/chat/channels/${channel.id}/messages`;
+            const base = getChatBackendBase();
+            const apiUrl = `${base}/api/projects/${projectId}/chat/channels/${channel.id}/messages?limit=${MESSAGE_PAGE_SIZE}`;
             const doFetch = (token: string) =>
               fetch(apiUrl, {
                 method: "GET",
                 headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+                cache: "no-store",
               });
 
             let response = await doFetch(accessToken);
-            if (response.status === 401) {
+            // Retry on 401 (auth expired) or 404 (intermittent backend error)
+            if (response.status === 401 || response.status === 404) {
               accessTokenRef.current = null;
               const session = await supabase.auth.getSession();
               const newToken = session.data.session?.access_token || null;
@@ -305,28 +528,44 @@ export function RoomView({
 
             if (response.ok) {
               const data = await response.json();
-              const allMessages = data.messages || [];
-              const lastMessageIndex = allMessages.findIndex((m: any) => m.id === lastMessageIdRef.current);
+              const pageMessages = data.messages || [];
+              const enrichedPage = pageMessages.map((m: any) => enrichMessage(m));
+              didAddNewInSyncRef.current = false;
 
-              if (lastMessageIndex >= 0 && lastMessageIndex < allMessages.length - 1) {
-                const newMessages = allMessages.slice(lastMessageIndex + 1);
-                const enrichedNewMessages = newMessages.map(enrichMessage);
-
-                setMessages(prev => {
-                  const existingIds = new Set(prev.map((m: ChannelMessageWithUser) => m.id));
-                  const uniqueNew = enrichedNewMessages.filter((m: ChannelMessageWithUser) => !existingIds.has(m.id));
-                  if (uniqueNew.length > 0) {
-                    lastMessageIdRef.current = uniqueNew[uniqueNew.length - 1].id;
-                    lastBroadcastTimeRef.current = Date.now();
-                    return [...prev, ...uniqueNew];
+              setMessages(prev => {
+                const existingIds = new Set(prev.map((m: ChannelMessageWithUser) => m.id));
+                const uniqueNew = enrichedPage.filter((m: ChannelMessageWithUser) => !existingIds.has(m.id));
+                if (uniqueNew.length > 0) {
+                  didAddNewInSyncRef.current = true;
+                  lastMessageIdRef.current = uniqueNew[uniqueNew.length - 1].id;
+                  lastBroadcastTimeRef.current = Date.now();
+                  
+                  // Play sound for new messages from other users (only for the most recent one to avoid multiple sounds)
+                  const newestMessage = uniqueNew[uniqueNew.length - 1];
+                  if (newestMessage.user_id !== userId && !newestMessage.parent_id) {
+                    const messageToCheck = {
+                      user_id: newestMessage.user_id,
+                      content: newestMessage.content || '',
+                      parent_id: newestMessage.parent_id || null,
+                    };
+                    if (shouldPlaySoundForMessage(messageToCheck, channel)) {
+                      console.log('🔊 Triggering sound playback for sync message:', newestMessage.id);
+                      playChatSound(notificationPreferencesRef.current);
+                    }
                   }
-                  return prev;
-                });
+                  
+                  return [...prev, ...uniqueNew].sort(
+                    (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+                  );
+                }
+                return prev;
+              });
 
-                setTimeout(() => {
+              setTimeout(() => {
+                if (didAddNewInSyncRef.current) {
                   messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-                }, 100);
-              }
+                }
+              }, 100);
             }
           } catch (error) {
             // Silently handle - will retry on next interval
@@ -368,20 +607,18 @@ export function RoomView({
         }
         if (!accessToken) return;
 
-        const rawBase =
-          process.env.NEXT_PUBLIC_BACKEND_URL ||
-          process.env.NEXT_PUBLIC_BASE_URL ||
-          "http://localhost:5000";
-        const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
-        const apiUrl = `${base}/api/projects/${projectId}/chat/channels/${channel.id}/messages`;
+        const base = getChatBackendBase();
+        const apiUrl = `${base}/api/projects/${projectId}/chat/channels/${channel.id}/messages?limit=${MESSAGE_PAGE_SIZE}`;
         const doFetch = (token: string) =>
           fetch(apiUrl, {
             method: "GET",
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+            cache: "no-store",
           });
 
         let response = await doFetch(accessToken);
-        if (response.status === 401) {
+        // Retry on 401 (auth expired) or 404 (intermittent backend error)
+        if (response.status === 401 || response.status === 404) {
           accessTokenRef.current = null;
           const session = await supabase.auth.getSession();
           const newToken = session.data.session?.access_token || null;
@@ -391,17 +628,39 @@ export function RoomView({
 
         if (response.ok) {
           const data = await response.json();
-          const newMessages = data.messages || [];
-
-          if (newMessages.length > 0) {
-            const lastMessage = newMessages[newMessages.length - 1];
-            if (lastMessage.id !== lastMessageIdRef.current) {
-              setMessages(newMessages.map(enrichMessage));
-              lastMessageIdRef.current = lastMessage.id;
-              setTimeout(() => {
-                messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-              }, 100);
-            }
+          const pageMessages = data.messages || [];
+          const enrichedPage = pageMessages.map((m: any) => enrichMessage(m));
+          const lastMessage = enrichedPage[enrichedPage.length - 1];
+          if (lastMessage && lastMessage.id !== lastMessageIdRef.current) {
+            setMessages(prev => {
+              const existingIds = new Set(prev.map((m: ChannelMessageWithUser) => m.id));
+              const uniqueNew = enrichedPage.filter((m: ChannelMessageWithUser) => !existingIds.has(m.id));
+              if (uniqueNew.length > 0) {
+                lastMessageIdRef.current = uniqueNew[uniqueNew.length - 1].id;
+                
+                // Play sound for new messages from other users (only for the most recent one)
+                const newestMessage = uniqueNew[uniqueNew.length - 1];
+                if (newestMessage.user_id !== userId && !newestMessage.parent_id) {
+                  const messageToCheck = {
+                    user_id: newestMessage.user_id,
+                    content: newestMessage.content || '',
+                    parent_id: newestMessage.parent_id || null,
+                  };
+                  if (shouldPlaySoundForMessage(messageToCheck, channel)) {
+                    console.log('🔊 Triggering sound playback for polling message:', newestMessage.id);
+                    playChatSound(notificationPreferencesRef.current);
+                  }
+                }
+                
+                return [...prev, ...uniqueNew].sort(
+                  (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+                );
+              }
+              return prev;
+            });
+            setTimeout(() => {
+              messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+            }, 100);
           }
         }
       } catch {
@@ -417,6 +676,23 @@ export function RoomView({
       console.log('[Chat] Stopped fallback polling');
     }
   }, []);
+
+  useEffect(() => {
+    if (!channel || !hasMoreOlder || loadingOlder) return;
+    const el = scrollContainerRef.current;
+    const sentinel = loadOlderSentinelRef.current;
+    if (!el || !sentinel) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0]?.isIntersecting || loadingOlder || !hasMoreOlder) return;
+        loadOlderMessages();
+      },
+      { root: el, rootMargin: "200px 0px 0px 0px", threshold: 0 }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [channel, hasMoreOlder, loadingOlder, loadOlderMessages]);
 
   useEffect(() => {
     if (!channel) return;
@@ -455,22 +731,27 @@ export function RoomView({
                 // Reset toast flag
                 shouldShowNewMessageToastRef.current = false;
 
+                let messageAdded = false;
+
                 setMessages(prev => {
                   if (prev.some(msg => msg.id === broadcastData.message_id)) {
                     return prev;
                   }
 
-                  // Create message object from broadcast data
+                  // Create message object from broadcast data (include attachments for file-upload messages)
                   const newMessage: ChannelMessageWithUser = {
                     id: broadcastData.message_id,
                     channel_id: broadcastData.channel_id,
                     user_id: broadcastData.user_id,
-                    content: broadcastData.content,
+                    content: broadcastData.content ?? "",
                     created_at: broadcastData.created_at,
                     updated_at: broadcastData.created_at,
                     is_deleted: broadcastData.is_deleted || false,
                     is_edited: broadcastData.is_edited || false,
                     parent_id: broadcastData.parent_id || null,
+                    ...(Array.isArray(broadcastData.attachments) && broadcastData.attachments.length > 0
+                      ? { attachments: broadcastData.attachments }
+                      : {}),
                   };
 
                   if (newMessage.parent_id) {
@@ -485,15 +766,50 @@ export function RoomView({
                   const enrichedMessage = enrichMessage(newMessage);
                   lastMessageIdRef.current = enrichedMessage.id;
                   lastBroadcastTimeRef.current = Date.now();
+                  
+                  messageAdded = true;
                   return [...prev, enrichedMessage];
                 });
 
-                // Show toast only for new messages from other users (outside setState to avoid React error)
+                // Show context-aware toast for new messages from other users
                 if (shouldShowNewMessageToastRef.current) {
-                  toast({
-                    title: "New Message",
-                    description: "New Message arrived. Check your inbox!",
+                  const sender = teamMembers.find(m => m.user_id === broadcastData.user_id);
+                  const senderName = sender?.full_name || sender?.email?.split('@')[0] || 'Someone';
+                  const isMention = detectMention(
+                    broadcastData.content || '',
+                    userId,
+                    teamMembers
+                  );
+                  const isDM = channel.type === 'dm';
+                  const hasAttachments = Array.isArray(broadcastData.attachments) && broadcastData.attachments.length > 0;
+
+                  showChatToast({
+                    messageId: broadcastData.message_id,
+                    channelId: channel.id,
+                    channelName: channel.name || 'Direct Message',
+                    senderId: broadcastData.user_id,
+                    senderName,
+                    content: broadcastData.content || '',
+                    type: isDM ? 'dm' : isMention ? 'mention' : 'message',
+                    hasAttachments,
+                    currentUserId: userId,
+                    activeChannelId: channel.id,
+                    preferences: notificationPreferencesRef.current,
                   });
+                }
+
+                // Play sound for new messages from other users (based on preferences)
+                // Only play for main messages (not thread replies) from other users
+                if (messageAdded && broadcastData.user_id !== userId && !broadcastData.parent_id) {
+                  const messageToCheck = {
+                    user_id: broadcastData.user_id,
+                    content: broadcastData.content || '',
+                    parent_id: broadcastData.parent_id || null,
+                  };
+                  if (shouldPlaySoundForMessage(messageToCheck, channel)) {
+                    console.log('🔊 Triggering sound playback for message:', broadcastData.message_id);
+                    playChatSound(notificationPreferencesRef.current);
+                  }
                 }
 
                 setTimeout(() => {
@@ -524,14 +840,30 @@ export function RoomView({
                   return;
                 }
 
+                let messageAdded = false;
+
                 setMessages(prev => {
                   if (prev.some(msg => msg.id === newMessage.id)) {
                     return prev;
                   }
                   const enrichedMessage = enrichMessage(newMessage);
                   lastMessageIdRef.current = enrichedMessage.id;
+                  messageAdded = true;
                   return [...prev, enrichedMessage];
                 });
+
+                // Play sound for new messages from other users (based on preferences)
+                if (messageAdded && newMessage.user_id !== userId && !newMessage.parent_id) {
+                  const messageToCheck = {
+                    user_id: newMessage.user_id,
+                    content: newMessage.content || '',
+                    parent_id: newMessage.parent_id || null,
+                  };
+                  if (shouldPlaySoundForMessage(messageToCheck, channel)) {
+                    console.log('🔊 Triggering sound playback for postgres message:', newMessage.id);
+                    playChatSound(notificationPreferencesRef.current);
+                  }
+                }
 
                 setTimeout(() => {
                   messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -602,11 +934,11 @@ export function RoomView({
                   prev.map(msg =>
                     msg.id === message_id
                       ? {
-                          ...msg,
-                          ...(content !== undefined && { content }),
-                          ...(is_edited !== undefined && { is_edited }),
-                          ...(updated_at !== undefined && { updated_at }),
-                        }
+                        ...msg,
+                        ...(content !== undefined && { content }),
+                        ...(is_edited !== undefined && { is_edited }),
+                        ...(updated_at !== undefined && { updated_at }),
+                      }
                       : msg
                   ));
               } catch {
@@ -626,6 +958,83 @@ export function RoomView({
                 if (channel_id !== channel.id) return;
                 setMessages(prev => prev.filter(msg => msg.id !== message_id));
                 setThreadMessage(prev => (prev?.id === message_id ? null : prev));
+              } catch {
+                // Silently handle
+              }
+            }
+          )
+          .on(
+            "broadcast",
+            { event: "reaction_added" },
+            (payload) => {
+              try {
+                const { message_id, channel_id, user_id, emoji } = payload.payload as {
+                  message_id: string;
+                  channel_id: string;
+                  user_id: string;
+                  emoji: string;
+                };
+                if (channel_id !== channel.id) return;
+
+                // Dispatch immediately so the receiver's UI updates without delay
+                window.dispatchEvent(
+                  new CustomEvent('reaction-updated', {
+                    detail: { messageId: message_id, action: 'added', emoji, userId: user_id },
+                  })
+                );
+              } catch {
+                // Silently handle
+              }
+            }
+          )
+          .on(
+            "broadcast",
+            { event: "reaction_removed" },
+            (payload) => {
+              try {
+                const { message_id, channel_id, user_id, emoji } = payload.payload as {
+                  message_id: string;
+                  channel_id: string;
+                  user_id: string;
+                  emoji: string;
+                };
+                if (channel_id !== channel.id) return;
+
+                // Trigger a refresh of reactions for this message
+                const event = new CustomEvent('reaction-updated', {
+                  detail: { messageId: message_id, action: 'removed', emoji, userId: user_id }
+                });
+                window.dispatchEvent(event);
+              } catch {
+                // Silently handle
+              }
+            }
+          )
+          .on(
+            "broadcast",
+            { event: "thread_reply_added" },
+            (payload) => {
+              try {
+                const { parent_message_id, channel_id, reply_id, user_id, created_at } = payload.payload as {
+                  parent_message_id: string;
+                  channel_id: string;
+                  reply_id: string;
+                  user_id: string;
+                  created_at: string;
+                };
+                if (channel_id !== channel.id) return;
+
+                // Dispatch immediately so receiver sees reply count update without delay (replier name resolved in message-list from teamMembers)
+                window.dispatchEvent(
+                  new CustomEvent('thread-reply-updated', {
+                    detail: {
+                      parentMessageId: parent_message_id,
+                      replyId: reply_id,
+                      userId: user_id,
+                      createdAt: created_at,
+                    },
+                  })
+                );
               } catch {
                 // Silently handle
               }
@@ -747,6 +1156,10 @@ export function RoomView({
   const handleSendMessage = async (content: string) => {
     if (!channel || !content.trim()) return;
 
+    const trimmed = content.trim();
+    const unreadableCount = countUnreadableCharacters(trimmed);
+    console.log("Unreadable characters:", unreadableCount);
+
     stopTyping();
 
     const tempId = `temp-${Date.now()}`;
@@ -754,7 +1167,7 @@ export function RoomView({
       id: tempId,
       channel_id: channel.id,
       user_id: userId,
-      content: content.trim(),
+      content: trimmed,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       is_deleted: false,
@@ -767,10 +1180,9 @@ export function RoomView({
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }, 100);
 
-    // Don't block UI - send in background, user can continue typing
-    setSending(true);
-    try {
-      // Get access token (cached or fresh) - this is the key optimization
+    // Don't block UI: allow continuous sending; optimistic message is already shown; request runs in background
+    (async () => {
+      try {
       let accessToken = accessTokenRef.current;
       if (!accessToken) {
         const session = await supabase.auth.getSession();
@@ -792,7 +1204,7 @@ export function RoomView({
         headers,
         body: JSON.stringify({
           channelId: channel.id,
-          content: content.trim(),
+          content: trimmed,
         }),
         redirect: "manual",
       });
@@ -811,7 +1223,7 @@ export function RoomView({
             headers,
             body: JSON.stringify({
               channelId: channel.id,
-              content: content.trim(),
+              content: trimmed,
             }),
             redirect: "manual",
           });
@@ -874,7 +1286,7 @@ export function RoomView({
           messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
         }, 100);
       }
-    } catch (error) {
+      } catch (error) {
       // Remove optimistic message on error
       setMessages(prev => prev.filter(msg => msg.id !== tempId));
       const message = error instanceof Error ? error.message : "Failed to send message";
@@ -883,10 +1295,8 @@ export function RoomView({
         description: message,
         variant: "destructive",
       });
-      // Prevent error from propagating and causing page reload
-    } finally {
-      setSending(false);
     }
+    })();
   };
 
   const handleEditMessage = async (messageId: string, content: string) => {
@@ -1014,7 +1424,7 @@ export function RoomView({
   }
 
   return (
-    <div className="flex-1 min-h-0 flex bg-white overflow-hidden">
+    <div className="flex-1 min-h-0 flex bg-[#ffffff] overflow-hidden">
       <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
         <div className="flex-shrink-0">
           <RoomHeader
@@ -1024,10 +1434,32 @@ export function RoomView({
             teamMembers={teamMembers}
             isOnline={isOnline}
             onChannelUpdated={onChannelUpdated}
+            onChannelStarred={onChannelStarred}
           />
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto flex flex-col-reverse">
+        <div
+          ref={scrollContainerRef}
+          className="flex-1 min-h-0 overflow-y-auto flex flex-col-reverse"
+        >
+          {hasMoreOlder && (
+            <div
+              ref={loadOlderSentinelRef}
+              className="px-6 py-3 flex justify-center min-h-[40px]"
+            >
+              {loadingOlder ? (
+                <span className="text-xs text-muted-foreground">Loading older messages…</span>
+              ) : (
+                <button
+                  type="button"
+                  className="text-xs text-[#5b6b85] hover:text-[#155dfc] underline-offset-2 hover:underline transition-colors"
+                  onClick={() => loadOlderMessages()}
+                >
+                  Load older messages
+                </button>
+              )}
+            </div>
+          )}
           <MessageList
             messages={messages}
             loading={loading}
@@ -1040,6 +1472,7 @@ export function RoomView({
             onCardClick={handleCardClick}
             messagesEndRef={messagesEndRef}
             onThreadReplySent={handleThreadReplySent}
+            scrollContainerRef={scrollContainerRef}
           />
         </div>
 
@@ -1053,6 +1486,27 @@ export function RoomView({
           <MessageComposer
             onSendMessage={handleSendMessage}
             onTyping={handleTyping}
+            onFilesUploaded={(messages) => {
+              if (messages.length === 0 || !channel?.id) return;
+              const forThisChannel = messages.filter((m) => (m.channel_id ?? channel.id) === channel.id);
+              if (forThisChannel.length === 0) return;
+              const enriched = forThisChannel.map((m) => {
+                const out = enrichMessage(m);
+                return { ...out, attachments: out.attachments ?? m.attachments ?? [] };
+              });
+              setMessages((prev) => {
+                const byId = new Map(prev.map((m) => [m.id, m]));
+                enriched.forEach((m) => byId.set(m.id, m));
+                return Array.from(byId.values()).sort(
+                  (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+                );
+              });
+              const lastId = enriched[enriched.length - 1]?.id;
+              if (lastId) lastMessageIdRef.current = lastId;
+              setTimeout(() => {
+                messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+              }, 100);
+            }}
             sending={sending}
             channel={channel}
             teamMembers={teamMembers}
@@ -1069,21 +1523,8 @@ export function RoomView({
           userId={userId}
           projectId={projectId}
           teamMembers={teamMembers}
-          onReplySent={(parentMessageId, replyCount) => {
-            // Update thread metadata optimistically when reply is sent
-            // First try to get the update function from MessageList
-            const updateFn = (handleThreadReplySent as any).updateThreadMetadata;
-            if (updateFn) {
-              const replier = teamMembers.find(tm => tm.user_id === userId);
-              const replierName = replier?.full_name || replier?.email?.split('@')[0];
-              updateFn(parentMessageId, replyCount, replierName);
-            } else if (updateThreadMetadataRef.current) {
-              // Fallback to ref if available
-              const replier = teamMembers.find(tm => tm.user_id === userId);
-              const replierName = replier?.full_name || replier?.email?.split('@')[0];
-              updateThreadMetadataRef.current(parentMessageId, replyCount, replierName);
-            }
-          }}
+          getAccessToken={getAccessTokenForThread}
+          onReplySent={handleThreadReplySentCallback}
         />
       )}
     </div>

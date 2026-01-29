@@ -95,7 +95,7 @@ export default function WalletPage() {
               <p className="text-gray-600 mb-6">
                 Select a project or create your first project to view your wallet.
               </p>
-              <Button 
+              <Button
                 size="lg"
                 onClick={() => window.dispatchEvent(new CustomEvent('createProject'))}
                 className="gap-2"
@@ -115,10 +115,10 @@ export default function WalletPage() {
       <PageNavbar title="Economy - My Wallet" />
       <PageContentFullHeight>
         <div className="flex-1 overflow-y-auto">
-          <WalletSection 
-            wallet={wallet} 
+          <WalletSection
+            wallet={wallet}
             payoutLines={walletPayoutLines}
-            onViewVideo={(id) => router.push(`/dashboard/board?video=${id}`)} 
+            onViewVideo={(id) => router.push(`/dashboard/board?video=${id}`)}
           />
         </div>
       </PageContentFullHeight>

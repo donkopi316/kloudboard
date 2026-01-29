@@ -2,6 +2,8 @@
 
 import { useState, useRef, KeyboardEvent, useEffect, ChangeEvent } from "react";
 import dynamic from "next/dynamic";
+import { createClient } from "@/lib/supabase/client";
+import { getChatBackendBase } from "@/lib/chat-api";
 import { ChatChannelWithMembers } from "@/lib/types/chat.types";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,7 +16,8 @@ import {
   Italic,
   Code,
   List,
-  X
+  X,
+  File
 } from "lucide-react";
 import {
   Tooltip,
@@ -43,6 +46,28 @@ const EmojiPicker = dynamic(
   { ssr: false, loading: () => <div className="w-[320px] h-[400px] flex items-center justify-center">Loading...</div> }
 );
 
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function getFileTypeLabel(file: File): string {
+  const ext = file.name.split(".").pop()?.toUpperCase() || "";
+  if (ext) return ext;
+  const mime = file.type.split("/")[0];
+  if (mime === "image") return "Image";
+  return "File";
+}
+
+function truncateFileName(name: string, maxLen: number = 28): string {
+  if (name.length <= maxLen) return name;
+  const ext = name.includes(".") ? name.slice(name.lastIndexOf(".")) : "";
+  const base = name.slice(0, name.length - ext.length);
+  const keep = maxLen - ext.length - 3;
+  return keep > 0 ? `${base.slice(0, keep)}...${ext}` : name.slice(0, maxLen - 3) + "...";
+}
+
 interface TeamMember {
   id: string;
   user_id: string;
@@ -50,9 +75,25 @@ interface TeamMember {
   full_name?: string;
 }
 
+/** Minimal shape of a message returned by the attachments API (createMessageForProject) */
+export type UploadedMessagePayload = {
+  id: string;
+  channel_id: string;
+  user_id: string;
+  content: string;
+  attachments?: string[];
+  created_at: string;
+  updated_at?: string;
+  is_edited?: boolean;
+  is_deleted?: boolean;
+  parent_id?: string | null;
+};
+
 interface MessageComposerProps {
   onSendMessage: (content: string) => void;
   onTyping?: () => void;
+  /** Called when file uploads succeed; receives created messages so the room can add them to the list */
+  onFilesUploaded?: (messages: UploadedMessagePayload[]) => void;
   sending: boolean;
   channel: ChatChannelWithMembers;
   teamMembers?: TeamMember[];
@@ -63,6 +104,7 @@ interface MessageComposerProps {
 export function MessageComposer({
   onSendMessage,
   onTyping,
+  onFilesUploaded,
   sending,
   channel,
   teamMembers = [],
@@ -83,6 +125,7 @@ export function MessageComposer({
 
   const MAX_FILES = 10;
   const { toast } = useToast();
+  const supabase = createClient();
 
   const handleSend = async (e?: React.MouseEvent | React.FormEvent) => {
     // Prevent any form submission or default behavior
@@ -112,30 +155,88 @@ export function MessageComposer({
 
     if (hasFiles) {
       setUploading(true);
+      const fileCount = pendingFiles.length;
       try {
+        const session = await supabase.auth.getSession();
+        const accessToken = session.data.session?.access_token;
+        if (!accessToken) {
+          toast({
+            title: "Upload failed",
+            description: "You must be signed in to upload files.",
+            variant: "destructive",
+          });
+          setUploading(false);
+          return;
+        }
+
+        const base = getChatBackendBase();
+        const attachmentsUrl = `${base}/api/projects/${projectId}/chat/channels/${channel.id}/attachments`;
+        const createdMessages: UploadedMessagePayload[] = [];
+
         for (const file of pendingFiles) {
           const formData = new FormData();
           formData.append("file", file);
 
-          const response = await fetch(
-            `/api/projects/${projectId}/chat/channels/${channel.id}/attachments`,
-            {
-              method: "POST",
-              body: formData,
-            }
-          );
+          const response = await fetch(attachmentsUrl, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+            },
+            body: formData,
+          });
 
           if (!response.ok) {
-            const error = await response.json();
-            throw new Error(error.error || `Failed to upload ${file.name}`);
+            const text = await response.text();
+            let errorMessage = `Failed to upload ${file.name}`;
+            try {
+              const err = JSON.parse(text);
+              errorMessage = err.error || err.message || errorMessage;
+            } catch {
+              if (text) errorMessage = text;
+            }
+            throw new Error(errorMessage);
+          }
+
+          const result = await response.json();
+          const raw = result?.data ?? result;
+          const created = raw?.data ?? raw;
+          if (created && typeof created.id === "string") {
+            const msg: UploadedMessagePayload = {
+              id: created.id,
+              channel_id: created.channel_id ?? channel?.id,
+              user_id: created.user_id ?? userId,
+              content: created.content ?? "",
+              created_at: created.created_at,
+              updated_at: created.updated_at,
+              is_edited: created.is_edited,
+              is_deleted: created.is_deleted,
+              parent_id: created.parent_id ?? null,
+              attachments: Array.isArray(created.attachments)
+                ? created.attachments
+                : typeof created.attachments === "string"
+                  ? (() => {
+                    try {
+                      const parsed = JSON.parse(created.attachments);
+                      return Array.isArray(parsed) ? parsed : [];
+                    } catch {
+                      return [];
+                    }
+                  })()
+                  : [],
+            };
+            createdMessages.push(msg);
           }
         }
 
         clearPendingFiles();
 
+        if (createdMessages.length > 0 && onFilesUploaded) {
+          onFilesUploaded(createdMessages);
+        }
+
         toast({
           title: "Files uploaded",
-          description: `${pendingFiles.length} file(s) shared`,
+          description: `${fileCount} file(s) shared`,
         });
       } catch (error) {
         console.error("Upload error:", error);
@@ -156,8 +257,6 @@ export function MessageComposer({
 
       if (textareaRef.current) {
         textareaRef.current.style.height = "auto";
-        // Immediately refocus so user can continue typing
-        // Use setTimeout to ensure focus happens after state updates
         setTimeout(() => {
           textareaRef.current?.focus();
         }, 0);
@@ -397,6 +496,30 @@ export function MessageComposer({
     }, 0);
   };
 
+  const insertCodeBlock = () => {
+    if (!textareaRef.current) return;
+    const start = textareaRef.current.selectionStart;
+    const end = textareaRef.current.selectionEnd;
+    const hasSelection = start !== end;
+    if (hasSelection) {
+      insertFormatting("`", "`");
+      return;
+    }
+    // No selection: insert `` at cursor (1 press = ``, 2 = ````, 3 = ``````)
+    const beforeText = message.substring(0, start);
+    const afterText = message.substring(end);
+    const pair = "``";
+    const newText = `${beforeText}${pair}${afterText}`;
+    setMessage(newText);
+    setTimeout(() => {
+      if (textareaRef.current) {
+        const newCursorPos = start + 1; // between the two backticks
+        textareaRef.current.focus();
+        textareaRef.current.setSelectionRange(newCursorPos, newCursorPos);
+      }
+    }, 0);
+  };
+
   const channelName = channel.type === 'dm'
     ? 'this conversation'
     : `#${channel.name}`;
@@ -419,7 +542,7 @@ export function MessageComposer({
                 <Bold className="h-4 w-4" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>Bold</TooltipContent>
+            <TooltipContent className="bg-[#f2f2f2] text-[#1a1a1a] font-bold">Bold</TooltipContent>
           </Tooltip>
 
           <Tooltip>
@@ -433,7 +556,7 @@ export function MessageComposer({
                 <Italic className="h-4 w-4" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>Italic</TooltipContent>
+            <TooltipContent className="bg-[#f2f2f2] text-[#1a1a1a] font-bold">Italic</TooltipContent>
           </Tooltip>
 
           <Tooltip>
@@ -442,12 +565,12 @@ export function MessageComposer({
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8"
-                onClick={() => insertFormatting("`", "`")}
+                onClick={insertCodeBlock}
               >
                 <Code className="h-4 w-4" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>Code</TooltipContent>
+            <TooltipContent className="bg-[#f2f2f2] text-[#1a1a1a] font-bold">Code</TooltipContent>
           </Tooltip>
 
           <Tooltip>
@@ -480,7 +603,7 @@ export function MessageComposer({
                 <List className="h-4 w-4" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>List (Enter for new item, Enter on empty to exit)</TooltipContent>
+            <TooltipContent className="bg-[#f2f2f2] text-[#1a1a1a] font-bold">List (Enter for new item, Enter on empty to exit)</TooltipContent>
           </Tooltip>
 
           <div className="w-px h-6 bg-border mx-1" />
@@ -498,7 +621,7 @@ export function MessageComposer({
                   </Button>
                 </PopoverTrigger>
               </TooltipTrigger>
-              <TooltipContent>Emoji</TooltipContent>
+              <TooltipContent className="bg-[#f2f2f2] text-[#1a1a1a] font-bold">Emoji</TooltipContent>
             </Tooltip>
             <PopoverContent className="w-full p-0 border-0" align="start" sideOffset={8}>
               <EmojiPicker
@@ -525,7 +648,7 @@ export function MessageComposer({
                   </Button>
                 </PopoverTrigger>
               </TooltipTrigger>
-              <TooltipContent>Mention</TooltipContent>
+              <TooltipContent className="bg-[#f2f2f2] text-[#1a1a1a] font-bold">Mention</TooltipContent>
             </Tooltip>
             <PopoverContent className="w-64 p-0" align="start" sideOffset={8}>
               <Command>
@@ -579,7 +702,7 @@ export function MessageComposer({
                 )}
               </Button>
             </TooltipTrigger>
-            <TooltipContent>Attach file</TooltipContent>
+            <TooltipContent className="bg-[#f2f2f2] text-[#1a1a1a] font-bold">Attach file</TooltipContent>
           </Tooltip>
 
           <input
@@ -592,34 +715,76 @@ export function MessageComposer({
         </TooltipProvider>
       </div>
 
-      <div className="flex items-center gap-2">
-        <Textarea
-          ref={textareaRef}
-          value={message}
-          onChange={handleTextareaChange}
-          onKeyDown={handleKeyDown}
-          onFocus={() => setIsFocused(true)}
-          onBlur={() => setIsFocused(false)}
-          placeholder={`Message ${channelName}`}
-          className="min-h-[80px] max-h-[200px] resize-none bg-background/50 border border-[#e2e5e9] focus-visible:ring-1 focus-visible:ring-primary/20"
-        />
-        <Button
-          type="button"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            handleSend(e);
-          }}
-          disabled={(!message.trim() && pendingFiles.length === 0) || sending || uploading}
-          size="icon"
-          className="h-10 w-10 flex-shrink-0"
-        >
-          {uploading ? (
-            <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-          ) : (
-            <Send className="h-4 w-4" />
-          )}
-        </Button>
+      <div className="flex flex-col gap-2 w-full">
+        {pendingFiles.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {pendingFiles.map((file, index) => (
+              <div
+                key={`${file.name}-${index}`}
+                className="inline-flex items-center gap-2 rounded-lg border border-[#e2e5e9] bg-muted/30 px-2 py-1.5 pr-1 min-w-0 max-w-[280px]"
+              >
+                <div className="flex-shrink-0 w-9 h-9 rounded-md overflow-hidden bg-muted flex items-center justify-center">
+                  {filePreviews[index] ? (
+                    <img
+                      src={filePreviews[index]}
+                      alt=""
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <File className="h-5 w-5 text-muted-foreground" />
+                  )}
+                </div>
+                <div className="flex flex-col min-w-0 flex-1 py-0.5">
+                  <span className="text-sm font-medium text-foreground truncate">
+                    {truncateFileName(file.name)}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {getFileTypeLabel(file)} {formatFileSize(file.size)}
+                  </span>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-6 w-6 flex-shrink-0 rounded-full hover:bg-muted"
+                  onClick={() => removeFile(index)}
+                  aria-label="Remove file"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="flex items-end gap-2">
+          <Textarea
+            ref={textareaRef}
+            value={message}
+            onChange={handleTextareaChange}
+            onKeyDown={handleKeyDown}
+            onFocus={() => setIsFocused(true)}
+            onBlur={() => setIsFocused(false)}
+            placeholder={`Message ${channelName}`}
+            className="min-h-[80px] max-h-[200px] resize-none flex-1 bg-background/50 border border-[#e2e5e9] focus-visible:ring-1 focus-visible:ring-primary/20"
+          />
+          <Button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              handleSend(e);
+            }}
+            disabled={(!message.trim() && pendingFiles.length === 0) || sending || uploading}
+            size="icon"
+            className="h-10 w-10 flex-shrink-0"
+          >
+            {uploading ? (
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+            ) : (
+              <Send className="h-4 w-4" />
+            )}
+          </Button>
+        </div>
       </div>
 
       {/* Helper Text */}

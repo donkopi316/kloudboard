@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { useRouter, usePathname } from "next/navigation";
 import {
   Select,
   SelectContent,
@@ -30,8 +29,6 @@ interface ChannelSelectorProps {
 }
 
 export function ChannelSelector({ projects, currentProjectId, isCollapsed, sidebarMode = "expanded", isVisuallyExpanded = true, onOpenSettings }: ChannelSelectorProps) {
-  const router = useRouter();
-  const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const projectSelectorTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -49,8 +46,8 @@ export function ChannelSelector({ projects, currentProjectId, isCollapsed, sideb
     } else {
       localStorage.setItem("selectedProjectId", value);
       window.dispatchEvent(new CustomEvent("projectChange", { detail: value }));
-
-      router.refresh();
+      // Avoid router.refresh() here — it triggers a full re-fetch and makes tab switching feel slow.
+      // The projectChange event already updates currentProjectId in the layout; client state stays in sync.
     }
   };
 

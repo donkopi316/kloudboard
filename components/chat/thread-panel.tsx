@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { getBackendBase } from "@/lib/chat-api";
 import { ChannelMessageWithUser } from "@/lib/types/chat.types";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -20,14 +21,18 @@ interface TeamMember {
   full_name?: string;
 }
 
-interface ThreadPanelProps {
+export interface ThreadPanelProps {
   parentMessage: ChannelMessageWithUser | null;
   onClose: () => void;
   userId: string;
   projectId: string;
   teamMembers: TeamMember[];
-  onReplySent?: (parentMessageId: string, replyCount: number) => void;
+  /** Optional cached token getter from parent – avoids slow getSession() on open/send. */
+  getAccessToken?: () => Promise<string | null>;
+  onReplySent?: (parentMessageId: string, replyCount: number, replyId?: string) => void;
 }
+
+const PENDING_REPLY_ID_PREFIX = "pending-reply-";
 
 export function ThreadPanel({
   parentMessage,
@@ -35,6 +40,7 @@ export function ThreadPanel({
   userId,
   projectId,
   teamMembers,
+  getAccessToken,
   onReplySent,
 }: ThreadPanelProps) {
   const [replies, setReplies] = useState<ChannelMessageWithUser[]>([]);
@@ -44,20 +50,19 @@ export function ThreadPanel({
   const [isClosing, setIsClosing] = useState(false);
   const supabase = createClient();
   const { toast } = useToast();
-  const prevReplyCountRef = useRef(0);
-  const pendingReplyUpdateRef = useRef<{ parentId: string; count: number } | null>(null);
+  const pendingReplyUpdateRef = useRef<{ parentId: string; count: number; replyId?: string } | null>(null);
+  const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
   const loadReplies = useCallback(async () => {
     if (!parentMessage) return;
 
     setLoading(true);
     try {
-      // Use backend API to fetch replies (bypasses RLS and ensures all users can see replies)
-      const session = await supabase.auth.getSession();
-      const accessToken = session.data.session?.access_token;
+      const accessToken = getAccessToken
+        ? await getAccessToken()
+        : (await supabase.auth.getSession()).data.session?.access_token ?? null;
 
-      const rawBase = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000";
-      const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
+      const base = getBackendBase();
       const apiUrl = `${base}/api/projects/${projectId}/chat/channels/${parentMessage.channel_id}/messages/${parentMessage.id}/replies`;
 
       const headers: HeadersInit = { "Content-Type": "application/json" };
@@ -97,25 +102,79 @@ export function ThreadPanel({
     } finally {
       setLoading(false);
     }
-  }, [parentMessage, projectId, supabase, toast]);
+  }, [parentMessage, projectId, getAccessToken, supabase, toast]);
 
   // Notify parent when reply count changes (after render)
   useEffect(() => {
     if (pendingReplyUpdateRef.current && onReplySent) {
-      const { parentId, count } = pendingReplyUpdateRef.current;
-      console.log('[ThreadPanel] Notifying parent of reply count update:', { parentId, count });
-      onReplySent(parentId, count);
+      const { parentId, count, replyId } = pendingReplyUpdateRef.current;
+      onReplySent(parentId, count, replyId);
       pendingReplyUpdateRef.current = null;
     }
   }, [replies.length, onReplySent]);
+
+  // Fallback polling to ensure replies appear even if real-time fails
+  const startPolling = useCallback(() => {
+    if (pollingIntervalRef.current) return; // Already polling
+
+    console.log('[ThreadPanel] Starting fallback polling (real-time failed)');
+    pollingIntervalRef.current = setInterval(async () => {
+      if (!parentMessage) return;
+
+      try {
+        const accessToken = getAccessToken
+          ? await getAccessToken()
+          : (await supabase.auth.getSession()).data.session?.access_token ?? null;
+        if (!accessToken) return;
+
+        const base = getBackendBase();
+        const apiUrl = `${base}/api/projects/${projectId}/chat/channels/${parentMessage.channel_id}/messages/${parentMessage.id}/replies`;
+
+        const response = await fetch(apiUrl, {
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${accessToken}`,
+          },
+        });
+
+        if (response.ok) {
+          const result = await response.json();
+          const enrichedReplies = result.replies || [];
+
+          // Only update if the count changed (new replies or deletions)
+          if (enrichedReplies.length !== replies.length) {
+            console.log('[ThreadPanel] Polling detected changes, updating replies');
+            setReplies(prev => {
+              const existingIds = new Set(enrichedReplies.map((r: any) => r.id));
+              const optimisticReplies = prev.filter(r => !existingIds.has(r.id));
+              return [...enrichedReplies, ...optimisticReplies].sort((a, b) =>
+                new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+              );
+            });
+          }
+        }
+      } catch (error) {
+        // Silently handle errors
+      }
+    }, 5000); // Poll every 5 seconds (less aggressive)
+  }, [parentMessage, projectId, supabase, getAccessToken, replies.length]);
+
+  const stopPolling = useCallback(() => {
+    if (pollingIntervalRef.current) {
+      clearInterval(pollingIntervalRef.current);
+      pollingIntervalRef.current = null;
+      console.log('[ThreadPanel] Stopped polling');
+    }
+  }, []);
 
   useEffect(() => {
     if (!parentMessage) return;
 
     loadReplies();
 
+    // Use postgres_changes for thread replies with optimistic updates + fallback polling
     const channel = supabase
-      .channel(`thread_${parentMessage.id}`)
+      .channel(`thread_replies_${parentMessage.id}`)
       .on(
         "postgres_changes",
         {
@@ -125,50 +184,122 @@ export function ThreadPanel({
           filter: `parent_id=eq.${parentMessage.id}`,
         },
         (payload) => {
-          console.log('[ThreadPanel] Realtime reply received:', payload);
-          const newReply = payload.new as ChannelMessageWithUser;
-          const member = teamMembers.find(tm => tm.user_id === newReply.user_id);
-          const enrichedReply = {
-            ...newReply,
-            user_name: member?.full_name || member?.email?.split('@')[0] || "Unknown User",
-            user_email: member?.email,
-            user_role: member?.role,
-          };
-          setReplies(prev => {
-            // Check if reply already exists to prevent duplicates
-            if (prev.some(r => r.id === enrichedReply.id)) {
-              console.log('[ThreadPanel] Realtime: Reply already exists, skipping duplicate');
-              return prev;
-            }
-            const newReplies = [...prev, enrichedReply];
-            console.log('[ThreadPanel] Realtime: Adding new reply');
+          try {
+            console.log('[ThreadPanel] Realtime reply received:', payload);
+            const newReply = payload.new as any;
+            const member = teamMembers.find(tm => tm.user_id === newReply.user_id);
+            const enrichedReply: ChannelMessageWithUser = {
+              ...newReply,
+              user_name: member?.full_name || member?.email?.split('@')[0] || "Unknown User",
+              user_email: member?.email,
+              user_role: member?.role,
+            };
 
-            // Store the update to be processed after render (for realtime updates too)
-            if (onReplySent && parentMessage) {
-              pendingReplyUpdateRef.current = {
-                parentId: parentMessage.id,
-                count: newReplies.length,
+            setReplies(prev => {
+              // Check if reply already exists to prevent duplicates
+              if (prev.some(r => r.id === enrichedReply.id)) {
+                console.log('[ThreadPanel] Realtime: Reply already exists, skipping duplicate');
+                return prev;
+              }
+              const newReplies = [...prev, enrichedReply];
+              console.log('[ThreadPanel] Realtime: Adding new reply');
+
+              // Store the update to be processed after render (include replyId so message list can skip duplicate from broadcast)
+              if (onReplySent && parentMessage) {
+                pendingReplyUpdateRef.current = {
+                  parentId: parentMessage.id,
+                  count: newReplies.length,
+                  replyId: enrichedReply.id,
+                };
+              }
+
+              return newReplies;
+            });
+          } catch (error) {
+            console.error('[ThreadPanel] Error processing realtime reply:', error);
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "channel_messages",
+          filter: `parent_id=eq.${parentMessage.id}`,
+        },
+        (payload) => {
+          try {
+            const updated = payload.new as any;
+            setReplies(prev => {
+              const replyIndex = prev.findIndex(r => r.id === updated.id);
+              if (replyIndex === -1) return prev;
+
+              console.log('[ThreadPanel] Realtime: Updating reply:', updated.id);
+              const newReplies = [...prev];
+              const member = teamMembers.find(tm => tm.user_id === updated.user_id);
+              newReplies[replyIndex] = {
+                ...updated,
+                user_name: member?.full_name || member?.email?.split('@')[0] || "Unknown User",
+                user_email: member?.email,
+                user_role: member?.role,
               };
-            }
+              return newReplies;
+            });
+          } catch (error) {
+            console.error('[ThreadPanel] Error processing realtime update:', error);
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "DELETE",
+          schema: "public",
+          table: "channel_messages",
+          filter: `parent_id=eq.${parentMessage.id}`,
+        },
+        (payload) => {
+          try {
+            const deleted = payload.old as any;
+            setReplies(prev => {
+              const filtered = prev.filter(r => r.id !== deleted.id);
+              if (filtered.length !== prev.length) {
+                console.log('[ThreadPanel] Realtime: Removing deleted reply:', deleted.id);
 
-            return newReplies;
-          });
+                // Update reply count if a reply was removed
+                if (onReplySent && parentMessage) {
+                  pendingReplyUpdateRef.current = {
+                    parentId: parentMessage.id,
+                    count: filtered.length,
+                  };
+                }
+              }
+              return filtered;
+            });
+          } catch (error) {
+            console.error('[ThreadPanel] Error processing realtime delete:', error);
+          }
         }
       )
       .subscribe((status) => {
         console.log('[ThreadPanel] Subscription status:', status);
         if (status === 'SUBSCRIBED') {
           console.log('[ThreadPanel] Successfully subscribed to thread replies');
-        } else if (status === 'CHANNEL_ERROR') {
-          console.error('[ThreadPanel] Channel subscription error');
+          // Stop polling if real-time is working
+          stopPolling();
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.error('[ThreadPanel] Subscription error, starting fallback polling');
+          startPolling();
         }
       });
 
     return () => {
       console.log('[ThreadPanel] Unsubscribing from thread replies');
       channel.unsubscribe();
+      stopPolling();
     };
-  }, [parentMessage?.id, supabase, teamMembers, loadReplies]);
+  }, [parentMessage?.id, parentMessage?.channel_id, supabase, teamMembers, loadReplies, onReplySent, startPolling, stopPolling]);
 
   const handleSendReply = async () => {
     if (!replyContent.trim() || !parentMessage) return;
@@ -183,14 +314,32 @@ export function ThreadPanel({
       return;
     }
 
-    setSending(true);
     const content = replyContent.trim();
     setReplyContent(""); // Clear input immediately for better UX
+    setSending(true);
+
+    const member = teamMembers.find((tm) => tm.user_id === userId);
+    const tempId = `${PENDING_REPLY_ID_PREFIX}${Date.now()}`;
+    const optimisticReply: ChannelMessageWithUser = {
+      id: tempId,
+      channel_id: parentMessage.channel_id,
+      user_id: userId,
+      content,
+      parent_id: parentMessage.id,
+      is_edited: false,
+      is_deleted: false,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      user_name: member?.full_name || member?.email?.split("@")[0] || "You",
+      user_email: member?.email,
+      user_role: member?.role,
+    };
+    setReplies((prev) => [...prev, optimisticReply].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()));
 
     try {
-      // Get access token for authentication
-      const session = await supabase.auth.getSession();
-      const accessToken = session.data.session?.access_token;
+      const accessToken = getAccessToken
+        ? await getAccessToken()
+        : (await supabase.auth.getSession()).data.session?.access_token ?? null;
 
       const headers: HeadersInit = {
         "Content-Type": "application/json",
@@ -199,10 +348,9 @@ export function ThreadPanel({
         headers["Authorization"] = `Bearer ${accessToken}`;
       }
 
-      // Construct API URL with validation
-      const apiUrl = `/api/projects/${projectId}/chat/channels/${parentMessage.channel_id}/messages/${parentMessage.id}/reply`;
+      const base = getBackendBase();
+      const apiUrl = `${base}/api/projects/${projectId}/chat/channels/${parentMessage.channel_id}/messages/${parentMessage.id}/reply`;
 
-      // Validate URL components
       if (!projectId || !parentMessage.channel_id || !parentMessage.id) {
         throw new Error("Missing required parameters for API request");
       }
@@ -216,19 +364,16 @@ export function ThreadPanel({
         redirect: "manual", // Prevent redirects
       });
 
-      // Handle 401 Unauthorized - refresh token and retry once
       if (response.status === 401 && accessToken) {
-        const session = await supabase.auth.getSession();
-        const newToken = session.data.session?.access_token;
-
+        const newToken = getAccessToken
+          ? await getAccessToken()
+          : (await supabase.auth.getSession()).data.session?.access_token ?? null;
         if (newToken) {
           headers["Authorization"] = `Bearer ${newToken}`;
           response = await fetch(apiUrl, {
             method: "POST",
             headers,
-            body: JSON.stringify({
-              content: content,
-            }),
+            body: JSON.stringify({ content }),
             redirect: "manual",
           });
         }
@@ -261,19 +406,14 @@ export function ThreadPanel({
         throw new Error(fullErrorMessage);
       }
 
-      // Parse successful response and add optimistically
       if (responseText) {
         try {
           const result = JSON.parse(responseText);
-          console.log('[ThreadPanel] Reply created successfully:', result);
-
-          // Backend returns { success: true, data: messageData } or just the message object
           const messageData = result.data || result;
 
-          // Optimistically add the reply to the UI immediately
           if (messageData && messageData.id) {
-            const member = teamMembers.find(tm => tm.user_id === userId);
-            const optimisticReply: ChannelMessageWithUser = {
+            const member = teamMembers.find((tm) => tm.user_id === userId);
+            const realReply: ChannelMessageWithUser = {
               id: messageData.id,
               channel_id: parentMessage.channel_id,
               user_id: userId,
@@ -283,49 +423,39 @@ export function ThreadPanel({
               is_deleted: messageData.is_deleted || false,
               created_at: messageData.created_at || new Date().toISOString(),
               updated_at: messageData.updated_at || new Date().toISOString(),
-              user_name: messageData.user_name || member?.full_name || member?.email?.split('@')[0] || "You",
+              user_name: messageData.user_name || member?.full_name || member?.email?.split("@")[0] || "You",
               user_email: messageData.user_email || member?.email,
               user_role: member?.role,
             };
 
-            console.log('[ThreadPanel] Adding optimistic reply:', optimisticReply);
-            setReplies(prev => {
-              // Check if reply already exists (from subscription)
-              if (prev.some(r => r.id === optimisticReply.id)) {
-                console.log('[ThreadPanel] Reply already exists, skipping duplicate');
-                return prev;
+            setReplies((prev) => {
+              const withoutTemp = prev.filter((r) => r.id !== tempId);
+              if (withoutTemp.some((r) => r.id === realReply.id)) {
+                return withoutTemp;
               }
-              const newReplies = [...prev, optimisticReply];
-              console.log('[ThreadPanel] Adding new reply, total replies:', newReplies.length);
-
-              // Store the update to be processed after render
+              const newReplies = [...withoutTemp, realReply].sort(
+                (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+              );
               if (onReplySent && parentMessage) {
                 pendingReplyUpdateRef.current = {
                   parentId: parentMessage.id,
                   count: newReplies.length,
+                  replyId: realReply.id,
                 };
               }
-
               return newReplies;
             });
-
-            // Don't reload immediately - rely on realtime subscription to update
-            // The reload was causing the reply to disappear due to RLS timing issues
           } else {
-            // If response doesn't have expected structure, wait for realtime subscription
-            console.log('[ThreadPanel] Response missing id, waiting for realtime subscription');
+            setReplies((prev) => prev.filter((r) => r.id !== tempId));
           }
-        } catch (parseError) {
-          console.error('[ThreadPanel] Error parsing response:', parseError);
-          // If parsing fails, wait for realtime subscription instead of reloading
-          // Reloading too early can cause RLS issues
+        } catch {
+          setReplies((prev) => prev.filter((r) => r.id !== tempId));
         }
       } else {
-        // If no response body, wait for realtime subscription
-        console.log('[ThreadPanel] No response body, waiting for realtime subscription');
+        setReplies((prev) => prev.filter((r) => r.id !== tempId));
       }
     } catch (error) {
-      // Restore the content if sending failed
+      setReplies((prev) => prev.filter((r) => r.id !== tempId));
       setReplyContent(content);
 
       // Better error handling
@@ -346,7 +476,7 @@ export function ThreadPanel({
         projectId,
         channelId: parentMessage?.channel_id,
         messageId: parentMessage?.id,
-        apiUrl: `/api/projects/${projectId}/chat/channels/${parentMessage?.channel_id}/messages/${parentMessage?.id}/reply`,
+        apiUrl: `${getBackendBase()}/api/projects/${projectId}/chat/channels/${parentMessage?.channel_id}/messages/${parentMessage?.id}/reply`,
       });
 
       toast({

@@ -35,6 +35,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   >("loading");
   const router = useRouter();
   const isLoadingRef = useRef(false);
+  const hasLoadedSuccessfullyRef = useRef(false);
 
   useEffect(() => {
     async function loadData() {
@@ -94,6 +95,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
         }
 
         setLoading(false);
+        hasLoadedSuccessfullyRef.current = true;
       } catch (error) {
         router.push("/login");
         return;
@@ -103,7 +105,15 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     }
 
     if (!authLoading) {
-      loadData();
+      if (!user) {
+        router.push("/login");
+        return;
+      }
+      // Run loadData only once after auth is ready. Prevents re-fetch when effect re-runs
+      // (e.g. dependency change) so switching tabs doesn't trigger a full refresh.
+      if (!hasLoadedSuccessfullyRef.current) {
+        loadData();
+      }
     }
   }, [router, authLoading, user]);
 

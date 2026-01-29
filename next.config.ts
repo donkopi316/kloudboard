@@ -40,17 +40,22 @@ const nextConfig: NextConfig = {
       },
     ],
   },
-  // Proxy API requests to backend
-  // Note: Next.js API routes in app/api are handled FIRST by Next.js.
-  // This rewrite only applies if no Next.js route handler matches.
-  // Routes in app/api/projects/[projectId]/* are handled by Next.js, not proxied.
+  // Proxy API requests to backend only when no Next.js route matches.
+  // Using fallback ensures app/api route handlers (e.g. drive/copy-from-url, drive/folders) are hit first.
   async rewrites() {
-    return [
-      {
-        source: "/api/:path*",
-        destination: "http://localhost:5000/api/:path*",
-      },
-    ];
+    const backendUrl =
+      process.env.NEXT_PUBLIC_BACKEND_URL ||
+      process.env.BACKEND_URL ||
+      "http://localhost:5000";
+    const base = backendUrl.replace(/\/$/, "").replace(/\/api$/, "");
+    return {
+      fallback: [
+        {
+          source: "/api/:path*",
+          destination: `${base}/api/:path*`,
+        },
+      ],
+    };
   },
 };
 

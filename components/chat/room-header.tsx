@@ -34,6 +34,7 @@ interface RoomHeaderProps {
   teamMembers: TeamMember[];
   isOnline?: (userId: string) => boolean;
   onChannelUpdated?: () => void;
+  onChannelStarred?: (channelId: string, isStarred: boolean) => void;
 }
 
 export function RoomHeader({
@@ -43,6 +44,7 @@ export function RoomHeader({
   teamMembers,
   isOnline = () => false,
   onChannelUpdated,
+  onChannelStarred,
 }: RoomHeaderProps) {
   const [infoModalOpen, setInfoModalOpen] = useState(false);
   const [starred, setStarred] = useState(false);
@@ -99,16 +101,6 @@ export function RoomHeader({
 
   const handleToggleStar = async () => {
     const CACHE_KEY = 'channel_members_is_starred_exists';
-    const cachedValue = typeof window !== 'undefined' ? localStorage.getItem(CACHE_KEY) : null;
-
-    if (cachedValue === 'false') {
-      toast({
-        title: "Feature unavailable",
-        description: "The favorite feature is not available in this environment",
-        variant: "destructive",
-      });
-      return;
-    }
 
     setStarLoading(true);
     const newStarred = !starred;
@@ -121,14 +113,19 @@ export function RoomHeader({
         .eq("user_id", userId);
 
       if (error) {
-        if (error.code === 'PGRST116' || error.message?.includes('column') || error.message?.includes('406')) {
+        const columnMissing =
+          error.code === 'PGRST116' ||
+          error.code === '42703' ||
+          (typeof error.message === 'string' &&
+            (error.message.includes('is_starred') || error.message.includes('column') || error.message.includes('406')));
+        if (columnMissing) {
           if (typeof window !== 'undefined') {
             localStorage.setItem(CACHE_KEY, 'false');
           }
           console.warn("is_starred column not available, favorite feature disabled");
           toast({
             title: "Feature unavailable",
-            description: "The favorite feature is not available in this environment",
+            description: "The favorite feature is not available in this environment. Ensure the database migration for is_starred has been run.",
             variant: "destructive",
           });
           return;
@@ -137,8 +134,25 @@ export function RoomHeader({
       }
 
       setStarred(newStarred);
+      onChannelStarred?.(channel.id, newStarred);
       if (typeof window !== 'undefined') {
         localStorage.setItem(CACHE_KEY, 'true');
+
+        // Persist favorite channels per user/project in localStorage so they survive refreshes,
+        // even if the backend doesn't yet return is_starred.
+        try {
+          const FAVORITES_KEY = `favorite_channels_${channel.project_id}_${userId}`;
+          const raw = localStorage.getItem(FAVORITES_KEY);
+          const parsed = raw ? JSON.parse(raw) : [];
+          const current: string[] = Array.isArray(parsed) ? parsed : [];
+          const exists = current.includes(channel.id);
+          const next = newStarred
+            ? (exists ? current : [...current, channel.id])
+            : current.filter((id) => id !== channel.id);
+          localStorage.setItem(FAVORITES_KEY, JSON.stringify(next));
+        } catch {
+          // Ignore localStorage errors (e.g. unavailable in some environments)
+        }
       }
       toast({
         title: newStarred ? "Added to favorites" : "Removed from favorites",

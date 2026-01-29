@@ -8,7 +8,9 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
-import { playChatSound } from "@/lib/notifications/notification-helpers";
+import { playChatSound, shouldPlayInboxSound } from "@/lib/notifications/notification-helpers";
+import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
+import { useToast } from "@/hooks/use-toast";
 
 interface InboxItem {
   id: string;
@@ -53,8 +55,16 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
   const [allItems, setAllItems] = useState<InboxItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"unread" | "all">("unread");
+  const [notificationPreferences, setNotificationPreferences] = useState<NotificationPreferences | null>(null);
   const supabase = createClient();
   const previousUnreadCount = useRef<number | null>(null);
+  const unreadItemsRef = useRef<InboxItem[]>([]);
+  const { toast } = useToast();
+
+  // Keep ref in sync with state
+  useEffect(() => {
+    unreadItemsRef.current = unreadItems;
+  }, [unreadItems]);
 
   // Use flat select only — nested relations (message:channel_messages, etc.) cause 400 from PostgREST
   const fetchInboxFromSupabase = useCallback(
@@ -98,6 +108,7 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
   );
 
   const fetchInbox = useCallback(async (playSound = false) => {
+    if (!supabase) return;
     try {
       const session = await supabase.auth.getSession();
       const accessToken = session.data.session?.access_token;
@@ -107,19 +118,21 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
         headers["Authorization"] = `Bearer ${accessToken}`;
       }
 
-      const unreadRes = await fetch(`/api/projects/${projectId}/chat/inbox?status=unread`, { headers });
+      // Use Supabase as primary source for unread so Catch-up always matches sidebar badge (same chat_inbox)
       let rawUnread: any[] = [];
-      if (unreadRes.ok) {
-        try {
-          const unreadData = await unreadRes.json();
-          rawUnread = unreadData.items ?? unreadData.inbox ?? [];
-        } catch {
-          rawUnread = [];
-        }
+      if (userId) {
+        rawUnread = await fetchInboxFromSupabase(userId, "unread");
       }
-      if (rawUnread.length === 0 && userId) {
-        const fallback = await fetchInboxFromSupabase(userId, "unread");
-        if (fallback.length > 0) rawUnread = fallback as any[];
+      if (rawUnread.length === 0) {
+        const unreadRes = await fetch(`/api/projects/${projectId}/chat/inbox?status=unread`, { headers });
+        if (unreadRes.ok) {
+          try {
+            const unreadData = await unreadRes.json();
+            rawUnread = unreadData.items ?? unreadData.inbox ?? [];
+          } catch {
+            rawUnread = [];
+          }
+        }
       }
       const newUnreadItems = (rawUnread || []).map((x: any) => mapInboxItem(x));
       if (playSound && previousUnreadCount.current !== null && newUnreadItems.length > previousUnreadCount.current) {
@@ -147,15 +160,44 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
     }
   }, [projectId, supabase, fetchInboxFromSupabase]);
 
+  // Load notification preferences
+  useEffect(() => {
+    const loadPreferences = async () => {
+      try {
+        const session = await supabase.auth.getSession();
+        const userId = session.data.session?.user?.id;
+        if (!userId) return;
+
+        const { data, error } = await supabase
+          .from("notification_preferences")
+          .select("*")
+          .eq("user_id", userId)
+          .single();
+
+        if (!error && data) {
+          setNotificationPreferences(data as NotificationPreferences);
+        }
+      } catch (error) {
+        console.error("Error loading notification preferences:", error);
+      }
+    };
+    loadPreferences();
+  }, [supabase]);
+
   useEffect(() => {
     const initialFetch = async () => {
       setLoading(true);
-      const session = await supabase.auth.getSession();
-      if (!session.data.session?.access_token) {
-        await new Promise((r) => setTimeout(r, 400));
+      try {
+        if (supabase) {
+          const session = await supabase.auth.getSession();
+          if (!session.data.session?.access_token) {
+            await new Promise((r) => setTimeout(r, 400));
+          }
+        }
+        await fetchInbox(false);
+      } finally {
+        setLoading(false);
       }
-      await fetchInbox(false);
-      setLoading(false);
     };
     initialFetch();
   }, [fetchInbox, supabase]);
@@ -170,7 +212,50 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
           schema: "public",
           table: "chat_inbox",
         },
-        (payload) => {
+        async (payload) => {
+          const newItem = payload.new as any;
+          
+          // Get current user to check if this item is for them
+          const session = await supabase.auth.getSession();
+          const userId = session.data.session?.user?.id;
+          
+          // Only process items for current user and current project
+          if (userId && newItem.user_id === userId && newItem.project_id === projectId && !newItem.read) {
+            const itemType = newItem.type as "dm" | "mention" | "thread_reply" | "starred_channel" | "message";
+            
+            // Play sound for catch-up notification based on preferences
+            if (shouldPlayInboxSound(itemType, notificationPreferences)) {
+              console.log("🔊 Playing catch-up notification sound for new inbox item type:", itemType);
+              playChatSound(notificationPreferences);
+            }
+
+            // Show toast for mentions and DMs
+            if (newItem.type === 'mention' || newItem.type === 'dm') {
+              try {
+                // Fetch item details to show meaningful toast
+                const { data } = await supabase
+                  .from("chat_inbox")
+                  .select("id, type, message_id, channel_id")
+                  .eq("id", newItem.id)
+                  .single();
+
+                if (data) {
+                  const typeName = newItem.type === 'mention' ? 'mention' : 'direct message';
+                  const currentCount = unreadItemsRef.current.length + 1;
+
+                  toast({
+                    title: newItem.type === 'mention' ? 'New Mention' : 'New Direct Message',
+                    description: `You have ${currentCount} unread ${typeName}${currentCount > 1 ? 's' : ''}`,
+                    priority: 'high' as const,
+                  });
+                }
+              } catch (error) {
+                // Silently handle - toast is optional
+                console.error('Error fetching inbox item for toast:', error);
+              }
+            }
+          }
+
           fetchInbox(true);
           if (onInboxRead) onInboxRead();
         }
@@ -182,7 +267,7 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [projectId, supabase, fetchInbox, onInboxRead]);
+  }, [projectId, supabase, fetchInbox, onInboxRead, toast, notificationPreferences]);
 
   const handleMarkAllAsRead = async () => {
     if (unreadItems.length === 0) return;

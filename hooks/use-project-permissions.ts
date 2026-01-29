@@ -54,8 +54,51 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
         });
 
       if (permError) {
-        console.error("Error fetching permissions:", permError);
-        setError("Failed to fetch permissions");
+        const errMessage = (permError as { message?: string })?.message ?? permError?.code ?? String(permError);
+        console.error("Error fetching permissions:", errMessage);
+        // Fallback when RPC is missing or fails (e.g. function not in DB yet)
+        const isRpcMissing =
+          permError?.code === "PGRST202" ||
+          permError?.code === "42883" ||
+          (typeof (permError as { message?: string }).message === "string" &&
+            ((permError as { message?: string }).message?.includes("function") && (permError as { message?: string }).message?.includes("does not exist")));
+        if (isRpcMissing) {
+          const { data: memberData } = await supabase
+            .from("project_members")
+            .select("role_tier, is_owner")
+            .eq("project_id", projectId)
+            .eq("user_id", user?.id || "")
+            .maybeSingle();
+          const legacyPerms = memberData
+            ? {
+                is_owner: !!memberData.is_owner,
+                role: (memberData as { role?: string })?.role ?? "member",
+                role_tier: (memberData as { role_tier?: string })?.role_tier ?? "freelancer",
+                can_view_dashboard: true,
+                can_view_expenses: true,
+                can_view_income: true,
+                can_view_chat: true,
+                can_view_team: true,
+                can_view_videos: true,
+                can_view_settings: memberData.is_owner,
+                can_manage_team: !!memberData.is_owner,
+                can_manage_settings: !!memberData.is_owner,
+                can_view_economy: true,
+                can_view_wallet: true,
+                can_approve_payouts: false,
+                can_execute_payouts: false,
+                can_complete_videos: true,
+                can_create_videos: true,
+                can_edit_videos: true,
+                can_delete_videos: !!memberData.is_owner,
+                can_move_videos: true,
+              }
+            : null;
+          setPermissions(legacyPerms);
+          setError(null);
+        } else {
+          setError("Failed to fetch permissions");
+        }
         setLoading(false);
         return;
       }

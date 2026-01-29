@@ -65,7 +65,7 @@ export default function ChatPage() {
       .eq("id", savedProjectId)
       .single();
 
-      if (project && authUser?.id) {
+    if (project && authUser?.id) {
       const isProjectOwner = project.user_id === authUser.id;
       setIsOwner(isProjectOwner);
 
@@ -74,7 +74,7 @@ export default function ChatPage() {
       const supabaseClient = createClient();
       const { data: { session } } = await supabaseClient.auth.getSession();
       const token = session?.access_token;
-      
+
       const membersResponse = await fetch(
         `${baseUrl}/projects/${savedProjectId}/team-with-names`,
         {
@@ -125,7 +125,7 @@ export default function ChatPage() {
       const supabaseClient = createClient();
       const { data: { session } } = await supabaseClient.auth.getSession();
       const token = session?.access_token;
-      
+
       const membersResponse = await fetch(
         `${baseUrl}/projects/${projectIdToLoad}/team-with-names`,
         {

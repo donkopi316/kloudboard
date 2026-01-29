@@ -32,6 +32,7 @@ interface RoomSidebarProps {
   unreadInboxCount?: number;
   isInboxOpen?: boolean;
   isOnline?: (userId: string) => boolean;
+  canCreateChannel?: boolean;
 }
 
 export function RoomSidebar({
@@ -47,6 +48,7 @@ export function RoomSidebar({
   unreadInboxCount = 0,
   isInboxOpen = false,
   isOnline = () => false,
+  canCreateChannel = false,
 }: RoomSidebarProps) {
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -86,14 +88,16 @@ export function RoomSidebar({
         <div className="p-3 flex-shrink-0 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold text-base tracking-tight text-gray-700">Messages</h2>
-            <Button
-              size="icon"
-              variant="ghost"
-              onClick={onCreateChannel}
-              className="h-7 w-7 hover:bg-primary/10 hover:text-primary transition-colors"
-            >
-              <Plus className="h-4 w-4" />
-            </Button>
+            {canCreateChannel && (
+              <Button
+                size="icon"
+                variant="ghost"
+                onClick={onCreateChannel}
+                className="h-7 w-7 hover:bg-primary/10 hover:text-primary transition-colors"
+              >
+                <Plus className="h-4 w-4" />
+              </Button>
+            )}
           </div>
           <div className="relative group">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground group-focus-within:text-primary transition-colors" />
@@ -137,29 +141,6 @@ export function RoomSidebar({
               </div>
             ) : (
               <>
-                {starredChannels.length > 0 && (
-                  <div className="mb-4">
-                    <div className="px-3 py-2 text-xs font-semibold text-muted-foreground/70 uppercase tracking-wider flex items-center gap-1.5">
-                      <Star className="h-3 w-3 fill-yellow-400 text-yellow-400" />
-                      <span>Favorites</span>
-                    </div>
-                    <div className="space-y-0.5">
-                      {starredChannels.map(channel => (
-                        <ChannelItem
-                          key={channel.id}
-                          channel={channel}
-                          isSelected={!isInboxOpen && channel.id === selectedChannelId}
-                          onClick={() => onChannelSelect(channel.id)}
-                          userId={userId}
-                          teamMembers={teamMembers}
-                          isOnline={isOnline}
-                          isStarred={true}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                )}
-
                 {unstarredGeneralChannels.length > 0 && (
                   <div className="mb-4">
                     <div className="px-2 py-1 text-xs font-semibold text-muted-foreground uppercase">
@@ -170,6 +151,7 @@ export function RoomSidebar({
                         key={channel.id}
                         channel={channel}
                         isSelected={!isInboxOpen && channel.id === selectedChannelId}
+                        selectedChannelId={selectedChannelId}
                         onClick={() => onChannelSelect(channel.id)}
                         userId={userId}
                         teamMembers={teamMembers}
@@ -178,6 +160,30 @@ export function RoomSidebar({
                     ))}
                   </div>
                 )}
+
+                <div className="mb-4">
+                  <div className="px-3 py-2 text-xs font-semibold uppercase tracking-wider flex items-center justify-between group transition-colors">
+                    <span className="text-[#7c889b]">Favourite Channel</span>
+                    <span className="text-[10px] bg-muted px-1.5 py-0.5 rounded-full">
+                      {starredChannels.length}
+                    </span>
+                  </div>
+                  <div className="space-y-0.5">
+                    {starredChannels.map(channel => (
+                      <ChannelItem
+                        key={channel.id}
+                        channel={channel}
+                        isSelected={!isInboxOpen && channel.id === selectedChannelId}
+                        selectedChannelId={selectedChannelId}
+                        onClick={() => onChannelSelect(channel.id)}
+                        userId={userId}
+                        teamMembers={teamMembers}
+                        isOnline={isOnline}
+                        isStarred={true}
+                      />
+                    ))}
+                  </div>
+                </div>
 
                 {unstarredRegularChannels.length > 0 && (
                   <div className="mb-6">
@@ -193,6 +199,7 @@ export function RoomSidebar({
                           key={channel.id}
                           channel={channel}
                           isSelected={!isInboxOpen && channel.id === selectedChannelId}
+                          selectedChannelId={selectedChannelId}
                           onClick={() => onChannelSelect(channel.id)}
                           userId={userId}
                           teamMembers={teamMembers}
@@ -217,7 +224,8 @@ export function RoomSidebar({
                       {otherMembers.map(member => {
                         const existingChannel = dmChannelsByUserId.get(member.user_id);
                         const isSelected = !isInboxOpen && existingChannel?.id === selectedChannelId;
-                        const hasUnread = existingChannel ? (existingChannel.unread_count || 0) > 0 : false;
+                        // Don't show unread badge when user is currently in this channel
+                        const hasUnread = !isSelected && existingChannel ? (existingChannel.unread_count || 0) > 0 : false;
 
                         return (
                           <TeamMemberDMItem
@@ -273,6 +281,7 @@ export function RoomSidebar({
 interface ChannelItemProps {
   channel: ChatChannelWithMembers;
   isSelected: boolean;
+  selectedChannelId: string | null;
   onClick: () => void;
   userId: string;
   teamMembers: TeamMember[];
@@ -280,10 +289,12 @@ interface ChannelItemProps {
   isStarred?: boolean;
 }
 
-function ChannelItem({ channel, isSelected, onClick, userId, teamMembers, isOnline, isStarred = false }: ChannelItemProps) {
+function ChannelItem({ channel, isSelected, selectedChannelId, onClick, userId, teamMembers, isOnline, isStarred = false }: ChannelItemProps) {
   const isDM = channel.type === 'dm';
   const isGeneral = channel.type === 'general';
-  const hasUnread = (channel.unread_count || 0) > 0;
+  // Never show unread badge when user is currently in this channel (defensive: check both isSelected and channel id)
+  const isActiveChannel = channel.id === selectedChannelId;
+  const hasUnread = !isSelected && !isActiveChannel && (channel.unread_count || 0) > 0;
 
   const channelName = isDM
     ? getDMChannelName(channel, userId, teamMembers)

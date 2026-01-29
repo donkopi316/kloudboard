@@ -818,7 +818,7 @@ function CalendarPageContent() {
                   onEventClick={handleEventClick}
                   onTimeSlotClick={handleTimeSlotClick}
                   onRangeSelect={handleRangeSelect}
-                  onClearDragState={() => {}}
+                  onClearDragState={() => { }}
                 />
               )}
               {view === "day" && (
@@ -826,7 +826,7 @@ function CalendarPageContent() {
                   onEventClick={handleEventClick}
                   onTimeSlotClick={handleTimeSlotClick}
                   onRangeSelect={handleRangeSelect}
-                  onClearDragState={() => {}}
+                  onClearDragState={() => { }}
                 />
               )}
             </div>

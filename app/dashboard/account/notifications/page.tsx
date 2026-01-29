@@ -23,6 +23,7 @@ import { useToast } from "@/hooks/use-toast";
 import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
 import { NotificationsSkeleton } from "@/components/skeletons/account-skeleton";
 import { normalCall } from "@/lib/axios";
+import { getAudioVolume } from "@/lib/notifications/notification-helpers";
 
 export default function NotificationSettingsPage() {
   const [preferences, setPreferences] =
@@ -48,6 +49,52 @@ export default function NotificationSettingsPage() {
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [hasUnsavedChanges]);
+
+  /** Normalize API response: audio_volume as number, audio_enabled defaults to true when missing. */
+  const normalizePreferencesFromApi = (
+    raw: Record<string, unknown> | null,
+    currentPreferences?: NotificationPreferences | null
+  ): NotificationPreferences | null => {
+    if (!raw) return null;
+    const audioVolume = raw.audio_volume;
+    
+    // Handle audio_volume normalization - PostgreSQL numeric types may come as strings
+    let volume: number | undefined = undefined;
+    
+    // Try to extract the value from the API response first
+    if (audioVolume !== undefined && audioVolume !== null) {
+      if (typeof audioVolume === "number") {
+        // Already a number, use it directly
+        volume = audioVolume;
+      } else if (typeof audioVolume === "string") {
+        // PostgreSQL numeric types come as strings (e.g. "0", "0.00"); preserve 0
+        const trimmed = audioVolume.trim();
+        if (trimmed !== "") {
+          const parsed = parseFloat(trimmed);
+          if (!isNaN(parsed) && isFinite(parsed)) {
+            volume = parsed;
+          }
+        }
+      }
+    }
+    
+    // Only use fallback if we couldn't extract a valid value from the API
+    if (volume === undefined) {
+      // If missing from API response, use current value or default
+      volume = currentPreferences?.audio_volume ?? 0.25;
+    }
+    
+    // Clamp to valid range [0, 1] - but preserve the actual value if valid
+    const clamped = Number.isFinite(volume) && !isNaN(volume) 
+      ? Math.min(1, Math.max(0, volume)) 
+      : (currentPreferences?.audio_volume ?? 0.25);
+    
+    const audioEnabled = raw.audio_enabled === undefined 
+      ? (currentPreferences?.audio_enabled ?? true) 
+      : Boolean(raw.audio_enabled);
+    
+    return { ...raw, audio_volume: clamped, audio_enabled: audioEnabled } as NotificationPreferences;
+  };
 
   const getDefaultPreferences = (): NotificationPreferences => ({
     id: '',
@@ -87,12 +134,22 @@ export default function NotificationSettingsPage() {
 
   const fetchPreferences = async () => {
     try {
-      const response = await normalCall.get("/api/notifications/preferences");
+      const response = await normalCall.get("/notifications/preferences");
 
       if (response.status === 200 && response.data) {
-        const preferences = response.data.preferences || response.data;
-        setPreferences(preferences);
-        setOriginalPreferences(preferences);
+        const raw = response.data.preferences || response.data;
+        
+        // Don't pass current preferences on initial load - use what API returns
+        // This ensures we get the actual saved value from the database
+        const normalized = normalizePreferencesFromApi(raw as Record<string, unknown>, null);
+        if (normalized) {
+          setPreferences(normalized);
+          setOriginalPreferences(normalized);
+        } else {
+          // Fallback if normalization fails
+          setPreferences(raw as NotificationPreferences);
+          setOriginalPreferences(raw as NotificationPreferences);
+        }
         setHasUnsavedChanges(false);
       }
     } catch (error: any) {
@@ -113,28 +170,93 @@ export default function NotificationSettingsPage() {
     }
   };
 
+  // Keys allowed by backend UpdateNotificationPreferencesDto (forbidNonWhitelisted)
+  const PREFERENCE_PAYLOAD_KEYS = [
+    "chat_audio_preference", "chat_audio_all_messages", "chat_audio_replies", "chat_audio_mentions",
+    "chat_audio_starred_channels", "chat_audio_direct_messages", "chat_desktop_enabled",
+    "notif_chat_mentions", "notif_payment_requests", "notif_added_to_card", "notif_deadline_reminders",
+    "notif_system_messages", "notif_payment_confirmations", "notif_meeting_invitations",
+    "notif_task_assignments", "notif_project_updates", "notif_payment_sent", "notif_meeting_added",
+    "email_high_priority", "email_medium_priority", "email_low_priority", "email_digest_frequency",
+    "email_payment_requests", "email_added_to_card", "email_payment_sent", "email_meeting_added",
+    "email_system_announcement", "audio_enabled", "audio_volume",
+  ] as const;
+
   const savePreferences = async () => {
     if (!preferences) return;
 
     setSaving(true);
     try {
-      const { id, user_id, created_at, updated_at, ...updateData } = preferences;
-
-      const sanitizedData: any = {};
-      Object.keys(updateData).forEach((key) => {
-        const value = (updateData as any)[key];
-        if (typeof value === 'string' && (value === 'true' || value === 'false')) {
-          sanitizedData[key] = value === 'true';
+      const sanitizedData: Record<string, unknown> = {};
+      const prefs = preferences as unknown as Record<string, unknown>;
+      for (const key of PREFERENCE_PAYLOAD_KEYS) {
+        const value = prefs[key];
+        // Skip undefined values, but include null and 0 (especially for audio_volume)
+        if (value === undefined) continue;
+        if (typeof value === "string" && (value === "true" || value === "false")) {
+          sanitizedData[key] = value === "true";
+        } else if (key === "audio_volume") {
+          // Always include audio_volume if it exists, even if 0
+          let volumeValue: number;
+          if (typeof value === "number") {
+            volumeValue = value;
+          } else if (typeof value === "string") {
+            volumeValue = parseFloat(value);
+          } else {
+            volumeValue = Number(value);
+          }
+          // Ensure it's a valid number between 0 and 1
+          if (Number.isFinite(volumeValue) && !isNaN(volumeValue)) {
+            sanitizedData[key] = Math.min(1, Math.max(0, volumeValue));
+          } else {
+            // Invalid value, skip it (will use current DB value)
+            continue;
+          }
+        } else if (key === "chat_audio_preference" || key === "email_digest_frequency") {
+          sanitizedData[key] = value;
         } else {
           sanitizedData[key] = value;
         }
-      });
+      }
 
-      const response = await normalCall.put("/api/notifications/preferences", sanitizedData);
+      const response = await normalCall.put("/notifications/preferences", sanitizedData);
 
       if (response.status === 200 && response.data) {
-        const savedPreferences = response.data.preferences || response.data;
-        setOriginalPreferences(savedPreferences);
+        const savedPreferences = response.data.data ?? response.data.preferences ?? response.data;
+        
+        // CRITICAL: Extract audio_volume FIRST before normalization to preserve the exact saved value
+        let savedVolumeValue: number | undefined = undefined;
+        const savedData = savedPreferences as Record<string, unknown>;
+        if (savedData && 'audio_volume' in savedData) {
+          const savedVolume = savedData.audio_volume;
+          if (savedVolume !== undefined && savedVolume !== null) {
+            if (typeof savedVolume === "number") {
+              savedVolumeValue = savedVolume;
+            } else if (typeof savedVolume === "string") {
+              // PostgreSQL numeric types come as strings
+              const parsed = parseFloat(savedVolume);
+              if (!isNaN(parsed) && isFinite(parsed)) {
+                savedVolumeValue = parsed;
+              }
+            }
+          }
+        }
+        
+        // Merge with current preferences to preserve any fields not in response
+        const normalized = normalizePreferencesFromApi(
+          savedPreferences as Record<string, unknown>,
+          preferences
+        );
+        
+        if (normalized) {
+          // CRITICAL: Override with the exact value from the save response
+          // This ensures we use the value that was actually persisted, not a normalized/fallback value
+          if (savedVolumeValue !== undefined) {
+            normalized.audio_volume = Math.min(1, Math.max(0, savedVolumeValue));
+          }
+          setPreferences(normalized);
+          setOriginalPreferences(normalized);
+        }
         setHasUnsavedChanges(false);
         toast({
           title: "Saved",
@@ -176,7 +298,8 @@ export default function NotificationSettingsPage() {
 
   const testSound = () => {
     const audio = new Audio("/chatsound.mp3");
-    audio.volume = preferences?.audio_volume || 0.25;
+    // Use helper function to properly handle volume, including 0
+    audio.volume = getAudioVolume(preferences);
     audio.play().catch(console.error);
   };
 

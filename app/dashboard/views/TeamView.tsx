@@ -35,7 +35,7 @@ export default function TeamPage() {
       const supabaseClient = createClient();
       const { data: { session } } = await supabaseClient.auth.getSession();
       const token = session?.access_token;
-      
+
       const response = await fetch(`${baseUrl}/projects/${projectId}/team`, {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -109,7 +109,7 @@ export default function TeamPage() {
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
-      
+
       const response = await fetch(`${baseUrl}/projects/${currentProjectId}/team/${memberId}`, {
         method: "DELETE",
         headers: {
@@ -241,7 +241,7 @@ export default function TeamPage() {
   return (
     <div className="flex-1 p-4 md:p-8">
       <div className="max-w-6xl mx-auto space-y-6">
-        {}
+        { }
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-bold">Team</h1>

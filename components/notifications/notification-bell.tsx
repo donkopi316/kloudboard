@@ -79,7 +79,8 @@ export function NotificationBell() {
 
             if (freshPrefs?.audio_enabled) {
               const audio = new Audio("/chatsound.mp3");
-              audio.volume = freshPrefs.audio_volume || 0.25;
+              // Use helper function to properly handle volume, including 0
+              audio.volume = getAudioVolume(freshPrefs);
               audio.play().catch(() => {});
             }
           } catch {}

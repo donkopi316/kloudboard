@@ -7,14 +7,15 @@ import type {
   ToastProps,
 } from "@/components/ui/toast"
 
-const TOAST_LIMIT = 1
-const TOAST_REMOVE_DELAY = 1000000
+const TOAST_LIMIT = 3
+const TOAST_REMOVE_DELAY = 5000
 
 type ToasterToast = ToastProps & {
   id: string
   title?: React.ReactNode
   description?: React.ReactNode
   action?: ToastActionElement
+  priority?: 'high' | 'medium' | 'low'
 }
 
 const actionTypes = {
@@ -75,11 +76,22 @@ const addToRemoveQueue = (toastId: string) => {
 
 export const reducer = (state: State, action: Action): State => {
   switch (action.type) {
-    case "ADD_TOAST":
+    case "ADD_TOAST": {
+      // Add new toast and sort by priority
+      const priorityMap = { high: 3, medium: 2, low: 1 };
+      const sorted = [action.toast, ...state.toasts]
+        .sort((a, b) => {
+          const aPriority = priorityMap[a.priority || 'medium'];
+          const bPriority = priorityMap[b.priority || 'medium'];
+          return bPriority - aPriority;
+        })
+        .slice(0, TOAST_LIMIT);
+
       return {
         ...state,
-        toasts: [action.toast, ...state.toasts].slice(0, TOAST_LIMIT),
-      }
+        toasts: sorted,
+      };
+    }
 
     case "UPDATE_TOAST":
       return {

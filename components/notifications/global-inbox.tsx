@@ -9,9 +9,11 @@ import { createClient } from "@/lib/supabase/client";
 import { Notification, } from "@/lib/types/notification.types";
 import { formatDistanceToNow } from "date-fns";
 import { cn } from "@/lib/utils";
-import { shouldPlayAudio, playChatSound } from "@/lib/notifications/notification-helpers";
+import { shouldPlayAudio, shouldShowNotification, playChatSound } from "@/lib/notifications/notification-helpers";
 import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
 import { useAuth } from "@/contexts/auth-context";
+import { useToast } from "@/hooks/use-toast";
+
 export function GlobalInbox() {
     const [notifications, setNotifications] = useState<Notification[]>([]);
     const [unreadCount, setUnreadCount] = useState(0);
@@ -20,6 +22,7 @@ export function GlobalInbox() {
     const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
     const supabase = createClient();
     const { user } = useAuth();
+    const { toast } = useToast();
 
     const fetchPreferences = async () => {
         try {
@@ -90,8 +93,15 @@ export function GlobalInbox() {
                         await fetchNotifications();
 
                         const newNotification = payload.new as Notification;
-                        if (shouldPlayAudio(newNotification.type, preferencesRef.current)) {
-                            playChatSound(preferencesRef.current);
+                        const prefs = preferencesRef.current;
+                        if (shouldPlayAudio(newNotification.type, prefs)) {
+                            playChatSound(prefs);
+                        }
+                        if (shouldShowNotification(newNotification.type, prefs)) {
+                            toast({
+                                title: newNotification.title,
+                                description: newNotification.message,
+                            });
                         }
                     }
                 )

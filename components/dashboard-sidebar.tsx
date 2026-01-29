@@ -47,7 +47,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { FeedbackWidget } from "@/components/feedback-widget";
 import { AvatarImage } from "@/components/ui/avatar-image";
-import { playChatSound } from "@/lib/notifications/notification-helpers";
+import { playChatSound, shouldPlayInboxSound } from "@/lib/notifications/notification-helpers";
 import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
 import { ProjectSettingsDialog } from "@/components/board/project-settings-dialog";
 import { useAuth } from "@/contexts/auth-context";
@@ -75,7 +75,13 @@ export function DashboardSidebar({
   const [chatCatchUpCount, setChatCatchUpCount] = useState(0);
   const [notificationPreferences, setNotificationPreferences] =
     useState<NotificationPreferences | null>(null);
+  const notificationPreferencesRef = useRef<NotificationPreferences | null>(null);
   const previousCatchUpCount = useRef<number | null>(null);
+  
+  // Keep ref in sync with state
+  useEffect(() => {
+    notificationPreferencesRef.current = notificationPreferences;
+  }, [notificationPreferences]);
   const [userId, setUserId] = useState<string | null>(null);
   const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
 
@@ -183,7 +189,33 @@ export function DashboardSidebar({
           previousCatchUpCount.current !== null &&
           newCount > previousCatchUpCount.current
         ) {
-          playChatSound(notificationPreferences);
+          // Fetch the most recent unread item to determine its type
+          const { data: recentItems } = await supabase
+            .from("chat_inbox")
+            .select("type")
+            .eq("user_id", userId)
+            .eq("project_id", currentProjectId)
+            .eq("read", false)
+            .order("created_at", { ascending: false })
+            .limit(1);
+
+          const prefs = notificationPreferencesRef.current;
+          
+          if (recentItems && recentItems.length > 0) {
+            const itemType = recentItems[0].type as "dm" | "mention" | "thread_reply" | "starred_channel" | "message";
+            
+            // Check if sound should play based on item type and preferences
+            if (shouldPlayInboxSound(itemType, prefs)) {
+              console.log("🔊 Playing catch-up notification sound for type:", itemType);
+              playChatSound(prefs);
+            } else {
+              console.log("🔇 Sound skipped for catch-up notification type:", itemType);
+            }
+          } else {
+            // Fallback: play sound if we can't determine type (respects audio_enabled)
+            console.log("🔊 Playing catch-up notification sound (type unknown)");
+            playChatSound(prefs);
+          }
         }
 
         previousCatchUpCount.current = newCount;
@@ -192,7 +224,7 @@ export function DashboardSidebar({
     } catch (error) {
       console.error("Error fetching catch-up count:", error);
     }
-  }, [currentProjectId, userId, supabase, notificationPreferences]);
+  }, [currentProjectId, userId, supabase]);
 
 
 
@@ -206,12 +238,40 @@ export function DashboardSidebar({
       .on(
         "postgres_changes",
         {
-          event: "*",
+          event: "INSERT",
+          schema: "public",
+          table: "chat_inbox",
+          filter: `user_id=eq.${userId}`,
+        },
+        async (payload) => {
+          const newItem = payload.new as any;
+          
+          // Check if this is for the current project
+          if (newItem.project_id === currentProjectId && !newItem.read) {
+            const itemType = newItem.type as "dm" | "mention" | "thread_reply" | "starred_channel" | "message";
+            const prefs = notificationPreferencesRef.current;
+            
+            // Play sound immediately when new catch-up notification is added
+            if (shouldPlayInboxSound(itemType, prefs)) {
+              console.log("🔊 Playing catch-up notification sound for new item type:", itemType);
+              playChatSound(prefs);
+            }
+          }
+          
+          // Update count
+          fetchCatchUpCount();
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
           schema: "public",
           table: "chat_inbox",
           filter: `user_id=eq.${userId}`,
         },
         () => {
+          // Update count when items are marked as read
           fetchCatchUpCount();
         },
       )
@@ -220,7 +280,7 @@ export function DashboardSidebar({
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [currentProjectId, userId, supabase, fetchCatchUpCount]);
+  }, [currentProjectId, userId, supabase]);
 
   useEffect(() => {
     return () => {

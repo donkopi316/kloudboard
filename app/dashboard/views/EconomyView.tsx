@@ -10,16 +10,24 @@ import { useEconomyData } from "@/hooks/use-economy-data";
 import { Loader2, FolderPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageLayout, PageNavbar, PageContentFullHeight } from "@/components/page-layout";
-import { UpcomingPayouts } from "@/components/economy/upcoming-payouts";
+import { EconomyDashboardSection, TimeFilter } from "@/components/economy/economy-dashboard-section";
 
-export default function PayoutsPage() {
+export default function EconomyPage() {
   const [user, setUser] = useState<any>(null);
   const [currentProjectId, setCurrentProjectId] = useState<string>("");
   const [initialLoading, setInitialLoading] = useState(true);
+  const [timeFilter, setTimeFilter] = useState<TimeFilter>("this_month");
 
   const router = useRouter();
   const supabase = createClient();
   const { can, loading: permissionsLoading } = useProjectPermissions(currentProjectId);
+
+  const {
+    income,
+    expenses,
+    overview,
+    loading: dataLoading,
+  } = useEconomyData(currentProjectId, timeFilter);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -71,30 +79,33 @@ export default function PayoutsPage() {
     );
   }
 
+  const canViewEconomy = can('economy_view_overview') ||
+    can('economy_view_income') ||
+    can('economy_view_expenses');
+
   if (!currentProjectId) {
     return (
       <PageLayout>
-        <PageNavbar title="Payouts" />
+        <PageNavbar title="Economy" />
         <PageContentFullHeight>
           <div className="flex flex-col items-center justify-center h-full text-center px-6">
             <div className="max-w-md">
               <div className="mb-6">
                 <div className="w-20 h-20 mx-auto mb-4 rounded-full bg-gray-100 flex items-center justify-center">
-                  <div className="h-10 w-10 text-gray-400">💳</div>
+                  <div className="h-10 w-10 text-gray-400">💰</div>
                 </div>
               </div>
               <h2 className="text-2xl font-bold text-gray-900 mb-4">
-                Welcome to Payouts
+                Welcome to Economy
               </h2>
               <p className="text-gray-600 mb-6">
-                Select a project or create your first project to manage payouts.
+                Select a project or create your first project to start managing your economy.
               </p>
-              <Button 
+              <Button
                 size="lg"
                 onClick={() => window.dispatchEvent(new CustomEvent('createProject'))}
                 className="gap-2"
               >
-                <FolderPlus className="h-5 w-5" />
                 Create Your First Project
               </Button>
             </div>
@@ -106,11 +117,15 @@ export default function PayoutsPage() {
 
   return (
     <PageLayout>
-      <PageNavbar title="Economy - Payouts" />
+      <PageNavbar title="Economy - Overview" />
       <PageContentFullHeight>
         <div className="flex-1 overflow-y-auto">
-          <UpcomingPayouts
-            projectId={currentProjectId}
+          <EconomyDashboardSection
+            overview={overview}
+            income={income}
+            expenses={expenses}
+            timeFilter={timeFilter}
+            onTimeFilterChange={setTimeFilter}
           />
         </div>
       </PageContentFullHeight>

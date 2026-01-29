@@ -21,6 +21,8 @@ import {
   FolderPlus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { getBackendBase } from "@/lib/chat-api";
+import { createClient } from "@/lib/supabase/client";
 
 interface FolderItem {
   id: string;
@@ -57,6 +59,7 @@ export function SaveToDriveModal({
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set());
   const [folderPath, setFolderPath] = useState<FolderItem[]>([]);
   const { toast } = useToast();
+  const supabase = createClient();
 
   useEffect(() => {
     if (!open) return;
@@ -64,8 +67,15 @@ export function SaveToDriveModal({
     async function fetchFolders() {
       setLoading(true);
       try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const base = getBackendBase();
+        const headers: HeadersInit = {};
+        if (session?.access_token) {
+          headers.Authorization = `Bearer ${session.access_token}`;
+        }
         const response = await fetch(
-          `/api/projects/${projectId}/drive/folders`
+          `${base}/api/projects/${projectId}/drive/folders`,
+          { method: "GET", headers, cache: "no-store" }
         );
         if (response.ok) {
           const data = await response.json();
@@ -100,12 +110,22 @@ export function SaveToDriveModal({
     let savedFileId: string | undefined;
 
     try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const base = getBackendBase();
+      const headers: HeadersInit = {};
+      if (session?.access_token) {
+        headers.Authorization = `Bearer ${session.access_token}`;
+      }
+
       if (file.url) {
         const response = await fetch(
-          `/api/projects/${projectId}/drive/copy-from-url`,
+          `${base}/api/projects/${projectId}/drive/copy-from-url`,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              ...headers,
+              "Content-Type": "application/json",
+            },
             body: JSON.stringify({
               sourceUrl: file.url,
               fileName: file.name,
@@ -117,8 +137,15 @@ export function SaveToDriveModal({
         );
 
         if (!response.ok) {
-          const error = await response.json();
-          throw new Error(error.error || "Failed to save file");
+          let errorMessage = "Failed to save file";
+          try {
+            const error = await response.json();
+            errorMessage = error.error ?? error.message ?? errorMessage;
+          } catch {
+            const text = await response.text();
+            if (text && !text.startsWith("<")) errorMessage = text;
+          }
+          throw new Error(errorMessage);
         }
 
         const data = await response.json();
@@ -131,16 +158,23 @@ export function SaveToDriveModal({
         }
 
         const response = await fetch(
-          `/api/projects/${projectId}/drive/files`,
+          `${base}/api/projects/${projectId}/drive/files`,
           {
             method: "POST",
-            body: formData,
+            headers,
           }
         );
 
         if (!response.ok) {
-          const error = await response.json();
-          throw new Error(error.message || "Failed to save file");
+          let errorMessage = "Failed to save file";
+          try {
+            const err = await response.json();
+            errorMessage = err.error ?? err.message ?? errorMessage;
+          } catch {
+            const text = await response.text();
+            if (text && !text.startsWith("<")) errorMessage = text;
+          }
+          throw new Error(errorMessage);
         }
 
         const data = await response.json();

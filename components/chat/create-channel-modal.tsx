@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
+import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
@@ -22,6 +23,7 @@ interface CreateChannelModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: string;
+  currentUserId: string;
   teamMembers: TeamMember[];
   onSuccess: () => void;
 }
@@ -30,6 +32,7 @@ export function CreateChannelModal({
   open,
   onOpenChange,
   projectId,
+  currentUserId,
   teamMembers,
   onSuccess,
 }: CreateChannelModalProps) {
@@ -39,6 +42,20 @@ export function CreateChannelModal({
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
   const submittingRef = useRef(false);
+  const { can } = useProjectPermissions(projectId);
+  const canCreateChannel = can("chat_create_channels");
+
+  // Ensure creator is always selected when modal is open (default and cannot be changed)
+  useEffect(() => {
+    if (open) {
+      setSelectedMembers((prev) =>
+        prev.includes(currentUserId) ? prev : [currentUserId, ...prev]
+      );
+    }
+  }, [open, currentUserId]);
+
+  const ensureCreatorSelected = (ids: string[]) =>
+    ids.includes(currentUserId) ? ids : [currentUserId, ...ids];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -148,22 +165,35 @@ export function CreateChannelModal({
     }
   };
 
-  const selectableMembers = teamMembers.filter(m => !m.is_owner);
+  const otherMembers = teamMembers.filter(
+    (m) => !m.is_owner && m.user_id !== currentUserId
+  );
+  const creatorInTeam = teamMembers.find((m) => m.user_id === currentUserId);
+  const creatorDisplay: TeamMember = creatorInTeam ?? {
+    id: currentUserId,
+    user_id: currentUserId,
+    full_name: "You",
+    email: "",
+  };
+  const membersForList: TeamMember[] = [creatorDisplay, ...otherMembers];
 
   const toggleMember = (userId: string) => {
-    setSelectedMembers(prev =>
+    if (userId === currentUserId) return;
+    setSelectedMembers((prev) =>
       prev.includes(userId)
-        ? prev.filter(id => id !== userId)
+        ? prev.filter((id) => id !== userId)
         : [...prev, userId]
     );
   };
 
   const selectAll = () => {
-    setSelectedMembers(selectableMembers.map(m => m.user_id));
+    setSelectedMembers(
+      ensureCreatorSelected(otherMembers.map((m) => m.user_id))
+    );
   };
 
   const deselectAll = () => {
-    setSelectedMembers([]);
+    setSelectedMembers([currentUserId]);
   };
 
   return (
@@ -232,25 +262,28 @@ export function CreateChannelModal({
               </div>
             </div>
             <div className="space-y-2 max-h-48 overflow-y-auto border border-[#e2e5e9] p-3" style={{ borderRadius: '5px' }}>
-              {selectableMembers.length === 0 ? (
+              {membersForList.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No team members available</p>
               ) : (
-                selectableMembers.map((member) => (
-                  <div key={member.user_id} className="flex items-center space-x-2">
-                    <Checkbox
-                      id={member.user_id}
-                      checked={selectedMembers.includes(member.user_id)}
-                      onCheckedChange={() => toggleMember(member.user_id)}
-                      disabled={loading}
-                    />
-                    <label
-                      htmlFor={member.user_id}
-                      className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
-                    >
-                      {member.full_name || member.email || `User ${member.user_id.substring(0, 8)}`}
-                    </label>
-                  </div>
-                ))
+                membersForList.map((member) => {
+                  const isCreator = member.user_id === currentUserId;
+                  return (
+                    <div key={member.user_id} className="flex items-center space-x-2">
+                      <Checkbox
+                        id={member.user_id}
+                        checked={selectedMembers.includes(member.user_id)}
+                        onCheckedChange={() => toggleMember(member.user_id)}
+                        disabled={loading || isCreator}
+                      />
+                      <label
+                        htmlFor={member.user_id}
+                        className={`text-sm font-medium leading-none ${isCreator ? "cursor-default opacity-90" : "peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"}`}
+                      >
+                        {member.full_name || member.email || `User ${member.user_id.substring(0, 8)}`}
+                      </label>
+                    </div>
+                  );
+                })
               )}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
@@ -275,17 +308,17 @@ export function CreateChannelModal({
             </Button>
             <Button
               type="submit"
-              disabled={loading || selectedMembers.length === 0}
+              disabled={!canCreateChannel || loading || selectedMembers.length === 0}
               style={{
                 borderRadius: '5px',
                 height: '28px',
                 padding: '4px 16px',
                 fontSize: '14px',
-                backgroundColor: selectedMembers.length > 0 ? '#155dfc' : undefined,
-                color: selectedMembers.length > 0 ? '#ffffff' : undefined,
-                borderColor: selectedMembers.length > 0 ? '#155dfc' : undefined
+                backgroundColor: canCreateChannel && selectedMembers.length > 0 ? '#155dfc' : undefined,
+                color: canCreateChannel && selectedMembers.length > 0 ? '#ffffff' : undefined,
+                borderColor: canCreateChannel && selectedMembers.length > 0 ? '#155dfc' : undefined
               }}
-              className={selectedMembers.length > 0 ? 'hover:bg-[#1249cc]' : ''}
+              className={canCreateChannel && selectedMembers.length > 0 ? 'hover:bg-[#1249cc]' : ''}
             >
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Create Channel

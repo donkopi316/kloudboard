@@ -57,7 +57,7 @@ export default function MemoryPage() {
       const { data: projectsResponse } = await tokenCall.get('/projects');
       const projectsData = projectsResponse?.data?.projects || projectsResponse?.projects || [];
       setProjects(projectsData);
-      
+
       if (projectsData && projectsData.length > 0) {
         setCurrentProjectId(projectsData[0].id);
       }
@@ -102,7 +102,7 @@ export default function MemoryPage() {
       await tokenCall.post('/memory/pending/approve', { memoryId: id, action: 'approve' });
       setPendingMemories(pendingMemories.filter(m => m.id !== id));
       await loadData();
-      
+
       toast({
         title: "Approved! ✅",
         description: "Memory added to active memories",
@@ -123,7 +123,7 @@ export default function MemoryPage() {
     try {
       await tokenCall.post('/memory/pending/approve', { memoryId: id, action: 'reject' });
       setPendingMemories(pendingMemories.filter(m => m.id !== id));
-      
+
       toast({
         title: "Rejected",
         description: "Memory removed",
@@ -144,10 +144,10 @@ export default function MemoryPage() {
 
     try {
       const { data } = await tokenCall.post('/memory/pending/approve-all', { projectId: currentProjectId });
-      
+
       setPendingMemories([]);
       await loadData();
-      
+
       toast({
         title: "All Approved! 🎉",
         description: `${data?.approved || pendingMemories.length} memories added`,
@@ -210,169 +210,169 @@ export default function MemoryPage() {
 
   return (
     <div className="flex-1 p-8">
-        <div className="max-w-6xl mx-auto">
-          <div className="mb-8">
-            <h1 className="text-3xl font-bold mb-2">Memory</h1>
-          </div>
+      <div className="max-w-6xl mx-auto">
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold mb-2">Memory</h1>
+        </div>
 
-          <Tabs defaultValue={pendingMemories.length > 0 ? "pending" : "active"} className="w-full">
-            <TabsList className="grid w-full max-w-md grid-cols-2">
-              <TabsTrigger value="pending" className="relative">
-                Pending
-                {pendingMemories.length > 0 && (
-                  <Badge variant="destructive" className="ml-2 h-5 w-5 p-0 flex items-center justify-center">
-                    {pendingMemories.length}
-                  </Badge>
-                )}
-              </TabsTrigger>
-              <TabsTrigger value="active">
-                Active ({activeMemories.length})
-              </TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="pending" className="mt-6">
-              {pendingMemories.length === 0 ? (
-                <Card className="p-12 text-center">
-                  <Brain className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
-                  <h3 className="text-lg font-semibold mb-2">No Pending Memories</h3>
-                  <p className="text-muted-foreground mb-4">
-                    Create content to generate new learnings
-                  </p>
-                  <Link href="/dashboard/board">
-                    <Button>
-                      <PlusCircle className="mr-2 h-4 w-4" />
-                      Create Content
-                    </Button>
-                  </Link>
-                </Card>
-              ) : (
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <p className="text-sm text-muted-foreground">
-                      {pendingMemories.length} memory{pendingMemories.length === 1 ? '' : 'ies'} waiting for review
-                    </p>
-                    <Button onClick={handleApproveAll} variant="default">
-                      <CheckCircle2 className="mr-2 h-4 w-4" />
-                      Approve All
-                    </Button>
-                  </div>
-
-                  <div className="space-y-4">
-                    {pendingMemories.map((memory) => (
-                      <Card key={memory.id} className="p-6">
-                        <div className="flex items-start gap-4">
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2 mb-2">
-                              <Badge className={getTypeColor(memory.type)}>
-                                {getTypeIcon(memory.type)} {getTypeLabel(memory.type)}
-                              </Badge>
-                              {renderConfidenceStars(memory.confidence_score)}
-                            </div>
-                            
-                            <h3 className="font-semibold mb-2">{memory.title}</h3>
-                            <p className="text-sm text-muted-foreground mb-3">
-                              {memory.content}
-                            </p>
-                            
-                            <div className="bg-muted/50 rounded-lg p-3 mb-3">
-                              <p className="text-xs font-medium text-muted-foreground mb-1">
-                                Why this is important:
-                              </p>
-                              <p className="text-sm">{memory.reasoning}</p>
-                            </div>
-
-                          </div>
-
-                          <div className="flex flex-col gap-2">
-                            <Button
-                              size="sm"
-                              variant="default"
-                              onClick={() => handleApprovePending(memory.id)}
-                              disabled={processingId === memory.id}
-                            >
-                              {processingId === memory.id ? (
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                              ) : (
-                                <>
-                                  <CheckCircle2 className="mr-2 h-4 w-4" />
-                                  Approve
-                                </>
-                              )}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleRejectPending(memory.id)}
-                              disabled={processingId === memory.id}
-                            >
-                              <XCircle className="mr-2 h-4 w-4" />
-                              Reject
-                            </Button>
-                          </div>
-                        </div>
-                      </Card>
-                    ))}
-                  </div>
-                </div>
+        <Tabs defaultValue={pendingMemories.length > 0 ? "pending" : "active"} className="w-full">
+          <TabsList className="grid w-full max-w-md grid-cols-2">
+            <TabsTrigger value="pending" className="relative">
+              Pending
+              {pendingMemories.length > 0 && (
+                <Badge variant="destructive" className="ml-2 h-5 w-5 p-0 flex items-center justify-center">
+                  {pendingMemories.length}
+                </Badge>
               )}
-            </TabsContent>
+            </TabsTrigger>
+            <TabsTrigger value="active">
+              Active ({activeMemories.length})
+            </TabsTrigger>
+          </TabsList>
 
-            <TabsContent value="active" className="mt-6">
-              {activeMemories.length === 0 ? (
-                <Card className="p-12 text-center">
-                  <Brain className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
-                  <h3 className="text-lg font-semibold mb-2">No Active Memories</h3>
-                  <p className="text-muted-foreground">
-                    Approve pending memories or create more content
+          <TabsContent value="pending" className="mt-6">
+            {pendingMemories.length === 0 ? (
+              <Card className="p-12 text-center">
+                <Brain className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+                <h3 className="text-lg font-semibold mb-2">No Pending Memories</h3>
+                <p className="text-muted-foreground mb-4">
+                  Create content to generate new learnings
+                </p>
+                <Link href="/dashboard/board">
+                  <Button>
+                    <PlusCircle className="mr-2 h-4 w-4" />
+                    Create Content
+                  </Button>
+                </Link>
+              </Card>
+            ) : (
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <p className="text-sm text-muted-foreground">
+                    {pendingMemories.length} memory{pendingMemories.length === 1 ? '' : 'ies'} waiting for review
                   </p>
-                </Card>
-              ) : (
-                <div className="grid gap-4 md:grid-cols-2">
-                  {activeMemories.map((memory) => (
-                    <Card key={memory.id} className="p-4 hover:shadow-md transition-shadow">
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="flex-1 min-w-0">
+                  <Button onClick={handleApproveAll} variant="default">
+                    <CheckCircle2 className="mr-2 h-4 w-4" />
+                    Approve All
+                  </Button>
+                </div>
+
+                <div className="space-y-4">
+                  {pendingMemories.map((memory) => (
+                    <Card key={memory.id} className="p-6">
+                      <div className="flex items-start gap-4">
+                        <div className="flex-1">
                           <div className="flex items-center gap-2 mb-2">
                             <Badge className={getTypeColor(memory.type)}>
                               {getTypeIcon(memory.type)} {getTypeLabel(memory.type)}
                             </Badge>
-                            {memory.source !== 'manual' && (
-                              <Badge variant="outline" className="text-xs">
-                                Auto-learned
-                              </Badge>
-                            )}
+                            {renderConfidenceStars(memory.confidence_score)}
                           </div>
-                          <h3 className="font-semibold mb-1 text-sm">{memory.title}</h3>
-                          <p className="text-xs text-muted-foreground line-clamp-2 mb-2">
+
+                          <h3 className="font-semibold mb-2">{memory.title}</h3>
+                          <p className="text-sm text-muted-foreground mb-3">
                             {memory.content}
                           </p>
-                          {memory.usage_count > 0 && (
-                            <p className="text-xs text-muted-foreground">
-                              Used {memory.usage_count} time{memory.usage_count === 1 ? '' : 's'}
+
+                          <div className="bg-muted/50 rounded-lg p-3 mb-3">
+                            <p className="text-xs font-medium text-muted-foreground mb-1">
+                              Why this is important:
                             </p>
-                          )}
+                            <p className="text-sm">{memory.reasoning}</p>
+                          </div>
+
                         </div>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="flex-shrink-0"
-                          onClick={() => handleDeleteActive(memory.id)}
-                          disabled={deletingId === memory.id}
-                        >
-                          {deletingId === memory.id ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <Trash2 className="h-4 w-4 text-destructive" />
-                          )}
-                        </Button>
+
+                        <div className="flex flex-col gap-2">
+                          <Button
+                            size="sm"
+                            variant="default"
+                            onClick={() => handleApprovePending(memory.id)}
+                            disabled={processingId === memory.id}
+                          >
+                            {processingId === memory.id ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <>
+                                <CheckCircle2 className="mr-2 h-4 w-4" />
+                                Approve
+                              </>
+                            )}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleRejectPending(memory.id)}
+                            disabled={processingId === memory.id}
+                          >
+                            <XCircle className="mr-2 h-4 w-4" />
+                            Reject
+                          </Button>
+                        </div>
                       </div>
                     </Card>
                   ))}
                 </div>
-              )}
-            </TabsContent>
-          </Tabs>
-        </div>
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="active" className="mt-6">
+            {activeMemories.length === 0 ? (
+              <Card className="p-12 text-center">
+                <Brain className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+                <h3 className="text-lg font-semibold mb-2">No Active Memories</h3>
+                <p className="text-muted-foreground">
+                  Approve pending memories or create more content
+                </p>
+              </Card>
+            ) : (
+              <div className="grid gap-4 md:grid-cols-2">
+                {activeMemories.map((memory) => (
+                  <Card key={memory.id} className="p-4 hover:shadow-md transition-shadow">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-2">
+                          <Badge className={getTypeColor(memory.type)}>
+                            {getTypeIcon(memory.type)} {getTypeLabel(memory.type)}
+                          </Badge>
+                          {memory.source !== 'manual' && (
+                            <Badge variant="outline" className="text-xs">
+                              Auto-learned
+                            </Badge>
+                          )}
+                        </div>
+                        <h3 className="font-semibold mb-1 text-sm">{memory.title}</h3>
+                        <p className="text-xs text-muted-foreground line-clamp-2 mb-2">
+                          {memory.content}
+                        </p>
+                        {memory.usage_count > 0 && (
+                          <p className="text-xs text-muted-foreground">
+                            Used {memory.usage_count} time{memory.usage_count === 1 ? '' : 's'}
+                          </p>
+                        )}
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="flex-shrink-0"
+                        onClick={() => handleDeleteActive(memory.id)}
+                        disabled={deletingId === memory.id}
+                      >
+                        {deletingId === memory.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        )}
+                      </Button>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
       </div>
+    </div>
   );
 }
