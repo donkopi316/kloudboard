@@ -62,6 +62,44 @@ export default function TemplatesPage() {
     };
   }, []);
 
+  const handleDeleteTemplate = async (template: { id: string; name: string }) => {
+    if (!projectId) return;
+    if (!confirm(`Delete template "${template.name}"? This cannot be undone.`)) return;
+
+    try {
+      const { getAccessToken } = await import("@/lib/utils/token");
+      let token: string | null = getAccessToken();
+      if (!token) {
+        try {
+          const { data: { session }, error } = await supabase.auth.getSession();
+          if (session?.access_token && !error) token = session.access_token;
+        } catch (_) {}
+      }
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = `Bearer ${token}`;
+
+      const response = await fetch(`/api/projects/${projectId}/templates/${template.id}`, {
+        method: "DELETE",
+        credentials: "include",
+        headers,
+      });
+
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to delete template");
+      }
+      toast({ title: "Template deleted" });
+      fetchTemplates(projectId);
+    } catch (error) {
+      console.error("Error deleting template:", error);
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to delete template",
+        variant: "destructive",
+      });
+    }
+  };
+
   const fetchTemplates = async (projId: string) => {
     try {
       const { getAccessToken } = await import("@/lib/utils/token");
@@ -221,8 +259,14 @@ export default function TemplatesPage() {
                           <Edit2 className="h-4 w-4 mr-2" />
                           Edit
                         </Button>
-                        <Button variant="ghost" size="sm">
-                          <Trash2 className="h-4 w-4 text-destructive" />
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleDeleteTemplate(template)}
+                          className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                        >
+                          <Trash2 className="h-4 w-4 mr-2" />
+                          Delete
                         </Button>
                       </div>
                     </div>

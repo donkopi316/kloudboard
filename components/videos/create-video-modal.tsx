@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { createClient } from "@/lib/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +16,10 @@ interface CreateVideoModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: string;
-  onSuccess: () => void;
+  /** Called after create. Receives the created video so the board can show it immediately. */
+  onSuccess: (video?: { id: string; title: string; status: string; [k: string]: unknown }) => void;
+  /** First kanban stage name. When provided, new videos are created in this stage. */
+  firstStageName?: string;
 }
 
 export function CreateVideoModal({
@@ -23,6 +27,7 @@ export function CreateVideoModal({
   onOpenChange,
   projectId,
   onSuccess,
+  firstStageName,
 }: CreateVideoModalProps) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -69,14 +74,23 @@ export function CreateVideoModal({
     setLoading(true);
 
     try {
+      const supabase = createClient();
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+
       const response = await fetch(`/api/projects/${projectId}/videos`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
           title: title.trim(),
           description: description.trim() || undefined,
           template_id: templateId || undefined,
           due_date: dueDate ? new Date(`${dueDate}T23:59:59`).toISOString() : undefined,
+          ...(firstStageName ? { status: firstStageName } : {}),
         }),
       });
 
@@ -85,6 +99,9 @@ export function CreateVideoModal({
         console.error("API error:", errorData);
         throw new Error(errorData.error || "Failed to create video");
       }
+
+      const data = await response.json();
+      const created = data.video as { id: string; title: string; status: string; [k: string]: unknown } | undefined;
 
       toast({
         title: "Success",
@@ -96,7 +113,7 @@ export function CreateVideoModal({
       setTemplateId("");
       setDueDate("");
       onOpenChange(false);
-      onSuccess();
+      onSuccess(created);
     } catch (error) {
       console.error("Error creating video:", error);
       toast({

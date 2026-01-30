@@ -105,6 +105,7 @@ export function ManageColumnsModal({
         setNewStageColor("#6366f1");
         fetchStages();
         onSuccess();
+        onOpenChange(false);
       } else {
         const error = await res.json();
         toast({

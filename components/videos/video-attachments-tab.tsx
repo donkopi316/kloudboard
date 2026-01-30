@@ -81,12 +81,16 @@ function AttachmentItem({
 
   return (
     <>
-      <div className="flex items-center justify-between p-3 border rounded-lg group hover:bg-muted/50">
+      <div className="flex items-center justify-between p-3 border border-indigo-200/60 dark:border-indigo-800/40 rounded-xl group hover:bg-indigo-50/50 dark:hover:bg-indigo-950/20 transition-colors shadow-sm">
         <div className="flex items-center gap-3 flex-1 min-w-0">
           {isImage ? (
-            <Image className="h-4 w-4 text-muted-foreground shrink-0" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500/20 to-fuchsia-500/20 text-violet-600 dark:text-violet-400 shrink-0">
+              <Image className="h-4 w-4" />
+            </div>
           ) : (
-            <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500/20 to-violet-500/20 text-indigo-600 dark:text-indigo-400 shrink-0">
+              <Paperclip className="h-4 w-4" />
+            </div>
           )}
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium truncate">{attachment.name}</p>
@@ -184,6 +188,7 @@ export function VideoAttachmentsTab({
       setLoading(true);
       const response = await fetch(
         `/api/projects/${projectId}/videos/${videoId}/attachments`,
+        { credentials: "include" }
       );
       if (response.ok) {
         const data = await response.json();
@@ -211,7 +216,7 @@ export function VideoAttachmentsTab({
     try {
       const response = await fetch(
         `/api/projects/${projectId}/videos/${videoId}/attachments/${attachmentId}`,
-        { method: "DELETE" },
+        { method: "DELETE", credentials: "include" },
       );
       if (response.ok) {
         setAttachments(attachments.filter((a) => a.id !== attachmentId));
@@ -261,6 +266,7 @@ export function VideoAttachmentsTab({
         {
           method: "POST",
           body: formData,
+          credentials: "include",
         },
       );
 
@@ -302,7 +308,12 @@ export function VideoAttachmentsTab({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className="text-lg font-semibold">Attachments</h3>
+        <h3 className="text-lg font-semibold text-indigo-800 dark:text-indigo-200 flex items-center gap-2">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-md">
+            <Paperclip className="h-4 w-4" />
+          </span>
+          Attachments
+        </h3>
         <div>
           <input
             id="attachment-upload"
@@ -312,12 +323,12 @@ export function VideoAttachmentsTab({
             accept="image/*,.pdf,.doc,.docx,.txt,.zip,.rar"
           />
           <Button
-            variant="outline"
             size="sm"
             disabled={uploading}
             onClick={() =>
               document.getElementById("attachment-upload")?.click()
             }
+            className="bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-600 hover:to-violet-700 text-white border-0 shadow-md hover:shadow-lg rounded-lg transition-all font-medium"
           >
             {uploading ? (
               <>
@@ -335,9 +346,10 @@ export function VideoAttachmentsTab({
       </div>
 
       {attachments.length === 0 ? (
-        <div className="text-center py-8 text-muted-foreground">
-          <Paperclip className="h-12 w-12 mx-auto mb-2 opacity-50" />
-          <p>No attachments yet</p>
+        <div className="text-center py-10 rounded-xl border border-dashed border-indigo-200/80 dark:border-indigo-800/50 bg-indigo-50/30 dark:bg-indigo-950/20">
+          <Paperclip className="h-12 w-12 mx-auto mb-3 text-indigo-400 dark:text-indigo-500" />
+          <p className="text-sm font-medium text-indigo-700 dark:text-indigo-300">No attachments yet</p>
+          <p className="text-xs mt-1 text-indigo-500/80 dark:text-indigo-400/80">Click &quot;Add Attachment&quot; to upload files</p>
         </div>
       ) : (
         <div className="space-y-2">

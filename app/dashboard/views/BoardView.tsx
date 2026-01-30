@@ -1,34 +1,60 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Settings, Layout, FolderPlus, Trello } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { KanbanBoard } from "@/components/videos/kanban-board";
 import { CreateVideoModal } from "@/components/videos/create-video-modal";
 import { VideoDetailModal } from "@/components/videos/video-detail-modal";
+import { CreateTemplateModal } from "@/components/templates/create-template-modal";
 import { KanbanSkeleton } from "@/components/skeletons/kanban-skeleton";
 import { PageLayout, PageNavbar, PageToolbar, PageContentNoScroll } from "@/components/page-layout";
 import { ManageColumnsModal } from "@/components/board/manage-columns-modal";
 import { useAuth } from "@/hooks/use-auth";
 import { useProject } from "@/hooks/use-project";
+import { useToast } from "@/hooks/use-toast";
+import { createClient } from "@/lib/supabase/client";
+import type { KanbanStage } from "@/lib/types/video.types";
 
 export default function BoardPage() {
   const { user, loading: authLoading } = useAuth();
   const { projectId, loading: projectLoading } = useProject();
+  const { toast } = useToast();
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
+  const [initialVideoForModal, setInitialVideoForModal] = useState<Record<string, unknown> | null>(null);
+  const [creatingFromTemplate, setCreatingFromTemplate] = useState<{ stageName: string; template: { name: string; description?: string } } | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [manageColumnsOpen, setManageColumnsOpen] = useState(false);
+  const [editingTemplate, setEditingTemplate] = useState<any>(null);
+  const [boardStages, setBoardStages] = useState<KanbanStage[]>([]);
+  const [boardTeamMembers, setBoardTeamMembers] = useState<any[]>([]);
+  const [optimisticVideo, setOptimisticVideo] = useState<{ id: string; title: string; status: string;[k: string]: unknown } | null>(null);
   const router = useRouter();
   const searchParams = useSearchParams();
+  const supabase = createClient();
 
   const loading = authLoading || projectLoading;
 
   useEffect(() => {
     setRefreshKey(prev => prev + 1);
   }, [projectId]);
+
+  useEffect(() => {
+    if (!projectId) return;
+    let cancelled = false;
+    Promise.all([
+      fetch(`/api/projects/${projectId}/stages`, { credentials: "include" }).then((r) => (r.ok ? r.json() : { stages: [] })),
+      fetch(`/api/projects/${projectId}/team`, { credentials: "include" }).then((r) => (r.ok ? r.json() : { members: [] })),
+    ]).then(([stagesData, teamData]) => {
+      if (cancelled) return;
+      setBoardStages(stagesData.stages ?? []);
+      setBoardTeamMembers(teamData.members ?? []);
+    });
+    return () => { cancelled = true; };
+  }, [projectId, refreshKey]);
 
   useEffect(() => {
     const videoId = searchParams.get("video");
@@ -40,12 +66,117 @@ export default function BoardPage() {
   }, [searchParams, projectId, router]);
 
   const handleCreateVideo = () => setCreateModalOpen(true);
-  const handleEditVideo = (videoId: string) => {
+  const handleEditVideo = (videoId: string, initialVideo?: Record<string, unknown> | null) => {
     setSelectedVideoId(videoId);
+    setInitialVideoForModal(initialVideo ?? null);
     setDetailModalOpen(true);
   };
   const handleManageTemplates = () => router.push("/dashboard/templates");
-  const handleSuccess = () => setRefreshKey(prev => prev + 1);
+  const handleSuccess = (createdVideo?: { id: string; title: string; status: string;[k: string]: unknown }) => {
+    if (createdVideo) {
+      setOptimisticVideo(createdVideo);
+      setTimeout(() => setOptimisticVideo(null), 5000);
+    }
+    setRefreshKey(prev => prev + 1);
+  };
+
+  const refreshStagesOnly = useCallback(async () => {
+    if (!projectId) return;
+    try {
+      const r = await fetch(`/api/projects/${projectId}/stages`, { credentials: "include" });
+      const data = await (r.ok ? r.json() : { stages: [] });
+      setBoardStages(data.stages ?? []);
+    } catch {
+      // ignore
+    }
+  }, [projectId]);
+
+  const handleTemplateClick = (stageName: string, template: { name: string; description?: string }) => {
+    if (!projectId) return;
+    setCreatingFromTemplate({ stageName, template });
+    setSelectedVideoId(null);
+    setDetailModalOpen(true);
+  };
+
+  useEffect(() => {
+    if (!creatingFromTemplate || !projectId) return;
+    const { stageName, template } = creatingFromTemplate;
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch(`/api/projects/${projectId}/videos`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            title: template.name?.trim() || "New item",
+            description: template.description?.trim() || undefined,
+            status: stageName,
+          }),
+        });
+        if (cancelled) return;
+        if (!response.ok) {
+          const err = await response.json().catch(() => ({}));
+          throw new Error(err.error || "Failed to create item");
+        }
+        const data = await response.json();
+        const video = data.video;
+        const videoId = video?.id ?? data.id;
+        if (videoId) {
+          setSelectedVideoId(videoId);
+          setInitialVideoForModal(video || null);
+          setRefreshKey(prev => prev + 1);
+        }
+        setCreatingFromTemplate(null);
+      } catch (error) {
+        if (cancelled) return;
+        console.error("Error creating video from template:", error);
+        toast({
+          title: "Error",
+          description: error instanceof Error ? error.message : "Failed to create item",
+          variant: "destructive",
+        });
+        setCreatingFromTemplate(null);
+        setDetailModalOpen(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [creatingFromTemplate, projectId, toast]);
+
+  const handleDeleteTemplate = async (template: { id: string; name: string }) => {
+    if (!projectId) return;
+    if (!confirm(`Delete template "${template.name}"? This cannot be undone.`)) return;
+    try {
+      const { getAccessToken } = await import("@/lib/utils/token");
+      let token: string | null = getAccessToken();
+      if (!token) {
+        try {
+          const { data: { session }, error } = await supabase.auth.getSession();
+          if (session?.access_token && !error) token = session.access_token;
+        } catch (_) { }
+      }
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const response = await fetch(`/api/projects/${projectId}/templates/${template.id}`, {
+        method: "DELETE",
+        credentials: "include",
+        headers,
+      });
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to delete template");
+      }
+      toast({ title: "Template deleted" });
+      setRefreshKey(prev => prev + 1);
+    } catch (error) {
+      console.error("Error deleting template:", error);
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to delete template",
+        variant: "destructive",
+      });
+    }
+  };
 
   if (!user) {
     return null;
@@ -123,12 +254,17 @@ export default function BoardPage() {
             <KanbanSkeleton />
           ) : (
             <KanbanBoard
-              key={refreshKey}
               projectId={projectId}
+              stagesFromParent={boardStages}
+              refreshKey={refreshKey}
+              optimisticVideo={optimisticVideo}
               onCreateVideo={handleCreateVideo}
               onEditVideo={handleEditVideo}
               onManageChecklists={handleManageTemplates}
               onManageColumns={() => setManageColumnsOpen(true)}
+              onEditTemplate={(t) => setEditingTemplate(t)}
+              onDeleteTemplate={handleDeleteTemplate}
+              onTemplateClick={handleTemplateClick}
             />
           )}
         </div>
@@ -137,17 +273,28 @@ export default function BoardPage() {
       <CreateVideoModal
         open={createModalOpen}
         onOpenChange={setCreateModalOpen}
-        projectId={projectId}
+        projectId={projectId ?? ""}
         onSuccess={handleSuccess}
+        firstStageName={boardStages[0]?.name}
       />
 
-      {selectedVideoId && (
+      {(selectedVideoId || creatingFromTemplate) && (
         <VideoDetailModal
           open={detailModalOpen}
-          onOpenChange={setDetailModalOpen}
+          onOpenChange={(open) => {
+            setDetailModalOpen(open);
+            if (!open) {
+              setCreatingFromTemplate(null);
+              setInitialVideoForModal(null);
+            }
+          }}
           videoId={selectedVideoId}
           projectId={projectId}
           onSuccess={handleSuccess}
+          creatingFromTemplate={creatingFromTemplate}
+          initialVideo={initialVideoForModal}
+          stagesFromParent={boardStages}
+          teamMembersFromParent={boardTeamMembers}
         />
       )}
 
@@ -155,7 +302,18 @@ export default function BoardPage() {
         open={manageColumnsOpen}
         onOpenChange={setManageColumnsOpen}
         projectId={projectId}
-        onSuccess={handleSuccess}
+        onSuccess={refreshStagesOnly}
+      />
+
+      <CreateTemplateModal
+        open={!!editingTemplate}
+        onOpenChange={(open) => !open && setEditingTemplate(null)}
+        projectId={projectId ?? ""}
+        template={editingTemplate}
+        onSuccess={() => {
+          handleSuccess();
+          setEditingTemplate(null);
+        }}
       />
     </PageLayout>
   );

@@ -7,7 +7,6 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useToast } from "@/hooks/use-toast";
 import { Activity, User } from "lucide-react";
 import { VideoComment, VideoActivityLog } from "@/lib/types/video.types";
-import { cn } from "@/lib/utils";
 
 interface VideoCommentsTabProps {
   projectId: string;
@@ -41,7 +40,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
 
   const fetchComments = async () => {
     try {
-      const response = await fetch(`/api/projects/${projectId}/videos/${videoId}/comments`);
+      const response = await fetch(`/api/projects/${projectId}/videos/${videoId}/comments`, { credentials: "include" });
       if (response.ok) {
         const data = await response.json();
         setComments(data);
@@ -53,7 +52,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
 
   const fetchLogs = async () => {
     try {
-      const response = await fetch(`/api/projects/${projectId}/videos/${videoId}/activity`);
+      const response = await fetch(`/api/projects/${projectId}/videos/${videoId}/activity`, { credentials: "include" });
       if (response.ok) {
         const data = await response.json();
         setLogs(data);
@@ -64,24 +63,58 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
   };
 
   const handleAddComment = async () => {
-    if (!newComment.trim()) return;
+    const content = newComment.trim();
+    if (!content) return;
 
+    const tempId = `pending-${Date.now()}`;
+    const optimisticComment: VideoComment = {
+      id: tempId,
+      video_id: videoId,
+      user_id: "",
+      content,
+      is_edited: false,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      user: { id: "", email: "", full_name: "You" },
+    };
+    setNewComment("");
+    setComments((prev) => [...prev, optimisticComment]);
     setSubmitting(true);
+
     try {
+      const headers: HeadersInit = { "Content-Type": "application/json" };
       const response = await fetch(`/api/projects/${projectId}/videos/${videoId}/comments`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: newComment }),
+        headers,
+        body: JSON.stringify({ content }),
+        credentials: "include",
       });
 
-      if (response.ok) {
-        setNewComment("");
-        fetchComments();
+      const data = await response.json().catch(() => ({}));
+
+      if (response.ok && data && typeof data.id === "string") {
+        const created: VideoComment = {
+          id: data.id,
+          video_id: data.video_id ?? videoId,
+          user_id: data.user_id ?? "",
+          content: data.content ?? content,
+          is_edited: data.is_edited ?? false,
+          edited_at: data.edited_at,
+          created_at: data.created_at ?? optimisticComment.created_at,
+          updated_at: data.updated_at ?? optimisticComment.updated_at,
+          user: data.user ?? optimisticComment.user,
+        };
+        setComments((prev) => prev.map((c) => (c.id === tempId ? created : c)));
         fetchLogs();
         toast({ title: "Comment added" });
         if (onChange) onChange();
+      } else {
+        setComments((prev) => prev.filter((c) => c.id !== tempId));
+        const desc = [data?.error, data?.hint].filter(Boolean).join(" ") || response.statusText;
+        toast({ title: "Failed to add comment", description: desc || undefined, variant: "destructive" });
       }
     } catch (error) {
+      setComments((prev) => prev.filter((c) => c.id !== tempId));
       toast({ title: "Failed to add comment", variant: "destructive" });
     } finally {
       setSubmitting(false);
@@ -99,6 +132,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ content: newComment }),
+          credentials: "include",
         }
       );
 
@@ -120,7 +154,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
     try {
       const response = await fetch(
         `/api/projects/${projectId}/videos/${videoId}/comments/${commentId}`,
-        { method: "DELETE" }
+        { method: "DELETE", credentials: "include" }
       );
 
       if (response.ok) {
@@ -208,13 +242,15 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Activity className="h-4 w-4 text-muted-foreground" />
-          <h4 className="text-sm font-semibold">Comments and activity</h4>
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500 to-fuchsia-600 text-white shadow-sm">
+            <Activity className="h-3.5 w-3.5" />
+          </span>
+          <h4 className="text-sm font-semibold text-violet-800 dark:text-violet-200">Comments and activity</h4>
         </div>
         <Button
           variant="ghost"
           size="sm"
-          className="h-8 text-xs text-muted-foreground hover:text-foreground"
+          className="h-8 text-xs text-violet-600/80 dark:text-violet-400/80 hover:text-violet-800 hover:bg-violet-100/80 dark:hover:bg-violet-900/40 rounded-lg"
           onClick={() => setShowDetails(!showDetails)}
         >
           {showDetails ? "Hide details" : "Show details"}
@@ -224,16 +260,16 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
       { }
       <div className="space-y-2">
         {editingComment && (
-          <div className="flex items-center justify-between p-2 bg-blue-50 dark:bg-blue-950 rounded">
-            <p className="text-sm font-medium">Editing comment</p>
-            <Button variant="ghost" size="sm" onClick={cancelEdit}>
+          <div className="flex items-center justify-between p-2.5 rounded-lg bg-violet-100/80 dark:bg-violet-900/30 border border-violet-200/60 dark:border-violet-800/40">
+            <p className="text-sm font-medium text-violet-800 dark:text-violet-200">Editing comment</p>
+            <Button variant="ghost" size="sm" onClick={cancelEdit} className="text-violet-600 dark:text-violet-400 rounded-lg">
               Cancel
             </Button>
           </div>
         )}
         <div className="flex gap-3">
-          <Avatar className="h-8 w-8 mt-1">
-            <AvatarFallback className="text-xs bg-primary/10 text-primary">
+          <Avatar className="h-8 w-8 mt-1 ring-2 ring-violet-200/80 dark:ring-violet-700/50 rounded-full">
+            <AvatarFallback className="text-xs bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white font-medium">
               <User className="h-4 w-4" />
             </AvatarFallback>
           </Avatar>
@@ -243,7 +279,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
               value={newComment}
               onChange={(e) => setNewComment(e.target.value)}
               rows={1}
-              className="min-h-[40px] resize-none py-2"
+              className="min-h-[40px] resize-none py-2 border border-violet-200/80 dark:border-violet-700/50 rounded-xl placeholder:text-zinc-400 focus-visible:ring-violet-500 bg-white/80 dark:bg-zinc-800/50"
             />
             {(newComment.trim() || editingComment) && (
               <div className="flex justify-end">
@@ -251,6 +287,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
                   onClick={editingComment ? handleEditComment : handleAddComment}
                   disabled={submitting || !newComment.trim()}
                   size="sm"
+                  className="bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:from-violet-600 hover:to-fuchsia-600 text-white border-0 shadow-md rounded-lg font-medium"
                 >
                   {submitting ? "Sending..." : editingComment ? "Update" : "Save"}
                 </Button>
@@ -266,7 +303,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
           <div className="space-y-4">
             {[1, 2, 3].map((i) => (
               <div key={i} className="flex gap-3">
-                <div className="h-8 w-8 rounded-full bg-gray-200 animate-pulse flex-shrink-0" />
+                <div className="h-8 w-8 rounded-full bg-gray-200 animate-pulse shrink-0" />
                 <div className="flex-1 space-y-2">
                   <div className="h-4 w-3/4 rounded bg-gray-200 animate-pulse" />
                   <div className="h-3 w-1/4 rounded bg-gray-200 animate-pulse" />
@@ -275,7 +312,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
             ))}
           </div>
         ) : filteredItems.length === 0 ? (
-          <p className="text-sm text-muted-foreground text-center py-8">
+          <p className="text-sm text-violet-600/80 dark:text-violet-400/80 text-center py-8 rounded-xl bg-violet-50/50 dark:bg-violet-950/20 border border-dashed border-violet-200/60 dark:border-violet-800/40">
             No activity yet.
           </p>
         ) : (
@@ -297,27 +334,24 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
             }).format(date);
 
             return (
-              <div key={`${item.type}-${data.id}`} className="flex gap-3 group">
-                <Avatar className="h-8 w-8 mt-0.5 flex-shrink-0">
-                  <AvatarFallback className={cn(
-                    "text-xs font-medium",
-                    isComment ? "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-100" : "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300"
-                  )}>
+              <div key={`${item.type}-${data.id}`} className="flex gap-3 group p-3 rounded-xl hover:bg-violet-50/50 dark:hover:bg-violet-950/20 border border-transparent hover:border-violet-200/40 dark:hover:border-violet-800/30 transition-colors">
+                <Avatar className="h-8 w-8 mt-0.5 shrink-0 ring-2 ring-violet-200/60 dark:ring-violet-700/40 rounded-full">
+                  <AvatarFallback className="text-xs font-medium bg-gradient-to-br from-violet-500/80 to-fuchsia-500/80 text-white">
                     {userInitials}
                   </AvatarFallback>
                 </Avatar>
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm text-gray-900 dark:text-gray-100">
-                    <span className="font-bold mr-1">{userName}</span>
+                  <div className="text-sm text-zinc-800 dark:text-zinc-200">
+                    <span className="font-bold mr-1 text-violet-800 dark:text-violet-200">{userName}</span>
                     {isComment ? (
-                      <span className="text-gray-800 dark:text-gray-200">{(data as VideoComment).content}</span>
+                      <span className="text-zinc-700 dark:text-zinc-300">{(data as VideoComment).content}</span>
                     ) : (
-                      <span className="text-gray-600 dark:text-gray-400">{renderLogMessage(data as VideoActivityLog)}</span>
+                      <span className="text-zinc-600 dark:text-zinc-400">{renderLogMessage(data as VideoActivityLog)}</span>
                     )}
                   </div>
 
                   <div className="flex items-center gap-2 mt-1">
-                    <span className="text-xs text-muted-foreground hover:underline cursor-pointer">
+                    <span className="text-xs text-violet-500/80 dark:text-violet-400/80 hover:underline cursor-pointer">
                       {dateStr}
                     </span>
                     {isComment && (data as VideoComment).is_edited && (
@@ -332,7 +366,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
                           Edit
                         </button>
                         <button
-                          className="text-xs text-muted-foreground hover:text-destructive underline"
+                          className="text-xs text-[#9CA3AF] hover:text-destructive underline"
                           onClick={() => handleDeleteComment(data.id)}
                         >
                           Delete

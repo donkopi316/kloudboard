@@ -3,7 +3,7 @@
 import React from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, Clock, CheckCircle2, MessageSquare, Paperclip } from "lucide-react";
+import { GripVertical, Clock, CheckCircle2, MessageSquare, Paperclip, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 import { AvatarImage } from "@/components/ui/avatar-image";
 
@@ -59,6 +59,7 @@ interface Video {
 interface VideoCardProps {
   video: Video;
   onClick: () => void;
+  onDelete?: (videoId: string) => void;
   accentColor?: string;
   isOverlay?: boolean;
   style?: React.CSSProperties;
@@ -70,6 +71,7 @@ interface VideoCardProps {
 export const VideoCard = React.memo(function VideoCard({
   video,
   onClick,
+  onDelete,
   accentColor,
   isOverlay,
   style,
@@ -78,10 +80,11 @@ export const VideoCard = React.memo(function VideoCard({
   innerRef
 }: VideoCardProps) {
 
+  const checklistStats = video.checklist_stats ?? { total: 0, completed: 0 };
   const checklistProgress =
-    video.checklist_stats.total > 0
+    checklistStats.total > 0
       ? Math.round(
-        (video.checklist_stats.completed / video.checklist_stats.total) * 100
+        (checklistStats.completed / checklistStats.total) * 100
       )
       : 0;
 
@@ -149,7 +152,30 @@ export const VideoCard = React.memo(function VideoCard({
             <GripVertical className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
           </div>
           <h4 className="font-medium text-sm flex-1 leading-tight truncate select-none">{video.title}</h4>
+          {onDelete && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete(video.id);
+              }}
+              className="cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity p-1 -m-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+              title="Delete video"
+              aria-label="Delete video"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
+
+        {video.description?.trim() && (
+          <p
+            className="text-xs text-muted-foreground leading-snug select-none rounded px-2 py-1.5 whitespace-pre-wrap break-words"
+            style={{ backgroundColor: "#ffffff" }}
+          >
+            {video.description.trim()}
+          </p>
+        )}
 
         { }
         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -165,11 +191,11 @@ export const VideoCard = React.memo(function VideoCard({
             )}
 
             { }
-            {video.checklist_stats.total > 0 && (
+            {checklistStats.total > 0 && (
               <div className={`flex items-center gap-0.5 ${checklistProgress === 100 ? 'text-green-600 dark:text-green-400' : ''
                 }`}>
                 <CheckCircle2 className="h-3 w-3" />
-                <span className="text-[10px]">{video.checklist_stats.completed}/{video.checklist_stats.total}</span>
+                <span className="text-[10px]">{checklistStats.completed}/{checklistStats.total}</span>
               </div>
             )}
 
@@ -219,10 +245,11 @@ export const VideoCard = React.memo(function VideoCard({
 interface SortableVideoCardProps {
   video: Video;
   onClick: () => void;
+  onDelete?: (videoId: string) => void;
   accentColor?: string;
 }
 
-export function SortableVideoCard({ video, onClick, accentColor }: SortableVideoCardProps) {
+export function SortableVideoCard({ video, onClick, onDelete, accentColor }: SortableVideoCardProps) {
   const {
     attributes,
     listeners,
@@ -253,9 +280,10 @@ export function SortableVideoCard({ video, onClick, accentColor }: SortableVideo
     <VideoCard
       video={video}
       onClick={onClick}
+      onDelete={onDelete}
       accentColor={accentColor}
       innerRef={setNodeRef}
-      style={{ ...style, height: hasCover ? '200px' : '120px' }}
+      style={{ ...style, minHeight: hasCover ? '200px' : '120px' }}
       attributes={attributes}
       listeners={listeners}
     />

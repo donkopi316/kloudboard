@@ -41,10 +41,12 @@ export async function createClient() {
 }
 
 export function createServiceClient() {
-  const serviceRoleKey = process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY;
+  const serviceRoleKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY;
   if (!serviceRoleKey) {
     throw new Error(
-      "NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY is required for service client",
+      "Service role key is required. Set SUPABASE_SERVICE_ROLE_KEY (or NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY) in .env.local. Get it from Supabase Dashboard → Settings → API → service_role key.",
     );
   }
 

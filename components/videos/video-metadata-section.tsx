@@ -10,7 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
-import { Tag, User, Calendar, Plus, X, CheckCircle2 } from "lucide-react";
+import { Tag, User, Calendar, Plus, X, CheckCircle2, Loader2 } from "lucide-react";
 import { VideoLabel, VideoAssignee } from "@/lib/types/video.types";
 
 interface VideoMetadataSectionProps {
@@ -32,6 +32,7 @@ export function VideoMetadataSection({
   const [teamMembers, setTeamMembers] = useState<any[] | null>(null);
   const [newLabelName, setNewLabelName] = useState("");
   const [newLabelColor, setNewLabelColor] = useState("#6366f1");
+  const [isCreatingLabel, setIsCreatingLabel] = useState(false);
   const [checklistTitle, setChecklistTitle] = useState("Checklist");
   const [isChecklistPopoverOpen, setIsChecklistPopoverOpen] = useState(false);
   const { toast } = useToast();
@@ -58,7 +59,7 @@ export function VideoMetadataSection({
 
   const fetchLabels = async () => {
     try {
-      const response = await fetch(`/api/projects/${projectId}/labels`);
+      const response = await fetch(`/api/projects/${projectId}/labels`, { credentials: "include" });
       if (response.ok) {
         const data = await response.json();
         setLabels(data);
@@ -72,7 +73,7 @@ export function VideoMetadataSection({
 
   const fetchAssignedLabels = async () => {
     try {
-      const response = await fetch(`/api/projects/${projectId}/videos/${videoId}/labels`);
+      const response = await fetch(`/api/projects/${projectId}/videos/${videoId}/labels`, { credentials: "include" });
       if (response.ok) {
         const data = await response.json();
         setAssignedLabels(data);
@@ -86,7 +87,7 @@ export function VideoMetadataSection({
 
   const fetchAssignees = async () => {
     try {
-      const response = await fetch(`/api/projects/${projectId}/videos/${videoId}/assignees`);
+      const response = await fetch(`/api/projects/${projectId}/videos/${videoId}/assignees`, { credentials: "include" });
       if (response.ok) {
         const data = await response.json();
         setAssignees(data);
@@ -100,7 +101,7 @@ export function VideoMetadataSection({
 
   const fetchTeamMembers = async () => {
     try {
-      const response = await fetch(`/api/projects/${projectId}/team`);
+      const response = await fetch(`/api/projects/${projectId}/team`, { credentials: "include" });
       if (response.ok) {
         const data = await response.json();
         setTeamMembers(data.members || []);
@@ -113,32 +114,52 @@ export function VideoMetadataSection({
   };
 
   const handleCreateLabel = async () => {
-    if (!newLabelName.trim()) return;
+    const name = newLabelName.trim();
+    if (!name) {
+      toast({
+        title: "Enter a label name",
+        description: "Type a name in the field above, then click Create.",
+        variant: "destructive",
+      });
+      return;
+    }
 
+    setIsCreatingLabel(true);
     try {
       const response = await fetch(`/api/projects/${projectId}/labels`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newLabelName, color: newLabelColor }),
+        body: JSON.stringify({ name, color: newLabelColor }),
+        credentials: "include",
       });
 
       if (response.ok) {
         setNewLabelName("");
-        fetchLabels();
+        await fetchLabels();
         toast({ title: "Label created" });
       } else {
+        const text = await response.text();
+        let description = "Labels feature requires database migration. Run: supabase db push";
+        try {
+          const json = JSON.parse(text);
+          if (json.error) description = json.error;
+        } catch {
+          if (text) description = text;
+        }
         toast({
-          title: "Feature not available",
-          description: "Labels feature requires database migration. Run: supabase db push",
-          variant: "destructive"
+          title: "Could not create label",
+          description,
+          variant: "destructive",
         });
       }
     } catch (error) {
       toast({
-        title: "Feature not available",
-        description: "Labels feature requires database migration. Run: supabase db push",
-        variant: "destructive"
+        title: "Could not create label",
+        description: error instanceof Error ? error.message : "Network or server error.",
+        variant: "destructive",
       });
+    } finally {
+      setIsCreatingLabel(false);
     }
   };
 
@@ -148,6 +169,7 @@ export function VideoMetadataSection({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ label_id: labelId }),
+        credentials: "include",
       });
 
       if (response.ok) {
@@ -169,7 +191,7 @@ export function VideoMetadataSection({
     try {
       const response = await fetch(
         `/api/projects/${projectId}/videos/${videoId}/labels?labelId=${labelId}`,
-        { method: "DELETE" }
+        { method: "DELETE", credentials: "include" }
       );
 
       if (response.ok) {
@@ -187,6 +209,7 @@ export function VideoMetadataSection({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ user_id: userId }),
+        credentials: "include",
       });
 
       if (response.ok) {
@@ -208,7 +231,7 @@ export function VideoMetadataSection({
     try {
       const response = await fetch(
         `/api/projects/${projectId}/videos/${videoId}/assignees?userId=${userId}`,
-        { method: "DELETE" }
+        { method: "DELETE", credentials: "include" }
       );
 
       if (response.ok) {
@@ -230,6 +253,7 @@ export function VideoMetadataSection({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ due_date: newDate || null }),
+        credentials: "include",
       });
 
       if (response.ok) {
@@ -258,6 +282,7 @@ export function VideoMetadataSection({
           stage_name: "default",
           is_header: true,
         }),
+        credentials: "include",
       });
 
       if (response.ok) {
@@ -309,55 +334,89 @@ export function VideoMetadataSection({
         { }
         <Popover>
           <PopoverTrigger asChild>
-            <Button variant="outline" size="sm" className="h-8">
-              <Tag className="h-3 w-3 mr-1" />
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 border-violet-200/80 bg-gradient-to-r from-violet-50 to-fuchsia-50 text-violet-700 hover:from-violet-100 hover:to-fuchsia-100 hover:border-violet-300 dark:border-violet-900/50 dark:from-violet-950/40 dark:to-fuchsia-950/40 dark:text-violet-200 dark:hover:from-violet-900/50 dark:hover:to-fuchsia-900/50"
+            >
+              <Tag className="h-3.5 w-3.5 mr-1.5" />
               Labels
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-64 p-3">
-            <div className="space-y-2">
-              <p className="text-sm font-medium">Labels</p>
-              <div className="space-y-1 max-h-48 overflow-y-auto">
+          <PopoverContent className="w-72 p-0 rounded-2xl border border-violet-100 shadow-xl shadow-violet-500/10 overflow-hidden bg-white dark:border-violet-900/50 dark:bg-zinc-900 dark:shadow-violet-500/5" align="start">
+            <div className="bg-gradient-to-br from-violet-50 to-fuchsia-50 dark:from-violet-950/40 dark:to-fuchsia-950/30 px-4 py-3 border-b border-violet-100/80 dark:border-violet-800/50">
+              <p className="text-sm font-semibold text-violet-800 dark:text-violet-200 flex items-center gap-2">
+                <span className="size-2 rounded-full bg-violet-500" />
+                Labels
+              </p>
+            </div>
+            <div className="p-3 space-y-3">
+              <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
                 {labels.map((label) => {
                   const isAssigned = assignedLabels.some((al) => al.label_id === label.id);
                   return (
                     <div
                       key={label.id}
-                      className="flex items-center justify-between p-2 rounded hover:bg-muted cursor-pointer"
+                      className="flex items-center justify-between p-2.5 rounded-xl hover:bg-violet-100/80 dark:hover:bg-violet-900/30 cursor-pointer transition-colors border border-transparent hover:border-violet-200/60 dark:hover:border-violet-700/40"
                       onClick={() => isAssigned ? handleRemoveLabel(label.id) : handleAddLabel(label.id)}
                     >
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2.5">
                         <div
-                          className="w-8 h-4 rounded"
+                          className="w-8 h-4 rounded-lg shadow-sm ring-1 ring-black/5"
                           style={{ backgroundColor: label.color }}
                         />
-                        <span className="text-sm">{label.name}</span>
+                        <span className="text-sm font-medium text-zinc-800 dark:text-zinc-200">{label.name}</span>
                       </div>
-                      {isAssigned && <X className="h-3 w-3" />}
+                      {isAssigned && <X className="h-3.5 w-3.5 text-violet-500 dark:text-violet-400" />}
                     </div>
                   );
                 })}
               </div>
-              <div className="pt-2 border-t space-y-2">
+              <div className="pt-3 border-t border-violet-100 dark:border-violet-800/50 space-y-3">
                 <Input
                   placeholder="New label name"
                   value={newLabelName}
                   onChange={(e) => setNewLabelName(e.target.value)}
-                  className="h-8"
+                  className="h-9 rounded-lg border-violet-200/80 bg-white dark:bg-zinc-800 dark:border-violet-700/50 focus-visible:ring-violet-500 focus-visible:border-violet-400 placeholder:text-zinc-400"
                 />
-                <div className="flex gap-1 flex-wrap">
-                  {labelColors.map((color) => (
-                    <button
-                      key={color}
-                      className={`w-6 h-6 rounded ${newLabelColor === color ? 'ring-2 ring-offset-2 ring-primary' : ''}`}
-                      style={{ backgroundColor: color }}
-                      onClick={() => setNewLabelColor(color)}
-                    />
-                  ))}
+                <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">Color</p>
+                <div className="flex gap-2 flex-wrap">
+                  {labelColors.map((color) => {
+                    const isSelected = newLabelColor === color;
+                    return (
+                      <button
+                        key={color}
+                        type="button"
+                        className={`w-7 h-7 rounded-lg transition-all duration-200 hover:scale-110 hover:shadow-md ${isSelected ? "ring-2 ring-offset-2 ring-violet-500 dark:ring-offset-zinc-900 shadow-lg scale-105" : "ring-1 ring-black/10 dark:ring-white/10 hover:ring-2 hover:ring-violet-300 dark:hover:ring-violet-600"}`}
+                        style={{ backgroundColor: color }}
+                        onClick={() => setNewLabelColor(color)}
+                        aria-label={`Select color ${color}`}
+                      />
+                    );
+                  })}
                 </div>
-                <Button size="sm" onClick={handleCreateLabel} className="w-full h-7">
-                  <Plus className="h-3 w-3 mr-1" />
-                  Create
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={isCreatingLabel}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleCreateLabel();
+                  }}
+                  className="w-full h-9 bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:from-violet-600 hover:to-fuchsia-600 text-white border-0 shadow-md hover:shadow-lg rounded-lg transition-all font-medium disabled:opacity-70"
+                >
+                  {isCreatingLabel ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                      Creating…
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="h-3.5 w-3.5 mr-1.5" />
+                      Create
+                    </>
+                  )}
                 </Button>
               </div>
             </div>
@@ -367,53 +426,69 @@ export function VideoMetadataSection({
         { }
         <Popover>
           <PopoverTrigger asChild>
-            <Button variant="outline" size="sm" className="h-8">
-              <Calendar className="h-3 w-3 mr-1" />
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 border-indigo-200/80 bg-gradient-to-r from-indigo-50 to-violet-50 text-indigo-700 hover:from-indigo-100 hover:to-violet-100 hover:border-indigo-300 hover:text-indigo-800 dark:border-indigo-900/50 dark:from-indigo-950/40 dark:to-violet-950/40 dark:text-indigo-200 dark:hover:from-indigo-900/50 dark:hover:to-violet-900/50"
+            >
+              <Calendar className="h-3.5 w-3.5 mr-1.5" />
               Dates
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-auto p-0" align="start">
+          <PopoverContent className="w-auto p-0 rounded-2xl border border-indigo-100 shadow-xl shadow-indigo-500/10 overflow-hidden bg-white dark:border-indigo-900/50 dark:bg-zinc-900 dark:shadow-indigo-500/5" align="start">
             <div className="sm:flex">
-              { }
-              <div>
-                <div className="px-3 py-2 text-sm font-medium border-b">
+              <div className="border-b sm:border-b-0 sm:border-r border-indigo-100 dark:border-indigo-800/50 bg-gradient-to-b from-indigo-50/80 to-transparent dark:from-indigo-950/30 dark:to-transparent">
+                <div className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 border-b border-indigo-100/80 dark:border-indigo-800/50 flex items-center gap-1.5">
+                  <span className="size-1.5 rounded-full bg-indigo-500" />
                   Day
                 </div>
-                <CalendarComponent
-                  mode="single"
-                  selected={dueDate ? new Date(dueDate) : undefined}
-                  onSelect={(date) => {
-                    if (date) {
-                      const existingDate = dueDate ? new Date(dueDate) : new Date();
-                      date.setHours(existingDate.getHours());
-                      date.setMinutes(existingDate.getMinutes());
-                      handleUpdateDueDate(date.toISOString());
-                    }
-                  }}
-                  disabled={(date) => date < new Date("1900-01-01")}
-                  showOutsideDays={false}
-                  initialFocus
-                />
+                <div className="p-2">
+                  <CalendarComponent
+                    mode="single"
+                    selected={dueDate ? new Date(dueDate) : undefined}
+                    onSelect={(date) => {
+                      if (date) {
+                        const existingDate = dueDate ? new Date(dueDate) : new Date();
+                        date.setHours(existingDate.getHours());
+                        date.setMinutes(existingDate.getMinutes());
+                        handleUpdateDueDate(date.toISOString());
+                      }
+                    }}
+                    disabled={(date) => date < new Date("1900-01-01")}
+                    showOutsideDays={false}
+                    initialFocus
+                    className="rounded-lg border-0"
+                    classNames={{
+                      caption_label: "text-sm font-semibold text-indigo-800 dark:text-indigo-200",
+                      button_previous: "text-indigo-600 hover:bg-indigo-100 hover:text-indigo-800 dark:text-indigo-400 dark:hover:bg-indigo-900/50",
+                      button_next: "text-indigo-600 hover:bg-indigo-100 hover:text-indigo-800 dark:text-indigo-400 dark:hover:bg-indigo-900/50",
+                      weekday: "text-indigo-600/80 dark:text-indigo-400/80 font-medium text-[0.75rem]",
+                      day: "rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/50 focus:bg-indigo-100 dark:focus:bg-indigo-900/50 data-[selected-single=true]:bg-gradient-to-br data-[selected-single=true]:from-indigo-500 data-[selected-single=true]:to-violet-600 data-[selected-single=true]:text-white data-[selected-single=true]:shadow-md data-[selected-single=true]:border-0 data-[selected-single=true]:rounded-lg",
+                      today: "ring-2 ring-indigo-300 dark:ring-indigo-600 rounded-lg font-semibold",
+                    }}
+                  />
+                </div>
               </div>
 
-              <div className="flex flex-col">
-                <div className="px-3 py-2 text-sm font-medium border-b">
+              <div className="flex flex-col min-w-[140px] bg-gradient-to-b from-amber-50/60 to-transparent dark:from-amber-950/20 dark:to-transparent">
+                <div className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400 border-b border-amber-100/80 dark:border-amber-800/50 flex items-center gap-1.5">
+                  <span className="size-1.5 rounded-full bg-amber-500" />
                   Time
                 </div>
-                <div className="flex flex-row divide-x">
-                  { }
-                  <ScrollArea className="h-[300px]">
-                    <div className="flex flex-col p-2 gap-1 min-w-[80px]">
+                <div className="flex flex-row">
+                  <ScrollArea className="h-[260px]">
+                    <div className="flex flex-col py-2 gap-0.5 min-w-[56px] items-center">
                       {Array.from({ length: 24 }, (_, i) => i)
                         .reverse()
                         .map((hour) => {
                           const currentHour = dueDate ? new Date(dueDate).getHours() : -1;
+                          const isSelected = currentHour === hour;
                           return (
                             <Button
                               key={hour}
                               size="sm"
-                              variant={currentHour === hour ? "default" : "ghost"}
-                              className="w-full shrink-0"
+                              variant="ghost"
+                              className={`w-12 h-8 text-sm font-mono transition-all ${isSelected ? "bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-md hover:from-amber-500 hover:to-orange-500 hover:text-white rounded-lg font-semibold" : "text-zinc-600 hover:bg-amber-100/80 hover:text-amber-900 dark:text-zinc-400 dark:hover:bg-amber-900/40 dark:hover:text-amber-200 rounded-lg"}`}
                               onClick={() => {
                                 const date = dueDate ? new Date(dueDate) : new Date();
                                 date.setHours(hour);
@@ -427,18 +502,18 @@ export function VideoMetadataSection({
                     </div>
                     <ScrollBar orientation="vertical" />
                   </ScrollArea>
-
-                  { }
-                  <ScrollArea className="h-[300px]">
-                    <div className="flex flex-col p-2 gap-1 min-w-[80px]">
+                  <div className="w-px bg-amber-200/80 dark:bg-amber-700/30" />
+                  <ScrollArea className="h-[260px]">
+                    <div className="flex flex-col py-2 gap-0.5 min-w-[56px] items-center">
                       {Array.from({ length: 12 }, (_, i) => i * 5).map((minute) => {
                         const currentMinute = dueDate ? new Date(dueDate).getMinutes() : -1;
+                        const isSelected = currentMinute === minute;
                         return (
                           <Button
                             key={minute}
                             size="sm"
-                            variant={currentMinute === minute ? "default" : "ghost"}
-                            className="w-full shrink-0"
+                            variant="ghost"
+                            className={`w-12 h-8 text-sm font-mono transition-all ${isSelected ? "bg-gradient-to-br from-teal-500 to-emerald-500 text-white shadow-md hover:from-teal-500 hover:to-emerald-500 hover:text-white rounded-lg font-semibold" : "text-zinc-600 hover:bg-teal-100/80 hover:text-teal-900 dark:text-zinc-400 dark:hover:bg-teal-900/40 dark:hover:text-teal-200 rounded-lg"}`}
                             onClick={() => {
                               const date = dueDate ? new Date(dueDate) : new Date();
                               date.setMinutes(minute);
@@ -455,19 +530,18 @@ export function VideoMetadataSection({
                 </div>
               </div>
             </div>
-            { }
-            <div className="flex gap-2 p-3 border-t">
+            <div className="flex gap-2 p-3 border-t border-indigo-100 dark:border-indigo-800/50 bg-gradient-to-r from-indigo-50/60 to-violet-50/60 dark:from-indigo-950/30 dark:to-violet-950/30">
               <Button
                 size="sm"
                 variant="ghost"
-                className="flex-1"
+                className="flex-1 text-zinc-600 hover:text-rose-600 hover:bg-rose-50 dark:text-zinc-400 dark:hover:text-rose-400 dark:hover:bg-rose-950/30 rounded-lg transition-colors"
                 onClick={() => handleUpdateDueDate("")}
               >
                 Clear
               </Button>
               <Button
                 size="sm"
-                className="flex-1"
+                className="flex-1 bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-600 hover:to-violet-700 text-white border-0 shadow-md hover:shadow-lg rounded-lg transition-all font-medium"
                 onClick={() => handleUpdateDueDate(new Date().toISOString())}
               >
                 Now
@@ -479,12 +553,12 @@ export function VideoMetadataSection({
         { }
         <Popover open={isChecklistPopoverOpen} onOpenChange={setIsChecklistPopoverOpen}>
           <PopoverTrigger asChild>
-            <Button variant="outline" size="sm" className="h-8">
-              <CheckCircle2 className="h-3 w-3 mr-1" />
+            <Button variant="outline" size="sm" className="h-8 border-amber-200/80 bg-gradient-to-r from-amber-50 to-orange-50 text-amber-800 hover:from-amber-100 hover:to-orange-100 hover:border-amber-300 dark:border-amber-800/50 dark:from-amber-950/40 dark:to-orange-950/40 dark:text-amber-200 dark:hover:from-amber-900/50 dark:hover:to-orange-900/50 rounded-lg shadow-sm">
+              <CheckCircle2 className="h-3.5 w-3.5 mr-1.5" />
               Checklist
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-80 p-4">
+          <PopoverContent className="w-80 p-4 rounded-2xl border border-amber-200/80 dark:border-amber-800/50 shadow-xl shadow-amber-500/10 dark:shadow-amber-900/10 bg-white dark:bg-zinc-900">
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold">Add checklist</h3>
@@ -519,7 +593,7 @@ export function VideoMetadataSection({
               <Button
                 size="sm"
                 onClick={handleCreateChecklist}
-                className="w-full h-9"
+                className="w-full h-9 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white border-0 shadow-md rounded-lg font-medium"
               >
                 Add
               </Button>
@@ -530,21 +604,24 @@ export function VideoMetadataSection({
         { }
         <Popover>
           <PopoverTrigger asChild>
-            <Button variant="outline" size="sm" className="h-8">
-              <User className="h-3 w-3 mr-1" />
+            <Button variant="outline" size="sm" className="h-8 border-sky-200/80 bg-gradient-to-r from-sky-50 to-blue-50 text-sky-800 hover:from-sky-100 hover:to-blue-100 hover:border-sky-300 dark:border-sky-800/50 dark:from-sky-950/40 dark:to-blue-950/40 dark:text-sky-200 dark:hover:from-sky-900/50 dark:hover:to-blue-900/50 rounded-lg shadow-sm">
+              <User className="h-3.5 w-3.5 mr-1.5" />
               Members
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-64 p-3">
+          <PopoverContent className="w-64 p-3 rounded-2xl border border-sky-200/80 dark:border-sky-800/50 shadow-xl shadow-sky-500/10 dark:shadow-sky-900/10 bg-white dark:bg-zinc-900">
             <div className="space-y-3">
-              <h3 className="text-sm font-semibold">Members</h3>
+              <h3 className="text-sm font-semibold text-sky-800 dark:text-sky-200 flex items-center gap-2">
+                <span className="size-2 rounded-full bg-sky-500" />
+                Members
+              </h3>
               <div className="space-y-1 max-h-64 overflow-y-auto">
                 {teamMembers.map((member) => {
                   const isAssigned = assignees.some((a) => a.user_id === member.user_id);
                   return (
                     <div
                       key={member.user_id}
-                      className="flex items-center justify-between p-2 rounded-md hover:bg-accent cursor-pointer transition-colors"
+                      className="flex items-center justify-between p-2.5 rounded-xl hover:bg-sky-100/80 dark:hover:bg-sky-900/30 cursor-pointer transition-colors border border-transparent hover:border-sky-200/60 dark:hover:border-sky-700/40"
                       onClick={() =>
                         isAssigned
                           ? handleRemoveAssignee(member.user_id)

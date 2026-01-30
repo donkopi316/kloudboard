@@ -91,6 +91,10 @@ export function ChannelInfoModal({
     setLocalMemberIds(channel.members?.map((m: any) => m.user_id) || []);
   }, [channel.members]);
 
+  useEffect(() => {
+    setEditDescription(channel.description || "");
+  }, [channel.description]);
+
   const channelMembers = localMemberIds.map(memberId => {
     const channelMember = channel.members?.find((m: any) => m.user_id === memberId);
     const teamMember = teamMembers.find(tm => tm.user_id === memberId);
@@ -146,8 +150,12 @@ export function ChannelInfoModal({
 
     setSaving(true);
     try {
-      const session = await supabase.auth.getSession();
-      const accessToken = session.data.session?.access_token;
+      const { getAccessToken } = await import("@/lib/utils/token");
+      let accessToken: string | null = getAccessToken();
+      if (!accessToken) {
+        const session = await supabase.auth.getSession();
+        accessToken = session.data.session?.access_token ?? null;
+      }
       const base = getBackendBase();
       const url = `${base}/api/projects/${channel.project_id}/chat/channels/${channel.id}`;
       const res = await fetch(url, {
@@ -159,6 +167,8 @@ export function ChannelInfoModal({
         body: JSON.stringify({
           description: editDescription.trim() || null,
         }),
+        credentials: "include",
+        cache: "no-store",
       });
 
       if (!res.ok) {
@@ -167,6 +177,10 @@ export function ChannelInfoModal({
         throw new Error(msg || "Failed to update description");
       }
 
+      const data = await res.json().catch(() => ({}));
+      if (data?.channel?.description !== undefined) {
+        setEditDescription(data.channel.description ?? "");
+      }
       toast({ title: "Description updated" });
       await Promise.resolve(onChannelUpdated?.());
       setIsEditingDescription(false);

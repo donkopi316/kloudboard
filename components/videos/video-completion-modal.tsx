@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Loader2, DollarSign, AlertCircle, Check, Users } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { ContributorSelection } from "@/lib/types/economy.types";
+import { createClient } from "@/lib/supabase/client";
 
 interface VideoCompletionModalProps {
   open: boolean;
@@ -92,11 +93,24 @@ export function VideoCompletionModal({
     try {
       setLoading(true);
 
-      const teamRes = await fetch(`/api/projects/${projectId}/team`);
+      const supabase = createClient();
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      const authHeaders = {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      };
+
+      const teamRes = await fetch(`/api/projects/${projectId}/team`, {
+        credentials: "include",
+        headers: authHeaders,
+      });
       if (!teamRes.ok) throw new Error("Failed to fetch team");
       const teamData = await teamRes.json();
 
-      const profilesRes = await fetch(`/api/projects/${projectId}/payment-profiles`);
+      const profilesRes = await fetch(`/api/projects/${projectId}/payment-profiles`, {
+        credentials: "include",
+        headers: authHeaders,
+      });
       let profilesMap = new Map<string, number>();
 
       if (profilesRes.ok) {
@@ -113,7 +127,10 @@ export function VideoCompletionModal({
             let payoutRate = profilesMap.get(m.user_id) || 0;
 
             try {
-              const configRes = await fetch(`/api/projects/${projectId}/team/${m.id}/payout-config`);
+              const configRes = await fetch(`/api/projects/${projectId}/team/${m.id}/payout-config`, {
+                credentials: "include",
+                headers: authHeaders,
+              });
               if (configRes.ok) {
                 const configData = await configRes.json();
                 if (configData.config?.type === 'per_item' && configData.config?.amount > 0) {
@@ -188,9 +205,17 @@ export function VideoCompletionModal({
         amount_override: c.amount !== c.default_rate ? c.amount : undefined,
       }));
 
+      const supabase = createClient();
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+
       const res = await fetch(`/api/projects/${projectId}/videos/${videoId}/complete`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        credentials: "include",
         body: JSON.stringify({ contributors }),
       });
 
@@ -241,7 +266,7 @@ export function VideoCompletionModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg" style={{ paddingBottom: "10vh" }}>
+      <DialogContent className="max-w-lg bg-[#ffffff]" style={{ paddingBottom: "10vh" }}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Check className="h-5 w-5 text-green-600" />

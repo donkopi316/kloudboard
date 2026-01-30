@@ -77,7 +77,7 @@ export async function PATCH(
     }
 
     const body = await request.json();
-    const { name, description, checklist_items } = body;
+    const { name, description, checklist_items, stage } = body;
 
     const serviceClient = createServiceClient();
 
@@ -100,6 +100,47 @@ export async function PATCH(
         { error: "Failed to update template" },
         { status: 500 }
       );
+    }
+
+    if (typeof stage === "string" && stage.trim()) {
+      const stageName = stage.trim();
+      const { data: existing } = await serviceClient
+        .from("template_stage_checklists")
+        .select("id")
+        .eq("template_id", templateId)
+        .limit(1);
+
+      if (existing && existing.length > 0) {
+        const { error: stageError } = await serviceClient
+          .from("template_stage_checklists")
+          .update({ stage_name: stageName })
+          .eq("template_id", templateId);
+
+        if (stageError) {
+          console.error("Error updating template stage:", stageError);
+          return NextResponse.json(
+            { error: "Failed to update template stage" },
+            { status: 500 }
+          );
+        }
+      } else {
+        const { error: insertError } = await serviceClient
+          .from("template_stage_checklists")
+          .insert({
+            template_id: templateId,
+            title: "",
+            stage_name: stageName,
+            order_index: 1,
+          });
+
+        if (insertError) {
+          console.error("Error inserting template stage:", insertError);
+          return NextResponse.json(
+            { error: "Failed to update template stage" },
+            { status: 500 }
+          );
+        }
+      }
     }
 
     if (checklist_items !== undefined) {
