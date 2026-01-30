@@ -19,7 +19,7 @@ async function ensureProjectMember(projectId: string, request: NextRequest) {
       );
       const { data: { user: u }, error } = await client.auth.getUser(token);
       if (!error && u) user = u;
-    } catch {}
+    } catch { }
   }
   if (!user) {
     const { data: { user: cookieUser }, error } = await supabase.auth.getUser();
@@ -56,10 +56,18 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ profiles: [] });
     }
 
+    // project_members from Supabase can be array (FK relation) or single object
+    type ConfigRow = { amount?: unknown; project_members?: { user_id?: string } | { user_id?: string }[] };
+    const getUserId = (c: ConfigRow): string | undefined => {
+      const pm = c.project_members;
+      if (!pm) return undefined;
+      return Array.isArray(pm) ? pm[0]?.user_id : pm?.user_id;
+    };
+
     const profiles = configs
-      .filter((c: { project_members?: { user_id?: string } }) => c.project_members?.user_id)
-      .map((c: { amount: number; project_members: { user_id: string } }) => ({
-        user_id: c.project_members.user_id,
+      .filter((c: ConfigRow) => !!getUserId(c))
+      .map((c: ConfigRow) => ({
+        user_id: getUserId(c)!,
         default_rate_per_video: Number(c.amount) || 0,
       }));
 
