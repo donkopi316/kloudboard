@@ -780,32 +780,7 @@
   }
 
   .visible-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: #1f2937;
-  }
-
-  /* Time picker scrollbar: thinner, fill #f5f5f5 */
-  .time-picker-scrollbar {
-    scrollbar-width: thin;
-    scrollbar-color: #d4d4d4 #f5f5f5;
-  }
-
-  .time-picker-scrollbar::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-
-  .time-picker-scrollbar::-webkit-scrollbar-track {
-    background: #f5f5f5;
-    border-radius: 100vh;
-  }
-
-  .time-picker-scrollbar::-webkit-scrollbar-thumb {
-    background: #d4d4d4;
-    border-radius: 100vh;
-  }
-
-  .time-picker-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: #a3a3a3;
+    background: #2563eb;
   }
 }
 .outline-none {

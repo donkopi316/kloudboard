@@ -14,6 +14,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
+import { ClientOnly } from "@/components/ui/client-only";
 
 interface WeekViewProps {
     onEventClick: (event: CalendarEvent) => void;
@@ -306,16 +307,24 @@ export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClear
                         </PopoverContent>
                     </Popover>
 
-                    <Select value={view} onValueChange={(v: any) => setView(v)}>
-                        <SelectTrigger className="w-[100px] h-9 border-[#E4E7EB]">
-                            <SelectValue placeholder="View" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="month">Month</SelectItem>
-                            <SelectItem value="week">Week</SelectItem>
-                            <SelectItem value="day">Day</SelectItem>
-                        </SelectContent>
-                    </Select>
+                    <ClientOnly
+                        fallback={
+                            <div className="w-[100px] h-9 rounded-lg border border-[#E4E7EB] bg-white flex items-center justify-between px-3.5 py-2 text-sm" aria-hidden>
+                                View
+                            </div>
+                        }
+                    >
+                        <Select value={view} onValueChange={(v: any) => setView(v)}>
+                            <SelectTrigger className="w-[100px] h-9 border-[#E4E7EB]">
+                                <SelectValue placeholder="View" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="month">Month</SelectItem>
+                                <SelectItem value="week">Week</SelectItem>
+                                <SelectItem value="day">Day</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </ClientOnly>
 
                     <Button
                         onClick={onNewEvent}

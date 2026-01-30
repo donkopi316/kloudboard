@@ -44,7 +44,7 @@ export function EventDetailDialog({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-[500px] bg-white">
                 <DialogHeader>
-                    {}
+                    { }
                     <div className="flex items-center gap-2 mb-2">
                         {isDeadline && (
                             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100">
@@ -75,7 +75,7 @@ export function EventDetailDialog({
                 </DialogHeader>
 
                 <div className="space-y-4 pt-4">
-                    {}
+                    { }
                     <div className="flex items-start gap-3 text-sm">
                         <CalendarIcon className="h-5 w-5 text-gray-400 mt-0.5" />
                         <div>
@@ -101,14 +101,14 @@ export function EventDetailDialog({
                         </div>
                     </div>
 
-                    {}
+                    { }
                     {event.description && (
                         <div className="bg-gray-50 px-4 py-3 rounded-lg">
                             <p className="text-sm text-gray-700 leading-relaxed">{event.description}</p>
                         </div>
                     )}
 
-                    {}
+                    { }
                     {isDeadline && event.status && (
                         <div className="flex items-center gap-2">
                             <span className="text-sm text-gray-600">Status:</span>
@@ -118,7 +118,7 @@ export function EventDetailDialog({
                         </div>
                     )}
 
-                    {}
+                    { }
                     {isMeeting && event.meet_link && (
                         <a
                             href={event.meet_link}
@@ -133,12 +133,12 @@ export function EventDetailDialog({
                     )}
                 </div>
 
-                {}
+                { }
                 <div className="flex gap-2 pt-4 border-t">
                     <Button variant="outline" onClick={() => onOpenChange(false)} className="flex-1">
                         Close
                     </Button>
-                    {isEvent && (
+                    {(isEvent) && (
                         <>
                             <Button variant="outline" onClick={onEdit}>
                                 <Edit2 className="h-4 w-4 mr-2" />

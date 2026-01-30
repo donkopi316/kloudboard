@@ -1,8 +1,6 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-
-import { apiFetch } from "@/lib/api-client";
 import { useParams, useSearchParams } from "next/navigation";
 import { HardDrive, Search } from "lucide-react";
 import { DriveContentSkeleton } from "@/components/skeletons/drive-skeleton";
@@ -96,21 +94,38 @@ export default function ProjectDrivePage() {
         params.set("parent_id", currentFolder);
       }
 
-      // Use Next.js API route instead of backend
-      const url = `/api/projects/${projectId}/drive/files?${params.toString()}`;
+      const rawBase =
+        process.env.NEXT_PUBLIC_BACKEND_URL ||
+        process.env.NEXT_PUBLIC_BASE_URL ||
+        "http://localhost:5000";
+      const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
+
+      const url = `${base}/api/projects/${projectId}/drive/files?${params.toString()}`;
       console.log('[Drive] Fetching files from:', url);
-      
+
       const { createClient } = await import("@/lib/supabase/client");
+      const { getAccessToken } = await import("@/lib/utils/token");
       const supabase = createClient();
-      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-      
+      let token: string | null = getAccessToken();
+
+      if (!token) {
+        try {
+          const { data: { session }, error } = await supabase.auth.getSession();
+          if (session?.access_token && !error) {
+            token = session.access_token;
+          }
+        } catch (error) {
+          console.warn('[Drive] Failed to get session from Supabase:', error);
+        }
+      }
+
       const headers: HeadersInit = {
         'Content-Type': 'application/json',
       };
-      if (session?.access_token && !sessionError) {
-        headers.Authorization = `Bearer ${session.access_token}`;
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
       }
-      
+
       const response = await fetch(url, {
         credentials: "include",
         headers,
@@ -129,36 +144,50 @@ export default function ProjectDrivePage() {
           statusText: response.statusText,
           error: errorData
         });
-        
+
         if (response.status === 401) {
-          setLoadError("Please sign in to access drive files");
-          setFiles([]);
-          setLoading(false);
-          return;
+          try {
+            const { createClient } = await import("@/lib/supabase/client");
+            const supabase = createClient();
+            const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+
+            if (session?.access_token && !sessionError) {
+              console.log('[Drive] Retrying with fresh token...');
+              const retryHeaders: HeadersInit = {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${session.access_token}`,
+              };
+
+              const retryResponse = await fetch(url, {
+                credentials: "include",
+                headers: retryHeaders,
+              });
+
+              if (retryResponse.ok) {
+                const retryData = await retryResponse.json();
+                setFiles(retryData.files || []);
+                setLoading(false);
+                return;
+              }
+            }
+          } catch (retryError) {
+            console.error('[Drive] Retry failed:', retryError);
+          }
         }
-        
-        if (response.status === 404) {
-          setFiles([]);
-          setLoading(false);
-          return;
-        }
-        
-        setLoadError(errorData.error || errorData.details || "Failed to fetch files");
-        setFiles([]);
-        setLoading(false);
-        return;
+
+        throw new Error(errorData.error || errorData.details || "Failed to fetch files");
       }
 
       const data = await response.json();
       const filesList = data.files || [];
-      
+
       console.log('[Drive] Files fetched successfully:', {
         count: filesList.length,
         files: filesList.map((f: DriveFile) => ({ id: f.id, name: f.name }))
       });
-      
+
       setFiles(filesList);
-      
+
       if (filesList.length > 0) {
         console.log('[Drive] Files list updated, total files:', filesList.length);
       }
@@ -194,7 +223,7 @@ export default function ProjectDrivePage() {
           const { getAccessToken } = await import("@/lib/utils/token");
           const supabase = createClient();
           let token: string | null = getAccessToken();
-          
+
           if (!token) {
             try {
               const { data: { session }, error } = await supabase.auth.getSession();
@@ -205,14 +234,14 @@ export default function ProjectDrivePage() {
               console.warn('[Drive] Failed to get session for file fetch:', error);
             }
           }
-          
+
           const headers: HeadersInit = {
             'Content-Type': 'application/json',
           };
           if (token) {
             headers.Authorization = `Bearer ${token}`;
           }
-          
+
           const response = await fetch(
             `/api/projects/${projectId}/drive/files/${fileId}`,
             {
@@ -309,10 +338,10 @@ export default function ProjectDrivePage() {
         prev: prevCompletedCountRef.current,
         current: completedCount
       });
-      
+
       fetchFiles();
       refreshQuota();
-      
+
       const refreshTimes = [500, 1000, 2000, 3000, 5000];
       refreshTimes.forEach(delay => {
         setTimeout(() => {
@@ -328,22 +357,22 @@ export default function ProjectDrivePage() {
   useEffect(() => {
     if (prevIsUploadingRef.current && !isUploading && completedCount > 0) {
       console.log('[Drive] Upload finished (isUploading changed), refreshing...');
-      
+
       fetchFiles();
       refreshQuota();
-      
+
       setTimeout(() => {
         console.log('[Drive] Refresh after upload finished (1.5s)');
         fetchFiles();
         refreshQuota();
       }, 1500);
-      
+
       setTimeout(() => {
         console.log('[Drive] Refresh after upload finished (3s)');
         fetchFiles();
         refreshQuota();
       }, 3000);
-      
+
       setTimeout(() => {
         console.log('[Drive] Refresh after upload finished (5s)');
         fetchFiles();
@@ -360,7 +389,7 @@ export default function ProjectDrivePage() {
         fetchFiles();
         refreshQuota();
       }, 500);
-      
+
       return () => clearTimeout(timeoutId);
     }
   }, [uploadModalOpen, completedCount, fetchFiles, refreshQuota]);
@@ -368,7 +397,7 @@ export default function ProjectDrivePage() {
   useEffect(() => {
     const handleUploadComplete = (event: CustomEvent) => {
       const { projectId: uploadProjectId, parentId, fileName } = event.detail;
-      
+
       console.log('[Drive] Received fileUploadCompleted event:', {
         uploadProjectId,
         currentProjectId: projectId,
@@ -377,14 +406,14 @@ export default function ProjectDrivePage() {
         fileName,
         matches: uploadProjectId === projectId
       });
-      
+
       if (uploadProjectId === projectId) {
         if (!currentFolder || parentId === currentFolder) {
           console.log('[Drive] Refreshing files after upload completion event');
-          
+
           fetchFiles();
           refreshQuota();
-          
+
           const refreshDelays = [300, 800, 1500, 2500, 4000, 6000];
           refreshDelays.forEach((delay, index) => {
             setTimeout(() => {
@@ -401,7 +430,7 @@ export default function ProjectDrivePage() {
 
     if (typeof window !== 'undefined') {
       window.addEventListener('fileUploadCompleted', handleUploadComplete as EventListener);
-      
+
       return () => {
         window.removeEventListener('fileUploadCompleted', handleUploadComplete as EventListener);
       };
@@ -435,7 +464,7 @@ export default function ProjectDrivePage() {
       const { getAccessToken } = await import("@/lib/utils/token");
       const supabase = createClient();
       let token: string | null = getAccessToken();
-      
+
       if (!token) {
         try {
           const { data: { session }, error } = await supabase.auth.getSession();
@@ -446,17 +475,17 @@ export default function ProjectDrivePage() {
           console.warn('[Drive] Failed to get session for delete:', error);
         }
       }
-      
+
       const headers: HeadersInit = {
         'Content-Type': 'application/json',
       };
       if (token) {
         headers.Authorization = `Bearer ${token}`;
       }
-      
+
       await Promise.all(
         fileIds.map((id) =>
-          apiFetch(`/api/projects/${projectId}/drive/files/${id}`, {
+          fetch(`/api/projects/${projectId}/drive/files/${id}`, {
             method: "DELETE",
             credentials: "include",
             headers,
@@ -485,7 +514,7 @@ export default function ProjectDrivePage() {
       const { getAccessToken } = await import("@/lib/utils/token");
       const supabase = createClient();
       let token: string | null = getAccessToken();
-      
+
       if (!token) {
         try {
           const { data: { session }, error } = await supabase.auth.getSession();
@@ -496,14 +525,14 @@ export default function ProjectDrivePage() {
           console.warn('[Drive] Failed to get session for rename:', error);
         }
       }
-      
+
       const headers: HeadersInit = {
         "Content-Type": "application/json",
       };
       if (token) {
         headers.Authorization = `Bearer ${token}`;
       }
-      
+
       const response = await fetch(
         `/api/projects/${projectId}/drive/files/${fileId}`,
         {

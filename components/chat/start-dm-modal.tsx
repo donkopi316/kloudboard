@@ -49,7 +49,7 @@ export function StartDMModal({
       }
 
       const data = await response.json();
-      
+
       toast({
         title: "Success",
         description: "Direct message started",

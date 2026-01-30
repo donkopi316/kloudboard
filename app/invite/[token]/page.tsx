@@ -35,11 +35,11 @@ export default function InvitationPage({ params }: PageProps) {
     async function init() {
       const resolvedParams = await params;
       setToken(resolvedParams.token);
-      
+
       const user = auth?.user;
-      
+
       await loadInvitation(resolvedParams.token);
-      
+
       if (user && localStorage.getItem("justSignedUp") === "true") {
         localStorage.removeItem("justSignedUp");
         setTimeout(() => {
@@ -47,7 +47,7 @@ export default function InvitationPage({ params }: PageProps) {
         }, 500);
       }
     }
-    
+
     init();
   }, [params, supabase, auth]);
 
@@ -66,7 +66,7 @@ export default function InvitationPage({ params }: PageProps) {
     const user = auth?.user;
     if (!user) {
       localStorage.setItem("pendingInvitation", token);
-      
+
       toast({
         title: "Sign up required",
         description: "Please sign up or log in to accept this invitation",
@@ -89,7 +89,7 @@ export default function InvitationPage({ params }: PageProps) {
           title: "Invitation accepted",
           description: "You've been added to the project team",
         });
-        
+
         setTimeout(() => {
           if (data.project?.id) {
             router.push(`/project/${data.project.id}`);
@@ -138,7 +138,7 @@ export default function InvitationPage({ params }: PageProps) {
           title: "Invitation declined",
           description: "You've declined the invitation",
         });
-        
+
         setTimeout(() => {
           router.push("/dashboard");
         }, 2000);
@@ -246,7 +246,7 @@ export default function InvitationPage({ params }: PageProps) {
               </p>
             </div>
           )}
-          
+
           <div className="space-y-2 text-sm">
             <div className="flex items-center gap-2 text-muted-foreground">
               <Shield className="h-4 w-4" />

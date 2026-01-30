@@ -2,7 +2,7 @@
 
 export const dynamic = "force-dynamic";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 
 import { apiFetch } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
@@ -36,7 +36,7 @@ import {
 import { MonthView } from "@/components/calendar/views/month-view";
 import { WeekView } from "@/components/calendar/views/week-view";
 import { DayView } from "@/components/calendar/views/day-view";
-import { isSameDay, parseISO, format } from "date-fns";
+import { isSameDay, parseISO, format, startOfMinute, isEqual } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth-context";
 interface VideoEvent {
@@ -98,6 +98,7 @@ function CalendarPageContent() {
   const { toast } = useToast();
   const router = useRouter();
   const user = useAuth();
+  const notifiedStartKeysRef = useRef<Set<string>>(new Set());
   const supabase = createClient();
 
   type DayDetailsEvent = {
@@ -149,15 +150,18 @@ function CalendarPageContent() {
 
   const checkGoogleConnection = useCallback(async () => {
     try {
-      if (user) {
-        const { data } = await supabase
-          .from("users")
-          .select("google_refresh_token")
-          .eq("id", user.user.id)
-          .single();
-
-        setIsGoogleConnected(!!data?.google_refresh_token);
+      const userId = user?.user?.id;
+      if (!userId) {
+        setCheckingGoogleConnection(false);
+        return;
       }
+      const { data } = await supabase
+        .from("users")
+        .select("google_refresh_token")
+        .eq("id", userId)
+        .single();
+
+      setIsGoogleConnected(!!data?.google_refresh_token);
     } catch (error) {
       console.error("Error checking Google connection:", error);
     } finally {
@@ -166,8 +170,10 @@ function CalendarPageContent() {
   }, [user, supabase]);
 
   useEffect(() => {
-    if (user) {
+    if (user?.user?.id) {
       checkGoogleConnection();
+    } else {
+      setCheckingGoogleConnection(false);
     }
   }, [user, checkGoogleConnection]);
 
@@ -305,6 +311,42 @@ function CalendarPageContent() {
     filters,
     setEvents,
   ]);
+
+  // Notify when current time matches an event/meeting start time
+  useEffect(() => {
+    const checkStartTimeMatch = () => {
+      const now = new Date();
+      const nowMinute = startOfMinute(now);
+
+      for (const event of events) {
+        let startIso: string | undefined;
+        if (event.type === "meeting" && event.start_time) {
+          startIso = event.start_time;
+        } else if (event.type === "reminder" && event.event_date) {
+          startIso = event.event_date;
+        }
+        if (!startIso) continue;
+
+        const startDate = parseISO(startIso);
+        const startMinute = startOfMinute(startDate);
+        if (!isEqual(nowMinute, startMinute)) continue;
+
+        const key = `${event.uniqueKey ?? event.id}-${startIso}`;
+        if (notifiedStartKeysRef.current.has(key)) continue;
+        notifiedStartKeysRef.current.add(key);
+
+        const label = event.type === "meeting" ? "Meeting" : "Event";
+        toast({
+          title: `${label} starting now`,
+          description: event.title,
+        });
+      }
+    };
+
+    checkStartTimeMatch();
+    const interval = setInterval(checkStartTimeMatch, 20000);
+    return () => clearInterval(interval);
+  }, [events, toast]);
 
   const fetchUpcomingVideos = async () => {
     if (!currentProjectId) return;
@@ -814,7 +856,7 @@ function CalendarPageContent() {
                   onEventClick={handleEventClick}
                   onTimeSlotClick={handleTimeSlotClick}
                   onRangeSelect={handleRangeSelect}
-                  onClearDragState={() => {}}
+                  onClearDragState={() => { }}
                   onNewEvent={() => setEventDialogOpen(true)}
                 />
               )}
@@ -823,7 +865,7 @@ function CalendarPageContent() {
                   onEventClick={handleEventClick}
                   onTimeSlotClick={handleTimeSlotClick}
                   onRangeSelect={handleRangeSelect}
-                  onClearDragState={() => {}}
+                  onClearDragState={() => { }}
                   onNewEvent={() => setEventDialogOpen(true)}
                 />
               )}

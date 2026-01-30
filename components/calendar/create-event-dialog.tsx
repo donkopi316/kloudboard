@@ -309,10 +309,6 @@ export function CreateEventDialog({
 
             const startDateTime = parseDateTime(startDate, startTime);
             const endDateTime = parseDateTime(endDate, endTime);
-            const duration = Math.round((endDateTime.getTime() - startDateTime.getTime()) / 60000);
-
-            const dateStr = format(startDate, "yyyy-MM-dd");
-            const timeStr = startTime;
 
             const headers = await getAuthHeaders();
             const url = `${apiBase || ''}/api/meetings${projectId ? `?projectId=${projectId}` : ''}`;
@@ -321,14 +317,9 @@ export function CreateEventDialog({
                 headers,
                 body: JSON.stringify({
                     title,
-                    description,
-                    date: dateStr,
-                    time: timeStr,
-                    duration,
-                    attendees: attendees.map(a => ({
-                        email: a.email,
-                        name: a.name,
-                    })),
+                    description: description || undefined,
+                    scheduledFor: startDateTime.toISOString(),
+                    endTime: endDateTime.toISOString(),
                 }),
             });
 

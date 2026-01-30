@@ -236,9 +236,8 @@ function AttachmentCard({
           <SimpleTooltip content="Delete" side="bottom">
             <button
               onClick={handleDeleteClick}
-              className={`p-1.5 bg-white rounded-md shadow-md transition-colors ${
-                previewMode ? "opacity-50" : "hover:bg-red-50"
-              }`}
+              className={`p-1.5 bg-white rounded-md shadow-md transition-colors ${previewMode ? "opacity-50" : "hover:bg-red-50"
+                }`}
               disabled={previewMode}
             >
               <X className={`h-3.5 w-3.5 ${previewMode ? "text-gray-400" : "text-gray-500 hover:text-red-500"}`} />

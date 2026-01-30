@@ -227,7 +227,7 @@ export function ManageColumnsModal({
                   <div className="cursor-move text-gray-400">
                     <GripVertical className="h-5 w-5" />
                   </div>
-                  
+
                   <div
                     className="w-8 h-8 rounded-[5px] shrink-0"
                     style={{ backgroundColor: stage.color }}
@@ -293,7 +293,7 @@ export function ManageColumnsModal({
 
           <div className="space-y-4 pt-4 border-t border-gray-200">
             <Label className="text-base font-semibold text-gray-900">Add New Column</Label>
-            
+
             <div className="space-y-3">
               <div>
                 <Label htmlFor="newColumnName" className="text-base font-semibold text-gray-900">Column Name</Label>
@@ -326,8 +326,8 @@ export function ManageColumnsModal({
         </div>
 
         <DialogFooter>
-          <Button 
-            variant="outline" 
+          <Button
+            variant="outline"
             onClick={() => onOpenChange(false)}
             className="!rounded-[5px] bg-white text-gray-600 hover:bg-gray-50 border-0 font-normal"
           >

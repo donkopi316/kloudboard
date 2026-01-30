@@ -137,7 +137,7 @@ function DrivePageContent() {
 
   const currentProjectId = projectId || getProjectId();
   const { completedCount, isUploading } = useProjectUploads(currentProjectId);
-  
+
   useEffect(() => {
     console.log('[Drive] Upload tracking state:', {
       projectId,
@@ -259,27 +259,27 @@ function DrivePageContent() {
   const uploadModalClosedRef = useRef(true);
   const wasUploadingRef = useRef(false);
   const refreshIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  
+
   useEffect(() => {
     if (completedCount !== prevCompletedCountRef.current) {
       console.log(`[Drive] completedCount changed: ${prevCompletedCountRef.current} -> ${completedCount}, currentProjectId: ${currentProjectId}`);
       prevCompletedCountRef.current = completedCount;
     }
   }, [completedCount, currentProjectId]);
-  
+
   useEffect(() => {
     if (completedCount > prevCompletedCountRef.current && currentProjectId) {
       console.log(`[Drive] Upload completed detected! Count: ${prevCompletedCountRef.current} -> ${completedCount}`);
-      
+
       if (refreshIntervalRef.current) {
         clearInterval(refreshIntervalRef.current);
         refreshIntervalRef.current = null;
       }
-      
+
       console.log('[Drive] Immediate refresh after upload completion');
       fetchFiles();
       refreshQuota();
-      
+
       const delays = [500, 1000, 2000, 3000, 5000];
       delays.forEach((delay, index) => {
         setTimeout(() => {
@@ -288,14 +288,14 @@ function DrivePageContent() {
           refreshQuota();
         }, delay);
       });
-      
+
       let pollCount = 0;
       refreshIntervalRef.current = setInterval(() => {
         pollCount++;
         console.log(`[Drive] Polling for new files (attempt ${pollCount})`);
         fetchFiles();
         refreshQuota();
-        
+
         if (pollCount >= 5) {
           if (refreshIntervalRef.current) {
             clearInterval(refreshIntervalRef.current);
@@ -303,7 +303,7 @@ function DrivePageContent() {
           }
         }
       }, 2000);
-      
+
       return () => {
         if (refreshIntervalRef.current) {
           clearInterval(refreshIntervalRef.current);
@@ -320,25 +320,25 @@ function DrivePageContent() {
       console.log('[Drive] Upload state changed: uploading -> not uploading');
       fetchFiles();
       refreshQuota();
-      
+
       const timeout1 = setTimeout(() => {
         console.log('[Drive] Refresh after upload state change (1.5s)');
         fetchFiles();
         refreshQuota();
       }, 1500);
-      
+
       const timeout2 = setTimeout(() => {
         console.log('[Drive] Refresh after upload state change (3s)');
         fetchFiles();
         refreshQuota();
       }, 3000);
-      
+
       const timeout3 = setTimeout(() => {
         console.log('[Drive] Refresh after upload state change (5s)');
         fetchFiles();
         refreshQuota();
       }, 5000);
-      
+
       wasUploadingRef.current = false;
       return () => {
         clearTimeout(timeout1);
@@ -355,7 +355,7 @@ function DrivePageContent() {
   useEffect(() => {
     if (!uploadModalOpen && uploadModalClosedRef.current === false) {
       console.log('[Drive] Upload modal closed, refreshing files. currentProjectId:', currentProjectId);
-      
+
       const projectIdToUse = currentProjectId || getProjectId();
       if (projectIdToUse) {
         const timeoutId = setTimeout(() => {
@@ -383,31 +383,31 @@ function DrivePageContent() {
     const handleUploadComplete = (event: CustomEvent) => {
       const { projectId: uploadProjectId, parentId } = event.detail;
       const currentProjectId = getProjectId();
-      
+
       console.log('[Drive] Received fileUploadCompleted event:', {
         uploadProjectId,
         currentProjectId,
         matches: uploadProjectId === currentProjectId
       });
-      
+
       if (uploadProjectId === currentProjectId) {
         if (!currentFolder || parentId === currentFolder) {
           console.log('[Drive] Refreshing files after upload completion event');
           fetchFiles();
           refreshQuota();
-          
+
           setTimeout(() => {
             console.log('[Drive] Refresh after upload event (1s)');
             fetchFiles();
             refreshQuota();
           }, 1000);
-          
+
           setTimeout(() => {
             console.log('[Drive] Refresh after upload event (2s)');
             fetchFiles();
             refreshQuota();
           }, 2000);
-          
+
           setTimeout(() => {
             console.log('[Drive] Refresh after upload event (3s)');
             fetchFiles();
@@ -418,7 +418,7 @@ function DrivePageContent() {
     };
 
     window.addEventListener('fileUploadCompleted', handleUploadComplete as EventListener);
-    
+
     return () => {
       window.removeEventListener('fileUploadCompleted', handleUploadComplete as EventListener);
     };
@@ -569,76 +569,76 @@ function DrivePageContent() {
           />
 
           <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
-              {quota && !bannerDismissed && warningLevel !== "ok" && (
-                <StorageLimitBanner
-                  quota={quota}
-                  warningLevel={warningLevel}
-                  onAddStorage={() =>
-                    router.push("/dashboard/settings?tab=billing")
-                  }
-                  onDismiss={() => setBannerDismissed(true)}
-                  className="mx-5 my-3"
-                />
-              )}
-
-              {/* Breadcrumb navigation */}
-              {activeSection === 'my-drive' && folderPath.length > 0 && (
-                <div className="flex items-center gap-1 px-5 py-3 border-b border-gray-200 bg-white">
-                  <button
-                    onClick={() => handleNavigateToFolder(-1)}
-                    className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
-                  >
-                    <Home className="h-4 w-4" />
-                    <span>My Storage</span>
-                  </button>
-                  {folderPath.map((folder, index) => (
-                    <div key={folder.id} className="flex items-center gap-1">
-                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                      <button
-                        onClick={() => handleNavigateToFolder(index)}
-                        className={cn(
-                          "text-sm transition-colors",
-                          index === folderPath.length - 1
-                            ? "text-foreground font-medium"
-                            : "text-muted-foreground hover:text-foreground"
-                        )}
-                      >
-                        {folder.name}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {debouncedSearch && (
-                <div className="flex items-center gap-2 px-5 py-2 bg-gray-50 border-b border-[#E4E7EB]">
-                  <Search className="h-4 w-4 text-muted-foreground" />
-                  <span className="text-sm text-foreground">
-                    {loading
-                      ? "Searching..."
-                      : `${files.length} result${files.length !== 1 ? "s" : ""} for "${debouncedSearch}"`}
-                  </span>
-                  <button
-                    onClick={() => setSearchQuery("")}
-                    className="ml-auto text-sm text-muted-foreground hover:text-foreground font-medium"
-                  >
-                    Clear
-                  </button>
-                </div>
-              )}
-
-              <DriveContent
-                files={filteredFiles}
-                viewMode={viewMode}
-                selectedItems={selectedItems}
-                onSelectItem={handleSelectItem}
-                onSelectAll={handleSelectAll}
-                onOpenFolder={handleOpenFolder}
-                onPreviewFile={handlePreviewFile}
-                onUpload={() => setUploadModalOpen(true)}
-                onCreateFolder={() => setCreateFolderModalOpen(true)}
-                section={activeSection}
+            {quota && !bannerDismissed && warningLevel !== "ok" && (
+              <StorageLimitBanner
+                quota={quota}
+                warningLevel={warningLevel}
+                onAddStorage={() =>
+                  router.push("/dashboard/settings?tab=billing")
+                }
+                onDismiss={() => setBannerDismissed(true)}
+                className="mx-5 my-3"
               />
+            )}
+
+            {/* Breadcrumb navigation */}
+            {activeSection === 'my-drive' && folderPath.length > 0 && (
+              <div className="flex items-center gap-1 px-5 py-3 border-b border-gray-200 bg-white">
+                <button
+                  onClick={() => handleNavigateToFolder(-1)}
+                  className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  <Home className="h-4 w-4" />
+                  <span>My Storage</span>
+                </button>
+                {folderPath.map((folder, index) => (
+                  <div key={folder.id} className="flex items-center gap-1">
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                    <button
+                      onClick={() => handleNavigateToFolder(index)}
+                      className={cn(
+                        "text-sm transition-colors",
+                        index === folderPath.length - 1
+                          ? "text-foreground font-medium"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {folder.name}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {debouncedSearch && (
+              <div className="flex items-center gap-2 px-5 py-2 bg-gray-50 border-b border-[#E4E7EB]">
+                <Search className="h-4 w-4 text-muted-foreground" />
+                <span className="text-sm text-foreground">
+                  {loading
+                    ? "Searching..."
+                    : `${files.length} result${files.length !== 1 ? "s" : ""} for "${debouncedSearch}"`}
+                </span>
+                <button
+                  onClick={() => setSearchQuery("")}
+                  className="ml-auto text-sm text-muted-foreground hover:text-foreground font-medium"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+
+            <DriveContent
+              files={filteredFiles}
+              viewMode={viewMode}
+              selectedItems={selectedItems}
+              onSelectItem={handleSelectItem}
+              onSelectAll={handleSelectAll}
+              onOpenFolder={handleOpenFolder}
+              onPreviewFile={handlePreviewFile}
+              onUpload={() => setUploadModalOpen(true)}
+              onCreateFolder={() => setCreateFolderModalOpen(true)}
+              section={activeSection}
+            />
           </main>
         </div>
       </PageContentFullHeight>

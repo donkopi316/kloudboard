@@ -50,16 +50,16 @@ const CalendarContext = createContext<CalendarContextType | undefined>(undefined
 
 export function CalendarProvider({ children }: { children: React.ReactNode }) {
     const [currentDate, setCurrentDate] = useState(new Date());
-    const [view, setViewState] = useState<'month' | 'week' | 'day'>(() => {
-        if (typeof window !== 'undefined') {
-            const savedView = localStorage.getItem('calendarView');
-            if (savedView === 'month' || savedView === 'week' || savedView === 'day') {
-                return savedView;
-            }
-        }
-        return 'month';
-    });
+    const [view, setViewState] = useState<'month' | 'week' | 'day'>('month');
     const [events, setEvents] = useState<CalendarEvent[]>([]);
+
+    // Restore saved view from localStorage after mount to avoid hydration mismatch
+    useEffect(() => {
+        const savedView = localStorage.getItem('calendarView');
+        if (savedView === 'month' || savedView === 'week' || savedView === 'day') {
+            setViewState(savedView);
+        }
+    }, []);
     const [filters, setFilters] = useState<CalendarFilters>({
         videos: true,
         meetings: true,
