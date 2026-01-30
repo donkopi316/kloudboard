@@ -30,8 +30,6 @@ export interface ChannelMessage {
   is_deleted: boolean;
   created_at: string;
   updated_at: string;
-  /** URLs of file attachments (e.g. from B2); messages from uploads use this instead of "📎 " prefix in content */
-  attachments?: string[];
 }
 
 export interface ChatChannelWithMembers extends ChatChannel {

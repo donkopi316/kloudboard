@@ -8,9 +8,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
-import { playChatSound, shouldPlayInboxSound } from "@/lib/notifications/notification-helpers";
-import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
-import { useToast } from "@/hooks/use-toast";
+import { playChatSound } from "@/lib/notifications/notification-helpers";
 
 interface InboxItem {
   id: string;
@@ -26,24 +24,6 @@ interface InboxItem {
   parent_message_content?: string;
 }
 
-function mapInboxItem(row: any): InboxItem {
-  const message = row.message ?? {};
-  const channel = row.channel ?? {};
-  return {
-    id: row.id,
-    type: (row.type || 'dm') as InboxItem['type'],
-    message_id: row.message_id ?? message.id ?? '',
-    channel_id: row.channel_id ?? '',
-    channel_name: channel.name ?? 'Channel',
-    content: message.content ?? row.content ?? '',
-    sender_name: message.user_name ?? row.sender_name ?? 'Unknown',
-    sender_email: message.user_email ?? row.sender_email ?? '',
-    created_at: row.created_at ?? message.created_at ?? new Date().toISOString(),
-    is_read: row.read ?? false,
-    parent_message_content: message.parent_message_content ?? row.parent_message_content,
-  };
-}
-
 interface InboxViewProps {
   projectId: string;
   onOpenMessage?: (channelId: string, messageId: string) => void;
@@ -55,152 +35,46 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
   const [allItems, setAllItems] = useState<InboxItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"unread" | "all">("unread");
-  const [notificationPreferences, setNotificationPreferences] = useState<NotificationPreferences | null>(null);
   const supabase = createClient();
   const previousUnreadCount = useRef<number | null>(null);
-  const unreadItemsRef = useRef<InboxItem[]>([]);
-  const { toast } = useToast();
-
-  // Keep ref in sync with state
-  useEffect(() => {
-    unreadItemsRef.current = unreadItems;
-  }, [unreadItems]);
-
-  // Use flat select only — nested relations (message:channel_messages, etc.) cause 400 from PostgREST
-  const fetchInboxFromSupabase = useCallback(
-    async (userId: string, status: "unread" | "all"): Promise<any[]> => {
-      let q = supabase
-        .from("chat_inbox")
-        .select("id, message_id, channel_id, type, read, created_at, user_id, project_id")
-        .eq("user_id", userId)
-        .eq("project_id", projectId)
-        .order("created_at", { ascending: false });
-      if (status === "unread") {
-        q = q.eq("read", false);
-      }
-      const { data, error } = await q;
-      if (error) return [];
-      const rows = data ?? [];
-      if (rows.length === 0) return [];
-      try {
-        const channelIds = [...new Set(rows.map((r: any) => r.channel_id).filter(Boolean))];
-        const messageIds = [...new Set(rows.map((r: any) => r.message_id).filter(Boolean))];
-        const [channelRes, messageRes] = await Promise.all([
-          channelIds.length ? supabase.from("chat_channels").select("id, name").in("id", channelIds) : { data: [] },
-          messageIds.length ? supabase.from("channel_messages").select("id, content, user_id, created_at").in("id", messageIds) : { data: [] },
-        ]);
-        const channelMap = new Map((channelRes.data ?? []).map((c: { id: string; name: string }) => [c.id, c]));
-        const messageMap = new Map((messageRes.data ?? []).map((m: { id: string; content: string | null }) => [m.id, m]));
-        return rows.map((r: any) => ({
-          ...r,
-          channel: channelMap.get(r.channel_id) ?? { id: r.channel_id, name: "Channel" },
-          message: messageMap.get(r.message_id) ?? { id: r.message_id, content: "", user_id: "", created_at: r.created_at },
-        }));
-      } catch {
-        return rows.map((r: any) => ({
-          ...r,
-          channel: { id: r.channel_id, name: "Channel" },
-          message: { id: r.message_id, content: "", user_id: "", created_at: r.created_at },
-        }));
-      }
-    },
-    [projectId, supabase]
-  );
 
   const fetchInbox = useCallback(async (playSound = false) => {
-    if (!supabase) return;
     try {
-      const session = await supabase.auth.getSession();
-      const accessToken = session.data.session?.access_token;
-      const userId = session.data.session?.user?.id;
-      const headers: HeadersInit = { "Content-Type": "application/json" };
-      if (accessToken) {
-        headers["Authorization"] = `Bearer ${accessToken}`;
-      }
-
-      // Use Supabase as primary source for unread so Catch-up always matches sidebar badge (same chat_inbox)
-      let rawUnread: any[] = [];
-      if (userId) {
-        rawUnread = await fetchInboxFromSupabase(userId, "unread");
-      }
-      if (rawUnread.length === 0) {
-        const unreadRes = await fetch(`/api/projects/${projectId}/chat/inbox?status=unread`, { headers });
-        if (unreadRes.ok) {
-          try {
-            const unreadData = await unreadRes.json();
-            rawUnread = unreadData.items ?? unreadData.inbox ?? [];
-          } catch {
-            rawUnread = [];
-          }
+      const unreadRes = await fetch(`/api/projects/${projectId}/chat/inbox?status=unread`);
+      if (unreadRes.ok) {
+        const unreadData = await unreadRes.json();
+        const newUnreadItems = unreadData.inbox || [];
+        
+        if (playSound && previousUnreadCount.current !== null && newUnreadItems.length > previousUnreadCount.current) {
+          console.log('🔔 New catch-up item! Playing sound...', {
+            previous: previousUnreadCount.current,
+            new: newUnreadItems.length
+          });
+          playChatSound(null);
         }
+        
+        previousUnreadCount.current = newUnreadItems.length;
+        setUnreadItems(newUnreadItems);
       }
-      const newUnreadItems = (rawUnread || []).map((x: any) => mapInboxItem(x));
-      if (playSound && previousUnreadCount.current !== null && newUnreadItems.length > previousUnreadCount.current) {
-        playChatSound(null);
-      }
-      previousUnreadCount.current = newUnreadItems.length;
-      setUnreadItems(newUnreadItems);
 
-      const allRes = await fetch(`/api/projects/${projectId}/chat/inbox?status=all`, { headers });
-      let rawAll: any[] = [];
+      const allRes = await fetch(`/api/projects/${projectId}/chat/inbox?status=all`);
       if (allRes.ok) {
-        try {
-          const allData = await allRes.json();
-          rawAll = allData.items ?? allData.inbox ?? [];
-        } catch {
-          rawAll = [];
-        }
+        const allData = await allRes.json();
+        setAllItems(allData.inbox || []);
       }
-      if (rawAll.length === 0 && userId) {
-        rawAll = await fetchInboxFromSupabase(userId, "all");
-      }
-      setAllItems((rawAll || []).map((x: any) => mapInboxItem(x)));
     } catch (error) {
       console.error("Error fetching inbox:", error);
     }
-  }, [projectId, supabase, fetchInboxFromSupabase]);
-
-  // Load notification preferences
-  useEffect(() => {
-    const loadPreferences = async () => {
-      try {
-        const session = await supabase.auth.getSession();
-        const userId = session.data.session?.user?.id;
-        if (!userId) return;
-
-        const { data, error } = await supabase
-          .from("notification_preferences")
-          .select("*")
-          .eq("user_id", userId)
-          .single();
-
-        if (!error && data) {
-          setNotificationPreferences(data as NotificationPreferences);
-        }
-      } catch (error) {
-        console.error("Error loading notification preferences:", error);
-      }
-    };
-    loadPreferences();
-  }, [supabase]);
+  }, [projectId]);
 
   useEffect(() => {
     const initialFetch = async () => {
       setLoading(true);
-      try {
-        if (supabase) {
-          const session = await supabase.auth.getSession();
-          if (!session.data.session?.access_token) {
-            await new Promise((r) => setTimeout(r, 400));
-          }
-        }
-        await fetchInbox(false);
-      } finally {
-        setLoading(false);
-      }
+      await fetchInbox(false);
+      setLoading(false);
     };
     initialFetch();
-  }, [fetchInbox, supabase]);
+  }, [fetchInbox]);
 
   useEffect(() => {
     const channel = supabase
@@ -212,82 +86,35 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
           schema: "public",
           table: "chat_inbox",
         },
-        async (payload) => {
-          const newItem = payload.new as any;
-          
-          // Get current user to check if this item is for them
-          const session = await supabase.auth.getSession();
-          const userId = session.data.session?.user?.id;
-          
-          // Only process items for current user and current project
-          if (userId && newItem.user_id === userId && newItem.project_id === projectId && !newItem.read) {
-            const itemType = newItem.type as "dm" | "mention" | "thread_reply" | "starred_channel" | "message";
-            
-            // Play sound for catch-up notification based on preferences
-            if (shouldPlayInboxSound(itemType, notificationPreferences)) {
-              console.log("🔊 Playing catch-up notification sound for new inbox item type:", itemType);
-              playChatSound(notificationPreferences);
-            }
-
-            // Show toast for mentions and DMs
-            if (newItem.type === 'mention' || newItem.type === 'dm') {
-              try {
-                // Fetch item details to show meaningful toast
-                const { data } = await supabase
-                  .from("chat_inbox")
-                  .select("id, type, message_id, channel_id")
-                  .eq("id", newItem.id)
-                  .single();
-
-                if (data) {
-                  const typeName = newItem.type === 'mention' ? 'mention' : 'direct message';
-                  const currentCount = unreadItemsRef.current.length + 1;
-
-                  toast({
-                    title: newItem.type === 'mention' ? 'New Mention' : 'New Direct Message',
-                    description: `You have ${currentCount} unread ${typeName}${currentCount > 1 ? 's' : ''}`,
-                    priority: 'high' as const,
-                  });
-                }
-              } catch (error) {
-                // Silently handle - toast is optional
-                console.error('Error fetching inbox item for toast:', error);
-              }
-            }
-          }
-
+        (payload) => {
+          console.log('📬 New inbox item received via realtime:', payload);
           fetchInbox(true);
           if (onInboxRead) onInboxRead();
         }
       )
       .subscribe((status) => {
-        console.log('Inbox realtime subscription status:', status);
+        console.log('📬 Inbox realtime subscription status:', status);
       });
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [projectId, supabase, fetchInbox, onInboxRead, toast, notificationPreferences]);
+  }, [projectId, supabase, fetchInbox, onInboxRead]);
 
   const handleMarkAllAsRead = async () => {
     if (unreadItems.length === 0) return;
 
     try {
-      const session = await supabase.auth.getSession();
-      const accessToken = session.data.session?.access_token;
-      const headers: HeadersInit = { "Content-Type": "application/json" };
-      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
-
       const itemIds = unreadItems.map(item => item.id);
-      await fetch(`/api/projects/${projectId}/chat/inbox/mark-read-bulk`, {
+      await fetch(`/api/projects/${projectId}/chat/inbox`, {
         method: "POST",
-        headers,
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ item_ids: itemIds }),
       });
 
       setUnreadItems([]);
-      setAllItems(prev =>
-        prev.map(item =>
+      setAllItems(prev => 
+        prev.map(item => 
           itemIds.includes(item.id) ? { ...item, is_read: true } : item
         )
       );
@@ -301,31 +128,31 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
   };
 
   const handleItemClick = async (item: InboxItem) => {
-    // Optimistic update and navigate immediately so UX is smooth even if mark-read fails
-    if (!item.is_read) {
-      setUnreadItems(prev => prev.filter(i => i.id !== item.id));
-      setAllItems(prev =>
-        prev.map(i => i.id === item.id ? { ...i, is_read: true } : i)
-      );
-      if (onInboxRead) onInboxRead();
+    try {
+      await fetch(`/api/projects/${projectId}/chat/inbox`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          item_ids: [item.id],
+        }),
+      });
+
+      if (!item.is_read) {
+        setUnreadItems(prev => prev.filter(i => i.id !== item.id));
+        setAllItems(prev => 
+          prev.map(i => i.id === item.id ? { ...i, is_read: true } : i)
+        );
+
+        if (onInboxRead) {
+          onInboxRead();
+        }
+      }
+    } catch (error) {
+      console.error("Error marking item as read:", error);
     }
+
     if (onOpenMessage) {
       onOpenMessage(item.channel_id, item.message_id);
-    }
-
-    try {
-      const session = await supabase.auth.getSession();
-      const accessToken = session.data.session?.access_token;
-      const headers: HeadersInit = { "Content-Type": "application/json" };
-      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
-
-      await fetch(`/api/projects/${projectId}/chat/inbox/mark-read-bulk`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ item_ids: [item.id] }),
-      });
-    } catch {
-      // Ignore — already navigated; mark-read is best-effort
     }
   };
 
@@ -372,7 +199,7 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
         key={item.id}
         onClick={() => handleItemClick(item)}
         className={cn(
-          "p-4 border-b border-[#e2e5e9] cursor-pointer hover:bg-accent/50 transition-colors",
+          "p-4 cursor-pointer hover:bg-accent/50 transition-colors",
           !item.is_read && "bg-blue-50/50"
         )}
       >
@@ -404,7 +231,7 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
             </div>
 
             {item.parent_message_content && (
-              <div className="text-xs text-muted-foreground mb-2 p-2 bg-muted/30 rounded border-l-2 border-primary/30">
+              <div className="text-xs text-muted-foreground mb-2 p-2 bg-muted/30 rounded">
                 Replying to: {item.parent_message_content.substring(0, 100)}
                 {item.parent_message_content.length > 100 && '...'}
               </div>
@@ -439,12 +266,12 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
   }
 
   return (
-    <div className="flex flex-col h-full bg-white overflow-hidden">
-      <div className="px-4 py-3 border-b border-[#e2e5e9] flex-shrink-0">
-        <div className="flex items-center justify-between">
+    <div className="flex flex-col h-full bg-gray-50 overflow-hidden">
+      <div className="px-6 py-4 flex-shrink-0">
+        <div className="flex items-start justify-between mb-4">
           <div>
-            <h2 className="text-lg font-semibold">Catch-up</h2>
-            <p className="text-sm text-muted-foreground">
+            <h2 className="text-base font-semibold text-foreground">Catch-up</h2>
+            <p className="text-xs text-muted-foreground mt-1">
               Direct messages, mentions, replies, and reviews
             </p>
           </div>
@@ -453,29 +280,57 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
               variant="ghost"
               size="sm"
               onClick={handleMarkAllAsRead}
-              className="text-xs gap-1.5 h-8"
+              className="text-xs gap-1 h-8 px-2"
             >
               <CheckCheck className="h-3.5 w-3.5" />
-              Mark all read
+              Mark read
             </Button>
           )}
         </div>
       </div>
 
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "unread" | "all")} className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        <TabsList className="w-full justify-start rounded-none border-b border-[#e2e5e9] px-4 flex-shrink-0">
-          <TabsTrigger value="unread" className="relative">
-            Unread
-            {unreadItems.length > 0 && (
-              <span className="ml-2 px-1.5 py-0.5 text-xs rounded bg-blue-600 text-white">
-                {unreadItems.length}
-              </span>
-            )}
-          </TabsTrigger>
+        <div className="px-6 flex-shrink-0 mb-4">
+          <div className="inline-flex items-center gap-1 bg-gray-100 rounded-lg p-1">
+            <button
+              onClick={() => setActiveTab("unread")}
+              className={`flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-md text-[12px] font-medium transition-all ${
+                activeTab === "unread"
+                  ? "bg-white text-gray-900 shadow-sm"
+                  : "text-gray-500 hover:text-gray-700"
+              }`}
+            >
+              <Inbox className="h-3.5 w-3.5" />
+              Unread
+              {unreadItems.length > 0 && (
+                <span className={`ml-1 px-1.5 py-0.5 text-[10px] rounded-full font-medium ${
+                  activeTab === "unread"
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-gray-300 text-gray-600"
+                }`}>
+                  {unreadItems.length}
+                </span>
+              )}
+            </button>
+            <button
+              onClick={() => setActiveTab("all")}
+              className={`flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-md text-[12px] font-medium transition-all ${
+                activeTab === "all"
+                  ? "bg-white text-gray-900 shadow-sm"
+                  : "text-gray-500 hover:text-gray-700"
+              }`}
+            >
+              <MessageSquare className="h-3.5 w-3.5" />
+              All
+            </button>
+          </div>
+        </div>
+        <TabsList className="hidden">
+          <TabsTrigger value="unread">Unread</TabsTrigger>
           <TabsTrigger value="all">All</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="unread" className="flex-1 overflow-y-auto m-0">
+        <TabsContent value="unread" className="flex-1 overflow-y-auto m-0 px-6">
           {unreadItems.length === 0 ? (
             <div className="flex items-center justify-center h-full">
               <div className="text-center">
@@ -487,13 +342,13 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
               </div>
             </div>
           ) : (
-            <div className="divide-y divide-[#e2e5e9]">
+            <div>
               {unreadItems.map(renderItem)}
             </div>
           )}
         </TabsContent>
 
-        <TabsContent value="all" className="flex-1 overflow-y-auto m-0">
+        <TabsContent value="all" className="flex-1 overflow-y-auto m-0 px-6">
           {allItems.length === 0 ? (
             <div className="flex items-center justify-center h-full">
               <div className="text-center">
@@ -505,7 +360,7 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
               </div>
             </div>
           ) : (
-            <div className="divide-y divide-[#e2e5e9]">
+            <div>
               {allItems.map(renderItem)}
             </div>
           )}

@@ -471,35 +471,35 @@ export function VideoDetailModal({
   const initialVideoMatch =
     initialVideo && videoId && (initialVideo as { id?: string }).id === videoId
       ? ({
-          ...initialVideo,
-          checklist_items: (initialVideo as any).checklist_items ?? [],
-          financials: (initialVideo as any).financials ?? [],
-        } as unknown as VideoWithDetails)
+        ...initialVideo,
+        checklist_items: (initialVideo as any).checklist_items ?? [],
+        financials: (initialVideo as any).financials ?? [],
+      } as unknown as VideoWithDetails)
       : null;
   const displayVideo: VideoWithDetails | null = isCreatingFromTemplate && creatingFromTemplate
     ? ({
-        id: "",
-        project_id: projectId,
-        title: creatingFromTemplate.template.name,
-        description: creatingFromTemplate.template.description ?? "",
-        status: creatingFromTemplate.stageName,
-        checklist_items: [],
-        financials: [],
-        template_id: undefined,
-        script_id: undefined,
-        video_url: undefined,
-        thumbnail_url: undefined,
-        publish_date: undefined,
-        custom_fields: {},
-        order_index: 0,
-        due_date: undefined,
-        is_archived: false,
-        archived_at: undefined,
-        completed_at: undefined,
-        cover_image_url: undefined,
-        created_at: "",
-        updated_at: "",
-      } as VideoWithDetails)
+      id: "",
+      project_id: projectId,
+      title: creatingFromTemplate.template.name,
+      description: creatingFromTemplate.template.description ?? "",
+      status: creatingFromTemplate.stageName,
+      checklist_items: [],
+      financials: [],
+      template_id: undefined,
+      script_id: undefined,
+      video_url: undefined,
+      thumbnail_url: undefined,
+      publish_date: undefined,
+      custom_fields: {},
+      order_index: 0,
+      due_date: undefined,
+      is_archived: false,
+      archived_at: undefined,
+      completed_at: undefined,
+      cover_image_url: undefined,
+      created_at: "",
+      updated_at: "",
+    } as VideoWithDetails)
     : (video ?? initialVideoMatch);
   const displayDescription = isCreatingFromTemplate && creatingFromTemplate
     ? (creatingFromTemplate.template.description ?? "")

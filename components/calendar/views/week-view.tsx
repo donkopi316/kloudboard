@@ -4,18 +4,28 @@ import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { format, startOfWeek, endOfWeek, eachDayOfInterval, addHours, startOfDay, isSameDay, parseISO, addMinutes, differenceInMinutes, isBefore, isToday } from "date-fns";
 import { useCalendar, CalendarEvent } from "../calendar-context";
-import { Lightbulb, Bell, Wallet } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, SlidersHorizontal, Check } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Button } from "@/components/ui/button";
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "@/components/ui/select";
 
 interface WeekViewProps {
     onEventClick: (event: CalendarEvent) => void;
     onTimeSlotClick: (date: Date) => void;
     onRangeSelect?: (start: Date, end: Date) => void;
     onClearDragState?: () => void;
+    onNewEvent: () => void;
 }
 
-export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearDragState }: WeekViewProps) {
+export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearDragState, onNewEvent }: WeekViewProps) {
     const router = useRouter();
-    const { currentDate, events, filters } = useCalendar();
+    const { currentDate, events, filters, setFilters, view, setView, navigatePrevious, navigateNext, navigateToday } = useCalendar();
     const [dragStart, setDragStart] = useState<{ day: Date, hour: number, minute: number } | null>(null);
     const [dragEnd, setDragEnd] = useState<{ day: Date, hour: number, minute: number } | null>(null);
     const [isDragging, setIsDragging] = useState(false);
@@ -50,7 +60,7 @@ export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClear
 
     const getEventsForDay = (day: Date) => {
         return events.filter(event => {
-            if (event.type === 'video') return false;
+            if (event.type === 'deadline') return false;
 
             let startDateStr: string | undefined;
 
@@ -69,7 +79,7 @@ export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClear
 
     const getDeadlinesForDay = (day: Date) => {
         return events.filter(event => {
-            if (event.type !== 'video' || !event.due_date) return false;
+            if (event.type !== 'deadline' || !event.due_date) return false;
             const dueDate = parseISO(event.due_date);
             return isSameDay(dueDate, day);
         });
@@ -80,6 +90,14 @@ export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClear
             if (event.type !== 'expense' || !event.event_date) return false;
             const expenseDate = parseISO(event.event_date);
             return isSameDay(expenseDate, day);
+        });
+    };
+
+    const getSubscriptionsForDay = (day: Date) => {
+        return events.filter(event => {
+            if (event.type !== 'subscription' || !event.event_date) return false;
+            const subDate = parseISO(event.event_date);
+            return isSameDay(subDate, day);
         });
     };
 
@@ -116,7 +134,7 @@ export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClear
             const startMinutesFromDayStart = differenceInMinutes(start, dayStart);
             const durationMinutes = differenceInMinutes(end, start);
 
-            const pixelsPerMinute = 56 / 60;
+            const pixelsPerMinute = 64 / 60;
 
             style.top = `${startMinutesFromDayStart * pixelsPerMinute}px`;
             style.height = `${Math.max(durationMinutes * pixelsPerMinute, 24)}px`;
@@ -202,11 +220,116 @@ export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClear
     }, [isDragging, dragStart, dragEnd]);
 
     return (
-        <div className="flex flex-col h-full select-none bg-white min-h-0" ref={containerRef}>
-            <div className="flex border-b border-gray-100 bg-white flex-shrink-0 z-10">
-                <div className="w-16 flex-shrink-0 flex items-end justify-end pr-2 pb-2">
-                    <span className="text-[9px] text-gray-400 font-medium">GMT+01</span>
+        <div className="flex flex-col h-full select-none bg-white min-h-0 overflow-hidden" ref={containerRef}>
+            {/* Header with navigation */}
+            <div className="shrink-0 px-5 py-4 flex items-center justify-between border-b border-[#E4E7EB]">
+                {/* Left side: Today, nav, title */}
+                <div className="flex items-center gap-3">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={navigateToday}
+                        className="h-9 px-4 text-sm font-medium border-[#E4E7EB]"
+                    >
+                        Today
+                    </Button>
+                    <div className="flex items-center">
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={navigatePrevious}
+                            className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                        >
+                            <ChevronLeft className="h-4 w-4" />
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={navigateNext}
+                            className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                        >
+                            <ChevronRight className="h-4 w-4" />
+                        </Button>
+                    </div>
+                    <h2 className="text-xl font-semibold text-foreground">
+                        {format(weekStart, "MMM d")} - {format(weekEnd, "MMM d, yyyy")}
+                    </h2>
                 </div>
+
+                {/* Right side: Filter, View selector, New event */}
+                <div className="flex items-center gap-3">
+                    {/* Filter dropdown */}
+                    <Popover>
+                        <PopoverTrigger asChild>
+                            <Button variant="outline" size="sm" className="h-9 gap-2 border-[#E4E7EB]">
+                                <SlidersHorizontal className="h-4 w-4" />
+                                Filter
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-48 p-1" align="end">
+                            <button
+                                onClick={() => setFilters(prev => ({ ...prev, reminders: !prev.reminders }))}
+                                className="w-full flex items-center justify-between px-3 py-2 text-sm rounded-md hover:bg-gray-100 transition-colors"
+                            >
+                                <span>Events</span>
+                                {filters.reminders && <Check className="h-4 w-4 text-gray-600" />}
+                            </button>
+                            <button
+                                onClick={() => setFilters(prev => ({ ...prev, meetings: !prev.meetings }))}
+                                className="w-full flex items-center justify-between px-3 py-2 text-sm rounded-md hover:bg-gray-100 transition-colors"
+                            >
+                                <span>Meetings</span>
+                                {filters.meetings && <Check className="h-4 w-4 text-gray-600" />}
+                            </button>
+                            <div className="h-px bg-gray-100 my-1" />
+                            <button
+                                onClick={() => setFilters(prev => ({ ...prev, videos: !prev.videos }))}
+                                className="w-full flex items-center justify-between px-3 py-2 text-sm rounded-md hover:bg-gray-100 transition-colors"
+                            >
+                                <span>Deadlines</span>
+                                {filters.videos && <Check className="h-4 w-4 text-gray-600" />}
+                            </button>
+                            <button
+                                onClick={() => setFilters(prev => ({ ...prev, subscriptions: !prev.subscriptions }))}
+                                className="w-full flex items-center justify-between px-3 py-2 text-sm rounded-md hover:bg-gray-100 transition-colors"
+                            >
+                                <span>Subscriptions</span>
+                                {filters.subscriptions && <Check className="h-4 w-4 text-gray-600" />}
+                            </button>
+                            <button
+                                onClick={() => setFilters(prev => ({ ...prev, expenses: !prev.expenses }))}
+                                className="w-full flex items-center justify-between px-3 py-2 text-sm rounded-md hover:bg-gray-100 transition-colors"
+                            >
+                                <span>Expenses</span>
+                                {filters.expenses && <Check className="h-4 w-4 text-gray-600" />}
+                            </button>
+                        </PopoverContent>
+                    </Popover>
+
+                    <Select value={view} onValueChange={(v: any) => setView(v)}>
+                        <SelectTrigger className="w-[100px] h-9 border-[#E4E7EB]">
+                            <SelectValue placeholder="View" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="month">Month</SelectItem>
+                            <SelectItem value="week">Week</SelectItem>
+                            <SelectItem value="day">Day</SelectItem>
+                        </SelectContent>
+                    </Select>
+
+                    <Button
+                        onClick={onNewEvent}
+                        className="h-9 gap-2 bg-gray-900 text-white hover:bg-gray-800"
+                    >
+                        <Plus className="h-4 w-4" />
+                        New event
+                    </Button>
+                </div>
+            </div>
+
+            {/* Day headers */}
+            <div className="flex border-b border-gray-100 bg-white flex-shrink-0 z-10">
+                <div className="w-20 flex-shrink-0" />
 
                 {daysInWeek.map((day, index) => (
                     <div
@@ -222,72 +345,83 @@ export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClear
             </div>
 
             <div className="flex-1 overflow-y-auto visible-scrollbar">
+                {/* Deadlines Row */}
                 {filters.videos && (
-                    <div className="flex min-w-max border-b border-gray-200 bg-white">
-                        <div className="w-16 flex-shrink-0" />
-                        {daysInWeek.map((day) => {
-                            const dayDeadlines = getDeadlinesForDay(day);
-                            return (
-                                <div
-                                    key={`deadline-${day.toISOString()}`}
-                                    className="flex-1 min-w-[100px] border-l border-gray-200 p-1 flex flex-wrap gap-1"
-                                >
-                                    {dayDeadlines.map((video) => (
-                                        <div
-                                            key={video.uniqueKey || video.id}
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                onEventClick(video);
-                                            }}
-                                            className="px-2 py-0.5 bg-blue-50 border-l-2 border-blue-500 rounded-r text-[10px] font-medium text-gray-700 truncate cursor-pointer hover:bg-blue-100 transition-colors max-w-full"
-                                        >
-                                            {video.title}
-                                        </div>
-                                    ))}
-                                </div>
-                            );
-                        })}
+                <div className="flex min-w-max border-b border-gray-100 bg-gray-50/30">
+                    <div className="w-20 flex-shrink-0 px-3 py-2.5 flex items-center">
+                        <span className="text-[11px] font-medium text-gray-500">Deadlines</span>
                     </div>
+                    {daysInWeek.map((day) => {
+                        const dayDeadlines = getDeadlinesForDay(day);
+                        return (
+                            <div
+                                key={`deadline-${day.toISOString()}`}
+                                className="flex-1 min-w-[100px] border-l border-gray-100 p-1.5"
+                            >
+                                {dayDeadlines.length > 0 && (
+                                    <div className="space-y-1">
+                                        {dayDeadlines.map((item) => (
+                                            <div
+                                                key={item.uniqueKey || item.id}
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    onEventClick(item);
+                                                }}
+                                                className="px-2 py-1 bg-white border border-gray-200 rounded text-[10px] font-medium text-gray-700 truncate cursor-pointer hover:bg-gray-50 hover:border-gray-300 transition-colors"
+                                            >
+                                                {item.title}
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
                 )}
 
-                {filters.expenses && (
-                    <div className="flex min-w-max border-b border-gray-100 bg-amber-50/40 sticky top-0 z-30">
-                        <div className="w-16 flex-shrink-0 px-2 py-2 flex items-center">
-                            <Wallet className="h-3 w-3 text-amber-500" />
-                        </div>
-                        {daysInWeek.map((day) => {
-                            const dayExpenses = getExpensesForDay(day);
-                            return (
-                                <div
-                                    key={`expense-${day.toISOString()}`}
-                                    className="flex-1 min-w-[100px] border-l border-gray-100 p-1.5"
-                                >
-                                    {dayExpenses.length > 0 && (
-                                        <div className="space-y-1">
-                                            {dayExpenses.map((expense) => (
-                                                <div
-                                                    key={expense.uniqueKey || expense.id}
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        router.push('/dashboard/economy?tab=expenses');
-                                                    }}
-                                                    className="px-1.5 py-1 bg-white border border-amber-100 rounded text-[10px] font-medium text-gray-700 truncate cursor-pointer hover:bg-amber-50 transition-colors"
-                                                >
-                                                    {expense.title}
-                                                </div>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-                            );
-                        })}
+                {/* Subscriptions Row */}
+                {filters.subscriptions && (
+                <div className="flex min-w-max border-b border-gray-100 bg-gray-50/30">
+                    <div className="w-20 flex-shrink-0 px-3 py-2.5 flex items-center">
+                        <span className="text-[11px] font-medium text-gray-500">Subs</span>
                     </div>
+                    {daysInWeek.map((day) => {
+                        const daySubscriptions = getSubscriptionsForDay(day);
+                        return (
+                            <div
+                                key={`subscription-${day.toISOString()}`}
+                                className="flex-1 min-w-[100px] border-l border-gray-100 p-1.5"
+                            >
+                                {daySubscriptions.length > 0 && (
+                                    <div className="space-y-1">
+                                        {daySubscriptions.map((sub) => (
+                                            <div
+                                                key={sub.uniqueKey || sub.id}
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    router.push('/dashboard/economy?tab=subscriptions');
+                                                }}
+                                                className="flex items-center gap-1.5 px-2 py-1 bg-white border border-gray-200 rounded text-[10px] font-medium text-gray-700 truncate cursor-pointer hover:bg-gray-50 hover:border-gray-300 transition-colors"
+                                            >
+                                                <span className="truncate">{sub.title}</span>
+                                                {sub.amount && (
+                                                    <span className="text-gray-500 ml-auto flex-shrink-0">${sub.amount}</span>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
                 )}
 
                 <div className="flex min-w-max">
-                    <div className="w-16 flex-shrink-0 bg-white">
+                    <div className="w-20 flex-shrink-0 bg-white">
                         {hours.map((hour) => (
-                            <div key={hour} className="h-14 text-[11px] text-gray-400 pr-3 text-right flex items-start justify-end pt-[-4px]">
+                            <div key={hour} className="h-16 text-[11px] text-gray-400 pr-3 text-right flex items-start justify-end">
                                 {hour > 0 && format(addHours(startOfDay(new Date()), hour), "h a")}
                             </div>
                         ))}

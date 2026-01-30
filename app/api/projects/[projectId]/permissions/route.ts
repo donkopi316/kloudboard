@@ -119,9 +119,14 @@ export async function POST(
   request: NextRequest,
   context: RouteContext
 ) {
+  console.log('[Permissions POST] Route handler called');
   try {
     const { projectId } = await context.params;
-
+    console.log('[Permissions POST] Request received:', {
+      projectId,
+      url: request.url,
+      method: request.method
+    });
     const supabase = await createClient();
 
     let user = null;
@@ -155,6 +160,7 @@ export async function POST(
     }
 
     const body = await request.json();
+    console.log('[Permissions POST] Request body:', { role: body.role, role_tier: body.role_tier, hasPermissions: !!body.permissions });
     const { role, permissions, role_tier } = body;
 
     if (!role || role.trim().length === 0) {

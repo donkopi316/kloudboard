@@ -20,10 +20,17 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const parentIdParam = searchParams.get("parent_id");
     const parentId = parentIdParam && parentIdParam.trim() ? parentIdParam.trim() : null;
     const searchQuery = searchParams.get("q");
+    
+    console.log(`[Drive Files GET] Request params:`, {
+      projectId,
+      parentId,
+      searchQuery,
+      url: request.url
+    });
 
     let user = null;
     const authHeader = request.headers.get("authorization");
-
+    
     if (authHeader?.startsWith("Bearer ")) {
       const token = authHeader.replace("Bearer ", "").trim();
       try {
@@ -35,17 +42,19 @@ export async function GET(request: NextRequest, context: RouteContext) {
         const { data: { user: tokenUser }, error: tokenError } = await supabaseClient.auth.getUser(token);
         if (!tokenError && tokenUser) {
           user = tokenUser;
+          console.log('[Drive Files GET] Authenticated via Bearer token');
         }
       } catch (tokenAuthError) {
         console.warn('[Drive Files GET] Bearer token auth failed, trying cookies:', tokenAuthError);
       }
     }
-
+    
     if (!user) {
       try {
         const supabase = await createClient();
+        console.log('[Drive Files GET] Attempting cookie-based authentication...');
         const { data: { user: cookieUser }, error: authError } = await supabase.auth.getUser();
-
+        
         if (authError) {
           console.error('[Drive Files GET] Cookie-based auth error:', {
             message: authError.message,
@@ -53,31 +62,32 @@ export async function GET(request: NextRequest, context: RouteContext) {
             name: authError.name
           });
         }
-
+        
         if (authError || !cookieUser) {
           console.error('[Drive Files GET] Cookie-based auth failed:', authError?.message || 'No user');
-          return NextResponse.json({
+          return NextResponse.json({ 
             error: "Unauthorized",
             details: authError?.message || "No authenticated user found"
           }, { status: 401 });
         }
         user = cookieUser;
+        console.log('[Drive Files GET] Authenticated via cookies, user:', user.email);
       } catch (authError: any) {
         if (authError?.code === 'UND_ERR_CONNECT_TIMEOUT' ||
-          authError?.cause?.code === 'UND_ERR_CONNECT_TIMEOUT' ||
-          authError?.message?.includes('timeout') ||
-          authError?.message?.includes('fetch failed')) {
+            authError?.cause?.code === 'UND_ERR_CONNECT_TIMEOUT' ||
+            authError?.message?.includes('timeout') ||
+            authError?.message?.includes('fetch failed')) {
           console.error('[Drive Files GET] Supabase connection timeout:', authError.message);
           return NextResponse.json({ error: "Authentication service unavailable" }, { status: 503 });
         }
         console.error('[Drive Files GET] Auth error:', authError?.message || authError);
-        return NextResponse.json({
+        return NextResponse.json({ 
           error: "Unauthorized",
           details: authError?.message || "Authentication failed"
         }, { status: 401 });
       }
     }
-
+    
     const supabase = await createClient();
 
     const { data: membership } = await supabase
@@ -107,6 +117,13 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
     const serviceClient = createServiceClient();
 
+    console.log(`[Drive Files GET] Query parameters:`, {
+      projectId,
+      parentId: parentId || null,
+      searchQuery: searchQuery || null,
+      usingServiceClient: true
+    });
+
     let query = serviceClient
       .from("drive_files")
       .select(`
@@ -134,8 +151,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
       const normalizedParentId = parentId && parentId.trim() ? parentId.trim() : null;
       if (normalizedParentId) {
         query = query.eq("parent_id", normalizedParentId);
+        console.log(`[Drive Files GET] Filtering by parent_id: ${normalizedParentId}`);
       } else {
         query = query.is("parent_id", null);
+        console.log(`[Drive Files GET] Filtering for root files (parent_id is null)`);
       }
     }
 
@@ -155,12 +174,44 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Failed to fetch files" }, { status: 500 });
     }
 
+    console.log(`[Drive Files GET] Query result:`, {
+      foundCount: files?.length || 0,
+      projectId,
+      parentId: parentId || 'root',
+      searchQuery: searchQuery || null,
+      files: files?.map(f => ({ 
+        id: f.id, 
+        name: f.name, 
+        parent_id: f.parent_id,
+        type: f.type,
+        trashed: f.trashed
+      })) || []
+    });
+
     if (!files || files.length === 0) {
+      console.log(`[Drive Files GET] No files found - running debug query...`);
       const { data: debugFiles, error: debugError } = await serviceClient
         .from("drive_files")
         .select("id, name, project_id, parent_id, trashed, type")
         .eq("project_id", projectId);
-
+      
+      if (!debugError && debugFiles) {
+        console.log(`[Drive Files GET] Debug: Found ${debugFiles.length} total files for project (including trashed):`, {
+          allFiles: debugFiles.map(f => ({
+            id: f.id,
+            name: f.name,
+            parent_id: f.parent_id,
+            trashed: f.trashed,
+            type: f.type
+          })),
+          nonTrashed: debugFiles.filter(f => !f.trashed).length,
+          matchingParent: parentId 
+            ? debugFiles.filter(f => f.parent_id === parentId && !f.trashed).length
+            : debugFiles.filter(f => !f.parent_id && !f.trashed).length
+        });
+      } else if (debugError) {
+        console.error(`[Drive Files GET] Debug query error:`, debugError);
+      }
     }
 
     const SIGNED_URL_EXPIRY = 86400;
@@ -194,10 +245,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
 export async function POST(request: NextRequest, context: RouteContext) {
   try {
     const { projectId } = await context.params;
-
+    
     let user = null;
     const authHeader = request.headers.get("authorization");
-
+    
     if (authHeader?.startsWith("Bearer ")) {
       const token = authHeader.replace("Bearer ", "").trim();
       try {
@@ -213,7 +264,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       } catch (tokenAuthError) {
       }
     }
-
+    
     if (!user) {
       const supabase = await createClient();
       const { data: { user: cookieUser }, error: authError } = await supabase.auth.getUser();
@@ -256,6 +307,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const file = formData.get("file") as File;
     const parentIdParam = formData.get("parent_id") as string | null;
     const parentId = parentIdParam && parentIdParam.trim() ? parentIdParam.trim() : null;
+    
+    console.log(`[Drive Files POST] Uploading file:`, {
+      fileName: file.name,
+      fileSize: file.size,
+      parentId: parentId,
+      projectId: projectId
+    });
 
     if (!file) {
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
@@ -280,7 +338,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     if (usedBytes + file.size > DEFAULT_LIMIT) {
       return NextResponse.json(
-        {
+        { 
           error: "Storage limit reached",
           code: "STORAGE_LIMIT_EXCEEDED",
           message: "You're out of storage. Free up space or add more storage."
@@ -307,6 +365,15 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Failed to upload file" }, { status: 500 });
     }
 
+    console.log(`[Drive Files POST] Inserting file record:`, {
+      project_id: projectId,
+      parent_id: parentId || null,
+      name: file.name,
+      size: file.size,
+      storage_path: storagePath,
+      uploaded_by: user.id
+    });
+
     const { data: driveFile, error: dbError } = await serviceClient
       .from("drive_files")
       .insert({
@@ -326,9 +393,16 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if (dbError) {
       console.error("[Drive Files POST] Error creating file record:", dbError);
       const { deleteFromB2 } = await import("@/lib/b2/client");
-      await deleteFromB2(B2_BUCKETS.DRIVE_FILES, storagePath).catch(() => { });
+      await deleteFromB2(B2_BUCKETS.DRIVE_FILES, storagePath).catch(() => {});
       return NextResponse.json({ error: "Failed to create file record" }, { status: 500 });
     }
+
+    console.log(`[Drive Files POST] File record created successfully:`, {
+      id: driveFile?.id,
+      name: driveFile?.name,
+      project_id: driveFile?.project_id,
+      parent_id: driveFile?.parent_id
+    });
 
     const { data: verifyFile, error: verifyError } = await serviceClient
       .from("drive_files")

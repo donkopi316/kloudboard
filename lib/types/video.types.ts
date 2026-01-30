@@ -1,7 +1,19 @@
+export interface Board {
+  id: string;
+  project_id: string;
+  name: string;
+  description?: string;
+  color?: string;
+  is_default?: boolean;
+  order_index: number;
+  created_at: string;
+  updated_at: string;
+}
 
 export interface KanbanStage {
   id: string;
   project_id: string;
+  board_id: string;
   name: string;
   color: string;
   order_index: number;

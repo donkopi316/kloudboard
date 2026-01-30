@@ -77,7 +77,7 @@ function AccountSidebarNav() {
             {section.items.map((item) => {
               const Icon = item.icon;
               const isActive = pathname === item.href;
-
+              
               return (
                 <Link
                   key={item.id}
@@ -115,11 +115,12 @@ export function AccountLayout({ children }: AccountLayoutProps) {
     if (pathname !== prevPathname) {
       setIsLoading(true);
       setPrevPathname(pathname);
-
+      
+      // Show loading skeleton briefly during navigation
       const timer = setTimeout(() => {
         setIsLoading(false);
       }, 200);
-
+      
       return () => clearTimeout(timer);
     } else {
       setIsLoading(false);

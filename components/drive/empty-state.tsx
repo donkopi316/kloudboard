@@ -1,40 +1,115 @@
 "use client";
 
-import { HardDrive, Upload, FolderPlus } from "lucide-react";
+import { FolderTree, Upload, FolderPlus, Star, Users, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DriveSection } from "./drive-sidebar";
 
 interface EmptyStateProps {
   onUpload: () => void;
   onCreateFolder: () => void;
+  section?: DriveSection;
 }
 
-export function EmptyState({ onUpload, onCreateFolder }: EmptyStateProps) {
+export function EmptyState({ onUpload, onCreateFolder, section = 'my-drive' }: EmptyStateProps) {
+  if (section === 'starred') {
+    return (
+      <div className="flex h-full items-center justify-center p-8">
+        <div className="flex flex-col items-center text-center max-w-sm">
+          <Star className="h-10 w-10 text-muted-foreground mb-5" />
+          <h3 className="mb-2 text-lg font-semibold text-foreground">
+            No starred files
+          </h3>
+          <p className="mb-6 text-sm text-muted-foreground leading-relaxed">
+            Star important files to access them quickly. Click the star icon on any file to add it here.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (section === 'shared') {
+    return (
+      <div className="flex h-full items-center justify-center p-8">
+        <div className="flex flex-col items-center text-center max-w-sm">
+          <Users className="h-10 w-10 text-muted-foreground mb-5" />
+          <h3 className="mb-2 text-lg font-semibold text-foreground">
+            No shared files
+          </h3>
+          <p className="mb-6 text-sm text-muted-foreground leading-relaxed">
+            Files shared with you or by you will appear here. Share a folder to collaborate with your team.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (section === 'trash') {
+    return (
+      <div className="flex h-full items-center justify-center p-8">
+        <div className="flex flex-col items-center text-center max-w-sm">
+          <Trash2 className="h-10 w-10 text-muted-foreground mb-5" />
+          <h3 className="mb-2 text-lg font-semibold text-foreground">
+            Trash is empty
+          </h3>
+          <p className="mb-6 text-sm text-muted-foreground leading-relaxed">
+            Deleted files will appear here. You can restore them or permanently delete them.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (section === 'kloudboard-uploads') {
+    return (
+      <div className="flex h-full items-center justify-center p-8">
+        <div className="flex flex-col items-center text-center max-w-sm">
+          <Upload className="h-10 w-10 text-muted-foreground mb-5" />
+          <h3 className="mb-2 text-lg font-semibold text-foreground">
+            No uploads yet
+          </h3>
+          <p className="mb-6 text-sm text-muted-foreground leading-relaxed">
+            This is where all your quick uploads appear - files from chat attachments,
+            video uploads, and anything uploaded without selecting a folder.
+          </p>
+          <Button
+            onClick={onUpload}
+            variant="dark"
+            className="h-9 gap-2"
+          >
+            <Upload className="h-4 w-4" />
+            Upload Files
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full items-center justify-center p-8">
-      <div className="flex flex-col items-center text-center max-w-md">
-        <div className="mx-auto mb-6 flex h-24 w-24 items-center justify-center rounded-full bg-slate-100">
-          <HardDrive className="h-12 w-12 text-slate-500" />
-        </div>
-        <h3 className="mb-3 text-2xl font-bold text-gray-900">
-          No files yet
+      <div className="flex flex-col items-center text-center max-w-sm">
+        <FolderTree className="h-10 w-10 text-muted-foreground mb-5" />
+        <h3 className="mb-2 text-lg font-semibold text-foreground">
+          Organize your files
         </h3>
-        <p className="mb-8 text-base text-gray-600 leading-relaxed">
-          Upload files or create folders to get started
+        <p className="mb-6 text-sm text-muted-foreground leading-relaxed">
+          Create folders to build your own file structure.
+          Upload files directly into folders to keep everything organized.
         </p>
         <div className="flex items-center justify-center gap-3">
-          <Button 
-            onClick={onCreateFolder} 
-            variant="outline" 
-            className="gap-2 h-[36px] px-5 font-medium !rounded-[5px] !border-[#E0E7ED] !bg-white !text-gray-900 hover:!bg-gray-50 hover:!border-gray-300 active:!bg-gray-100 shadow-none hover:shadow-none"
+          <Button
+            onClick={onCreateFolder}
+            variant="outline"
+            className="h-9 gap-2"
           >
-            <FolderPlus className="h-4 w-4 !text-gray-900" />
+            <FolderPlus className="h-4 w-4" />
             New Folder
           </Button>
-          <Button 
-            onClick={onUpload} 
-            className="gap-2 h-[36px] px-5 font-medium !rounded-[5px] !bg-[#2563EB] !text-white hover:!bg-[#1d4ed8] active:!bg-[#1e40af] !border-0 shadow-none hover:shadow-none"
+          <Button
+            onClick={onUpload}
+            variant="dark"
+            className="h-9 gap-2"
           >
-            <Upload className="h-4 w-4 !text-white" />
+            <Upload className="h-4 w-4" />
             Upload Files
           </Button>
         </div>

@@ -57,7 +57,7 @@ export default function MemoryPage() {
         .order("updated_at", { ascending: false });
 
       setProjects(projectsData || []);
-
+      
       if (projectsData && projectsData.length > 0) {
         setCurrentProjectId(projectsData[0].id);
       }
@@ -140,17 +140,17 @@ export default function MemoryPage() {
   }
 
   return (
-    <DashboardLayout
+    <DashboardLayout 
       userEmail={user.email || ""}
       projects={projects}
       currentProjectId={currentProjectId}
     >
       <div className="flex-1 p-8 pt-6">
-        <div className="max-w-6xl mx-auto">
-          <div className="mb-8">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">
+          <div className="max-w-6xl mx-auto">
+            <div className="mb-8">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-muted-foreground">
                   Everything the AI remembers about your channels
                 </p>
               </div>
@@ -187,7 +187,7 @@ export default function MemoryPage() {
                   ))}
                 </div>
               </div>
-
+              
               <div className="space-y-8">
                 {Object.entries(groupedItems).map(([type, items]) => (
                   <div key={type}>
@@ -236,8 +236,8 @@ export default function MemoryPage() {
               </div>
             </div>
           )}
+          </div>
         </div>
-      </div>
     </DashboardLayout>
   );
 }

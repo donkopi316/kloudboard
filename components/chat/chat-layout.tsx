@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { ChatChannelWithMembers, ChannelMessageWithUser } from "@/lib/types/chat.types";
 import { RoomSidebar } from "./room-sidebar";
 import { RoomView } from "./room-view";
@@ -15,9 +14,6 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import { Menu, MessageSquare } from "lucide-react";
-import { showChatToast, detectMention } from "@/lib/notifications/chat-notification-service";
-import { playChatSound } from "@/lib/notifications/notification-helpers";
-import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
 
 interface TeamMember {
   id: string;
@@ -53,160 +49,56 @@ export function ChatLayout({
   const [startDMOpen, setStartDMOpen] = useState(false);
   const [isInboxOpen, setIsInboxOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
+  
   const { isOnline } = usePresenceContext();
-  const { can } = useProjectPermissions(projectId);
-  const canCreateChannel = can("chat_create_channels");
   const [unreadInboxCount, setUnreadInboxCount] = useState(0);
-  const [unreadThreadsCount, setUnreadThreadsCount] = useState(0);
-  const [notificationPreferences, setNotificationPreferences] = useState<NotificationPreferences | null>(null);
   const { toast } = useToast();
   const supabase = createClient();
-  const loadingRef = useRef(false);
-  const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const unreadRefreshTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const notificationPreferencesRef = useRef<NotificationPreferences | null>(null);
-  const previousUnreadCountRef = useRef<number | null>(null);
-  const selectedChannelIdRef = useRef<string | null>(selectedChannelId);
-
-  // Keep refs in sync with state
-  useEffect(() => {
-    notificationPreferencesRef.current = notificationPreferences;
-  }, [notificationPreferences]);
-  useEffect(() => {
-    selectedChannelIdRef.current = selectedChannelId;
-  }, [selectedChannelId]);
 
   const loadChannels = useCallback(async () => {
-    if (loadingRef.current) {
-      console.log('[loadChannels] Already loading, skipping...');
-      return;
-    }
-
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
     try {
-      const session = await supabase.auth.getSession();
-      const accessToken = session.data.session?.access_token;
+      const { data, error } = await supabase
+        .from("chat_channels")
+        .select(`
+          *,
+          members:channel_members(
+            id,
+            user_id,
+            last_read_at,
+            joined_at,
+            is_starred
+          )
+        `)
+        .eq("project_id", projectId)
+        .order("created_at", { ascending: true });
 
-      const rawBase =
-        process.env.NEXT_PUBLIC_BACKEND_URL ||
-        process.env.NEXT_PUBLIC_BASE_URL ||
-        "http://localhost:5000";
-      const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
-      const apiUrl = `${base}/api/projects/${projectId}/chat/channels`;
+      if (error) throw error;
 
-      const headers: HeadersInit = { "Content-Type": "application/json" };
-      if (accessToken) {
-        headers["Authorization"] = `Bearer ${accessToken}`;
-      }
-
-      loadingRef.current = true;
-
-      const inboxUrl = `${base}/api/projects/${projectId}/chat/inbox?status=unread&minimal=1`;
-      const [channelsResponse, inboxResponse] = await Promise.all([
-        fetch(apiUrl, { headers }),
-        fetch(inboxUrl, { headers }),
-      ]);
-
-      if (!channelsResponse.ok) {
-        const errorText = await channelsResponse.text().catch(() => "");
-        console.error('[loadChannels] Backend error:', channelsResponse.status, errorText);
-        throw new Error(`Failed to load channels: ${channelsResponse.status} ${channelsResponse.statusText}`);
-      }
-
-      const result = await channelsResponse.json();
-      const channelsData = result.channels || [];
-
-      let inboxItems: { channel_id: string; type: string }[] = [];
-      if (inboxResponse.ok) {
-        try {
-          const inboxResult = await inboxResponse.json();
-          inboxItems = inboxResult.items ?? inboxResult.inbox ?? [];
-        } catch {
-          inboxItems = [];
-        }
-      }
-
-      const channelIds = (channelsData as { id: string }[]).map((c) => c.id);
-      const favoriteSet = new Set<string>();
-      if (typeof window !== 'undefined') {
-        try {
-          const FAVORITES_KEY = `favorite_channels_${projectId}_${userId}`;
-          const raw = window.localStorage.getItem(FAVORITES_KEY);
-          const parsed = raw ? JSON.parse(raw) : [];
-          const ids: string[] = Array.isArray(parsed) ? parsed : [];
-          ids.forEach((id) => favoriteSet.add(id));
-        } catch {
-          // Ignore localStorage errors
-        }
-      }
-      const starredByChannel = new Map<string, boolean>();
-      if (channelIds.length > 0 && userId) {
-        try {
-          const { data: starredData } = await supabase
-            .from("channel_members")
-            .select("channel_id, is_starred")
-            .eq("user_id", userId)
-            .in("channel_id", channelIds);
-          (starredData || []).forEach((row: { channel_id: string; is_starred?: boolean }) => {
-            starredByChannel.set(row.channel_id, !!row.is_starred);
-          });
-        } catch {
-          // is_starred column may not exist in some environments
-        }
-      }
+      const { data: inboxData } = await supabase
+        .from("chat_inbox")
+        .select("channel_id, type")
+        .eq("user_id", userId)
+        .eq("project_id", projectId)
+        .eq("read", false);
 
       const unreadByChannel = new Map<string, number>();
       let totalUnread = 0;
-      let threadsUnread = 0;
-      inboxItems.forEach((item: { channel_id: string; type: string }) => {
+      (inboxData || []).forEach((item: { channel_id: string; type: string }) => {
         totalUnread++;
-        if (item.type === "thread_reply") threadsUnread++;
-        const count = unreadByChannel.get(item.channel_id) || 0;
-        unreadByChannel.set(item.channel_id, count + 1);
+        if (item.type !== 'dm') {
+          const count = unreadByChannel.get(item.channel_id) || 0;
+          unreadByChannel.set(item.channel_id, count + 1);
+        }
       });
-      console.log("Unread messages:", totalUnread, "(exact count)");
-      if (previousUnreadCountRef.current != null && totalUnread > previousUnreadCountRef.current) {
-        playChatSound(notificationPreferencesRef.current);
-      }
-      previousUnreadCountRef.current = totalUnread;
       setUnreadInboxCount(totalUnread);
-      setUnreadThreadsCount(threadsUnread);
 
-      const channelsWithUnread = channelsData.map((channel: any) => {
-        const members = (channel.members || []).map((m: any) =>
-          m.user_id === userId && starredByChannel.has(channel.id)
-            ? { ...m, is_starred: starredByChannel.get(channel.id) }
-            : m
-        );
-        return {
-          ...channel,
-          members,
-          unread_count: unreadByChannel.get(channel.id) || 0,
-        };
-      });
+      const channelsWithUnread = (data || []).map((channel) => ({
+        ...channel,
+        members: channel.members,
+        unread_count: unreadByChannel.get(channel.id) || 0,
+      }));
 
-      setChannels((prev) =>
-        channelsWithUnread.map((ch: any) => {
-          const prevCh = prev.find((p) => p.id === ch.id);
-          const prevStarred =
-            prevCh?.members?.find((m: any) => m.user_id === userId)?.is_starred === true;
-          const newStarred =
-            (ch.members || []).find((m: any) => m.user_id === userId)?.is_starred === true;
-          const isStarred = newStarred || prevStarred || favoriteSet.has(ch.id);
-          const members = (ch.members || []).map((m: any) =>
-            m.user_id === userId ? { ...m, is_starred: isStarred } : m
-          );
-          const hasCurrentUser = members.some((m: any) => m.user_id === userId);
-          const finalMembers = hasCurrentUser
-            ? members
-            : [...members, { user_id: userId, is_starred: isStarred }];
-          return { ...ch, members: finalMembers };
-        })
-      );
+      setChannels(channelsWithUnread);
 
       if (!selectedChannelId && channelsWithUnread.length > 0) {
         setSelectedChannelId(channelsWithUnread[0].id);
@@ -220,115 +112,8 @@ export function ChatLayout({
       });
     } finally {
       setLoading(false);
-      loadingRef.current = false;
     }
   }, [projectId, userId, selectedChannelId, supabase, toast]);
-
-  const debouncedLoadChannels = useCallback(() => {
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-    }
-    debounceTimerRef.current = setTimeout(() => {
-      loadChannels();
-    }, 500); // 500ms debounce
-  }, [loadChannels]);
-
-  const refreshUnreadOnly = useCallback(async () => {
-    if (!userId || !projectId) return;
-    try {
-      const session = await supabase.auth.getSession();
-      const accessToken = session.data.session?.access_token;
-      const rawBase =
-        process.env.NEXT_PUBLIC_BACKEND_URL ||
-        process.env.NEXT_PUBLIC_BASE_URL ||
-        "http://localhost:5000";
-      const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
-      const inboxUrl = `${base}/api/projects/${projectId}/chat/inbox?status=unread&minimal=1`;
-      const headers: HeadersInit = { "Content-Type": "application/json" };
-      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
-
-      const res = await fetch(inboxUrl, { headers });
-      let inboxItems: { channel_id: string; type: string }[] = [];
-      if (res.ok) {
-        try {
-          const data = await res.json();
-          inboxItems = data.items ?? data.inbox ?? [];
-        } catch {
-          inboxItems = [];
-        }
-      }
-
-      const unreadByChannel = new Map<string, number>();
-      let totalUnread = 0;
-      let threadsUnread = 0;
-      inboxItems.forEach((item: { channel_id: string; type: string }) => {
-        totalUnread++;
-        if (item.type === "thread_reply") threadsUnread++;
-        const count = unreadByChannel.get(item.channel_id) || 0;
-        unreadByChannel.set(item.channel_id, count + 1);
-      });
-
-      console.log("Unread messages:", totalUnread, "(exact count)");
-      if (previousUnreadCountRef.current != null && totalUnread > previousUnreadCountRef.current) {
-        playChatSound(notificationPreferencesRef.current);
-      }
-      previousUnreadCountRef.current = totalUnread;
-      setUnreadInboxCount(totalUnread);
-      setUnreadThreadsCount(threadsUnread);
-      setChannels((prev) =>
-        prev.map((ch) => ({
-          ...ch,
-          unread_count: unreadByChannel.get(ch.id) ?? 0,
-        }))
-      );
-    } catch (e) {
-      // Non-critical; silently ignore
-    }
-  }, [projectId, userId, supabase]);
-
-  const debouncedRefreshUnread = useCallback(() => {
-    if (unreadRefreshTimerRef.current) clearTimeout(unreadRefreshTimerRef.current);
-    unreadRefreshTimerRef.current = setTimeout(() => {
-      unreadRefreshTimerRef.current = null;
-      refreshUnreadOnly();
-    }, 0);
-  }, [refreshUnreadOnly]);
-
-  const handleChannelStarred = useCallback((channelId: string, isStarred: boolean) => {
-    setChannels((prev) =>
-      prev.map((ch) => {
-        if (ch.id !== channelId) return ch;
-        const members = ch.members || [];
-        const hasCurrentUser = members.some((m: any) => m.user_id === userId);
-        const newMembers = hasCurrentUser
-          ? members.map((m: any) =>
-            m.user_id === userId ? { ...m, is_starred: isStarred } : m
-          )
-          : [...members, { user_id: userId, is_starred: isStarred }];
-        return { ...ch, members: newMembers };
-      })
-    );
-  }, [userId]);
-
-  // Load notification preferences
-  useEffect(() => {
-    const loadPreferences = async () => {
-      try {
-        const { data, error } = await supabase
-          .from("notification_preferences")
-          .select("*")
-          .eq("user_id", userId)
-          .single();
-
-        if (!error && data) {
-          setNotificationPreferences(data as NotificationPreferences);
-        }
-      } catch (error) {
-        console.error("Error loading notification preferences:", error);
-      }
-    };
-    loadPreferences();
-  }, [userId, supabase]);
 
   useEffect(() => {
     loadChannels();
@@ -346,63 +131,13 @@ export function ChatLayout({
       .on(
         "postgres_changes",
         {
-          event: "INSERT",
-          schema: "public",
-          table: "chat_channels",
-          filter: `project_id=eq.${projectId}`,
-        },
-        async (payload) => {
-          console.log('[Chat] New channel created:', payload);
-          const newChannel = payload.new as any;
-
-          // Check if current user is a member of this channel
-          try {
-            const { data: memberData } = await supabase
-              .from("channel_members")
-              .select("id")
-              .eq("channel_id", newChannel.id)
-              .eq("user_id", userId)
-              .single();
-
-            // Only show toast if user is a member and didn't create the channel
-            if (memberData && newChannel.created_by !== userId) {
-              toast({
-                title: "New Channel",
-                description: `You've been added to #${newChannel.name || 'Untitled Channel'}`,
-                priority: 'medium' as const,
-              });
-            }
-          } catch (error) {
-            // Silently handle - user might not be a member
-          }
-
-          debouncedLoadChannels();
-        }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
+          event: "*",
           schema: "public",
           table: "chat_channels",
           filter: `project_id=eq.${projectId}`,
         },
         () => {
-          console.log('[Chat] Channel updated, reloading channels...');
-          debouncedLoadChannels();
-        }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "DELETE",
-          schema: "public",
-          table: "chat_channels",
-          filter: `project_id=eq.${projectId}`,
-        },
-        () => {
-          console.log('[Chat] Channel deleted, reloading channels...');
-          debouncedLoadChannels();
+          loadChannels();
         }
       )
       .on(
@@ -410,126 +145,24 @@ export function ChatLayout({
         {
           event: "*",
           schema: "public",
-          table: "channel_members",
+          table: "chat_inbox",
           filter: `user_id=eq.${userId}`,
         },
-        (payload) => {
-          console.log('[Chat] Channel member change detected:', payload);
-          debouncedLoadChannels();
+        () => {
+          loadChannels();
         }
       )
       .subscribe();
 
     return () => {
       channelSubscription.unsubscribe();
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
     };
-  }, [projectId, userId, debouncedLoadChannels, supabase, toast]);
+  }, [projectId, userId, loadChannels, supabase]);
 
-  useEffect(() => {
-    if (!projectId || !userId) return;
-
-    const inboxChannel = supabase
-      .channel(`chat_inbox_unread_${projectId}_${userId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "chat_inbox",
-          filter: `user_id=eq.${userId}`,
-        },
-        (payload) => {
-          const row = payload.new as { project_id?: string; read?: boolean };
-          if (row.project_id === projectId && !row.read) debouncedRefreshUnread();
-        }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "chat_inbox",
-          filter: `user_id=eq.${userId}`,
-        },
-        () => debouncedRefreshUnread()
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(inboxChannel);
-      if (unreadRefreshTimerRef.current) {
-        clearTimeout(unreadRefreshTimerRef.current);
-        unreadRefreshTimerRef.current = null;
-      }
-    };
-  }, [projectId, userId, supabase, debouncedRefreshUnread]);
-
-  const handleChannelSelect = useCallback(
-    async (channelId: string) => {
-      console.log('[ChatLayout] Selecting channel:', channelId);
-      setSelectedChannelId(channelId);
-      setIsInboxOpen(false);
-
-      // Clear channel badge immediately (optimistic) so it disappears as soon as user opens the channel
-      setChannels((prev) =>
-        prev.map((ch) => (ch.id === channelId ? { ...ch, unread_count: 0 } : ch))
-      );
-
-      // Mark chat_inbox for this channel as read so DB and other tabs stay in sync
-      try {
-        const session = await supabase.auth.getSession();
-        const accessToken = session.data.session?.access_token;
-        if (accessToken) {
-          await fetch(`/api/projects/${projectId}/chat/inbox/mark-channel-read`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
-            body: JSON.stringify({ channel_id: channelId }),
-          });
-        }
-      } catch {
-        // Non-critical; optimistic UI already applied
-      }
-      // Refresh unread counts immediately so totals and Catch-up stay correct
-      refreshUnreadOnly();
-    },
-    [projectId, supabase, refreshUnreadOnly]
-  );
-
-  const handleStartDMWithMember = useCallback(async (targetUserId: string) => {
-    try {
-      const session = await supabase.auth.getSession();
-      const accessToken = session.data.session?.access_token;
-      const headers: HeadersInit = { "Content-Type": "application/json" };
-      if (accessToken) {
-        headers["Authorization"] = `Bearer ${accessToken}`;
-      }
-      const response = await fetch(`/api/projects/${projectId}/chat/dms`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ user_id: targetUserId }),
-      });
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({}));
-        throw new Error(err.error || err.message || "Failed to start DM");
-      }
-      const data = await response.json();
-      const channelId = data?.channel?.id;
-      if (channelId) {
-        setSelectedChannelId(channelId);
-        setIsInboxOpen(false);
-        loadChannels();
-      }
-    } catch (error: unknown) {
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to start direct message",
-        variant: "destructive",
-      });
-    }
-  }, [projectId, supabase, loadChannels, toast]);
+  const handleChannelSelect = (channelId: string) => {
+    setSelectedChannelId(channelId);
+    setIsInboxOpen(false);
+  };
 
   const handleOpenInbox = () => {
     setIsInboxOpen(true);
@@ -546,17 +179,6 @@ export function ChatLayout({
   };
 
   const selectedChannel = channels.find(c => c.id === selectedChannelId) || null;
-
-  // useEffect(() => {
-  //   if (selectedChannelId) {
-  //     console.log('[ChatLayout] Selected channel state:', {
-  //       selectedChannelId,
-  //       found: !!selectedChannel,
-  //       channelName: selectedChannel?.name,
-  //       totalChannels: channels.length,
-  //     });
-  //   }
-  // }, [selectedChannelId, selectedChannel, channels]);
 
   const handleMobileChannelSelect = (channelId: string) => {
     handleChannelSelect(channelId);
@@ -598,7 +220,7 @@ export function ChatLayout({
               selectedChannelId={selectedChannelId}
               onChannelSelect={handleMobileChannelSelect}
               onCreateChannel={() => { setCreateChannelOpen(true); setMobileMenuOpen(false); }}
-              onStartDMWithMember={(userId) => { handleStartDMWithMember(userId); setMobileMenuOpen(false); }}
+              onStartDM={() => { setStartDMOpen(true); setMobileMenuOpen(false); }}
               onOpenInbox={handleMobileInboxOpen}
               userId={userId}
               teamMembers={teamMembers}
@@ -606,7 +228,6 @@ export function ChatLayout({
               unreadInboxCount={unreadInboxCount}
               isInboxOpen={isInboxOpen}
               isOnline={isOnline}
-              canCreateChannel={canCreateChannel}
             />
           </SheetContent>
         </Sheet>
@@ -618,7 +239,7 @@ export function ChatLayout({
           selectedChannelId={selectedChannelId}
           onChannelSelect={handleChannelSelect}
           onCreateChannel={() => setCreateChannelOpen(true)}
-          onStartDMWithMember={handleStartDMWithMember}
+          onStartDM={() => setStartDMOpen(true)}
           onOpenInbox={handleOpenInbox}
           userId={userId}
           teamMembers={teamMembers}
@@ -626,7 +247,6 @@ export function ChatLayout({
           unreadInboxCount={unreadInboxCount}
           isInboxOpen={isInboxOpen}
           isOnline={isOnline}
-          canCreateChannel={canCreateChannel}
         />
       </div>
 
@@ -646,11 +266,7 @@ export function ChatLayout({
           isOwner={isOwner}
           teamMembers={teamMembers}
           isOnline={isOnline}
-          onChannelUpdated={() => {
-            loadingRef.current = false;
-            loadChannels();
-          }}
-          onChannelStarred={handleChannelStarred}
+          onChannelUpdated={loadChannels}
         />
       )}
 
@@ -658,7 +274,6 @@ export function ChatLayout({
         open={createChannelOpen}
         onOpenChange={setCreateChannelOpen}
         projectId={projectId}
-        currentUserId={userId}
         teamMembers={teamMembers}
         onSuccess={handleChannelCreated}
       />

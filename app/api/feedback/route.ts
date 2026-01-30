@@ -1,10 +1,11 @@
 import { createClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
+// import { authUser } from "@/lib/auth-user";
 import { useAuth } from "@/contexts/auth-context";
 export async function POST(request: NextRequest) {
   try {
     const supabase = await createClient();
-
+    
     const user = useAuth();
     if (!user) {
       return NextResponse.json(

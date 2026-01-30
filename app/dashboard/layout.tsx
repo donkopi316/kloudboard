@@ -35,7 +35,6 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   >("loading");
   const router = useRouter();
   const isLoadingRef = useRef(false);
-  const hasLoadedSuccessfullyRef = useRef(false);
 
   useEffect(() => {
     async function loadData() {
@@ -69,7 +68,6 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
           return;
         }
 
-        await new Promise((resolve) => setTimeout(resolve, 300));
 
         const { data: projectsResponse } = await tokenCall.get("/projects");
         const projectsData =
@@ -95,7 +93,6 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
         }
 
         setLoading(false);
-        hasLoadedSuccessfullyRef.current = true;
       } catch (error) {
         router.push("/login");
         return;
@@ -105,15 +102,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     }
 
     if (!authLoading) {
-      if (!user) {
-        router.push("/login");
-        return;
-      }
-      // Run loadData only once after auth is ready. Prevents re-fetch when effect re-runs
-      // (e.g. dependency change) so switching tabs doesn't trigger a full refresh.
-      if (!hasLoadedSuccessfullyRef.current) {
-        loadData();
-      }
+      loadData();
     }
   }, [router, authLoading, user]);
 
@@ -139,11 +128,20 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
 
   const { isOnline } = usePresence(currentProjectId, user?.id || "");
 
-  if (loading || authLoading) {
+  // Render the app shell immediately - pages handle their own skeleton loading
+  if (authLoading) {
     return (
-      <div className="h-full w-full flex items-center justify-center bg-background">
-        <CloudLoader />
-      </div>
+      <PresenceContext.Provider value={{ isOnline: () => false }}>
+        <UploadProvider>
+          <DashboardLayout
+            userEmail=""
+            projects={[]}
+            currentProjectId=""
+          >
+            {children}
+          </DashboardLayout>
+        </UploadProvider>
+      </PresenceContext.Provider>
     );
   }
 

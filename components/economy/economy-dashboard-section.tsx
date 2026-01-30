@@ -169,7 +169,7 @@ export function EconomyDashboardSection({
 
       {}
       <div className="px-8 pb-12">
-        <div className="bg-white/80 backdrop-blur-sm rounded-3xl border border-gray-200/50 shadow-xl shadow-gray-200/20 overflow-hidden">
+        <div className="bg-white/80 backdrop-blur-sm rounded-xl border border-gray-200 shadow-lg overflow-hidden">
           <div className="p-8 border-b border-gray-100/50">
             <div className="flex items-center gap-3 mb-2">
               <div className="w-2 h-2 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full"></div>

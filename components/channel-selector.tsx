@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { useRouter, usePathname } from "next/navigation";
 import {
   Select,
   SelectContent,
@@ -29,6 +30,8 @@ interface ChannelSelectorProps {
 }
 
 export function ChannelSelector({ projects, currentProjectId, isCollapsed, sidebarMode = "expanded", isVisuallyExpanded = true, onOpenSettings }: ChannelSelectorProps) {
+  const router = useRouter();
+  const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const projectSelectorTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -46,8 +49,8 @@ export function ChannelSelector({ projects, currentProjectId, isCollapsed, sideb
     } else {
       localStorage.setItem("selectedProjectId", value);
       window.dispatchEvent(new CustomEvent("projectChange", { detail: value }));
-      // Avoid router.refresh() here — it triggers a full re-fetch and makes tab switching feel slow.
-      // The projectChange event already updates currentProjectId in the layout; client state stays in sync.
+
+      router.refresh();
     }
   };
 
@@ -60,6 +63,7 @@ export function ChannelSelector({ projects, currentProjectId, isCollapsed, sideb
       .toUpperCase();
   };
 
+  // Cleanup timeout on unmount
   useEffect(() => {
     return () => {
       if (projectSelectorTimeoutRef.current) {
@@ -105,26 +109,34 @@ export function ChannelSelector({ projects, currentProjectId, isCollapsed, sideb
   );
 
   const handleOpenChange = (open: boolean) => {
+    // Prevent multiple rapid closing calls
     if (!open && projectSelectorIsAnimating.current) {
       return;
     }
 
+    // Clear any existing timeout
     if (projectSelectorTimeoutRef.current) {
       clearTimeout(projectSelectorTimeoutRef.current);
       projectSelectorTimeoutRef.current = null;
     }
 
     if (open) {
+      // Cancel any closing animation
       projectSelectorIsAnimating.current = false;
       setIsClosing(false);
+      // Only update state if it's not already open to prevent re-renders
       if (!isOpen) {
         setIsOpen(true);
       }
     } else {
+      // Prevent closing if already closed
       if (!isOpen) {
         return;
       }
+      // Start closing animation
       projectSelectorIsAnimating.current = true;
+      setIsClosing(true);
+      // Wait for animation to complete before setting isOpen to false
       projectSelectorTimeoutRef.current = setTimeout(() => {
         setIsOpen(false);
         setIsClosing(false);

@@ -2,12 +2,10 @@
 
 import { useState } from "react";
 import { ChatChannelWithMembers } from "@/lib/types/chat.types";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Plus, Hash, Lock, Search, MessageSquare, Users, UserPlus, Inbox, Star } from "lucide-react";
+import { Plus, Hash, Search, Users, Inbox, Star } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
@@ -24,7 +22,7 @@ interface RoomSidebarProps {
   selectedChannelId: string | null;
   onChannelSelect: (channelId: string) => void;
   onCreateChannel: () => void;
-  onStartDMWithMember: (targetUserId: string) => void;
+  onStartDM: () => void;
   onOpenInbox: () => void;
   userId: string;
   teamMembers: TeamMember[];
@@ -32,7 +30,6 @@ interface RoomSidebarProps {
   unreadInboxCount?: number;
   isInboxOpen?: boolean;
   isOnline?: (userId: string) => boolean;
-  canCreateChannel?: boolean;
 }
 
 export function RoomSidebar({
@@ -40,7 +37,7 @@ export function RoomSidebar({
   selectedChannelId,
   onChannelSelect,
   onCreateChannel,
-  onStartDMWithMember,
+  onStartDM,
   onOpenInbox,
   userId,
   teamMembers,
@@ -48,7 +45,6 @@ export function RoomSidebar({
   unreadInboxCount = 0,
   isInboxOpen = false,
   isOnline = () => false,
-  canCreateChannel = false,
 }: RoomSidebarProps) {
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -83,123 +79,119 @@ export function RoomSidebar({
   });
 
   return (
-    <aside className="w-60 h-full flex-shrink-0 border-r border-[#e2e5e9] bg-white overflow-hidden">
-      <div className="h-full min-h-0 flex flex-col">
-        <div className="p-3 flex-shrink-0 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="font-semibold text-base tracking-tight text-gray-700">Messages</h2>
-            {canCreateChannel && (
-              <Button
-                size="icon"
-                variant="ghost"
-                onClick={onCreateChannel}
-                className="h-7 w-7 hover:bg-primary/10 hover:text-primary transition-colors"
-              >
-                <Plus className="h-4 w-4" />
-              </Button>
-            )}
-          </div>
-          <div className="relative group">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground group-focus-within:text-primary transition-colors" />
+    <aside className="w-[340px] h-full flex-shrink-0 p-3 pr-0 bg-[#fbfbfb]">
+      <div className="h-full min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+        {/* Header */}
+        <div className="px-4 pt-4 pb-3 flex-shrink-0">
+          <h1 className="text-lg font-semibold text-foreground">Messages</h1>
+        </div>
+
+        {/* Search */}
+        <div className="px-3 pb-3">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground/40" />
             <Input
               placeholder="Search..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-8 h-8 text-sm bg-gray-50 border-[#e2e5e9] rounded-[5px] shadow-none focus-visible:ring-1 focus-visible:ring-primary/20 transition-all"
+              className="h-9 text-[13px] bg-gray-50 border-0 rounded-lg pl-9 pr-3 placeholder:text-muted-foreground/40 focus-visible:ring-1 focus-visible:ring-gray-200 focus-visible:bg-white transition-all duration-150"
             />
           </div>
+        </div>
 
+        {/* Catch-up / Inbox */}
+        <div className="px-3 pb-1">
           <button
+            type="button"
             onClick={onOpenInbox}
             className={cn(
-              "w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors cursor-pointer",
+              "w-full flex items-center gap-3 py-2 px-2 rounded-lg text-sm cursor-pointer transition-all duration-150",
               isInboxOpen
-                ? "bg-primary/10 text-primary"
-                : "hover:bg-accent hover:text-foreground"
+                ? "bg-gray-100"
+                : "hover:bg-gray-50"
             )}
           >
-            <Inbox className="h-4 w-4" />
-            <span className={isInboxOpen ? "text-primary" : "text-[#7c8595]"}>Catch-up</span>
+            <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
+              <Inbox size={16} className="text-muted-foreground" />
+            </div>
+            <span className="flex-1 text-left font-medium text-foreground text-[13px]">Catch-up</span>
             {unreadInboxCount > 0 && (
-              <Badge
-                variant="default"
-                className="ml-auto h-5 min-w-[20px] px-1.5 text-xs rounded-full"
-              >
+              <span className="text-[11px] font-medium text-muted-foreground bg-gray-100 rounded-full min-w-[20px] h-5 px-1.5 flex items-center justify-center">
                 {unreadInboxCount}
-              </Badge>
+              </span>
             )}
           </button>
         </div>
 
         <ScrollArea className="flex-1 min-h-0">
-          <div className="p-2">
+          <div className="px-3 pb-4">
             {loading ? (
-              <div className="space-y-2">
-                {[...Array(8)].map((_, i) => (
-                  <Skeleton key={i} className="h-10 w-full" />
+              <div className="space-y-1">
+                {[...Array(6)].map((_, i) => (
+                  <div key={i} className="flex items-center gap-3 py-2 px-2">
+                    <Skeleton className="h-9 w-9 rounded-full" />
+                    <div className="flex-1 space-y-1.5">
+                      <Skeleton className="h-3.5 w-20" />
+                      <Skeleton className="h-3 w-full" />
+                    </div>
+                  </div>
                 ))}
               </div>
             ) : (
               <>
-                {unstarredGeneralChannels.length > 0 && (
-                  <div className="mb-4">
-                    <div className="px-2 py-1 text-xs font-semibold text-muted-foreground uppercase">
-                      General
+                {/* Starred Channels */}
+                {starredChannels.length > 0 && (
+                  <div className="mb-3">
+                    <div className="flex items-center gap-1.5 px-2 py-1.5">
+                      <Star className="h-3 w-3 text-muted-foreground/40" />
+                      <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide">Starred</span>
                     </div>
-                    {unstarredGeneralChannels.map(channel => (
-                      <ChannelItem
-                        key={channel.id}
-                        channel={channel}
-                        isSelected={!isInboxOpen && channel.id === selectedChannelId}
-                        selectedChannelId={selectedChannelId}
-                        onClick={() => onChannelSelect(channel.id)}
-                        userId={userId}
-                        teamMembers={teamMembers}
-                        isOnline={isOnline}
-                      />
-                    ))}
-                  </div>
-                )}
-
-                <div className="mb-4">
-                  <div className="px-3 py-2 text-xs font-semibold uppercase tracking-wider flex items-center justify-between group transition-colors">
-                    <span className="text-[#7c889b]">Favourite Channel</span>
-                    <span className="text-[10px] bg-muted px-1.5 py-0.5 rounded-full">
-                      {starredChannels.length}
-                    </span>
-                  </div>
-                  <div className="space-y-0.5">
-                    {starredChannels.map(channel => (
-                      <ChannelItem
-                        key={channel.id}
-                        channel={channel}
-                        isSelected={!isInboxOpen && channel.id === selectedChannelId}
-                        selectedChannelId={selectedChannelId}
-                        onClick={() => onChannelSelect(channel.id)}
-                        userId={userId}
-                        teamMembers={teamMembers}
-                        isOnline={isOnline}
-                        isStarred={true}
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                {unstarredRegularChannels.length > 0 && (
-                  <div className="mb-6">
-                    <div className="px-3 py-2 text-xs font-semibold uppercase tracking-wider flex items-center justify-between group transition-colors">
-                      <span className="text-[#7c889b]">Channels</span>
-                      <span className="text-[10px] bg-muted px-1.5 py-0.5 rounded-full">
-                        {unstarredRegularChannels.length}
-                      </span>
-                    </div>
-                    <div className="space-y-0.5">
-                      {unstarredRegularChannels.map(channel => (
-                        <ChannelItem
+                    <div className="space-y-px">
+                      {starredChannels.map(channel => (
+                        <ChannelConversationItem
                           key={channel.id}
                           channel={channel}
                           isSelected={!isInboxOpen && channel.id === selectedChannelId}
-                          selectedChannelId={selectedChannelId}
+                          onClick={() => onChannelSelect(channel.id)}
+                          userId={userId}
+                          teamMembers={teamMembers}
+                          isOnline={isOnline}
+                          isStarred={true}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Channels Section */}
+                <div className="mb-3">
+                  <div className="flex items-center px-2 py-1.5">
+                    <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide flex-1">Channels</span>
+                    <button
+                      onClick={onCreateChannel}
+                      className="h-5 w-5 rounded flex items-center justify-center text-muted-foreground/30 hover:text-muted-foreground transition-colors"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  {(unstarredGeneralChannels.length > 0 || unstarredRegularChannels.length > 0) ? (
+                    <div className="space-y-px">
+                      {unstarredGeneralChannels.map(channel => (
+                        <ChannelConversationItem
+                          key={channel.id}
+                          channel={channel}
+                          isSelected={!isInboxOpen && channel.id === selectedChannelId}
+                          onClick={() => onChannelSelect(channel.id)}
+                          userId={userId}
+                          teamMembers={teamMembers}
+                          isOnline={isOnline}
+                        />
+                      ))}
+                      {unstarredRegularChannels.map(channel => (
+                        <ChannelConversationItem
+                          key={channel.id}
+                          channel={channel}
+                          isSelected={!isInboxOpen && channel.id === selectedChannelId}
                           onClick={() => onChannelSelect(channel.id)}
                           userId={userId}
                           teamMembers={teamMembers}
@@ -207,28 +199,30 @@ export function RoomSidebar({
                         />
                       ))}
                     </div>
-                  </div>
-                )}
+                  ) : (
+                    <div className="flex items-center gap-3 py-2 px-2 text-[13px] text-muted-foreground/40">
+                      <div className="h-9 w-9 rounded-full bg-gray-50 flex items-center justify-center">
+                        <Hash size={14} className="text-muted-foreground/30" />
+                      </div>
+                      <span>No channels yet</span>
+                    </div>
+                  )}
+                </div>
 
-                <div className="mb-6">
-                  <div className="px-3 py-2 text-xs font-semibold uppercase tracking-wider flex items-center justify-between">
-                    <span className="text-[#7c8595]">Direct Messages</span>
-                    {otherMembers.length > 0 && (
-                      <span className="text-[10px] bg-muted px-1.5 py-0.5 rounded-full">
-                        {otherMembers.length}
-                      </span>
-                    )}
+                {/* Direct Messages Section */}
+                <div>
+                  <div className="px-2 py-1.5">
+                    <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide">Direct Messages</span>
                   </div>
                   {otherMembers.length > 0 ? (
-                    <div className="space-y-0.5">
+                    <div className="space-y-px">
                       {otherMembers.map(member => {
                         const existingChannel = dmChannelsByUserId.get(member.user_id);
                         const isSelected = !isInboxOpen && existingChannel?.id === selectedChannelId;
-                        // Don't show unread badge when user is currently in this channel
-                        const hasUnread = !isSelected && existingChannel ? (existingChannel.unread_count || 0) > 0 : false;
+                        const hasUnread = existingChannel ? (existingChannel.unread_count || 0) > 0 : false;
 
                         return (
-                          <TeamMemberDMItem
+                          <DMConversationItem
                             key={member.user_id}
                             member={member}
                             existingChannel={existingChannel}
@@ -238,7 +232,7 @@ export function RoomSidebar({
                               if (existingChannel) {
                                 onChannelSelect(existingChannel.id);
                               } else {
-                                onStartDMWithMember(member.user_id);
+                                onStartDM();
                               }
                             }}
                             isOnline={isOnline}
@@ -247,28 +241,14 @@ export function RoomSidebar({
                       })}
                     </div>
                   ) : (
-                    <div className="px-3 py-4 text-center">
-                      <p className="text-xs text-[#7c8595] mb-2">No team members yet</p>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          window.location.href = '/dashboard/team?invite=true';
-                        }}
-                        className="h-7 text-xs"
-                      >
-                        <UserPlus className="h-3 w-3 mr-1" />
-                        Invite Members
-                      </Button>
+                    <div className="flex items-center gap-3 py-2 px-2 text-[13px] text-muted-foreground/40">
+                      <div className="h-9 w-9 rounded-full bg-gray-50 flex items-center justify-center">
+                        <Users size={14} className="text-muted-foreground/30" />
+                      </div>
+                      <span>No team members</span>
                     </div>
                   )}
                 </div>
-
-                {filteredChannels.length === 0 && !loading && (
-                  <div className="text-center py-8 text-sm">
-                    <span className="text-[#7c8595]">{searchQuery ? "No channels found" : "No channels yet"}</span>
-                  </div>
-                )}
               </>
             )}
           </div>
@@ -278,10 +258,9 @@ export function RoomSidebar({
   );
 }
 
-interface ChannelItemProps {
+interface ChannelConversationItemProps {
   channel: ChatChannelWithMembers;
   isSelected: boolean;
-  selectedChannelId: string | null;
   onClick: () => void;
   userId: string;
   teamMembers: TeamMember[];
@@ -289,88 +268,70 @@ interface ChannelItemProps {
   isStarred?: boolean;
 }
 
-function ChannelItem({ channel, isSelected, selectedChannelId, onClick, userId, teamMembers, isOnline, isStarred = false }: ChannelItemProps) {
-  const isDM = channel.type === 'dm';
-  const isGeneral = channel.type === 'general';
-  // Never show unread badge when user is currently in this channel (defensive: check both isSelected and channel id)
-  const isActiveChannel = channel.id === selectedChannelId;
-  const hasUnread = !isSelected && !isActiveChannel && (channel.unread_count || 0) > 0;
-
-  const channelName = isDM
-    ? getDMChannelName(channel, userId, teamMembers)
-    : channel.name || 'Unnamed Channel';
-
-  const otherUser = isDM ? getOtherUserInDM(channel, userId, teamMembers) : null;
+function ChannelConversationItem({ channel, isSelected, onClick, userId, teamMembers, isOnline, isStarred = false }: ChannelConversationItemProps) {
+  const hasUnread = (channel.unread_count || 0) > 0;
+  const channelName = channel.name || 'Unnamed Channel';
+  const lastMessage = (channel as any).last_message;
+  const lastMessageTime = lastMessage?.created_at ? formatTime(lastMessage.created_at) : '';
+  const lastMessagePreview = lastMessage?.content || 'No messages yet';
 
   return (
     <button
+      type="button"
       onClick={onClick}
       className={cn(
-        "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-all duration-200 group relative overflow-hidden",
-        "focus:outline-none focus:ring-2 focus:ring-primary/20",
+        "w-full flex items-center gap-3 py-2 px-2 rounded-lg text-left cursor-pointer transition-all duration-150",
         isSelected
-          ? "font-medium z-10"
-          : "hover:bg-gray-100 text-gray-600 hover:text-gray-900"
+          ? "bg-gray-100"
+          : "hover:bg-gray-50"
       )}
-      style={{
-        visibility: 'visible',
-        display: 'flex',
-        opacity: 1,
-        pointerEvents: 'auto',
-        backgroundColor: isSelected ? '#e8e8e8' : undefined,
-        color: isSelected ? '#1f2937' : undefined,
-      }}
     >
-      <div className="flex-shrink-0">
-        {isDM && otherUser ? (
-          <div className="relative">
-            <Avatar className="h-7 w-7 border border-border/50">
-              <AvatarImage src={otherUser.avatar_url || undefined} />
-              <AvatarFallback className="text-[10px] bg-gray-100">
-                {getInitials(otherUser.full_name || otherUser.email)}
-              </AvatarFallback>
-            </Avatar>
-            <span
-              className={cn(
-                "absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2",
-                isSelected ? "border-[#e8e8e8]" : "border-white",
-                isOnline(otherUser.user_id) ? "bg-green-500" : "bg-gray-300"
-              )}
-            />
+      {/* Channel Icon */}
+      <div className="relative flex-shrink-0">
+        <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
+          <Hash size={15} className="text-muted-foreground/60" />
+        </div>
+      </div>
+
+      {/* Content */}
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className={cn(
+              "text-[13px] truncate",
+              hasUnread ? "font-medium text-foreground" : "text-foreground"
+            )}>
+              {channelName}
+            </span>
+            {isStarred && (
+              <Star className="h-3 w-3 text-muted-foreground/40 flex-shrink-0" />
+            )}
           </div>
-        ) : (
-          <div className={cn(
-            "h-7 w-7 rounded-md flex items-center justify-center",
-            isSelected ? "bg-gray-200 text-gray-700" : "bg-gray-100 text-gray-500"
+          {lastMessageTime && (
+            <span className="text-[11px] text-muted-foreground/40 flex-shrink-0">
+              {lastMessageTime}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <p className={cn(
+            "text-[12px] truncate flex-1",
+            hasUnread ? "text-muted-foreground" : "text-muted-foreground/50"
           )}>
-            <Hash className="h-4 w-4" />
-          </div>
-        )}
+            {lastMessagePreview}
+          </p>
+          {hasUnread && (
+            <span className="text-[10px] font-medium text-muted-foreground bg-gray-200 rounded-full min-w-[18px] h-[18px] px-1.5 flex items-center justify-center flex-shrink-0">
+              {channel.unread_count}
+            </span>
+          )}
+        </div>
       </div>
-
-      <div className="flex-1 flex items-center gap-1.5 min-w-0">
-        <span className={cn("truncate text-left", isSelected && "text-gray-900")}>
-          {channelName}
-        </span>
-        {isStarred && (
-          <Star className="h-3 w-3 flex-shrink-0 fill-yellow-400 text-yellow-400" />
-        )}
-      </div>
-
-      {hasUnread && (
-        <Badge
-          variant="default"
-          className="h-5 min-w-5 px-1.5 text-[10px] shadow-sm text-white rounded-full flex items-center justify-center"
-          style={{ backgroundColor: '#2463eb' }}
-        >
-          {channel.unread_count}
-        </Badge>
-      )}
     </button>
   );
 }
 
-interface TeamMemberDMItemProps {
+interface DMConversationItemProps {
   member: TeamMember;
   existingChannel?: ChatChannelWithMembers;
   isSelected: boolean;
@@ -379,63 +340,87 @@ interface TeamMemberDMItemProps {
   isOnline: (userId: string) => boolean;
 }
 
-function TeamMemberDMItem({ member, existingChannel, isSelected, hasUnread, onClick, isOnline }: TeamMemberDMItemProps) {
+function DMConversationItem({ member, existingChannel, isSelected, hasUnread, onClick, isOnline }: DMConversationItemProps) {
   const memberName = member.full_name || member.email?.split('@')[0] || 'Unknown';
+  const online = isOnline(member.user_id);
+  const lastMessage = existingChannel ? (existingChannel as any).last_message : null;
+  const lastMessageTime = lastMessage?.created_at ? formatTime(lastMessage.created_at) : '';
+  const lastMessagePreview = lastMessage?.content || 'Start a conversation';
 
   return (
     <button
+      type="button"
       onClick={onClick}
       className={cn(
-        "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-all duration-200 group relative overflow-hidden",
-        "focus:outline-none focus:ring-2 focus:ring-primary/20",
+        "w-full flex items-center gap-3 py-2 px-2 rounded-lg text-left cursor-pointer transition-all duration-150",
         isSelected
-          ? "font-medium z-10"
-          : "hover:bg-gray-100 text-gray-600 hover:text-gray-900"
+          ? "bg-gray-100"
+          : "hover:bg-gray-50"
       )}
-      style={{
-        visibility: 'visible',
-        display: 'flex',
-        opacity: 1,
-        pointerEvents: 'auto',
-        backgroundColor: isSelected ? '#e8e8e8' : undefined,
-        color: isSelected ? '#1f2937' : undefined,
-      }}
     >
-      <div className="flex-shrink-0">
-        <div className="relative">
-          <Avatar className="h-7 w-7 border border-border/50">
-            <AvatarImage src={member.avatar_url || undefined} />
-            <AvatarFallback className="text-[10px] bg-gray-100">
-              {getInitials(memberName)}
-            </AvatarFallback>
-          </Avatar>
-          <span
-            className={cn(
-              "absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2",
-              isSelected ? "border-[#e8e8e8]" : "border-white",
-              isOnline(member.user_id) ? "bg-green-500" : "bg-gray-300"
-            )}
-          />
-        </div>
+      {/* Avatar */}
+      <div className="relative flex-shrink-0">
+        <Avatar className="h-9 w-9">
+          <AvatarImage src={member.avatar_url || undefined} />
+          <AvatarFallback className="text-xs bg-gray-100 text-muted-foreground">
+            {getInitials(memberName)}
+          </AvatarFallback>
+        </Avatar>
+        {/* Online indicator */}
+        {online && (
+          <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500" />
+        )}
       </div>
 
-      <span className={cn("flex-1 truncate text-left", isSelected && "text-gray-900")}>
-        {memberName}
-      </span>
-
-      {hasUnread && existingChannel && (
-        <Badge
-          variant="default"
-          className={cn(
-            "h-5 min-w-5 px-1.5 text-[10px] shadow-sm",
-            isSelected ? "bg-gray-300 text-gray-700" : "bg-primary text-white"
+      {/* Content */}
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className={cn(
+              "text-[13px] truncate",
+              hasUnread ? "font-medium text-foreground" : "text-foreground"
+            )}>
+              {memberName}
+            </span>
+          </div>
+          {lastMessageTime && (
+            <span className="text-[11px] text-muted-foreground/40 flex-shrink-0">
+              {lastMessageTime}
+            </span>
           )}
-        >
-          {existingChannel.unread_count}
-        </Badge>
-      )}
+        </div>
+        <div className="flex items-center gap-2">
+          <p className={cn(
+            "text-[12px] truncate flex-1",
+            hasUnread ? "text-muted-foreground" : "text-muted-foreground/50"
+          )}>
+            {lastMessagePreview}
+          </p>
+          {hasUnread && existingChannel && (
+            <span className="text-[10px] font-medium text-muted-foreground bg-gray-200 rounded-full min-w-[18px] h-[18px] px-1.5 flex items-center justify-center flex-shrink-0">
+              {existingChannel.unread_count}
+            </span>
+          )}
+        </div>
+      </div>
     </button>
   );
+}
+
+function formatTime(dateString: string): string {
+  const date = new Date(dateString);
+  const now = new Date();
+  const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
+
+  if (diffDays === 0) {
+    return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: false });
+  } else if (diffDays === 1) {
+    return 'Yesterday';
+  } else if (diffDays < 7) {
+    return date.toLocaleDateString('en-US', { weekday: 'short' });
+  } else {
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  }
 }
 
 function getDMChannelName(channel: ChatChannelWithMembers, userId: string, teamMembers: TeamMember[]): string {
@@ -444,17 +429,6 @@ function getDMChannelName(channel: ChatChannelWithMembers, userId: string, teamM
 
   const member = teamMembers.find(tm => tm.user_id === otherMember.user_id);
   return member?.full_name || member?.email?.split('@')[0] || "Unknown User";
-}
-
-function getOtherUserInDM(channel: ChatChannelWithMembers, userId: string, teamMembers: TeamMember[]) {
-  const otherMember = channel.members.find((m: any) => m.user_id !== userId);
-  if (!otherMember) return null;
-
-  const member = teamMembers.find(tm => tm.user_id === otherMember.user_id);
-  return member ? {
-    ...member,
-    avatar_url: member.avatar_url || null,
-  } : null;
 }
 
 function getInitials(name?: string): string {

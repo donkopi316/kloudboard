@@ -15,7 +15,7 @@ export interface CalendarEvent {
     event_date?: string;
     all_day?: boolean;
     color?: string;
-    type: 'video' | 'meeting' | 'reminder' | 'expense';
+    type: 'deadline' | 'meeting' | 'reminder' | 'expense' | 'subscription';
     uniqueKey?: string;
     project_id?: string;
     status?: string;
@@ -29,6 +29,7 @@ interface CalendarFilters {
     meetings: boolean;
     reminders: boolean;
     expenses: boolean;
+    subscriptions: boolean;
 }
 
 interface CalendarContextType {
@@ -64,6 +65,7 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
         meetings: true,
         reminders: true,
         expenses: true,
+        subscriptions: true,
     });
 
     const setView = (newView: 'month' | 'week' | 'day') => {

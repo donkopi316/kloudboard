@@ -6,6 +6,7 @@ import { Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useUploadContextSafe } from "@/contexts/upload-context";
+import { cn } from "@/lib/utils";
 
 interface UploadModalProps {
   open: boolean;
@@ -72,7 +73,7 @@ export function UploadModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg bg-white">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Upload Files</DialogTitle>
           <DialogDescription className="sr-only">
@@ -89,26 +90,28 @@ export function UploadModal({
         />
 
         <div
-          className={`relative rounded-lg border-2 border-dashed bg-white p-12 text-center transition-colors ${
-            dragActive ? "border-[#2463eb] bg-blue-50/30" : "border-[#D1D5DB]"
-          }`}
+          className={cn(
+            "relative rounded-lg border-2 border-dashed bg-background p-12 text-center transition-colors",
+            dragActive ? "border-primary bg-primary/5" : "border-border"
+          )}
           onDragEnter={() => setDragActive(true)}
           onDragLeave={() => setDragActive(false)}
           onDragOver={(e) => e.preventDefault()}
           onDrop={handleDrop}
         >
-          <Upload className="mx-auto h-12 w-12 text-[#6B7280]" />
-          <p className="mt-4 text-sm font-medium text-[#374151]">
+          <Upload className="mx-auto h-12 w-12 text-muted-foreground" />
+          <p className="mt-4 text-sm font-medium text-foreground">
             Drag and drop files here
           </p>
-          <p className="mt-1 text-xs text-[#6B7280]">or</p>
-          <Button 
-            className="mt-4 bg-[#2463eb] text-white hover:bg-[#4a7cf5]" 
+          <p className="mt-1 text-xs text-muted-foreground">or</p>
+          <Button
+            variant="dark"
+            className="mt-4"
             onClick={handleBrowse}
           >
             Browse Files
           </Button>
-          <p className="mt-4 text-xs text-[#6B7280]">
+          <p className="mt-4 text-xs text-muted-foreground">
             Files will upload in the background
           </p>
         </div>

@@ -282,6 +282,7 @@ export function AuthForm() {
       } = await supabase.auth.getSession();
       if (session) {
         setAccessToken(session.access_token);
+        // router.push("/dashboard");
       }
 
       if (error) throw error;
@@ -365,10 +366,11 @@ export function AuthForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className={`h-9 text-sm focus-visible:ring-0 ${email
+              className={`h-9 text-sm focus-visible:ring-0 ${
+                email
                   ? "bg-blue-50 border-blue-300 text-blue-700 focus-visible:bg-blue-50 focus-visible:border-blue-600"
                   : "focus-visible:bg-blue-50 focus-visible:border-blue-600"
-                }`}
+              }`}
             />
           </div>
 
@@ -387,10 +389,11 @@ export function AuthForm() {
               onChange={(e) => setPassword(e.target.value)}
               required
               minLength={6}
-              className={`h-9 text-sm focus-visible:ring-0 ${password
+              className={`h-9 text-sm focus-visible:ring-0 ${
+                password
                   ? "bg-blue-50 border-blue-300 text-gray-900 focus-visible:bg-blue-50 focus-visible:border-blue-600"
                   : "focus-visible:bg-blue-50 focus-visible:border-blue-600"
-                }`}
+              }`}
             />
           </div>
 

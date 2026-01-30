@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { DriveFile } from "@/lib/types/drive.types";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Folder, File, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FileVideo, FileAudio, FileText, FileSpreadsheet, FileCode, Play, Presentation, Share2 } from "lucide-react";
+import { Folder, File, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FileVideo, FileAudio, FileText, FileSpreadsheet, FileCode, Play, Presentation, Share2, FolderInput, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -31,13 +31,15 @@ interface FileCardProps {
   selected: boolean;
   onSelect: () => void;
   onOpen: () => void;
+  onReview?: () => void;
   onDownload?: () => void;
   onRename?: () => void;
+  onMove?: () => void;
   onDelete?: () => void;
   onShare?: () => void;
 }
 
-export function FileCard({ file, selected, onSelect, onOpen, onDownload, onRename, onDelete, onShare }: FileCardProps) {
+export function FileCard({ file, selected, onSelect, onOpen, onReview, onDownload, onRename, onMove, onDelete, onShare }: FileCardProps) {
   const [imageError, setImageError] = useState(false);
   const mimeType = file.mime_type || file.mimeType;
   
@@ -64,14 +66,32 @@ export function FileCard({ file, selected, onSelect, onOpen, onDownload, onRenam
     return <File className="h-8 w-8 text-muted-foreground" />;
   };
 
+  const handleClick = () => {
+    // For folders: double-click to open, single click to select
+    // For files: single click to open
+    if (file.type === "folder") {
+      onSelect();
+    } else {
+      onOpen();
+    }
+  };
+
+  const handleDoubleClick = () => {
+    // Double click opens folders
+    if (file.type === "folder") {
+      onOpen();
+    }
+  };
+
   return (
     <div
       className={cn(
-        "group relative flex flex-col rounded-lg border border-[#E5E7EB] bg-white p-2 transition-all cursor-pointer",
-        "hover:border-[#D1D5DB] hover:shadow-sm",
-        selected && "border-[#2463EB] bg-[#EEF2FA]"
+        "group relative flex flex-col rounded-lg border border-[#E4E7EB] bg-white p-2 transition-all cursor-pointer",
+        "hover:bg-gray-50",
+        selected && "border-gray-400 bg-gray-50"
       )}
-      onClick={onOpen}
+      onClick={handleClick}
+      onDoubleClick={handleDoubleClick}
     >
       <div className="absolute left-1 top-1 z-10" onClick={(e) => e.stopPropagation()}>
         <Checkbox
@@ -107,6 +127,12 @@ export function FileCard({ file, selected, onSelect, onOpen, onDownload, onRenam
               <Pencil className="h-4 w-4 mr-2" />
               Rename
             </DropdownMenuItem>
+            {file.type === "file" && onMove && (
+              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onMove(); }}>
+                <FolderInput className="h-4 w-4 mr-2" />
+                Move to...
+              </DropdownMenuItem>
+            )}
             {file.type === "folder" && onShare && (
               <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onShare(); }}>
                 <Share2 className="h-4 w-4 mr-2" />
@@ -125,20 +151,20 @@ export function FileCard({ file, selected, onSelect, onOpen, onDownload, onRenam
         </DropdownMenu>
       </div>
 
-      <div className="mb-1.5 flex aspect-square items-center justify-center rounded-lg bg-[#F3F4F6] overflow-hidden">
+      <div className="relative mb-1.5 flex aspect-square items-center justify-center rounded-md bg-gray-50 border border-[#E4E7EB] overflow-hidden">
         {file.type === "folder" ? (
           <Folder className="h-8 w-8 text-primary" fill="currentColor" />
         ) : showImagePreview ? (
-          <img 
-            src={file.url} 
-            alt={file.name} 
+          <img
+            src={file.url}
+            alt={file.name}
             className="h-full w-full object-cover"
             onError={() => setImageError(true)}
           />
         ) : showVideoPreview ? (
           <div className="relative h-full w-full bg-black">
-            <video 
-              src={file.url} 
+            <video
+              src={file.url}
               className="h-full w-full object-cover"
               onError={() => setImageError(true)}
               muted
@@ -151,14 +177,31 @@ export function FileCard({ file, selected, onSelect, onOpen, onDownload, onRenam
             </div>
           </div>
         ) : file.thumbnail ? (
-          <img 
-            src={file.thumbnail} 
-            alt={file.name} 
+          <img
+            src={file.thumbnail}
+            alt={file.name}
             className="h-full w-full object-cover"
             onError={() => setImageError(true)}
           />
         ) : (
           getFileIcon()
+        )}
+
+        {/* Review button for files */}
+        {file.type === "file" && onReview && (
+          <div
+            className="absolute bottom-1 right-1 z-10 opacity-0 group-hover:opacity-100 transition-opacity"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 bg-white/90 hover:bg-white shadow-sm"
+              onClick={onReview}
+            >
+              <Eye className="h-3.5 w-3.5 text-gray-700" />
+            </Button>
+          </div>
         )}
       </div>
 

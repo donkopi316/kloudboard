@@ -3,7 +3,6 @@
 import { useState, useEffect } from "react";
 import { ChatChannelWithMembers } from "@/lib/types/chat.types";
 import { createClient } from "@/lib/supabase/client";
-import { getBackendBase } from "@/lib/chat-api";
 import {
   Dialog,
   DialogContent,
@@ -26,9 +25,9 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import {
-  Hash, Users, Calendar, User, Crown, Star,
-  UserPlus, UserMinus, Pencil, Check, X, Loader2
+import { 
+  Hash, Users, Calendar, User, Crown, Star, 
+  UserPlus, UserMinus, Pencil, Check, X, Loader2 
 } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
@@ -56,7 +55,7 @@ interface ChannelInfoModalProps {
   teamMembers: TeamMember[];
   userId: string;
   isOwner: boolean;
-  onChannelUpdated?: () => void | Promise<void>;
+  onChannelUpdated?: () => void;
 }
 
 export function ChannelInfoModal({
@@ -90,10 +89,6 @@ export function ChannelInfoModal({
   useEffect(() => {
     setLocalMemberIds(channel.members?.map((m: any) => m.user_id) || []);
   }, [channel.members]);
-
-  useEffect(() => {
-    setEditDescription(channel.description || "");
-  }, [channel.description]);
 
   const channelMembers = localMemberIds.map(memberId => {
     const channelMember = channel.members?.find((m: any) => m.user_id === memberId);
@@ -146,48 +141,21 @@ export function ChannelInfoModal({
       return;
     }
 
-    if (channel.type === "dm") return;
-
     setSaving(true);
     try {
-      const { getAccessToken } = await import("@/lib/utils/token");
-      let accessToken: string | null = getAccessToken();
-      if (!accessToken) {
-        const session = await supabase.auth.getSession();
-        accessToken = session.data.session?.access_token ?? null;
-      }
-      const base = getBackendBase();
-      const url = `${base}/api/projects/${channel.project_id}/chat/channels/${channel.id}`;
-      const res = await fetch(url, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-        },
-        body: JSON.stringify({
-          description: editDescription.trim() || null,
-        }),
-        credentials: "include",
-        cache: "no-store",
-      });
+      const { error } = await supabase
+        .from("chat_channels")
+        .update({ description: editDescription.trim() || null })
+        .eq("id", channel.id);
 
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        const msg = Array.isArray(err?.message) ? err.message[0] : err?.message;
-        throw new Error(msg || "Failed to update description");
-      }
+      if (error) throw error;
 
-      const data = await res.json().catch(() => ({}));
-      if (data?.channel?.description !== undefined) {
-        setEditDescription(data.channel.description ?? "");
-      }
       toast({ title: "Description updated" });
-      await Promise.resolve(onChannelUpdated?.());
       setIsEditingDescription(false);
+      onChannelUpdated?.();
     } catch (error) {
       console.error("Error updating description:", error);
-      const msg = error instanceof Error ? error.message : "Failed to update description";
-      toast({ title: "Error", description: msg, variant: "destructive" });
+      toast({ title: "Error", description: "Failed to update description", variant: "destructive" });
     } finally {
       setSaving(false);
     }
@@ -205,7 +173,7 @@ export function ChannelInfoModal({
       if (error) throw error;
 
       setLocalMemberIds(prev => prev.filter(id => id !== memberId));
-
+      
       toast({ title: "Member removed", description: "Member has been removed from the channel" });
       setMemberToKick(null);
       onChannelUpdated?.();
@@ -234,9 +202,9 @@ export function ChannelInfoModal({
       setLocalMemberIds(prev => [...prev, selectedMemberToInvite]);
 
       const invitedMember = teamMembers.find(tm => tm.user_id === selectedMemberToInvite);
-      toast({
-        title: "Member added",
-        description: `${invitedMember?.full_name || invitedMember?.email} has been added to the channel`
+      toast({ 
+        title: "Member added", 
+        description: `${invitedMember?.full_name || invitedMember?.email} has been added to the channel` 
       });
       setSelectedMemberToInvite("");
       onChannelUpdated?.();
@@ -250,7 +218,7 @@ export function ChannelInfoModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px] bg-[#ffffff]">
+      <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-md bg-primary/10 flex items-center justify-center">
@@ -305,19 +273,21 @@ export function ChannelInfoModal({
         <div className="flex border-b">
           <button
             onClick={() => setActiveTab("about")}
-            className={`flex-1 py-2 text-sm font-medium transition-colors ${activeTab === "about"
+            className={`flex-1 py-2 text-sm font-medium transition-colors ${
+              activeTab === "about"
                 ? "border-b-2 border-primary text-primary"
                 : "text-muted-foreground hover:text-foreground"
-              }`}
+            }`}
           >
             About
           </button>
           <button
             onClick={() => setActiveTab("members")}
-            className={`flex-1 py-2 text-sm font-medium transition-colors ${activeTab === "members"
+            className={`flex-1 py-2 text-sm font-medium transition-colors ${
+              activeTab === "members"
                 ? "border-b-2 border-primary text-primary"
                 : "text-muted-foreground hover:text-foreground"
-              }`}
+            }`}
           >
             Members ({channelMembers.length})
           </button>
@@ -331,10 +301,10 @@ export function ChannelInfoModal({
                   <div className="flex items-center justify-between mb-2">
                     <h3 className="text-sm font-semibold">Description</h3>
                     {canManage && !isEditingDescription && (
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-6 w-6"
+                      <Button 
+                        size="icon" 
+                        variant="ghost" 
+                        className="h-6 w-6" 
                         onClick={() => {
                           setEditDescription(channel.description || "");
                           setIsEditingDescription(true);
@@ -357,9 +327,9 @@ export function ChannelInfoModal({
                         <Button size="sm" onClick={handleUpdateDescription} disabled={saving}>
                           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
                         </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
+                        <Button 
+                          size="sm" 
+                          variant="ghost" 
                           onClick={() => {
                             setIsEditingDescription(false);
                             setEditDescription(channel.description || "");
@@ -447,7 +417,7 @@ export function ChannelInfoModal({
                       {getInitials(member.full_name || member.email)}
                     </AvatarFallback>
                   </Avatar>
-
+                  
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <p className="text-sm font-medium truncate">

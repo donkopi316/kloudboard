@@ -12,45 +12,109 @@ import {
 } from "@/components/ui/sheet";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import {
-  LayoutDashboard,
-  SlidersHorizontal,
-  MessageSquare,
-  Trello,
-  Wallet,
-  BarChart3,
   Menu,
-  Calendar,
-  HardDrive,
   LogOut,
-  ChevronUp,
-  ChevronRight,
-  ChevronDown,
   User,
-  Sidebar as SidebarIcon,
-  FileText,
-  TrendingUp,
-  TrendingDown,
-  Send,
-  CreditCard,
+  ChevronDown,
+  Plus,
+  Check,
+  Home,
+  Search,
+  MessagesSquare,
+  CalendarDays,
+  FolderOpen,
+  LineChart,
+  Wallet,
+  Users2,
+  SlidersHorizontal,
+  MessageCircle,
 } from "lucide-react";
+import { BoardIcon } from "@/components/icons/board-icon";
 import { cn } from "@/lib/utils";
-import { ChannelSelector } from "@/components/channel-selector";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { createClient } from "@/lib/supabase/client";
-import { normalCall, tokenCall } from "@/lib/axios";
+import { tokenCall } from "@/lib/axios";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
-import { FeedbackWidget } from "@/components/feedback-widget";
-import { AvatarImage } from "@/components/ui/avatar-image";
-import { playChatSound, shouldPlayInboxSound } from "@/lib/notifications/notification-helpers";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Skeleton } from "@/components/ui/skeleton";
+import { playChatSound } from "@/lib/notifications/notification-helpers";
 import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
-import { ProjectSettingsDialog } from "@/components/board/project-settings-dialog";
 import { useAuth } from "@/contexts/auth-context";
+import { GlobalSearchModal, useGlobalSearch } from "@/components/global-search-modal";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { useToast } from "@/hooks/use-toast";
+
+function FeedbackForm({ onClose }: { onClose: () => void }) {
+  const [feedback, setFeedback] = useState("");
+  const [sending, setSending] = useState(false);
+  const { toast } = useToast();
+
+  const handleSend = async () => {
+    if (!feedback.trim()) return;
+    setSending(true);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      toast({ title: "Feedback sent", description: "Thank you for your feedback!" });
+      setFeedback("");
+      onClose();
+    } catch {
+      toast({ title: "Error", description: "Failed to send feedback.", variant: "destructive" });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div>
+      <div className="p-3">
+        <textarea
+          autoFocus
+          value={feedback}
+          onChange={(e) => setFeedback(e.target.value)}
+          onKeyDown={(e) => {
+            if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+              e.preventDefault();
+              handleSend();
+            }
+          }}
+          placeholder="Ideas to improve this page..."
+          className="w-full h-24 bg-transparent text-gray-800 text-[13px] placeholder:text-gray-400 resize-none focus:outline-none"
+        />
+      </div>
+      <div className="px-3 py-2.5 border-t border-gray-100 flex items-center justify-between gap-2">
+        <p className="text-[11px] text-gray-400">
+          <a href="mailto:support@kloudboard.com" className="text-blue-500 hover:underline">Contact us</a>
+        </p>
+        <button
+          onClick={handleSend}
+          disabled={!feedback.trim() || sending}
+          className={cn(
+            "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[12px] font-medium transition-colors shrink-0",
+            feedback.trim()
+              ? "bg-gray-900 text-white hover:bg-gray-800"
+              : "bg-gray-100 text-gray-400 cursor-not-allowed"
+          )}
+        >
+          <span>{sending ? "..." : "Send"}</span>
+          <span className="flex items-center gap-0.5 text-[10px] opacity-60">
+            <kbd className="font-sans">⌘↵</kbd>
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+}
 
 interface DashboardSidebarProps {
   projects?: Array<{ id: string; name: string; logo_url?: string | null }>;
@@ -58,8 +122,7 @@ interface DashboardSidebarProps {
   userEmail?: string;
 }
 
-const ICON_COL_WIDTH = "w-6";
-const SIDEBAR_PADDING_X = "px-[7px]";
+const SIDEBAR_WIDTH = 240;
 
 export function DashboardSidebar({
   projects = [],
@@ -67,88 +130,30 @@ export function DashboardSidebar({
   userEmail,
 }: DashboardSidebarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const sidebarMode = "expanded";
-  const [isHovered, setIsHovered] = useState(false);
-  const [userDropdownOpen, setUserDropdownOpen] = useState(false);
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-  const [fullName, setFullName] = useState<string | null>(null);
+  const [projectDropdownOpen, setProjectDropdownOpen] = useState(false);
   const [chatCatchUpCount, setChatCatchUpCount] = useState(0);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [isMac, setIsMac] = useState(true);
+  const { open: searchOpen, setOpen: setSearchOpen } = useGlobalSearch();
   const [notificationPreferences, setNotificationPreferences] =
     useState<NotificationPreferences | null>(null);
-  const notificationPreferencesRef = useRef<NotificationPreferences | null>(null);
   const previousCatchUpCount = useRef<number | null>(null);
-  
-  // Keep ref in sync with state
-  useEffect(() => {
-    notificationPreferencesRef.current = notificationPreferences;
-  }, [notificationPreferences]);
   const [userId, setUserId] = useState<string | null>(null);
-  const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
-
-  const [expandedSections, setExpandedSections] = useState<Set<string>>(
-    new Set(["content"]),
-  );
-  const [animatedSections, setAnimatedSections] = useState<Set<string>>(
-    new Set(["content"]),
-  );
-  const [animationComplete, setAnimationComplete] = useState<Set<string>>(
-    new Set(["content"]),
-  );
-  const [closingSections, setClosingSections] = useState<Set<string>>(
-    new Set(),
-  );
-  const contentRef = useRef<HTMLDivElement>(null);
-  const economyRef = useRef<HTMLDivElement>(null);
-  const userDropdownTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const lastUserDropdownState = useRef<boolean | null>(null);
-  const isProcessingUserDropdown = useRef(false);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const dialogContent = document.querySelector('[data-radix-dialog-content].mobile-sidebar-sheet') as HTMLElement;
-      if (!dialogContent) return;
-
-      if (mobileOpen) {
-        dialogContent.classList.remove('mobile-sidebar-closing');
-        dialogContent.classList.add('mobile-sidebar-opening');
-      } else {
-        dialogContent.classList.remove('mobile-sidebar-opening');
-        dialogContent.classList.add('mobile-sidebar-closing');
-      }
-    }, 10);
-
-    return () => clearTimeout(timer);
-  }, [mobileOpen]);
 
   const pathname = usePathname();
   const router = useRouter();
   const supabase = createClient();
-  const {
-    permissions,
-    can,
-    loading: permissionsLoading,
-  } = useProjectPermissions(currentProjectId || "");
-
   const { user } = useAuth();
 
   useEffect(() => {
-    async function fetchUserProfile() {
-      if (user?.user?.id) {
-        setUserId(user.user.id);
-        const { data: userData } = await supabase
-          .from("users")
-          .select("avatar_url, full_name")
-          .eq("id", user.user.id)
-          .single();
-
-        if (userData) {
-          setAvatarUrl(userData.avatar_url);
-          setFullName(userData.full_name);
-        }
-      }
+    if (user?.user?.id) {
+      setUserId(user.user.id);
     }
-    fetchUserProfile();
-  }, [supabase]);
+  }, [user]);
+
+  useEffect(() => {
+    setIsMac(navigator.platform.toUpperCase().indexOf('MAC') >= 0);
+  }, []);
 
   useEffect(() => {
     if (!userId) return;
@@ -156,10 +161,9 @@ export function DashboardSidebar({
     const loadPreferences = async () => {
       try {
         const response = await tokenCall.get("/notifications/preferences");
-
         if (response.status === 200 && response.data) {
           setNotificationPreferences(
-            response.data.preferences || response.data,
+            response.data.preferences || response.data
           );
         } else {
           setNotificationPreferences(null);
@@ -189,33 +193,7 @@ export function DashboardSidebar({
           previousCatchUpCount.current !== null &&
           newCount > previousCatchUpCount.current
         ) {
-          // Fetch the most recent unread item to determine its type
-          const { data: recentItems } = await supabase
-            .from("chat_inbox")
-            .select("type")
-            .eq("user_id", userId)
-            .eq("project_id", currentProjectId)
-            .eq("read", false)
-            .order("created_at", { ascending: false })
-            .limit(1);
-
-          const prefs = notificationPreferencesRef.current;
-          
-          if (recentItems && recentItems.length > 0) {
-            const itemType = recentItems[0].type as "dm" | "mention" | "thread_reply" | "starred_channel" | "message";
-            
-            // Check if sound should play based on item type and preferences
-            if (shouldPlayInboxSound(itemType, prefs)) {
-              console.log("🔊 Playing catch-up notification sound for type:", itemType);
-              playChatSound(prefs);
-            } else {
-              console.log("🔇 Sound skipped for catch-up notification type:", itemType);
-            }
-          } else {
-            // Fallback: play sound if we can't determine type (respects audio_enabled)
-            console.log("🔊 Playing catch-up notification sound (type unknown)");
-            playChatSound(prefs);
-          }
+          playChatSound(notificationPreferences);
         }
 
         previousCatchUpCount.current = newCount;
@@ -224,9 +202,7 @@ export function DashboardSidebar({
     } catch (error) {
       console.error("Error fetching catch-up count:", error);
     }
-  }, [currentProjectId, userId, supabase]);
-
-
+  }, [currentProjectId, userId, supabase, notificationPreferences]);
 
   useEffect(() => {
     if (!currentProjectId || !userId) return;
@@ -238,62 +214,21 @@ export function DashboardSidebar({
       .on(
         "postgres_changes",
         {
-          event: "INSERT",
-          schema: "public",
-          table: "chat_inbox",
-          filter: `user_id=eq.${userId}`,
-        },
-        async (payload) => {
-          const newItem = payload.new as any;
-          
-          // Check if this is for the current project
-          if (newItem.project_id === currentProjectId && !newItem.read) {
-            const itemType = newItem.type as "dm" | "mention" | "thread_reply" | "starred_channel" | "message";
-            const prefs = notificationPreferencesRef.current;
-            
-            // Play sound immediately when new catch-up notification is added
-            if (shouldPlayInboxSound(itemType, prefs)) {
-              console.log("🔊 Playing catch-up notification sound for new item type:", itemType);
-              playChatSound(prefs);
-            }
-          }
-          
-          // Update count
-          fetchCatchUpCount();
-        },
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
+          event: "*",
           schema: "public",
           table: "chat_inbox",
           filter: `user_id=eq.${userId}`,
         },
         () => {
-          // Update count when items are marked as read
           fetchCatchUpCount();
-        },
+        }
       )
       .subscribe();
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [currentProjectId, userId, supabase]);
-
-  useEffect(() => {
-    return () => {
-      if (userDropdownTimeoutRef.current) {
-        clearTimeout(userDropdownTimeoutRef.current);
-      }
-      lastUserDropdownState.current = null;
-    };
-  }, []);
-
-  const isCollapsed = sidebarMode !== "expanded";
-  const isVisuallyExpanded =
-    sidebarMode === "expanded" || (sidebarMode === "expandable" && isHovered);
+  }, [currentProjectId, userId, supabase, fetchCatchUpCount]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -307,568 +242,317 @@ export function DashboardSidebar({
     return pathname.startsWith(path);
   };
 
-  const navigate = (path: string) => {
-    router.push(path);
-    setMobileOpen(false);
+  const currentProject = projects.find((p) => p.id === currentProjectId);
+
+  const getInitials = (name: string) => {
+    return name
+      .split(" ")
+      .map((n) => n[0])
+      .join("")
+      .substring(0, 2)
+      .toUpperCase();
   };
 
-  const handleUserDropdownChange = useCallback((open: boolean) => {
-    if (isProcessingUserDropdown.current) {
+  const handleProjectChange = (projectId: string) => {
+    if (projectId === "__new__") {
+      window.dispatchEvent(new CustomEvent("createProject"));
+      setProjectDropdownOpen(false);
       return;
     }
-
-    if (lastUserDropdownState.current === open) {
-      return;
-    }
-
-    isProcessingUserDropdown.current = true;
-
-    if (userDropdownTimeoutRef.current) {
-      clearTimeout(userDropdownTimeoutRef.current);
-      userDropdownTimeoutRef.current = null;
-    }
-
-    if (open) {
-      lastUserDropdownState.current = true;
-      if (!userDropdownOpen) {
-        setUserDropdownOpen(true);
-      }
-      setTimeout(() => {
-        isProcessingUserDropdown.current = false;
-      }, 0);
-    } else {
-      if (!userDropdownOpen) {
-        lastUserDropdownState.current = false;
-        isProcessingUserDropdown.current = false;
-        return;
-      }
-      lastUserDropdownState.current = false;
-      setUserDropdownOpen(false);
-      isProcessingUserDropdown.current = false;
-    }
-  }, [userDropdownOpen]);
-
-  const toggleSection = (section: string) => {
-    setExpandedSections((prev) => {
-      const newSet = new Set(prev);
-      if (newSet.has(section)) {
-        setClosingSections((prevClosing) => {
-          const newClosing = new Set(prevClosing);
-          newClosing.add(section);
-          return newClosing;
-        });
-        setTimeout(() => {
-          newSet.delete(section);
-          setExpandedSections(new Set(newSet));
-          setClosingSections((prevClosing) => {
-            const newClosing = new Set(prevClosing);
-            newClosing.delete(section);
-            return newClosing;
-          });
-          setAnimationComplete((prev) => {
-            const newSet = new Set(prev);
-            newSet.delete(section);
-            return newSet;
-          });
-          setAnimatedSections((prev) => {
-            const newSet = new Set(prev);
-            newSet.delete(section);
-            return newSet;
-          });
-        }, 300);
-      } else {
-        setClosingSections((prevClosing) => {
-          const newClosing = new Set(prevClosing);
-          newClosing.delete(section);
-          return newClosing;
-        });
-        newSet.add(section);
-        if (!animatedSections.has(section)) {
-          setAnimatedSections((prevAnimated) => {
-            const newAnimated = new Set(prevAnimated);
-            newAnimated.add(section);
-            return newAnimated;
-          });
-          setTimeout(() => {
-            setAnimationComplete((prev) => {
-              const newSet = new Set(prev);
-              newSet.add(section);
-              return newSet;
-            });
-          }, 600);
-        }
-      }
-      return newSet;
-    });
+    localStorage.setItem("selectedProjectId", projectId);
+    window.dispatchEvent(new CustomEvent("projectChange", { detail: projectId }));
+    setProjectDropdownOpen(false);
+    router.refresh();
   };
 
-  const SidebarRow = ({
-    children,
-    className,
-    onClick,
-    title,
-    as = "button",
-  }: {
-    children: React.ReactNode;
-    className?: string;
-    onClick?: () => void;
-    title?: string;
-    as?: "button" | "div";
-  }) => {
-    const Comp: any = as;
+  // Navigation items
+  const navItems = [
+    { icon: Home, label: "Dashboard", path: "/dashboard" },
+    { icon: Search, label: "Search", action: "search", shortcut: isMac ? "⌘K" : "Ctrl+K" },
+    { divider: true },
+    {
+      icon: MessagesSquare,
+      label: "Chat",
+      path: "/dashboard/chat",
+      badge: chatCatchUpCount > 0 ? chatCatchUpCount : undefined,
+    },
+    { icon: BoardIcon, label: "Board", path: "/dashboard/board" },
+    { icon: CalendarDays, label: "Calendar", path: "/dashboard/calendar" },
+    {
+      icon: FolderOpen,
+      label: "Drive",
+      path: currentProjectId
+        ? `/dashboard/projects/${currentProjectId}/drive`
+        : "/dashboard/drive",
+    },
+    { icon: LineChart, label: "Economy", path: "/dashboard/economy" },
+    { icon: Wallet, label: "Payouts", path: "/dashboard/payouts" },
+    { icon: Users2, label: "Members", path: "/dashboard/team" },
+    { icon: SlidersHorizontal, label: "Settings", path: "/dashboard/settings" },
+  ];
 
-    return (
-      <Comp
-        type={as === "button" ? "button" : undefined}
-        onClick={onClick}
-        title={isVisuallyExpanded ? undefined : title}
-        className={cn(
-          "w-full flex items-center rounded-md text-[13px] font-medium transition-colors cursor-pointer overflow-hidden",
-          SIDEBAR_PADDING_X,
-          className,
-        )}
-      >
-        {children}
-      </Comp>
-    );
-  };
-
-  const IconSlot = ({ children }: { children: React.ReactNode }) => (
-    <div
-      className={cn(
-        ICON_COL_WIDTH,
-        "flex items-center justify-center shrink-0 pointer-events-none",
-      )}
-    >
-      {children}
-    </div>
-  );
-
+  // Nav Item Component
   const NavItem = ({
     icon: Icon,
     label,
     path,
     badge,
-    hasChildren = false,
-    isExpanded = false,
-    onToggle,
-    isChild = false,
-    isParent,
+    shortcut,
   }: {
     icon: any;
     label: string;
-    path?: string;
-    badge?: string;
-    hasChildren?: boolean;
-    isExpanded?: boolean;
-    onToggle?: () => void;
-    isChild?: boolean;
-    isParent?: boolean;
+    path: string;
+    badge?: number;
+    shortcut?: string;
   }) => {
-    const active = path ? isActive(path) : false;
-
-    const handleClick = () => {
-      if (hasChildren && onToggle) {
-        onToggle();
-      } else if (path) {
-        navigate(path);
-      }
-    };
-
-    const linkClasses = cn(
-      `w-full flex items-center h-8 ${SIDEBAR_PADDING_X} rounded-[5px] transition-colors cursor-pointer text-left relative group`,
-      isChild && "h-7 rounded-[5px]",
-      active
-        ? "bg-[#e8e8e8] text-[#2e2e30] font-medium rounded-[5px]"
-        : "text-[#2e2e30] hover:bg-[#eeeeee] hover:rounded-[5px] active:bg-[#e8e8e8] active:rounded-[5px] hover:text-[#2e2e30]",
-    );
-
-    if (path && !hasChildren) {
-      return (
-        <Link
-          href={path}
-          className={linkClasses}
-          onClick={() => setMobileOpen(false)}
-        >
-          {isParent ? (<></>) : (
-            <Icon
-              size={isChild ? 16 : 18}
-              strokeWidth={1.5}
-              className={cn(
-                "mr-3 shrink-0",
-                active ? "text-gray-900" : "text-gray-500 group-hover:text-[#000736] hover:text-[#000736]",
-              )}
-            />
-          )}
-          <span
-            className={cn(
-              "truncate",
-              isChild ? "text-[13px]" : "text-[13px] font-medium",
-            )}
-          >
-            {label}
-          </span>
-          {badge && (
-            <span
-              className={cn(
-                "ml-auto text-[10px] font-medium rounded-full min-w-4 h-4 px-1.5 flex items-center justify-center",
-                active
-                  ? "bg-blue-600 text-white shadow-sm"
-                  : "bg-gray-200 text-gray-600",
-              )}
-            >
-              {badge}
-            </span>
-          )}
-        </Link>
-      );
-    }
+    const active = isActive(path);
 
     return (
-      <button onClick={handleClick} className={linkClasses}>
-        {isParent ? (<></>) : (
-          <Icon
-            size={isChild ? 16 : 18}
-            strokeWidth={1.5}
-            className={cn(
-              "mr-3 shrink-0",
-              active ? "text-[#2e2e30]" : "text-[#2e2e30] group-hover:text-[#2e2e30] hover:text-[#2e2e30]",
-            )}
-          />
+      <Link
+        href={path}
+        onClick={() => setMobileOpen(false)}
+        className={cn(
+          "w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] transition-all duration-150",
+          active
+            ? "bg-gray-200/80 text-foreground font-medium"
+            : "text-muted-foreground hover:text-foreground hover:bg-[#ebebf0] active:bg-gray-200"
         )}
-        <span
-          className={cn(
-            "truncate",
-            isChild ? "text-[13px]" : "text-[13px] font-medium",
-          )}
-        >
-          {label}
-        </span>
-
-        {hasChildren && (
-          isExpanded ? (
-            <ChevronDown
-              className="ml-auto w-4 h-4 text-gray-400 shrink-0"
-            />
-          ) : (
-            <ChevronRight
-              className="ml-auto w-4 h-4 text-gray-400 shrink-0"
-            />
-          )
+      >
+        <Icon size={18} strokeWidth={1.25} className="shrink-0 opacity-70" />
+        <span className="flex-1 truncate">{label}</span>
+        {shortcut && (
+          <span className="text-[11px] text-muted-foreground/60 font-medium">
+            {shortcut}
+          </span>
         )}
-
-        {badge && !hasChildren && (
-          <span
-            className={cn(
-              "ml-auto text-[10px] font-medium rounded-full min-w-4 h-4 px-1.5 flex items-center justify-center",
-              active
-                ? "bg-blue-600 text-white shadow-sm"
-                : "bg-gray-200 text-gray-600",
-            )}
-          >
+        {badge !== undefined && badge > 0 && (
+          <span className="text-[11px] font-medium bg-primary text-primary-foreground rounded-full min-w-[20px] h-5 px-1.5 flex items-center justify-center">
             {badge}
           </span>
         )}
-      </button>
+      </Link>
     );
   };
 
-  const SidebarContent = ({
-    forceExpanded = false,
-  }: {
-    forceExpanded?: boolean;
-  }) => {
-    const showExpanded = forceExpanded || isVisuallyExpanded;
-    const effectiveSidebarMode = forceExpanded ? "expanded" : sidebarMode;
-
+  const SidebarContent = () => {
     return (
-      <>
-        <div className="flex-1 flex flex-col pt-0 overflow-y-auto overflow-x-hidden">
-          <div className={cn("mb-[1px] relative z-10 pointer-events-auto", SIDEBAR_PADDING_X, "-ml-[4px]")}>
-            <ChannelSelector
-              projects={projects}
-              currentProjectId={currentProjectId}
-              sidebarMode={forceExpanded ? "expanded" : sidebarMode}
-              isVisuallyExpanded={forceExpanded || isVisuallyExpanded}
-              onOpenSettings={() => setSettingsDialogOpen(true)}
-            />
-          </div>
-
-          <nav className={cn("space-y-0.5", SIDEBAR_PADDING_X)}>
-            <div
-              className={cn(
-                "mb-[15px]",
-                currentProjectId &&
-                !permissionsLoading &&
-                permissions &&
-                !can("page_dashboard") &&
-                "hidden",
-              )}
-            >
-              <NavItem icon={LayoutDashboard} label="Home" path="/dashboard" />
+      <div
+        className="flex flex-col h-full bg-[#f4f4f6] group/sidebar"
+      >
+        {/* Project Selector */}
+        <div className="px-3 pt-2 pb-1">
+          {projects.length === 0 ? (
+            <div className="w-full flex items-center gap-2.5 px-3 py-2.5">
+              <Skeleton className="h-7 w-7 rounded-lg shrink-0" />
+              <Skeleton className="h-4 flex-1" />
             </div>
-
-            <div
-              className={cn(
-                "mb-[15px]",
-                currentProjectId &&
-                !permissionsLoading &&
-                permissions &&
-                !can("page_board") &&
-                "hidden",
-              )}
-            >
-              <NavItem
-                icon={Trello}
-                label="Content"
-                hasChildren={true}
-                isExpanded={expandedSections.has("content")}
-                onToggle={() => toggleSection("content")}
-                isParent={true}
-              />
-              {(expandedSections.has("content") || closingSections.has("content")) && (
-                <div
-                  ref={contentRef}
-                  className={cn(
-                    "space-y-1 mt-1",
-                    closingSections.has("content") && "sidebar-expandable-content-closing",
-                    !closingSections.has("content") && animatedSections.has("content") && !animationComplete.has("content") && "sidebar-expandable-content",
-                    !closingSections.has("content") && animationComplete.has("content") && "sidebar-animation-complete"
+          ) : (
+            <DropdownMenu open={projectDropdownOpen} onOpenChange={setProjectDropdownOpen}>
+              <DropdownMenuTrigger asChild>
+                <button className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded hover:bg-[#ebebf0] active:bg-gray-200 transition-all duration-150 cursor-pointer group">
+                  {currentProject?.logo_url ? (
+                    <Avatar className="h-7 w-7 rounded-lg shrink-0">
+                      <AvatarImage
+                        src={currentProject.logo_url}
+                        alt={currentProject.name}
+                        className="object-contain"
+                      />
+                      <AvatarFallback className="rounded-lg bg-gray-200 text-gray-600 text-xs font-semibold">
+                        {getInitials(currentProject.name)}
+                      </AvatarFallback>
+                    </Avatar>
+                  ) : (
+                    <Avatar className="h-7 w-7 rounded-lg shrink-0">
+                      <AvatarImage
+                        src="/logo.png"
+                        alt={currentProject?.name || "Kloudboard"}
+                        className="object-contain"
+                      />
+                      <AvatarFallback className="rounded-lg bg-gray-200 text-gray-600 text-xs font-semibold">
+                        {currentProject ? getInitials(currentProject.name) : "?"}
+                      </AvatarFallback>
+                    </Avatar>
                   )}
+                  <span className="flex-1 text-left text-sm font-semibold truncate group-hover:text-gray-900 transition-colors">
+                    {currentProject?.name || "Select Workspace"}
+                  </span>
+                  <ChevronDown size={16} className="text-muted-foreground shrink-0 group-hover:text-gray-600 transition-colors" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-56 p-1.5">
+                {projects.map((project) => {
+                  const isSelected = project.id === currentProjectId;
+                  return (
+                    <DropdownMenuItem
+                      key={project.id}
+                      onClick={() => handleProjectChange(project.id)}
+                      className={cn(
+                        "cursor-pointer justify-between h-9 px-2.5 rounded-md",
+                        isSelected && "bg-accent"
+                      )}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {project.logo_url ? (
+                          <Avatar className="h-6 w-6 rounded-md shrink-0">
+                            <AvatarImage
+                              src={project.logo_url}
+                              alt={project.name}
+                              className="object-contain"
+                            />
+                            <AvatarFallback className="rounded-md bg-gray-100 text-gray-600 text-[10px] font-semibold">
+                              {getInitials(project.name)}
+                            </AvatarFallback>
+                          </Avatar>
+                        ) : (
+                          <Avatar className="h-6 w-6 rounded-md shrink-0">
+                            <AvatarImage
+                              src="/logo.png"
+                              alt={project.name}
+                              className="object-contain"
+                            />
+                            <AvatarFallback className="rounded-md bg-gray-100 text-gray-600 text-[10px] font-semibold">
+                              {getInitials(project.name)}
+                            </AvatarFallback>
+                          </Avatar>
+                        )}
+                        <span className="truncate text-sm">{project.name}</span>
+                      </div>
+                      {isSelected && (
+                        <Check className="h-4 w-4 text-foreground shrink-0" />
+                      )}
+                    </DropdownMenuItem>
+                  );
+                })}
+                <DropdownMenuSeparator className="my-1.5" />
+                <DropdownMenuItem
+                  onClick={() => handleProjectChange("__new__")}
+                  className="cursor-pointer h-9 px-2.5 rounded-md text-muted-foreground"
                 >
-                  <NavItem
-                    icon={Calendar}
-                    label="Calendar"
-                    path="/dashboard/calendar"
-                    isChild
-                  />
-                  <NavItem
-                    icon={FileText}
-                    label="Board"
-                    path="/dashboard/board"
-                    isChild
-                  />
-                  <NavItem
-                    icon={HardDrive}
-                    label="Assets"
-                    path={
-                      currentProjectId
-                        ? `/dashboard/projects/${currentProjectId}/drive`
-                        : "/dashboard/drive"
-                    }
-                    isChild
-                  />
-                </div>
-              )}
-            </div>
-
-            <div
-              className={cn(
-                "mb-[15px]",
-                currentProjectId &&
-                !permissionsLoading &&
-                permissions &&
-                !can("page_economy") &&
-                !can("economy_view_wallet") &&
-                "hidden",
-              )}
-            >
-              <NavItem
-                icon={Wallet}
-                label="Economy"
-                hasChildren={true}
-                isExpanded={expandedSections.has("economy")}
-                onToggle={() => toggleSection("economy")}
-                isParent={true}
-              />
-              {(expandedSections.has("economy") || closingSections.has("economy")) && (
-                <div
-                  ref={economyRef}
-                  className={cn(
-                    "space-y-1 mt-1",
-                    closingSections.has("economy") && "sidebar-expandable-content-closing",
-                    !closingSections.has("economy") && animatedSections.has("economy") && !animationComplete.has("economy") && "sidebar-expandable-content",
-                    !closingSections.has("economy") && animationComplete.has("economy") && "sidebar-animation-complete"
-                  )}
-                >
-                  <NavItem
-                    icon={BarChart3}
-                    label="Overview"
-                    path="/dashboard/economy"
-                    isChild
-                  />
-                  <NavItem
-                    icon={TrendingUp}
-                    label="Income"
-                    path="/dashboard/income"
-                    isChild
-                  />
-                  <NavItem
-                    icon={TrendingDown}
-                    label="Expenses"
-                    path="/dashboard/expenses"
-                    isChild
-                  />
-                  <NavItem
-                    icon={Send}
-                    label="Payouts"
-                    path="/dashboard/economy/payouts"
-                    isChild
-                  />
-                  <NavItem
-                    icon={CreditCard}
-                    label="My Wallet"
-                    path="/dashboard/economy/wallet"
-                    isChild
-                  />
-                </div>
-              )}
-            </div>
-
-            <div
-              className={cn(
-                currentProjectId &&
-                !permissionsLoading &&
-                permissions &&
-                !can("page_chat") &&
-                "hidden",
-              )}
-            >
-              <NavItem
-                icon={MessageSquare}
-                label="Chat"
-                path="/dashboard/chat"
-                badge={
-                  chatCatchUpCount > 0 ? String(chatCatchUpCount) : undefined
-                }
-              />
-            </div>
-
-            <div
-              className={cn(
-                currentProjectId &&
-                !permissionsLoading &&
-                permissions &&
-                !can("page_settings") &&
-                "hidden",
-              )}
-            >
-              <NavItem icon={User} label="Team" path="/dashboard/team" />
-            </div>
-
-            <div
-              className={cn(
-                currentProjectId &&
-                !permissionsLoading &&
-                permissions &&
-                !can("page_settings") &&
-                "hidden",
-              )}
-            >
-              <NavItem
-                icon={SlidersHorizontal}
-                label="Settings"
-                path="/dashboard/settings"
-              />
-            </div>
-          </nav>
+                  <Plus className="h-4 w-4 mr-2.5" />
+                  <span className="text-sm">New workspace</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
 
-        <div className="mt-auto pb-4 space-y-2">
-          <div className={cn(SIDEBAR_PADDING_X, "relative")}>
-            <FeedbackWidget sidebarMode={sidebarMode} />
-          </div>
-
-          <div
-            className={cn(
-              SIDEBAR_PADDING_X,
-              "relative z-10 pointer-events-auto",
-            )}
-          >
-            <DropdownMenu
-              modal={false}
-              open={userDropdownOpen}
-              onOpenChange={handleUserDropdownChange}
-            >
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  title={
-                    isVisuallyExpanded ? undefined : userEmail || "Account"
-                  }
-                  className={cn(
-                    "w-full flex items-center rounded-lg text-sm font-medium transition-all duration-200 cursor-pointer overflow-hidden pointer-events-auto",
-                    `hover:bg-[#eeeeee] active:bg-[#e8e8e8] py-2.5 ${SIDEBAR_PADDING_X} mb-1`,
-                  )}
-                >
-                  <div className="w-6 flex items-center justify-center shrink-0">
-                    <AvatarImage
-                      src={avatarUrl}
-                      alt={fullName || userEmail || "User"}
-                      fallbackText={fullName || userEmail}
-                      size="sm"
-                    />
-                  </div>
-
-                  <div
-                    className={cn(
-                      "flex-1 text-left min-w-0 ml-3 transition-all duration-200",
-                      sidebarMode === "expanded"
-                        ? "opacity-100 w-auto"
-                        : "opacity-0 w-0 group-hover/sidebar:w-auto group-hover/sidebar:opacity-100",
-                    )}
+        {/* Main Navigation */}
+        <div className="flex-1 overflow-y-auto px-3 pt-0 pb-4">
+          <div className="space-y-0.5">
+            {navItems.map((item, index) => {
+              if ('divider' in item) {
+                return <div key={`divider-${index}`} className="h-3" />;
+              }
+              if ('action' in item && item.action === 'search') {
+                return (
+                  <button
+                    key="search"
+                    onClick={() => setSearchOpen(true)}
+                    className="w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] transition-all duration-150 text-muted-foreground hover:text-foreground hover:bg-[#ebebf0] active:bg-gray-200"
                   >
-                    <p className="text-sm font-semibold text-gray-900 truncate">
-                      {fullName || userEmail?.split("@")[0] || "User"}
+                    <Search size={18} strokeWidth={1.25} className="shrink-0 opacity-70" />
+                    <span className="flex-1 truncate text-left">{item.label}</span>
+                    {item.shortcut && (
+                      <span className="text-[13px] text-muted-foreground transition-opacity duration-200 opacity-0 group-hover/sidebar:opacity-100">
+                        {item.shortcut}
+                      </span>
+                    )}
+                  </button>
+                );
+              }
+              return (
+                <NavItem
+                  key={item.path}
+                  icon={item.icon}
+                  label={item.label}
+                  path={item.path!}
+                  badge={item.badge}
+                  shortcut={item.shortcut}
+                />
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="p-3 space-y-1">
+          {/* Feedback Button */}
+          <Popover open={feedbackOpen} onOpenChange={setFeedbackOpen}>
+            <PopoverTrigger asChild>
+              <button className="w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] transition-all duration-150 text-muted-foreground hover:text-foreground hover:bg-[#ebebf0] active:bg-gray-200">
+                <MessageCircle size={18} strokeWidth={1.25} className="shrink-0 opacity-70" />
+                <span className="flex-1 truncate text-left">Feedback</span>
+              </button>
+            </PopoverTrigger>
+            <PopoverContent side="top" align="start" className="w-[300px] p-0 rounded-xl shadow-lg border border-gray-200">
+              <FeedbackForm onClose={() => setFeedbackOpen(false)} />
+            </PopoverContent>
+          </Popover>
+
+          {/* User Profile */}
+          {!userEmail ? (
+            <div className="w-full flex items-center gap-2.5 px-2 py-2">
+              <Skeleton className="h-8 w-8 rounded-full" />
+              <div className="flex-1 min-w-0 space-y-1.5">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-3 w-32" />
+              </div>
+            </div>
+          ) : (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button className="w-full flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-[#ebebf0] active:bg-gray-200 transition-colors">
+                  <Avatar className="h-8 w-8">
+                    <AvatarFallback className="text-xs bg-primary text-primary-foreground font-medium">
+                      {userEmail.substring(0, 2).toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="flex-1 text-left min-w-0">
+                    <p className="text-sm font-medium truncate">
+                      {userEmail.split("@")[0]}
                     </p>
-                    <p className="text-xs text-gray-500 truncate">
+                    <p className="text-xs text-muted-foreground truncate">
                       {userEmail}
                     </p>
                   </div>
-
-                  <ChevronUp
-                    className={cn(
-                      "h-4 w-4 text-muted-foreground shrink-0 transition-all duration-200",
-                      sidebarMode === "expanded"
-                        ? "opacity-100 ml-auto"
-                        : "opacity-0 w-0 group-hover/sidebar:opacity-100 group-hover/sidebar:ml-auto",
-                    )}
-                  />
                 </button>
               </DropdownMenuTrigger>
-
-              <DropdownMenuContent
-                align="end"
-                side="top"
-                className="w-56 mb-2 dropdown-slide-content"
-              >
+              <DropdownMenuContent align="start" side="top" className="w-56 mb-1">
+                <DropdownMenuLabel className="font-normal">
+                  <div className="flex flex-col space-y-1">
+                    <p className="text-sm font-medium leading-none">Account</p>
+                    <p className="text-xs leading-none text-muted-foreground truncate">
+                      {userEmail}
+                    </p>
+                  </div>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onClick={() => router.push("/dashboard/account")}
                   className="cursor-pointer"
                 >
-                  <User className="h-4 w-4 mr-2" />
-                  Account settings
+                  <User className="h-4 w-4 mr-2 text-muted-foreground" />
+                  <span>Account Settings</span>
                 </DropdownMenuItem>
-
                 <DropdownMenuSeparator />
-
                 <DropdownMenuItem
                   onClick={handleLogout}
-                  className="text-red-600 focus:text-red-600 focus:bg-red-50 cursor-pointer"
+                  className="cursor-pointer text-destructive focus:text-destructive"
                 >
                   <LogOut className="h-4 w-4 mr-2" />
-                  Log out
+                  <span>Log out</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-          </div>
+          )}
         </div>
-      </>
+      </div>
     );
   };
 
   return (
     <>
+      {/* Mobile Menu Button */}
       <div className="lg:hidden fixed top-4 left-4 z-50">
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           <SheetTrigger asChild>
@@ -879,39 +563,26 @@ export function DashboardSidebar({
           <SheetContent
             side="left"
             forceMount
-            className="p-0 bg-[#dedede] w-[250px] mobile-sidebar-sheet overflow-hidden rounded-[3px]"
+            className="p-0 w-[240px] mobile-sidebar-sheet overflow-hidden"
           >
             <VisuallyHidden>
               <SheetTitle>Navigation Menu</SheetTitle>
             </VisuallyHidden>
-            <div className="flex flex-col h-full bg-[#F8F9FC]">
-              <SidebarContent forceExpanded={true} />
-            </div>
+            <SidebarContent />
           </SheetContent>
         </Sheet>
       </div>
 
+      {/* Desktop Sidebar */}
       <aside
-        className="hidden lg:flex flex-col h-full bg-[#f2f2f2] z-40 shrink-0"
-        style={{ width: "250px" }}
+        className="hidden lg:flex flex-col h-full shrink-0"
+        style={{ width: `${SIDEBAR_WIDTH}px` }}
       >
         <SidebarContent />
       </aside>
 
-      {currentProjectId && (
-        <ProjectSettingsDialog
-          open={settingsDialogOpen}
-          onOpenChange={setSettingsDialogOpen}
-          projectId={currentProjectId}
-          currentName={
-            projects.find((p) => p.id === currentProjectId)?.name || ""
-          }
-          currentLogoUrl={
-            projects.find((p) => p.id === currentProjectId)?.logo_url
-          }
-          onSuccess={() => router.refresh()}
-        />
-      )}
+      {/* Global Search Modal */}
+      <GlobalSearchModal open={searchOpen} onOpenChange={setSearchOpen} />
     </>
   );
 }

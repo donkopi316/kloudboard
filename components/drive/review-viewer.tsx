@@ -46,7 +46,6 @@ import {
   MapPin,
   MousePointer,
 } from "lucide-react";
-import { getBackendBase } from "@/lib/chat-api";
 import { cn } from "@/lib/utils";
 import { formatDistanceToNow } from "date-fns";
 import {
@@ -151,10 +150,10 @@ const COLORS = [
   "#8b5cf6",
 ];
 
-export function ReviewViewer({ 
-  file, 
-  projectId, 
-  onClose, 
+export function ReviewViewer({
+  file,
+  projectId,
+  onClose,
   viewOnly = false,
   onSaveToReview,
   channelId,
@@ -1023,52 +1022,52 @@ export function ReviewViewer({
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="fixed inset-0 z-50 bg-background">
-        <div className="flex items-center justify-between border-b bg-card px-4 py-2">
+      <div className="fixed inset-0 z-[100] flex flex-col bg-black/80 backdrop-blur-sm">
+        <div className="flex items-center justify-between border-b border-white/10 px-4 py-2 bg-white">
           <div className="flex items-center gap-3">
             <Button
               variant="ghost"
               size="icon"
               onClick={handleClose}
-              className="text-muted-foreground hover:text-foreground"
+              className="text-gray-500 hover:text-gray-900 hover:bg-gray-100"
             >
               <X className="h-5 w-5" />
             </Button>
             <div>
-              <h2 className="text-sm font-medium text-foreground">{file.name}</h2>
-              <p className="text-xs text-muted-foreground">
+              <h2 className="text-sm font-medium text-gray-900">{file.name}</h2>
+              <p className="text-xs text-gray-500">
                 {isVideo ? "Video Review" : "Image Review"}
                 {zoom !== 1 && ` • ${Math.round(zoom * 100)}%`}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1 bg-muted rounded-lg px-2 py-1">
+          <div className="flex items-center gap-1 bg-gray-100 rounded-lg px-2 py-1">
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost"
                   size="icon"
                   onClick={handleZoomOut}
-                  className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                  className="h-7 w-7 text-gray-500 hover:text-gray-900 hover:bg-gray-200"
                 >
                   <ZoomOut className="h-4 w-4" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>Zoom Out</TooltipContent>
             </Tooltip>
-            
-            <span className="text-xs text-muted-foreground w-12 text-center">
+
+            <span className="text-xs text-gray-600 w-12 text-center">
               {Math.round(zoom * 100)}%
             </span>
-            
+
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost"
                   size="icon"
                   onClick={handleZoomIn}
-                  className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                  className="h-7 w-7 text-gray-500 hover:text-gray-900 hover:bg-gray-200"
                 >
                   <ZoomIn className="h-4 w-4" />
                 </Button>
@@ -1076,7 +1075,7 @@ export function ReviewViewer({
               <TooltipContent>Zoom In</TooltipContent>
             </Tooltip>
 
-            <div className="h-4 w-px bg-border mx-1" />
+            <div className="h-4 w-px bg-gray-300 mx-1" />
 
             <Tooltip>
               <TooltipTrigger asChild>
@@ -1084,7 +1083,7 @@ export function ReviewViewer({
                   variant="ghost"
                   size="icon"
                   onClick={handleFitToScreen}
-                  className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                  className="h-7 w-7 text-gray-500 hover:text-gray-900 hover:bg-gray-200"
                 >
                   <Maximize2 className="h-4 w-4" />
                 </Button>
@@ -1098,7 +1097,7 @@ export function ReviewViewer({
                   variant="ghost"
                   size="icon"
                   onClick={handleResetZoom}
-                  className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                  className="h-7 w-7 text-gray-500 hover:text-gray-900 hover:bg-gray-200"
                 >
                   <RotateCcw className="h-4 w-4" />
                 </Button>
@@ -1114,7 +1113,7 @@ export function ReviewViewer({
                   variant="ghost"
                   size="icon"
                   onClick={() => setShowAnnotations(!showAnnotations)}
-                  className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                  className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
                 >
                   {showAnnotations ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
                 </Button>
@@ -1128,7 +1127,7 @@ export function ReviewViewer({
                   variant="ghost"
                   size="icon"
                   onClick={handleDownload}
-                  className="h-8 w-8 text-gray-400 hover:text-white hover:bg-gray-800"
+                  className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
                 >
                   <Download className="h-4 w-4" />
                 </Button>
@@ -1142,7 +1141,7 @@ export function ReviewViewer({
                   variant="ghost"
                   size="icon"
                   onClick={toggleFullscreen}
-                  className="h-8 w-8 text-gray-400 hover:text-white hover:bg-gray-800"
+                  className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
                 >
                   {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
                 </Button>
@@ -1156,7 +1155,7 @@ export function ReviewViewer({
                   variant="ghost"
                   size="icon"
                   onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-                  className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                  className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
                 >
                   <MessageSquare className="h-4 w-4" />
                 </Button>
@@ -1164,12 +1163,13 @@ export function ReviewViewer({
               <TooltipContent>{sidebarCollapsed ? "Show Comments" : "Hide Comments"}</TooltipContent>
             </Tooltip>
 
-            <div className="h-6 w-px bg-border mx-1" />
+            <div className="h-6 w-px bg-gray-200 mx-1" />
 
             {viewOnly && hasUnsavedChanges && (
               <Button
                 onClick={() => setShowSaveToDrive(true)}
                 size="sm"
+                variant="dark"
                 className="gap-2"
               >
                 <Check className="h-4 w-4" />
@@ -1184,7 +1184,7 @@ export function ReviewViewer({
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                      className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
                     >
                       <Keyboard className="h-4 w-4" />
                     </Button>
@@ -1377,62 +1377,45 @@ export function ReviewViewer({
           </div>
         </div>
 
-        <div className="flex h-[calc(100vh-52px)]">
-          <div className="flex flex-1 flex-col">
-          <div 
-            ref={containerRef} 
-            className={cn(
-              "relative flex flex-1 items-center justify-center bg-muted/30 overflow-hidden",
-              !drawingTool && zoom > 1 && "cursor-grab",
-              isPanning && "cursor-grabbing"
-            )}
-            onWheel={handleWheel}
-            onMouseDown={!drawingTool && zoom > 1 ? handlePanStart : undefined}
-            onMouseMove={isPanning ? handlePanMove : undefined}
-            onMouseUp={handlePanEnd}
-            onMouseLeave={handlePanEnd}
-          >
+        <div className="flex flex-1 min-h-0">
+          <div className="flex flex-1 flex-col min-h-0 min-w-0">
             <div
-              className="relative flex items-center justify-center transition-transform duration-100"
-              style={{
-                transform: `scale(${zoom}) translate(${pan.x / zoom}px, ${pan.y / zoom}px)`,
-              }}
-            >
-              {isVideo && (
-                <video
-                  ref={videoRef}
-                  src={file.url}
-                  className={cn(
-                    "max-h-full max-w-full",
-                    fitMode === "fit" && "object-contain",
-                    fitMode === "fill" && "object-cover",
-                    fitMode === "actual" && "object-none"
-                  )}
-                  style={{ 
-                    maxHeight: fitMode === "fit" ? "100%" : undefined,
-                    maxWidth: fitMode === "fit" ? "100%" : undefined,
-                  }}
-                  onClick={togglePlayPause}
-                />
+              ref={containerRef}
+              className={cn(
+                "relative flex-1 overflow-hidden",
+                !drawingTool && zoom > 1 && "cursor-grab",
+                isPanning && "cursor-grabbing"
               )}
-              {isImage && (
-                <>
-                  <img
-                    ref={imageRef}
-                    src={file.url}
-                    alt={file.name}
-                    className={cn(
-                      "max-h-full max-w-full select-none",
-                      fitMode === "fit" && "object-contain",
-                      fitMode === "fill" && "object-cover",
-                      fitMode === "actual" && "object-none"
-                    )}
-                    style={{ 
-                      maxHeight: fitMode === "fit" ? "100%" : undefined,
-                      maxWidth: fitMode === "fit" ? "100%" : undefined,
-                    }}
-                    draggable={false}
-                  />
+              onWheel={handleWheel}
+              onMouseDown={!drawingTool && zoom > 1 ? handlePanStart : undefined}
+              onMouseMove={isPanning ? handlePanMove : undefined}
+              onMouseUp={handlePanEnd}
+              onMouseLeave={handlePanEnd}
+            >
+              <div className="absolute inset-0 flex items-center justify-center p-8">
+                <div
+                  className="relative flex items-center justify-center transition-transform duration-100 max-h-full max-w-full"
+                  style={{
+                    transform: `scale(${zoom}) translate(${pan.x / zoom}px, ${pan.y / zoom}px)`,
+                  }}
+                >
+                  {isVideo && (
+                    <video
+                      ref={videoRef}
+                      src={file.url}
+                      className="max-h-full max-w-full object-contain rounded-lg shadow-2xl"
+                      onClick={togglePlayPause}
+                    />
+                  )}
+                  {isImage && (
+                    <>
+                      <img
+                        ref={imageRef}
+                        src={file.url}
+                        alt={file.name}
+                        className="max-h-full max-w-full object-contain select-none rounded-lg shadow-2xl"
+                        draggable={false}
+                      />
                   {}
                   {showAnnotations && (
                     <canvas
@@ -1453,27 +1436,28 @@ export function ReviewViewer({
               )}
             </div>
 
-            {isVideo && (
-              <div
-                className="absolute inset-0 flex cursor-pointer items-center justify-center bg-black/20 opacity-0 transition-opacity hover:opacity-100"
-                onClick={togglePlayPause}
-              >
-                {!isPlaying && (
-                  <div className="rounded-full bg-white/90 p-4 shadow-lg">
-                    <Play className="h-8 w-8 text-black" />
+                {isVideo && (
+                  <div
+                    className="absolute inset-0 flex cursor-pointer items-center justify-center bg-black/20 opacity-0 transition-opacity hover:opacity-100"
+                    onClick={togglePlayPause}
+                  >
+                    {!isPlaying && (
+                      <div className="rounded-full bg-white/90 p-4 shadow-lg">
+                        <Play className="h-8 w-8 text-black" />
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {zoom !== 1 && (
+                  <div className="absolute bottom-4 left-4 bg-white/90 text-gray-700 text-xs px-3 py-1.5 rounded-full shadow-lg">
+                    {Math.round(zoom * 100)}% • Scroll to zoom, drag to pan
                   </div>
                 )}
               </div>
-            )}
+            </div>
 
-            {zoom !== 1 && (
-              <div className="absolute bottom-4 left-4 bg-black/70 text-white text-xs px-2 py-1 rounded">
-                {Math.round(zoom * 100)}% • Scroll to zoom, drag to pan
-              </div>
-            )}
-          </div>
-
-          {isVideo && (
+            {isVideo && (
             <div className="border-t border-gray-800 bg-gray-900 px-4 py-3">
               <div className="mb-3">
                 <div
@@ -1614,16 +1598,16 @@ export function ReviewViewer({
         </div>
 
         <div className={cn(
-          "flex flex-col border-l bg-card transition-all duration-300",
-          sidebarCollapsed ? "w-0 overflow-hidden border-l-0" : "w-96"
+          "flex flex-col border-l border-gray-200 bg-white transition-all duration-300 min-h-0",
+          sidebarCollapsed ? "w-0 overflow-hidden border-l-0" : "w-80"
         )}>
-          <div className="border-b px-4 py-3">
+          <div className="border-b border-gray-200 px-4 py-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-medium">Comments</h3>
+              <h3 className="text-sm font-medium text-gray-900">Comments</h3>
               <div className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground">{comments.length}</span>
+                <span className="text-xs text-gray-500">{comments.length}</span>
                 {comments.some(c => !c.resolved) && (
-                  <span className="text-xs text-orange-500 font-medium">
+                  <span className="text-xs text-orange-600 font-medium">
                     {comments.filter(c => !c.resolved).length} open
                   </span>
                 )}
@@ -1635,15 +1619,15 @@ export function ReviewViewer({
             <div className="p-4 space-y-3">
               {loading ? (
                 <div className="flex items-center justify-center py-12">
-                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                  <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
                 </div>
               ) : comments.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <div className="mb-2 rounded-full bg-muted p-3">
-                    <MessageSquare className="h-6 w-6 text-muted-foreground" />
+                  <div className="mb-2 rounded-full bg-gray-100 p-3">
+                    <MessageSquare className="h-6 w-6 text-gray-400" />
                   </div>
-                  <p className="text-sm text-muted-foreground">No comments yet</p>
-                  <p className="text-xs text-muted-foreground/70">
+                  <p className="text-sm text-gray-600">No comments yet</p>
+                  <p className="text-xs text-gray-400">
                     {isImage ? "Draw on the image and add a comment" : "Add a comment at any timestamp"}
                   </p>
                 </div>
@@ -1652,29 +1636,29 @@ export function ReviewViewer({
                   <div
                     key={comment.id}
                     className={cn(
-                      "group rounded-lg border p-3 transition-colors cursor-pointer",
-                      comment.resolved ? "opacity-60 bg-muted/30" : "bg-card hover:bg-accent/50",
-                      selectedTimestamp === comment.timestamp_seconds && "border-primary bg-primary/5",
-                      selectedComment === comment.id && "ring-2 ring-primary border-primary bg-primary/5"
+                      "group rounded-lg border border-gray-200 p-3 transition-colors cursor-pointer",
+                      comment.resolved ? "opacity-60 bg-gray-50" : "bg-white hover:bg-gray-50",
+                      selectedTimestamp === comment.timestamp_seconds && "border-blue-300 bg-blue-50",
+                      selectedComment === comment.id && "ring-2 ring-blue-500 border-blue-500 bg-blue-50"
                     )}
                     onClick={() => handleCommentClick(comment)}
                   >
                     <div className="mb-2 flex items-start justify-between">
-                      <div 
+                      <div
                         className="flex items-center gap-2 cursor-pointer"
                         onClick={() => comment.timestamp_seconds != null && jumpToTimestamp(comment.timestamp_seconds)}
                       >
                         <Avatar className="h-7 w-7">
                           <AvatarImage src={comment.reviewer?.avatar_url} />
-                          <AvatarFallback className="bg-primary text-xs text-primary-foreground">
+                          <AvatarFallback className="bg-blue-600 text-xs text-white">
                             {getReviewerInitial(comment)}
                           </AvatarFallback>
                         </Avatar>
                         <div>
-                          <p className="text-sm font-medium">
+                          <p className="text-sm font-medium text-gray-900">
                             {getReviewerName(comment)}
                           </p>
-                          <p className="text-xs text-muted-foreground">
+                          <p className="text-xs text-gray-500">
                             {formatDistanceToNow(new Date(comment.created_at), { addSuffix: true })}
                           </p>
                         </div>
@@ -1688,10 +1672,10 @@ export function ReviewViewer({
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="h-7 w-7 opacity-0 group-hover:opacity-100"
+                              className="h-7 w-7 opacity-0 group-hover:opacity-100 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
                               onClick={(e) => e.stopPropagation()}
                             >
-                              <MoreVertical className="h-4 w-4 text-muted-foreground" />
+                              <MoreVertical className="h-4 w-4" />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="w-48">
@@ -1718,12 +1702,12 @@ export function ReviewViewer({
                       </div>
                     </div>
 
-                    <p className="text-sm mb-2">{comment.content}</p>
+                    <p className="text-sm mb-2 text-gray-700">{comment.content}</p>
 
-                    <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                    <div className="flex items-center gap-3 text-xs text-gray-500">
                       {comment.timestamp_seconds != null && (
-                        <button 
-                          className="flex items-center gap-1 text-primary hover:underline"
+                        <button
+                          className="flex items-center gap-1 text-blue-600 hover:underline"
                           onClick={() => jumpToTimestamp(comment.timestamp_seconds!)}
                         >
                           <Clock className="h-3 w-3" />
@@ -1731,12 +1715,12 @@ export function ReviewViewer({
                         </button>
                       )}
                       {comment.annotations && comment.annotations.length > 0 && (
-                        <span 
+                        <span
                           className={cn(
                             "flex items-center gap-1 px-1.5 py-0.5 rounded",
-                            selectedComment === comment.id 
-                              ? "bg-primary text-primary-foreground" 
-                              : "bg-primary/10 text-primary hover:bg-primary/20"
+                            selectedComment === comment.id
+                              ? "bg-blue-600 text-white"
+                              : "bg-blue-100 text-blue-600 hover:bg-blue-200"
                           )}
                         >
                           <Pencil className="h-3 w-3" />
@@ -1745,11 +1729,11 @@ export function ReviewViewer({
                       )}
                     </div>
 
-                    {}
+                    {/* Replies */}
                     {comment.replies && comment.replies.length > 0 && (
-                      <div className="mt-3 pt-3 border-t">
+                      <div className="mt-3 pt-3 border-t border-gray-200">
                         <button
-                          className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mb-2"
+                          className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 mb-2"
                           onClick={() => toggleCommentExpanded(comment.id)}
                         >
                           {expandedComments.has(comment.id) ? (
@@ -1759,24 +1743,24 @@ export function ReviewViewer({
                           )}
                           {comment.replies.length} {comment.replies.length === 1 ? 'reply' : 'replies'}
                         </button>
-                        
+
                         {expandedComments.has(comment.id) && (
-                          <div className="space-y-2 ml-4 pl-3 border-l-2 border-muted">
+                          <div className="space-y-2 ml-4 pl-3 border-l-2 border-gray-200">
                             {comment.replies.map((reply) => (
                               <div key={reply.id} className="py-2">
                                 <div className="flex items-center gap-2 mb-1">
                                   <Avatar className="h-5 w-5">
                                     <AvatarImage src={reply.reviewer?.avatar_url} />
-                                    <AvatarFallback className="bg-secondary text-xs">
+                                    <AvatarFallback className="bg-gray-400 text-xs text-white">
                                       {getReviewerInitial(reply)}
                                     </AvatarFallback>
                                   </Avatar>
-                                  <span className="text-xs font-medium">{getReviewerName(reply)}</span>
-                                  <span className="text-xs text-muted-foreground">
+                                  <span className="text-xs font-medium text-gray-700">{getReviewerName(reply)}</span>
+                                  <span className="text-xs text-gray-500">
                                     {formatDistanceToNow(new Date(reply.created_at), { addSuffix: true })}
                                   </span>
                                 </div>
-                                <p className="text-sm text-muted-foreground">{reply.content}</p>
+                                <p className="text-sm text-gray-600">{reply.content}</p>
                               </div>
                             ))}
                           </div>
@@ -1785,7 +1769,7 @@ export function ReviewViewer({
                     )}
 
                     {replyingTo === comment.id && (
-                      <div className="mt-3 pt-3 border-t">
+                      <div className="mt-3 pt-3 border-t border-gray-200">
                         <div className="flex gap-2">
                           <Input
                             placeholder="Write a reply..."
@@ -1809,6 +1793,7 @@ export function ReviewViewer({
                             size="sm"
                             onClick={() => handleReply(comment.id)}
                             disabled={!replyContent.trim() || submittingReply}
+                            variant="dark"
                             className="h-8"
                           >
                             {submittingReply ? (
@@ -1824,7 +1809,7 @@ export function ReviewViewer({
                               setReplyingTo(null);
                               setReplyContent("");
                             }}
-                            className="h-8"
+                            className="h-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
                           >
                             <X className="h-3 w-3" />
                           </Button>
@@ -1834,7 +1819,7 @@ export function ReviewViewer({
 
                     {replyingTo !== comment.id && (
                       <button
-                        className="mt-2 flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 transition-opacity"
+                        className="mt-2 flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 opacity-0 group-hover:opacity-100 transition-opacity"
                         onClick={() => setReplyingTo(comment.id)}
                       >
                         <Reply className="h-3 w-3" />
@@ -1847,14 +1832,14 @@ export function ReviewViewer({
             </div>
           </ScrollArea>
 
-          <div className="border-t mt-auto">
+          <div className="border-t border-gray-200 mt-auto">
             {isImage && (
-              <div className="px-3 py-2 bg-muted/30 border-b">
+              <div className="px-3 py-2 bg-gray-50 border-b border-gray-200">
                 {!showDrawingTools ? (
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       {annotations.length > 0 && (
-                        <span className="text-xs text-primary flex items-center gap-1">
+                        <span className="text-xs text-blue-600 flex items-center gap-1">
                           <Pencil className="h-3 w-3" />
                           {annotations.length} annotation{annotations.length !== 1 ? 's' : ''}
                         </span>
@@ -1867,9 +1852,9 @@ export function ReviewViewer({
                           size="sm"
                           onClick={() => {
                             setShowDrawingTools(true);
-                            setDrawingTool("freehand"); 
+                            setDrawingTool("freehand");
                           }}
-                          className="text-muted-foreground hover:text-foreground"
+                          className="text-gray-500 hover:text-gray-900 hover:bg-gray-100"
                         >
                           <Pencil className="h-4 w-4 mr-2" />
                           Draw
@@ -1886,7 +1871,7 @@ export function ReviewViewer({
                           variant="ghost"
                           size="icon"
                           onClick={closeDrawingTools}
-                          className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                          className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
                         >
                           <ChevronUp className="h-4 w-4" />
                         </Button>
@@ -1894,7 +1879,7 @@ export function ReviewViewer({
                       <TooltipContent>Close drawing tools</TooltipContent>
                     </Tooltip>
 
-                    <div className="h-5 w-px bg-border" />
+                    <div className="h-5 w-px bg-gray-300" />
 
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -1902,7 +1887,7 @@ export function ReviewViewer({
                           variant="ghost"
                           size="icon"
                           onClick={() => selectDrawingTool("arrow")}
-                          className={cn("h-8 w-8", drawingTool === "arrow" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+                          className={cn("h-8 w-8", drawingTool === "arrow" ? "bg-gray-900 text-white" : "text-gray-500 hover:text-gray-900 hover:bg-gray-100")}
                         >
                           <ArrowRight className="h-4 w-4 -rotate-45" />
                         </Button>
@@ -1916,7 +1901,7 @@ export function ReviewViewer({
                           variant="ghost"
                           size="icon"
                           onClick={() => selectDrawingTool("freehand")}
-                          className={cn("h-8 w-8", drawingTool === "freehand" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+                          className={cn("h-8 w-8", drawingTool === "freehand" ? "bg-gray-900 text-white" : "text-gray-500 hover:text-gray-900 hover:bg-gray-100")}
                         >
                           <Pencil className="h-4 w-4" />
                         </Button>
@@ -1930,7 +1915,7 @@ export function ReviewViewer({
                           variant="ghost"
                           size="icon"
                           onClick={() => selectDrawingTool("rectangle")}
-                          className={cn("h-8 w-8", drawingTool === "rectangle" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+                          className={cn("h-8 w-8", drawingTool === "rectangle" ? "bg-gray-900 text-white" : "text-gray-500 hover:text-gray-900 hover:bg-gray-100")}
                         >
                           <Square className="h-4 w-4" />
                         </Button>
@@ -1938,7 +1923,7 @@ export function ReviewViewer({
                       <TooltipContent className="flex items-center gap-2">Rectangle <Kbd>R</Kbd></TooltipContent>
                     </Tooltip>
 
-                    <div className="h-5 w-px bg-border" />
+                    <div className="h-5 w-px bg-gray-300" />
 
                     <div className="flex items-center gap-1">
                       {COLORS.map((color) => (
@@ -1947,14 +1932,14 @@ export function ReviewViewer({
                           onClick={() => setDrawingColor(color)}
                           className={cn(
                             "h-6 w-6 rounded-full border-2 transition-all hover:scale-110",
-                            drawingColor === color ? "border-foreground ring-2 ring-foreground/20 scale-110" : "border-transparent"
+                            drawingColor === color ? "border-gray-900 ring-2 ring-gray-400/50 scale-110" : "border-transparent"
                           )}
                           style={{ backgroundColor: color }}
                         />
                       ))}
                     </div>
 
-                    <div className="h-5 w-px bg-border" />
+                    <div className="h-5 w-px bg-gray-300" />
 
                     <div className="flex items-center gap-1">
                       {[2, 4, 6, 8].map((width) => (
@@ -1962,23 +1947,23 @@ export function ReviewViewer({
                           key={width}
                           onClick={() => setStrokeWidth(width)}
                           className={cn(
-                            "h-7 w-7 rounded flex items-center justify-center transition-all hover:bg-muted",
-                            strokeWidth === width ? "bg-muted ring-1 ring-foreground/20" : ""
+                            "h-7 w-7 rounded flex items-center justify-center transition-all hover:bg-gray-100",
+                            strokeWidth === width ? "bg-gray-100 ring-1 ring-gray-300" : ""
                           )}
                           title={`Stroke width: ${width}px`}
                         >
-                          <div 
-                            className="rounded-full bg-foreground"
-                            style={{ 
-                              width: `${Math.min(width * 2, 16)}px`, 
-                              height: `${Math.min(width * 2, 16)}px` 
+                          <div
+                            className="rounded-full bg-gray-900"
+                            style={{
+                              width: `${Math.min(width * 2, 16)}px`,
+                              height: `${Math.min(width * 2, 16)}px`
                             }}
                           />
                         </button>
                       ))}
                     </div>
 
-                    <div className="h-5 w-px bg-border" />
+                    <div className="h-5 w-px bg-gray-300" />
 
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -1987,7 +1972,7 @@ export function ReviewViewer({
                           size="icon"
                           onClick={handleUndo}
                           disabled={historyIndex < 0}
-                          className="h-8 w-8 text-muted-foreground hover:text-foreground disabled:opacity-30"
+                          className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100 disabled:opacity-30"
                         >
                           <Undo2 className="h-4 w-4" />
                         </Button>
@@ -2001,7 +1986,7 @@ export function ReviewViewer({
                           size="icon"
                           onClick={handleRedo}
                           disabled={historyIndex >= annotationHistory.length - 1}
-                          className="h-8 w-8 text-muted-foreground hover:text-foreground disabled:opacity-30"
+                          className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100 disabled:opacity-30"
                         >
                           <Redo2 className="h-4 w-4" />
                         </Button>
@@ -2010,7 +1995,7 @@ export function ReviewViewer({
                     </Tooltip>
 
                     {annotations.length > 0 && (
-                      <span className="text-xs text-muted-foreground ml-auto">
+                      <span className="text-xs text-gray-500 ml-auto">
                         {annotations.length} annotation{annotations.length !== 1 ? 's' : ''}
                       </span>
                     )}
@@ -2021,31 +2006,31 @@ export function ReviewViewer({
 
             <div className="p-3 space-y-2">
               {commentMarker && (
-                <div className="flex items-center gap-2 px-2 py-1.5 rounded bg-yellow-400/20 border border-yellow-500/40">
+                <div className="flex items-center gap-2 px-2 py-1.5 rounded bg-yellow-50 border border-yellow-200">
                   <MapPin className="h-3.5 w-3.5 text-yellow-600" />
-                  <span className="text-xs text-yellow-700 dark:text-yellow-500 font-medium">
+                  <span className="text-xs text-yellow-700 font-medium">
                     Location marked
                   </span>
                   <Button
                     size="icon"
                     variant="ghost"
-                    className="h-5 w-5 ml-auto hover:bg-yellow-500/20"
+                    className="h-5 w-5 ml-auto text-yellow-600 hover:bg-yellow-100"
                     onClick={() => setCommentMarker(null)}
                   >
                     <X className="h-3 w-3" />
                   </Button>
                 </div>
               )}
-              
+
               {isPlacingMarker && (
-                <div className="flex items-center gap-2 px-2 py-1.5 rounded bg-primary/10 border border-primary/20">
-                  <span className="text-xs text-primary font-medium">
+                <div className="flex items-center gap-2 px-2 py-1.5 rounded bg-blue-50 border border-blue-200">
+                  <span className="text-xs text-blue-700 font-medium">
                     {markerMode === "click" ? "Click on the image to mark a point" : "Drag on the image to mark a region"}
                   </span>
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="h-6 text-xs ml-auto"
+                    className="h-6 text-xs ml-auto text-gray-500 hover:text-gray-900 hover:bg-gray-100"
                     onClick={() => {
                       setIsPlacingMarker(false);
                     }}
@@ -2054,20 +2039,22 @@ export function ReviewViewer({
                   </Button>
                 </div>
               )}
-              
+
               <div className="flex items-center gap-2">
                 {isVideo && (
-                  <div className="flex items-center gap-1 px-2 py-1 rounded bg-amber-500/20 text-amber-600 text-xs font-medium shrink-0">
+                  <div className="flex items-center gap-1 px-2 py-1 rounded bg-amber-100 text-amber-700 text-xs font-medium shrink-0">
                     {formatTime(currentTime)}
                   </div>
                 )}
-                
+
                 <Button
                   size="icon"
-                  variant={(isPlacingMarker && markerMode === "click") || (commentMarker && !commentMarker.width) ? "secondary" : "ghost"}
+                  variant="ghost"
                   className={cn(
                     "shrink-0",
-                    ((isPlacingMarker && markerMode === "click") || (commentMarker && !commentMarker.width)) && "text-blue-500"
+                    ((isPlacingMarker && markerMode === "click") || (commentMarker && !commentMarker.width))
+                      ? "bg-blue-100 text-blue-600"
+                      : "text-gray-500 hover:text-gray-900 hover:bg-gray-100"
                   )}
                   title="Click to mark point"
                   onClick={() => {
@@ -2083,13 +2070,15 @@ export function ReviewViewer({
                 >
                   <MapPin className="h-4 w-4" />
                 </Button>
-                
+
                 <Button
                   size="icon"
-                  variant={(isPlacingMarker && markerMode === "region") || (commentMarker && commentMarker.width) ? "secondary" : "ghost"}
+                  variant="ghost"
                   className={cn(
                     "shrink-0",
-                    ((isPlacingMarker && markerMode === "region") || (commentMarker && commentMarker.width)) && "text-blue-500"
+                    ((isPlacingMarker && markerMode === "region") || (commentMarker && commentMarker.width))
+                      ? "bg-blue-100 text-blue-600"
+                      : "text-gray-500 hover:text-gray-900 hover:bg-gray-100"
                   )}
                   title="Drag to mark region"
                   onClick={() => {
@@ -2105,7 +2094,7 @@ export function ReviewViewer({
                 >
                   <Square className="h-4 w-4" />
                 </Button>
-                
+
                 <Input
                   placeholder="Leave your comment..."
                   value={newComment}
@@ -2117,15 +2106,15 @@ export function ReviewViewer({
                     }
                   }}
                   disabled={submitting}
-                  className="flex-1 border-0 bg-transparent focus-visible:ring-0 px-0 placeholder:text-muted-foreground/60"
+                  className="flex-1 border-0 bg-transparent focus-visible:ring-0 px-0 text-gray-900 placeholder:text-gray-400"
                 />
-                
+
                 <Button
                   size="icon"
                   variant="ghost"
                   onClick={handleAddComment}
                   disabled={(!newComment.trim() && annotations.length === 0 && !commentMarker) || submitting}
-                  className="shrink-0 text-primary hover:text-primary hover:bg-primary/10"
+                  className="shrink-0 text-blue-400 hover:text-blue-300 hover:bg-blue-500/10"
                 >
                   {submitting ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -2196,9 +2185,9 @@ export function ReviewViewer({
 
               if (channelId && messageId && savedFileId) {
                 const reviewMessage = `🔍 REVIEW_NOTIFICATION:${savedFileId}`;
-                const base = getBackendBase();
+                
                 const replyResponse = await fetch(
-                  `${base}/api/projects/${projectId}/chat/channels/${channelId}/messages/${messageId}/reply`,
+                  `/api/projects/${projectId}/chat/channels/${channelId}/messages/${messageId}/reply`,
                   {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },

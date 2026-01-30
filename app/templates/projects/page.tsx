@@ -108,11 +108,11 @@ export default function ProjectTemplatesPage() {
 
   const filteredTemplates = PROJECT_TEMPLATES.filter(template => {
     const matchesSearch = template.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      template.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      template.tags.some(tag => tag.toLowerCase().includes(searchTerm.toLowerCase()));
-
+                         template.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         template.tags.some(tag => tag.toLowerCase().includes(searchTerm.toLowerCase()));
+    
     const matchesCategory = selectedCategory === "all" || template.category === selectedCategory;
-
+    
     return matchesSearch && matchesCategory;
   });
 
@@ -123,7 +123,7 @@ export default function ProjectTemplatesPage() {
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="max-w-7xl mx-auto">
-        { }
+        {}
         <div className="bg-white border-b border-gray-200 px-6 py-4">
           <div className="flex items-center justify-between">
             <div>
@@ -139,9 +139,9 @@ export default function ProjectTemplatesPage() {
         </div>
 
         <div className="flex h-[calc(100vh-80px)]">
-          { }
+          {}
           <div className="w-64 bg-white border-r border-gray-200 p-4">
-            { }
+            {}
             <div className="relative mb-6">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
               <Input
@@ -160,7 +160,7 @@ export default function ProjectTemplatesPage() {
               )}
             </div>
 
-            { }
+            {}
             <div>
               <h3 className="text-sm font-medium text-gray-900 mb-3">Industry</h3>
               <div className="space-y-1">
@@ -183,7 +183,7 @@ export default function ProjectTemplatesPage() {
             </div>
           </div>
 
-          { }
+          {}
           <div className="flex-1 p-6 overflow-y-auto">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {filteredTemplates.map((template) => (
@@ -191,7 +191,7 @@ export default function ProjectTemplatesPage() {
                   key={template.id}
                   className="bg-white rounded-lg border border-gray-200 overflow-hidden hover:shadow-md transition-shadow"
                 >
-                  { }
+                  {}
                   <div className="aspect-video bg-gradient-to-br from-gray-100 to-gray-200 relative">
                     {template.isBlank ? (
                       <div className="absolute inset-0 flex items-center justify-center">
@@ -217,14 +217,14 @@ export default function ProjectTemplatesPage() {
                     )}
                   </div>
 
-                  { }
+                  {}
                   <div className="p-4">
                     <div className="mb-3">
                       <h3 className="font-medium text-gray-900 mb-1">{template.name}</h3>
                       <p className="text-sm text-gray-600">{template.description}</p>
                     </div>
 
-                    { }
+                    {}
                     {!template.isBlank && (
                       <div className="mb-3">
                         <span className="text-xs text-gray-500">
@@ -233,7 +233,7 @@ export default function ProjectTemplatesPage() {
                       </div>
                     )}
 
-                    { }
+                    {}
                     <div className="flex flex-wrap gap-1 mb-4">
                       {template.tags.slice(0, 2).map((tag) => (
                         <span
@@ -245,7 +245,7 @@ export default function ProjectTemplatesPage() {
                       ))}
                     </div>
 
-                    { }
+                    {}
                     <Button
                       onClick={() => handleUseTemplate(template)}
                       className={cn(
@@ -262,7 +262,7 @@ export default function ProjectTemplatesPage() {
               ))}
             </div>
 
-            { }
+            {}
             {filteredTemplates.length === 0 && (
               <div className="text-center py-12">
                 <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">

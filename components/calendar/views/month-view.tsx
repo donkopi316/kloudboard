@@ -1,135 +1,281 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay, isToday, isBefore, startOfDay, format, parseISO } from "date-fns";
-import { Lightbulb, Bell, Wallet } from "lucide-react";
-import { useCalendar, CalendarEvent } from "../calendar-context";
+import { startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay, isToday, format, parseISO, startOfWeek, endOfWeek } from "date-fns";
+import { ChevronLeft, ChevronRight, Plus, SlidersHorizontal, Check } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Button } from "@/components/ui/button";
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "@/components/ui/select";
+import { useCalendar } from "../calendar-context";
 
 interface MonthViewProps {
     onDayClick: (date: Date) => void;
+    onNewEvent: () => void;
 }
 
-export function MonthView({ onDayClick }: MonthViewProps) {
+// Event colors matching shadcn UI Kit style
+const eventColors: Record<string, { bg: string; text: string; border: string }> = {
+    deadline: { bg: "bg-blue-50", text: "text-blue-700", border: "border-l-blue-400" },
+    meeting: { bg: "bg-emerald-50", text: "text-emerald-700", border: "border-l-emerald-400" },
+    reminder: { bg: "bg-amber-50", text: "text-amber-700", border: "border-l-amber-400" },
+    expense: { bg: "bg-violet-50", text: "text-violet-700", border: "border-l-violet-400" },
+    subscription: { bg: "bg-pink-50", text: "text-pink-700", border: "border-l-pink-400" },
+};
+
+export function MonthView({ onDayClick, onNewEvent }: MonthViewProps) {
     const router = useRouter();
-    const { currentDate, events } = useCalendar();
+    const { currentDate, events, view, setView, filters, setFilters, navigatePrevious, navigateNext, navigateToday } = useCalendar();
 
     const monthStart = startOfMonth(currentDate);
     const monthEnd = endOfMonth(currentDate);
-    const daysInMonth = eachDayOfInterval({ start: monthStart, end: monthEnd });
 
-    const firstDayOfWeek = monthStart.getDay();
+    // Get calendar grid start (Sunday of the week containing month start)
+    const calendarStart = startOfWeek(monthStart, { weekStartsOn: 0 });
+    // Get calendar grid end (Saturday of the week containing month end)
+    const calendarEnd = endOfWeek(monthEnd, { weekStartsOn: 0 });
 
-    const calendarDays = [
-        ...Array(firstDayOfWeek).fill(null),
-        ...daysInMonth,
-    ];
+    const calendarDays = eachDayOfInterval({ start: calendarStart, end: calendarEnd });
 
     const getEventsForDate = (date: Date) => {
         return events.filter(event => {
+            // Filter by type based on filter state
+            if (event.type === 'deadline' && !filters.videos) return false;
+            if (event.type === 'subscription' && !filters.subscriptions) return false;
+
             const eventDate = event.due_date || event.start_time || event.event_date;
             return eventDate && isSameDay(parseISO(eventDate), date);
         });
     };
 
+    // Calculate number of weeks
+    const numWeeks = Math.ceil(calendarDays.length / 7);
+
     return (
-        <div className="flex-1 flex flex-col h-full p-4">
-            <div className="grid grid-cols-7 gap-2 mb-2">
+        <div className="flex-1 flex flex-col h-full bg-white overflow-hidden">
+            {/* Header with navigation */}
+            <div className="shrink-0 px-5 py-4 flex items-center justify-between border-b border-[#E4E7EB]">
+                {/* Left side: Today, nav, title */}
+                <div className="flex items-center gap-3">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={navigateToday}
+                        className="h-9 px-4 text-sm font-medium border-[#E4E7EB]"
+                    >
+                        Today
+                    </Button>
+                    <div className="flex items-center">
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={navigatePrevious}
+                            className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                        >
+                            <ChevronLeft className="h-4 w-4" />
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={navigateNext}
+                            className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                        >
+                            <ChevronRight className="h-4 w-4" />
+                        </Button>
+                    </div>
+                    <h2 className="text-xl font-semibold text-foreground">
+                        {format(currentDate, "MMMM yyyy")}
+                    </h2>
+                </div>
+
+                {/* Right side: Filter, View selector, New event */}
+                <div className="flex items-center gap-3">
+                    {/* Filter dropdown */}
+                    <Popover>
+                        <PopoverTrigger asChild>
+                            <Button variant="outline" size="sm" className="h-9 gap-2 border-[#E4E7EB]">
+                                <SlidersHorizontal className="h-4 w-4" />
+                                Filter
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-48 p-1" align="end">
+                            <button
+                                onClick={() => setFilters(prev => ({ ...prev, reminders: !prev.reminders }))}
+                                className="w-full flex items-center justify-between px-3 py-2 text-sm rounded-md hover:bg-gray-100 transition-colors"
+                            >
+                                <span>Events</span>
+                                {filters.reminders && <Check className="h-4 w-4 text-gray-600" />}
+                            </button>
+                            <button
+                                onClick={() => setFilters(prev => ({ ...prev, meetings: !prev.meetings }))}
+                                className="w-full flex items-center justify-between px-3 py-2 text-sm rounded-md hover:bg-gray-100 transition-colors"
+                            >
+                                <span>Meetings</span>
+                                {filters.meetings && <Check className="h-4 w-4 text-gray-600" />}
+                            </button>
+                            <div className="h-px bg-gray-100 my-1" />
+                            <button
+                                onClick={() => setFilters(prev => ({ ...prev, videos: !prev.videos }))}
+                                className="w-full flex items-center justify-between px-3 py-2 text-sm rounded-md hover:bg-gray-100 transition-colors"
+                            >
+                                <span>Deadlines</span>
+                                {filters.videos && <Check className="h-4 w-4 text-gray-600" />}
+                            </button>
+                            <button
+                                onClick={() => setFilters(prev => ({ ...prev, subscriptions: !prev.subscriptions }))}
+                                className="w-full flex items-center justify-between px-3 py-2 text-sm rounded-md hover:bg-gray-100 transition-colors"
+                            >
+                                <span>Subscriptions</span>
+                                {filters.subscriptions && <Check className="h-4 w-4 text-gray-600" />}
+                            </button>
+                            <button
+                                onClick={() => setFilters(prev => ({ ...prev, expenses: !prev.expenses }))}
+                                className="w-full flex items-center justify-between px-3 py-2 text-sm rounded-md hover:bg-gray-100 transition-colors"
+                            >
+                                <span>Expenses</span>
+                                {filters.expenses && <Check className="h-4 w-4 text-gray-600" />}
+                            </button>
+                        </PopoverContent>
+                    </Popover>
+
+                    <Select value={view} onValueChange={(v: any) => setView(v)}>
+                        <SelectTrigger className="w-[100px] h-9 border-[#E4E7EB]">
+                            <SelectValue placeholder="View" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="month">Month</SelectItem>
+                            <SelectItem value="week">Week</SelectItem>
+                            <SelectItem value="day">Day</SelectItem>
+                        </SelectContent>
+                    </Select>
+
+                    <Button
+                        onClick={onNewEvent}
+                        className="h-9 gap-2 bg-gray-900 text-white hover:bg-gray-800"
+                    >
+                        <Plus className="h-4 w-4" />
+                        New event
+                    </Button>
+                </div>
+            </div>
+
+            {/* Day headers */}
+            <div className="grid grid-cols-7 shrink-0">
                 {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
                     <div
                         key={day}
-                        className="text-center text-xs font-medium text-gray-400 py-2 uppercase tracking-wider"
+                        className="px-3 py-3 text-sm font-medium text-muted-foreground text-center border-b border-[#E4E7EB]"
                     >
                         {day}
                     </div>
                 ))}
             </div>
 
-            <div className="grid grid-cols-7 gap-2 flex-1 auto-rows-fr">
+            {/* Calendar grid */}
+            <div
+                className="flex-1 grid grid-cols-7"
+                style={{
+                    gridTemplateRows: `repeat(${numWeeks}, minmax(0, 1fr))`,
+                }}
+            >
                 {calendarDays.map((day, index) => {
-                    if (!day) {
-                        return <div key={`empty-${index}`} className="min-h-[90px]" />;
-                    }
-
                     const dayEvents = getEventsForDate(day);
                     const isCurrentMonth = isSameMonth(day, currentDate);
                     const isTodayDate = isToday(day);
-                    const isPastDate = isBefore(startOfDay(day), startOfDay(new Date()));
+                    const isLastRow = index >= calendarDays.length - 7;
+                    const isLastColumn = (index + 1) % 7 === 0;
 
                     return (
                         <button
                             key={day.toISOString()}
                             onClick={() => onDayClick(day)}
                             className={`
-                                min-h-[90px] p-2 rounded-lg transition-colors flex flex-col gap-1 text-left w-full h-full border
-                                hover:bg-gray-50 hover:border-gray-200
-                                ${!isCurrentMonth ? "opacity-40" : ""}
-                                ${isTodayDate ? "bg-blue-50/50 border-blue-200" : isPastDate ? "bg-gray-50/50 border-gray-100" : "bg-white border-gray-100"}
+                                flex flex-col p-2 text-left transition-colors overflow-hidden
+                                hover:bg-gray-50
+                                ${!isLastRow ? "border-b border-[#E4E7EB]" : ""}
+                                ${!isLastColumn ? "border-r border-[#E4E7EB]" : ""}
+                                ${!isCurrentMonth ? "bg-gray-50/50" : "bg-white"}
                             `}
                         >
-                            <div className="flex justify-between items-start w-full">
+                            {/* Date number */}
+                            <div className="flex items-center justify-start mb-1.5 shrink-0">
                                 <span
                                     className={`
                                         text-sm w-7 h-7 flex items-center justify-center rounded-full
-                                        ${isTodayDate ? "bg-blue-600 text-white font-medium" : "text-gray-700"}
+                                        ${isTodayDate
+                                            ? "bg-gray-900 text-white font-medium"
+                                            : isCurrentMonth
+                                                ? "text-gray-900"
+                                                : "text-gray-400"
+                                        }
                                     `}
                                 >
                                     {format(day, "d")}
                                 </span>
                             </div>
-                            <div className="flex-1 w-full space-y-1 overflow-y-auto">
-                                {dayEvents.slice(0, 3).map((event) => {
-                                    let bgColor = "bg-gray-100 text-gray-700 border-gray-200";
-                                    let Icon = Lightbulb;
 
+                            {/* Events */}
+                            <div className="flex-1 space-y-1 overflow-hidden min-h-0">
+                                {dayEvents.slice(0, 3).map((event) => {
+                                    const colorClass = eventColors[event.type || "reminder"] || eventColors.reminder;
+
+                                    // If event has custom color, use it
                                     if (event.color) {
                                         return (
                                             <div
                                                 key={event.uniqueKey || event.id}
-                                                className="text-[10px] px-1.5 py-0.5 rounded text-white truncate"
-                                                style={{ backgroundColor: event.color }}
+                                                className="text-xs px-2 py-1 rounded-sm truncate font-medium border-l-2"
+                                                style={{
+                                                    backgroundColor: event.color + "15",
+                                                    color: event.color,
+                                                    borderLeftColor: event.color
+                                                }}
                                                 title={event.title}
                                                 onClick={(e) => {
+                                                    e.stopPropagation();
                                                     if (event.type === 'expense') {
-                                                        e.stopPropagation();
                                                         router.push('/dashboard/economy?tab=expenses');
                                                     }
                                                 }}
                                             >
+                                                {event.start_time && (
+                                                    <span className="opacity-70 mr-1">
+                                                        {format(parseISO(event.start_time), "ha").toLowerCase()}
+                                                    </span>
+                                                )}
                                                 {event.title}
                                             </div>
                                         );
                                     }
 
-                                    if (event.type === 'meeting') {
-                                        bgColor = "bg-green-50 text-green-700 border-green-100";
-                                    } else if (event.type === 'reminder') {
-                                        bgColor = "bg-purple-50 text-purple-700 border-purple-100";
-                                        Icon = Bell;
-                                    } else if (event.type === 'expense') {
-                                        bgColor = "bg-amber-50 text-amber-700 border-amber-100";
-                                        Icon = Wallet;
-                                    } else {
-                                        bgColor = "bg-blue-50 text-blue-700 border-blue-100";
-                                    }
-
                                     return (
                                         <div
                                             key={event.uniqueKey || event.id}
-                                            className={`text-[10px] px-1.5 py-0.5 rounded truncate border ${bgColor}`}
+                                            className={`text-xs px-2 py-1 rounded-sm truncate font-medium border-l-2 ${colorClass.bg} ${colorClass.text} ${colorClass.border}`}
                                             title={event.title}
                                             onClick={(e) => {
+                                                e.stopPropagation();
                                                 if (event.type === 'expense') {
-                                                    e.stopPropagation();
                                                     router.push('/dashboard/economy?tab=expenses');
                                                 }
                                             }}
                                         >
+                                            {event.start_time && (
+                                                <span className="opacity-70 mr-1">
+                                                    {format(parseISO(event.start_time), "ha").toLowerCase()}
+                                                </span>
+                                            )}
                                             {event.title}
                                         </div>
                                     );
                                 })}
                                 {dayEvents.length > 3 && (
-                                    <div className="text-[10px] text-gray-400 pl-1">
+                                    <div className="text-xs text-gray-500 px-2 font-medium">
                                         +{dayEvents.length - 3} more
                                     </div>
                                 )}
@@ -141,4 +287,3 @@ export function MonthView({ onDayClick }: MonthViewProps) {
         </div>
     );
 }
-

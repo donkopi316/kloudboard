@@ -34,7 +34,7 @@ export function StatCard({
 }: StatCardProps) {
   return (
     <div className={cn(
-      "bg-white/90 backdrop-blur-sm border border-gray-200/50 rounded-2xl p-6 shadow-sm hover:shadow-md transition-all duration-300 relative overflow-hidden group",
+      "bg-white/90 backdrop-blur-sm border border-gray-200 rounded-xl p-6 shadow-sm hover:shadow-md transition-all duration-300 relative overflow-hidden group",
       gradient && "bg-gradient-to-br",
       gradient,
       className

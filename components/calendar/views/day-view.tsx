@@ -4,18 +4,28 @@ import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { format, addHours, startOfDay, isSameDay, parseISO, differenceInMinutes, isToday, addMinutes, isBefore } from "date-fns";
 import { useCalendar, CalendarEvent } from "../calendar-context";
-import { Lightbulb, Bell, Wallet } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Bell, SlidersHorizontal, Check } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Button } from "@/components/ui/button";
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "@/components/ui/select";
 
 interface DayViewProps {
     onEventClick: (event: CalendarEvent) => void;
     onTimeSlotClick: (date: Date) => void;
     onRangeSelect?: (start: Date, end: Date) => void;
     onClearDragState?: () => void;
+    onNewEvent: () => void;
 }
 
-export function DayView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearDragState }: DayViewProps) {
+export function DayView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearDragState, onNewEvent }: DayViewProps) {
     const router = useRouter();
-    const { currentDate, events, filters } = useCalendar();
+    const { currentDate, events, filters, setFilters, view, setView, navigatePrevious, navigateNext, navigateToday } = useCalendar();
     const [dragStart, setDragStart] = useState<{ hour: number, minute: number } | null>(null);
     const [dragEnd, setDragEnd] = useState<{ hour: number, minute: number } | null>(null);
     const [isDragging, setIsDragging] = useState(false);
@@ -45,8 +55,8 @@ export function DayView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearD
 
     const getEventsForDay = () => {
         return events.filter(event => {
-            if (event.type === 'video') return false;
-            
+            if (event.type === 'deadline') return false;
+
             let startDateStr: string | undefined;
 
             if (event.type === 'meeting' && event.start_time) {
@@ -64,7 +74,7 @@ export function DayView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearD
 
     const getDeadlinesForDay = () => {
         return events.filter(event => {
-            if (event.type !== 'video' || !event.due_date) return false;
+            if (event.type !== 'deadline' || !event.due_date) return false;
             const dueDate = parseISO(event.due_date);
             return isSameDay(dueDate, currentDate);
         });
@@ -75,6 +85,14 @@ export function DayView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearD
             if (event.type !== 'expense' || !event.event_date) return false;
             const expenseDate = parseISO(event.event_date);
             return isSameDay(expenseDate, currentDate);
+        });
+    };
+
+    const getSubscriptionsForDay = () => {
+        return events.filter(event => {
+            if (event.type !== 'subscription' || !event.event_date) return false;
+            const subDate = parseISO(event.event_date);
+            return isSameDay(subDate, currentDate);
         });
     };
 
@@ -129,77 +147,177 @@ export function DayView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearD
     }, [isDragging, dragStart, dragEnd]);
 
     return (
-        <div className="flex flex-col h-full select-none bg-white min-h-0" ref={containerRef}>
-            <div className="p-4 border-b border-gray-200 text-center bg-white flex-shrink-0">
-                <div className="text-[11px] font-medium text-gray-600 uppercase tracking-wide mb-1">
-                    {format(currentDate, "EEEE")}
+        <div className="flex flex-col h-full select-none bg-white min-h-0 overflow-hidden" ref={containerRef}>
+            {/* Header with navigation */}
+            <div className="shrink-0 px-5 py-4 flex items-center justify-between border-b border-[#E4E7EB]">
+                {/* Left side: Today, nav, title */}
+                <div className="flex items-center gap-3">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={navigateToday}
+                        className="h-9 px-4 text-sm font-medium border-[#E4E7EB]"
+                    >
+                        Today
+                    </Button>
+                    <div className="flex items-center">
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={navigatePrevious}
+                            className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                        >
+                            <ChevronLeft className="h-4 w-4" />
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={navigateNext}
+                            className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                        >
+                            <ChevronRight className="h-4 w-4" />
+                        </Button>
+                    </div>
+                    <h2 className="text-xl font-semibold text-foreground">
+                        {format(currentDate, "EEEE, MMMM d, yyyy")}
+                    </h2>
                 </div>
-                <div className={`text-3xl font-normal ${isToday(currentDate) ? 'text-blue-600' : 'text-gray-900'}`}>
-                    {format(currentDate, "d")}
+
+                {/* Right side: Filter, View selector, New event */}
+                <div className="flex items-center gap-3">
+                    {/* Filter dropdown */}
+                    <Popover>
+                        <PopoverTrigger asChild>
+                            <Button variant="outline" size="sm" className="h-9 gap-2 border-[#E4E7EB]">
+                                <SlidersHorizontal className="h-4 w-4" />
+                                Filter
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-48 p-1" align="end">
+                            <button
+                                onClick={() => setFilters(prev => ({ ...prev, reminders: !prev.reminders }))}
+                                className="w-full flex items-center justify-between px-3 py-2 text-sm rounded-md hover:bg-gray-100 transition-colors"
+                            >
+                                <span>Events</span>
+                                {filters.reminders && <Check className="h-4 w-4 text-gray-600" />}
+                            </button>
+                            <button
+                                onClick={() => setFilters(prev => ({ ...prev, meetings: !prev.meetings }))}
+                                className="w-full flex items-center justify-between px-3 py-2 text-sm rounded-md hover:bg-gray-100 transition-colors"
+                            >
+                                <span>Meetings</span>
+                                {filters.meetings && <Check className="h-4 w-4 text-gray-600" />}
+                            </button>
+                            <div className="h-px bg-gray-100 my-1" />
+                            <button
+                                onClick={() => setFilters(prev => ({ ...prev, videos: !prev.videos }))}
+                                className="w-full flex items-center justify-between px-3 py-2 text-sm rounded-md hover:bg-gray-100 transition-colors"
+                            >
+                                <span>Deadlines</span>
+                                {filters.videos && <Check className="h-4 w-4 text-gray-600" />}
+                            </button>
+                            <button
+                                onClick={() => setFilters(prev => ({ ...prev, subscriptions: !prev.subscriptions }))}
+                                className="w-full flex items-center justify-between px-3 py-2 text-sm rounded-md hover:bg-gray-100 transition-colors"
+                            >
+                                <span>Subscriptions</span>
+                                {filters.subscriptions && <Check className="h-4 w-4 text-gray-600" />}
+                            </button>
+                            <button
+                                onClick={() => setFilters(prev => ({ ...prev, expenses: !prev.expenses }))}
+                                className="w-full flex items-center justify-between px-3 py-2 text-sm rounded-md hover:bg-gray-100 transition-colors"
+                            >
+                                <span>Expenses</span>
+                                {filters.expenses && <Check className="h-4 w-4 text-gray-600" />}
+                            </button>
+                        </PopoverContent>
+                    </Popover>
+
+                    <Select value={view} onValueChange={(v: any) => setView(v)}>
+                        <SelectTrigger className="w-[100px] h-9 border-[#E4E7EB]">
+                            <SelectValue placeholder="View" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="month">Month</SelectItem>
+                            <SelectItem value="week">Week</SelectItem>
+                            <SelectItem value="day">Day</SelectItem>
+                        </SelectContent>
+                    </Select>
+
+                    <Button
+                        onClick={onNewEvent}
+                        className="h-9 gap-2 bg-gray-900 text-white hover:bg-gray-800"
+                    >
+                        <Plus className="h-4 w-4" />
+                        New event
+                    </Button>
                 </div>
             </div>
 
             <div className="flex-1 overflow-y-auto visible-scrollbar relative">
-                {filters.videos && getDeadlinesForDay().length > 0 && (
-                    <div className="border-b border-gray-200 bg-blue-50/30 px-4 py-3 sticky top-0 z-50">
-                        <div className="flex items-center gap-2 mb-2">
-                            <Lightbulb className="h-4 w-4 text-blue-600" />
-                            <h3 className="text-sm font-semibold text-blue-900">Project Deadlines</h3>
-                        </div>
+                {/* Deadlines Section */}
+                {filters.videos && (
+                <div className="border-b border-gray-100 bg-gray-50/50 px-4 py-3">
+                    <h3 className="text-[10px] font-medium text-gray-400 uppercase tracking-wide mb-2">Deadlines</h3>
+                    {getDeadlinesForDay().length > 0 ? (
                         <div className="space-y-1.5">
-                            {getDeadlinesForDay().map((video) => (
+                            {getDeadlinesForDay().map((item) => (
                                 <div
-                                    key={video.uniqueKey || video.id}
+                                    key={item.uniqueKey || item.id}
                                     onClick={(e) => {
                                         e.stopPropagation();
-                                        onEventClick(video);
+                                        onEventClick(item);
                                     }}
-                                    className="flex items-center gap-2 px-3 py-2 bg-white border border-blue-200 rounded-lg cursor-pointer hover:bg-blue-50 hover:border-blue-300 transition-colors"
+                                    className="flex items-center gap-2 px-3 py-2 bg-white border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50 hover:border-gray-300 transition-colors"
                                 >
-                                    <Lightbulb className="h-4 w-4 text-blue-600 flex-shrink-0" />
                                     <div className="flex-1 min-w-0">
-                                        <p className="text-sm font-medium text-gray-900 truncate">{video.title}</p>
-                                        <p className="text-xs text-gray-500">
-                                            Deadline: End of day
-                                        </p>
+                                        <p className="text-sm font-medium text-gray-900 truncate">{item.title}</p>
+                                        <p className="text-xs text-gray-500">End of day</p>
                                     </div>
-                                    {video.status && (
-                                        <span className="text-xs px-2 py-1 rounded bg-gray-100 text-gray-700 flex-shrink-0">
-                                            {video.status}
+                                    {item.status && (
+                                        <span className="text-xs px-2 py-1 rounded bg-gray-100 text-gray-600 flex-shrink-0">
+                                            {item.status}
                                         </span>
                                     )}
                                 </div>
                             ))}
                         </div>
-                    </div>
+                    ) : (
+                        <p className="text-xs text-gray-400">No deadlines today</p>
+                    )}
+                </div>
                 )}
 
-                {filters.expenses && getExpensesForDay().length > 0 && (
-                    <div className="border-b border-gray-200 bg-amber-50/30 px-4 py-3 sticky top-0 z-40">
-                        <div className="flex items-center gap-2 mb-2">
-                            <Wallet className="h-4 w-4 text-amber-600" />
-                            <h3 className="text-sm font-semibold text-amber-900">Expenses Today</h3>
-                        </div>
+                {/* Subscriptions Section */}
+                {filters.subscriptions && (
+                <div className="border-b border-gray-100 bg-gray-50/50 px-4 py-3">
+                    <h3 className="text-[10px] font-medium text-gray-400 uppercase tracking-wide mb-2">Subscriptions</h3>
+                    {getSubscriptionsForDay().length > 0 ? (
                         <div className="space-y-1.5">
-                            {getExpensesForDay().map((expense) => (
+                            {getSubscriptionsForDay().map((sub) => (
                                 <div
-                                    key={expense.uniqueKey || expense.id}
-                                    onClick={() => router.push('/dashboard/economy?tab=expenses')}
-                                    className="flex items-center gap-2 px-3 py-2 bg-white border border-amber-200 rounded-lg cursor-pointer hover:bg-amber-50 hover:border-amber-300 transition-colors"
+                                    key={sub.uniqueKey || sub.id}
+                                    onClick={() => router.push('/dashboard/economy?tab=subscriptions')}
+                                    className="flex items-center gap-2 px-3 py-2 bg-white border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50 hover:border-gray-300 transition-colors"
                                 >
-                                    <Wallet className="h-4 w-4 text-amber-600 flex-shrink-0" />
                                     <div className="flex-1 min-w-0">
-                                        <p className="text-sm font-medium text-gray-900 truncate">{expense.title}</p>
-                                        {expense.amount && (
-                                            <p className="text-xs text-amber-600 font-medium">
-                                                ${expense.amount}
-                                            </p>
+                                        <p className="text-sm font-medium text-gray-900 truncate">{sub.title}</p>
+                                        {sub.frequency && (
+                                            <p className="text-xs text-gray-500">{sub.frequency}</p>
                                         )}
                                     </div>
+                                    {sub.amount && (
+                                        <span className="text-sm font-medium text-gray-600">
+                                            ${sub.amount}
+                                        </span>
+                                    )}
                                 </div>
                             ))}
                         </div>
-                    </div>
+                    ) : (
+                        <p className="text-xs text-gray-400">No subscriptions today</p>
+                    )}
+                </div>
                 )}
 
                 <div className="relative flex">

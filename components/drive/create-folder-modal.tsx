@@ -125,7 +125,7 @@ export function CreateFolderModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md bg-[hsl(210deg_20%_98.04%)]">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>New Folder</DialogTitle>
         </DialogHeader>
@@ -156,6 +156,7 @@ export function CreateFolderModal({
             Cancel
           </Button>
           <Button
+            variant="dark"
             onClick={handleCreate}
             disabled={isCreating || !folderName.trim()}
           >

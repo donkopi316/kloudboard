@@ -175,7 +175,7 @@ export function FilePreviewModal({ file, open, onOpenChange, onDelete }: FilePre
               </div>
               <div>
                 <dt className="font-medium text-[#64748B]">Modified</dt>
-                <dd className="mt-1 text-gray-900">{file.modifiedAt || file.updated_at ? formatDistanceToNow(new Date(file.modifiedAt || file.updated_at), { addSuffix: true }) : "Unknown"}</dd>
+                <dd className="mt-1 text-gray-900">{(file.modifiedAt || file.updated_at) ? formatDistanceToNow(new Date(file.modifiedAt || file.updated_at!), { addSuffix: true }) : "Unknown"}</dd>
               </div>
             </dl>
           </div>
