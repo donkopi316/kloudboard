@@ -31,35 +31,34 @@ export async function GET(
     const { projectId, videoId } = await context.params;
     const supabase = await createClient();
 
+    // Prefer cookie auth first (single round trip in browser); fall back to Bearer
     let user = null;
-    const authHeader = request.headers.get("authorization");
-
-    if (authHeader?.startsWith("Bearer ")) {
-      const token = authHeader.replace("Bearer ", "").trim();
-      try {
-        const { createClient: createSupabaseClient } = await import("@supabase/supabase-js");
-        const supabaseClient = createSupabaseClient(
-          process.env.NEXT_PUBLIC_SUPABASE_URL!,
-          process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-        );
-        const { data: { user: tokenUser }, error: tokenError } = await supabaseClient.auth.getUser(token);
-        if (!tokenError && tokenUser) {
-          user = tokenUser;
+    const { data: { user: cookieUser }, error: cookieError } = await supabase.auth.getUser();
+    if (!cookieError && cookieUser) {
+      user = cookieUser;
+    }
+    if (!user) {
+      const authHeader = request.headers.get("authorization");
+      if (authHeader?.startsWith("Bearer ")) {
+        const token = authHeader.replace("Bearer ", "").trim();
+        try {
+          const { createClient: createSupabaseClient } = await import("@supabase/supabase-js");
+          const supabaseClient = createSupabaseClient(
+            process.env.NEXT_PUBLIC_SUPABASE_URL!,
+            process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+          );
+          const { data: { user: tokenUser }, error: tokenError } = await supabaseClient.auth.getUser(token);
+          if (!tokenError && tokenUser) user = tokenUser;
+        } catch {
+          // ignore
         }
-      } catch {
-        // ignore
       }
     }
-
     if (!user) {
-      const { data: { user: cookieUser }, error: authError } = await supabase.auth.getUser();
-      if (authError || !cookieUser) {
-        return NextResponse.json(
-          { error: "Unauthorized" },
-          { status: 401 }
-        );
-      }
-      user = cookieUser;
+      return NextResponse.json(
+        { error: "Unauthorized" },
+        { status: 401 }
+      );
     }
 
     const { data: project } = await supabase

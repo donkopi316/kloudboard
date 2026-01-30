@@ -140,7 +140,7 @@ export function CreateEventDialog({
         if (!projectId) return;
 
         try {
-            const response = await fetch(`/api/projects/${projectId}/members`);
+            const response = await fetch(`/api/projects/${projectId}/team`);
             if (response.ok) {
                 const { members } = await response.json();
                 setProjectMembers(members || []);
@@ -289,10 +289,10 @@ export function CreateEventDialog({
             return;
         }
 
-        if (eventType === "meeting" && attendees.length === 0) {
+        if (eventType === "meeting" && !projectId) {
             toast({
-                title: "Missing attendees",
-                description: "Please add at least one attendee to the meeting",
+                title: "Project required",
+                description: "Open a project from the sidebar to schedule meetings.",
                 variant: "destructive",
             });
             return;
@@ -331,7 +331,7 @@ export function CreateEventDialog({
             const dueDate = parseDateTime(date, time);
 
             const headers = await getAuthHeaders();
-            const response = await fetch(`${apiBase || ''}/api/projects/${projectId}/videos`, {
+            const response = await fetch(`/api/projects/${projectId}/videos`, {
                 method: "POST",
                 headers,
                 body: JSON.stringify({
@@ -391,22 +391,33 @@ export function CreateEventDialog({
             };
 
             const startDateTime = parseDateTime(date, time);
-            const endDateTime = parseDateTime(date, endTime);
-            const duration = Math.round((endDateTime.getTime() - startDateTime.getTime()) / 60000);
+            if (!isValid(startDateTime)) {
+                toast({
+                    title: "Invalid date or time",
+                    description: "Please check the meeting date and start time.",
+                    variant: "destructive",
+                });
+                setSubmitting(false);
+                return;
+            }
+
+            const meetingBase = (apiBase || "").replace(/\/api\/?$/, "");
+            const url = projectId
+                ? `${meetingBase}/api/meetings?projectId=${projectId}`
+                : `${meetingBase}/api/meetings`;
+            const body: { title: string; description?: string; scheduledFor: string } = {
+                title: String(title).trim(),
+                scheduledFor: startDateTime.toISOString(),
+            };
+            if (description && String(description).trim()) {
+                body.description = String(description).trim();
+            }
 
             const headers = await getAuthHeaders();
-            const response = await fetch(`${apiBase || ''}/api/meetings${projectId ? `?projectId=${projectId}` : ''}`, {
+            const response = await fetch(url, {
                 method: "POST",
                 headers,
-                body: JSON.stringify({
-                    title,
-                    description,
-                    date,
-                    time,
-                    duration,
-                    attendees: attendees,
-                    project_id: projectId,
-                }),
+                body: JSON.stringify(body),
             });
 
             if (response.ok) {
@@ -728,12 +739,12 @@ export function CreateEventDialog({
                             </div>
                         </div>
                     )}
-
+                    I
                     {eventType === "meeting" && (
                         <div className="space-y-3">
                             <Label className="flex items-center gap-1">
                                 <Users className="h-3 w-3" />
-                                Attendees *
+                                Attendees
                             </Label>
 
                             {attendees.length > 0 && (

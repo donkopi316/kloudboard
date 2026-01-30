@@ -34,8 +34,10 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
 
   const fetchData = async () => {
     setLoading(true);
-    await Promise.all([fetchComments(), fetchLogs()]);
+    await fetchComments();
     setLoading(false);
+    // Load activity in background so comments show immediately
+    fetchLogs();
   };
 
   const fetchComments = async () => {
@@ -105,7 +107,6 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
           user: data.user ?? optimisticComment.user,
         };
         setComments((prev) => prev.map((c) => (c.id === tempId ? created : c)));
-        fetchLogs();
         toast({ title: "Comment added" });
         if (onChange) onChange();
       } else {
@@ -137,9 +138,27 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
       );
 
       if (response.ok) {
+        const data = await response.json().catch(() => ({}));
+        const updatedContent = newComment.trim();
         setNewComment("");
         setEditingComment(null);
-        fetchComments();
+        if (data?.id) {
+          setComments((prev) =>
+            prev.map((c) =>
+              c.id === editingComment.id
+                ? {
+                    ...c,
+                    content: data.content ?? updatedContent,
+                    is_edited: data.is_edited ?? true,
+                    edited_at: data.edited_at ?? c.edited_at,
+                    updated_at: data.updated_at ?? c.updated_at,
+                  }
+                : c
+            )
+          );
+        } else {
+          fetchComments();
+        }
         toast({ title: "Comment updated" });
         if (onChange) onChange();
       }
@@ -158,7 +177,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
       );
 
       if (response.ok) {
-        fetchComments();
+        setComments((prev) => prev.filter((c) => c.id !== commentId));
         toast({ title: "Comment deleted" });
         if (onChange) onChange();
       }

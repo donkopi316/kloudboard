@@ -12,6 +12,7 @@ import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 import { Tag, User, Calendar, Plus, X, CheckCircle2, Loader2 } from "lucide-react";
 import { VideoLabel, VideoAssignee } from "@/lib/types/video.types";
+import { createClient } from "@/lib/supabase/client";
 
 interface VideoMetadataSectionProps {
   projectId: string;
@@ -139,7 +140,7 @@ export function VideoMetadataSection({
         toast({ title: "Label created" });
       } else {
         const text = await response.text();
-        let description = "Labels feature requires database migration. Run: supabase db push";
+        let description = "Run supabase-migrations/apply-labels.sql in Supabase SQL Editor. See APPLY_LABELS_MIGRATION.md.";
         try {
           const json = JSON.parse(text);
           if (json.error) description = json.error;
@@ -176,9 +177,10 @@ export function VideoMetadataSection({
         fetchAssignedLabels();
         onUpdate();
       } else {
+        const data = await response.json().catch(() => ({}));
         toast({
           title: "Feature not available",
-          description: "Labels feature requires database migration.",
+          description: (data?.error as string) || "Run supabase-migrations/apply-labels.sql in Supabase SQL Editor. See APPLY_LABELS_MIGRATION.md.",
           variant: "destructive"
         });
       }
@@ -205,41 +207,108 @@ export function VideoMetadataSection({
 
   const handleAddAssignee = async (userId: string) => {
     try {
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      const supabase = createClient();
+      if (supabase) {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+      }
       const response = await fetch(`/api/projects/${projectId}/videos/${videoId}/assignees`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ user_id: userId }),
         credentials: "include",
       });
 
+      const data = await response.json().catch(() => ({}));
+      const details = typeof data.details === "string" ? data.details : "";
+      const isTableMissing =
+        data.migrationRequired ||
+        /video_assignees.*(does not exist|not found|was not found)|relation.*video_assignees/i.test(details);
+      if (isTableMissing) {
+        toast({
+          title: "Feature not available",
+          description: "Assignees feature requires database migration. Run supabase-migrations/apply-assignees.sql in Supabase SQL Editor.",
+          variant: "destructive"
+        });
+        return;
+      }
+      if (response.status === 409) {
+        toast({
+          title: "Already assigned",
+          description: data.error ?? "User is already assigned to this item.",
+          variant: "destructive"
+        });
+        return;
+      }
       if (response.ok) {
         fetchAssignees();
         onUpdate();
       } else {
+        const msg = data.details ?? data.error ?? "Could not add member.";
         toast({
-          title: "Feature not available",
-          description: "Assignees feature requires database migration.",
+          title: data.error ?? "Error",
+          description: typeof msg === "string" ? msg : "Could not add member.",
           variant: "destructive"
         });
       }
     } catch (error) {
-      console.log("Assignees feature not available");
+      toast({
+        title: "Error",
+        description: "Could not add member. Try again.",
+        variant: "destructive"
+      });
     }
   };
 
   const handleRemoveAssignee = async (userId: string) => {
     try {
+      const headers: HeadersInit = {};
+      const supabase = createClient();
+      if (supabase) {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+      }
       const response = await fetch(
         `/api/projects/${projectId}/videos/${videoId}/assignees?userId=${userId}`,
-        { method: "DELETE", credentials: "include" }
+        { method: "DELETE", headers, credentials: "include" }
       );
 
+      if (response.status === 204) {
+        fetchAssignees();
+        onUpdate();
+        return;
+      }
+      const data = await response.json().catch(() => ({}));
+      const details = typeof data.details === "string" ? data.details : "";
+      const isTableMissing =
+        data.migrationRequired ||
+        /video_assignees.*(does not exist|not found|was not found)|relation.*video_assignees/i.test(details);
+      if (isTableMissing) {
+        toast({
+          title: "Feature not available",
+          description: "Assignees feature requires database migration. Run supabase-migrations/apply-assignees.sql in Supabase SQL Editor.",
+          variant: "destructive"
+        });
+        return;
+      }
       if (response.ok) {
         fetchAssignees();
         onUpdate();
+      } else {
+        const msg = data.details ?? data.error ?? "Could not remove member.";
+        toast({
+          title: data.error ?? "Error",
+          description: typeof msg === "string" ? msg : "Could not remove member.",
+          variant: "destructive"
+        });
       }
     } catch (error) {
-      console.log("Assignees feature not available");
+      toast({
+        title: "Error",
+        description: "Could not remove member. Try again.",
+        variant: "destructive"
+      });
     }
   };
 
@@ -620,7 +689,7 @@ export function VideoMetadataSection({
                   const isAssigned = assignees.some((a) => a.user_id === member.user_id);
                   return (
                     <div
-                      key={member.user_id}
+                      key={member.id ?? member.user_id}
                       className="flex items-center justify-between p-2.5 rounded-xl hover:bg-sky-100/80 dark:hover:bg-sky-900/30 cursor-pointer transition-colors border border-transparent hover:border-sky-200/60 dark:hover:border-sky-700/40"
                       onClick={() =>
                         isAssigned

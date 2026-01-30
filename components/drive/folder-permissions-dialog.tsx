@@ -145,7 +145,7 @@ export function FolderPermissionsDialog({
 
   const fetchProjectMembers = async () => {
     try {
-      const response = await fetch(`/api/projects/${projectId}/members`);
+      const response = await fetch(`/api/projects/${projectId}/team`);
       if (response.ok) {
         const data = await response.json();
         setProjectMembers(data.members || []);

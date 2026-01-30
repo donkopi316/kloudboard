@@ -97,7 +97,7 @@ export function VideoDetailModal({
       if (stagesFromParent === undefined || stagesFromParent === null) fetchStages();
       if (teamMembersFromParent === undefined || teamMembersFromParent === null) fetchTeamMembers();
     }
-  }, [open, videoId, projectId, creatingFromTemplate, initialVideo]);
+  }, [open, videoId, projectId, creatingFromTemplate, initialVideo?.id]);
 
   const fetchVideo = async () => {
     if (!videoId) return;
@@ -118,11 +118,15 @@ export function VideoDetailModal({
     }
   };
 
+  /** Full refresh: refetch video and notify parent (for checklist, financials, attachments). */
   const handleVideoUpdated = () => {
-    if (onSuccess) {
-      onSuccess();
-    }
+    if (onSuccess) onSuccess();
     fetchVideo();
+  };
+
+  /** Light refresh: only notify parent so board/cache updates; no full video refetch (for status, description, labels, comments). */
+  const handleLightUpdate = () => {
+    if (onSuccess) onSuccess();
   };
 
   const fetchStages = async () => {
@@ -159,7 +163,13 @@ export function VideoDetailModal({
       });
 
       if (response.ok) {
-        handleVideoUpdated();
+        const data = await response.json().catch(() => ({}));
+        if (data?.video) {
+          setVideo((prev) =>
+            prev ? { ...prev, ...data.video, checklist_items: prev.checklist_items } : (data.video as VideoWithDetails)
+          );
+        }
+        handleLightUpdate();
         toast({ title: "Status updated" });
       }
     } catch (error) {
@@ -195,7 +205,7 @@ export function VideoDetailModal({
         }
         setIsEditingDescription(false);
         toast({ title: "Description updated" });
-        if (onSuccess) onSuccess();
+        handleLightUpdate();
       } else {
         const err = await response.json().catch(() => ({}));
         toast({
@@ -556,7 +566,7 @@ export function VideoDetailModal({
                       projectId={projectId}
                       videoId={videoId}
                       dueDate={displayVideo.due_date}
-                      onUpdate={handleVideoUpdated}
+                      onUpdate={handleLightUpdate}
                     />
                   )}
 
@@ -785,7 +795,7 @@ export function VideoDetailModal({
                 <VideoCommentsTab
                   projectId={projectId}
                   videoId={videoId}
-                  onChange={handleVideoUpdated}
+                  onChange={handleLightUpdate}
                 />
               ) : isCreatingFromTemplate ? (
                 <div className="text-sm text-muted-foreground py-4">

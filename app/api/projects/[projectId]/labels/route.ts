@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 
 interface RouteContext {
@@ -39,8 +39,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const { projectId } = await context.params;
     const auth = await ensureProjectMember(projectId, request);
     if (auth.error) return auth.error;
-    const supabase = await createClient();
-    const { data: rows, error } = await supabase
+    const service = createServiceClient();
+    const { data: rows, error } = await service
       .from("project_labels")
       .select("id, name, color")
       .eq("project_id", projectId)
@@ -70,8 +70,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Name is required" }, { status: 400 });
     }
 
-    const supabase = await createClient();
-    const { data: label, error } = await supabase
+    const service = createServiceClient();
+    const { data: label, error } = await service
       .from("project_labels")
       .insert({ project_id: projectId, name, color })
       .select("id, name, color")
@@ -81,7 +81,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       // Missing table (42P01), missing column (42703), RLS, or other DB issue: return 503 so UI shows "Feature not available" toast
       console.warn("Label create failed (table/schema may be missing or RLS):", error.message);
       return NextResponse.json(
-        { error: "Labels feature requires database migration. Run project_labels migration or supabase db push." },
+        { error: "Labels feature requires database migration. See APPLY_LABELS_MIGRATION.md and run supabase-migrations/apply-labels.sql in Supabase SQL Editor." },
         { status: 503 }
       );
     }
@@ -89,7 +89,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   } catch (e) {
     console.warn("Labels POST error:", e);
     return NextResponse.json(
-      { error: "Labels feature requires database migration. Run project_labels migration or supabase db push." },
+      { error: "Labels feature requires database migration. See APPLY_LABELS_MIGRATION.md and run supabase-migrations/apply-labels.sql in Supabase SQL Editor." },
       { status: 503 }
     );
   }

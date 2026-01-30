@@ -104,7 +104,7 @@ export const VideoCard = React.memo(function VideoCard({
         transform: isOverlay ? "rotate(3deg) scale(1.05)" : style?.transform,
         cursor: isOverlay ? "grabbing" : "grab",
       }}
-      className={`p-0 hover:shadow-lg hover:-rotate-1 hover:scale-[1.02] transition-all duration-200 rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.1)] overflow-hidden group border
+      className={`p-0 hover:shadow-lg hover:-rotate-1 hover:scale-[1.02] transition-all duration-200 rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.1)] overflow-hidden group border flex flex-col
         ${isOverlay ? "shadow-2xl ring-2 ring-primary/20 z-50" : ""}
       `}
       onClick={onClick}
@@ -120,10 +120,10 @@ export const VideoCard = React.memo(function VideoCard({
         </div>
       )}
 
-      <div className="p-2.5 space-y-1.5">
+      <div className="p-2.5 flex flex-col flex-1 min-h-0 gap-1.5">
         { }
         {video.labels && video.labels.length > 0 && (
-          <div className="flex gap-1 flex-wrap">
+          <div className="flex gap-1 flex-wrap shrink-0">
             {video.labels.slice(0, 3).map((labelAssignment) => (
               labelAssignment.label && (
                 <div
@@ -142,14 +142,14 @@ export const VideoCard = React.memo(function VideoCard({
         )}
 
         { }
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 shrink-0">
           <div
             {...attributes}
             {...listeners}
             className={`opacity-0 group-hover:opacity-100 transition-opacity ${isOverlay ? 'opacity-100 cursor-grabbing' : 'cursor-grab active:cursor-grabbing'}`}
             onClick={(e) => e.stopPropagation()}
           >
-            <GripVertical className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+            <GripVertical className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
           </div>
           <h4 className="font-medium text-sm flex-1 leading-tight truncate select-none">{video.title}</h4>
           {onDelete && (
@@ -169,16 +169,18 @@ export const VideoCard = React.memo(function VideoCard({
         </div>
 
         {video.description?.trim() && (
-          <p
-            className="text-xs text-muted-foreground leading-snug select-none rounded px-2 py-1.5 whitespace-pre-wrap break-words"
-            style={{ backgroundColor: "#ffffff" }}
-          >
-            {video.description.trim()}
-          </p>
+          <div className="flex-1 min-h-0 overflow-y-auto rounded">
+            <p
+              className="text-xs text-muted-foreground leading-snug select-none px-2 py-1.5 whitespace-pre-wrap break-words"
+              style={{ backgroundColor: "#ffffff" }}
+            >
+              {video.description.trim()}
+            </p>
+          </div>
         )}
 
         { }
-        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground shrink-0">
           { }
           <div className="flex items-center gap-1.5">
             { }
@@ -271,7 +273,7 @@ export function SortableVideoCard({ video, onClick, onDelete, accentColor }: Sor
       <div
         ref={setNodeRef}
         style={style}
-        className={`bg-muted/80 border-2 border-dashed border-muted-foreground/50 rounded-[10px] w-full ${hasCover ? 'h-[200px]' : 'h-[120px]'}`}
+        className={`bg-muted/80 border-2 border-dashed border-muted-foreground/50 rounded-[10px] w-full ${hasCover ? 'h-[260px]' : 'h-[170px]'}`}
       />
     );
   }
@@ -283,7 +285,7 @@ export function SortableVideoCard({ video, onClick, onDelete, accentColor }: Sor
       onDelete={onDelete}
       accentColor={accentColor}
       innerRef={setNodeRef}
-      style={{ ...style, minHeight: hasCover ? '200px' : '120px' }}
+      style={{ ...style, height: hasCover ? '260px' : '170px', minHeight: hasCover ? '260px' : '170px' }}
       attributes={attributes}
       listeners={listeners}
     />

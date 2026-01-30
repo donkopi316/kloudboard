@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 
 interface RouteContext {
@@ -39,8 +39,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const { projectId, videoId } = await context.params;
     const auth = await ensureProjectMember(projectId, request);
     if (auth.error) return auth.error;
-    const supabase = await createClient();
-    const { data: rows, error } = await supabase
+    const service = createServiceClient();
+    const { data: rows, error } = await service
       .from("video_labels")
       .select("id, video_id, label_id, created_at")
       .eq("video_id", videoId);
@@ -65,8 +65,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if (!labelId) {
       return NextResponse.json({ error: "label_id is required" }, { status: 400 });
     }
-    const supabase = await createClient();
-    const { data: row, error } = await supabase
+    const service = createServiceClient();
+    const { data: row, error } = await service
       .from("video_labels")
       .insert({ video_id: videoId, label_id: labelId })
       .select("id, video_id, label_id, created_at")
@@ -74,7 +74,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if (error) {
       console.warn("Video label assign failed:", error.message);
       return NextResponse.json(
-        { error: "Labels feature requires video_labels migration. Run: supabase db push" },
+        { error: "Labels feature requires database migration. See APPLY_LABELS_MIGRATION.md and run supabase-migrations/apply-labels.sql in Supabase SQL Editor." },
         { status: 503 }
       );
     }
@@ -82,7 +82,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   } catch (e) {
     console.warn("Video labels POST error:", e);
     return NextResponse.json(
-      { error: "Labels feature requires video_labels migration. Run: supabase db push" },
+      { error: "Labels feature requires database migration. See APPLY_LABELS_MIGRATION.md and run supabase-migrations/apply-labels.sql in Supabase SQL Editor." },
       { status: 503 }
     );
   }
@@ -98,8 +98,8 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     if (!labelId) {
       return NextResponse.json({ error: "labelId query is required" }, { status: 400 });
     }
-    const supabase = await createClient();
-    const { error } = await supabase
+    const service = createServiceClient();
+    const { error } = await service
       .from("video_labels")
       .delete()
       .eq("video_id", videoId)
@@ -107,7 +107,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     if (error) {
       console.warn("Video label remove failed:", error.message);
       return NextResponse.json(
-        { error: "Labels feature requires video_labels migration." },
+        { error: "Labels feature requires database migration. See APPLY_LABELS_MIGRATION.md and run supabase-migrations/apply-labels.sql in Supabase SQL Editor." },
         { status: 503 }
       );
     }

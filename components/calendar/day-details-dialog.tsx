@@ -103,8 +103,9 @@ export function DayDetailsDialog({
 
       try {
         const eventIdClean = eventId.replace("reminder-", "");
-        const baseUrl =
+        let baseUrl =
           process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
+        baseUrl = baseUrl.replace(/\/api\/?$/, "");
         const supabase = createClient();
         const {
           data: { session },
@@ -267,10 +268,10 @@ interface EventBadgeProps {
 function EventBadge({ event, config, IconComponent }: EventBadgeProps) {
   const customStyle = event.color
     ? {
-        backgroundColor: `${event.color}15`,
-        color: event.color,
-        borderColor: `${event.color}30`,
-      }
+      backgroundColor: `${event.color}15`,
+      color: event.color,
+      borderColor: `${event.color}30`,
+    }
     : {};
 
   return (
