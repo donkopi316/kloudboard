@@ -1,8 +1,6 @@
 "use client";
 
 import { useState, useCallback } from "react";
-
-import { apiFetch } from "@/lib/api-client";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { format, parseISO } from "date-fns";
 import { Button } from "@/components/ui/button";
@@ -23,7 +21,7 @@ import { createClient } from "@/lib/supabase/client";
 interface Event {
   id?: string;
   uniqueKey: string;
-  type: "deadline" | "meeting" | "reminder" | "video";
+  type: "deadline" | "meeting" | "reminder";
   title: string;
   all_day?: boolean;
   event_date?: string;
@@ -68,13 +66,6 @@ const EVENT_TYPE_CONFIG = {
     textColor: "text-gray-700",
     borderColor: "border-gray-200",
   },
-  video: {
-    label: "Video",
-    icon: Video,
-    bgColor: "bg-blue-50",
-    textColor: "text-blue-700",
-    borderColor: "border-blue-100",
-  },
 } as const;
 
 const ERROR_MESSAGES = {
@@ -112,12 +103,14 @@ export function DayDetailsDialog({
 
       try {
         const eventIdClean = eventId.replace("reminder-", "");
+        const baseUrl =
+          process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
         const supabase = createClient();
         const {
           data: { session },
         } = await supabase.auth.getSession();
 
-        const response = await apiFetch(`/api/events/${eventIdClean}`, {
+        const response = await fetch(`${baseUrl}/api/events/${eventIdClean}`, {
           method: "DELETE",
           headers: {
             "Content-Type": "application/json",
@@ -338,9 +331,7 @@ function EventDetails({ event }: { event: Event }) {
     <div className="space-y-2">
       {event.type === "meeting" && <MeetingDetails event={event} />}
       {event.type === "reminder" && <ReminderDetails event={event} />}
-      {(event.type === "deadline" || event.type === "video") && (
-        <VideoDetails event={event} />
-      )}
+      {event.type === "deadline" && <VideoDetails event={event} />}
     </div>
   );
 }

@@ -297,16 +297,16 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
             <button
               onClick={() => setActiveTab("unread")}
               className={`flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-md text-[12px] font-medium transition-all ${activeTab === "unread"
-                  ? "bg-white text-gray-900 shadow-sm"
-                  : "text-gray-500 hover:text-gray-700"
+                ? "bg-white text-gray-900 shadow-sm"
+                : "text-gray-500 hover:text-gray-700"
                 }`}
             >
               <Inbox className="h-3.5 w-3.5" />
               Unread
               {unreadItems.length > 0 && (
                 <span className={`ml-1 px-1.5 py-0.5 text-[10px] rounded-full font-medium ${activeTab === "unread"
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-gray-300 text-gray-600"
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-gray-300 text-gray-600"
                   }`}>
                   {unreadItems.length}
                 </span>
@@ -315,8 +315,8 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
             <button
               onClick={() => setActiveTab("all")}
               className={`flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-md text-[12px] font-medium transition-all ${activeTab === "all"
-                  ? "bg-white text-gray-900 shadow-sm"
-                  : "text-gray-500 hover:text-gray-700"
+                ? "bg-white text-gray-900 shadow-sm"
+                : "text-gray-500 hover:text-gray-700"
                 }`}
             >
               <MessageSquare className="h-3.5 w-3.5" />

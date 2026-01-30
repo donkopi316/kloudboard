@@ -15,7 +15,7 @@ export interface CalendarEvent {
     event_date?: string;
     all_day?: boolean;
     color?: string;
-    type: 'deadline' | 'meeting' | 'reminder' | 'expense' | 'subscription' | 'video';
+    type: 'deadline' | 'meeting' | 'reminder' | 'expense' | 'subscription';
     uniqueKey?: string;
     project_id?: string;
     status?: string;
