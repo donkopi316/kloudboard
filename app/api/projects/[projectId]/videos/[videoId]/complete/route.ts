@@ -124,9 +124,17 @@ export async function POST(request: NextRequest, context: RouteContext) {
       .eq("project_id", projectId)
       .eq("payout_type", "per_item");
 
+    // project_members from Supabase can be array (FK relation) or single object
+    type ConfigRow = { amount?: unknown; project_members?: { user_id?: string } | { user_id?: string }[] };
+    const getUserId = (c: ConfigRow): string | undefined => {
+      const pm = c.project_members;
+      if (!pm) return undefined;
+      return Array.isArray(pm) ? pm[0]?.user_id : pm?.user_id;
+    };
+
     const defaultRateByUser = new Map<string, number>();
-    (configs || []).forEach((c: { amount: number; project_members?: { user_id?: string } }) => {
-      const uid = c.project_members?.user_id;
+    (configs || []).forEach((c: ConfigRow) => {
+      const uid = getUserId(c);
       if (uid != null) defaultRateByUser.set(uid, Number(c.amount) || 0);
     });
 
