@@ -12,20 +12,20 @@ import {
   Plus,
   Edit2,
   Trash2,
-  TrendingUp,
-  TrendingDown,
-  DollarSign,
+  Wallet,
+  CreditCard,
+  PiggyBank,
+  Percent,
   ArrowUpRight,
   ArrowDownRight,
-  RefreshCw,
-  Share2,
-  Percent,
   Check,
   Camera,
   Copy,
   Download,
   Settings2,
+  Share2,
 } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
 import {
@@ -321,8 +321,8 @@ export default function EconomyPage() {
                         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Total Income</p>
                         <p className="text-2xl font-bold text-foreground">{formatCurrency(totalIncome)}</p>
                       </div>
-                      <div className="h-12 w-12 rounded-xl bg-gray-100 flex items-center justify-center">
-                        <TrendingUp className="h-6 w-6 text-foreground" />
+                      <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
+                        <Wallet size={16} className="text-muted-foreground" />
                       </div>
                     </div>
                   </div>
@@ -333,8 +333,8 @@ export default function EconomyPage() {
                         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Total Expenses</p>
                         <p className="text-2xl font-bold text-foreground">{formatCurrency(totalExpenses)}</p>
                       </div>
-                      <div className="h-12 w-12 rounded-xl bg-gray-100 flex items-center justify-center">
-                        <TrendingDown className="h-6 w-6 text-foreground" />
+                      <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
+                        <CreditCard size={16} className="text-muted-foreground" />
                       </div>
                     </div>
                   </div>
@@ -347,8 +347,8 @@ export default function EconomyPage() {
                           {formatCurrency(netProfit)}
                         </p>
                       </div>
-                      <div className="h-12 w-12 rounded-xl bg-gray-100 flex items-center justify-center">
-                        <DollarSign className="h-6 w-6 text-foreground" />
+                      <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
+                        <PiggyBank size={16} className="text-muted-foreground" />
                       </div>
                     </div>
                   </div>
@@ -361,8 +361,8 @@ export default function EconomyPage() {
                           {profitMargin}%
                         </p>
                       </div>
-                      <div className="h-12 w-12 rounded-xl bg-gray-100 flex items-center justify-center">
-                        <Percent className="h-6 w-6 text-foreground" />
+                      <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
+                        <Percent size={16} className="text-muted-foreground" />
                       </div>
                     </div>
                   </div>
@@ -474,12 +474,12 @@ export default function EconomyPage() {
               <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
                 <div className="px-6 py-5 flex items-center justify-between border-b border-gray-100">
                   <h3 className="text-base font-semibold flex items-center gap-3">
-                    <div className="h-8 w-8 rounded-xl bg-gray-100 flex items-center justify-center">
-                      <ArrowUpRight className="h-4 w-4 text-foreground" />
+                    <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
+                      <Wallet size={16} className="text-muted-foreground" />
                     </div>
                     Income
                   </h3>
-                  <Button size="sm" className="h-9 gap-2 rounded-xl" onClick={() => { setSelectedIncome(null); setIncomeModalOpen(true); }}>
+                  <Button size="sm" className="h-9 gap-2 rounded-xl bg-gray-900 hover:bg-gray-800 text-white" onClick={() => { setSelectedIncome(null); setIncomeModalOpen(true); }}>
                     <Plus className="h-4 w-4" />
                     Add Income
                   </Button>
@@ -487,8 +487,8 @@ export default function EconomyPage() {
                 <div className="p-4">
                   {income.length === 0 ? (
                     <div className="text-center py-12">
-                      <div className="h-12 w-12 rounded-2xl bg-gray-100 flex items-center justify-center mx-auto mb-3">
-                        <ArrowUpRight className="h-6 w-6 text-muted-foreground" />
+                      <div className="h-12 w-12 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-3">
+                        <Wallet size={20} className="text-muted-foreground" />
                       </div>
                       <p className="text-sm font-medium text-foreground mb-1">No income entries yet</p>
                       <p className="text-xs text-muted-foreground">Add your first income to get started</p>
@@ -540,12 +540,12 @@ export default function EconomyPage() {
               <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
                 <div className="px-6 py-5 flex items-center justify-between border-b border-gray-100">
                   <h3 className="text-base font-semibold flex items-center gap-3">
-                    <div className="h-8 w-8 rounded-xl bg-gray-100 flex items-center justify-center">
-                      <ArrowDownRight className="h-4 w-4 text-foreground" />
+                    <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
+                      <CreditCard size={16} className="text-muted-foreground" />
                     </div>
                     Expenses
                   </h3>
-                  <Button size="sm" className="h-9 gap-2 rounded-xl" onClick={() => { setSelectedExpense(null); setExpenseModalOpen(true); }}>
+                  <Button size="sm" className="h-9 gap-2 rounded-xl bg-gray-900 hover:bg-gray-800 text-white" onClick={() => { setSelectedExpense(null); setExpenseModalOpen(true); }}>
                     <Plus className="h-4 w-4" />
                     Add Expense
                   </Button>
@@ -553,8 +553,8 @@ export default function EconomyPage() {
                 <div className="p-4">
                   {expenses.length === 0 ? (
                     <div className="text-center py-12">
-                      <div className="h-12 w-12 rounded-2xl bg-gray-100 flex items-center justify-center mx-auto mb-3">
-                        <ArrowDownRight className="h-6 w-6 text-muted-foreground" />
+                      <div className="h-12 w-12 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-3">
+                        <CreditCard size={20} className="text-muted-foreground" />
                       </div>
                       <p className="text-sm font-medium text-foreground mb-1">No expenses yet</p>
                       <p className="text-xs text-muted-foreground">Add your first expense to track spending</p>
@@ -623,81 +623,76 @@ export default function EconomyPage() {
           setShareModalOpen(open);
           if (!open) setShowCustomize(false);
         }}>
-          <DialogContent className="max-w-xs">
-            <DialogHeader>
+          <DialogContent className="p-0 gap-0 max-w-sm overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+            <DialogHeader className="sr-only">
               <DialogTitle>Share Analytics</DialogTitle>
             </DialogHeader>
-            <div className="space-y-3 pt-1">
+
+            {/* Header */}
+            <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+              <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
+                <Share2 className="h-4 w-4 text-gray-500" />
+              </div>
+              <div className="flex-1">
+                <h2 className="text-lg font-semibold text-gray-900">Share Analytics</h2>
+                <p className="text-sm text-gray-500">Export your financial data</p>
+              </div>
+            </div>
+
+            {/* Content */}
+            <div className="px-5 py-4 space-y-4">
               {/* Main action buttons */}
-              <div className="grid grid-cols-2 gap-2">
-                <Button
-                  variant="outline"
-                  className="h-20 flex-col gap-2"
+              <div className="grid grid-cols-2 gap-3">
+                <button
                   onClick={() => captureAnalytics('copy')}
                   disabled={isCapturing || !Object.values(shareOptions).some(Boolean)}
+                  className="flex flex-col items-center justify-center gap-2 h-20 rounded-xl border border-[#E4E7EB] bg-white hover:bg-[#ebebf0] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isCapturing && captureMode === 'copy' ? (
-                    <Loader2 className="h-5 w-5 animate-spin" />
+                    <Loader2 className="h-5 w-5 animate-spin text-gray-600" />
                   ) : (
-                    <Copy className="h-5 w-5" />
+                    <Copy className="h-5 w-5 text-gray-600" />
                   )}
-                  <span className="text-xs">Copy</span>
-                </Button>
-                <Button
-                  variant="outline"
-                  className="h-20 flex-col gap-2"
+                  <span className="text-sm font-medium text-gray-700">Copy</span>
+                </button>
+                <button
                   onClick={() => captureAnalytics('download')}
                   disabled={isCapturing || !Object.values(shareOptions).some(Boolean)}
+                  className="flex flex-col items-center justify-center gap-2 h-20 rounded-xl border border-[#E4E7EB] bg-white hover:bg-[#ebebf0] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isCapturing && captureMode === 'download' ? (
-                    <Loader2 className="h-5 w-5 animate-spin" />
+                    <Loader2 className="h-5 w-5 animate-spin text-gray-600" />
                   ) : (
-                    <Download className="h-5 w-5" />
+                    <Download className="h-5 w-5 text-gray-600" />
                   )}
-                  <span className="text-xs">Download</span>
-                </Button>
+                  <span className="text-sm font-medium text-gray-700">Download</span>
+                </button>
               </div>
 
-              {/* Customize toggle */}
-              <button
-                onClick={() => setShowCustomize(!showCustomize)}
-                className="flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground transition-colors w-full justify-center py-1"
-              >
-                <Settings2 className="h-3 w-3" />
-                {showCustomize ? 'Hide options' : 'Customize'}
-              </button>
-
-              {/* Customization options */}
-              {showCustomize && (
-                <div className="space-y-2 pt-1 border-t">
+              {/* Include section */}
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Include in export</p>
+                <div className="space-y-1">
                   {[
                     { key: 'chart', label: 'Chart' },
-                    { key: 'totalIncome', label: 'Income' },
-                    { key: 'totalExpenses', label: 'Expenses' },
+                    { key: 'totalIncome', label: 'Total Income' },
+                    { key: 'totalExpenses', label: 'Total Expenses' },
                     { key: 'netProfit', label: 'Net Profit' },
-                    { key: 'profitMargin', label: 'Margin' },
+                    { key: 'profitMargin', label: 'Profit Margin' },
                   ].map((option) => (
                     <label
                       key={option.key}
-                      className="flex items-center gap-2 cursor-pointer group"
+                      className="flex items-center gap-3 py-2 px-3 rounded-lg hover:bg-[#ebebf0] cursor-pointer transition-colors"
                     >
-                      <div
-                        onClick={() => setShareOptions(prev => ({ ...prev, [option.key]: !prev[option.key as keyof typeof prev] }))}
-                        className={`h-4 w-4 rounded border-2 flex items-center justify-center transition-colors ${
-                          shareOptions[option.key as keyof typeof shareOptions]
-                            ? "bg-foreground border-foreground"
-                            : "border-muted-foreground/30 group-hover:border-muted-foreground/50"
-                        }`}
-                      >
-                        {shareOptions[option.key as keyof typeof shareOptions] && (
-                          <Check className="h-2.5 w-2.5 text-background" />
-                        )}
-                      </div>
-                      <span className="text-xs">{option.label}</span>
+                      <Checkbox
+                        checked={shareOptions[option.key as keyof typeof shareOptions]}
+                        onCheckedChange={() => setShareOptions(prev => ({ ...prev, [option.key]: !prev[option.key as keyof typeof prev] }))}
+                      />
+                      <span className="text-sm text-gray-700">{option.label}</span>
                     </label>
                   ))}
                 </div>
-              )}
+              </div>
             </div>
           </DialogContent>
         </Dialog>
