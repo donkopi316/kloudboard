@@ -12,7 +12,7 @@ import {
   BarChart,
   Bar,
 } from "recharts";
-import { BarChart3, TrendingUp } from "lucide-react";
+import { BarChart3, LineChart } from "lucide-react";
 
 interface ChartDataPoint {
   date: string;
@@ -119,8 +119,8 @@ export function EconomyChart({
     <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
       <div className="px-6 py-5 flex items-center justify-between border-b border-gray-100">
         <div className="flex items-center gap-3">
-          <div className="h-8 w-8 rounded-xl bg-gray-100 flex items-center justify-center">
-            <TrendingUp className="h-4 w-4 text-foreground" />
+          <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
+            <LineChart size={16} className="text-muted-foreground" />
           </div>
           <div>
             <h3 className="text-base font-semibold">Financial Overview</h3>
@@ -139,7 +139,7 @@ export function EconomyChart({
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              <TrendingUp className="h-3.5 w-3.5" />
+              <LineChart size={14} />
               Area
             </button>
             <button
@@ -150,7 +150,7 @@ export function EconomyChart({
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              <BarChart3 className="h-3.5 w-3.5" />
+              <BarChart3 size={14} />
               Bar
             </button>
           </div>
