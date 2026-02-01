@@ -108,7 +108,7 @@ export const PLATFORM_CONFIGS: Record<SocialPlatform, PlatformConfig> = {
   },
 };
 
-export const ALL_PLATFORMS: SocialPlatform[] = ['youtube', 'instagram', 'tiktok', 'facebook', 'twitter'];
+export const ALL_PLATFORMS: SocialPlatform[] = ['youtube', 'instagram', 'tiktok', 'twitter'];
 
 export function formatNumber(num: number): string {
   if (num >= 1_000_000_000) {
