@@ -264,68 +264,60 @@ export function DayView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearD
             </div>
 
             <div className="flex-1 overflow-y-auto visible-scrollbar relative">
-                {/* Deadlines Section */}
-                {filters.videos && (
-                <div className="border-b border-gray-100 bg-gray-50/50 px-4 py-3">
-                    <h3 className="text-[10px] font-medium text-gray-400 uppercase tracking-wide mb-2">Deadlines</h3>
-                    {getDeadlinesForDay().length > 0 ? (
-                        <div className="space-y-1.5">
-                            {getDeadlinesForDay().map((item) => (
-                                <div
-                                    key={item.uniqueKey || item.id}
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        onEventClick(item);
-                                    }}
-                                    className="flex items-center gap-2 px-3 py-2 bg-white border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50 hover:border-gray-300 transition-colors"
-                                >
-                                    <div className="flex-1 min-w-0">
-                                        <p className="text-sm font-medium text-gray-900 truncate">{item.title}</p>
-                                        <p className="text-xs text-gray-500">End of day</p>
-                                    </div>
-                                    {item.status && (
-                                        <span className="text-xs px-2 py-1 rounded bg-gray-100 text-gray-600 flex-shrink-0">
-                                            {item.status}
-                                        </span>
-                                    )}
+                {/* Deadlines & Subscriptions Row */}
+                {(filters.videos || filters.subscriptions) && (
+                <div className="border-b border-gray-200 bg-white">
+                    <div className="flex">
+                        {/* Deadlines */}
+                        {filters.videos && (
+                        <div className="flex-1 px-4 py-2.5 border-r border-gray-100">
+                            <span className="text-[11px] font-medium text-gray-500 mb-1.5 block">Deadlines</span>
+                            {getDeadlinesForDay().length > 0 ? (
+                                <div className="flex flex-wrap gap-1.5">
+                                    {getDeadlinesForDay().map((item) => (
+                                        <div
+                                            key={item.uniqueKey || item.id}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                onEventClick(item);
+                                            }}
+                                            className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-md text-xs font-medium text-gray-700 cursor-pointer hover:bg-gray-100 transition-colors"
+                                        >
+                                            <span className="truncate max-w-[150px]">{item.title}</span>
+                                        </div>
+                                    ))}
                                 </div>
-                            ))}
+                            ) : (
+                                <p className="text-[11px] text-gray-400">None today</p>
+                            )}
                         </div>
-                    ) : (
-                        <p className="text-xs text-gray-400">No deadlines today</p>
-                    )}
-                </div>
-                )}
+                        )}
 
-                {/* Subscriptions Section */}
-                {filters.subscriptions && (
-                <div className="border-b border-gray-100 bg-gray-50/50 px-4 py-3">
-                    <h3 className="text-[10px] font-medium text-gray-400 uppercase tracking-wide mb-2">Subscriptions</h3>
-                    {getSubscriptionsForDay().length > 0 ? (
-                        <div className="space-y-1.5">
-                            {getSubscriptionsForDay().map((sub) => (
-                                <div
-                                    key={sub.uniqueKey || sub.id}
-                                    onClick={() => router.push('/dashboard/economy?tab=subscriptions')}
-                                    className="flex items-center gap-2 px-3 py-2 bg-white border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50 hover:border-gray-300 transition-colors"
-                                >
-                                    <div className="flex-1 min-w-0">
-                                        <p className="text-sm font-medium text-gray-900 truncate">{sub.title}</p>
-                                        {sub.frequency && (
-                                            <p className="text-xs text-gray-500">{sub.frequency}</p>
-                                        )}
-                                    </div>
-                                    {sub.amount && (
-                                        <span className="text-sm font-medium text-gray-600">
-                                            ${sub.amount}
-                                        </span>
-                                    )}
+                        {/* Subscriptions */}
+                        {filters.subscriptions && (
+                        <div className="flex-1 px-4 py-2.5">
+                            <span className="text-[11px] font-medium text-gray-500 mb-1.5 block">Subscriptions</span>
+                            {getSubscriptionsForDay().length > 0 ? (
+                                <div className="flex flex-wrap gap-1.5">
+                                    {getSubscriptionsForDay().map((sub) => (
+                                        <div
+                                            key={sub.uniqueKey || sub.id}
+                                            onClick={() => router.push('/dashboard/economy?tab=subscriptions')}
+                                            className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-md text-xs font-medium text-gray-700 cursor-pointer hover:bg-gray-100 transition-colors"
+                                        >
+                                            <span className="truncate max-w-[120px]">{sub.title}</span>
+                                            {sub.amount && (
+                                                <span className="text-gray-500">${sub.amount}</span>
+                                            )}
+                                        </div>
+                                    ))}
                                 </div>
-                            ))}
+                            ) : (
+                                <p className="text-[11px] text-gray-400">None today</p>
+                            )}
                         </div>
-                    ) : (
-                        <p className="text-xs text-gray-400">No subscriptions today</p>
-                    )}
+                        )}
+                    </div>
                 </div>
                 )}
 
