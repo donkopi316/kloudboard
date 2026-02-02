@@ -18,6 +18,7 @@ const SelectTrigger = React.forwardRef<
 >(({ className, children, ...props }, ref) => (
   <SelectPrimitive.Trigger
     ref={ref}
+    suppressHydrationWarning
     className={cn(
       "flex h-10 w-full items-center justify-between whitespace-nowrap rounded-lg border border-[#E4E7EB] bg-white px-3.5 py-2 text-sm shadow-sm transition-all duration-200 ring-offset-background data-[placeholder]:text-[#C2CAD4] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
       className

@@ -7,7 +7,7 @@ import { Circle, Calendar, Check, ChevronLeft, ChevronRight, Image as ImageIcon,
 import { format } from "date-fns";
 import { AvatarImage } from "@/components/ui/avatar-image";
 import { SimpleTooltip } from "@/components/ui/tooltip";
-import { apiFetch } from "@/lib/api-client";
+import { getAuthHeaders, getBackendUrl } from "@/lib/api-client";
 import { getAttachmentImageUrl, setAttachmentImageUrl } from "@/lib/attachment-image-cache";
 
 interface Stage {
@@ -133,6 +133,12 @@ export const VideoCard = React.memo(function VideoCard({
   const hasImages = imageAttachments.length > 0;
   const showPreview = video.show_preview !== false && hasImages; // Default to showing preview if there are images
 
+  // Use direct file_url when available for instant display (no fetch delay)
+  const firstAttachment = imageAttachments[0];
+  const directImageUrl = firstAttachment?.file_url && (firstAttachment.file_url.startsWith("http://") || firstAttachment.file_url.startsWith("https://"))
+    ? firstAttachment.file_url
+    : null;
+
   const handlePrevImage = (e: React.MouseEvent) => {
     e.stopPropagation();
     setCurrentImageIndex(prev => prev === 0 ? imageAttachments.length - 1 : prev - 1);
@@ -143,26 +149,28 @@ export const VideoCard = React.memo(function VideoCard({
     setCurrentImageIndex(prev => prev === imageAttachments.length - 1 ? 0 : prev + 1);
   };
 
-  // Load thumbnail via auth proxy; use cache for instant repeat display
+  // Load thumbnail via Next.js API route (same-origin, no CORS); skip fetch when direct URL works
   const firstAttachmentId = imageAttachments[0]?.id;
+  const [directUrlFailed, setDirectUrlFailed] = useState(false);
+  const useDirectUrl = !!directImageUrl && !directUrlFailed;
+
   useEffect(() => {
-    if (!hasImages || !firstAttachmentId || !projectId || !video.id) {
-      return;
-    }
-    // Check cache first
+    if (!hasImages || !firstAttachmentId || !projectId || !video.id || useDirectUrl) return;
     const cached = getAttachmentImageUrl(projectId, video.id, firstAttachmentId);
     if (cached) {
       setThumbnailObjectUrl(cached);
       setThumbnailLoadFailed(false);
       return;
     }
-    // Start loading
     setThumbnailLoadFailed(false);
     let cancelled = false;
-    const url = `/api/projects/${projectId}/videos/${video.id}/attachments/${firstAttachmentId}/image`;
-    apiFetch(url, { credentials: "include" })
+    const base = getBackendUrl();
+    const url = `${base}/api/projects/${projectId}/videos/${video.id}/attachments/${firstAttachmentId}/image`;
+    getAuthHeaders().then((headers) =>
+      fetch(url, { credentials: "include", headers: { ...headers } })
+    )
       .then((res) => {
-        if (!res.ok) throw new Error('Failed to fetch');
+        if (!res.ok) throw new Error("Failed to fetch");
         return res.blob();
       })
       .then((blob) => {
@@ -172,31 +180,33 @@ export const VideoCard = React.memo(function VideoCard({
         setThumbnailObjectUrl(objectUrl);
       })
       .catch(() => {
-        if (!cancelled) {
-          setThumbnailLoadFailed(true);
-        }
+        if (!cancelled) setThumbnailLoadFailed(true);
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId, video.id, hasImages, firstAttachmentId]);
+    return () => { cancelled = true; };
+  }, [projectId, video.id, hasImages, firstAttachmentId, useDirectUrl]);
 
-  // Load expanded view image via auth proxy when expanded; use cache for instant repeat
-  const currentAttachmentId = imageAttachments[currentImageIndex]?.id;
+  // Expanded view: prefer direct URL for instant display
+  const currentAttachment = imageAttachments[currentImageIndex];
+  const currentAttachmentId = currentAttachment?.id;
+  const expandedDirectUrl = currentAttachment?.file_url && (currentAttachment.file_url.startsWith("http://") || currentAttachment.file_url.startsWith("https://"))
+    ? currentAttachment.file_url
+    : null;
+
   useEffect(() => {
-    if (!showAllAttachments || !currentAttachmentId || !projectId || !video.id) {
-      return;
-    }
+    if (!showAllAttachments || !currentAttachmentId || !projectId || !video.id || expandedDirectUrl) return;
     const cached = getAttachmentImageUrl(projectId, video.id, currentAttachmentId);
     if (cached) {
       setExpandedObjectUrl(cached);
       return;
     }
     let cancelled = false;
-    const url = `/api/projects/${projectId}/videos/${video.id}/attachments/${currentAttachmentId}/image`;
-    apiFetch(url, { credentials: "include" })
+    const base = getBackendUrl();
+    const url = `${base}/api/projects/${projectId}/videos/${video.id}/attachments/${currentAttachmentId}/image`;
+    getAuthHeaders().then((headers) =>
+      fetch(url, { credentials: "include", headers: { ...headers } })
+    )
       .then((res) => {
-        if (!res.ok) throw new Error('Failed to fetch');
+        if (!res.ok) throw new Error("Failed to fetch");
         return res.blob();
       })
       .then((blob) => {
@@ -205,13 +215,9 @@ export const VideoCard = React.memo(function VideoCard({
         setAttachmentImageUrl(projectId, video.id, currentAttachmentId, objectUrl);
         setExpandedObjectUrl(objectUrl);
       })
-      .catch(() => {
-        // Keep showing loader on error for expanded view
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId, video.id, showAllAttachments, currentImageIndex, currentAttachmentId]);
+      .catch(() => { });
+    return () => { cancelled = true; };
+  }, [projectId, video.id, showAllAttachments, currentImageIndex, currentAttachmentId, expandedDirectUrl]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -376,13 +382,29 @@ export const VideoCard = React.memo(function VideoCard({
                   className="relative flex-shrink-0 group/thumb"
                 >
                   <div className="w-8 h-8 rounded overflow-hidden bg-gray-100 flex items-center justify-center">
-                    {thumbnailLoadFailed ? (
-                      <File className="h-4 w-4 text-gray-500" />
+                    {useDirectUrl && directImageUrl ? (
+                      <img
+                        src={directImageUrl}
+                        alt="Attachment"
+                        className="w-full h-full object-cover"
+                        loading="lazy"
+                        onError={() => setDirectUrlFailed(true)}
+                      />
                     ) : thumbnailObjectUrl ? (
                       <img
                         src={thumbnailObjectUrl}
                         alt="Attachment"
                         className="w-full h-full object-cover"
+                        onError={() => setThumbnailLoadFailed(true)}
+                      />
+                    ) : thumbnailLoadFailed ? (
+                      <File className="h-4 w-4 text-gray-500" />
+                    ) : firstAttachmentId && projectId && video.id ? (
+                      <img
+                        src={`/api/projects/${projectId}/videos/${video.id}/attachments/${firstAttachmentId}/image`}
+                        alt="Attachment"
+                        className="w-full h-full object-cover"
+                        loading="lazy"
                         onError={() => setThumbnailLoadFailed(true)}
                       />
                     ) : (
@@ -417,6 +439,18 @@ export const VideoCard = React.memo(function VideoCard({
             {expandedObjectUrl ? (
               <img
                 src={expandedObjectUrl}
+                alt={imageAttachments[currentImageIndex]?.name || "Attachment"}
+                className="w-full h-full object-cover absolute inset-0"
+              />
+            ) : expandedDirectUrl ? (
+              <img
+                src={expandedDirectUrl}
+                alt={imageAttachments[currentImageIndex]?.name || "Attachment"}
+                className="w-full h-full object-cover absolute inset-0"
+              />
+            ) : currentAttachmentId && projectId && video.id ? (
+              <img
+                src={`/api/projects/${projectId}/videos/${video.id}/attachments/${currentAttachmentId}/image`}
                 alt={imageAttachments[currentImageIndex]?.name || "Attachment"}
                 className="w-full h-full object-cover absolute inset-0"
               />

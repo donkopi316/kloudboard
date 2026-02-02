@@ -349,7 +349,7 @@ export function DashboardSidebar({
           ) : (
             <DropdownMenu open={projectDropdownOpen} onOpenChange={setProjectDropdownOpen}>
               <DropdownMenuTrigger asChild>
-                <button className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded hover:bg-[#ebebf0] active:bg-gray-200 transition-all duration-150 cursor-pointer group">
+                <button suppressHydrationWarning className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded hover:bg-[#ebebf0] active:bg-gray-200 transition-all duration-150 cursor-pointer group">
                   {currentProject?.logo_url ? (
                     <Avatar className="h-7 w-7 rounded-lg shrink-0">
                       <AvatarImage
@@ -479,7 +479,7 @@ export function DashboardSidebar({
           {/* Feedback Button */}
           <Popover open={feedbackOpen} onOpenChange={setFeedbackOpen}>
             <PopoverTrigger asChild>
-              <button className="w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] transition-all duration-150 text-muted-foreground hover:text-foreground hover:bg-[#ebebf0] active:bg-gray-200">
+              <button suppressHydrationWarning className="w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] transition-all duration-150 text-muted-foreground hover:text-foreground hover:bg-[#ebebf0] active:bg-gray-200">
                 <MessageCircle size={18} strokeWidth={1.25} className="shrink-0 opacity-70" />
                 <span className="flex-1 truncate text-left">Feedback</span>
               </button>
@@ -501,7 +501,7 @@ export function DashboardSidebar({
           ) : (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="w-full flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-[#ebebf0] active:bg-gray-200 transition-colors">
+                <button suppressHydrationWarning className="w-full flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-[#ebebf0] active:bg-gray-200 transition-colors">
                   <Avatar className="h-8 w-8">
                     <AvatarFallback className="text-xs bg-primary text-primary-foreground font-medium">
                       {userEmail.substring(0, 2).toUpperCase()}

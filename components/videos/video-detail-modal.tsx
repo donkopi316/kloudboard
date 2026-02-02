@@ -791,7 +791,7 @@ export function VideoDetailModal({
                   </div>
                 </div>
 
-                {/* Right Column - Activity/Chat */}
+                {/* Right Column - Activity/Chat + Attachment Preview */}
                 <div className="w-[340px] border-l border-gray-100 bg-gray-50/50 flex-shrink-0 flex flex-col">
                   {/* Tab Header */}
                   <div className="px-5 pt-4 pb-3 border-b border-gray-100">
@@ -830,6 +830,33 @@ export function VideoDetailModal({
                       mode={activeRightTab}
                     />
                   </div>
+
+                  {/* Attachment preview - bottom right */}
+                  {(() => {
+                    const imageExts = ["jpg", "jpeg", "png", "gif", "webp", "svg", "bmp", "ico"];
+                    const isImage = (a: { file_url?: string; file_type?: string; name?: string }) =>
+                      a.file_type === "image" ||
+                      (typeof a.file_type === "string" && a.file_type.startsWith("image/")) ||
+                      (a.file_url && imageExts.some((ext) => a.file_url!.toLowerCase().includes(`.${ext}`))) ||
+                      (a.name && imageExts.some((ext) => a.name!.toLowerCase().endsWith(`.${ext}`)));
+                    const firstImage = video.attachments?.find(isImage) ?? video.attachments?.[0];
+                    if (!firstImage || !projectId || !videoId) return null;
+                    const apiUrl = `/api/projects/${projectId}/videos/${videoId}/attachments/${firstImage.id}/image`;
+                    const directUrl = firstImage.file_url && (firstImage.file_url.startsWith("http://") || firstImage.file_url.startsWith("https://"))
+                      ? firstImage.file_url
+                      : null;
+                    return (
+                      <div className="p-4 pt-0 flex justify-end">
+                        <div className="w-[200px] h-[140px] rounded-lg overflow-hidden border border-gray-200 bg-white shadow-sm flex items-center justify-center">
+                          <img
+                            src={directUrl || apiUrl}
+                            alt={firstImage.name || "Attachment"}
+                            className="w-full h-full object-contain"
+                          />
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             </div>

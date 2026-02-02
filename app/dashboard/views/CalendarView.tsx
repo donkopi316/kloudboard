@@ -101,6 +101,7 @@ function CalendarPageContent() {
   const notifiedStartKeysRef = useRef<Set<string>>(new Set());
   const supabase = createClient();
 
+  /** Event shape for DayDetailsDialog: type must be deadline | meeting | reminder */
   type DayDetailsEvent = {
     id: string;
     title: string;
@@ -111,7 +112,7 @@ function CalendarPageContent() {
     event_date?: string;
     all_day?: boolean;
     color?: string;
-    type: "video" | "meeting" | "reminder";
+    type: "deadline" | "meeting" | "reminder";
     uniqueKey: string;
     project_id?: string;
     status?: string;
@@ -140,7 +141,10 @@ function CalendarPageContent() {
         event_date: event.event_date,
         all_day: event.all_day,
         color: event.color,
-        type: event.type as "video" | "meeting" | "reminder",
+        type: (event.type === "video" ? "deadline" : event.type) as
+          | "deadline"
+          | "meeting"
+          | "reminder",
         uniqueKey: event.uniqueKey ?? String(event.id ?? ""),
         project_id: event.project_id,
         status: event.status,
@@ -205,7 +209,9 @@ function CalendarPageContent() {
 
   const handleConnectGoogle = async () => {
     try {
-      const response = await fetch("/api/social/google/auth");
+      const response = await fetch("/api/social/google/auth", {
+        headers: { "X-Frontend-Origin": window.location.origin },
+      });
       const { authUrl } = await response.json();
       window.location.href = authUrl;
     } catch (error) {
@@ -689,10 +695,48 @@ function CalendarPageContent() {
   const handleDeleteSelectedEvent = async () => {
     if (!selectedEvent) return;
 
+    if (selectedEvent.type === "meeting") {
+      const meetingId = selectedEvent.id;
+      if (!meetingId) return;
+      try {
+        const response = await apiFetch(`/api/meetings/${meetingId}`, {
+          method: "DELETE",
+          credentials: "include",
+        });
+        if (response.ok) {
+          const idStr = String(meetingId);
+          setMeetings((prev) => prev.filter((m) => String(m.id) !== idStr));
+          setEvents(
+            events.filter((e) => e.uniqueKey !== `meeting-${idStr}`),
+          );
+          setEventDetailDialogOpen(false);
+          setSelectedEvent(null);
+          toast({
+            title: "Meeting deleted",
+            description: "The meeting has been removed from your calendar.",
+          });
+        } else {
+          toast({
+            title: "Error",
+            description: "Failed to delete meeting.",
+            variant: "destructive",
+          });
+        }
+      } catch (error) {
+        console.error("Error deleting meeting:", error);
+        toast({
+          title: "Error",
+          description: "Failed to delete meeting.",
+          variant: "destructive",
+        });
+      }
+      return;
+    }
+
     if (selectedEvent.type !== "reminder") {
       toast({
         title: "Cannot delete",
-        description: "Only calendar events can be deleted from here.",
+        description: "Only calendar events and meetings can be deleted from here.",
         variant: "destructive",
       });
       return;

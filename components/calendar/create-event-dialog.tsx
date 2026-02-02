@@ -71,13 +71,14 @@ export function CreateEventDialog({
     const [selectedInternalUser, setSelectedInternalUser] = useState("");
     const [externalEmail, setExternalEmail] = useState("");
     const [projectMembers, setProjectMembers] = useState<Array<{ id: string; email: string; full_name: string }>>([]);
-    const [membersLoading, setMembersLoading] = useState(false);
 
     const [allDay, setAllDay] = useState(false);
 
     const [submitting, setSubmitting] = useState(false);
     const [isGoogleConnected, setIsGoogleConnected] = useState(false);
     const [checkingGoogleConnection, setCheckingGoogleConnection] = useState(true);
+    const [googleRedirectUri, setGoogleRedirectUri] = useState<string | null>(null);
+    const [googleAuthUrl, setGoogleAuthUrl] = useState<string | null>(null);
     const { toast } = useToast();
     const supabase = createClient();
 
@@ -99,20 +100,38 @@ export function CreateEventDialog({
 
     const apiBase = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
 
-    // Resolve project ID from props or localStorage so we can load team members even if parent hasn't passed projectId yet
-    const effectiveProjectId = projectId || (typeof window !== "undefined" ? localStorage.getItem("selectedProjectId") : null) || undefined;
-
     useEffect(() => {
         if (open && eventType === "meeting") {
             checkGoogleConnection();
         }
     }, [open, eventType]);
 
+    // Fetch Google auth URL when not connected so we can show redirect_uri hint and use same URL for Connect Now
     useEffect(() => {
-        if (open && eventType === "meeting" && effectiveProjectId) {
-            fetchProjectMembers(effectiveProjectId);
+        if (!open || eventType !== "meeting" || isGoogleConnected || checkingGoogleConnection) return;
+        let cancelled = false;
+        (async () => {
+            try {
+                const response = await apiFetch('/api/social/google/auth');
+                if (cancelled) return;
+                const data = await response.json();
+                if (data?.authUrl) setGoogleAuthUrl(data.authUrl);
+                if (data?.redirectUri) setGoogleRedirectUri(data.redirectUri);
+            } catch {
+                if (!cancelled) {
+                    setGoogleAuthUrl(null);
+                    setGoogleRedirectUri(null);
+                }
+            }
+        })();
+        return () => { cancelled = true; };
+    }, [open, eventType, isGoogleConnected, checkingGoogleConnection]);
+
+    useEffect(() => {
+        if (open && eventType === "meeting" && projectId) {
+            fetchProjectMembers();
         }
-    }, [open, eventType, effectiveProjectId]);
+    }, [open, eventType, projectId]);
 
     const checkGoogleConnection = async () => {
         try {
@@ -135,9 +154,52 @@ export function CreateEventDialog({
 
     const handleConnectGoogle = async () => {
         try {
+            const url = googleAuthUrl;
+            if (url) {
+                if (googleRedirectUri) {
+                    try {
+                        await navigator.clipboard.writeText(googleRedirectUri);
+                        toast({
+                            title: "Redirect URI copied",
+                            description: "If you see redirect_uri_mismatch, paste it into Google Console → Credentials → OAuth client → Authorized redirect URIs.",
+                        });
+                    } catch {
+                        // ignore clipboard
+                    }
+                }
+                window.location.href = url;
+                return;
+            }
             const response = await apiFetch('/api/social/google/auth');
-            const { authUrl } = await response.json();
-            window.location.href = authUrl;
+            const data = await response.json().catch(() => ({}));
+            const { authUrl, redirectUri, error: apiError, message: apiMessage } = data;
+            if (!response.ok) {
+                toast({
+                    title: "Error",
+                    description: apiMessage || apiError || "Failed to connect Google Calendar",
+                    variant: "destructive",
+                });
+                return;
+            }
+            if (redirectUri) {
+                try {
+                    await navigator.clipboard.writeText(redirectUri);
+                    toast({
+                        title: "Redirect URI copied",
+                        description: "If you see redirect_uri_mismatch, paste it into Google Console → Credentials → OAuth client → Authorized redirect URIs.",
+                    });
+                } catch {
+                    // ignore
+                }
+            }
+            if (authUrl) window.location.href = authUrl;
+            else {
+                toast({
+                    title: "Error",
+                    description: "No auth URL returned. Check backend GOOGLE_CLIENT_ID.",
+                    variant: "destructive",
+                });
+            }
         } catch (error) {
             toast({
                 title: "Error",
@@ -147,31 +209,24 @@ export function CreateEventDialog({
         }
     };
 
-    const fetchProjectMembers = async (projectIdToUse: string) => {
-        if (!projectIdToUse) return;
+    const fetchProjectMembers = async () => {
+        if (!projectId) return;
 
-        setMembersLoading(true);
         try {
-            const response = await apiFetch(`/api/projects/${projectIdToUse}/team`, { credentials: "include" });
+            const response = await apiFetch(`/api/projects/${projectId}/team`);
             if (response.ok) {
-                const data = await response.json();
-                const members =
-                    (data?.data?.members ?? data?.members ?? data ?? []) as Array<{ id: string; email: string; full_name: string }>;
-                setProjectMembers(Array.isArray(members) ? members : []);
-            } else {
-                setProjectMembers([]);
+                const { members } = await response.json();
+                setProjectMembers(members || []);
             }
         } catch (error) {
             console.error("Error fetching project members:", error);
-            setProjectMembers([]);
-        } finally {
-            setMembersLoading(false);
         }
     };
 
     useEffect(() => {
         if (open) {
             if (eventToEdit) {
+                setEventType(eventToEdit.type === "meeting" ? "meeting" : "event");
                 setTitle(eventToEdit.title);
                 setDescription(eventToEdit.description || "");
 
@@ -236,20 +291,21 @@ export function CreateEventDialog({
             const member = projectMembers.find(m => m.id === selectedInternalUser);
             if (!member) return;
 
-            if (attendees.find(a => a.email === member.email)) {
-                toast({
-                    title: "Already added",
-                    description: "This person is already in the attendees list",
-                    variant: "destructive",
-                });
-                return;
-            }
-
-            setAttendees([...attendees, {
-                email: member.email,
-                name: member.full_name,
-                type: "internal"
-            }]);
+            setAttendees((prev) => {
+                if (prev.find(a => a.email === member.email)) {
+                    toast({
+                        title: "Already added",
+                        description: "This person is already in the attendees list",
+                        variant: "destructive",
+                    });
+                    return prev;
+                }
+                return [...prev, {
+                    email: member.email,
+                    name: member.full_name ?? member.email,
+                    type: "internal" as const
+                }];
+            });
             setSelectedInternalUser("");
         } else {
             if (!externalEmail.trim()) return;
@@ -264,20 +320,22 @@ export function CreateEventDialog({
                 return;
             }
 
-            if (attendees.find(a => a.email === externalEmail.trim())) {
-                toast({
-                    title: "Already added",
-                    description: "This email is already in the attendees list",
-                    variant: "destructive",
-                });
-                return;
-            }
-
-            setAttendees([...attendees, {
-                email: externalEmail.trim(),
-                name: externalEmail.trim(),
-                type: "external"
-            }]);
+            const trimmed = externalEmail.trim();
+            setAttendees((prev) => {
+                if (prev.find(a => a.email === trimmed)) {
+                    toast({
+                        title: "Already added",
+                        description: "This email is already in the attendees list",
+                        variant: "destructive",
+                    });
+                    return prev;
+                }
+                return [...prev, {
+                    email: trimmed,
+                    name: trimmed,
+                    type: "external" as const
+                }];
+            });
             setExternalEmail("");
         }
     };
@@ -292,7 +350,7 @@ export function CreateEventDialog({
             return;
         }
 
-        if (eventType === "meeting" && !effectiveProjectId) {
+        if (eventType === "meeting" && !projectId) {
             toast({
                 title: "Project required",
                 description: "Open a project from the sidebar to schedule meetings.",
@@ -301,14 +359,27 @@ export function CreateEventDialog({
             return;
         }
 
+        if (eventType === "meeting" && !(eventToEdit?.type === "meeting" && eventToEdit?.id) && attendees.length === 0) {
+            toast({
+                title: "Missing attendees",
+                description: "Please add at least one attendee to the meeting",
+                variant: "destructive",
+            });
+            return;
+        }
+
         if (eventType === "meeting") {
-            await handleCreateMeeting();
+            if (eventToEdit?.type === "meeting" && eventToEdit?.id) {
+                await handleUpdateMeeting();
+            } else {
+                await handleCreateMeeting();
+            }
         } else {
             await handleCreateReminder();
         }
     };
 
-    const handleCreateMeeting = async (): Promise<void> => {
+    const handleCreateMeeting = async () => {
         if (!startDate || !endDate) return;
         setSubmitting(true);
         try {
@@ -321,20 +392,19 @@ export function CreateEventDialog({
 
             const startDateTime = parseDateTime(startDate, startTime);
             const endDateTime = parseDateTime(endDate, endTime);
+            const scheduledFor = startDateTime.toISOString();
+            const endTimeIso = endDateTime.toISOString();
 
             const headers = await getAuthHeaders();
-            const url = `${apiBase || ''}/api/meetings${effectiveProjectId ? `?projectId=${effectiveProjectId}` : ''}`;
+            const url = `${apiBase || ''}/api/meetings${projectId ? `?projectId=${projectId}` : ''}`;
             const response = await fetch(url, {
                 method: "POST",
                 headers,
                 body: JSON.stringify({
                     title,
                     description: description || undefined,
-                    scheduledFor: startDateTime.toISOString(),
-                    endTime: endDateTime.toISOString(),
-                    attendees: attendees.length > 0
-                        ? attendees.map((a) => ({ email: a.email, name: a.name }))
-                        : undefined,
+                    scheduledFor,
+                    endTime: endTimeIso,
                 }),
             });
 
@@ -358,6 +428,57 @@ export function CreateEventDialog({
             toast({
                 title: "Error",
                 description: "Failed to create meeting. Please try again.",
+                variant: "destructive",
+            });
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const handleUpdateMeeting = async () => {
+        if (!eventToEdit?.id || !startDate || !endDate) return;
+        setSubmitting(true);
+        try {
+            const parseDateTime = (date: Date, time: string) => {
+                const [hours, minutes] = time.split(':').map(Number);
+                const dateTime = new Date(date);
+                dateTime.setHours(hours, minutes, 0, 0);
+                return dateTime.toISOString();
+            };
+            const startIso = parseDateTime(startDate, startTime);
+            const endIso = parseDateTime(endDate, endTime);
+            const headers = await getAuthHeaders();
+            const response = await apiFetch(`/api/meetings/${eventToEdit.id}`, {
+                method: "PATCH",
+                headers,
+                body: JSON.stringify({
+                    title: title.trim(),
+                    description: description?.trim() || undefined,
+                    scheduledFor: startIso,
+                    endTime: endIso,
+                    googleMeetUrl: undefined,
+                }),
+            });
+            if (response.ok) {
+                toast({
+                    title: "Meeting updated!",
+                    description: "Your meeting has been updated.",
+                });
+                resetForm();
+                onSuccess();
+                onOpenChange(false);
+            } else {
+                const error = await response.json().catch(() => ({}));
+                toast({
+                    title: "Failed to update meeting",
+                    description: (error as any)?.message || "Please try again",
+                    variant: "destructive",
+                });
+            }
+        } catch (error) {
+            toast({
+                title: "Error",
+                description: "Failed to update meeting. Please try again.",
                 variant: "destructive",
             });
         } finally {
@@ -402,8 +523,8 @@ export function CreateEventDialog({
 
             const headers = await getAuthHeaders();
             const fetchUrl = apiBase
-                ? (method === 'POST' && effectiveProjectId ? `${apiBase}/api/events?projectId=${effectiveProjectId}` : `${apiBase}/api/events/${eventToEdit?.id || ''}`)
-                : (method === 'POST' && effectiveProjectId ? `${url}?projectId=${effectiveProjectId}` : url);
+                ? (method === 'POST' && projectId ? `${apiBase}/api/events?projectId=${projectId}` : `${apiBase}/api/events/${eventToEdit?.id || ''}`)
+                : (method === 'POST' && projectId ? `${url}?projectId=${projectId}` : url);
 
             const response = await fetch(fetchUrl, {
                 method,
@@ -469,337 +590,345 @@ export function CreateEventDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-md">
-                <DialogHeader>
+            <DialogContent className="sm:max-w-md max-h-[85vh] flex flex-col !top-1/2 !-translate-y-1/2" aria-describedby={undefined}>
+                <DialogHeader className="shrink-0">
                     <DialogTitle className="text-xl font-semibold">
-                        {eventToEdit ? "Edit Event" : "Create Event"}
+                        {eventToEdit ? (eventToEdit.type === "meeting" ? "Edit Meeting" : "Edit Event") : "Create Event"}
                     </DialogTitle>
                 </DialogHeader>
 
-                <div className="space-y-5 py-2">
-                    {/* Event Type Selector - only show if not editing */}
-                    {!eventToEdit && (
-                        <div className="space-y-2">
-                            <Label className="text-sm font-medium">Type</Label>
-                            <Select value={eventType} onValueChange={(value: any) => setEventType(value)}>
-                                <SelectTrigger className="h-10">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="event">
-                                        <div className="flex items-center gap-2">
-                                            <CalendarIcon className="h-4 w-4" />
-                                            <span>Event</span>
-                                        </div>
-                                    </SelectItem>
-                                    <SelectItem value="meeting">
-                                        <div className="flex items-center gap-2">
-                                            <Users className="h-4 w-4" />
-                                            <span>Meeting</span>
-                                        </div>
-                                    </SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </div>
-                    )}
-
-                    {/* Title */}
-                    <div className="space-y-2">
-                        <Label className="text-sm font-medium">Title</Label>
-                        <Input
-                            placeholder="Event title"
-                            value={title}
-                            onChange={(e) => setTitle(e.target.value)}
-                            className="h-10"
-                            autoFocus
-                        />
-                    </div>
-
-                    {/* Description */}
-                    <div className="space-y-2">
-                        <Label className="text-sm font-medium">Description</Label>
-                        <Textarea
-                            placeholder="Add description..."
-                            value={description}
-                            onChange={(e) => setDescription(e.target.value)}
-                            rows={3}
-                            className="resize-none"
-                        />
-                    </div>
-
-                    {/* Date and Time */}
-                    <>
-                        {/* Start Date & Time */}
-                        <div className="grid grid-cols-2 gap-3">
+                <div className="overflow-y-auto min-h-0 flex-1 -mx-1 px-1">
+                    <div className="space-y-5 py-2">
+                        {/* Event Type Selector - only show if not editing */}
+                        {!eventToEdit && (
                             <div className="space-y-2">
-                                <Label className="text-sm font-medium">Start Date</Label>
-                                <Popover>
-                                    <PopoverTrigger asChild>
-                                        <Button
-                                            variant="outline"
-                                            className={cn(
-                                                "w-full h-10 justify-start text-left font-normal",
-                                                !startDate && "text-muted-foreground"
-                                            )}
-                                        >
-                                            <CalendarIcon className="mr-2 h-4 w-4" />
-                                            {startDate ? format(startDate, "MMM d, yyyy") : "Select"}
-                                        </Button>
-                                    </PopoverTrigger>
-                                    <PopoverContent className="w-auto p-0" align="start">
-                                        <CalendarComponent
-                                            mode="single"
-                                            selected={startDate}
-                                            onSelect={(date) => {
-                                                setStartDate(date);
-                                                if (!endDate || (date && date > endDate)) {
-                                                    setEndDate(date);
-                                                }
-                                            }}
-                                            initialFocus
-                                        />
-                                    </PopoverContent>
-                                </Popover>
-                            </div>
-                            <div className="space-y-2">
-                                <Label className="text-sm font-medium">Start Time</Label>
-                                <Select
-                                    value={startTime}
-                                    onValueChange={setStartTime}
-                                    disabled={allDay}
-                                >
+                                <Label className="text-sm font-medium">Type</Label>
+                                <Select value={eventType} onValueChange={(value: any) => setEventType(value)}>
                                     <SelectTrigger className="h-10">
                                         <SelectValue />
                                     </SelectTrigger>
-                                    <SelectContent className="max-h-60 w-[130px]">
-                                        {TIME_OPTIONS.map((opt) => (
-                                            <SelectItem key={opt.value} value={opt.value}>
-                                                {opt.label}
-                                            </SelectItem>
-                                        ))}
+                                    <SelectContent>
+                                        <SelectItem value="event">
+                                            <div className="flex items-center gap-2">
+                                                <CalendarIcon className="h-4 w-4" />
+                                                <span>Event</span>
+                                            </div>
+                                        </SelectItem>
+                                        <SelectItem value="meeting">
+                                            <div className="flex items-center gap-2">
+                                                <Users className="h-4 w-4" />
+                                                <span>Meeting</span>
+                                            </div>
+                                        </SelectItem>
                                     </SelectContent>
                                 </Select>
-                            </div>
-                        </div>
-
-                        {/* End Date & Time */}
-                        <div className="grid grid-cols-2 gap-3">
-                            <div className="space-y-2">
-                                <Label className="text-sm font-medium">End Date</Label>
-                                <Popover>
-                                    <PopoverTrigger asChild>
-                                        <Button
-                                            variant="outline"
-                                            className={cn(
-                                                "w-full h-10 justify-start text-left font-normal",
-                                                !endDate && "text-muted-foreground"
-                                            )}
-                                        >
-                                            <CalendarIcon className="mr-2 h-4 w-4" />
-                                            {endDate ? format(endDate, "MMM d, yyyy") : "Select"}
-                                        </Button>
-                                    </PopoverTrigger>
-                                    <PopoverContent className="w-auto p-0" align="start">
-                                        <CalendarComponent
-                                            mode="single"
-                                            selected={endDate}
-                                            onSelect={setEndDate}
-                                            disabled={(date) => startDate ? date < startDate : false}
-                                            initialFocus
-                                        />
-                                    </PopoverContent>
-                                </Popover>
-                            </div>
-                            <div className="space-y-2">
-                                <Label className="text-sm font-medium">End Time</Label>
-                                <Select
-                                    value={endTime}
-                                    onValueChange={setEndTime}
-                                    disabled={allDay}
-                                >
-                                    <SelectTrigger className="h-10">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent className="max-h-60 w-[130px]">
-                                        {TIME_OPTIONS.map((opt) => (
-                                            <SelectItem key={opt.value} value={opt.value}>
-                                                {opt.label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                        </div>
-
-                        {/* All Day Checkbox */}
-                        {eventType === "event" && (
-                            <div className="flex items-center gap-2">
-                                <Checkbox
-                                    id="all-day"
-                                    checked={allDay}
-                                    onCheckedChange={(checked) => setAllDay(checked as boolean)}
-                                />
-                                <Label htmlFor="all-day" className="text-sm font-normal cursor-pointer">
-                                    All day
-                                </Label>
                             </div>
                         )}
-                    </>
 
-                    {/* Meeting specific: Google connection status */}
-                    {eventType === "meeting" && !checkingGoogleConnection && (
-                        <div className="rounded-lg p-3 bg-muted/30">
-                            <div className="flex items-start gap-3">
-                                {isGoogleConnected ? (
-                                    <>
-                                        <CheckCircle2 className="h-5 w-5 text-green-600 mt-0.5 shrink-0" />
-                                        <div className="flex-1">
-                                            <p className="text-sm font-medium">Google Calendar Connected</p>
-                                            <p className="text-xs text-muted-foreground mt-0.5">
-                                                Meeting will sync and generate a Google Meet link.
-                                            </p>
-                                        </div>
-                                    </>
-                                ) : (
-                                    <>
-                                        <AlertCircle className="h-5 w-5 text-amber-600 mt-0.5 shrink-0" />
-                                        <div className="flex-1">
-                                            <p className="text-sm font-medium">Google Calendar Not Connected</p>
-                                            <p className="text-xs text-muted-foreground mt-0.5 mb-2">
-                                                Connect to auto-sync and get Google Meet links.
-                                            </p>
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="outline"
-                                                onClick={handleConnectGoogle}
-                                                className="h-7 text-xs"
-                                            >
-                                                Connect Now
-                                            </Button>
-                                        </div>
-                                    </>
-                                )}
-                            </div>
+                        {/* Title */}
+                        <div className="space-y-2">
+                            <Label className="text-sm font-medium">Title</Label>
+                            <Input
+                                placeholder="Event title"
+                                value={title}
+                                onChange={(e) => setTitle(e.target.value)}
+                                className="h-10"
+                                autoFocus
+                            />
                         </div>
-                    )}
 
-                    {eventType === "meeting" && (
-                        <div className="space-y-3">
-                            <Label className="flex items-center gap-1">
-                                <Users className="h-3 w-3" />
-                                Attendees *
-                            </Label>
+                        {/* Description */}
+                        <div className="space-y-2">
+                            <Label className="text-sm font-medium">Description</Label>
+                            <Textarea
+                                placeholder="Add description..."
+                                value={description}
+                                onChange={(e) => setDescription(e.target.value)}
+                                rows={3}
+                                className="resize-none"
+                            />
+                        </div>
 
-                            {attendees.length > 0 && (
-                                <div className="space-y-1.5">
-                                    {attendees.map((attendee, index) => (
-                                        <div key={index} className="flex items-center justify-between text-sm bg-muted/50 px-3 py-2 rounded-lg">
-                                            <div className="flex items-center gap-2">
-                                                {attendee.type === "internal" ? (
-                                                    <span className="px-1.5 py-0.5 text-xs bg-primary/10 text-primary rounded">Team</span>
-                                                ) : (
-                                                    <span className="px-1.5 py-0.5 text-xs bg-muted text-muted-foreground rounded">External</span>
-                                                )}
-                                                <span className="truncate">{attendee.name}</span>
-                                            </div>
+                        {/* Date and Time */}
+                        <>
+                            {/* Start Date & Time */}
+                            <div className="grid grid-cols-2 gap-3">
+                                <div className="space-y-2">
+                                    <Label className="text-sm font-medium">Start Date</Label>
+                                    <Popover>
+                                        <PopoverTrigger asChild>
                                             <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="sm"
-                                                onClick={() => setAttendees(attendees.filter((_, i) => i !== index))}
-                                                className="h-6 w-6 p-0"
+                                                variant="outline"
+                                                className={cn(
+                                                    "w-full h-10 justify-start text-left font-normal",
+                                                    !startDate && "text-muted-foreground"
+                                                )}
                                             >
-                                                ×
+                                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                                {startDate ? format(startDate, "MMM d, yyyy") : "Select"}
                                             </Button>
-                                        </div>
-                                    ))}
+                                        </PopoverTrigger>
+                                        <PopoverContent className="w-auto p-0" align="start">
+                                            <CalendarComponent
+                                                mode="single"
+                                                selected={startDate}
+                                                onSelect={(date) => {
+                                                    setStartDate(date);
+                                                    if (!endDate || (date && date > endDate)) {
+                                                        setEndDate(date);
+                                                    }
+                                                }}
+                                                initialFocus
+                                            />
+                                        </PopoverContent>
+                                    </Popover>
+                                </div>
+                                <div className="space-y-2">
+                                    <Label className="text-sm font-medium">Start Time</Label>
+                                    <Select
+                                        value={startTime}
+                                        onValueChange={setStartTime}
+                                        disabled={allDay}
+                                    >
+                                        <SelectTrigger className="h-10">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent className="max-h-60 w-[130px]">
+                                            {TIME_OPTIONS.map((opt) => (
+                                                <SelectItem key={opt.value} value={opt.value}>
+                                                    {opt.label}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            </div>
+
+                            {/* End Date & Time */}
+                            <div className="grid grid-cols-2 gap-3">
+                                <div className="space-y-2">
+                                    <Label className="text-sm font-medium">End Date</Label>
+                                    <Popover>
+                                        <PopoverTrigger asChild>
+                                            <Button
+                                                variant="outline"
+                                                className={cn(
+                                                    "w-full h-10 justify-start text-left font-normal",
+                                                    !endDate && "text-muted-foreground"
+                                                )}
+                                            >
+                                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                                {endDate ? format(endDate, "MMM d, yyyy") : "Select"}
+                                            </Button>
+                                        </PopoverTrigger>
+                                        <PopoverContent className="w-auto p-0" align="start">
+                                            <CalendarComponent
+                                                mode="single"
+                                                selected={endDate}
+                                                onSelect={setEndDate}
+                                                disabled={(date) => startDate ? date < startDate : false}
+                                                initialFocus
+                                            />
+                                        </PopoverContent>
+                                    </Popover>
+                                </div>
+                                <div className="space-y-2">
+                                    <Label className="text-sm font-medium">End Time</Label>
+                                    <Select
+                                        value={endTime}
+                                        onValueChange={setEndTime}
+                                        disabled={allDay}
+                                    >
+                                        <SelectTrigger className="h-10">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent className="max-h-60 w-[130px]">
+                                            {TIME_OPTIONS.map((opt) => (
+                                                <SelectItem key={opt.value} value={opt.value}>
+                                                    {opt.label}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            </div>
+
+                            {/* All Day Checkbox */}
+                            {eventType === "event" && (
+                                <div className="flex items-center gap-2">
+                                    <Checkbox
+                                        id="all-day"
+                                        checked={allDay}
+                                        onCheckedChange={(checked) => setAllDay(checked as boolean)}
+                                    />
+                                    <Label htmlFor="all-day" className="text-sm font-normal cursor-pointer">
+                                        All day
+                                    </Label>
                                 </div>
                             )}
+                        </>
 
-                            <div className="rounded-lg p-3 space-y-3 bg-muted/30">
-                                <RadioGroup value={attendeeType} onValueChange={(value: string) => setAttendeeType(value as "internal" | "external")}>
-                                    <div className="flex items-center space-x-2">
-                                        <RadioGroupItem value="internal" id="internal" />
-                                        <Label htmlFor="internal" className="font-normal cursor-pointer text-sm">Team Member</Label>
-                                    </div>
-                                    <div className="flex items-center space-x-2">
-                                        <RadioGroupItem value="external" id="external" />
-                                        <Label htmlFor="external" className="font-normal cursor-pointer text-sm">External Email</Label>
-                                    </div>
-                                </RadioGroup>
-
-                                <div className="flex gap-2">
-                                    {attendeeType === "internal" ? (
-                                        <Select
-                                            value={selectedInternalUser}
-                                            onValueChange={setSelectedInternalUser}
-                                            onOpenChange={(open) => {
-                                                if (open && effectiveProjectId) {
-                                                    fetchProjectMembers(effectiveProjectId);
-                                                }
-                                            }}
-                                        >
-                                            <SelectTrigger className="flex-1 h-9">
-                                                <SelectValue placeholder="Select team member" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                {membersLoading ? (
-                                                    <div className="py-4 px-2 text-center text-sm text-muted-foreground">
-                                                        Loading…
-                                                    </div>
-                                                ) : (() => {
-                                                    const available = projectMembers.filter(
-                                                        (member) => !attendees.find((a) => a.email === member.email)
-                                                    );
-                                                    if (available.length === 0) {
-                                                        return (
-                                                            <div className="py-4 px-2 text-center text-sm text-muted-foreground">
-                                                                No team members
-                                                            </div>
-                                                        );
-                                                    }
-                                                    return available.map((member) => (
-                                                        <SelectItem key={member.id} value={member.id}>
-                                                            {member.full_name || member.email || "Unknown"}
-                                                        </SelectItem>
-                                                    ));
-                                                })()}
-                                            </SelectContent>
-                                        </Select>
+                        {/* Meeting specific: Google connection status */}
+                        {eventType === "meeting" && !checkingGoogleConnection && (
+                            <div className="rounded-lg p-3 bg-muted/30">
+                                <div className="flex items-start gap-3">
+                                    {isGoogleConnected ? (
+                                        <>
+                                            <CheckCircle2 className="h-5 w-5 text-green-600 mt-0.5 shrink-0" />
+                                            <div className="flex-1">
+                                                <p className="text-sm font-medium">Google Calendar Connected</p>
+                                                <p className="text-xs text-muted-foreground mt-0.5">
+                                                    Meeting will sync and generate a Google Meet link.
+                                                </p>
+                                            </div>
+                                        </>
                                     ) : (
-                                        <Input
-                                            type="email"
-                                            placeholder="Enter email address"
-                                            value={externalEmail}
-                                            onChange={(e) => setExternalEmail(e.target.value)}
-                                            onKeyDown={(e) => {
-                                                if (e.key === "Enter") {
-                                                    e.preventDefault();
-                                                    handleAddAttendee();
-                                                }
-                                            }}
-                                            className="flex-1 h-9"
-                                        />
+                                        <>
+                                            <AlertCircle className="h-5 w-5 text-amber-600 mt-0.5 shrink-0" />
+                                            <div className="flex-1 space-y-2">
+                                                <p className="text-sm font-medium">Google Calendar Not Connected</p>
+                                                <p className="text-xs text-muted-foreground">
+                                                    Connect to auto-sync and get Google Meet links.
+                                                </p>
+                                                {googleRedirectUri && (
+                                                    <p className="text-xs text-muted-foreground rounded border bg-muted/50 p-2 break-all">
+                                                        If you see &quot;redirect_uri_mismatch&quot;, add this URL in Google Cloud Console → Credentials → OAuth 2.0 Client → Authorized redirect URIs:{" "}
+                                                        <button
+                                                            type="button"
+                                                            className="underline font-mono text-left"
+                                                            onClick={() => {
+                                                                navigator.clipboard.writeText(googleRedirectUri);
+                                                                toast({ title: "Copied", description: "Redirect URI copied to clipboard." });
+                                                            }}
+                                                        >
+                                                            {googleRedirectUri}
+                                                        </button>
+                                                    </p>
+                                                )}
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    onClick={handleConnectGoogle}
+                                                    className="h-7 text-xs"
+                                                >
+                                                    Connect Now
+                                                </Button>
+                                            </div>
+                                        </>
                                     )}
-                                    <Button
-                                        type="button"
-                                        onClick={handleAddAttendee}
-                                        size="sm"
-                                        variant="outline"
-                                        disabled={attendeeType === "internal" ? !selectedInternalUser : !externalEmail.trim()}
-                                        className="h-9"
-                                    >
-                                        Add
-                                    </Button>
                                 </div>
                             </div>
-                        </div>
-                    )}
+                        )}
+
+                        {/* Meeting specific: Attendees */}
+                        {eventType === "meeting" && (
+                            <div className="space-y-3">
+                                <Label className="text-sm font-medium">Attendees</Label>
+
+                                {!projectId && (
+                                    <p className="text-xs text-muted-foreground rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 px-3 py-2">
+                                        Select a project from the sidebar to load team members and add them here.
+                                    </p>
+                                )}
+
+                                <div className="rounded-lg p-3 space-y-3 bg-muted/30">
+                                    <RadioGroup value={attendeeType} onValueChange={(value: string) => setAttendeeType(value as "internal" | "external")}>
+                                        <div className="flex items-center space-x-2">
+                                            <RadioGroupItem value="internal" id="internal" disabled={!projectId} />
+                                            <Label htmlFor="internal" className={cn("font-normal cursor-pointer text-sm", !projectId && "text-muted-foreground")}>Team Member</Label>
+                                        </div>
+                                        <div className="flex items-center space-x-2">
+                                            <RadioGroupItem value="external" id="external" />
+                                            <Label htmlFor="external" className="font-normal cursor-pointer text-sm">External Email</Label>
+                                        </div>
+                                    </RadioGroup>
+
+                                    <div className="flex gap-2">
+                                        {attendeeType === "internal" ? (
+                                            <Select value={selectedInternalUser} onValueChange={setSelectedInternalUser} disabled={!projectId}>
+                                                <SelectTrigger className="flex-1 h-9">
+                                                    <SelectValue placeholder={projectId ? "Select team member" : "Select a project first"} />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {projectMembers.length === 0 && projectId ? (
+                                                        <div className="px-2 py-3 text-xs text-muted-foreground text-center">
+                                                            No other team members in this project. Use External Email to add attendees.
+                                                        </div>
+                                                    ) : (
+                                                        projectMembers
+                                                            .filter(member => !attendees.find(a => a.email === member.email))
+                                                            .map((member) => (
+                                                                <SelectItem key={member.id} value={member.id}>
+                                                                    {member.full_name || member.email || "Team member"}
+                                                                </SelectItem>
+                                                            ))
+                                                    )}
+                                                </SelectContent>
+                                            </Select>
+                                        ) : (
+                                            <Input
+                                                type="email"
+                                                placeholder="Enter email address"
+                                                value={externalEmail}
+                                                onChange={(e) => setExternalEmail(e.target.value)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === "Enter") {
+                                                        e.preventDefault();
+                                                        handleAddAttendee();
+                                                    }
+                                                }}
+                                                className="flex-1 h-9"
+                                            />
+                                        )}
+                                        <Button
+                                            type="button"
+                                            onClick={handleAddAttendee}
+                                            size="sm"
+                                            variant="outline"
+                                            disabled={attendeeType === "internal" ? !selectedInternalUser : !externalEmail.trim()}
+                                            className="h-9"
+                                        >
+                                            Add
+                                        </Button>
+                                    </div>
+
+                                    {attendees.length > 0 ? (
+                                        <div className="space-y-1.5 pt-1 border-t border-border/50">
+                                            <p className="text-xs font-medium text-muted-foreground">Added ({attendees.length})</p>
+                                            {attendees.map((attendee, index) => (
+                                                <div key={`${attendee.email}-${index}`} className="flex items-center justify-between text-sm bg-background px-3 py-2 rounded-lg border">
+                                                    <div className="flex items-center gap-2 min-w-0">
+                                                        {attendee.type === "internal" ? (
+                                                            <span className="px-1.5 py-0.5 text-xs bg-primary/10 text-primary rounded shrink-0">Team</span>
+                                                        ) : (
+                                                            <span className="px-1.5 py-0.5 text-xs bg-muted text-muted-foreground rounded shrink-0">External</span>
+                                                        )}
+                                                        <span className="truncate">{attendee.name}</span>
+                                                    </div>
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        onClick={() => setAttendees((prev) => prev.filter((_, i) => i !== index))}
+                                                        className="h-6 w-6 p-0 shrink-0"
+                                                    >
+                                                        ×
+                                                    </Button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <p className="text-xs text-muted-foreground">No attendees added yet. Select above and click Add.</p>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+                    </div>
                 </div>
 
                 {/* Footer */}
-                <div className="flex items-center justify-end gap-3 pt-4">
+                <div className="flex items-center justify-end gap-3 pt-4 shrink-0">
                     <Button
                         variant="outline"
                         onClick={() => onOpenChange(false)}
