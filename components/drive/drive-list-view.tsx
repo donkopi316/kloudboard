@@ -18,7 +18,7 @@ interface DriveListViewProps {
   selectedItems: Set<string>;
   onSelectItem: (id: string) => void;
   onSelectAll: () => void;
-  onOpenFolder: (id: string) => void;
+  onOpenFolder: (folder: DriveFile) => void;
   onPreviewFile: (file: DriveFile) => void;
 }
 
@@ -38,45 +38,46 @@ export function DriveListView({
   onPreviewFile,
 }: DriveListViewProps) {
   return (
-    <div className="rounded-lg border">
+    <div className="rounded-lg border border-[#E4E7EB]">
       <table className="w-full">
-        <thead className="border-b bg-muted/50">
+        <thead className="border-b border-[#E4E7EB] bg-gray-50/50">
           <tr>
-            <th className="w-10 px-2 py-2">
+            <th className="w-10 px-3 py-2.5">
               <Checkbox
                 checked={selectedItems.size === files.length && files.length > 0}
                 onCheckedChange={onSelectAll}
                 className="h-3.5 w-3.5"
               />
             </th>
-            <th className="px-2 py-2 text-left text-xs font-medium text-muted-foreground">Name</th>
-            <th className="hidden px-2 py-2 text-left text-xs font-medium text-muted-foreground md:table-cell">
+            <th className="px-3 py-2.5 text-left text-xs font-medium text-muted-foreground">Name</th>
+            <th className="hidden px-3 py-2.5 text-left text-xs font-medium text-muted-foreground md:table-cell">
               Owner
             </th>
-            <th className="hidden px-2 py-2 text-left text-xs font-medium text-muted-foreground lg:table-cell">
+            <th className="hidden px-3 py-2.5 text-left text-xs font-medium text-muted-foreground lg:table-cell">
               Last modified
             </th>
-            <th className="hidden px-2 py-2 text-left text-xs font-medium text-muted-foreground sm:table-cell">
+            <th className="hidden px-3 py-2.5 text-left text-xs font-medium text-muted-foreground sm:table-cell">
               Size
             </th>
-            <th className="w-10 px-2 py-2"></th>
+            <th className="w-10 px-3 py-2.5"></th>
           </tr>
         </thead>
-        <tbody className="divide-y">
+        <tbody className="divide-y divide-[#E4E7EB]">
           {files.map((file) => (
             <tr
               key={file.id}
-              className="group hover:bg-muted/50 cursor-pointer"
-              onClick={() => file.type === "folder" ? onOpenFolder(file.id) : onPreviewFile(file)}
+              className="group hover:bg-gray-50 cursor-pointer"
+              onClick={() => file.type === "file" && onPreviewFile(file)}
+              onDoubleClick={() => file.type === "folder" && onOpenFolder(file)}
             >
-              <td className="px-2 py-1.5" onClick={(e) => e.stopPropagation()}>
+              <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
                 <Checkbox
                   checked={selectedItems.has(file.id)}
                   onCheckedChange={() => onSelectItem(file.id)}
                   className="h-3.5 w-3.5"
                 />
               </td>
-              <td className="px-2 py-1.5">
+              <td className="px-3 py-2">
                 <div className="flex items-center gap-2">
                   {file.type === "folder" ? (
                     <Folder className="h-4 w-4 text-primary" fill="currentColor" />
@@ -108,16 +109,16 @@ export function DriveListView({
                   </div>
                 </div>
               </td>
-              <td className="hidden px-2 py-1.5 text-xs text-muted-foreground md:table-cell">
+              <td className="hidden px-3 py-2 text-sm text-muted-foreground md:table-cell">
                 {file.owner || file.uploader?.full_name || "Unknown"}
               </td>
-              <td className="hidden px-2 py-1.5 text-xs text-muted-foreground lg:table-cell">
-                {file.modifiedAt || file.updated_at ? formatDistanceToNow(new Date(file.modifiedAt || file.updated_at), { addSuffix: true }) : "—"}
+              <td className="hidden px-3 py-2 text-sm text-muted-foreground lg:table-cell">
+                {(file.modifiedAt || file.updated_at) ? formatDistanceToNow(new Date(file.modifiedAt || file.updated_at!), { addSuffix: true }) : "—"}
               </td>
-              <td className="hidden px-2 py-1.5 text-xs text-muted-foreground sm:table-cell">
+              <td className="hidden px-3 py-2 text-sm text-muted-foreground sm:table-cell">
                 {formatFileSize(file.size)}
               </td>
-              <td className="px-2 py-1.5" onClick={(e) => e.stopPropagation()}>
+              <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button

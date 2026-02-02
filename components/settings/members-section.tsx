@@ -17,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Loader2, Trash2, ChevronRight, DollarSign, Users, Briefcase, Eye } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { ProjectMember, ProjectInvitation } from "@/lib/types/team.types";
 import { InviteMemberDialog } from "@/components/team/invite-member-dialog";
@@ -373,8 +374,39 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      <div className="space-y-8">
+        {/* Header skeleton */}
+        <div className="flex items-center justify-between">
+          <div className="space-y-2">
+            <Skeleton className="h-6 w-24" />
+            <Skeleton className="h-4 w-56" />
+          </div>
+          <Skeleton className="h-9 w-32" />
+        </div>
+
+        {/* Section title skeleton */}
+        <div className="space-y-4">
+          <Skeleton className="h-4 w-36" />
+
+          {/* Member cards skeleton */}
+          <div className="space-y-2">
+            {[1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="flex items-center justify-between py-3 px-4 rounded-lg border border-gray-100"
+              >
+                <div className="flex items-center gap-3 flex-1">
+                  <Skeleton className="h-9 w-9 rounded-full" />
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <Skeleton className="h-4 w-40" />
+                    <Skeleton className="h-3 w-48" />
+                  </div>
+                </div>
+                <Skeleton className="h-8 w-8 rounded-md" />
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     );
   }

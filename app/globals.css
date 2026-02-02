@@ -81,6 +81,38 @@
     box-shadow: none !important;
   }
 
+  /* Linear-style cursor behavior: default cursor everywhere, hover states indicate interactivity */
+  button,
+  [role="button"],
+  a,
+  [role="link"],
+  input[type="button"],
+  input[type="submit"],
+  input[type="reset"],
+  select,
+  [role="option"],
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"],
+  [role="tab"],
+  [role="checkbox"],
+  [role="radio"],
+  [role="switch"],
+  [role="listbox"],
+  [role="combobox"],
+  [data-clickable],
+  .cursor-pointer {
+    cursor: default !important;
+  }
+
+  /* Ensure clickable elements within interactive components also use default cursor */
+  button *,
+  [role="button"] *,
+  a *,
+  [role="menuitem"] * {
+    cursor: default !important;
+  }
+
   :root {
     /* ===== PREMIUM FINTECH PALETTE (Wise-Inspired) ===== */
     /* Background - Clean Off-White */
@@ -144,16 +176,16 @@
     --status-complete: 221 83% 53%;
 
     /* ===== DESIGN TOKENS ===== */
-    --radius: 0.5rem;
-    /* 8px - Cleaner, more professional */
-    --radius-sm: 0.25rem;
+    --radius: 0.25rem;
+    /* 4px - Sharp edges */
+    --radius-sm: 0.125rem;
+    /* 2px */
+    --radius-md: 0.25rem;
     /* 4px */
-    --radius-md: 0.5rem;
+    --radius-lg: 0.375rem;
+    /* 6px */
+    --radius-xl: 0.5rem;
     /* 8px */
-    --radius-lg: 0.75rem;
-    /* 12px */
-    --radius-xl: 1rem;
-    /* 16px */
 
     /* Typography */
     --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI",
@@ -340,7 +372,7 @@
 
   /* ===== PREMIUM CARD STYLES (Maze-Inspired) ===== */
   .card-premium {
-    @apply bg-white rounded-xl border border-gray-100 transition-all duration-300 ease-out;
+    @apply bg-white rounded-lg border border-gray-100 transition-all duration-300 ease-out;
     box-shadow: var(--shadow-card);
   }
 
@@ -350,7 +382,7 @@
   }
 
   .card-elevated {
-    @apply bg-white border border-gray-100 rounded-xl transition-all duration-300;
+    @apply bg-white border border-gray-100 rounded-lg transition-all duration-300;
     box-shadow: var(--shadow-card);
   }
 
@@ -359,22 +391,21 @@
   }
 
   .card-flat {
-    @apply bg-white border border-gray-100 rounded-xl;
+    @apply bg-white border border-gray-100 rounded-lg;
   }
 
   .card-interactive {
-    @apply bg-white border border-gray-200 rounded-xl transition-all duration-200 cursor-pointer;
+    @apply bg-white border border-gray-200 rounded-lg transition-all duration-200;
     box-shadow: var(--shadow-xs);
   }
 
   .card-interactive:hover {
-    @apply border-primary/20 bg-primary/[0.02];
-    box-shadow: 0 4px 12px -2px rgb(79 70 229 / 0.08);
+    @apply bg-gray-100;
   }
 
   /* Premium Metric Cards */
   .metric-card {
-    @apply rounded-xl p-6 transition-all duration-300 ease-out;
+    @apply rounded-lg p-6 transition-all duration-300 ease-out;
     box-shadow: var(--shadow-card);
   }
 
@@ -385,61 +416,61 @@
 
   /* Premium Colored Cards - Solid backgrounds with subtle rounded corners */
   .card-colored-purple {
-    @apply bg-purple-500 text-white rounded-xl shadow-lg hover:shadow-xl transition-all;
+    @apply bg-purple-500 text-white rounded-lg shadow-lg hover:shadow-xl transition-all;
   }
 
   .card-colored-blue {
-    @apply bg-blue-500 text-white rounded-xl shadow-lg hover:shadow-xl transition-all;
+    @apply bg-blue-500 text-white rounded-lg shadow-lg hover:shadow-xl transition-all;
   }
 
   .card-colored-green {
-    @apply bg-green-500 text-white rounded-xl shadow-lg hover:shadow-xl transition-all;
+    @apply bg-green-500 text-white rounded-lg shadow-lg hover:shadow-xl transition-all;
   }
 
   .card-colored-orange {
-    @apply bg-orange-500 text-white rounded-xl shadow-lg hover:shadow-xl transition-all;
+    @apply bg-orange-500 text-white rounded-lg shadow-lg hover:shadow-xl transition-all;
   }
 
   .card-colored-yellow {
-    @apply bg-yellow-500 text-white rounded-xl shadow-lg hover:shadow-xl transition-all;
+    @apply bg-yellow-500 text-white rounded-lg shadow-lg hover:shadow-xl transition-all;
   }
 
   .card-colored-red {
-    @apply bg-red-500 text-white rounded-xl shadow-lg hover:shadow-xl transition-all;
+    @apply bg-red-500 text-white rounded-lg shadow-lg hover:shadow-xl transition-all;
   }
 
   .card-colored-teal {
-    @apply bg-teal-500 text-white rounded-xl shadow-lg hover:shadow-xl transition-all;
+    @apply bg-teal-500 text-white rounded-lg shadow-lg hover:shadow-xl transition-all;
   }
 
   .card-colored-pink {
-    @apply bg-pink-500 text-white rounded-xl shadow-lg hover:shadow-xl transition-all;
+    @apply bg-pink-500 text-white rounded-lg shadow-lg hover:shadow-xl transition-all;
   }
 
   /* Soft colored cards for content sections */
   .card-soft-purple {
-    @apply bg-white border border-purple-100 rounded-xl shadow-sm hover:shadow-md transition-all;
+    @apply bg-white border border-purple-100 rounded-lg shadow-sm hover:shadow-md transition-all;
   }
 
   .card-soft-blue {
-    @apply bg-white border border-blue-100 rounded-xl shadow-sm hover:shadow-md transition-all;
+    @apply bg-white border border-blue-100 rounded-lg shadow-sm hover:shadow-md transition-all;
   }
 
   .card-soft-green {
-    @apply bg-white border border-green-100 rounded-xl shadow-sm hover:shadow-md transition-all;
+    @apply bg-white border border-green-100 rounded-lg shadow-sm hover:shadow-md transition-all;
   }
 
   /* Button Variants - NexaVerse Style */
   .btn-primary {
-    @apply bg-primary text-white hover:bg-[hsl(var(--primary-hover))] px-6 py-2.5 rounded-sm font-semibold transition-all shadow-sm hover:shadow-md;
+    @apply bg-primary text-white hover:bg-[hsl(var(--primary-hover))] px-6 py-2.5 rounded font-semibold transition-all shadow-sm hover:shadow-md;
   }
 
   .btn-secondary {
-    @apply bg-white text-foreground hover:bg-secondary px-6 py-2.5 rounded-sm font-semibold transition-all border border-border;
+    @apply bg-white text-foreground hover:bg-secondary px-6 py-2.5 rounded font-semibold transition-all border border-border;
   }
 
   .btn-ghost {
-    @apply hover:bg-secondary text-foreground px-6 py-2.5 rounded-sm font-medium transition-colors;
+    @apply hover:bg-secondary text-foreground px-6 py-2.5 rounded font-medium transition-colors;
   }
 
   /* Colored Icon Containers */
@@ -743,13 +774,38 @@
   }
 
   .visible-scrollbar::-webkit-scrollbar-thumb {
-    background: #3b82f6;
+    background: #374151;
     border-radius: 8px;
     border: 2px solid #f3f4f6;
   }
 
   .visible-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: #2563eb;
+    background: #1f2937;
+  }
+
+  /* Time picker scrollbar: thinner, fill #f5f5f5 */
+  .time-picker-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: #d4d4d4 #f5f5f5;
+  }
+
+  .time-picker-scrollbar::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .time-picker-scrollbar::-webkit-scrollbar-track {
+    background: #f5f5f5;
+    border-radius: 100vh;
+  }
+
+  .time-picker-scrollbar::-webkit-scrollbar-thumb {
+    background: #d4d4d4;
+    border-radius: 100vh;
+  }
+
+  .time-picker-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: #a3a3a3;
   }
 }
 .outline-none {
@@ -1203,30 +1259,8 @@ div[data-state="open"][role="listbox"] [role="option"]:nth-child(n+6) {
   animation-delay: 0.3s;
 }
 
-/* Thread panel slide-in from right to left when opened */
-@keyframes thread-panel-slide-in {
-  from {
-    transform: translateX(100%);
-  }
-  to {
-    transform: translateX(0);
-  }
-}
-
-.thread-panel-animate-in {
-  animation: thread-panel-slide-in 0.3s ease-out forwards;
-}
-
-/* Thread panel slide-out to the right when closed (multiply button) */
-@keyframes thread-panel-slide-out {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(100%);
-  }
-}
-
-.thread-panel-animate-out {
-  animation: thread-panel-slide-out 0.3s ease-in forwards;
+/* Dialog/Modal - ensure smooth animation timing */
+[role="dialog"] {
+  --tw-enter-opacity: 0;
+  --tw-exit-opacity: 0;
 }

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,7 +66,7 @@ export function TemplateManagerModal({
 
   const fetchStages = async () => {
     try {
-      const response = await fetch(`/api/projects/${projectId}/stages`);
+      const response = await apiFetch(`/api/projects/${projectId}/stages`);
       if (response.ok) {
         const data = await response.json();
         setStages(data.stages || []);
@@ -115,7 +117,7 @@ export function TemplateManagerModal({
 
     setLoading(true);
     try {
-      const response = await fetch(`/api/projects/${projectId}/templates`, {
+      const response = await apiFetch(`/api/projects/${projectId}/templates`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

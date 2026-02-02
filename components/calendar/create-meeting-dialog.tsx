@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -57,7 +59,7 @@ export function CreateMeetingDialog({
   const fetchTeamMembers = async () => {
     setLoading(true);
     try {
-      const projectsRes = await fetch("/api/projects");
+      const projectsRes = await fetch("/api/projects", { credentials: "include" });
       if (!projectsRes.ok) return;
       
       const { projects } = await projectsRes.json();
@@ -65,7 +67,7 @@ export function CreateMeetingDialog({
       const allMembers = new Map<string, TeamMember>();
       
       for (const project of projects) {
-        const teamRes = await fetch(`/api/projects/${project.id}/team`);
+        const teamRes = await apiFetch(`/api/projects/${project.id}/team`);
         if (teamRes.ok) {
           const { members } = await teamRes.json();
           members.forEach((member: TeamMember) => {

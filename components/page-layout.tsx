@@ -29,7 +29,7 @@ interface PageContentProps {
 export function PageLayout({ children, className = "" }: PageLayoutProps) {
   return (
     <div
-      className={`h-full w-full flex flex-col overflow-hidden bg-[#FAFAFA] ${className}`}
+      className={`h-full w-full flex flex-col overflow-hidden bg-[#fbfbfb] ${className}`}
     >
       {children}
     </div>
@@ -44,7 +44,7 @@ export function PageNavbar({
 }: PageNavbarProps) {
   return (
     <header
-      className={`flex-shrink-0 h-10 px-8 bg-[#FAFAFA] border-b border-[#e2e5e9] flex items-center ${className}`}
+      className={`flex-shrink-0 h-10 px-8 bg-white flex items-center border-b border-[#E4E7EB] ${className}`}
     >
       <div className="flex items-center justify-between gap-6 w-full">
         <div className="flex items-center gap-4 min-w-0">
@@ -72,7 +72,7 @@ export function PageNavbar({
 export function PageToolbar({ children, className = "" }: PageToolbarProps) {
   return (
     <div
-      className={`flex-shrink-0 h-14 px-8 bg-[#fafafa] border-b border-[#e2e5e9] flex items-center ${className}`}
+      className={`flex-shrink-0 h-12 pl-6 pr-8 bg-[#fbfbfb] flex items-center ${className}`}
     >
       {children}
     </div>
@@ -99,7 +99,7 @@ export function PageContentWithSidebar({
 }: PageContentProps) {
   return (
     <div className={`flex-1 overflow-hidden ${className}`}>
-      <div className="w-full h-full bg-white overflow-hidden">{children}</div>
+      <div className="w-full h-full bg-[#fbfbfb] overflow-hidden">{children}</div>
     </div>
   );
 }
@@ -122,7 +122,7 @@ export function PageContentNoScroll({
   className = "",
 }: PageContentProps) {
   return (
-    <div className={`flex-1 px-8 pt-8 pb-8 overflow-hidden ${className}`}>
+    <div className={`flex-1 px-8 pt-4 pb-8 overflow-hidden ${className}`}>
       <div className="w-full h-full">{children}</div>
     </div>
   );

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useRef } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import {
   Dialog,
   DialogContent,
@@ -57,7 +59,7 @@ export function ProjectSettingsDialog({
 
     setSaving(true);
     try {
-      const res = await fetch(`/api/projects/${projectId}`, {
+      const res = await apiFetch(`/api/projects/${projectId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: name.trim() }),
@@ -117,7 +119,7 @@ export function ProjectSettingsDialog({
       const formData = new FormData();
       formData.append("file", file);
 
-      const res = await fetch(`/api/projects/${projectId}/logo`, {
+      const res = await apiFetch(`/api/projects/${projectId}/logo`, {
         method: "POST",
         body: formData,
       });
@@ -155,7 +157,7 @@ export function ProjectSettingsDialog({
   const handleRemoveLogo = async () => {
     setUploadingLogo(true);
     try {
-      const res = await fetch(`/api/projects/${projectId}/logo`, {
+      const res = await apiFetch(`/api/projects/${projectId}/logo`, {
         method: "DELETE",
       });
 

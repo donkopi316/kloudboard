@@ -220,6 +220,5 @@ export function showChatToast(context: ChatToastContext): void {
   toast({
     title,
     description,
-    priority,
   });
 }

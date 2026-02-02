@@ -2,37 +2,17 @@
 
 export const dynamic = "force-dynamic";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import {
-  Loader2,
-  CheckCircle,
-  XCircle,
-  Mail,
-  Clock,
-  Shield,
-} from "lucide-react";
+import { Loader2, CheckCircle, XCircle, Mail, Clock, Shield } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import Link from "next/link";
-import { getAccessToken } from "@/lib/utils/token";
-
-async function getAuthHeaders(): Promise<Record<string, string>> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  const { data: { session } } = await createClient().auth.getSession();
-  const token = session?.access_token ?? getAccessToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
-  return headers;
-}
+import { useAuth } from "@/contexts/auth-context";
 
 interface PageProps {
   params: Promise<{ token: string }>;
@@ -40,81 +20,65 @@ interface PageProps {
 
 export default function InvitationPage({ params }: PageProps) {
   const [token, setToken] = useState<string>("");
-  const [user, setUser] = useState<any>(null);
-  const [authLoading, setAuthLoading] = useState(true);
+  const [invitation, setInvitation] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [accepting, setAccepting] = useState(false);
   const [declining, setDeclining] = useState(false);
-  const [status, setStatus] = useState<
-    "pending" | "accepted" | "declined" | "error"
-  >("pending");
+  const [status, setStatus] = useState<"pending" | "accepted" | "declined" | "error">("pending");
   const [errorMessage, setErrorMessage] = useState("");
   const router = useRouter();
   const supabase = createClient();
   const { toast } = useToast();
-
-  useEffect(() => {
-    (async () => {
-      const { data: { user: u } } = await supabase.auth.getUser();
-      setUser(u ?? null);
-      setAuthLoading(false);
-    })();
-  }, [supabase]);
+  const auth = useAuth();
 
   useEffect(() => {
     async function init() {
       const resolvedParams = await params;
-      const inviteToken = resolvedParams.token;
-      setToken(inviteToken);
-
-      try {
-        await loadInvitation(inviteToken);
-      } finally {
-        setLoading(false);
+      setToken(resolvedParams.token);
+      
+      const user = auth?.user;
+      
+      await loadInvitation(resolvedParams.token);
+      
+      if (user && localStorage.getItem("justSignedUp") === "true") {
+        localStorage.removeItem("justSignedUp");
+        setTimeout(() => {
+          handleAccept();
+        }, 500);
       }
     }
+    
     init();
-  }, [params]);
+  }, [params, supabase, auth]);
 
-  async function loadInvitation(_inviteToken: string) {
+  async function loadInvitation(inviteToken: string) {
     try {
+      setLoading(false);
     } catch (error) {
       console.error("Error loading invitation:", error);
+      setLoading(false);
       setStatus("error");
       setErrorMessage("Failed to load invitation");
     }
   }
 
-  const handleAccept = useCallback(async () => {
+  async function handleAccept() {
+    const user = auth?.user;
     if (!user) {
       localStorage.setItem("pendingInvitation", token);
+      
       toast({
         title: "Sign up required",
         description: "Please sign up or log in to accept this invitation",
       });
-      router.push(
-        `/login?message=Please sign up or log in to accept the invitation`
-      );
+      router.push(`/login?message=Please sign up or log in to accept the invitation`);
       return;
     }
 
     setAccepting(true);
     try {
-      const headers = await getAuthHeaders();
-      if (!headers.Authorization) {
-        toast({
-          title: "Session expired",
-          description: "Please log in again to accept this invitation",
-          variant: "destructive",
-        });
-        router.push(`/login?redirect=/invite/${token}`);
-        return;
-      }
-
-      const response = await fetch(`/api/invitations/${token}/accept`, {
+      const response = await apiFetch(`/api/invitations/${token}/accept`, {
         method: "POST",
-        credentials: "include",
-        headers,
       });
 
       const data = await response.json();
@@ -125,6 +89,7 @@ export default function InvitationPage({ params }: PageProps) {
           title: "Invitation accepted",
           description: "You've been added to the project team",
         });
+        
         setTimeout(() => {
           if (data.project?.id) {
             router.push(`/project/${data.project.id}`);
@@ -152,9 +117,10 @@ export default function InvitationPage({ params }: PageProps) {
     } finally {
       setAccepting(false);
     }
-  }, [user, token, router, toast]);
+  }
 
-  const handleDecline = useCallback(async () => {
+  async function handleDecline() {
+    const user = auth?.user;
     if (!user) {
       router.push(`/login?redirect=/invite/${token}`);
       return;
@@ -162,21 +128,8 @@ export default function InvitationPage({ params }: PageProps) {
 
     setDeclining(true);
     try {
-      const headers = await getAuthHeaders();
-      if (!headers.Authorization) {
-        toast({
-          title: "Session expired",
-          description: "Please log in again to decline this invitation",
-          variant: "destructive",
-        });
-        router.push(`/login?redirect=/invite/${token}`);
-        return;
-      }
-
-      const response = await fetch(`/api/invitations/${token}/decline`, {
+      const response = await apiFetch(`/api/invitations/${token}/decline`, {
         method: "POST",
-        credentials: "include",
-        headers,
       });
 
       if (response.ok) {
@@ -185,7 +138,10 @@ export default function InvitationPage({ params }: PageProps) {
           title: "Invitation declined",
           description: "You've declined the invitation",
         });
-        setTimeout(() => router.push("/dashboard"), 2000);
+        
+        setTimeout(() => {
+          router.push("/dashboard");
+        }, 2000);
       } else {
         const data = await response.json();
         toast({
@@ -203,20 +159,11 @@ export default function InvitationPage({ params }: PageProps) {
     } finally {
       setDeclining(false);
     }
-  }, [user, token, router, toast]);
+  }
 
-  useEffect(() => {
-    if (authLoading || loading || !user || status !== "pending") return;
-    if (localStorage.getItem("justSignedUp") !== "true") return;
-
-    localStorage.removeItem("justSignedUp");
-    const t = setTimeout(handleAccept, 500);
-    return () => clearTimeout(t);
-  }, [authLoading, loading, user, status, handleAccept]);
-
-  if (loading || authLoading) {
+  if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
+      <div className="flex items-center justify-center min-h-screen">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
       </div>
     );
@@ -224,7 +171,7 @@ export default function InvitationPage({ params }: PageProps) {
 
   if (status === "accepted") {
     return (
-      <div className="flex min-h-screen items-center justify-center p-4">
+      <div className="flex items-center justify-center min-h-screen p-4">
         <Card className="w-full max-w-md">
           <CardHeader className="text-center">
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-green-100">
@@ -232,7 +179,7 @@ export default function InvitationPage({ params }: PageProps) {
             </div>
             <CardTitle>Invitation Accepted!</CardTitle>
             <CardDescription>
-              You&apos;ve been added to the project team. Redirecting...
+              You've been added to the project team. Redirecting...
             </CardDescription>
           </CardHeader>
         </Card>
@@ -242,7 +189,7 @@ export default function InvitationPage({ params }: PageProps) {
 
   if (status === "declined") {
     return (
-      <div className="flex min-h-screen items-center justify-center p-4">
+      <div className="flex items-center justify-center min-h-screen p-4">
         <Card className="w-full max-w-md">
           <CardHeader className="text-center">
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-gray-100">
@@ -250,7 +197,7 @@ export default function InvitationPage({ params }: PageProps) {
             </div>
             <CardTitle>Invitation Declined</CardTitle>
             <CardDescription>
-              You&apos;ve declined the invitation. Redirecting...
+              You've declined the invitation. Redirecting...
             </CardDescription>
           </CardHeader>
         </Card>
@@ -260,7 +207,7 @@ export default function InvitationPage({ params }: PageProps) {
 
   if (status === "error") {
     return (
-      <div className="flex min-h-screen items-center justify-center p-4">
+      <div className="flex items-center justify-center min-h-screen p-4">
         <Card className="w-full max-w-md">
           <CardHeader className="text-center">
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-100">
@@ -280,40 +227,33 @@ export default function InvitationPage({ params }: PageProps) {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4">
+    <div className="flex items-center justify-center min-h-screen p-4">
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-100">
             <Mail className="h-6 w-6 text-blue-600" />
           </div>
-          <CardTitle>You&apos;ve Been Invited!</CardTitle>
+          <CardTitle>You've Been Invited!</CardTitle>
           <CardDescription>
-            You&apos;ve been invited to join a project team
+            You've been invited to join a project team
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {!user && (
-            <div className="rounded-lg bg-muted p-4 space-y-2">
-              <p className="text-center text-sm">
+          {!auth?.user && (
+            <div className="p-4 bg-muted rounded-lg">
+              <p className="text-sm text-center">
                 Please log in or sign up to accept this invitation
               </p>
-              <div className="flex justify-center">
-                <Button variant="outline" size="sm" asChild>
-                  <Link href={`/login?redirect=/invite/${token}`}>
-                    Log in
-                  </Link>
-                </Button>
-              </div>
             </div>
           )}
-
+          
           <div className="space-y-2 text-sm">
-            <div className="flex gap-2 text-muted-foreground">
-              <Shield className="h-4 w-4 shrink-0" />
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <Shield className="h-4 w-4" />
               <span>This invitation grants you access to a project</span>
             </div>
-            <div className="flex gap-2 text-muted-foreground">
-              <Clock className="h-4 w-4 shrink-0" />
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <Clock className="h-4 w-4" />
               <span>Invitations expire after 7 days</span>
             </div>
           </div>

@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useImperativeHandle, forwardRef } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import {
   DndContext,
   DragEndEvent,
@@ -28,7 +30,6 @@ const MeasuringStrategy = {
 import { KanbanStage } from "@/lib/types/video.types";
 import { KanbanColumn } from "./kanban-column";
 import { VideoCard } from "./VideoCard";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CompletedVideoCard } from "./completed-video-card";
 import { VideoCompletionModal } from "./video-completion-modal";
 import { Button } from "@/components/ui/button";
@@ -46,33 +47,6 @@ import { KanbanSkeleton } from "@/components/skeletons/kanban-skeleton";
 import { BoardSetupWizard } from "@/components/board/board-setup-wizard";
 import { cn } from "@/lib/utils";
 
-function TemplateCardOverlay({ template, stageColor }: { template: TemplateForBoard; stageColor?: string }) {
-  return (
-    <Card className="w-80 shadow-lg bg-white cursor-grabbing opacity-95">
-      <CardHeader className="p-3 pb-1">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex-1 min-w-0">
-            <CardTitle className="text-base leading-tight">{template.name}</CardTitle>
-            {template.description ? (
-              <CardDescription className="mt-1 text-sm">{template.description}</CardDescription>
-            ) : null}
-          </div>
-          <div
-            className="w-4 h-4 rounded-full shrink-0"
-            style={{ backgroundColor: stageColor || template.color || "#6366f1" }}
-          />
-        </div>
-      </CardHeader>
-      <CardContent className="p-3 pt-1">
-        <div className="flex items-center justify-between text-sm text-muted-foreground">
-          <span>{template.checklist_items?.length ?? 0} checklist items</span>
-          <span>Used {template.use_count ?? 0} times</span>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
 function CompletionDropZone({
   isOver,
   isDragging,
@@ -87,23 +61,25 @@ function CompletionDropZone({
   return (
     <div
       ref={setNodeRef}
-      className={`fixed right-0 top-0 bottom-0 w-[10%] min-w-[80px] z-50 flex items-center justify-center transition-all duration-200 ${isOver
-        ? "bg-green-500/30 border-l-4 border-green-500"
-        : "bg-gray-500/10 border-l-4 border-gray-400/50"
+      className={`fixed right-0 top-0 bottom-0 w-[10%] min-w-[100px] z-50 flex items-center justify-center transition-all duration-300 ${isOver
+        ? "bg-gradient-to-l from-gray-900/30 to-gray-900/10"
+        : "bg-gradient-to-l from-gray-100 to-transparent"
         }`}
     >
       <div
-        className={`flex flex-col items-center gap-2 transition-transform ${isOver ? "scale-110" : "scale-100"
+        className={`flex flex-col items-center gap-3 transition-all duration-200 ${isOver ? "scale-110" : "scale-100"
           }`}
       >
         <div
-          className={`p-3 rounded-full ${isOver ? "bg-green-500 text-white" : "bg-gray-200 text-gray-600"
+          className={`p-4 rounded-2xl transition-all duration-200 ${isOver
+            ? "bg-gray-900 text-white shadow-lg"
+            : "bg-white text-gray-500 shadow-sm border border-gray-200"
             }`}
         >
           <Check className="h-6 w-6" />
         </div>
         <span
-          className={`text-sm font-medium ${isOver ? "text-green-700" : "text-gray-600"
+          className={`text-sm font-medium text-center px-4 transition-colors ${isOver ? "text-gray-900" : "text-gray-500"
             }`}
         >
           {isOver ? "Release to complete" : "Drop to complete"}
@@ -120,6 +96,8 @@ interface Video {
   status: string;
   is_completed?: boolean;
   is_archived?: boolean;
+  created_at?: string;
+  parent_name?: string;
   template?: {
     id: string;
     name: string;
@@ -142,8 +120,11 @@ interface Video {
   attachments?: Array<{
     id: string;
     file_url: string;
+    file_type?: string;
+    name?: string;
     is_cover?: boolean;
   }>;
+  show_preview?: boolean;
   assignees?: Array<{
     id: string;
     user_id?: string;
@@ -166,50 +147,128 @@ interface Video {
   comment_count?: number;
 }
 
-interface TemplateForBoard {
-  id: string;
-  name: string;
-  description?: string;
-  color?: string;
-  checklist_items?: { stage_name?: string }[];
-  use_count?: number;
-}
-
 interface KanbanBoardProps {
   projectId: string;
-  stagesFromParent?: KanbanStage[] | null;
-  refreshKey?: number;
-  optimisticVideo?: { id: string; title: string; status: string;[k: string]: unknown } | null;
+  boardId?: string;
   onCreateVideo: () => void;
-  onEditVideo: (videoId: string, initialVideo?: Record<string, unknown> | null) => void;
+  onEditVideo: (videoId: string) => void;
   onManageStages?: () => void;
   onManageChecklists?: () => void;
-  onManageColumns?: () => void;
-  onEditTemplate?: (template: TemplateForBoard) => void;
-  onDeleteTemplate?: (template: { id: string; name: string }) => void;
-  onTemplateClick?: (stageName: string, template: TemplateForBoard) => void;
+  previewMode?: boolean;
 }
 
-export function KanbanBoard({
+export interface KanbanBoardHandle {
+  startCreatingColumn: () => void;
+}
+
+// Mock data for preview mode
+const MOCK_STAGES: KanbanStage[] = [
+  { id: "1", project_id: "mock", board_id: "mock-board", name: "Todo", color: "#6B7280", order_index: 0, created_at: "", updated_at: "" },
+  { id: "2", project_id: "mock", board_id: "mock-board", name: "In Progress", color: "#3B82F6", order_index: 1, created_at: "", updated_at: "" },
+  { id: "3", project_id: "mock", board_id: "mock-board", name: "Review", color: "#8B5CF6", order_index: 2, created_at: "", updated_at: "" },
+];
+
+const MOCK_VIDEOS: Video[] = [
+  {
+    id: "KLO-26",
+    title: "(1) FINALIZE ALL PAGES",
+    parent_name: "",
+    status: "Todo",
+    created_at: "2025-01-23T10:00:00Z",
+    due_date: "2025-02-02T10:00:00Z",
+    template: { id: "t1", name: "Beta Launch (Phase 1)", color: "#6366F1" },
+    checklist_stats: { total: 8, completed: 0 },
+    financial_summary: { income: 0, expenses: 0, net: 0 },
+    assignees: [{ id: "a1", user: { id: "u1", email: "dk@example.com", full_name: "DK" } }],
+  },
+  {
+    id: "KLO-37",
+    title: "Assets page",
+    parent_name: "(1) FINALIZE ALL PAGES",
+    status: "Todo",
+    created_at: "2025-01-23T10:00:00Z",
+    due_date: "2025-01-29T10:00:00Z",
+    template: { id: "t1", name: "Beta Launch (Phase 1)", color: "#6366F1" },
+    checklist_stats: { total: 0, completed: 0 },
+    financial_summary: { income: 0, expenses: 0, net: 0 },
+    assignees: [{ id: "a1", user: { id: "u1", email: "dk@example.com", full_name: "DK" } }],
+    attachments: [
+      { id: "att1", file_url: "https://picsum.photos/seed/assets/400/300", file_type: "image" },
+      { id: "att2", file_url: "https://picsum.photos/seed/design/400/300", file_type: "image" },
+    ],
+  },
+  {
+    id: "KLO-42",
+    title: "Calendar page",
+    parent_name: "(1) FINALIZE ALL PAGES",
+    status: "Todo",
+    created_at: "2025-01-23T10:00:00Z",
+    due_date: "2025-01-30T10:00:00Z",
+    template: { id: "t1", name: "Beta Launch (Phase 1)", color: "#6366F1" },
+    checklist_stats: { total: 0, completed: 0 },
+    financial_summary: { income: 0, expenses: 0, net: 0 },
+    assignees: [{ id: "a1", user: { id: "u1", email: "dk@example.com", full_name: "DK" } }],
+  },
+  {
+    id: "KLO-44",
+    title: "Update UI similar to Linear",
+    parent_name: "",
+    status: "In Progress",
+    created_at: "2025-01-23T10:00:00Z",
+    due_date: "2025-01-24T10:00:00Z",
+    template: { id: "t1", name: "Beta Launch (Phase 1)", color: "#6366F1" },
+    checklist_stats: { total: 0, completed: 0 },
+    financial_summary: { income: 0, expenses: 0, net: 0 },
+    assignees: [{ id: "a1", user: { id: "u1", email: "dk@example.com", full_name: "DK" } }],
+    attachments: [
+      { id: "att3", file_url: "https://picsum.photos/seed/linear/400/300", file_type: "image" },
+    ],
+  },
+  {
+    id: "KLO-36",
+    title: "Chat page",
+    parent_name: "(1) FINALIZE ALL PAGES",
+    status: "In Progress",
+    created_at: "2025-01-23T10:00:00Z",
+    due_date: "2025-01-25T10:00:00Z",
+    template: { id: "t1", name: "Beta Launch (Phase 1)", color: "#6366F1" },
+    checklist_stats: { total: 0, completed: 0 },
+    financial_summary: { income: 0, expenses: 0, net: 0 },
+    assignees: [{ id: "a1", user: { id: "u1", email: "dk@example.com", full_name: "DK" } }],
+  },
+  {
+    id: "KLO-41",
+    title: "Board page",
+    parent_name: "(1) FINALIZE ALL PAGES",
+    status: "Review",
+    created_at: "2025-01-23T10:00:00Z",
+    due_date: "2025-01-27T10:00:00Z",
+    template: { id: "t1", name: "Beta Launch (Phase 1)", color: "#6366F1" },
+    checklist_stats: { total: 0, completed: 0 },
+    financial_summary: { income: 0, expenses: 0, net: 0 },
+    assignees: [{ id: "a1", user: { id: "u1", email: "dk@example.com", full_name: "DK" } }],
+    attachments: [
+      { id: "att4", file_url: "https://picsum.photos/seed/board/400/300", file_type: "image" },
+      { id: "att5", file_url: "https://picsum.photos/seed/kanban/400/300", file_type: "image" },
+      { id: "att6", file_url: "https://picsum.photos/seed/workflow/400/300", file_type: "image" },
+    ],
+  },
+];
+
+export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(function KanbanBoard({
   projectId,
-  stagesFromParent,
-  refreshKey = 0,
-  optimisticVideo,
+  boardId,
   onCreateVideo,
   onEditVideo,
   onManageStages,
   onManageChecklists,
-  onManageColumns,
-  onEditTemplate,
-  onDeleteTemplate,
-  onTemplateClick,
-}: KanbanBoardProps) {
-  const [stages, setStages] = useState<KanbanStage[]>([]);
-  const [videos, setVideos] = useState<Video[]>([]);
+  previewMode = false,
+}, ref) {
+  const [stages, setStages] = useState<KanbanStage[]>(previewMode ? MOCK_STAGES : []);
+  const [videos, setVideos] = useState<Video[]>(previewMode ? MOCK_VIDEOS : []);
   const [archivedVideos, setArchivedVideos] = useState<Video[]>([]);
-  const [templatesByStage, setTemplatesByStage] = useState<Record<string, TemplateForBoard[]>>({});
   const [activeVideo, setActiveVideo] = useState<Video | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(previewMode ? false : true);
   const [error, setError] = useState<string | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [isOverCompletionZone, setIsOverCompletionZone] = useState(false);
@@ -218,28 +277,190 @@ export function KanbanBoard({
   const [videoToComplete, setVideoToComplete] = useState<Video | null>(null);
   const [showArchive, setShowArchive] = useState(false);
   const [archiveSearch, setArchiveSearch] = useState("");
-  const [templateStageOverride, setTemplateStageOverride] = useState<Record<string, string>>({});
-  const [templateOrderInStage, setTemplateOrderInStage] = useState<Record<string, string[]>>({});
-  const [activeTemplate, setActiveTemplate] = useState<{ template: TemplateForBoard; fromStage: string } | null>(null);
   const { toast } = useToast();
+
+  const createColumnInstantly = async () => {
+    if (previewMode) return;
+
+    try {
+      const supabase = createClient();
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+
+      const columnNumber = stages.length + 1;
+      const columnName = `Column ${columnNumber}`;
+
+      // Stages are project-level (no board-scoped endpoint in backend)
+      const res = await fetch(`/api/projects/${projectId}/stages`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          name: columnName,
+          color: "#6B7280",
+        }),
+      });
+
+      if (res.ok) {
+        setRefreshTrigger((prev) => prev + 1);
+      } else {
+        const error = await res.json();
+        toast({
+          title: "Error",
+          description: error.error || "Failed to create column",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to create column",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleVideoStatusChange = async (videoId: string, newStatus: string) => {
+    // Update local state immediately
+    setVideos((prev) =>
+      prev.map((v) => (v.id === videoId ? { ...v, status: newStatus } : v))
+    );
+
+    if (previewMode) return;
+
+    try {
+      const supabase = createClient();
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+
+      const res = await apiFetch(`/api/projects/${projectId}/videos/${videoId}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ status: newStatus }),
+      });
+
+      if (!res.ok) {
+        console.error("Error updating video status");
+        fetchData();
+      }
+    } catch (error) {
+      console.error("Error updating video status:", error);
+      fetchData();
+    }
+  };
+
+  const renameColumn = async (stageId: string, newName: string) => {
+    if (previewMode) return;
+
+    try {
+      const supabase = createClient();
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+
+      const res = await fetch(`/api/projects/${projectId}/stages/${stageId}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ name: newName }),
+      });
+
+      if (res.ok) {
+        // Update local state immediately for responsiveness
+        setStages((prev) =>
+          prev.map((s) => (s.id === stageId ? { ...s, name: newName } : s))
+        );
+      } else {
+        const error = await res.json();
+        toast({
+          title: "Error",
+          description: error.error || "Failed to rename column",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to rename column",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const deleteColumn = async (stageId: string, stageName: string) => {
+    if (previewMode) return;
+
+    // Check if column has videos
+    const columnVideos = videos.filter(v => v.status === stageName);
+    if (columnVideos.length > 0) {
+      toast({
+        title: "Cannot delete column",
+        description: `This column has ${columnVideos.length} item${columnVideos.length > 1 ? 's' : ''}. Move or delete them first.`,
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      const supabase = createClient();
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+
+      const res = await fetch(`/api/projects/${projectId}/stages/${stageId}`, {
+        method: "DELETE",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+
+      if (res.ok) {
+        setStages((prev) => prev.filter((s) => s.id !== stageId));
+        toast({ title: "Column deleted" });
+      } else {
+        const error = await res.json();
+        toast({
+          title: "Error",
+          description: error.error || "Failed to delete column",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to delete column",
+        variant: "destructive",
+      });
+    }
+  };
+
+  useImperativeHandle(ref, () => ({
+    startCreatingColumn: createColumnInstantly,
+  }));
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
-        distance: 8,
+        distance: 8, // Require 8px movement before drag starts
       },
     })
   );
 
   useEffect(() => {
-    if (stagesFromParent !== undefined && stagesFromParent !== null) {
-      setStages(stagesFromParent);
+    if (!previewMode) {
+      fetchData();
     }
-  }, [stagesFromParent]);
-
-  useEffect(() => {
-    fetchData();
-  }, [projectId, refreshTrigger, refreshKey]);
+  }, [projectId, boardId, refreshTrigger, previewMode]);
 
   const fetchData = async () => {
     try {
@@ -252,35 +473,31 @@ export function KanbanBoard({
       } = await supabase.auth.getSession();
       const token = session?.access_token;
 
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
-
-      if (stagesFromParent === undefined || stagesFromParent === null) {
-        const stagesRes = await fetch(`${baseUrl}/projects/${projectId}/stages`, {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            'Content-Type': 'application/json',
-          },
-        });
-        if (stagesRes.status === 404) {
-          setStages([]);
-        } else if (stagesRes.ok) {
-          const stagesData = await stagesRes.json();
-          const fetchedStages = stagesData.stages || [];
-          setStages(fetchedStages);
-        } else {
-          const stagesData = await stagesRes.json().catch(() => ({}));
-          setStages([]);
-        }
-      } else {
-        setStages(stagesFromParent);
-      }
-
-      const videosRes = await fetch(`${baseUrl}/projects/${projectId}/videos`, {
+      // Stages are project-level (backend has no board-scoped stages)
+      const stagesRes = await fetch(`/api/projects/${projectId}/stages`, {
         credentials: "include",
-        cache: "no-store",
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          "Content-Type": "application/json",
+          'Content-Type': 'application/json',
+        },
+      });
+      if (stagesRes.status === 404) {
+        setStages([]);
+      } else if (stagesRes.ok) {
+        const stagesData = await stagesRes.json();
+        const fetchedStages = stagesData.stages || [];
+        setStages(fetchedStages);
+      } else {
+        const stagesData = await stagesRes.json().catch(() => ({}));
+        setStages([]);
+      }
+
+      // Videos are project-level (backend has no board-scoped videos)
+      const videosRes = await fetch(`/api/projects/${projectId}/videos`, {
+        credentials: "include",
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          'Content-Type': 'application/json',
         },
       });
       if (videosRes.status === 404) {
@@ -289,12 +506,12 @@ export function KanbanBoard({
       } else if (videosRes.ok) {
         const videosData = await videosRes.json();
         const allVideos = videosData.videos || [];
-        const isCompletedOrArchived = (v: Video) =>
-          v.is_archived || v.is_completed || v.status === "Completed";
         const activeVideos = allVideos.filter(
-          (v: Video) => !isCompletedOrArchived(v)
+          (v: Video) => !v.is_archived && !v.is_completed
         );
-        const archived = allVideos.filter((v: Video) => isCompletedOrArchived(v));
+        const archived = allVideos.filter(
+          (v: Video) => v.is_archived || v.is_completed
+        );
         setVideos(activeVideos);
         setArchivedVideos(archived);
       } else {
@@ -307,64 +524,21 @@ export function KanbanBoard({
         setVideos([]);
         setArchivedVideos([]);
       }
-
-      const templatesRes = await fetch(`/api/projects/${projectId}/templates`, {
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-      });
-      if (templatesRes.ok) {
-        const templatesData = await templatesRes.json();
-        const templatesList: TemplateForBoard[] = templatesData.templates || [];
-        const byStage: Record<string, TemplateForBoard[]> = {};
-        for (const t of templatesList) {
-          const items = t.checklist_items || [];
-          const stagesInTemplate = new Set<string>();
-          for (const item of items) {
-            const stageName = item.stage_name || "";
-            if (stageName) stagesInTemplate.add(stageName);
-          }
-          for (const stageName of stagesInTemplate) {
-            if (!byStage[stageName]) byStage[stageName] = [];
-            byStage[stageName].push(t);
-          }
-        }
-        setTemplatesByStage(byStage);
-      } else {
-        setTemplatesByStage({});
-      }
     } catch (error) {
       console.error("Error fetching kanban data:", error);
       setStages([]);
       setVideos([]);
       setArchivedVideos([]);
-      setTemplatesByStage({});
       setError(null);
     } finally {
       setLoading(false);
     }
   };
 
-  const TEMPLATE_DRAG_PREFIX = "template::";
-
   const handleDragStart = (event: DragStartEvent) => {
     const { active } = event;
-    const idStr = String(active.id);
-    if (idStr.startsWith(TEMPLATE_DRAG_PREFIX)) {
-      const parts = idStr.slice(TEMPLATE_DRAG_PREFIX.length).split("::");
-      const [templateId, fromStage] = parts;
-      const template = getTemplatesForStage(fromStage).find((t) => t.id === templateId) ?? Object.values(templatesByStage).flat().find((t) => t.id === templateId);
-      if (template) {
-        setActiveTemplate({ template, fromStage });
-      }
-      setActiveVideo(null);
-    } else {
-      const video = videos.find((v) => v.id === active.id);
-      setActiveVideo(video || null);
-      setActiveTemplate(null);
-    }
+    const video = videos.find((v) => v.id === active.id);
+    setActiveVideo(video || null);
     setIsDragging(true);
   };
 
@@ -379,13 +553,11 @@ export function KanbanBoard({
     const overId = over.id as string;
 
     if (overId === "__completion_zone__") {
-      setIsOverCompletionZone(activeId.startsWith(TEMPLATE_DRAG_PREFIX) ? false : true);
+      setIsOverCompletionZone(true);
       return;
     } else {
       setIsOverCompletionZone(false);
     }
-
-    if (activeId.startsWith(TEMPLATE_DRAG_PREFIX)) return;
 
     const activeVideo = videos.find((v) => v.id === activeId);
     if (!activeVideo) return;
@@ -419,108 +591,20 @@ export function KanbanBoard({
 
   const handleDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event;
-    const activeId = active.id as string;
-
-    if (activeId.startsWith(TEMPLATE_DRAG_PREFIX)) {
-      setActiveTemplate(null);
-      setIsDragging(false);
-      setIsOverCompletionZone(false);
-      if (!over) return;
-      const parts = activeId.slice(TEMPLATE_DRAG_PREFIX.length).split("::");
-      const [templateId, fromStage] = parts;
-      const overId = String(over.id);
-      const targetStage = stages.some((s) => s.name === overId)
-        ? overId
-        : (() => {
-          for (const s of stages) {
-            const list = getTemplatesForStage(s.name);
-            if (list.some((t) => TEMPLATE_DRAG_PREFIX + t.id + "::" + s.name === overId)) return s.name;
-            if (list.some((t) => t.id === overId)) return s.name;
-          }
-          const overVideo = videos.find((v) => v.id === overId);
-          return overVideo?.status;
-        })();
-      if (!targetStage) return;
-      if (targetStage === fromStage) {
-        const list = getTemplatesForStage(fromStage).map((t) => t.id);
-        const idx = list.indexOf(templateId);
-        if (idx === -1) return;
-        let overIndex = list.length;
-        if (stages.some((s) => s.name === overId)) {
-          overIndex = list.length;
-        } else if (overId.startsWith(TEMPLATE_DRAG_PREFIX)) {
-          const overParts = overId.slice(TEMPLATE_DRAG_PREFIX.length).split("::");
-          const overStage = overParts[1];
-          if (overStage === fromStage) {
-            const overTemplateId = overParts[0];
-            const i = list.indexOf(overTemplateId);
-            if (i >= 0) overIndex = i;
-          }
-        }
-        const next = [...list];
-        next.splice(idx, 1);
-        next.splice(overIndex > idx ? overIndex - 1 : overIndex, 0, templateId);
-        setTemplateOrderInStage((prev: Record<string, string[]>) => ({ ...prev, [fromStage]: next }));
-      } else {
-        setTemplateStageOverride((prev: Record<string, string>) => ({ ...prev, [templateId]: targetStage }));
-        setTemplateOrderInStage((prev: Record<string, string[]>) => {
-          const current = prev[targetStage] || [];
-          if (current.includes(templateId)) return prev;
-          return { ...prev, [targetStage]: [...current, templateId] };
-        });
-        try {
-          const supabase = createClient();
-          const { data: { session } } = await supabase.auth.getSession();
-          const token = session?.access_token;
-          const res = await fetch(`/api/projects/${projectId}/templates/${templateId}`, {
-            method: "PATCH",
-            credentials: "include",
-            headers: {
-              "Content-Type": "application/json",
-              ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            },
-            body: JSON.stringify({ stage: targetStage }),
-            cache: "no-store",
-          });
-          if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            throw new Error(err.error || "Failed to update template stage");
-          }
-        } catch (err) {
-          setTemplateStageOverride((prev) => {
-            const next = { ...prev };
-            delete next[templateId];
-            return next;
-          });
-          setTemplateOrderInStage((prev) => {
-            const next = { ...prev };
-            if (next[targetStage]) {
-              next[targetStage] = next[targetStage].filter((id) => id !== templateId);
-            }
-            return next;
-          });
-          toast({
-            title: "Could not move template",
-            description: err instanceof Error ? err.message : "Please try again.",
-            variant: "destructive",
-          });
-        }
-      }
-      return;
-    }
-
     setActiveVideo(null);
     setIsDragging(false);
     setIsOverCompletionZone(false);
 
-    if (!over) return;
+    if (!over) {
+      return;
+    }
 
-    const videoId = activeId;
+    const videoId = active.id as string;
     const video = videos.find((v) => v.id === videoId);
 
     if (over.id === "__completion_zone__") {
       if (video) {
-        if (video.is_completed || video.status === "Completed") {
+        if (video.is_completed) {
           toast({
             title: "Already completed",
             description: "This video has already been marked as complete.",
@@ -555,7 +639,7 @@ export function KanbanBoard({
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
 
-      const res = await fetch(`/api/projects/${projectId}/videos/${videoId}`, {
+      const res = await apiFetch(`/api/projects/${projectId}/videos/${videoId}`, {
         method: "PATCH",
         credentials: "include",
         headers: {
@@ -590,95 +674,11 @@ export function KanbanBoard({
     v.title.toLowerCase().includes(archiveSearch.toLowerCase())
   );
 
-  const displayVideos = useMemo(() => {
-    const list = [...videos];
-    if (!optimisticVideo?.id) return list;
-    if (list.some((v) => v.id === optimisticVideo.id)) return list;
-    const normalized: Video = {
-      id: optimisticVideo.id,
-      title: optimisticVideo.title ?? "New item",
-      status: optimisticVideo.status ?? stages[0]?.name ?? "add",
-      checklist_stats: { total: 0, completed: 0 },
-      financial_summary: { income: 0, expenses: 0, net: 0 },
-      order_index: 0,
-      is_completed: false,
-      is_archived: false,
-      ...(typeof optimisticVideo.description === "string" && { description: optimisticVideo.description }),
-    };
-    return [normalized, ...list];
-  }, [videos, optimisticVideo, stages]);
-
-  const handleDeleteVideo = async (videoId: string) => {
-    if (!confirm("Delete this video? This cannot be undone.")) return;
-    try {
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      const res = await fetch(`/api/projects/${projectId}/videos/${videoId}`, {
-        method: "DELETE",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || "Failed to delete video");
-      }
-
-      toast({ title: "Video deleted" });
-      setVideos((prev) => prev.filter((v) => v.id !== videoId));
-      setArchivedVideos((prev) => prev.filter((v) => v.id !== videoId));
-    } catch (err) {
-      console.error("Error deleting video:", err);
-      toast({
-        title: "Could not delete video",
-        description: err instanceof Error ? err.message : "Please try again.",
-        variant: "destructive",
-      });
-    }
-  };
-
   const getVideosForStage = (stageName: string) => {
-    const stageVideos = displayVideos.filter((v) => v.status === stageName);
+    const stageVideos = videos.filter((v) => v.status === stageName);
     return stageVideos.sort(
       (a, b) => (a.order_index || 0) - (b.order_index || 0)
     );
-  };
-
-  const getTemplatesForStage = (stageName: string): TemplateForBoard[] => {
-    const fromApi = templatesByStage[stageName] || [];
-    const filtered = fromApi.filter((t) => {
-      const override = templateStageOverride[t.id];
-      return !override || override === stageName;
-    });
-    const allTemplatesFlat = Object.values(templatesByStage).flat();
-    const byId = new Map<string, TemplateForBoard>(allTemplatesFlat.map((t) => [t.id, t]));
-    for (const [templateId, overrideStage] of Object.entries(templateStageOverride)) {
-      if (overrideStage !== stageName) continue;
-      if (filtered.some((t) => t.id === templateId)) continue;
-      const movedTemplate = byId.get(templateId);
-      if (movedTemplate) filtered.push(movedTemplate);
-    }
-    const order = templateOrderInStage[stageName];
-    if (!order?.length) return filtered;
-    const orderById = new Map(filtered.map((t) => [t.id, t]));
-    const ordered: TemplateForBoard[] = [];
-    const seenIds = new Set<string>();
-    for (const id of order) {
-      const t = orderById.get(id);
-      if (t && !seenIds.has(t.id)) {
-        seenIds.add(t.id);
-        ordered.push(t);
-      }
-    }
-    for (const t of filtered) {
-      if (!seenIds.has(t.id)) ordered.push(t);
-    }
-    return ordered;
   };
 
   if (loading) {
@@ -721,13 +721,16 @@ export function KanbanBoard({
     <div className="flex flex-col h-full w-full overflow-hidden">
       { }
       <div className="flex-1 w-full min-w-0 overflow-x-auto overflow-y-auto">
-        <div className="inline-flex gap-5 min-h-full pb-4">
-          {stages.length === 0 ? (
+        {stages.length === 0 ? (
+          <div className="h-full w-full flex items-start justify-center pt-24">
             <BoardSetupWizard
               projectId={projectId}
               onColumnsCreated={() => setRefreshTrigger((prev) => prev + 1)}
+              onCreateColumn={createColumnInstantly}
             />
-          ) : (
+          </div>
+        ) : (
+          <div className="inline-flex gap-3 min-h-full pb-4">
             <DndContext
               sensors={sensors}
               collisionDetection={pointerWithin}
@@ -742,117 +745,116 @@ export function KanbanBoard({
             >
               {stages.map((stage) => {
                 const stageVideos = getVideosForStage(stage.name);
-                const sortableItems = stageVideos.map((v) => v.id);
                 return (
                   <SortableContext
                     key={stage.id}
-                    items={sortableItems}
+                    items={stageVideos.map((v) => v.id)}
                     strategy={verticalListSortingStrategy}
                   >
                     <KanbanColumn
+                      projectId={projectId}
                       stage={stage}
                       videos={stageVideos}
+                      allStages={stages.map(s => ({ id: s.id, name: s.name }))}
                       onVideoClick={onEditVideo}
-                      onDeleteVideo={handleDeleteVideo}
-                      templatesForStage={[]}
-                      templateDragPrefix={TEMPLATE_DRAG_PREFIX}
-                      projectId={projectId}
-                      onEditTemplate={onEditTemplate}
-                      onDeleteTemplate={onDeleteTemplate}
-                      onTemplateClick={onTemplateClick}
+                      onAddItem={onCreateVideo}
+                      onRename={(newName) => renameColumn(stage.id, newName)}
+                      onDelete={() => deleteColumn(stage.id, stage.name)}
+                      onVideoStatusChange={handleVideoStatusChange}
+                      isDragging={isDragging}
+                      activeVideo={activeVideo}
                     />
                   </SortableContext>
                 );
               })}
 
-              { }
+              {/* Completed/Archive Section */}
               <div
                 className={cn(
-                  "flex flex-col flex-shrink-0 bg-background/50 backdrop-blur-sm rounded-[5px] shadow-sm border border-[#e2e5e9] overflow-hidden transition-all duration-300 ease-in-out",
-                  showArchive ? "w-96" : "w-16 cursor-pointer hover:bg-muted/30"
+                  "flex flex-col flex-shrink-0 transition-all duration-300 ease-in-out rounded-xl",
+                  showArchive
+                    ? "w-72 bg-white/50 backdrop-blur-sm border border-gray-100"
+                    : "w-14 cursor-pointer bg-gray-50/50 hover:bg-gray-100/80 border border-gray-100 hover:border-gray-200 hover:shadow-sm"
                 )}
                 onClick={() => !showArchive && setShowArchive(true)}
               >
-                <div
-                  className={cn(
-                    "flex transition-all duration-300",
-                    showArchive
-                      ? "h-auto px-3 py-3 border-b border-[#e2e5e9] items-center gap-2 bg-muted/10 backdrop-blur-sm"
-                      : "h-full flex-col items-center py-4 gap-6"
-                  )}
-                  style={{ borderTop: "3px solid #10b981" }}
-                >
-                  {showArchive ? (
-                    <>
+                {showArchive ? (
+                  <div className="p-3">
+                    <div className="flex items-center gap-2 mb-3">
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
                           setShowArchive(false);
                         }}
-                        className="p-1 hover:bg-muted rounded-md transition-colors"
+                        className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
                       >
-                        <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                        <ChevronRight className="h-4 w-4" />
                       </button>
-                      <Archive className="h-4 w-4 text-muted-foreground" />
-                      <span className="text-sm font-medium text-foreground">
-                        Completed Videos
+                      <div className="h-6 w-6 rounded-lg bg-gray-100 flex items-center justify-center">
+                        <Check className="h-3.5 w-3.5 text-gray-500" />
+                      </div>
+                      <span className="text-sm font-medium text-gray-700">
+                        Completed
                       </span>
-                    </>
-                  ) : (
-                    <>
-                      <div className="p-1.5 rounded-md bg-muted/50 text-muted-foreground">
-                        <ChevronLeft className="h-4 w-4" />
-                      </div>
-
-                      <div className="flex-1 flex flex-col items-center justify-center gap-8">
-                        <div className="p-2 rounded-full bg-emerald-500/10 text-emerald-600 shadow-sm ring-1 ring-emerald-500/20">
-                          <Archive className="h-4 w-4" />
-                        </div>
-                        <span className="text-xs font-semibold text-muted-foreground/80 [writing-mode:vertical-rl] rotate-180 tracking-widest uppercase whitespace-nowrap">
-                          Completed
-                        </span>
-                      </div>
-
                       {archivedVideos.length > 0 && (
-                        <div className="mb-4">
-                          <span className="flex items-center justify-center w-7 h-7 rounded-full bg-emerald-500 text-xs font-bold text-white shadow-md ring-2 ring-background">
-                            {archivedVideos.length}
-                          </span>
-                        </div>
+                        <span className="ml-auto text-xs font-medium text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">
+                          {archivedVideos.length}
+                        </span>
                       )}
-                    </>
-                  )}
-                </div>
-
-                {showArchive && (
-                  <div className="flex-1 flex flex-col overflow-hidden">
-                    <div className="p-2 border-b border-[#e2e5e9]">
-                      <div className="relative">
-                        <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                        <Input
-                          placeholder="Search completed..."
-                          value={archiveSearch}
-                          onChange={(e) => setArchiveSearch(e.target.value)}
-                          className="pl-8 h-8 text-sm bg-background/50 border-[#e2e5e9] focus-visible:ring-1"
-                        />
-                      </div>
                     </div>
 
-                    <div className="flex-1 p-3 space-y-2 overflow-y-auto max-h-[calc(100vh-200px)]">
+                    <div className="space-y-1.5 max-h-[calc(100vh-240px)] overflow-y-auto">
                       {filteredArchivedVideos.length === 0 ? (
-                        <p className="text-center text-sm text-gray-400 py-4">
-                          {archiveSearch ? "No matches" : "No completed videos"}
-                        </p>
+                        <div className="flex flex-col items-center justify-center py-8 text-center">
+                          <div className="h-10 w-10 rounded-xl bg-gray-100 flex items-center justify-center mb-2">
+                            <Check className="h-5 w-5 text-gray-400" />
+                          </div>
+                          <span className="text-xs text-gray-400">
+                            {archiveSearch ? "No matches" : "No completed items"}
+                          </span>
+                        </div>
                       ) : (
                         filteredArchivedVideos.map((video) => (
                           <CompletedVideoCard
                             key={video.id}
                             video={video}
-                            onClick={() => onEditVideo(video.id, video as unknown as Record<string, unknown>)}
+                            projectId={projectId}
+                            onClick={() => onEditVideo(video.id)}
                           />
                         ))
                       )}
                     </div>
+                  </div>
+                ) : (
+                  <div className="h-full flex flex-col items-center py-4 gap-3 group">
+                    {/* Expand indicator */}
+                    <div className="p-1.5 rounded-lg bg-gray-100 group-hover:bg-gray-200 transition-colors">
+                      <ChevronLeft className="h-4 w-4 text-gray-400 group-hover:text-gray-600 transition-colors" />
+                    </div>
+
+                    <div className="flex-1 flex flex-col items-center justify-center gap-3">
+                      {/* Icon */}
+                      <div className="h-8 w-8 rounded-xl bg-gray-100 group-hover:bg-gray-200 flex items-center justify-center transition-colors">
+                        <Check className="h-4 w-4 text-gray-500 group-hover:text-gray-600 transition-colors" />
+                      </div>
+
+                      {/* Label */}
+                      <span className="text-[11px] font-medium text-gray-400 group-hover:text-gray-600 [writing-mode:vertical-rl] rotate-180 tracking-wider uppercase transition-colors">
+                        Completed
+                      </span>
+                    </div>
+
+                    {/* Count badge */}
+                    {archivedVideos.length > 0 && (
+                      <span className="text-[11px] font-medium text-gray-500 bg-gray-100 group-hover:bg-gray-200 px-2 py-1 rounded-full tabular-nums transition-colors">
+                        {archivedVideos.length}
+                      </span>
+                    )}
+
+                    {/* Click hint */}
+                    <span className="text-[9px] text-gray-300 group-hover:text-gray-400 transition-colors">
+                      Click
+                    </span>
                   </div>
                 )}
               </div>
@@ -870,30 +872,18 @@ export function KanbanBoard({
                 }}
               >
                 {activeVideo ? (
-                  <div className="w-full">
+                  <div style={{ width: 'var(--column-width, 280px)' }}>
                     <VideoCard
                       video={activeVideo}
                       onClick={() => { }}
                       isOverlay
-                      style={{
-                        height: activeVideo.attachments?.some(
-                          (a: any) => a.is_cover
-                        )
-                          ? "200px"
-                          : "120px",
-                      }}
                     />
                   </div>
-                ) : activeTemplate ? (
-                  <TemplateCardOverlay
-                    template={activeTemplate.template}
-                    stageColor={stages.find((s) => s.name === activeTemplate.fromStage)?.color}
-                  />
                 ) : null}
               </DragOverlay>
             </DndContext>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       { }
@@ -913,4 +903,4 @@ export function KanbanBoard({
       )}
     </div>
   );
-}
+});

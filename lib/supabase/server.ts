@@ -41,18 +41,26 @@ export async function createClient() {
 }
 
 export function createServiceClient() {
-  const serviceRoleKey =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  // Check both environment variable names (with and without NEXT_PUBLIC_)
+  const serviceRoleKey = 
+    process.env.SUPABASE_SERVICE_ROLE_KEY || 
     process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY;
-  if (!serviceRoleKey) {
+  
+  if (!serviceRoleKey || serviceRoleKey.trim() === "") {
     throw new Error(
-      "Service role key is required. Set SUPABASE_SERVICE_ROLE_KEY (or NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY) in .env.local. Get it from Supabase Dashboard → Settings → API → service_role key.",
+      "SUPABASE_SERVICE_ROLE_KEY or NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY is required for service client. " +
+      "Set it in your .env.local file (Supabase Dashboard → Settings → API → service_role key)."
     );
+  }
+
+  // Validate that it looks like a service role key (starts with 'eyJ' for JWT)
+  if (!serviceRoleKey.startsWith('eyJ')) {
+    console.warn("Service role key may be invalid - should start with 'eyJ' (JWT token)");
   }
 
   return createSupabaseClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    serviceRoleKey,
+    serviceRoleKey.trim(),
     {
       auth: {
         autoRefreshToken: false,

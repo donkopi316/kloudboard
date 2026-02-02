@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -94,7 +96,7 @@ export function CreateTemplateModal({
         headers.Authorization = `Bearer ${token}`;
       }
 
-      const response = await fetch(`/api/projects/${projectId}/stages`, {
+      const response = await apiFetch(`/api/projects/${projectId}/stages`, {
         credentials: "include",
         headers,
       });
@@ -167,7 +169,7 @@ export function CreateTemplateModal({
         ? `/api/projects/${projectId}/templates/${template.id}`
         : `/api/projects/${projectId}/templates`;
 
-      const method = template ? "PATCH" : "POST";
+      const method = template ? "PUT" : "POST";
 
       const headers: HeadersInit = {
         "Content-Type": "application/json",
@@ -175,6 +177,15 @@ export function CreateTemplateModal({
       if (token) {
         headers.Authorization = `Bearer ${token}`;
       }
+
+      console.log('[Create Template Modal] Submitting:', {
+        url,
+        method,
+        projectId,
+        hasToken: !!token,
+        templateName: name.trim(),
+        checklistItemsCount: checklistItems.filter((item) => item.title.trim()).length
+      });
 
       const response = await fetch(url, {
         method,
@@ -192,6 +203,13 @@ export function CreateTemplateModal({
               is_required: item.is_required,
             })),
         }),
+      });
+
+      console.log('[Create Template Modal] Response:', {
+        status: response.status,
+        statusText: response.statusText,
+        ok: response.ok,
+        url: response.url
       });
 
       if (!response.ok) {

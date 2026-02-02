@@ -171,7 +171,7 @@ export function SocialChannelCard({
 
   return (
     <div className={cn(
-      "bg-white rounded-2xl border border-gray-100 overflow-hidden transition-all hover:border-gray-200 hover:shadow-sm group",
+      "bg-white rounded-xl border border-gray-200 overflow-hidden transition-all hover:shadow-md group",
       hasError && "border-red-200"
     )}>
       <div className="px-5 py-4 flex items-center justify-between border-b border-gray-100">

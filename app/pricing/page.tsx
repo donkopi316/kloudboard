@@ -6,6 +6,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { apiFetch } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Check, Loader2, Minus, Zap, Layout, HardDrive } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -58,7 +59,7 @@ export default function PricingPage() {
         setCheckoutLoading(true);
 
         try {
-            const response = await fetch('/api/create-checkout-session', {
+            const response = await apiFetch('/api/create-checkout-session', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ planType: isAnnual ? 'annual' : 'monthly' }),

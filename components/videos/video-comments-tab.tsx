@@ -1,30 +1,33 @@
 "use client";
 
 import { useState, useEffect } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useToast } from "@/hooks/use-toast";
-import { Activity, User } from "lucide-react";
+import { User } from "lucide-react";
 import { VideoComment, VideoActivityLog } from "@/lib/types/video.types";
+import { cn } from "@/lib/utils";
 
 interface VideoCommentsTabProps {
   projectId: string;
   videoId: string;
   onChange?: () => void;
+  mode?: "activity" | "chat";
 }
 
 type ActivityItem =
   | { type: "comment"; data: VideoComment; date: Date }
   | { type: "log"; data: VideoActivityLog; date: Date };
 
-export function VideoCommentsTab({ projectId, videoId, onChange }: VideoCommentsTabProps) {
+export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activity" }: VideoCommentsTabProps) {
   const [comments, setComments] = useState<VideoComment[]>([]);
   const [logs, setLogs] = useState<VideoActivityLog[]>([]);
   const [newComment, setNewComment] = useState("");
   const [editingComment, setEditingComment] = useState<VideoComment | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [showDetails, setShowDetails] = useState(true);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
 
@@ -42,10 +45,10 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
 
   const fetchComments = async () => {
     try {
-      const response = await fetch(`/api/projects/${projectId}/videos/${videoId}/comments`, { credentials: "include" });
+      const response = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/comments`);
       if (response.ok) {
         const data = await response.json();
-        setComments(data);
+        setComments(Array.isArray(data?.comments) ? data.comments : []);
       }
     } catch (error) {
       console.error("Error fetching comments:", error);
@@ -54,10 +57,10 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
 
   const fetchLogs = async () => {
     try {
-      const response = await fetch(`/api/projects/${projectId}/videos/${videoId}/activity`, { credentials: "include" });
+      const response = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/activity`);
       if (response.ok) {
         const data = await response.json();
-        setLogs(data);
+        setLogs(Array.isArray(data?.activity) ? data.activity : []);
       }
     } catch (error) {
       console.error("Error fetching activity logs:", error);
@@ -65,57 +68,23 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
   };
 
   const handleAddComment = async () => {
-    const content = newComment.trim();
-    if (!content) return;
+    if (!newComment.trim()) return;
 
-    const tempId = `pending-${Date.now()}`;
-    const optimisticComment: VideoComment = {
-      id: tempId,
-      video_id: videoId,
-      user_id: "",
-      content,
-      is_edited: false,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-      user: { id: "", email: "", full_name: "You" },
-    };
-    setNewComment("");
-    setComments((prev) => [...prev, optimisticComment]);
     setSubmitting(true);
-
     try {
-      const headers: HeadersInit = { "Content-Type": "application/json" };
-      const response = await fetch(`/api/projects/${projectId}/videos/${videoId}/comments`, {
+      const response = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/comments`, {
         method: "POST",
-        headers,
-        body: JSON.stringify({ content }),
-        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: newComment }),
       });
 
-      const data = await response.json().catch(() => ({}));
-
-      if (response.ok && data && typeof data.id === "string") {
-        const created: VideoComment = {
-          id: data.id,
-          video_id: data.video_id ?? videoId,
-          user_id: data.user_id ?? "",
-          content: data.content ?? content,
-          is_edited: data.is_edited ?? false,
-          edited_at: data.edited_at,
-          created_at: data.created_at ?? optimisticComment.created_at,
-          updated_at: data.updated_at ?? optimisticComment.updated_at,
-          user: data.user ?? optimisticComment.user,
-        };
-        setComments((prev) => prev.map((c) => (c.id === tempId ? created : c)));
+      if (response.ok) {
+        setNewComment("");
+        await fetchComments();
         toast({ title: "Comment added" });
         if (onChange) onChange();
-      } else {
-        setComments((prev) => prev.filter((c) => c.id !== tempId));
-        const desc = [data?.error, data?.hint].filter(Boolean).join(" ") || response.statusText;
-        toast({ title: "Failed to add comment", description: desc || undefined, variant: "destructive" });
       }
     } catch (error) {
-      setComments((prev) => prev.filter((c) => c.id !== tempId));
       toast({ title: "Failed to add comment", variant: "destructive" });
     } finally {
       setSubmitting(false);
@@ -133,7 +102,6 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ content: newComment }),
-          credentials: "include",
         }
       );
 
@@ -147,12 +115,12 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
             prev.map((c) =>
               c.id === editingComment.id
                 ? {
-                    ...c,
-                    content: data.content ?? updatedContent,
-                    is_edited: data.is_edited ?? true,
-                    edited_at: data.edited_at ?? c.edited_at,
-                    updated_at: data.updated_at ?? c.updated_at,
-                  }
+                  ...c,
+                  content: data.content ?? updatedContent,
+                  is_edited: data.is_edited ?? true,
+                  edited_at: data.edited_at ?? c.edited_at,
+                  updated_at: data.updated_at ?? c.updated_at,
+                }
                 : c
             )
           );
@@ -173,7 +141,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
     try {
       const response = await fetch(
         `/api/projects/${projectId}/videos/${videoId}/comments/${commentId}`,
-        { method: "DELETE", credentials: "include" }
+        { method: "DELETE" }
       );
 
       if (response.ok) {
@@ -195,15 +163,6 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
     setEditingComment(null);
     setNewComment("");
   };
-
-  const items: ActivityItem[] = [
-    ...comments.map(c => ({ type: "comment" as const, data: c, date: new Date(c.created_at) })),
-    ...logs
-      .filter(l => l.action_type !== "add_comment")
-      .map(l => ({ type: "log" as const, data: l, date: new Date(l.created_at) }))
-  ].sort((a, b) => b.date.getTime() - a.date.getTime());
-
-  const filteredItems = showDetails ? items : items.filter(i => i.type === "comment");
 
   const renderLogMessage = (log: VideoActivityLog) => {
     const { action_type, details } = log;
@@ -252,151 +211,193 @@ export function VideoCommentsTab({ projectId, videoId, onChange }: VideoComments
             assigned <span className="italic">{details.title}</span> to {details.assigned_to ? "someone" : "unassigned"}
           </span>
         );
+      case "add_comment":
+        return <span>added a comment</span>;
       default:
         return <span>performed an action</span>;
     }
   };
 
-  return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500 to-fuchsia-600 text-white shadow-sm">
-            <Activity className="h-3.5 w-3.5" />
-          </span>
-          <h4 className="text-sm font-semibold text-violet-800 dark:text-violet-200">Comments and activity</h4>
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-8 text-xs text-violet-600/80 dark:text-violet-400/80 hover:text-violet-800 hover:bg-violet-100/80 dark:hover:bg-violet-900/40 rounded-lg"
-          onClick={() => setShowDetails(!showDetails)}
-        >
-          {showDetails ? "Hide details" : "Show details"}
-        </Button>
-      </div>
+  const formatDate = (dateStr: string) => {
+    const date = new Date(dateStr);
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMins / 60);
+    const diffDays = Math.floor(diffHours / 24);
 
-      { }
-      <div className="space-y-2">
-        {editingComment && (
-          <div className="flex items-center justify-between p-2.5 rounded-lg bg-violet-100/80 dark:bg-violet-900/30 border border-violet-200/60 dark:border-violet-800/40">
-            <p className="text-sm font-medium text-violet-800 dark:text-violet-200">Editing comment</p>
-            <Button variant="ghost" size="sm" onClick={cancelEdit} className="text-violet-600 dark:text-violet-400 rounded-lg">
-              Cancel
-            </Button>
-          </div>
-        )}
-        <div className="flex gap-3">
-          <Avatar className="h-8 w-8 mt-1 ring-2 ring-violet-200/80 dark:ring-violet-700/50 rounded-full">
-            <AvatarFallback className="text-xs bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white font-medium">
-              <User className="h-4 w-4" />
-            </AvatarFallback>
-          </Avatar>
-          <div className="flex-1 space-y-2">
-            <Textarea
-              placeholder="Write a comment..."
-              value={newComment}
-              onChange={(e) => setNewComment(e.target.value)}
-              rows={1}
-              className="min-h-[40px] resize-none py-2 border border-violet-200/80 dark:border-violet-700/50 rounded-xl placeholder:text-zinc-400 focus-visible:ring-violet-500 bg-white/80 dark:bg-zinc-800/50"
-            />
-            {(newComment.trim() || editingComment) && (
-              <div className="flex justify-end">
-                <Button
-                  onClick={editingComment ? handleEditComment : handleAddComment}
-                  disabled={submitting || !newComment.trim()}
-                  size="sm"
-                  className="bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:from-violet-600 hover:to-fuchsia-600 text-white border-0 shadow-md rounded-lg font-medium"
-                >
-                  {submitting ? "Sending..." : editingComment ? "Update" : "Save"}
-                </Button>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+    if (diffMins < 1) return "just now";
+    if (diffMins < 60) return `${diffMins}m ago`;
+    if (diffHours < 24) return `${diffHours}h ago`;
+    if (diffDays < 7) return `${diffDays}d ago`;
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  };
 
-      { }
-      <div className="space-y-6 max-h-[500px] overflow-y-auto pr-2">
+  // Activity mode - show all activity logs
+  if (mode === "activity") {
+    const activityItems = (Array.isArray(logs) ? [...logs] : []).sort((a, b) =>
+      new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+
+    return (
+      <div className="space-y-3 max-h-[400px] overflow-y-auto pr-1">
         {loading ? (
-          <div className="space-y-4">
+          <div className="space-y-3">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="flex gap-3">
-                <div className="h-8 w-8 rounded-full bg-gray-200 animate-pulse shrink-0" />
-                <div className="flex-1 space-y-2">
-                  <div className="h-4 w-3/4 rounded bg-gray-200 animate-pulse" />
-                  <div className="h-3 w-1/4 rounded bg-gray-200 animate-pulse" />
+              <div key={i} className="flex gap-2">
+                <div className="h-5 w-5 rounded-full bg-gray-200/60 animate-pulse flex-shrink-0" />
+                <div className="flex-1 space-y-1.5">
+                  <div className="h-3 w-3/4 rounded bg-gray-200/60 animate-pulse" />
+                  <div className="h-2.5 w-1/4 rounded bg-gray-200/60 animate-pulse" />
                 </div>
               </div>
             ))}
           </div>
-        ) : filteredItems.length === 0 ? (
-          <p className="text-sm text-violet-600/80 dark:text-violet-400/80 text-center py-8 rounded-xl bg-violet-50/50 dark:bg-violet-950/20 border border-dashed border-violet-200/60 dark:border-violet-800/40">
-            No activity yet.
+        ) : activityItems.length === 0 ? (
+          <p className="text-[12px] text-gray-400 text-center py-8">
+            No activity yet
           </p>
         ) : (
-          filteredItems.map((item) => {
-            const isComment = item.type === "comment";
-            const data = item.data;
-            const user = data.user;
-            const userName = user?.full_name || user?.email || "Unknown User";
+          activityItems.map((log) => {
+            const user = log.user;
+            const userName = user?.full_name || user?.email || "Unknown";
             const userInitials = (userName[0] || "U").toUpperCase();
 
-            const date = new Date(data.created_at);
-            const dateStr = new Intl.DateTimeFormat('en-US', {
-              month: 'short',
-              day: 'numeric',
-              year: 'numeric',
-              hour: 'numeric',
-              minute: 'numeric',
-              hour12: true
-            }).format(date);
-
             return (
-              <div key={`${item.type}-${data.id}`} className="flex gap-3 group p-3 rounded-xl hover:bg-violet-50/50 dark:hover:bg-violet-950/20 border border-transparent hover:border-violet-200/40 dark:hover:border-violet-800/30 transition-colors">
-                <Avatar className="h-8 w-8 mt-0.5 shrink-0 ring-2 ring-violet-200/60 dark:ring-violet-700/40 rounded-full">
-                  <AvatarFallback className="text-xs font-medium bg-gradient-to-br from-violet-500/80 to-fuchsia-500/80 text-white">
+              <div key={log.id} className="flex gap-2.5">
+                <Avatar className="h-6 w-6 mt-0.5 flex-shrink-0">
+                  <AvatarFallback className="text-[9px] font-medium bg-gray-100 text-gray-500">
                     {userInitials}
                   </AvatarFallback>
                 </Avatar>
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm text-zinc-800 dark:text-zinc-200">
-                    <span className="font-bold mr-1 text-violet-800 dark:text-violet-200">{userName}</span>
-                    {isComment ? (
-                      <span className="text-zinc-700 dark:text-zinc-300">{(data as VideoComment).content}</span>
-                    ) : (
-                      <span className="text-zinc-600 dark:text-zinc-400">{renderLogMessage(data as VideoActivityLog)}</span>
-                    )}
+                  <div className="text-[12px] text-gray-600 leading-relaxed">
+                    <span className="font-medium text-gray-800">{userName}</span>
+                    <span className="text-gray-500 ml-1">{renderLogMessage(log)}</span>
                   </div>
-
-                  <div className="flex items-center gap-2 mt-1">
-                    <span className="text-xs text-violet-500/80 dark:text-violet-400/80 hover:underline cursor-pointer">
-                      {dateStr}
-                    </span>
-                    {isComment && (data as VideoComment).is_edited && (
-                      <span className="text-xs text-muted-foreground">(edited)</span>
-                    )}
-                    {isComment && (
-                      <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <button
-                          className="text-xs text-muted-foreground hover:text-foreground underline"
-                          onClick={() => startEdit(data as VideoComment)}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          className="text-xs text-[#9CA3AF] hover:text-destructive underline"
-                          onClick={() => handleDeleteComment(data.id)}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                  <span className="text-[10px] text-gray-400">
+                    {formatDate(log.created_at)}
+                  </span>
                 </div>
               </div>
             );
           })
+        )}
+      </div>
+    );
+  }
+
+  // Chat mode - show comments with input
+  return (
+    <div className="flex flex-col h-full">
+      {/* Comment input at top */}
+      <div className="space-y-2 mb-4">
+        {editingComment && (
+          <div className="flex items-center justify-between px-2.5 py-2 bg-amber-50 border border-amber-200 rounded-lg">
+            <p className="text-[11px] text-amber-700">Editing comment</p>
+            <button
+              className="text-[11px] text-amber-600 hover:text-amber-800 font-medium"
+              onClick={cancelEdit}
+            >
+              Cancel
+            </button>
+          </div>
+        )}
+        <div className="flex gap-2.5">
+          <Avatar className="h-7 w-7 flex-shrink-0">
+            <AvatarFallback className="text-[10px] bg-gray-200 text-gray-600">
+              <User className="h-3.5 w-3.5" />
+            </AvatarFallback>
+          </Avatar>
+          <div className="flex-1 space-y-2">
+            <Textarea
+              placeholder="Write a comment... Use @ to mention"
+              value={newComment}
+              onChange={(e) => setNewComment(e.target.value)}
+              rows={2}
+              className="min-h-[52px] resize-none text-[12px] bg-white border border-gray-200 rounded-lg focus:border-gray-300 focus:ring-1 focus:ring-gray-300 py-2 px-3 placeholder:text-gray-400 transition-colors"
+            />
+            <div className="flex justify-end">
+              <Button
+                onClick={editingComment ? handleEditComment : handleAddComment}
+                disabled={submitting || !newComment.trim()}
+                size="sm"
+                className="h-7 px-3 text-[11px] font-medium bg-gray-900 text-white hover:bg-gray-800 disabled:bg-gray-200 disabled:text-gray-400"
+              >
+                {submitting ? "Posting..." : editingComment ? "Update" : "Post"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Comments list */}
+      <div className="flex-1 space-y-3 overflow-y-auto pr-1">
+        {loading ? (
+          <div className="space-y-3">
+            {[1, 2].map((i) => (
+              <div key={i} className="flex gap-2">
+                <div className="h-6 w-6 rounded-full bg-gray-200/60 animate-pulse flex-shrink-0" />
+                <div className="flex-1 space-y-1.5">
+                  <div className="h-3 w-3/4 rounded bg-gray-200/60 animate-pulse" />
+                  <div className="h-2.5 w-1/4 rounded bg-gray-200/60 animate-pulse" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : comments.length === 0 ? (
+          <div className="text-center py-8">
+            <p className="text-[12px] text-gray-400 mb-1">No comments yet</p>
+            <p className="text-[11px] text-gray-400">Be the first to comment</p>
+          </div>
+        ) : (
+          comments
+            .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+            .map((comment) => {
+              const user = comment.user;
+              const userName = user?.full_name || user?.email || "Unknown";
+              const userInitials = (userName[0] || "U").toUpperCase();
+
+              return (
+                <div key={comment.id} className="flex gap-2.5 group">
+                  <Avatar className="h-6 w-6 mt-0.5 flex-shrink-0">
+                    <AvatarFallback className="text-[9px] font-medium bg-gray-200 text-gray-600">
+                      {userInitials}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="flex-1 min-w-0">
+                    <div className="bg-gray-50 rounded-lg px-3 py-2">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="text-[12px] font-medium text-gray-800">{userName}</span>
+                        <span className="text-[10px] text-gray-400">
+                          {formatDate(comment.created_at)}
+                        </span>
+                        {comment.is_edited && (
+                          <span className="text-[10px] text-gray-400">(edited)</span>
+                        )}
+                      </div>
+                      <p className="text-[12px] text-gray-700 leading-relaxed">
+                        {comment.content}
+                      </p>
+                    </div>
+                    <div className="flex gap-2 mt-1 ml-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <button
+                        className="text-[10px] text-gray-400 hover:text-gray-600"
+                        onClick={() => startEdit(comment)}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        className="text-[10px] text-gray-400 hover:text-red-500"
+                        onClick={() => handleDeleteComment(comment.id)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
         )}
       </div>
     </div>

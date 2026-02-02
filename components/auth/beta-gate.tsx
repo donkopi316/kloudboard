@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 
@@ -73,15 +72,10 @@ export function BetaGate({ children, userEmail }: BetaGateProps) {
     checkBetaStatus();
   }, [userEmail]);
 
+  // Render children during loading - beta check runs in background
+  // Only show blocking UI if user is not allowed
   if (status === 'loading') {
-    return (
-      <div className="h-full w-full flex items-center justify-center bg-gray-50" style={{ paddingBottom: '10vh' }}>
-        <div className="text-center">
-          <Loader2 className="h-8 w-8 animate-spin text-blue-600 mx-auto mb-4" />
-          <p className="text-gray-500">Checking beta status...</p>
-        </div>
-      </div>
-    );
+    return <div className="h-full w-full overflow-hidden">{children}</div>;
   }
 
   if (status === 'not_listed') {

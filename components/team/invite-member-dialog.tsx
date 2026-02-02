@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -107,7 +109,7 @@ export function InviteMemberDialog({
   const loadTemplates = useCallback(async () => {
     setLoadingTemplates(true);
     try {
-      const response = await fetch(`/api/projects/${projectId}/permissions`, {
+      const response = await apiFetch(`/api/projects/${projectId}/permissions`, {
         headers: await getAuthHeaders(),
       });
       if (!response.ok) return;
@@ -169,7 +171,7 @@ export function InviteMemberDialog({
     setSavingTemplate(true);
     try {
       const dbPermissions = toDbPermissions(permissions, userType);
-      const response = await fetch(`/api/projects/${projectId}/permissions`, {
+      const response = await apiFetch(`/api/projects/${projectId}/permissions`, {
         method: "POST",
         headers: await getAuthHeaders(),
         body: JSON.stringify({

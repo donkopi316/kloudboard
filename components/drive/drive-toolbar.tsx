@@ -11,9 +11,7 @@ import {
   Home,
   Plus,
   FileText,
-  Search,
 } from "lucide-react";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -41,8 +39,6 @@ interface DriveToolbarProps {
   onDeleteSelected?: () => void;
   folderPath?: { id: string; name: string }[];
   onNavigateToFolder?: (index: number) => void;
-  searchQuery?: string;
-  onSearchChange?: (query: string) => void;
 }
 
 export function DriveToolbar({
@@ -61,14 +57,12 @@ export function DriveToolbar({
   onDeleteSelected,
   folderPath = [],
   onNavigateToFolder,
-  searchQuery = "",
-  onSearchChange,
 }: DriveToolbarProps) {
   return (
-    <div className="flex flex-col border-b border-[#e2e5e9]">
-      { }
+    <div className="flex flex-col border-b border-[#E4E7EB]">
+      {/* Breadcrumb */}
       {folderPath.length > 0 && (
-        <div className="flex items-center gap-1 px-6 py-2 text-sm border-b bg-muted/30">
+        <div className="flex items-center gap-1 px-5 py-2 text-sm border-b border-[#E4E7EB] bg-gray-50/50">
           <button
             onClick={() => onNavigateToFolder?.(-1)}
             className="flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors"
@@ -98,20 +92,20 @@ export function DriveToolbar({
         </div>
       )}
 
-      <div className="flex h-14 items-center justify-between gap-4 px-6">
-        <div className="flex items-center gap-2">
+      <div className="flex h-14 items-center justify-between gap-4 px-5">
+        <div className="flex items-center gap-3">
           {selectedCount > 0 ? (
             <>
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={onClearSelection}
-                className="h-9 gap-2"
+                className="h-9 gap-2 text-muted-foreground hover:text-foreground"
               >
                 <X className="h-4 w-4" />
                 <span>{selectedCount} selected</span>
               </Button>
-              <div className="h-6 w-px bg-border" />
+              <div className="h-6 w-px bg-[#E4E7EB]" />
               <Button
                 variant="ghost"
                 size="sm"
@@ -136,9 +130,9 @@ export function DriveToolbar({
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-[29px] gap-2 !rounded-[5px] border-[#E0E7ED] bg-white text-[#1A202C] hover:bg-gray-50 hover:border-gray-300 active:bg-gray-100 cursor-pointer shadow-none hover:shadow-none"
+                    className="h-9 gap-2 border-[#E4E7EB]"
                   >
-                    <Plus className="h-4 w-4 text-[#1A202C]" />
+                    <Plus className="h-4 w-4" />
                     <span className="hidden sm:inline">New</span>
                   </Button>
                 </DropdownMenuTrigger>
@@ -157,44 +151,24 @@ export function DriveToolbar({
               <Button
                 size="sm"
                 onClick={onUpload}
-                className="h-[29px] gap-2 !rounded-[5px] border-0 bg-[#2563EB] text-white shadow-none hover:shadow-none hover:bg-[#1d4ed8] active:bg-[#1e40af]"
+                className="h-9 gap-2 bg-gray-900 text-white hover:bg-gray-800"
               >
-                <Upload className="h-4 w-4 text-white" />
+                <Upload className="h-4 w-4" />
                 <span className="hidden sm:inline">Upload</span>
               </Button>
             </>
           )}
         </div>
 
-        { }
-        <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#C2CAD4]" />
-          <Input
-            type="text"
-            placeholder="Search files..."
-            value={searchQuery}
-            onChange={(e) => onSearchChange?.(e.target.value)}
-            className="h-9 w-full pl-9 pr-8 bg-white border-[#E4E7EB] placeholder:text-[#C2CAD4] rounded-[5px] shadow-none"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => onSearchChange?.("")}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="outline"
                 size="sm"
-                className="h-[29px] gap-2 !rounded-[5px] border-[#E4E7EB] bg-white text-[#6B7280] hover:bg-gray-50 hover:border-gray-300 shadow-none hover:shadow-none"
+                className="h-9 gap-2 border-[#E4E7EB]"
               >
-                <ArrowUpDown className="h-4 w-4 text-[#6B7280]" />
+                <ArrowUpDown className="h-4 w-4" />
                 <span className="hidden sm:inline">Sort</span>
               </Button>
             </DropdownMenuTrigger>
@@ -214,37 +188,37 @@ export function DriveToolbar({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <div className="flex items-center rounded-[5px] border border-[#E4E7EB] overflow-hidden shadow-none">
+          <div className="flex items-center rounded-md border border-[#E4E7EB] overflow-hidden">
             <Button
               variant="ghost"
               size="icon"
               onClick={() => onViewModeChange("grid")}
               className={cn(
-                "h-[27px] w-[27px] rounded-r-none border-0 shadow-none hover:shadow-none",
-                viewMode === "grid" ? "bg-[#F3F4F6]" : "bg-white",
+                "h-8 w-8 rounded-none",
+                viewMode === "grid" ? "bg-gray-100" : "bg-white hover:bg-gray-50",
               )}
             >
               <Grid3x3
                 className={cn(
                   "h-4 w-4",
-                  viewMode === "grid" ? "text-[#374151]" : "text-[#6B7280]",
+                  viewMode === "grid" ? "text-gray-900" : "text-muted-foreground",
                 )}
               />
             </Button>
-            <div className="h-6 w-px bg-[#E4E7EB]" />
+            <div className="h-5 w-px bg-[#E4E7EB]" />
             <Button
               variant="ghost"
               size="icon"
               onClick={() => onViewModeChange("list")}
               className={cn(
-                "h-[27px] w-[27px] rounded-l-none border-0 shadow-none hover:shadow-none",
-                viewMode === "list" ? "bg-[#F3F4F6]" : "bg-white",
+                "h-8 w-8 rounded-none",
+                viewMode === "list" ? "bg-gray-100" : "bg-white hover:bg-gray-50",
               )}
             >
               <List
                 className={cn(
                   "h-4 w-4",
-                  viewMode === "list" ? "text-[#374151]" : "text-[#6B7280]",
+                  viewMode === "list" ? "text-gray-900" : "text-muted-foreground",
                 )}
               />
             </Button>

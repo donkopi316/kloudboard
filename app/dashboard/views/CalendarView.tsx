@@ -3,6 +3,8 @@
 export const dynamic = "force-dynamic";
 
 import { useState, useEffect, useCallback } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
@@ -197,7 +199,7 @@ function CalendarPageContent() {
 
   const handleConnectGoogle = async () => {
     try {
-      const response = await fetch("/api/google/auth");
+      const response = await fetch("/api/social/google/auth");
       const { authUrl } = await response.json();
       window.location.href = authUrl;
     } catch (error) {
@@ -211,7 +213,7 @@ function CalendarPageContent() {
 
   const handleDisconnectGoogle = async () => {
     try {
-      const response = await fetch("/api/google/disconnect", {
+      const response = await fetch("/api/social/google/disconnect", {
         method: "POST",
       });
       if (response.ok) {
@@ -309,15 +311,13 @@ function CalendarPageContent() {
 
     setLoading(true);
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http:";
-      const supabase = createClient();
       const {
         data: { session },
       } = await supabase.auth.getSession();
       const token = session?.access_token;
 
       const response = await fetch(
-        `${baseUrl}/projects/${currentProjectId}/videos`,
+        `/api/projects/${currentProjectId}/videos`,
         {
           headers: {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -349,15 +349,13 @@ function CalendarPageContent() {
     if (!currentProjectId) return;
 
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http:";
-      const supabase = createClient();
       const {
         data: { session },
       } = await supabase.auth.getSession();
       const token = session?.access_token;
 
       const response = await fetch(
-        `${baseUrl}/meetings?projectId=${currentProjectId}`,
+        `/api/meetings?projectId=${currentProjectId}`,
         {
           headers: {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -381,15 +379,13 @@ function CalendarPageContent() {
     if (!currentProjectId) return;
 
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http:";
-      const supabase = createClient();
       const {
         data: { session },
       } = await supabase.auth.getSession();
       const token = session?.access_token;
 
       const response = await fetch(
-        `${baseUrl}/events?projectId=${currentProjectId}`,
+        `/api/events?projectId=${currentProjectId}`,
         {
           headers: {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -414,15 +410,13 @@ function CalendarPageContent() {
       const now = new Date();
       now.setHours(0, 0, 0, 0);
 
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http:";
-      const supabase = createClient();
       const {
         data: { session },
       } = await supabase.auth.getSession();
       const token = session?.access_token;
 
       const recurringResponse = await fetch(
-        `${baseUrl}/projects/${currentProjectId}/economy/recurring-costs`,
+        `/api/projects/${currentProjectId}/economy/recurring-costs`,
         {
           headers: {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -468,7 +462,7 @@ function CalendarPageContent() {
       }
 
       const expensesResponse = await fetch(
-        `${baseUrl}/projects/${currentProjectId}/economy/expenses`,
+        `/api/projects/${currentProjectId}/economy/expenses`,
         {
           headers: {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -665,15 +659,12 @@ function CalendarPageContent() {
     try {
       const eventId =
         selectedEvent.id || selectedEvent.uniqueKey?.replace("reminder-", "");
-      let baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http:";
-      baseUrl = baseUrl.replace(/\/api\/?$/, "");
-      const supabase = createClient();
       const {
         data: { session },
       } = await supabase.auth.getSession();
       const token = session?.access_token;
 
-      const response = await fetch(`${baseUrl}/api/events/${eventId}`, {
+      const response = await apiFetch(`/api/events/${eventId}`, {
         method: "DELETE",
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -800,7 +791,7 @@ function CalendarPageContent() {
               variant="outline"
               size="sm"
               onClick={navigateToday}
-              className="h-8 px-3 text-sm text-gray-600 hover:text-gray-900 border-gray-200 !rounded-[5px]"
+              className="h-8 px-3 text-sm text-gray-600 hover:text-gray-900 border-gray-200 rounded-[5px]!"
             >
               Today
             </Button>
@@ -812,13 +803,19 @@ function CalendarPageContent() {
             <CalendarSidebar onNewEvent={() => setEventDialogOpen(true)} />
 
             <div className="flex-1 flex flex-col bg-white min-h-0 overflow-y-auto visible-scrollbar">
-              {view === "month" && <MonthView onDayClick={handleDayClick} />}
+              {view === "month" && (
+                <MonthView
+                  onDayClick={handleDayClick}
+                  onNewEvent={() => setEventDialogOpen(true)}
+                />
+              )}
               {view === "week" && (
                 <WeekView
                   onEventClick={handleEventClick}
                   onTimeSlotClick={handleTimeSlotClick}
                   onRangeSelect={handleRangeSelect}
-                  onClearDragState={() => { }}
+                  onClearDragState={() => {}}
+                  onNewEvent={() => setEventDialogOpen(true)}
                 />
               )}
               {view === "day" && (
@@ -826,7 +823,8 @@ function CalendarPageContent() {
                   onEventClick={handleEventClick}
                   onTimeSlotClick={handleTimeSlotClick}
                   onRangeSelect={handleRangeSelect}
-                  onClearDragState={() => { }}
+                  onClearDragState={() => {}}
+                  onNewEvent={() => setEventDialogOpen(true)}
                 />
               )}
             </div>

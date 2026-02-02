@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useCallback } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { format, parseISO } from "date-fns";
 import { Button } from "@/components/ui/button";
@@ -21,7 +23,7 @@ import { createClient } from "@/lib/supabase/client";
 interface Event {
   id?: string;
   uniqueKey: string;
-  type: "video" | "meeting" | "reminder";
+  type: "deadline" | "meeting" | "reminder" | "video";
   title: string;
   all_day?: boolean;
   event_date?: string;
@@ -45,26 +47,33 @@ interface DayDetailsDialogProps {
 }
 
 const EVENT_TYPE_CONFIG = {
+  deadline: {
+    label: "Deadline",
+    icon: Clock,
+    bgColor: "bg-amber-50",
+    textColor: "text-amber-700",
+    borderColor: "border-amber-100",
+  },
+  meeting: {
+    label: "Meeting",
+    icon: Users,
+    bgColor: "bg-emerald-50",
+    textColor: "text-emerald-700",
+    borderColor: "border-emerald-100",
+  },
+  reminder: {
+    label: "Event",
+    icon: Bell,
+    bgColor: "bg-gray-100",
+    textColor: "text-gray-700",
+    borderColor: "border-gray-200",
+  },
   video: {
     label: "Video",
     icon: Video,
     bgColor: "bg-blue-50",
     textColor: "text-blue-700",
     borderColor: "border-blue-100",
-  },
-  meeting: {
-    label: "Meeting",
-    icon: Users,
-    bgColor: "bg-green-50",
-    textColor: "text-green-700",
-    borderColor: "border-green-100",
-  },
-  reminder: {
-    label: "Event",
-    icon: Bell,
-    bgColor: "bg-purple-50",
-    textColor: "text-purple-700",
-    borderColor: "border-purple-100",
   },
 } as const;
 
@@ -103,15 +112,12 @@ export function DayDetailsDialog({
 
       try {
         const eventIdClean = eventId.replace("reminder-", "");
-        let baseUrl =
-          process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
-        baseUrl = baseUrl.replace(/\/api\/?$/, "");
         const supabase = createClient();
         const {
           data: { session },
         } = await supabase.auth.getSession();
 
-        const response = await fetch(`${baseUrl}/api/events/${eventIdClean}`, {
+        const response = await apiFetch(`/api/events/${eventIdClean}`, {
           method: "DELETE",
           headers: {
             "Content-Type": "application/json",
@@ -141,17 +147,17 @@ export function DayDetailsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px] p-0 overflow-hidden bg-[#f9fafb]">
-        <header className="bg-gradient-to-br from-gray-50 to-white px-6 pt-6 pb-4">
-          <p className="text-sm text-gray-500 font-medium mb-1">
+      <DialogContent className="sm:max-w-[500px] p-0 overflow-hidden bg-white rounded-2xl border border-gray-100">
+        <header className="px-6 pt-6 pb-4 border-b border-gray-100">
+          <p className="text-[13px] text-gray-500 font-medium mb-1">
             {format(date, "EEEE")}
           </p>
-          <DialogTitle className="text-2xl font-bold text-gray-900">
+          <DialogTitle className="text-xl font-semibold text-gray-900">
             {format(date, "MMMM d, yyyy")}
           </DialogTitle>
         </header>
 
-        <div className="p-6 pt-4 space-y-4 bg-white">
+        <div className="p-6 pt-4 space-y-4">
           {events.length === 0 ? (
             <EmptyState onAddEvent={onAddEvent} />
           ) : (
@@ -167,7 +173,7 @@ export function DayDetailsDialog({
             <Button
               onClick={onAddEvent}
               variant="outline"
-              className="w-full rounded-lg border-dashed"
+              className="w-full rounded-xl border-dashed border-gray-200 hover:border-gray-300 hover:bg-gray-50/50 text-gray-600"
             >
               <Plus className="mr-2 h-4 w-4" />
               Add Event
@@ -182,14 +188,14 @@ export function DayDetailsDialog({
 function EmptyState({ onAddEvent }: { onAddEvent: () => void }) {
   return (
     <div className="text-center py-12">
-      <div className="w-16 h-16 mx-auto mb-4 bg-gray-100 rounded-full flex items-center justify-center">
-        <CalendarIcon className="h-8 w-8 text-gray-400" />
+      <div className="w-14 h-14 mx-auto mb-4 bg-gray-100 rounded-2xl flex items-center justify-center">
+        <CalendarIcon className="h-6 w-6 text-gray-400" />
       </div>
-      <p className="text-gray-500 text-sm mb-4">No events scheduled</p>
+      <p className="text-gray-500 text-[13px] mb-4">No events scheduled</p>
       <Button
         onClick={onAddEvent}
         size="sm"
-        className="rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-sm hover:shadow-md"
+        className="rounded-xl bg-gray-900 text-white hover:bg-gray-800"
       >
         <Plus className="mr-2 h-4 w-4" />
         Add Event
@@ -207,7 +213,7 @@ interface EventListProps {
 
 function EventList({ events, deletingId, onEdit, onDelete }: EventListProps) {
   return (
-    <div className="space-y-3 max-h-[400px] overflow-y-auto custom-scrollbar pr-1">
+    <div className="space-y-2 max-h-[400px] overflow-y-auto pr-1">
       {events.map((event) => (
         <EventCard
           key={event.uniqueKey || event.id}
@@ -233,7 +239,7 @@ function EventCard({ event, isDeleting, onEdit, onDelete }: EventCardProps) {
   const IconComponent = config.icon;
 
   return (
-    <div className="p-4 rounded-xl border border-gray-100 bg-white hover:shadow-sm transition-all duration-200 group relative">
+    <div className="p-4 rounded-xl border border-gray-100 bg-gray-50/50 hover:bg-gray-50 transition-all duration-200 group relative">
       <div className="flex items-center justify-between mb-3">
         <EventBadge
           event={event}
@@ -250,7 +256,7 @@ function EventCard({ event, isDeleting, onEdit, onDelete }: EventCardProps) {
         )}
       </div>
 
-      <h3 className="text-base font-semibold text-gray-900 mb-2">
+      <h3 className="text-[15px] font-medium text-gray-900 mb-2">
         {event.title}
       </h3>
 
@@ -276,7 +282,7 @@ function EventBadge({ event, config, IconComponent }: EventBadgeProps) {
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${config.bgColor} ${config.textColor} border ${config.borderColor}`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium ${config.bgColor} ${config.textColor} border ${config.borderColor}`}
       style={event.type === "reminder" ? customStyle : undefined}
     >
       <IconComponent className="h-3 w-3" />
@@ -299,11 +305,11 @@ function EventActions({
   onDelete,
 }: EventActionsProps) {
   return (
-    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+    <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
       <Button
         variant="ghost"
         size="icon"
-        className="h-7 w-7 text-gray-400 hover:text-blue-600 hover:bg-blue-50"
+        className="h-7 w-7 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg"
         onClick={() => onEdit(event)}
         aria-label="Edit event"
       >
@@ -312,7 +318,7 @@ function EventActions({
       <Button
         variant="ghost"
         size="icon"
-        className="h-7 w-7 text-gray-400 hover:text-red-600 hover:bg-red-50"
+        className="h-7 w-7 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg"
         onClick={() => onDelete(event.uniqueKey, event.type)}
         disabled={isDeleting}
         aria-label="Delete event"
@@ -332,7 +338,9 @@ function EventDetails({ event }: { event: Event }) {
     <div className="space-y-2">
       {event.type === "meeting" && <MeetingDetails event={event} />}
       {event.type === "reminder" && <ReminderDetails event={event} />}
-      {event.type === "video" && <VideoDetails event={event} />}
+      {(event.type === "deadline" || event.type === "video") && (
+        <VideoDetails event={event} />
+      )}
     </div>
   );
 }
@@ -342,8 +350,8 @@ function MeetingDetails({ event }: { event: Event }) {
 
   return (
     <>
-      <div className="flex items-center gap-2 text-sm text-gray-600">
-        <Clock className="h-4 w-4 text-gray-400" />
+      <div className="flex items-center gap-2 text-[13px] text-gray-500">
+        <Clock className="h-3.5 w-3.5 text-gray-400" />
         <span>
           {format(parseISO(event.start_time), "h:mm a")} -{" "}
           {format(parseISO(event.end_time), "h:mm a")}
@@ -354,7 +362,7 @@ function MeetingDetails({ event }: { event: Event }) {
           href={event.meet_link}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-green-700 bg-green-50 hover:bg-green-100 rounded-lg transition-colors"
+          className="inline-flex items-center gap-2 px-3 py-2 text-[13px] font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors"
         >
           <Video className="h-4 w-4" />
           Join Meeting
@@ -369,8 +377,8 @@ function ReminderDetails({ event }: { event: Event }) {
 
   return (
     <>
-      <div className="flex items-center gap-2 text-sm text-gray-600">
-        <Clock className="h-4 w-4 text-gray-400" />
+      <div className="flex items-center gap-2 text-[13px] text-gray-500">
+        <Clock className="h-3.5 w-3.5 text-gray-400" />
         <span>
           {event.all_day
             ? "All day"
@@ -378,7 +386,7 @@ function ReminderDetails({ event }: { event: Event }) {
         </span>
       </div>
       {event.description && (
-        <p className="text-sm text-gray-600 bg-gray-50 px-3 py-2 rounded-lg leading-relaxed">
+        <p className="text-[13px] text-gray-600 bg-gray-100/50 px-3 py-2 rounded-xl leading-relaxed">
           {event.description}
         </p>
       )}
@@ -391,12 +399,12 @@ function VideoDetails({ event }: { event: Event }) {
 
   return (
     <>
-      <div className="flex items-center gap-2 text-sm text-gray-600">
-        <Clock className="h-4 w-4 text-gray-400" />
+      <div className="flex items-center gap-2 text-[13px] text-gray-500">
+        <Clock className="h-3.5 w-3.5 text-gray-400" />
         <span>Due: {format(parseISO(event.due_date), "h:mm a")}</span>
       </div>
       {event.status && (
-        <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-gray-100 text-gray-700">
+        <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-medium bg-gray-100 text-gray-600">
           {event.status}
         </span>
       )}

@@ -1,17 +1,16 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+
+import { apiFetch } from "@/lib/api-client";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
-import { Loader2, DollarSign, AlertCircle, Check, Users } from "lucide-react";
+import { Loader2, AlertCircle, Check, UserPlus } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { ContributorSelection } from "@/lib/types/economy.types";
-import { createClient } from "@/lib/supabase/client";
+import { cn } from "@/lib/utils";
 
 interface VideoCompletionModalProps {
   open: boolean;
@@ -93,24 +92,11 @@ export function VideoCompletionModal({
     try {
       setLoading(true);
 
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-      const authHeaders = {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      };
-
-      const teamRes = await fetch(`/api/projects/${projectId}/team`, {
-        credentials: "include",
-        headers: authHeaders,
-      });
+      const teamRes = await apiFetch(`/api/projects/${projectId}/team`);
       if (!teamRes.ok) throw new Error("Failed to fetch team");
       const teamData = await teamRes.json();
 
-      const profilesRes = await fetch(`/api/projects/${projectId}/payment-profiles`, {
-        credentials: "include",
-        headers: authHeaders,
-      });
+      const profilesRes = await apiFetch(`/api/projects/${projectId}/payment-profiles`);
       let profilesMap = new Map<string, number>();
 
       if (profilesRes.ok) {
@@ -127,17 +113,20 @@ export function VideoCompletionModal({
             let payoutRate = profilesMap.get(m.user_id) || 0;
 
             try {
-              const configRes = await fetch(`/api/projects/${projectId}/team/${m.id}/payout-config`, {
-                credentials: "include",
-                headers: authHeaders,
-              });
+              const configRes = await apiFetch(`/api/projects/${projectId}/team/${m.id}/payout-config`);
               if (configRes.ok) {
                 const configData = await configRes.json();
                 if (configData.config?.type === 'per_item' && configData.config?.amount > 0) {
                   payoutRate = configData.config.amount;
                 }
+              } else if (configRes.status === 404) {
+                // Endpoint doesn't exist yet - silently ignore
+              } else {
+                // Only log non-404 errors
+                console.warn("Error fetching payout config:", configRes.status, configRes.statusText);
               }
             } catch (e) {
+              // Network errors only
               console.error("Error fetching payout config:", e);
             }
 
@@ -205,17 +194,9 @@ export function VideoCompletionModal({
         amount_override: c.amount !== c.default_rate ? c.amount : undefined,
       }));
 
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      const res = await fetch(`/api/projects/${projectId}/videos/${videoId}/complete`, {
+      const res = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/complete`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        credentials: "include",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ contributors }),
       });
 
@@ -266,145 +247,115 @@ export function VideoCompletionModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg bg-[#ffffff]" style={{ paddingBottom: "10vh" }}>
+      <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Check className="h-5 w-5 text-green-600" />
-            Complete Video
-          </DialogTitle>
-          <DialogDescription>
-            Select contributors for "<span className="font-medium">{videoTitle}</span>" and confirm payouts.
-          </DialogDescription>
+          <DialogTitle>Complete "{videoTitle}"</DialogTitle>
         </DialogHeader>
 
-        <div className="py-4">
-          {loading ? (
-            <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-            </div>
-          ) : teamMembers.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">
-              <Users className="h-12 w-12 mx-auto mb-2 opacity-50" />
-              <p>No team members found.</p>
-              <p className="text-sm">Add team members to assign payouts.</p>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <Label className="text-sm font-medium">
-                Who contributed to this video?
-              </Label>
+        {loading ? (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          </div>
+        ) : teamMembers.length === 0 ? (
+          <div className="py-6 text-center">
+            <UserPlus className="h-8 w-8 text-muted-foreground/50 mx-auto mb-3" />
+            <p className="text-sm text-muted-foreground">
+              No team members to assign payouts.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-1">
+            {teamMembers.map((member) => {
+              const isSelected = selectedContributors.has(member.user_id);
+              const contributor = selectedContributors.get(member.user_id);
 
-              <div className="space-y-2 max-h-[300px] overflow-y-auto pr-2">
-                {teamMembers.map((member) => {
-                  const isSelected = selectedContributors.has(member.user_id);
-                  const contributor = selectedContributors.get(member.user_id);
-
-                  return (
-                    <div
-                      key={member.user_id}
-                      className={`p-3 border rounded-lg transition-colors ${isSelected
-                        ? "border-primary bg-primary/5"
-                        : "border-border hover:border-muted-foreground/30"
-                        }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <Checkbox
-                          checked={isSelected}
-                          onCheckedChange={() => toggleContributor(member)}
-                        />
-
-                        <Avatar className="h-8 w-8">
-                          {member.avatar_url && (
-                            <AvatarImage src={member.avatar_url} />
-                          )}
-                          <AvatarFallback className="text-xs">
-                            {getInitials(member.full_name, member.email)}
-                          </AvatarFallback>
-                        </Avatar>
-
-                        <div className="flex-1 min-w-0">
-                          <p className="font-medium text-sm truncate">
-                            {member.full_name || member.email}
-                          </p>
-                          <div className="flex items-center gap-2">
-                            <Badge variant="secondary" className="text-xs">
-                              {member.role}
-                            </Badge>
-                            {member.default_rate === 0 && (
-                              <span className="text-xs text-orange-600 flex items-center gap-1">
-                                <AlertCircle className="h-3 w-3" />
-                                No rate set
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {isSelected && (
-                          <div className="flex items-center gap-1">
-                            <DollarSign className="h-4 w-4 text-muted-foreground" />
-                            <Input
-                              type="number"
-                              value={contributor?.amount || 0}
-                              onChange={(e) => updateContributorAmount(member.user_id, parseFloat(e.target.value) || 0)}
-                              className="w-24 h-8 text-right"
-                              min={0}
-                              step={0.01}
-                            />
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {selectedContributors.size > 0 && (
-                <div className="pt-4 border-t">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground">
-                      {selectedContributors.size} contributor{selectedContributors.size !== 1 ? "s" : ""} selected
-                    </span>
-                    <span className="font-semibold">
-                      Total: {formatCurrency(totalPayout)}
-                    </span>
+              return (
+                <div
+                  key={member.user_id}
+                  onClick={() => toggleContributor(member)}
+                  className={cn(
+                    "flex items-center gap-3 px-2 py-2 rounded-lg cursor-pointer transition-colors",
+                    isSelected ? "bg-accent" : "hover:bg-accent/50"
+                  )}
+                >
+                  <div className={cn(
+                    "h-4 w-4 rounded border-2 flex items-center justify-center flex-shrink-0 transition-colors",
+                    isSelected
+                      ? "bg-foreground border-foreground"
+                      : "border-muted-foreground/30"
+                  )}>
+                    {isSelected && <Check className="h-3 w-3 text-background" />}
                   </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
 
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={submitting}
-          >
-            Cancel
-          </Button>
-          <Button
-            onClick={handleComplete}
-            disabled={loading || submitting}
-            className="bg-green-600 hover:bg-green-700"
-          >
-            {submitting ? (
-              <>
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                Completing...
-              </>
-            ) : selectedContributors.size === 0 ? (
-              <>
-                <Check className="h-4 w-4 mr-2" />
-                Complete Video
-              </>
-            ) : (
-              <>
-                <Check className="h-4 w-4 mr-2" />
-                Complete & Create Payouts
-              </>
-            )}
-          </Button>
-        </DialogFooter>
+                  <Avatar className="h-7 w-7">
+                    {member.avatar_url && <AvatarImage src={member.avatar_url} />}
+                    <AvatarFallback className="text-[10px] font-medium">
+                      {getInitials(member.full_name, member.email)}
+                    </AvatarFallback>
+                  </Avatar>
+
+                  <span className="text-sm flex-1 truncate">
+                    {member.full_name || member.email}
+                  </span>
+
+                  {isSelected ? (
+                    <div onClick={(e) => e.stopPropagation()}>
+                      <Input
+                        type="number"
+                        value={contributor?.amount || 0}
+                        onChange={(e) => updateContributorAmount(member.user_id, parseFloat(e.target.value) || 0)}
+                        className="w-20 h-7 text-right text-sm bg-input"
+                        min={0}
+                        step={0.01}
+                      />
+                    </div>
+                  ) : member.default_rate > 0 ? (
+                    <span className="text-xs text-muted-foreground">
+                      {formatCurrency(member.default_rate)}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground/50 flex items-center gap-1">
+                      <AlertCircle className="h-3 w-3" />
+                      No rate
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="flex items-center justify-between pt-4">
+          {selectedContributors.size > 0 ? (
+            <span className="text-sm text-muted-foreground">
+              Total: <span className="font-medium text-foreground">{formatCurrency(totalPayout)}</span>
+            </span>
+          ) : (
+            <span />
+          )}
+          <div className="flex gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onOpenChange(false)}
+              disabled={submitting}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              onClick={handleComplete}
+              disabled={loading || submitting}
+              className="bg-primary text-primary-foreground hover:bg-primary/90"
+            >
+              {submitting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                "Complete"
+              )}
+            </Button>
+          </div>
+        </div>
       </DialogContent>
     </Dialog>
   );

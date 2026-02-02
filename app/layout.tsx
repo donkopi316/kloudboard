@@ -3,7 +3,6 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 import { Analytics } from "@vercel/analytics/react";
-import { Providers } from "./providers";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -110,11 +109,9 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full">
       <body className={`${inter.className} antialiased bg-background text-foreground`}>
-        <Providers>
-          {children}
-          <Toaster />
-          <Analytics />
-        </Providers>
+        {children}
+        <Toaster />
+        <Analytics />
       </body>
     </html>
   );

@@ -129,8 +129,9 @@ export default function AccountPage() {
       const formData = new FormData();
       formData.append("file", compressedFile);
 
+      // Get fresh user to ensure token is valid (this will refresh session if needed)
       const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
-
+      
       if (userError || !currentUser) {
         toast({
           title: "Authentication error",
@@ -141,8 +142,9 @@ export default function AccountPage() {
         return;
       }
 
+      // Get session after getUser (which may have refreshed it)
       const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-
+      
       if (sessionError || !session?.access_token) {
         toast({
           title: "Authentication error",
@@ -153,15 +155,18 @@ export default function AccountPage() {
         return;
       }
 
+      // Use backend API endpoint with fresh token
       const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL || '';
       let normalizedBackendUrl = backendUrl.replace(/\/$/, '');
-
+      
+      // Remove /api from end if present
       if (normalizedBackendUrl.endsWith('/api')) {
         normalizedBackendUrl = normalizedBackendUrl.replace(/\/api$/, '');
       }
-
+      
       const url = `${normalizedBackendUrl}/api/uploads/avatar`;
 
+      // Ensure we don't set Content-Type header - browser will set it with boundary for FormData
       const response = await fetch(url, {
         method: "POST",
         headers: {
@@ -175,11 +180,13 @@ export default function AccountPage() {
         try {
           const error = await response.json();
           errorMessage = error.message || error.error || errorMessage;
-
+          
+          // If unauthorized, suggest refreshing the page
           if (response.status === 401) {
             errorMessage = "Authentication expired. Please refresh the page and try again.";
           }
         } catch (e) {
+          // If response isn't JSON, use status text
           errorMessage = response.statusText || errorMessage;
         }
         throw new Error(errorMessage);
@@ -216,9 +223,10 @@ export default function AccountPage() {
 
     setUploading(true);
     try {
+      // Update user record to remove avatar URL
       const { error } = await supabase
         .from('users')
-        .update({
+        .update({ 
           avatar_url: null,
           avatar_manually_set: false
         })
@@ -281,17 +289,17 @@ export default function AccountPage() {
         </p>
       </div>
 
-      <div className="bg-white rounded-xl p-6">
+      <div className="bg-card rounded-xl p-6">
         <div className="mb-6">
-          <h2 className="text-2xl font-bold text-[#1A1A1A]">
+          <h2 className="text-2xl font-bold text-foreground">
             Profile Information
           </h2>
-          <p className="text-base font-normal text-[#555555] mt-1">
+          <p className="text-base font-normal text-muted-foreground mt-1">
             Update your personal details and profile picture
           </p>
         </div>
         <div className="space-y-6">
-          { }
+          {}
           <div className="flex flex-col items-center gap-4 pb-6 border-b">
             <div className="relative">
               <AvatarImage
@@ -311,13 +319,13 @@ export default function AccountPage() {
                 <button
                   type="button"
                   disabled={uploading}
-                  className="group inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-white text-sm font-normal text-gray-900 border border-gray-300 px-4 py-2.5 hover:bg-gray-50 transition-colors cursor-pointer disabled:opacity-50"
+                  className="group inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-card text-sm font-normal text-foreground border border-border px-4 py-2.5 hover:bg-accent transition-colors cursor-pointer disabled:opacity-50"
                   onClick={() =>
                     document.getElementById("avatar-upload")?.click()
                   }
                 >
-                  <Camera className="mr-2 h-4 w-4 text-gray-900 group-hover:text-[#1D4ED8] transition-colors" />
-                  <span className="group-hover:text-[#1D4ED8] transition-colors">
+                  <Camera className="mr-2 h-4 w-4 text-foreground group-hover:text-primary transition-colors" />
+                  <span className="group-hover:text-primary transition-colors">
                     {avatarUrl ? "Change Photo" : "Upload Photo"}
                   </span>
                 </button>
@@ -335,16 +343,16 @@ export default function AccountPage() {
                   type="button"
                   onClick={handleRemoveAvatar}
                   disabled={uploading}
-                  className="group inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-white text-sm font-normal text-gray-900 border border-gray-300 px-4 py-2.5 hover:bg-gray-50 transition-colors disabled:opacity-50"
+                  className="group inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-card text-sm font-normal text-foreground border border-border px-4 py-2.5 hover:bg-accent transition-colors disabled:opacity-50"
                 >
-                  <X className="mr-2 h-4 w-4 text-gray-900 group-hover:text-[#1D4ED8] transition-colors" />
-                  <span className="group-hover:text-[#1D4ED8] transition-colors">
+                  <X className="mr-2 h-4 w-4 text-foreground group-hover:text-primary transition-colors" />
+                  <span className="group-hover:text-primary transition-colors">
                     Remove
                   </span>
                 </button>
               )}
             </div>
-            <p className="text-xs text-[#6B7280] text-center">
+            <p className="text-xs text-muted-foreground text-center">
               JPG, PNG, or WebP. Max 5MB. Will be resized to 400x400px.
             </p>
           </div>
@@ -353,7 +361,7 @@ export default function AccountPage() {
             <div className="space-y-2">
               <Label
                 htmlFor="fullName"
-                className="text-sm font-bold text-gray-900"
+                className="text-sm font-bold text-foreground"
               >
                 Full Name
               </Label>
@@ -363,7 +371,7 @@ export default function AccountPage() {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="Enter your full name"
-                className="h-[38px] rounded-[6px] border-[#E5E7EB] text-base text-gray-900 placeholder:text-[#9CA3AF]"
+                className="h-[38px] rounded-md border-border text-base text-foreground placeholder:text-muted-foreground"
               />
             </div>
 
@@ -371,7 +379,7 @@ export default function AccountPage() {
               type="button"
               onClick={handleSaveName}
               disabled={saving || !fullName.trim()}
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-[6px] bg-[#9FB8FF] text-white text-base font-normal px-4 py-2 border-0 hover:bg-[#8BA5FF] active:bg-[#7D95FF] transition-colors disabled:bg-[#C4D4FF] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center justify-center whitespace-nowrap rounded-md bg-primary text-primary-foreground text-base font-normal px-4 py-2 border-0 hover:bg-primary-hover active:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Save Name
@@ -380,7 +388,7 @@ export default function AccountPage() {
             <div className="space-y-2">
               <Label
                 htmlFor="email"
-                className="text-sm font-bold text-gray-900"
+                className="text-sm font-bold text-foreground"
               >
                 Email
               </Label>
@@ -389,9 +397,9 @@ export default function AccountPage() {
                 type="email"
                 value={email}
                 disabled
-                className="h-[38px] rounded-[6px] border-[#E5E7EB] bg-white text-base text-[#6B7280]"
+                className="h-[38px] rounded-md border-border bg-card text-base text-muted-foreground"
               />
-              <p className="text-xs text-[#9CA3AF] italic">
+              <p className="text-xs text-muted-foreground italic">
                 Your email address cannot be changed
               </p>
             </div>
@@ -403,7 +411,7 @@ export default function AccountPage() {
               <Input
                 value={user?.created_at ? new Date(user.created_at).toLocaleDateString() : "N/A"}
                 disabled
-                className="h-[38px] rounded-[6px] border-[#E5E7EB] bg-white text-base text-[#6B7280]"
+                className="h-[38px] rounded-md border-border bg-card text-base text-muted-foreground"
               />
             </div>
           </div>

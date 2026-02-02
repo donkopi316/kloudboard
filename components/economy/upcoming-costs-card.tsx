@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -37,7 +39,7 @@ export function UpcomingCostsCard({ projectId }: UpcomingCostsCardProps) {
   useEffect(() => {
     async function fetchCosts() {
       try {
-        const res = await fetch(`/api/projects/${projectId}/economy/recurring-costs`);
+        const res = await apiFetch(`/api/projects/${projectId}/economy/recurring-costs`);
         if (res.ok) {
           const data = await res.json();
           setCosts(data.costs || []);

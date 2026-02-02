@@ -14,6 +14,16 @@ CREATE TABLE IF NOT EXISTS public.video_assignees (
   UNIQUE(video_id, user_id)
 );
 
+-- Add created_at column if table exists but column is missing
+DO $$ 
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'video_assignees') THEN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'video_assignees' AND column_name = 'created_at') THEN
+      ALTER TABLE public.video_assignees ADD COLUMN created_at timestamptz NOT NULL DEFAULT now();
+    END IF;
+  END IF;
+END $$;
+
 CREATE INDEX IF NOT EXISTS idx_video_assignees_video_id ON public.video_assignees (video_id);
 CREATE INDEX IF NOT EXISTS idx_video_assignees_user_id ON public.video_assignees (user_id);
 

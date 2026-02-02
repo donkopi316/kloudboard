@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useRef } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
 import {
   Card,
@@ -98,7 +100,7 @@ export function GeneralSection({
       const formData = new FormData();
       formData.append("file", file);
 
-      const res = await fetch(`/api/projects/${project.id}/logo`, {
+      const res = await apiFetch(`/api/projects/${project.id}/logo`, {
         method: "POST",
         body: formData,
       });
@@ -138,7 +140,7 @@ export function GeneralSection({
 
     setUploadingLogo(true);
     try {
-      const res = await fetch(`/api/projects/${project.id}/logo`, {
+      const res = await apiFetch(`/api/projects/${project.id}/logo`, {
         method: "DELETE",
       });
 

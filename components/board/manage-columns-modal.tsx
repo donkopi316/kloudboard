@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import {
   Dialog,
   DialogContent,
@@ -59,7 +61,7 @@ export function ManageColumnsModal({
   const fetchStages = async () => {
     try {
       const authHeaders = await getAuthHeaders();
-      const res = await fetch(`/api/projects/${projectId}/stages`, {
+      const res = await apiFetch(`/api/projects/${projectId}/stages`, {
         credentials: "include",
         cache: "no-store",
         headers: authHeaders,
@@ -86,7 +88,7 @@ export function ManageColumnsModal({
     setLoading(true);
     try {
       const authHeaders = await getAuthHeaders();
-      const res = await fetch(`/api/projects/${projectId}/stages`, {
+      const res = await apiFetch(`/api/projects/${projectId}/stages`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json", ...authHeaders },
@@ -105,7 +107,6 @@ export function ManageColumnsModal({
         setNewStageColor("#6366f1");
         fetchStages();
         onSuccess();
-        onOpenChange(false);
       } else {
         const error = await res.json();
         toast({
@@ -129,7 +130,7 @@ export function ManageColumnsModal({
     setLoading(true);
     try {
       const authHeaders = await getAuthHeaders();
-      const res = await fetch(`/api/projects/${projectId}/stages/${stageId}`, {
+      const res = await apiFetch(`/api/projects/${projectId}/stages/${stageId}`, {
         method: "PATCH",
         credentials: "include",
         headers: { "Content-Type": "application/json", ...authHeaders },
@@ -171,7 +172,7 @@ export function ManageColumnsModal({
     setLoading(true);
     try {
       const authHeaders = await getAuthHeaders();
-      const res = await fetch(`/api/projects/${projectId}/stages/${stageId}`, {
+      const res = await apiFetch(`/api/projects/${projectId}/stages/${stageId}`, {
         method: "DELETE",
         credentials: "include",
         headers: authHeaders,
@@ -226,7 +227,7 @@ export function ManageColumnsModal({
                   <div className="cursor-move text-gray-400">
                     <GripVertical className="h-5 w-5" />
                   </div>
-
+                  
                   <div
                     className="w-8 h-8 rounded-[5px] shrink-0"
                     style={{ backgroundColor: stage.color }}
@@ -292,7 +293,7 @@ export function ManageColumnsModal({
 
           <div className="space-y-4 pt-4 border-t border-gray-200">
             <Label className="text-base font-semibold text-gray-900">Add New Column</Label>
-
+            
             <div className="space-y-3">
               <div>
                 <Label htmlFor="newColumnName" className="text-base font-semibold text-gray-900">Column Name</Label>
@@ -325,8 +326,8 @@ export function ManageColumnsModal({
         </div>
 
         <DialogFooter>
-          <Button
-            variant="outline"
+          <Button 
+            variant="outline" 
             onClick={() => onOpenChange(false)}
             className="!rounded-[5px] bg-white text-gray-600 hover:bg-gray-50 border-0 font-normal"
           >

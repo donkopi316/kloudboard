@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import {
   Dialog,
   DialogContent,
@@ -71,7 +73,7 @@ export function CreateFolderModal({
         return;
       }
 
-      const response = await fetch(`/api/projects/${projectId}/drive/files`, {
+      const response = await apiFetch(`/api/projects/${projectId}/drive/files`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -125,7 +127,7 @@ export function CreateFolderModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md bg-[hsl(210deg_20%_98.04%)]">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>New Folder</DialogTitle>
         </DialogHeader>
@@ -156,6 +158,7 @@ export function CreateFolderModal({
             Cancel
           </Button>
           <Button
+            variant="dark"
             onClick={handleCreate}
             disabled={isCreating || !folderName.trim()}
           >

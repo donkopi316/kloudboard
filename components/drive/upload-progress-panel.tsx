@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { X, File, CheckCircle2, XCircle, Loader2, ChevronUp, ChevronDown, Upload, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -80,7 +82,7 @@ export function UploadProgressPanel({
         formData.append("parent_id", parentId);
       }
 
-      const response = await fetch(`/api/projects/${projectId}/drive/files`, {
+      const response = await apiFetch(`/api/projects/${projectId}/drive/files`, {
         method: "POST",
         body: formData,
       });

@@ -23,7 +23,7 @@ export function EventDetailDialog({
 }: EventDetailDialogProps) {
     if (!event) return null;
 
-    const isVideo = event.type === 'video';
+    const isDeadline = event.type === 'deadline';
     const isMeeting = event.type === 'meeting';
     const isEvent = event.type === 'reminder';
 
@@ -32,7 +32,7 @@ export function EventDetailDialog({
             return parseISO(event.start_time);
         } else if (isEvent && event.event_date) {
             return parseISO(event.event_date);
-        } else if (isVideo && event.due_date) {
+        } else if (isDeadline && event.due_date) {
             return parseISO(event.due_date);
         }
         return new Date();
@@ -46,7 +46,7 @@ export function EventDetailDialog({
                 <DialogHeader>
                     {}
                     <div className="flex items-center gap-2 mb-2">
-                        {isVideo && (
+                        {isDeadline && (
                             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100">
                                 <Video className="h-3 w-3" />
                                 Video Deadline
@@ -70,7 +70,7 @@ export function EventDetailDialog({
 
                     <DialogTitle className="text-2xl font-bold">{event.title}</DialogTitle>
                     <DialogDescription className="sr-only">
-                        {isVideo ? 'Video deadline details' : isMeeting ? 'Meeting details' : 'Event details'} for {format(eventDate, "EEEE, MMMM d, yyyy")}
+                        {isDeadline ? 'Video deadline details' : isMeeting ? 'Meeting details' : 'Event details'} for {format(eventDate, "EEEE, MMMM d, yyyy")}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -92,7 +92,7 @@ export function EventDetailDialog({
                                     {event.all_day ? "All day" : format(parseISO(event.event_date), "h:mm a")}
                                 </p>
                             )}
-                            {isVideo && event.due_date && (
+                            {isDeadline && event.due_date && (
                                 <p className="text-gray-600 flex items-center gap-1 mt-1">
                                     <Video className="h-4 w-4" />
                                     Deadline (end of day)
@@ -109,7 +109,7 @@ export function EventDetailDialog({
                     )}
 
                     {}
-                    {isVideo && event.status && (
+                    {isDeadline && event.status && (
                         <div className="flex items-center gap-2">
                             <span className="text-sm text-gray-600">Status:</span>
                             <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-gray-100 text-gray-700">

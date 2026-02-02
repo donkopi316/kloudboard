@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Loader2, Trash2, Users, UserCheck, User, ChevronRight } from "lucide-react";
 import { TemplateManagementDialog } from "@/components/team/template-management-dialog";
@@ -53,7 +55,7 @@ export function RolesSection({ projectId }: RolesSectionProps) {
     try {
       const headers = await getAuthHeaders();
 
-      const response = await fetch(`/api/projects/${projectId}/permissions`, {
+      const response = await apiFetch(`/api/projects/${projectId}/permissions`, {
         headers,
         credentials: "include",
         cache: "no-store",

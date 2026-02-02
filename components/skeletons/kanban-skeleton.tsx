@@ -9,7 +9,7 @@ export function KanbanSkeleton() {
             {[...Array(5)].map((_, i) => (
               <div
                 key={i}
-                className="flex flex-col w-80 flex-shrink-0 bg-white rounded-[12px] shadow-[0_2px_8px_rgba(0,0,0,0.06)] border border-[#f0f1f3] overflow-hidden"
+                className="flex flex-col w-80 flex-shrink-0 bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden"
               >
                 <div className="px-3 py-3 border-b border-[#f0f1f3] bg-gray-100">
                   <div className="flex items-center justify-between gap-2">
@@ -22,7 +22,7 @@ export function KanbanSkeleton() {
                   {[...Array(i === 0 ? 4 : i === 1 ? 3 : i === 2 ? 2 : i === 3 ? 3 : 1)].map((_, cardIndex) => (
                     <div
                       key={cardIndex}
-                      className="bg-white rounded-lg shadow-sm border border-[#f0f1f3] overflow-hidden"
+                      className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden"
                     >
                       {cardIndex === 0 && i < 2 ? (
                         <>

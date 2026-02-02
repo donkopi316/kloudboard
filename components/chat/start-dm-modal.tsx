@@ -1,18 +1,17 @@
 "use client";
 
 import { useState } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, MessageCircle } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 
 interface TeamMember {
   id: string;
   user_id: string;
   email?: string;
-  full_name?: string;
-  avatar_url?: string;
 }
 
 interface StartDMModalProps {
@@ -34,38 +33,23 @@ export function StartDMModal({
 }: StartDMModalProps) {
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
-  const supabase = createClient();
 
   const handleStartDM = async (userId: string) => {
     setLoading(true);
     try {
-      const session = await supabase.auth.getSession();
-      const accessToken = session.data.session?.access_token;
-
-      const headers: HeadersInit = { "Content-Type": "application/json" };
-      if (accessToken) {
-        headers["Authorization"] = `Bearer ${accessToken}`;
-      }
-
-      const response = await fetch(`/api/projects/${projectId}/chat/dms`, {
+      const response = await apiFetch(`/api/projects/${projectId}/chat/dms`, {
         method: "POST",
-        headers,
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ user_id: userId }),
       });
 
       if (!response.ok) {
-        let errorMessage = "Failed to start DM";
-        try {
-          const error = await response.json();
-          errorMessage = error.error || error.message || errorMessage;
-        } catch {
-          errorMessage = `HTTP ${response.status}: ${response.statusText}`;
-        }
-        throw new Error(errorMessage);
+        const error = await response.json();
+        throw new Error(error.error || "Failed to start DM");
       }
 
       const data = await response.json();
-
+      
       toast({
         title: "Success",
         description: "Direct message started",
@@ -89,7 +73,7 @@ export function StartDMModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[400px] bg-[#ffffff]">
+      <DialogContent className="sm:max-w-[400px]">
         <DialogHeader>
           <DialogTitle>Start Direct Message</DialogTitle>
           <DialogDescription>
@@ -112,7 +96,7 @@ export function StartDMModal({
               >
                 <MessageCircle className="h-5 w-5 text-gray-400" />
                 <span className="text-sm font-medium">
-                  {member.full_name || member.email || `User ${member.user_id.substring(0, 8)}`}
+                  {(member as any).full_name || member.email || `User ${member.user_id.substring(0, 8)}`}
                 </span>
                 {loading && <Loader2 className="ml-auto h-4 w-4 animate-spin" />}
               </button>

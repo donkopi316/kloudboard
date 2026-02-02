@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { DocumentEditor } from "@/components/drive/document-editor";
 import { ShareDocumentModal } from "@/components/drive/share-document-modal";
 import { Loader2, ArrowLeft, Share2, MoreHorizontal, Cloud, Check, AlertCircle, FileDown, Trash2 } from "lucide-react";
+import { DocEditorSkeleton } from "@/components/skeletons/doc-editor-skeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -263,11 +264,7 @@ export default function DocumentPage() {
   };
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center h-screen bg-[#f8f9fa]">
-        <Loader2 className="h-8 w-8 animate-spin text-[#2563eb]" />
-      </div>
-    );
+    return <DocEditorSkeleton />;
   }
 
   if (!file) {
