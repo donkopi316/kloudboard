@@ -55,15 +55,19 @@ export function RoomHeader({
 
   useEffect(() => {
     async function loadStarredState() {
-      const { data } = await supabase
-        .from("channel_members")
-        .select("is_starred")
-        .eq("channel_id", channel.id)
-        .eq("user_id", userId)
-        .single();
-      
-      if (data) {
-        setStarred(data.is_starred || false);
+      try {
+        const { data, error } = await supabase
+          .from("channel_members")
+          .select("is_starred")
+          .eq("channel_id", channel.id)
+          .eq("user_id", userId)
+          .single();
+        
+        if (!error && data) {
+          setStarred(data.is_starred || false);
+        }
+      } catch (e) {
+        // channel_members table may not exist
       }
     }
     loadStarredState();
@@ -80,7 +84,15 @@ export function RoomHeader({
         .eq("channel_id", channel.id)
         .eq("user_id", userId);
 
-      if (error) throw error;
+      if (error) {
+        // Check if it's a missing table error
+        const errMsg = error.message || "";
+        if (errMsg.includes("does not exist") || error.code === "42P01") {
+          console.warn("channel_members table doesn't exist yet");
+          return;
+        }
+        throw error;
+      }
       
       setStarred(newStarred);
       toast({

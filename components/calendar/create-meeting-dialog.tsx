@@ -57,7 +57,7 @@ export function CreateMeetingDialog({
   const fetchTeamMembers = async () => {
     setLoading(true);
     try {
-      const projectsRes = await fetch("/api/projects");
+      const projectsRes = await fetch("/api/projects", { credentials: "include" });
       if (!projectsRes.ok) return;
       
       const { projects } = await projectsRes.json();

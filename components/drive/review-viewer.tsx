@@ -462,14 +462,22 @@ export function ReviewViewer({
     }
     try {
       const response = await fetch(
-        `/api/projects/${projectId}/drive/files/${file.id}/reviews`
+        `/api/projects/${projectId}/drive/files/${file.id}/reviews`,
+        { credentials: "include" }
       );
       if (response.ok) {
         const data = await response.json();
         setComments(data.reviews || []);
+      } else if (response.status === 404) {
+        // Endpoint doesn't exist or table doesn't exist - return empty array
+        setComments([]);
+      } else {
+        console.warn("Error fetching reviews:", response.status, response.statusText);
+        setComments([]);
       }
     } catch (error) {
       console.error("Error fetching reviews:", error);
+      setComments([]);
     } finally {
       setLoading(false);
     }

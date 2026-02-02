@@ -75,9 +75,17 @@ export async function GET(
       );
     }
 
-    const serviceClient = createServiceClient();
+    // Try to use service client, fall back to regular client if service role key is not available
+    let db;
+    try {
+      db = createServiceClient();
+    } catch (clientError) {
+      console.warn("Service client not available, using regular client:", clientError);
+      // Fall back to regular client
+      db = await createClient();
+    }
 
-    const { data: templates, error: templatesError } = await serviceClient
+    const { data: templates, error: templatesError } = await db
       .from("video_templates")
       .select(`
         *,
@@ -87,9 +95,24 @@ export async function GET(
       .order("created_at", { ascending: false });
 
     if (templatesError) {
+      const errorMsg = typeof templatesError.message === "string" ? templatesError.message : "";
+      const missingTable = templatesError.code === "42P01" || errorMsg.includes("does not exist") || errorMsg.includes("relation");
+      
+      if (missingTable) {
+        // Table doesn't exist yet - return empty array so UI doesn't break
+        console.warn("Templates table may not exist yet:", templatesError.message);
+        return NextResponse.json({ templates: [] });
+      }
+
+      // RLS or permission errors - return empty array gracefully
+      if (templatesError.code === "42501" || errorMsg.includes("permission") || errorMsg.includes("RLS")) {
+        console.warn("Templates fetch failed due to permissions:", templatesError.message);
+        return NextResponse.json({ templates: [] });
+      }
+
       console.error("Error fetching templates:", templatesError);
       return NextResponse.json(
-        { error: "Failed to fetch templates" },
+        { error: templatesError.message || "Failed to fetch templates" },
         { status: 500 }
       );
     }

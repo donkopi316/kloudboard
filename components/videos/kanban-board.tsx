@@ -59,30 +59,26 @@ function CompletionDropZone({
   return (
     <div
       ref={setNodeRef}
-      className={`fixed right-0 top-0 bottom-0 w-[10%] min-w-[100px] z-50 flex items-center justify-center transition-all duration-300 ${
-        isOver
+      className={`fixed right-0 top-0 bottom-0 w-[10%] min-w-[100px] z-50 flex items-center justify-center transition-all duration-300 ${isOver
           ? "bg-gradient-to-l from-gray-900/30 to-gray-900/10"
           : "bg-gradient-to-l from-gray-100 to-transparent"
-      }`}
+        }`}
     >
       <div
-        className={`flex flex-col items-center gap-3 transition-all duration-200 ${
-          isOver ? "scale-110" : "scale-100"
-        }`}
+        className={`flex flex-col items-center gap-3 transition-all duration-200 ${isOver ? "scale-110" : "scale-100"
+          }`}
       >
         <div
-          className={`p-4 rounded-2xl transition-all duration-200 ${
-            isOver
+          className={`p-4 rounded-2xl transition-all duration-200 ${isOver
               ? "bg-gray-900 text-white shadow-lg"
               : "bg-white text-gray-500 shadow-sm border border-gray-200"
-          }`}
+            }`}
         >
           <Check className="h-6 w-6" />
         </div>
         <span
-          className={`text-sm font-medium text-center px-4 transition-colors ${
-            isOver ? "text-gray-900" : "text-gray-500"
-          }`}
+          className={`text-sm font-medium text-center px-4 transition-colors ${isOver ? "text-gray-900" : "text-gray-500"
+            }`}
         >
           {isOver ? "Release to complete" : "Drop to complete"}
         </span>
@@ -342,10 +338,10 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
 
-      const res = await fetch(`${baseUrl}/projects/${projectId}/videos/${videoId}`, {
+      const res = await fetch(`/api/projects/${projectId}/videos/${videoId}`, {
         method: "PATCH",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -490,14 +486,13 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       } = await supabase.auth.getSession();
       const token = session?.access_token;
 
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
-
       // Use board-specific endpoints if boardId is available
       const stagesUrl = boardId
-        ? `${baseUrl}/projects/${projectId}/boards/${boardId}/stages`
-        : `${baseUrl}/projects/${projectId}/stages`;
+        ? `/api/projects/${projectId}/boards/${boardId}/stages`
+        : `/api/projects/${projectId}/stages`;
 
       const stagesRes = await fetch(stagesUrl, {
+        credentials: "include",
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
           'Content-Type': 'application/json',
@@ -515,10 +510,11 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       }
 
       const videosUrl = boardId
-        ? `${baseUrl}/projects/${projectId}/boards/${boardId}/videos`
-        : `${baseUrl}/projects/${projectId}/videos`;
+        ? `/api/projects/${projectId}/boards/${boardId}/videos`
+        : `/api/projects/${projectId}/videos`;
 
       const videosRes = await fetch(videosUrl, {
+        credentials: "include",
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
           'Content-Type': 'application/json',
@@ -659,13 +655,13 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     );
 
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
 
-      const res = await fetch(`${baseUrl}/projects/${projectId}/videos/${videoId}`, {
+      const res = await fetch(`/api/projects/${projectId}/videos/${videoId}`, {
         method: "PATCH",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),

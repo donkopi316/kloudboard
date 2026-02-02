@@ -294,97 +294,39 @@ export function CreateEventDialog({
         }
     };
 
-    const handleCreateMeeting = async () => {
+    const handleCreateMeeting = async (): Promise<void> => {
         if (!startDate || !endDate) return;
         setSubmitting(true);
         try {
-            const parseDateTime = (d: string, t?: string) => {
-                if (!t) return new Date(`${d}T23:59:59`);
-                const ampm = /[AP]M$/i.test(t.trim());
-                const dt = ampm
-                    ? parse(`${d} ${t}`, "yyyy-MM-dd hh:mm a", new Date())
-                    : parse(`${d} ${t}`, "yyyy-MM-dd HH:mm", new Date());
-                return isValid(dt) ? dt : new Date(`${d}T${t}`);
+            const parseDateTime = (date: Date, time: string) => {
+                const [hours, minutes] = time.split(':').map(Number);
+                const dateTime = new Date(date);
+                dateTime.setHours(hours, minutes, 0, 0);
+                return dateTime;
             };
 
-            const dueDate = parseDateTime(date, time);
-
-            const headers = await getAuthHeaders();
-            const response = await fetch(`${apiBase || ''}/api/projects/${projectId}/videos`, {
-                method: "POST",
-                headers,
-                body: JSON.stringify({
-                    title,
-                    description,
-                    due_date: dueDate.toISOString(),
-                }),
-            });
-
-            if (response.ok) {
-                toast({
-                    title: "Video created!",
-                    description: "Video added to project and calendar",
-                });
-                resetForm();
-                onSuccess();
-                onOpenChange(false);
-            } else if (response.status === 401 || response.status === 403) {
-                toast({
-                    title: "Not authorized",
-                    description: response.status === 401 ? "Please sign in to create videos." : "You don't have access to this project.",
-                    variant: "destructive",
-                });
-            } else {
-                let errorMsg = "Please try again";
-                try {
-                    const error = await response.json();
-                    errorMsg = error?.error || error?.message || errorMsg;
-                } catch (e) { }
-                toast({
-                    title: "Failed to create video",
-                    description: errorMsg,
-                    variant: "destructive",
-                });
-            }
-        } catch (error) {
-            toast({
-                title: "Error",
-                description: "Failed to create video. Please try again.",
-                variant: "destructive",
-            });
-        } finally {
-            setSubmitting(false);
-        }
-    };
-
-    const handleCreateMeeting = async () => {
-        setSubmitting(true);
-        try {
-            const parseDateTime = (d: string, t?: string) => {
-                if (!t) return new Date(`${d}T00:00:00`);
-                const ampm = /[AP]M$/i.test(t.trim());
-                const dt = ampm
-                    ? parse(`${d} ${t}`, "yyyy-MM-dd hh:mm a", new Date())
-                    : parse(`${d} ${t}`, "yyyy-MM-dd HH:mm", new Date());
-                return isValid(dt) ? dt : new Date(`${d}T${t}`);
-            };
-
-            const startDateTime = parseDateTime(date, time);
-            const endDateTime = parseDateTime(date, endTime);
+            const startDateTime = parseDateTime(startDate, startTime);
+            const endDateTime = parseDateTime(endDate, endTime);
             const duration = Math.round((endDateTime.getTime() - startDateTime.getTime()) / 60000);
 
+            const dateStr = format(startDate, "yyyy-MM-dd");
+            const timeStr = startTime;
+
             const headers = await getAuthHeaders();
+            const url = `${apiBase || ''}/api/meetings${projectId ? `?projectId=${projectId}` : ''}`;
             const response = await fetch(url, {
                 method: "POST",
                 headers,
                 body: JSON.stringify({
                     title,
                     description,
-                    date,
-                    time,
+                    date: dateStr,
+                    time: timeStr,
                     duration,
-                    attendees: attendees,
-                    project_id: projectId,
+                    attendees: attendees.map(a => ({
+                        email: a.email,
+                        name: a.name,
+                    })),
                 }),
             });
 

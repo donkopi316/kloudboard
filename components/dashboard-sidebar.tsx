@@ -129,6 +129,7 @@ export function DashboardSidebar({
   currentProjectId,
   userEmail,
 }: DashboardSidebarProps) {
+  const [mounted, setMounted] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [projectDropdownOpen, setProjectDropdownOpen] = useState(false);
   const [chatCatchUpCount, setChatCatchUpCount] = useState(0);
@@ -146,14 +147,20 @@ export function DashboardSidebar({
   const { user } = useAuth();
 
   useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
     if (user?.user?.id) {
       setUserId(user.user.id);
     }
   }, [user]);
 
   useEffect(() => {
-    setIsMac(navigator.platform.toUpperCase().indexOf('MAC') >= 0);
-  }, []);
+    if (mounted) {
+      setIsMac(navigator.platform.toUpperCase().indexOf('MAC') >= 0);
+    }
+  }, [mounted]);
 
   useEffect(() => {
     if (!userId) return;
@@ -347,92 +354,94 @@ export function DashboardSidebar({
               <Skeleton className="h-4 flex-1" />
             </div>
           ) : (
-            <DropdownMenu open={projectDropdownOpen} onOpenChange={setProjectDropdownOpen}>
-              <DropdownMenuTrigger asChild>
-                <button className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded hover:bg-[#ebebf0] active:bg-gray-200 transition-all duration-150 cursor-pointer group">
-                  {currentProject?.logo_url ? (
-                    <Avatar className="h-7 w-7 rounded-lg shrink-0">
-                      <AvatarImage
-                        src={currentProject.logo_url}
-                        alt={currentProject.name}
-                        className="object-contain"
-                      />
-                      <AvatarFallback className="rounded-lg bg-gray-200 text-gray-600 text-xs font-semibold">
-                        {getInitials(currentProject.name)}
-                      </AvatarFallback>
-                    </Avatar>
-                  ) : (
-                    <Avatar className="h-7 w-7 rounded-lg shrink-0">
-                      <AvatarImage
-                        src="/logo.png"
-                        alt={currentProject?.name || "Kloudboard"}
-                        className="object-contain"
-                      />
-                      <AvatarFallback className="rounded-lg bg-gray-200 text-gray-600 text-xs font-semibold">
-                        {currentProject ? getInitials(currentProject.name) : "?"}
-                      </AvatarFallback>
-                    </Avatar>
-                  )}
-                  <span className="flex-1 text-left text-sm font-semibold truncate group-hover:text-gray-900 transition-colors">
-                    {currentProject?.name || "Select Workspace"}
-                  </span>
-                  <ChevronDown size={16} className="text-muted-foreground shrink-0 group-hover:text-gray-600 transition-colors" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-56 p-1.5">
-                {projects.map((project) => {
-                  const isSelected = project.id === currentProjectId;
-                  return (
-                    <DropdownMenuItem
-                      key={project.id}
-                      onClick={() => handleProjectChange(project.id)}
-                      className={cn(
-                        "cursor-pointer justify-between h-9 px-2.5 rounded-md",
-                        isSelected && "bg-accent"
-                      )}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        {project.logo_url ? (
-                          <Avatar className="h-6 w-6 rounded-md shrink-0">
-                            <AvatarImage
-                              src={project.logo_url}
-                              alt={project.name}
-                              className="object-contain"
-                            />
-                            <AvatarFallback className="rounded-md bg-gray-100 text-gray-600 text-[10px] font-semibold">
-                              {getInitials(project.name)}
-                            </AvatarFallback>
-                          </Avatar>
-                        ) : (
-                          <Avatar className="h-6 w-6 rounded-md shrink-0">
-                            <AvatarImage
-                              src="/logo.png"
-                              alt={project.name}
-                              className="object-contain"
-                            />
-                            <AvatarFallback className="rounded-md bg-gray-100 text-gray-600 text-[10px] font-semibold">
-                              {getInitials(project.name)}
-                            </AvatarFallback>
-                          </Avatar>
+            mounted && (
+              <DropdownMenu open={projectDropdownOpen} onOpenChange={setProjectDropdownOpen}>
+                <DropdownMenuTrigger asChild>
+                  <button className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded hover:bg-[#ebebf0] active:bg-gray-200 transition-all duration-150 cursor-pointer group">
+                    {currentProject?.logo_url ? (
+                      <Avatar className="h-7 w-7 rounded-lg shrink-0">
+                        <AvatarImage
+                          src={currentProject.logo_url}
+                          alt={currentProject.name}
+                          className="object-contain"
+                        />
+                        <AvatarFallback className="rounded-lg bg-gray-200 text-gray-600 text-xs font-semibold">
+                          {getInitials(currentProject.name)}
+                        </AvatarFallback>
+                      </Avatar>
+                    ) : (
+                      <Avatar className="h-7 w-7 rounded-lg shrink-0">
+                        <AvatarImage
+                          src="/logo.png"
+                          alt={currentProject?.name || "Kloudboard"}
+                          className="object-contain"
+                        />
+                        <AvatarFallback className="rounded-lg bg-gray-200 text-gray-600 text-xs font-semibold">
+                          {currentProject ? getInitials(currentProject.name) : "?"}
+                        </AvatarFallback>
+                      </Avatar>
+                    )}
+                    <span className="flex-1 text-left text-sm font-semibold truncate group-hover:text-gray-900 transition-colors">
+                      {currentProject?.name || "Select Workspace"}
+                    </span>
+                    <ChevronDown size={16} className="text-muted-foreground shrink-0 group-hover:text-gray-600 transition-colors" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-56 p-1.5">
+                  {projects.map((project) => {
+                    const isSelected = project.id === currentProjectId;
+                    return (
+                      <DropdownMenuItem
+                        key={project.id}
+                        onClick={() => handleProjectChange(project.id)}
+                        className={cn(
+                          "cursor-pointer justify-between h-9 px-2.5 rounded-md",
+                          isSelected && "bg-accent"
                         )}
-                        <span className="truncate text-sm">{project.name}</span>
-                      </div>
-                      {isSelected && (
-                        <Check className="h-4 w-4 text-foreground shrink-0" />
-                      )}
-                    </DropdownMenuItem>
-                  );
-                })}
-                <DropdownMenuSeparator className="my-1.5" />
-                <DropdownMenuItem
-                  onClick={() => handleProjectChange("__new__")}
-                  className="cursor-pointer h-9 px-2.5 rounded-md text-muted-foreground"
-                >
-                  <Plus className="h-4 w-4 mr-2.5" />
-                  <span className="text-sm">New workspace</span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {project.logo_url ? (
+                            <Avatar className="h-6 w-6 rounded-md shrink-0">
+                              <AvatarImage
+                                src={project.logo_url}
+                                alt={project.name}
+                                className="object-contain"
+                              />
+                              <AvatarFallback className="rounded-md bg-gray-100 text-gray-600 text-[10px] font-semibold">
+                                {getInitials(project.name)}
+                              </AvatarFallback>
+                            </Avatar>
+                          ) : (
+                            <Avatar className="h-6 w-6 rounded-md shrink-0">
+                              <AvatarImage
+                                src="/logo.png"
+                                alt={project.name}
+                                className="object-contain"
+                              />
+                              <AvatarFallback className="rounded-md bg-gray-100 text-gray-600 text-[10px] font-semibold">
+                                {getInitials(project.name)}
+                              </AvatarFallback>
+                            </Avatar>
+                          )}
+                          <span className="truncate text-sm">{project.name}</span>
+                        </div>
+                        {isSelected && (
+                          <Check className="h-4 w-4 text-foreground shrink-0" />
+                        )}
+                      </DropdownMenuItem>
+                    );
+                  })}
+                  <DropdownMenuSeparator className="my-1.5" />
+                  <DropdownMenuItem
+                    onClick={() => handleProjectChange("__new__")}
+                    className="cursor-pointer h-9 px-2.5 rounded-md text-muted-foreground"
+                  >
+                    <Plus className="h-4 w-4 mr-2.5" />
+                    <span className="text-sm">New workspace</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )
           )}
         </div>
 
@@ -477,17 +486,19 @@ export function DashboardSidebar({
         {/* Footer */}
         <div className="p-3 space-y-1">
           {/* Feedback Button */}
-          <Popover open={feedbackOpen} onOpenChange={setFeedbackOpen}>
-            <PopoverTrigger asChild>
-              <button className="w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] transition-all duration-150 text-muted-foreground hover:text-foreground hover:bg-[#ebebf0] active:bg-gray-200">
-                <MessageCircle size={18} strokeWidth={1.25} className="shrink-0 opacity-70" />
-                <span className="flex-1 truncate text-left">Feedback</span>
-              </button>
-            </PopoverTrigger>
-            <PopoverContent side="top" align="start" className="w-[300px] p-0 rounded-xl shadow-lg border border-gray-200">
-              <FeedbackForm onClose={() => setFeedbackOpen(false)} />
-            </PopoverContent>
-          </Popover>
+          {mounted && (
+            <Popover open={feedbackOpen} onOpenChange={setFeedbackOpen}>
+              <PopoverTrigger asChild>
+                <button className="w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] transition-all duration-150 text-muted-foreground hover:text-foreground hover:bg-[#ebebf0] active:bg-gray-200">
+                  <MessageCircle size={18} strokeWidth={1.25} className="shrink-0 opacity-70" />
+                  <span className="flex-1 truncate text-left">Feedback</span>
+                </button>
+              </PopoverTrigger>
+              <PopoverContent side="top" align="start" className="w-[300px] p-0 rounded-xl shadow-lg border border-gray-200">
+                <FeedbackForm onClose={() => setFeedbackOpen(false)} />
+              </PopoverContent>
+            </Popover>
+          )}
 
           {/* User Profile */}
           {!userEmail ? (
@@ -499,51 +510,53 @@ export function DashboardSidebar({
               </div>
             </div>
           ) : (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button className="w-full flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-[#ebebf0] active:bg-gray-200 transition-colors">
-                  <Avatar className="h-8 w-8">
-                    <AvatarFallback className="text-xs bg-primary text-primary-foreground font-medium">
-                      {userEmail.substring(0, 2).toUpperCase()}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="flex-1 text-left min-w-0">
-                    <p className="text-sm font-medium truncate">
-                      {userEmail.split("@")[0]}
-                    </p>
-                    <p className="text-xs text-muted-foreground truncate">
-                      {userEmail}
-                    </p>
-                  </div>
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" side="top" className="w-56 mb-1">
-                <DropdownMenuLabel className="font-normal">
-                  <div className="flex flex-col space-y-1">
-                    <p className="text-sm font-medium leading-none">Account</p>
-                    <p className="text-xs leading-none text-muted-foreground truncate">
-                      {userEmail}
-                    </p>
-                  </div>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={() => router.push("/dashboard/account")}
-                  className="cursor-pointer"
-                >
-                  <User className="h-4 w-4 mr-2 text-muted-foreground" />
-                  <span>Account Settings</span>
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={handleLogout}
-                  className="cursor-pointer text-destructive focus:text-destructive"
-                >
-                  <LogOut className="h-4 w-4 mr-2" />
-                  <span>Log out</span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            mounted && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button className="w-full flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-[#ebebf0] active:bg-gray-200 transition-colors">
+                    <Avatar className="h-8 w-8">
+                      <AvatarFallback className="text-xs bg-primary text-primary-foreground font-medium">
+                        {userEmail.substring(0, 2).toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="flex-1 text-left min-w-0">
+                      <p className="text-sm font-medium truncate">
+                        {userEmail.split("@")[0]}
+                      </p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {userEmail}
+                      </p>
+                    </div>
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" side="top" className="w-56 mb-1">
+                  <DropdownMenuLabel className="font-normal">
+                    <div className="flex flex-col space-y-1">
+                      <p className="text-sm font-medium leading-none">Account</p>
+                      <p className="text-xs leading-none text-muted-foreground truncate">
+                        {userEmail}
+                      </p>
+                    </div>
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={() => router.push("/dashboard/account")}
+                    className="cursor-pointer"
+                  >
+                    <User className="h-4 w-4 mr-2 text-muted-foreground" />
+                    <span>Account Settings</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={handleLogout}
+                    className="cursor-pointer text-destructive focus:text-destructive"
+                  >
+                    <LogOut className="h-4 w-4 mr-2" />
+                    <span>Log out</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )
           )}
         </div>
       </div>
@@ -553,25 +566,27 @@ export function DashboardSidebar({
   return (
     <>
       {/* Mobile Menu Button */}
-      <div className="lg:hidden fixed top-4 left-4 z-50">
-        <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-          <SheetTrigger asChild>
-            <Button variant="outline" size="icon">
-              <Menu className="h-5 w-5" />
-            </Button>
-          </SheetTrigger>
-          <SheetContent
-            side="left"
-            forceMount
-            className="p-0 w-[240px] mobile-sidebar-sheet overflow-hidden"
-          >
-            <VisuallyHidden>
-              <SheetTitle>Navigation Menu</SheetTitle>
-            </VisuallyHidden>
-            <SidebarContent />
-          </SheetContent>
-        </Sheet>
-      </div>
+      {mounted && (
+        <div className="lg:hidden fixed top-4 left-4 z-50">
+          <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+            <SheetTrigger asChild>
+              <Button variant="outline" size="icon">
+                <Menu className="h-5 w-5" />
+              </Button>
+            </SheetTrigger>
+            <SheetContent
+              side="left"
+              forceMount
+              className="p-0 w-[240px] mobile-sidebar-sheet overflow-hidden"
+            >
+              <VisuallyHidden>
+                <SheetTitle>Navigation Menu</SheetTitle>
+              </VisuallyHidden>
+              <SidebarContent />
+            </SheetContent>
+          </Sheet>
+        </div>
+      )}
 
       {/* Desktop Sidebar */}
       <aside

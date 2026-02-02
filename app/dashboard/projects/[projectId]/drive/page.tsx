@@ -94,36 +94,19 @@ export default function ProjectDrivePage() {
         params.set("parent_id", currentFolder);
       }
 
-      const rawBase =
-        process.env.NEXT_PUBLIC_BACKEND_URL ||
-        process.env.NEXT_PUBLIC_BASE_URL ||
-        "http://localhost:5000";
-      const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
-
-      const url = `${base}/api/projects/${projectId}/drive/files?${params.toString()}`;
+      // Use Next.js API route instead of backend
+      const url = `/api/projects/${projectId}/drive/files?${params.toString()}`;
       console.log('[Drive] Fetching files from:', url);
       
       const { createClient } = await import("@/lib/supabase/client");
-      const { getAccessToken } = await import("@/lib/utils/token");
       const supabase = createClient();
-      let token: string | null = getAccessToken();
-      
-      if (!token) {
-        try {
-          const { data: { session }, error } = await supabase.auth.getSession();
-          if (session?.access_token && !error) {
-            token = session.access_token;
-          }
-        } catch (error) {
-          console.warn('[Drive] Failed to get session from Supabase:', error);
-        }
-      }
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
       
       const headers: HeadersInit = {
         'Content-Type': 'application/json',
       };
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
+      if (session?.access_token && !sessionError) {
+        headers.Authorization = `Bearer ${session.access_token}`;
       }
       
       const response = await fetch(url, {
@@ -146,36 +129,22 @@ export default function ProjectDrivePage() {
         });
         
         if (response.status === 401) {
-          try {
-            const { createClient } = await import("@/lib/supabase/client");
-            const supabase = createClient();
-            const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-            
-            if (session?.access_token && !sessionError) {
-              console.log('[Drive] Retrying with fresh token...');
-              const retryHeaders: HeadersInit = {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${session.access_token}`,
-              };
-              
-              const retryResponse = await fetch(url, {
-                credentials: "include",
-                headers: retryHeaders,
-              });
-              
-              if (retryResponse.ok) {
-                const retryData = await retryResponse.json();
-                setFiles(retryData.files || []);
-                setLoading(false);
-                return;
-              }
-            }
-          } catch (retryError) {
-            console.error('[Drive] Retry failed:', retryError);
-          }
+          setLoadError("Please sign in to access drive files");
+          setFiles([]);
+          setLoading(false);
+          return;
         }
         
-        throw new Error(errorData.error || errorData.details || "Failed to fetch files");
+        if (response.status === 404) {
+          setFiles([]);
+          setLoading(false);
+          return;
+        }
+        
+        setLoadError(errorData.error || errorData.details || "Failed to fetch files");
+        setFiles([]);
+        setLoading(false);
+        return;
       }
 
       const data = await response.json();

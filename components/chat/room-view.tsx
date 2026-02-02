@@ -123,29 +123,42 @@ export function RoomView({
 
       setMessages(enrichedMessages);
 
-      await supabase
-        .from("channel_members")
-        .update({ last_read_at: new Date().toISOString() })
-        .eq("channel_id", channel.id)
-        .eq("user_id", userId);
+      // Mark as read - these may fail if tables don't exist yet, that's OK
+      try {
+        await supabase
+          .from("channel_members")
+          .update({ last_read_at: new Date().toISOString() })
+          .eq("channel_id", channel.id)
+          .eq("user_id", userId);
+      } catch (e) {
+        // channel_members table may not exist
+      }
 
-      await supabase
-        .from("chat_inbox")
-        .update({ read: true })
-        .eq("channel_id", channel.id)
-        .eq("user_id", userId)
-        .eq("read", false);
+      try {
+        await supabase
+          .from("chat_inbox")
+          .update({ read: true })
+          .eq("channel_id", channel.id)
+          .eq("user_id", userId)
+          .eq("read", false);
+      } catch (e) {
+        // chat_inbox table may not exist
+      }
 
       setTimeout(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
       }, 100);
     } catch (error) {
       console.error("Error loading messages:", error);
-      toast({
-        title: "Error",
-        description: "Failed to load messages",
-        variant: "destructive",
-      });
+      // Only show error if it's not a missing table error
+      const errorMsg = (error as any)?.message || "";
+      if (!errorMsg.includes("does not exist") && !errorMsg.includes("406")) {
+        toast({
+          title: "Error",
+          description: "Failed to load messages",
+          variant: "destructive",
+        });
+      }
     } finally {
       setLoading(false);
     }
@@ -189,7 +202,8 @@ export function RoomView({
               .update({ last_read_at: new Date().toISOString() })
               .eq("channel_id", channel.id)
               .eq("user_id", userId)
-              .then();
+              .then(() => {})
+              .catch(() => {}); // Ignore if table doesn't exist
           }
         }
       )

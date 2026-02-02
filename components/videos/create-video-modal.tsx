@@ -86,9 +86,18 @@ export function CreateVideoModal({
       });
 
       if (!response.ok) {
-        const errorData = await response.json();
+        const errorData = await response.json().catch(() => ({ error: "Unknown error" }));
         console.error("API error:", errorData);
-        throw new Error(errorData.error || "Failed to create video");
+        
+        // Provide user-friendly error messages
+        let errorMessage = errorData.error || "Failed to create video";
+        if (errorMessage.includes("row-level security") || errorMessage.includes("RLS") || errorMessage.includes("Permission denied")) {
+          errorMessage = "Permission error. Please contact your administrator to configure the database service key.";
+        } else if (errorMessage.includes("SUPABASE_SERVICE_ROLE_KEY") || errorMessage.includes("Service unavailable")) {
+          errorMessage = "Service configuration error. Please contact your administrator.";
+        }
+        
+        throw new Error(errorMessage);
       }
 
       toast({
@@ -104,9 +113,10 @@ export function CreateVideoModal({
       onSuccess();
     } catch (error) {
       console.error("Error creating video:", error);
+      const errorMessage = error instanceof Error ? error.message : "Failed to create item";
       toast({
         title: "Error",
-        description: "Failed to create item",
+        description: errorMessage,
         variant: "destructive",
       });
     } finally {

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useRouter, usePathname } from "next/navigation";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import {
   Search,
   LayoutGrid,
@@ -378,8 +378,11 @@ export function GlobalSearchModal({ open, onOpenChange }: GlobalSearchModalProps
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+      <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl" aria-describedby="global-search-description">
         <DialogTitle className="sr-only">Search</DialogTitle>
+        <DialogDescription id="global-search-description" className="sr-only">
+          Search pages, projects, files, and videos. Use arrow keys to navigate and Enter to open.
+        </DialogDescription>
         {/* Search input */}
         <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
           <Search className="h-5 w-5 text-gray-400 shrink-0" />

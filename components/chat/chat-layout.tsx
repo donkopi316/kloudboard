@@ -57,33 +57,65 @@ export function ChatLayout({
 
   const loadChannels = useCallback(async () => {
     try {
-      const { data, error } = await supabase
-        .from("chat_channels")
-        .select(`
-          *,
-          members:channel_members(
-            id,
-            user_id,
-            last_read_at,
-            joined_at,
-            is_starred
-          )
-        `)
-        .eq("project_id", projectId)
-        .order("created_at", { ascending: true });
+      // Try with members join first
+      let data: any[] | null = null;
+      let fetchError: any = null;
+      
+      try {
+        const result = await supabase
+          .from("chat_channels")
+          .select(`
+            *,
+            members:channel_members(
+              id,
+              user_id,
+              last_read_at,
+              joined_at,
+              is_starred
+            )
+          `)
+          .eq("project_id", projectId)
+          .order("created_at", { ascending: true });
+        
+        data = result.data;
+        fetchError = result.error;
+      } catch (e) {
+        fetchError = e;
+      }
+      
+      // If join fails (table doesn't exist), try without members
+      if (fetchError) {
+        const errMsg = fetchError?.message || "";
+        if (errMsg.includes("does not exist") || errMsg.includes("406") || fetchError?.code === "42P01") {
+          const result = await supabase
+            .from("chat_channels")
+            .select("*")
+            .eq("project_id", projectId)
+            .order("created_at", { ascending: true });
+          data = (result.data || []).map((c: any) => ({ ...c, members: [] }));
+          fetchError = result.error;
+        }
+      }
 
-      if (error) throw error;
+      if (fetchError) throw fetchError;
 
-      const { data: inboxData } = await supabase
-        .from("chat_inbox")
-        .select("channel_id, type")
-        .eq("user_id", userId)
-        .eq("project_id", projectId)
-        .eq("read", false);
+      // Try to get inbox data, but it's OK if table doesn't exist
+      let inboxData: any[] = [];
+      try {
+        const inboxResult = await supabase
+          .from("chat_inbox")
+          .select("channel_id, type")
+          .eq("user_id", userId)
+          .eq("project_id", projectId)
+          .eq("read", false);
+        inboxData = inboxResult.data || [];
+      } catch (e) {
+        // chat_inbox table may not exist
+      }
 
       const unreadByChannel = new Map<string, number>();
       let totalUnread = 0;
-      (inboxData || []).forEach((item: { channel_id: string; type: string }) => {
+      inboxData.forEach((item: { channel_id: string; type: string }) => {
         totalUnread++;
         if (item.type !== 'dm') {
           const count = unreadByChannel.get(item.channel_id) || 0;

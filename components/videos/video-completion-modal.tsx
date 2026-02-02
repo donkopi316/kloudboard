@@ -117,8 +117,14 @@ export function VideoCompletionModal({
                 if (configData.config?.type === 'per_item' && configData.config?.amount > 0) {
                   payoutRate = configData.config.amount;
                 }
+              } else if (configRes.status === 404) {
+                // Endpoint doesn't exist yet - silently ignore
+              } else {
+                // Only log non-404 errors
+                console.warn("Error fetching payout config:", configRes.status, configRes.statusText);
               }
             } catch (e) {
+              // Network errors only
               console.error("Error fetching payout config:", e);
             }
 

@@ -170,7 +170,14 @@ export function ChannelInfoModal({
         .eq("channel_id", channel.id)
         .eq("user_id", memberId);
 
-      if (error) throw error;
+      if (error) {
+        const errMsg = error.message || "";
+        if (errMsg.includes("does not exist") || error.code === "42P01") {
+          toast({ title: "Feature unavailable", description: "Chat tables not yet set up", variant: "destructive" });
+          return;
+        }
+        throw error;
+      }
 
       setLocalMemberIds(prev => prev.filter(id => id !== memberId));
       
@@ -197,7 +204,14 @@ export function ChannelInfoModal({
           user_id: selectedMemberToInvite,
         });
 
-      if (error) throw error;
+      if (error) {
+        const errMsg = error.message || "";
+        if (errMsg.includes("does not exist") || error.code === "42P01") {
+          toast({ title: "Feature unavailable", description: "Chat tables not yet set up", variant: "destructive" });
+          return;
+        }
+        throw error;
+      }
 
       setLocalMemberIds(prev => [...prev, selectedMemberToInvite]);
 

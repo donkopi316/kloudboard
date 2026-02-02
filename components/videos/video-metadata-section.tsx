@@ -220,11 +220,24 @@ export function VideoMetadataSection({
         credentials: "include",
       });
 
+      // Handle 503 (expected when table is missing) without logging as error
+      if (response.status === 503) {
+        const data = await response.json().catch(() => ({}));
+        const errorMsg = typeof data.error === "string" ? data.error : "";
+        toast({
+          title: "Feature not available",
+          description: errorMsg || "Assignees feature requires database migration. Run supabase-migrations/apply-assignees.sql in Supabase SQL Editor.",
+          variant: "destructive"
+        });
+        return;
+      }
+
       const data = await response.json().catch(() => ({}));
       const details = typeof data.details === "string" ? data.details : "";
+      const errorMsg = typeof data.error === "string" ? data.error : "";
       const isTableMissing =
         data.migrationRequired ||
-        /video_assignees.*(does not exist|not found|was not found)|relation.*video_assignees/i.test(details);
+        /video_assignees.*(does not exist|not found|was not found)|relation.*video_assignees|database migration/i.test(details + " " + errorMsg);
       if (isTableMissing) {
         toast({
           title: "Feature not available",
@@ -245,10 +258,23 @@ export function VideoMetadataSection({
         fetchAssignees();
         onUpdate();
       } else {
-        const msg = data.details ?? data.error ?? "Could not add member.";
+        const errorMsg = data.error || "Error";
+        const detailsMsg = data.details || data.hint || "Could not add member.";
+        const fullMsg = `${errorMsg}: ${detailsMsg}`;
+
+        console.error("Failed to add assignee:", {
+          status: response.status,
+          statusText: response.statusText,
+          error: data.error,
+          details: data.details,
+          code: data.code,
+          hint: data.hint,
+          fullData: data
+        });
+
         toast({
-          title: data.error ?? "Error",
-          description: typeof msg === "string" ? msg : "Could not add member.",
+          title: errorMsg,
+          description: fullMsg.length > 200 ? detailsMsg : fullMsg,
           variant: "destructive"
         });
       }
@@ -279,11 +305,25 @@ export function VideoMetadataSection({
         onUpdate();
         return;
       }
+
+      // Handle 503 (expected when table is missing) without logging as error
+      if (response.status === 503) {
+        const data = await response.json().catch(() => ({}));
+        const errorMsg = typeof data.error === "string" ? data.error : "";
+        toast({
+          title: "Feature not available",
+          description: errorMsg || "Assignees feature requires database migration. Run supabase-migrations/apply-assignees.sql in Supabase SQL Editor.",
+          variant: "destructive"
+        });
+        return;
+      }
+
       const data = await response.json().catch(() => ({}));
       const details = typeof data.details === "string" ? data.details : "";
+      const errorMsg = typeof data.error === "string" ? data.error : "";
       const isTableMissing =
         data.migrationRequired ||
-        /video_assignees.*(does not exist|not found|was not found)|relation.*video_assignees/i.test(details);
+        /video_assignees.*(does not exist|not found|was not found)|relation.*video_assignees|database migration/i.test(details + " " + errorMsg);
       if (isTableMissing) {
         toast({
           title: "Feature not available",
