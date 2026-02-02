@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { DriveToolbar } from "@/components/drive/drive-toolbar";
-import { DriveSidebar } from "@/components/drive/drive-sidebar";
+import { DriveSidebar, type DriveSection } from "@/components/drive/drive-sidebar";
 import { DriveContent } from "@/components/drive/drive-content";
 import { UploadModal } from "@/components/drive/upload-modal";
 import { useProjectUploads } from "@/contexts/upload-context";
@@ -28,6 +28,7 @@ import { HardDrive } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { StorageLimitBanner, StorageBlockedModal } from "@/components/storage";
 import { useRouter } from "next/navigation";
+import { apiFetch } from "@/lib/api-client";
 
 export default function DrivePage() {
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
@@ -44,6 +45,7 @@ export default function DrivePage() {
   const [projectId, setProjectId] = useState<string | null>(null);
   const [storageBlockedOpen, setStorageBlockedOpen] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [activeSection, setActiveSection] = useState<DriveSection>("my-drive");
   const router = useRouter();
 
   const getProjectId = () => {
@@ -99,10 +101,9 @@ export default function DrivePage() {
 
       const url = `/api/projects/${projectId}/drive/files?${params.toString()}`;
 
-      const response = await fetch(url, {
-        credentials: "include",
+      const response = await apiFetch(url, {
         headers: {
-          'Content-Type': 'application/json',
+          "Content-Type": "application/json",
         },
       });
 
@@ -360,7 +361,12 @@ export default function DrivePage() {
 
       <PageContentFullHeight>
         <div className="flex h-full overflow-hidden bg-gray-50/50 border-t border-gray-200">
-          <DriveSidebar />
+          <DriveSidebar
+            activeSection={activeSection}
+            onSectionChange={setActiveSection}
+            onUpload={() => setUploadModalOpen(true)}
+            onCreateFolder={() => setCreateFolderModalOpen(true)}
+          />
 
           <main className="flex flex-1 flex-col overflow-hidden bg-white">
             <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-200 bg-white">
@@ -444,7 +450,7 @@ export default function DrivePage() {
               selectedItems={selectedItems}
               onSelectItem={handleSelectItem}
               onSelectAll={handleSelectAll}
-              onOpenFolder={(id: string) => setCurrentFolder(id)}
+              onOpenFolder={(folder) => setCurrentFolder(folder.id)}
               onPreviewFile={setPreviewFile}
               onUpload={() => setUploadModalOpen(true)}
               onCreateFolder={() => setCreateFolderModalOpen(true)}

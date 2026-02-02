@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,7 +49,7 @@ export function CreateVideoModal({
   const fetchTemplates = async () => {
     setLoadingTemplates(true);
     try {
-      const response = await fetch(`/api/projects/${projectId}/templates`);
+      const response = await apiFetch(`/api/projects/${projectId}/templates`);
       if (response.ok) {
         const data = await response.json();
         setTemplates(data.templates || []);
@@ -74,7 +76,7 @@ export function CreateVideoModal({
     setLoading(true);
 
     try {
-      const response = await fetch(`/api/projects/${projectId}/videos`, {
+      const response = await apiFetch(`/api/projects/${projectId}/videos`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

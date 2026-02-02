@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -90,11 +92,11 @@ export function VideoCompletionModal({
     try {
       setLoading(true);
 
-      const teamRes = await fetch(`/api/projects/${projectId}/team`);
+      const teamRes = await apiFetch(`/api/projects/${projectId}/team`);
       if (!teamRes.ok) throw new Error("Failed to fetch team");
       const teamData = await teamRes.json();
 
-      const profilesRes = await fetch(`/api/projects/${projectId}/payment-profiles`);
+      const profilesRes = await apiFetch(`/api/projects/${projectId}/payment-profiles`);
       let profilesMap = new Map<string, number>();
 
       if (profilesRes.ok) {
@@ -111,7 +113,7 @@ export function VideoCompletionModal({
             let payoutRate = profilesMap.get(m.user_id) || 0;
 
             try {
-              const configRes = await fetch(`/api/projects/${projectId}/team/${m.id}/payout-config`);
+              const configRes = await apiFetch(`/api/projects/${projectId}/team/${m.id}/payout-config`);
               if (configRes.ok) {
                 const configData = await configRes.json();
                 if (configData.config?.type === 'per_item' && configData.config?.amount > 0) {
@@ -192,7 +194,7 @@ export function VideoCompletionModal({
         amount_override: c.amount !== c.default_rate ? c.amount : undefined,
       }));
 
-      const res = await fetch(`/api/projects/${projectId}/videos/${videoId}/complete`, {
+      const res = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/complete`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ contributors }),

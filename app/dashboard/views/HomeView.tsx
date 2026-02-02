@@ -3,6 +3,8 @@
 export const dynamic = "force-dynamic";
 
 import { useEffect, useState, useCallback, useRef } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -58,7 +60,7 @@ export default function DashboardPage() {
         return;
       }
 
-      const response = await fetch(`/api/social/${platform}/auth`, {
+      const response = await apiFetch(`/api/social/${platform}/auth`, {
         method: "GET",
         headers: {
           Authorization: `Bearer ${session.access_token}`,
@@ -385,7 +387,7 @@ export default function DashboardPage() {
         } = await supabase.auth.getSession();
         if (!session) return false;
 
-        const response = await fetch(`/api/social/${platform}/stats`, {
+        const response = await apiFetch(`/api/social/${platform}/stats`, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${session.access_token}`,
@@ -502,7 +504,7 @@ export default function DashboardPage() {
         return;
       }
 
-      const response = await fetch(`/api/social/${platform}/disconnect`, {
+      const response = await apiFetch(`/api/social/${platform}/disconnect`, {
         method: "DELETE",
         headers: {
           Authorization: `Bearer ${session.access_token}`,
@@ -547,7 +549,7 @@ export default function DashboardPage() {
         return;
       }
 
-      const response = await fetch(`/api/social/${platform}/stats`, {
+      const response = await apiFetch(`/api/social/${platform}/stats`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${session.access_token}`,

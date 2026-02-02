@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { Editor } from "@tiptap/react";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -90,7 +92,7 @@ export function CommentBubble({
     try {
       const markId = `comment-${Date.now()}-${Math.random().toString(36).substring(7)}`;
 
-      const response = await fetch(`/api/documents/${documentId}/comments`, {
+      const response = await apiFetch(`/api/documents/${documentId}/comments`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { Inbox, MessageSquare, AtSign, MessageCircle, CheckCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -40,7 +42,7 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
 
   const fetchInbox = useCallback(async (playSound = false) => {
     try {
-      const unreadRes = await fetch(`/api/projects/${projectId}/chat/inbox?status=unread`);
+      const unreadRes = await apiFetch(`/api/projects/${projectId}/chat/inbox?status=unread`);
       if (unreadRes.ok) {
         const unreadData = await unreadRes.json();
         const newUnreadItems = unreadData.inbox || [];
@@ -57,7 +59,7 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
         setUnreadItems(newUnreadItems);
       }
 
-      const allRes = await fetch(`/api/projects/${projectId}/chat/inbox?status=all`);
+      const allRes = await apiFetch(`/api/projects/${projectId}/chat/inbox?status=all`);
       if (allRes.ok) {
         const allData = await allRes.json();
         setAllItems(allData.inbox || []);
@@ -106,7 +108,7 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
 
     try {
       const itemIds = unreadItems.map(item => item.id);
-      await fetch(`/api/projects/${projectId}/chat/inbox`, {
+      await apiFetch(`/api/projects/${projectId}/chat/inbox`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ item_ids: itemIds }),
@@ -129,7 +131,7 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
 
   const handleItemClick = async (item: InboxItem) => {
     try {
-      await fetch(`/api/projects/${projectId}/chat/inbox`, {
+      await apiFetch(`/api/projects/${projectId}/chat/inbox`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

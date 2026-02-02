@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -129,7 +131,7 @@ export function CreateEventDialog({
 
     const handleConnectGoogle = async () => {
         try {
-            const response = await fetch('/api/google/auth');
+            const response = await apiFetch('/api/social/google/auth');
             const { authUrl } = await response.json();
             window.location.href = authUrl;
         } catch (error) {
@@ -145,7 +147,7 @@ export function CreateEventDialog({
         if (!projectId) return;
 
         try {
-            const response = await fetch(`/api/projects/${projectId}/team`);
+            const response = await apiFetch(`/api/projects/${projectId}/team`);
             if (response.ok) {
                 const { members } = await response.json();
                 setProjectMembers(members || []);

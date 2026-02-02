@@ -15,6 +15,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useProject } from "@/hooks/use-project";
 import { useToast } from "@/hooks/use-toast";
 import { createClient } from "@/lib/supabase/client";
+import { apiFetch } from "@/lib/api-client";
 import type { KanbanStage } from "@/lib/types/video.types";
 
 export default function BoardPage() {
@@ -46,8 +47,8 @@ export default function BoardPage() {
     if (!projectId) return;
     let cancelled = false;
     Promise.all([
-      fetch(`/api/projects/${projectId}/stages`, { credentials: "include" }).then((r) => (r.ok ? r.json() : { stages: [] })),
-      fetch(`/api/projects/${projectId}/team`, { credentials: "include" }).then((r) => (r.ok ? r.json() : { members: [] })),
+      apiFetch(`/api/projects/${projectId}/stages`, { credentials: "include" }).then((r) => (r.ok ? r.json() : { stages: [] })),
+      apiFetch(`/api/projects/${projectId}/team`, { credentials: "include" }).then((r) => (r.ok ? r.json() : { members: [] })),
     ]).then(([stagesData, teamData]) => {
       if (cancelled) return;
       setBoardStages(stagesData.stages ?? []);
@@ -83,7 +84,7 @@ export default function BoardPage() {
   const refreshStagesOnly = useCallback(async () => {
     if (!projectId) return;
     try {
-      const r = await fetch(`/api/projects/${projectId}/stages`, { credentials: "include" });
+      const r = await apiFetch(`/api/projects/${projectId}/stages`, { credentials: "include" });
       const data = await (r.ok ? r.json() : { stages: [] });
       setBoardStages(data.stages ?? []);
     } catch {
@@ -104,7 +105,7 @@ export default function BoardPage() {
     let cancelled = false;
     (async () => {
       try {
-        const response = await fetch(`/api/projects/${projectId}/videos`, {
+        const response = await apiFetch(`/api/projects/${projectId}/videos`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
@@ -157,7 +158,7 @@ export default function BoardPage() {
       }
       const headers: HeadersInit = { "Content-Type": "application/json" };
       if (token) headers.Authorization = `Bearer ${token}`;
-      const response = await fetch(`/api/projects/${projectId}/templates/${template.id}`, {
+      const response = await apiFetch(`/api/projects/${projectId}/templates/${template.id}`, {
         method: "DELETE",
         credentials: "include",
         headers,
@@ -255,16 +256,10 @@ export default function BoardPage() {
           ) : (
             <KanbanBoard
               projectId={projectId}
-              stagesFromParent={boardStages}
-              refreshKey={refreshKey}
-              optimisticVideo={optimisticVideo}
               onCreateVideo={handleCreateVideo}
               onEditVideo={handleEditVideo}
+              onManageStages={() => setManageColumnsOpen(true)}
               onManageChecklists={handleManageTemplates}
-              onManageColumns={() => setManageColumnsOpen(true)}
-              onEditTemplate={(t) => setEditingTemplate(t)}
-              onDeleteTemplate={handleDeleteTemplate}
-              onTemplateClick={handleTemplateClick}
             />
           )}
         </div>
@@ -275,7 +270,6 @@ export default function BoardPage() {
         onOpenChange={setCreateModalOpen}
         projectId={projectId ?? ""}
         onSuccess={handleSuccess}
-        firstStageName={boardStages[0]?.name}
       />
 
       {(selectedVideoId || creatingFromTemplate) && (
@@ -291,10 +285,6 @@ export default function BoardPage() {
           videoId={selectedVideoId}
           projectId={projectId}
           onSuccess={handleSuccess}
-          creatingFromTemplate={creatingFromTemplate}
-          initialVideo={initialVideoForModal}
-          stagesFromParent={boardStages}
-          teamMembersFromParent={boardTeamMembers}
         />
       )}
 

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef, useImperativeHandle, forwardRef } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { Editor } from "@tiptap/react";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -135,7 +137,7 @@ export const CommentCard = forwardRef<CommentCardRef, CommentCardProps>(
 
   const fetchAndUpdateComment = async (markId: string) => {
     try {
-      const response = await fetch(`/api/documents/${documentId}/comments?markId=${markId}`);
+      const response = await apiFetch(`/api/documents/${documentId}/comments?markId=${markId}`);
       
       if (!response.ok) {
         if (response.status === 404) {

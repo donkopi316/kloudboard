@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -176,7 +178,7 @@ export function VideoDetailModal({
     if (!videoId) return;
 
     try {
-      const response = await fetch(`/api/projects/${projectId}/videos/${videoId}`);
+      const response = await apiFetch(`/api/projects/${projectId}/videos/${videoId}`);
       if (response.ok) {
         const data = await response.json();
         setVideo(data.video);
@@ -196,7 +198,7 @@ export function VideoDetailModal({
 
   const fetchStages = async () => {
     try {
-      const response = await fetch(`/api/projects/${projectId}/stages`);
+      const response = await apiFetch(`/api/projects/${projectId}/stages`);
       if (response.ok) {
         const data = await response.json();
         setStages(data.stages || []);
@@ -208,7 +210,7 @@ export function VideoDetailModal({
 
   const fetchTeamMembers = async () => {
     try {
-      const response = await fetch(`/api/projects/${projectId}/team`);
+      const response = await apiFetch(`/api/projects/${projectId}/team`);
       if (response.ok) {
         const data = await response.json();
         setTeamMembers(data.members || []);
@@ -227,7 +229,7 @@ export function VideoDetailModal({
     }
 
     try {
-      const response = await fetch(`/api/projects/${projectId}/videos/${videoId}`, {
+      const response = await apiFetch(`/api/projects/${projectId}/videos/${videoId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: newStatus }),
@@ -244,7 +246,7 @@ export function VideoDetailModal({
 
   const handleUpdateDescription = async () => {
     try {
-      const response = await fetch(`/api/projects/${projectId}/videos/${videoId}`, {
+      const response = await apiFetch(`/api/projects/${projectId}/videos/${videoId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ description }),
@@ -263,21 +265,55 @@ export function VideoDetailModal({
   const handleToggleChecklistItem = async (item: VideoChecklistItem) => {
     if (!video) return;
 
+    const nextCompleted = !item.is_completed;
+    setVideo((prev) =>
+      prev
+        ? {
+          ...prev,
+          checklist_items: (prev.checklist_items || []).map((i: any) =>
+            i.id === item.id ? { ...i, is_completed: nextCompleted } : i
+          ),
+        }
+        : null
+    );
+
     try {
-      const response = await fetch(
-        `/api/projects/${projectId}/videos/${video.id}/stage-checklist/${item.id}`,
+      const response = await apiFetch(
+        `/api/projects/${projectId}/videos/${video.id}/checklist/${item.id}`,
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ is_completed: !item.is_completed }),
+          body: JSON.stringify({ is_completed: nextCompleted }),
+          credentials: "include",
         }
       );
 
-      if (response.ok) {
-        handleVideoUpdated();
+      if (!response.ok) {
+        setVideo((prev) =>
+          prev
+            ? {
+              ...prev,
+              checklist_items: (prev.checklist_items || []).map((i: any) =>
+                i.id === item.id ? { ...i, is_completed: item.is_completed } : i
+              ),
+            }
+            : null
+        );
+        toast({ title: "Failed to update", variant: "destructive" });
       }
     } catch (error) {
       console.error("Error toggling checklist item:", error);
+      setVideo((prev) =>
+        prev
+          ? {
+            ...prev,
+            checklist_items: (prev.checklist_items || []).map((i: any) =>
+              i.id === item.id ? { ...i, is_completed: item.is_completed } : i
+            ),
+          }
+          : null
+      );
+      toast({ title: "Failed to update", variant: "destructive" });
     }
   };
 
@@ -285,12 +321,13 @@ export function VideoDetailModal({
     if (!video) return;
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/videos/${video.id}/stage-checklist/${itemId}`,
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ assigned_to: userId }),
+          credentials: "include",
         }
       );
 
@@ -306,12 +343,13 @@ export function VideoDetailModal({
     if (!video || !newChecklistItem.trim()) return;
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/videos/${video.id}/checklist`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ title: newChecklistItem.trim() }),
+          credentials: "include",
         }
       );
 
@@ -328,11 +366,9 @@ export function VideoDetailModal({
     if (!video) return;
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/videos/${video.id}/checklist/${itemId}`,
-        {
-          method: "DELETE",
-        }
+        { method: "DELETE", credentials: "include" }
       );
 
       if (response.ok) {
@@ -354,7 +390,7 @@ export function VideoDetailModal({
     }
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/videos/${video.id}/financials`,
         {
           method: "POST",
@@ -365,6 +401,7 @@ export function VideoDetailModal({
             amount: parseFloat(newFinancial.amount),
             description: newFinancial.description || undefined,
           }),
+          credentials: "include",
         }
       );
 
@@ -412,7 +449,7 @@ export function VideoDetailModal({
     }
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/videos/${video.id}/financials/${editingFinancial.id}`,
         {
           method: "PATCH",
@@ -423,6 +460,7 @@ export function VideoDetailModal({
             amount: parseFloat(newFinancial.amount),
             description: newFinancial.description || undefined,
           }),
+          credentials: "include",
         }
       );
 
@@ -454,11 +492,9 @@ export function VideoDetailModal({
     if (!video) return;
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/videos/${video.id}/financials/${financialId}`,
-        {
-          method: "DELETE",
-        }
+        { method: "DELETE", credentials: "include" }
       );
 
       if (response.ok) {
@@ -597,6 +633,7 @@ export function VideoDetailModal({
                       projectId={projectId}
                       videoId={video.id}
                       dueDate={video.due_date}
+                      currentStatus={video.status}
                       onUpdate={handleVideoUpdated}
                     />
 
@@ -680,8 +717,8 @@ export function VideoDetailModal({
                                   className="flex-shrink-0"
                                 >
                                   <div className={`w-[18px] h-[18px] rounded flex items-center justify-center transition-all ${item.is_completed
-                                      ? 'bg-blue-500'
-                                      : 'border-2 border-gray-300 hover:border-blue-400'
+                                    ? 'bg-blue-500'
+                                    : 'border-2 border-gray-300 hover:border-blue-400'
                                     }`}>
                                     {item.is_completed && (
                                       <Check className="h-3 w-3 text-white stroke-[3]" />
@@ -762,8 +799,8 @@ export function VideoDetailModal({
                       <button
                         onClick={() => setActiveRightTab("activity")}
                         className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-medium transition-all ${activeRightTab === "activity"
-                            ? "bg-white text-gray-900 shadow-sm"
-                            : "text-gray-500 hover:text-gray-700"
+                          ? "bg-white text-gray-900 shadow-sm"
+                          : "text-gray-500 hover:text-gray-700"
                           }`}
                       >
                         <Users className="h-3.5 w-3.5" />
@@ -772,8 +809,8 @@ export function VideoDetailModal({
                       <button
                         onClick={() => setActiveRightTab("chat")}
                         className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-medium transition-all ${activeRightTab === "chat"
-                            ? "bg-white text-gray-900 shadow-sm"
-                            : "text-gray-500 hover:text-gray-700"
+                          ? "bg-white text-gray-900 shadow-sm"
+                          : "text-gray-500 hover:text-gray-700"
                           }`}
                       >
                         <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

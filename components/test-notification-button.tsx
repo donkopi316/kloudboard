@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Bell } from "lucide-react";
+import { apiFetch } from "@/lib/api-client";
 
 export function TestNotificationButton() {
   const [loading, setLoading] = useState(false);
@@ -13,7 +14,7 @@ export function TestNotificationButton() {
     setMessage("");
 
     try {
-      const response = await fetch('/api/test-notification', {
+      const response = await apiFetch('/api/test-notification', {
         method: 'POST',
       });
 

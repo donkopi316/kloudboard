@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Check, CheckCheck, Users, ClipboardList, CheckCircle, MessageSquare, Clock, Megaphone, Bell, Image, Reply } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { apiFetch } from "@/lib/api-client";
 import { Notification } from "@/lib/types/notification.types";
 import { formatDistanceToNow } from "date-fns";
 
@@ -20,7 +21,7 @@ export function NotificationCenter({ onCountChange }: NotificationCenterProps) {
 
   const fetchNotifications = async () => {
     try {
-      const response = await fetch('/api/notifications');
+      const response = await apiFetch('/api/notifications');
       if (response.ok) {
         const data = await response.json();
         setNotifications(data.notifications);
@@ -40,7 +41,7 @@ export function NotificationCenter({ onCountChange }: NotificationCenterProps) {
 
   const markAsRead = async (notificationId: string) => {
     try {
-      const response = await fetch('/api/notifications/mark-read', {
+      const response = await apiFetch('/api/notifications/mark-read', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ notificationId }),
@@ -59,7 +60,7 @@ export function NotificationCenter({ onCountChange }: NotificationCenterProps) {
 
   const markAllAsRead = async () => {
     try {
-      const response = await fetch('/api/notifications/mark-all-read', {
+      const response = await apiFetch('/api/notifications/mark-all-read', {
         method: 'POST',
       });
 

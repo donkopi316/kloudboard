@@ -3,6 +3,8 @@
 export const dynamic = "force-dynamic";
 
 import { useEffect, useState } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -78,7 +80,7 @@ export default function TemplatesPage() {
       const headers: HeadersInit = { "Content-Type": "application/json" };
       if (token) headers.Authorization = `Bearer ${token}`;
 
-      const response = await fetch(`/api/projects/${projectId}/templates/${template.id}`, {
+      const response = await apiFetch(`/api/projects/${projectId}/templates/${template.id}`, {
         method: "DELETE",
         credentials: "include",
         headers,
@@ -123,7 +125,7 @@ export default function TemplatesPage() {
         headers.Authorization = `Bearer ${token}`;
       }
 
-      const response = await fetch(`/api/projects/${projId}/templates`, {
+      const response = await apiFetch(`/api/projects/${projId}/templates`, {
         credentials: "include",
         headers,
       });
@@ -138,7 +140,7 @@ export default function TemplatesPage() {
                 'Content-Type': 'application/json',
                 Authorization: `Bearer ${session.access_token}`,
               };
-              const retryResponse = await fetch(`/api/projects/${projId}/templates`, {
+              const retryResponse = await apiFetch(`/api/projects/${projId}/templates`, {
                 credentials: "include",
                 headers: retryHeaders,
               });

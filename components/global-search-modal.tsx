@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { useRouter, usePathname } from "next/navigation";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import {
@@ -125,14 +127,14 @@ export function GlobalSearchModal({ open, onOpenChange }: GlobalSearchModalProps
 
       // Fetch files from current project
       if (projectId) {
-        const filesRes = await fetch(`/api/projects/${projectId}/drive/files?limit=10`, { credentials: "include" });
+        const filesRes = await apiFetch(`/api/projects/${projectId}/drive/files?limit=10`, { credentials: "include" });
         if (filesRes.ok) {
           const data = await filesRes.json();
           setFiles(data.files || []);
         }
 
         // Fetch videos/items from current project
-        const videosRes = await fetch(`/api/projects/${projectId}/videos?limit=10`, { credentials: "include" });
+        const videosRes = await apiFetch(`/api/projects/${projectId}/videos?limit=10`, { credentials: "include" });
         if (videosRes.ok) {
           const data = await videosRes.json();
           setVideos(data.videos || []);

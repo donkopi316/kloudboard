@@ -197,13 +197,13 @@ export function RoomView({
           }, 100);
 
           if (newMessage.user_id !== userId) {
-            supabase
-              .from("channel_members")
-              .update({ last_read_at: new Date().toISOString() })
-              .eq("channel_id", channel.id)
-              .eq("user_id", userId)
-              .then(() => {})
-              .catch(() => {}); // Ignore if table doesn't exist
+            void Promise.resolve(
+              supabase
+                .from("channel_members")
+                .update({ last_read_at: new Date().toISOString() })
+                .eq("channel_id", channel.id)
+                .eq("user_id", userId)
+            ).catch(() => {}); // Ignore if table doesn't exist
           }
         }
       )

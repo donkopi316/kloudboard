@@ -2,7 +2,7 @@
 
 export const dynamic = "force-dynamic";
 
-import { useEffect, useState, useCallback } from "react";
+import { Suspense, useEffect, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
@@ -15,7 +15,8 @@ import { BillingSection } from "@/components/settings/billing-section";
 
 import { PageLayout, PageNavbar, PageContentFullHeight } from "@/components/page-layout";
 import { useAuth } from "@/contexts/auth-context";
-export default function SettingsPage() {
+
+function SettingsPageContent() {
   const [currentProject, setCurrentProject] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
@@ -105,5 +106,13 @@ export default function SettingsPage() {
         )}
       </PageContentFullHeight>
     </PageLayout>
+  );
+}
+
+export default function SettingsPage() {
+  return (
+    <Suspense fallback={<PageLayout><PageNavbar title="Settings" /><PageContentFullHeight><SettingsSkeleton /></PageContentFullHeight></PageLayout>}>
+      <SettingsPageContent />
+    </Suspense>
   );
 }

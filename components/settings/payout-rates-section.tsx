@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -94,7 +96,7 @@ export function PayoutRatesSection({ projectId }: PayoutRatesSectionProps) {
 
   async function loadMembers() {
     try {
-      const response = await fetch(`/api/projects/${projectId}/team`);
+      const response = await apiFetch(`/api/projects/${projectId}/team`);
       if (response.ok) {
         const data = await response.json();
         const teamMembers = (data.members || []).filter((m: TeamMember) => !m.is_owner);

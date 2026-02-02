@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -43,10 +45,10 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
 
   const fetchComments = async () => {
     try {
-      const response = await fetch(`/api/projects/${projectId}/videos/${videoId}/comments`);
+      const response = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/comments`);
       if (response.ok) {
         const data = await response.json();
-        setComments(data);
+        setComments(Array.isArray(data?.comments) ? data.comments : []);
       }
     } catch (error) {
       console.error("Error fetching comments:", error);
@@ -55,10 +57,10 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
 
   const fetchLogs = async () => {
     try {
-      const response = await fetch(`/api/projects/${projectId}/videos/${videoId}/activity`);
+      const response = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/activity`);
       if (response.ok) {
         const data = await response.json();
-        setLogs(data);
+        setLogs(Array.isArray(data?.activity) ? data.activity : []);
       }
     } catch (error) {
       console.error("Error fetching activity logs:", error);
@@ -70,7 +72,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
 
     setSubmitting(true);
     try {
-      const response = await fetch(`/api/projects/${projectId}/videos/${videoId}/comments`, {
+      const response = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/comments`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content: newComment }),
@@ -78,7 +80,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
 
       if (response.ok) {
         setNewComment("");
-        fetchComments();
+        await fetchComments();
         toast({ title: "Comment added" });
         if (onChange) onChange();
       }
@@ -233,7 +235,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
 
   // Activity mode - show all activity logs
   if (mode === "activity") {
-    const activityItems = logs.sort((a, b) =>
+    const activityItems = (Array.isArray(logs) ? [...logs] : []).sort((a, b) =>
       new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
     );
 

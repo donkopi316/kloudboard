@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { useParams, useSearchParams } from "next/navigation";
 import { HardDrive, Search } from "lucide-react";
 import { DriveContentSkeleton } from "@/components/skeletons/drive-skeleton";
@@ -454,7 +456,7 @@ export default function ProjectDrivePage() {
       
       await Promise.all(
         fileIds.map((id) =>
-          fetch(`/api/projects/${projectId}/drive/files/${id}`, {
+          apiFetch(`/api/projects/${projectId}/drive/files/${id}`, {
             method: "DELETE",
             credentials: "include",
             headers,

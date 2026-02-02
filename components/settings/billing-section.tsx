@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { Loader2 } from "lucide-react";
 import { PRICING, IS_BETA } from "@/lib/pricing";
 import { createClient } from "@/lib/supabase/client";
@@ -59,7 +61,7 @@ export function BillingSection({ projectId }: BillingSectionProps) {
     setLoading(true);
     try {
       const headers = await getAuthHeaders();
-      const response = await fetch(`/api/projects/${projectId}/team`, {
+      const response = await apiFetch(`/api/projects/${projectId}/team`, {
         headers,
         credentials: "include",
         cache: "no-store",

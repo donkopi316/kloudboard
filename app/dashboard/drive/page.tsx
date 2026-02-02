@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { Suspense, useState, useEffect, useCallback, useRef } from "react";
 import { Search, ChevronRight, Home } from "lucide-react";
 import { DriveSidebar, DriveSection } from "@/components/drive/drive-sidebar";
 import { DriveContent } from "@/components/drive/drive-content";
@@ -59,7 +59,7 @@ const MOCK_REVIEW_FILE: DriveFile = {
   url: "https://picsum.photos/1920/1080",
 };
 
-export default function DrivePage() {
+function DrivePageContent() {
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [sortBy, setSortBy] = useState<SortBy>("name");
   const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
@@ -692,5 +692,13 @@ export default function DrivePage() {
         />
       )}
     </PageLayout>
+  );
+}
+
+export default function DrivePage() {
+  return (
+    <Suspense fallback={<PageLayout><PageNavbar title="Drive" /><PageContentFullHeight><div className="flex items-center justify-center p-8">Loading...</div></PageContentFullHeight></PageLayout>}>
+      <DrivePageContent />
+    </Suspense>
   );
 }

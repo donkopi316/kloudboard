@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Brain, Trash2, Loader2, CheckCircle2, XCircle, Star } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { apiFetch } from "@/lib/api-client";
 import { Database } from "@/lib/types/database.types";
 
 type ContextItem = Database["public"]["Tables"]["context_items"]["Row"] & {
@@ -81,7 +82,7 @@ export function ScriptMemory({ projectId }: ScriptMemoryProps) {
   const handleApprovePending = async (id: string) => {
     setProcessingId(id);
     try {
-      const response = await fetch('/api/pending-memories', {
+      const response = await apiFetch('/api/pending-memories', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ memoryId: id, action: 'approve' }),
@@ -109,7 +110,7 @@ export function ScriptMemory({ projectId }: ScriptMemoryProps) {
   const handleRejectPending = async (id: string) => {
     setProcessingId(id);
     try {
-      const response = await fetch('/api/pending-memories', {
+      const response = await apiFetch('/api/pending-memories', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ memoryId: id, action: 'reject' }),
@@ -137,7 +138,7 @@ export function ScriptMemory({ projectId }: ScriptMemoryProps) {
     if (pendingMemories.length === 0) return;
 
     try {
-      const response = await fetch('/api/approve-all-memories', {
+      const response = await apiFetch('/api/approve-all-memories', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ projectId }),

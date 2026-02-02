@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
@@ -35,7 +37,7 @@ export function StartDMModal({
   const handleStartDM = async (userId: string) => {
     setLoading(true);
     try {
-      const response = await fetch(`/api/projects/${projectId}/chat/dms`, {
+      const response = await apiFetch(`/api/projects/${projectId}/chat/dms`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ user_id: userId }),

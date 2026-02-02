@@ -68,6 +68,7 @@ interface Stage {
 }
 
 interface KanbanColumnProps {
+  projectId?: string;
   stage: KanbanStage;
   videos: Video[];
   allStages?: Stage[];
@@ -109,7 +110,7 @@ function GhostCard({ video }: { video: Video }) {
   );
 }
 
-export function KanbanColumn({ stage, videos, allStages, onVideoClick, onAddItem, onRename, onDelete, onVideoStatusChange, isDragging, activeVideo }: KanbanColumnProps) {
+export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick, onAddItem, onRename, onDelete, onVideoStatusChange, isDragging, activeVideo }: KanbanColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: stage.name,
   });
@@ -259,6 +260,7 @@ export function KanbanColumn({ stage, videos, allStages, onVideoClick, onAddItem
         {videos.map((video) => (
           <SortableVideoCard
             key={video.id}
+            projectId={projectId}
             video={video}
             onClick={() => onVideoClick(video.id)}
             stages={allStages}

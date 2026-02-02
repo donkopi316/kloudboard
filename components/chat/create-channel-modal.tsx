@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,7 +42,7 @@ export function CreateChannelModal({
 
     setLoading(true);
     try {
-      const response = await fetch(`/api/projects/${projectId}/chat/channels`, {
+      const response = await apiFetch(`/api/projects/${projectId}/chat/channels`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

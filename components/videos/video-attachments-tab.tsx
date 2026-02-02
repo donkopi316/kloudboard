@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
+import { apiFetch } from "@/lib/api-client";
 import {
   X,
   Image as ImageIcon,
@@ -17,10 +18,12 @@ import {
   Upload,
   HardDrive,
   FolderOpen,
+  Loader2,
 } from "lucide-react";
 import { VideoAttachment } from "@/lib/types/video.types";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { SaveToDriveModal } from "@/components/drive/save-to-drive-modal";
+import { getAttachmentImageUrl, setAttachmentImageUrl } from "@/lib/attachment-image-cache";
 
 interface VideoAttachmentsTabProps {
   projectId: string;
@@ -35,10 +38,21 @@ function getFileExtension(url: string): string {
   return match ? match[1].toLowerCase() : "";
 }
 
+const IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "gif", "webp", "svg", "bmp", "ico"];
+
+function getExtensionFromName(name: string): string {
+  const match = (name || "").match(/\.([a-zA-Z0-9]+)$/);
+  return match ? match[1].toLowerCase() : "";
+}
+
+function isImageFileName(fileName: string): boolean {
+  return IMAGE_EXTENSIONS.includes(getExtensionFromName(fileName));
+}
+
 function isImageUrl(url: string): boolean {
   const ext = getFileExtension(url);
   return (
-    ["jpg", "jpeg", "png", "gif", "webp", "svg", "bmp"].includes(ext) ||
+    IMAGE_EXTENSIONS.includes(ext) ||
     url.includes("image") ||
     url.includes("imgur") ||
     url.includes("cloudinary")
@@ -74,8 +88,8 @@ function isTextUrl(url: string): boolean {
   return ["txt", "md", "rtf", "doc", "docx"].includes(ext);
 }
 
-function getFileType(url: string, fileType?: string): "image" | "video" | "audio" | "pdf" | "archive" | "code" | "text" | "other" {
-  if (fileType === "image" || isImageUrl(url)) return "image";
+function getFileType(url: string, fileType?: string, fileName?: string): "image" | "video" | "audio" | "pdf" | "archive" | "code" | "text" | "other" {
+  if (fileType === "image" || (typeof fileType === "string" && fileType.startsWith("image/")) || isImageUrl(url) || (fileName && isImageFileName(fileName))) return "image";
   if (isVideoUrl(url)) return "video";
   if (isAudioUrl(url)) return "audio";
   if (isPdfUrl(url)) return "pdf";
@@ -146,12 +160,47 @@ function AttachmentCard({
   const router = useRouter();
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [imageError, setImageError] = useState(false);
-  const fileName = attachment.name || attachment.file_url.split("/").pop() || "file";
-  const fileType = getFileType(attachment.file_url, attachment.file_type);
+  const [imageSrc, setImageSrc] = useState<string | null>(null);
+  const fileName = attachment.name || (attachment.file_url ? attachment.file_url.split("/").pop() : "") || "file";
+  const fileType = getFileType(attachment.file_url || "", attachment.file_type, fileName);
   const isImage = fileType === "image";
   const Icon = getFileIcon(fileType);
   const colorClass = getFileColor(fileType);
   const label = getFileLabel(fileType);
+
+  // Fetch image via backend proxy; also try for "other" type (may be image with missing metadata)
+  const tryAsImage = isImage || fileType === "other";
+  useEffect(() => {
+    if (!tryAsImage || !attachment.id || !projectId || !videoId) return;
+    // Check cache first
+    const cached = getAttachmentImageUrl(projectId, videoId, attachment.id);
+    if (cached) {
+      setImageSrc(cached);
+      setImageError(false);
+      return;
+    }
+    // Start loading
+    setImageError(false);
+    let cancelled = false;
+    const url = `/api/projects/${projectId}/videos/${videoId}/attachments/${attachment.id}/image`;
+    apiFetch(url, { credentials: "include" })
+      .then((res) => {
+        if (!res.ok) throw new Error('Failed to fetch');
+        return res.blob();
+      })
+      .then((blob) => {
+        if (cancelled) return;
+        const objectUrl = URL.createObjectURL(blob);
+        setAttachmentImageUrl(projectId, videoId, attachment.id, objectUrl);
+        setImageSrc(objectUrl);
+      })
+      .catch(() => {
+        if (!cancelled) setImageError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [attachment.id, projectId, videoId, tryAsImage]);
 
   const handleDeleteClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -198,14 +247,18 @@ function AttachmentCard({
         </div>
 
         {/* Preview area */}
-        <div className="h-28 flex items-center justify-center cursor-pointer relative overflow-hidden">
-          {isImage && !imageError ? (
+        <div className="h-28 flex items-center justify-center cursor-pointer relative overflow-hidden bg-gray-50">
+          {tryAsImage && imageSrc && !imageError ? (
             <img
-              src={attachment.file_url}
+              src={imageSrc}
               alt={fileName}
               className="w-full h-full object-cover"
               onError={() => setImageError(true)}
             />
+          ) : tryAsImage && !imageError && !imageSrc ? (
+            <div className="w-14 h-14 rounded-xl flex items-center justify-center bg-gray-100">
+              <Loader2 className="h-7 w-7 text-gray-400 animate-spin" />
+            </div>
           ) : (
             <div className={`w-14 h-14 rounded-xl flex items-center justify-center ${colorClass}`}>
               <Icon className="h-7 w-7" />
@@ -287,12 +340,14 @@ export function VideoAttachmentsTab({
   const fetchAttachments = async () => {
     try {
       setLoading(true);
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/videos/${videoId}/attachments`,
+        { credentials: "include" },
       );
       if (response.ok) {
         const data = await response.json();
-        setAttachments(data);
+        const list = Array.isArray(data?.attachments) ? data.attachments : Array.isArray(data) ? data : [];
+        setAttachments(list);
       } else {
         toast({
           title: "Error",
@@ -314,9 +369,9 @@ export function VideoAttachmentsTab({
 
   const handleDelete = async (attachmentId: string) => {
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/videos/${videoId}/attachments/${attachmentId}`,
-        { method: "DELETE" },
+        { method: "DELETE", credentials: "include" },
       );
       if (response.ok) {
         setAttachments(attachments.filter((a) => a.id !== attachmentId));
@@ -361,11 +416,12 @@ export function VideoAttachmentsTab({
       const formData = new FormData();
       formData.append("file", file);
 
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/videos/${videoId}/attachments`,
         {
           method: "POST",
           body: formData,
+          credentials: "include",
         },
       );
 

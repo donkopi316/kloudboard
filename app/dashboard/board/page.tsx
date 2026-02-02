@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { Suspense, useEffect, useState, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, FolderPlus, Trello } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useProject } from "@/hooks/use-project";
 import { useBoard } from "@/hooks/use-board";
 
-export default function BoardPage() {
+function BoardPageContent() {
   const { user, loading: authLoading } = useAuth();
   const { projectId, loading: projectLoading } = useProject();
   const { boardId, setBoard, boards, currentBoard, loading: boardLoading, refreshBoards } = useBoard(projectId);
@@ -182,5 +182,13 @@ export default function BoardPage() {
         />
       )}
     </PageLayout>
+  );
+}
+
+export default function BoardPage() {
+  return (
+    <Suspense fallback={<PageLayout><PageNavbar title="Board" /><PageContentNoScroll><KanbanSkeleton /></PageContentNoScroll></PageLayout>}>
+      <BoardPageContent />
+    </Suspense>
   );
 }

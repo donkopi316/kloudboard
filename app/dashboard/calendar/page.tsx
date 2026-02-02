@@ -185,7 +185,7 @@ function CalendarPageContent() {
 
   const handleConnectGoogle = async () => {
     try {
-      const response = await fetch("/api/google/auth");
+      const response = await fetch("/api/social/google/auth");
       const { authUrl } = await response.json();
       window.location.href = authUrl;
     } catch (error) {
@@ -199,7 +199,7 @@ function CalendarPageContent() {
 
   const handleDisconnectGoogle = async () => {
     try {
-      const response = await fetch("/api/google/disconnect", {
+      const response = await fetch("/api/social/google/disconnect", {
         method: "POST",
       });
       if (response.ok) {

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import {
   Dialog,
   DialogContent,
@@ -59,7 +61,7 @@ export function ManageColumnsModal({
   const fetchStages = async () => {
     try {
       const authHeaders = await getAuthHeaders();
-      const res = await fetch(`/api/projects/${projectId}/stages`, {
+      const res = await apiFetch(`/api/projects/${projectId}/stages`, {
         credentials: "include",
         cache: "no-store",
         headers: authHeaders,
@@ -86,7 +88,7 @@ export function ManageColumnsModal({
     setLoading(true);
     try {
       const authHeaders = await getAuthHeaders();
-      const res = await fetch(`/api/projects/${projectId}/stages`, {
+      const res = await apiFetch(`/api/projects/${projectId}/stages`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json", ...authHeaders },
@@ -128,7 +130,7 @@ export function ManageColumnsModal({
     setLoading(true);
     try {
       const authHeaders = await getAuthHeaders();
-      const res = await fetch(`/api/projects/${projectId}/stages/${stageId}`, {
+      const res = await apiFetch(`/api/projects/${projectId}/stages/${stageId}`, {
         method: "PATCH",
         credentials: "include",
         headers: { "Content-Type": "application/json", ...authHeaders },
@@ -170,7 +172,7 @@ export function ManageColumnsModal({
     setLoading(true);
     try {
       const authHeaders = await getAuthHeaders();
-      const res = await fetch(`/api/projects/${projectId}/stages/${stageId}`, {
+      const res = await apiFetch(`/api/projects/${projectId}/stages/${stageId}`, {
         method: "DELETE",
         credentials: "include",
         headers: authHeaders,

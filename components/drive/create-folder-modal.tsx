@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import {
   Dialog,
   DialogContent,
@@ -71,7 +73,7 @@ export function CreateFolderModal({
         return;
       }
 
-      const response = await fetch(`/api/projects/${projectId}/drive/files`, {
+      const response = await apiFetch(`/api/projects/${projectId}/drive/files`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

@@ -3,6 +3,8 @@
 export const dynamic = "force-dynamic";
 
 import { useEffect, useState } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -75,7 +77,7 @@ export default function InvitationPage({ params }: PageProps) {
 
     setAccepting(true);
     try {
-      const response = await fetch(`/api/invitations/${token}/accept`, {
+      const response = await apiFetch(`/api/invitations/${token}/accept`, {
         method: "POST",
       });
 
@@ -126,7 +128,7 @@ export default function InvitationPage({ params }: PageProps) {
 
     setDeclining(true);
     try {
-      const response = await fetch(`/api/invitations/${token}/decline`, {
+      const response = await apiFetch(`/api/invitations/${token}/decline`, {
         method: "POST",
       });
 

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import {
   Dialog,
   DialogContent,
@@ -145,7 +147,7 @@ export function FolderPermissionsDialog({
 
   const fetchProjectMembers = async () => {
     try {
-      const response = await fetch(`/api/projects/${projectId}/team`);
+      const response = await apiFetch(`/api/projects/${projectId}/team`);
       if (response.ok) {
         const data = await response.json();
         console.log("📋 Fetched project members for share dialog:", data.members);

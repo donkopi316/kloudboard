@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useImperativeHandle, forwardRef } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import {
   DndContext,
   DragEndEvent,
@@ -60,8 +62,8 @@ function CompletionDropZone({
     <div
       ref={setNodeRef}
       className={`fixed right-0 top-0 bottom-0 w-[10%] min-w-[100px] z-50 flex items-center justify-center transition-all duration-300 ${isOver
-          ? "bg-gradient-to-l from-gray-900/30 to-gray-900/10"
-          : "bg-gradient-to-l from-gray-100 to-transparent"
+        ? "bg-gradient-to-l from-gray-900/30 to-gray-900/10"
+        : "bg-gradient-to-l from-gray-100 to-transparent"
         }`}
     >
       <div
@@ -70,8 +72,8 @@ function CompletionDropZone({
       >
         <div
           className={`p-4 rounded-2xl transition-all duration-200 ${isOver
-              ? "bg-gray-900 text-white shadow-lg"
-              : "bg-white text-gray-500 shadow-sm border border-gray-200"
+            ? "bg-gray-900 text-white shadow-lg"
+            : "bg-white text-gray-500 shadow-sm border border-gray-200"
             }`}
         >
           <Check className="h-6 w-6" />
@@ -288,13 +290,8 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       const columnNumber = stages.length + 1;
       const columnName = `Column ${columnNumber}`;
 
-      // Use board-specific endpoint if boardId is available
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
-      const stagesUrl = boardId
-        ? `${baseUrl}/projects/${projectId}/boards/${boardId}/stages`
-        : `/api/projects/${projectId}/stages`;
-
-      const res = await fetch(stagesUrl, {
+      // Stages are project-level (no board-scoped endpoint in backend)
+      const res = await fetch(`/api/projects/${projectId}/stages`, {
         method: "POST",
         credentials: "include",
         headers: {
@@ -339,7 +336,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
 
-      const res = await fetch(`/api/projects/${projectId}/videos/${videoId}`, {
+      const res = await apiFetch(`/api/projects/${projectId}/videos/${videoId}`, {
         method: "PATCH",
         credentials: "include",
         headers: {
@@ -367,12 +364,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
 
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
-      const stageUrl = boardId
-        ? `${baseUrl}/projects/${projectId}/boards/${boardId}/stages/${stageId}`
-        : `/api/projects/${projectId}/stages/${stageId}`;
-
-      const res = await fetch(stageUrl, {
+      const res = await fetch(`/api/projects/${projectId}/stages/${stageId}`, {
         method: "PATCH",
         credentials: "include",
         headers: {
@@ -423,12 +415,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
 
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
-      const stageUrl = boardId
-        ? `${baseUrl}/projects/${projectId}/boards/${boardId}/stages/${stageId}`
-        : `/api/projects/${projectId}/stages/${stageId}`;
-
-      const res = await fetch(stageUrl, {
+      const res = await fetch(`/api/projects/${projectId}/stages/${stageId}`, {
         method: "DELETE",
         credentials: "include",
         headers: {
@@ -486,12 +473,8 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       } = await supabase.auth.getSession();
       const token = session?.access_token;
 
-      // Use board-specific endpoints if boardId is available
-      const stagesUrl = boardId
-        ? `/api/projects/${projectId}/boards/${boardId}/stages`
-        : `/api/projects/${projectId}/stages`;
-
-      const stagesRes = await fetch(stagesUrl, {
+      // Stages are project-level (backend has no board-scoped stages)
+      const stagesRes = await fetch(`/api/projects/${projectId}/stages`, {
         credentials: "include",
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -509,11 +492,8 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         setStages([]);
       }
 
-      const videosUrl = boardId
-        ? `/api/projects/${projectId}/boards/${boardId}/videos`
-        : `/api/projects/${projectId}/videos`;
-
-      const videosRes = await fetch(videosUrl, {
+      // Videos are project-level (backend has no board-scoped videos)
+      const videosRes = await fetch(`/api/projects/${projectId}/videos`, {
         credentials: "include",
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -659,7 +639,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
 
-      const res = await fetch(`/api/projects/${projectId}/videos/${videoId}`, {
+      const res = await apiFetch(`/api/projects/${projectId}/videos/${videoId}`, {
         method: "PATCH",
         credentials: "include",
         headers: {
@@ -772,6 +752,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                     strategy={verticalListSortingStrategy}
                   >
                     <KanbanColumn
+                      projectId={projectId}
                       stage={stage}
                       videos={stageVideos}
                       allStages={stages.map(s => ({ id: s.id, name: s.name }))}
@@ -837,6 +818,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                           <CompletedVideoCard
                             key={video.id}
                             video={video}
+                            projectId={projectId}
                             onClick={() => onEditVideo(video.id)}
                           />
                         ))

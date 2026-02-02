@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from "@/components/ui/button";
 import { Calendar, CheckCircle2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { apiFetch } from "@/lib/api-client";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth-context";
 
@@ -22,7 +23,7 @@ export function GoogleCalendarPrompt({ open, onClose }: GoogleCalendarPromptProp
   const handleConnect = async () => {
     setConnecting(true);
     try {
-      const response = await fetch('/api/google/auth');
+      const response = await apiFetch('/api/social/google/auth');
       const { authUrl } = await response.json();
       
       if (user) {

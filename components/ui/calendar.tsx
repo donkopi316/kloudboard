@@ -32,9 +32,9 @@ function Calendar({
         ),
         month_grid: "w-full border-collapse",
         weekdays: "flex",
-        weekday: "text-gray-400 w-8 font-normal text-[11px] text-center uppercase",
+        weekday: "text-gray-400 w-8 min-w-[2rem] font-normal text-[11px] text-center uppercase tracking-wide",
         week: "flex w-full mt-1",
-        day: "h-8 w-8 text-center text-[13px] p-0 relative flex items-center justify-center",
+        day: "h-8 w-8 min-w-[2rem] text-center text-[13px] p-0 relative flex items-center justify-center",
         day_button: cn(
           "h-8 w-8 p-0 font-normal rounded-md transition-colors",
           "text-gray-700 hover:bg-gray-100 hover:text-gray-900",

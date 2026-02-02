@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+
+import { apiFetch } from "@/lib/api-client";
 import {
   Dialog,
   DialogContent,
@@ -58,7 +60,7 @@ export function NewColumnModal({
     setLoading(true);
     try {
       const authHeaders = await getAuthHeaders();
-      const res = await fetch(`/api/projects/${projectId}/stages`, {
+      const res = await apiFetch(`/api/projects/${projectId}/stages`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json", ...authHeaders },
