@@ -53,7 +53,6 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
     const [view, setViewState] = useState<'month' | 'week' | 'day'>('month');
     const [events, setEvents] = useState<CalendarEvent[]>([]);
 
-    // Restore saved view from localStorage after mount to avoid hydration mismatch
     useEffect(() => {
         const savedView = localStorage.getItem('calendarView');
         if (savedView === 'month' || savedView === 'week' || savedView === 'day') {

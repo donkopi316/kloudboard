@@ -2,7 +2,7 @@
  * Client-side API client. All requests go directly to the backend URL so that
  * no API request is handled by the Next.js server—the backend is the sole processor.
  */
-import { createClient } from "@/lib/supabase/client";
+import { getSafeSession } from "@/lib/supabase/client";
 
 const BACKEND_BASE =
   process.env.NEXT_PUBLIC_BACKEND_URL ||
@@ -18,17 +18,9 @@ export function getBackendUrl(): string {
  * Call this from the client; returns empty object if no session.
  */
 export async function getAuthHeaders(): Promise<Record<string, string>> {
-  try {
-    const supabase = createClient();
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    const token = session?.access_token;
-    if (token) {
-      return { Authorization: `Bearer ${token}` };
-    }
-  } catch {
-    // ignore
+  const session = await getSafeSession();
+  if (session?.access_token) {
+    return { Authorization: `Bearer ${session.access_token}` };
   }
   return {};
 }
@@ -51,6 +43,10 @@ export async function apiFetch(
   }
   if (!headers.has("Content-Type") && typeof init?.body === "string") {
     headers.set("Content-Type", "application/json");
+  }
+  // So backend can build OAuth redirect_uri matching this origin (fixes redirect_uri_mismatch).
+  if (typeof window !== "undefined" && path.includes("/api/social/") && !headers.has("X-Frontend-Origin")) {
+    headers.set("X-Frontend-Origin", window.location.origin);
   }
   return fetch(url, {
     ...init,

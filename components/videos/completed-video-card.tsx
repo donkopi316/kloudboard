@@ -40,6 +40,7 @@ interface CompletedVideoCardProps {
 export function CompletedVideoCard({ video, projectId, onClick }: CompletedVideoCardProps) {
   const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [directUrlFailed, setDirectUrlFailed] = useState(false);
 
   // Get first image attachment (try cover, then any image; also try first attachment as potential image)
   const imageAttachments = video.attachments?.filter((a) =>
@@ -55,8 +56,16 @@ export function CompletedVideoCard({ video, projectId, onClick }: CompletedVideo
 
   const completedDate = video.completed_at || video.archived_at || video.updated_at;
 
+  // Prefer direct file_url when available (e.g. public B2) - instant load, no API round-trip
+  const directImageUrl =
+    firstImage?.file_url &&
+    (firstImage.file_url.startsWith("http://") || firstImage.file_url.startsWith("https://"))
+      ? firstImage.file_url
+      : null;
+  const useDirectUrl = !!directImageUrl && !directUrlFailed;
+
   useEffect(() => {
-    if (!firstImage || !projectId || !video.id) return;
+    if (!firstImage || !projectId || !video.id || useDirectUrl) return;
     const cached = getAttachmentImageUrl(projectId, video.id, firstImage.id);
     if (cached) {
       setThumbnailUrl(cached);
@@ -83,7 +92,7 @@ export function CompletedVideoCard({ video, projectId, onClick }: CompletedVideo
     return () => {
       cancelled = true;
     };
-  }, [projectId, video.id, firstImage?.id]);
+  }, [projectId, video.id, firstImage?.id, useDirectUrl]);
 
   return (
     <div
@@ -114,6 +123,14 @@ export function CompletedVideoCard({ video, projectId, onClick }: CompletedVideo
           <div className="relative h-10 w-10 shrink-0 rounded-lg overflow-hidden bg-gray-200 flex items-center justify-center">
             {loadFailed ? (
               <File className="h-5 w-5 text-gray-500" />
+            ) : useDirectUrl && directImageUrl ? (
+              <img
+                src={directImageUrl}
+                alt={video.title}
+                className="h-full w-full object-cover opacity-75 group-hover:opacity-100 transition-opacity"
+                loading="lazy"
+                onError={() => setDirectUrlFailed(true)}
+              />
             ) : thumbnailUrl ? (
               <img
                 src={thumbnailUrl}
@@ -124,7 +141,7 @@ export function CompletedVideoCard({ video, projectId, onClick }: CompletedVideo
             ) : (
               <Loader2 className="h-5 w-5 text-gray-400 animate-spin" />
             )}
-            {imageCount > 1 && thumbnailUrl && (
+            {imageCount > 1 && (thumbnailUrl || (useDirectUrl && directImageUrl)) && (
               <div className="absolute bottom-0 right-0 bg-black/60 text-white text-[9px] font-medium px-1 py-0.5 rounded-tl">
                 +{imageCount - 1}
               </div>

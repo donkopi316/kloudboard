@@ -228,6 +228,7 @@ export function ManageColumnsModal({
                     <GripVertical className="h-5 w-5" />
                   </div>
 
+
                   <div
                     className="w-8 h-8 rounded-[5px] shrink-0"
                     style={{ backgroundColor: stage.color }}
@@ -293,6 +294,7 @@ export function ManageColumnsModal({
 
           <div className="space-y-4 pt-4 border-t border-gray-200">
             <Label className="text-base font-semibold text-gray-900">Add New Column</Label>
+
 
             <div className="space-y-3">
               <div>

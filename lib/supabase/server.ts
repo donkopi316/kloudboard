@@ -48,8 +48,7 @@ export function createServiceClient() {
 
   if (!serviceRoleKey || serviceRoleKey.trim() === "") {
     throw new Error(
-      "SUPABASE_SERVICE_ROLE_KEY or NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY is required for service client. " +
-      "Set it in your .env.local file (Supabase Dashboard → Settings → API → service_role key)."
+      "Service role key is required. Set SUPABASE_SERVICE_ROLE_KEY (or NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY) in .env.local. Get it from Supabase Dashboard → Settings → API → service_role key.",
     );
   }
 

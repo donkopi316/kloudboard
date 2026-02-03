@@ -2,7 +2,7 @@
 
 export const dynamic = "force-dynamic";
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -38,7 +38,7 @@ import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth-context";
 
-export default function DashboardPage() {
+function DashboardContent() {
   const { user, loading: authLoading } = useAuth();
   const [dataLoading, setDataLoading] = useState(true);
   const [connections, setConnections] = useState<SocialConnection[]>([]);
@@ -645,197 +645,197 @@ export default function DashboardPage() {
             <StatsCardsSkeleton />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Total Followers</p>
-                      <p className="text-2xl font-bold text-foreground">
-                        {filteredConnections
-                          .reduce((acc, connection) => {
-                            const stat =
-                              filteredStats.find(
-                                (s) => s.connection_id === connection.id,
-                              ) || stats[connection.id];
-                            return acc + (stat?.subscribers_count || 0);
-                          }, 0)
-                          .toLocaleString()}
-                      </p>
-                    </div>
-                    <div className="h-12 w-12 rounded-xl bg-gray-100 flex items-center justify-center">
-                      <TrendingUp className="h-6 w-6 text-foreground" />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Total Views</p>
-                      <p className="text-2xl font-bold text-foreground">
-                        {filteredConnections
-                          .reduce((acc, connection) => {
-                            const stat =
-                              filteredStats.find(
-                                (s) => s.connection_id === connection.id,
-                              ) || stats[connection.id];
-                            return acc + (stat?.total_views || 0);
-                          }, 0)
-                          .toLocaleString()}
-                      </p>
-                    </div>
-                    <div className="h-12 w-12 rounded-xl bg-gray-100 flex items-center justify-center">
-                      <Eye className="h-6 w-6 text-foreground" />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Active Content</p>
-                      <p className="text-2xl font-bold text-foreground">
-                        {filteredConnections
-                          .reduce((acc, connection) => {
-                            const stat =
-                              filteredStats.find(
-                                (s) => s.connection_id === connection.id,
-                              ) || stats[connection.id];
-                            return acc + (stat?.total_videos || 0);
-                          }, 0)
-                          .toLocaleString()}
-                      </p>
-                    </div>
-                    <div className="h-12 w-12 rounded-xl bg-gray-100 flex items-center justify-center">
-                      <Video className="h-6 w-6 text-foreground" />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Est. Revenue</p>
-                      <p className="text-2xl font-bold text-foreground">
-                        {formatRevenue(
-                          filteredConnections.reduce((acc, connection) => {
-                            const stat =
-                              filteredStats.find(
-                                (s) => s.connection_id === connection.id,
-                              ) || stats[connection.id];
-                            return acc + (stat?.estimated_revenue || 0);
-                          }, 0),
-                        )}
-                      </p>
-                    </div>
-                    <div className="h-12 w-12 rounded-xl bg-gray-100 flex items-center justify-center">
-                      <DollarSign className="h-6 w-6 text-foreground" />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Platforms table - skeleton while loading */}
-            {authLoading || dataLoading ? (
-              <PlatformsTableSkeleton />
-            ) : (
-              <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-                <div className="px-6 py-5 border-b border-gray-100">
-                  <h3 className="text-sm font-semibold text-foreground">
-                    Connected Platforms
-                  </h3>
-                </div>
-
-                <div className="overflow-hidden">
-                  {filteredConnections.length === 0 ? (
-                    <div className="px-6 py-16 text-center">
-                      <div className="h-12 w-12 rounded-2xl bg-gray-100 flex items-center justify-center mx-auto mb-3">
-                        <Plus className="h-6 w-6 text-muted-foreground" />
-                      </div>
-                      <p className="text-sm font-medium text-foreground mb-1">
-                        No platforms connected
-                      </p>
-                      <p className="text-xs text-muted-foreground mb-6 max-w-sm mx-auto">
-                        Connect your social media platforms to start tracking
-                        performance metrics across all your channels.
-                      </p>
-                      <Button
-                        onClick={() => setShowConnectModal(true)}
-                        size="sm"
-                        className="h-9 gap-2 rounded-xl"
-                      >
-                        <Plus className="h-4 w-4" />
-                        Connect Platform
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="p-4">
-                      <div className="grid grid-cols-5 gap-4 px-4 py-2 text-[11px] font-medium text-muted-foreground uppercase tracking-wide">
-                        <div className="col-span-2">Platform</div>
-                        <div>Followers</div>
-                        <div>Views</div>
-                        <div>Revenue</div>
-                      </div>
-                      <div className="space-y-1">
-                        {filteredConnections.map((connection) => {
+              <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Total Followers</p>
+                    <p className="text-2xl font-bold text-foreground">
+                      {filteredConnections
+                        .reduce((acc, connection) => {
                           const stat =
                             filteredStats.find(
                               (s) => s.connection_id === connection.id,
                             ) || stats[connection.id];
-                          const platform = connection.platform as SocialPlatform;
-                          const isActive = stat && stat.subscribers_count > 0;
-                          return (
-                            <div
-                              key={connection.id}
-                              className="grid grid-cols-5 gap-4 px-4 py-3 rounded-xl hover:bg-gray-50 transition-colors items-center group"
-                            >
-                              <div className="col-span-2 flex items-center gap-3">
-                                <div className="relative">
-                                  <div className="h-10 w-10 rounded-xl bg-gray-100 flex items-center justify-center">
-                                    {platformIcons[platform]}
-                                  </div>
-                                  <div
-                                    className={cn(
-                                      "absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white",
-                                      isActive ? "bg-green-500" : "bg-yellow-400",
-                                    )}
-                                  />
-                                </div>
-                                <div>
-                                  <div className="font-medium text-foreground text-sm">
-                                    {connection.platform_username ||
-                                      connection.platform}
-                                  </div>
-                                  <div className="text-xs text-muted-foreground capitalize">
-                                    {platformNames[platform]}
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div className="flex flex-col justify-center">
-                                <span className="font-medium text-foreground text-sm">
-                                  {stat?.subscribers_count?.toLocaleString() || "0"}
-                                </span>
-                              </div>
-                              <div className="flex flex-col justify-center">
-                                <span className="font-medium text-foreground text-sm">
-                                  {stat?.total_views?.toLocaleString() || "0"}
-                                </span>
-                              </div>
-                              <div className="flex flex-col justify-center">
-                                <span className="font-medium text-foreground text-sm">
-                                  {formatRevenue(stat?.estimated_revenue || 0)}
-                                </span>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
+                          return acc + (stat?.subscribers_count || 0);
+                        }, 0)
+                        .toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="h-12 w-12 rounded-xl bg-gray-100 flex items-center justify-center">
+                    <TrendingUp className="h-6 w-6 text-foreground" />
+                  </div>
                 </div>
               </div>
-            )}
+
+              <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Total Views</p>
+                    <p className="text-2xl font-bold text-foreground">
+                      {filteredConnections
+                        .reduce((acc, connection) => {
+                          const stat =
+                            filteredStats.find(
+                              (s) => s.connection_id === connection.id,
+                            ) || stats[connection.id];
+                          return acc + (stat?.total_views || 0);
+                        }, 0)
+                        .toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="h-12 w-12 rounded-xl bg-gray-100 flex items-center justify-center">
+                    <Eye className="h-6 w-6 text-foreground" />
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Active Content</p>
+                    <p className="text-2xl font-bold text-foreground">
+                      {filteredConnections
+                        .reduce((acc, connection) => {
+                          const stat =
+                            filteredStats.find(
+                              (s) => s.connection_id === connection.id,
+                            ) || stats[connection.id];
+                          return acc + (stat?.total_videos || 0);
+                        }, 0)
+                        .toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="h-12 w-12 rounded-xl bg-gray-100 flex items-center justify-center">
+                    <Video className="h-6 w-6 text-foreground" />
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Est. Revenue</p>
+                    <p className="text-2xl font-bold text-foreground">
+                      {formatRevenue(
+                        filteredConnections.reduce((acc, connection) => {
+                          const stat =
+                            filteredStats.find(
+                              (s) => s.connection_id === connection.id,
+                            ) || stats[connection.id];
+                          return acc + (stat?.estimated_revenue || 0);
+                        }, 0),
+                      )}
+                    </p>
+                  </div>
+                  <div className="h-12 w-12 rounded-xl bg-gray-100 flex items-center justify-center">
+                    <DollarSign className="h-6 w-6 text-foreground" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Platforms table - skeleton while loading */}
+          {authLoading || dataLoading ? (
+            <PlatformsTableSkeleton />
+          ) : (
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+              <div className="px-6 py-5 border-b border-gray-100">
+                <h3 className="text-sm font-semibold text-foreground">
+                  Connected Platforms
+                </h3>
+              </div>
+
+              <div className="overflow-hidden">
+                {filteredConnections.length === 0 ? (
+                  <div className="px-6 py-16 text-center">
+                    <div className="h-12 w-12 rounded-2xl bg-gray-100 flex items-center justify-center mx-auto mb-3">
+                      <Plus className="h-6 w-6 text-muted-foreground" />
+                    </div>
+                    <p className="text-sm font-medium text-foreground mb-1">
+                      No platforms connected
+                    </p>
+                    <p className="text-xs text-muted-foreground mb-6 max-w-sm mx-auto">
+                      Connect your social media platforms to start tracking
+                      performance metrics across all your channels.
+                    </p>
+                    <Button
+                      onClick={() => setShowConnectModal(true)}
+                      size="sm"
+                      className="h-9 gap-2 rounded-xl"
+                    >
+                      <Plus className="h-4 w-4" />
+                      Connect Platform
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="p-4">
+                    <div className="grid grid-cols-5 gap-4 px-4 py-2 text-[11px] font-medium text-muted-foreground uppercase tracking-wide">
+                      <div className="col-span-2">Platform</div>
+                      <div>Followers</div>
+                      <div>Views</div>
+                      <div>Revenue</div>
+                    </div>
+                    <div className="space-y-1">
+                      {filteredConnections.map((connection) => {
+                        const stat =
+                          filteredStats.find(
+                            (s) => s.connection_id === connection.id,
+                          ) || stats[connection.id];
+                        const platform = connection.platform as SocialPlatform;
+                        const isActive = stat && stat.subscribers_count > 0;
+                        return (
+                          <div
+                            key={connection.id}
+                            className="grid grid-cols-5 gap-4 px-4 py-3 rounded-xl hover:bg-gray-50 transition-colors items-center group"
+                          >
+                            <div className="col-span-2 flex items-center gap-3">
+                              <div className="relative">
+                                <div className="h-10 w-10 rounded-xl bg-gray-100 flex items-center justify-center">
+                                  {platformIcons[platform]}
+                                </div>
+                                <div
+                                  className={cn(
+                                    "absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white",
+                                    isActive ? "bg-green-500" : "bg-yellow-400",
+                                  )}
+                                />
+                              </div>
+                              <div>
+                                <div className="font-medium text-foreground text-sm">
+                                  {connection.platform_username ||
+                                    connection.platform}
+                                </div>
+                                <div className="text-xs text-muted-foreground capitalize">
+                                  {platformNames[platform]}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-col justify-center">
+                              <span className="font-medium text-foreground text-sm">
+                                {stat?.subscribers_count?.toLocaleString() || "0"}
+                              </span>
+                            </div>
+                            <div className="flex flex-col justify-center">
+                              <span className="font-medium text-foreground text-sm">
+                                {stat?.total_views?.toLocaleString() || "0"}
+                              </span>
+                            </div>
+                            <div className="flex flex-col justify-center">
+                              <span className="font-medium text-foreground text-sm">
+                                {formatRevenue(stat?.estimated_revenue || 0)}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </PageContent>
 
@@ -847,5 +847,25 @@ export default function DashboardPage() {
         onDisconnect={handleDisconnect}
       />
     </PageLayout>
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <Suspense
+      fallback={
+        <PageLayout>
+          <PageNavbar title="Dashboard" />
+          <PageContent>
+            <div className="space-y-6">
+              <StatsCardsSkeleton />
+              <PlatformsTableSkeleton />
+            </div>
+          </PageContent>
+        </PageLayout>
+      }
+    >
+      <DashboardContent />
+    </Suspense>
   );
 }

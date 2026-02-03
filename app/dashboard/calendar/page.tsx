@@ -17,9 +17,10 @@ import {
 import { MonthView } from "@/components/calendar/views/month-view";
 import { WeekView } from "@/components/calendar/views/week-view";
 import { DayView } from "@/components/calendar/views/day-view";
-import { isSameDay, parseISO, startOfMinute, isEqual } from "date-fns";
+import { isSameDay, parseISO, format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth-context";
+import { apiFetch } from "@/lib/api-client";
 interface DeadlineEvent {
   id: string;
   title: string;
@@ -83,9 +84,11 @@ function CalendarPageContent() {
     useState(true);
   const { toast } = useToast();
   const router = useRouter();
-  const user = useAuth();
-  const supabase = createClient();
+  const { user: authUser } = useAuth();
+  /** Keys of event start times we've already shown a "starting now" toast for (so we don't repeat). */
   const notifiedStartKeysRef = useRef<Set<string>>(new Set());
+  const supabase = createClient();
+  const userId = authUser?.id ?? authUser?.user?.id;
 
   type DayDetailsEvent = {
     id: string;
@@ -135,33 +138,42 @@ function CalendarPageContent() {
   };
 
   const checkGoogleConnection = useCallback(async () => {
+    if (!userId) {
+      setCheckingGoogleConnection(false);
+      return;
+    }
     try {
-      const userId = user?.user?.id;
-      if (!userId) {
+      if (!supabase) {
+        console.warn("Supabase client not initialized");
         setCheckingGoogleConnection(false);
         return;
       }
-      const { data } = await supabase
+
+      const { data, error } = await supabase
         .from("users")
         .select("google_refresh_token")
         .eq("id", userId)
         .single();
 
-      setIsGoogleConnected(!!data?.google_refresh_token);
+      if (error) {
+        console.warn("Error checking Google connection:", error.message);
+      } else {
+        setIsGoogleConnected(!!data?.google_refresh_token);
+      }
     } catch (error) {
       console.error("Error checking Google connection:", error);
     } finally {
       setCheckingGoogleConnection(false);
     }
-  }, [user, supabase]);
+  }, [userId, supabase]);
 
   useEffect(() => {
-    if (user?.user?.id) {
+    if (userId) {
       checkGoogleConnection();
     } else {
       setCheckingGoogleConnection(false);
     }
-  }, [user, checkGoogleConnection]);
+  }, [userId, checkGoogleConnection]);
 
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -189,9 +201,72 @@ function CalendarPageContent() {
     }
   }, [toast]);
 
+  // Notify when an event or meeting start time matches current local time
+  useEffect(() => {
+    const checkStartTimeMatch = () => {
+      const now = new Date();
+      const nowKey = format(now, "yyyy-MM-dd-HH-mm");
+
+      for (const event of events) {
+        let startIso: string | undefined;
+        if (event.type === "meeting" && event.start_time) {
+          startIso = event.start_time;
+        } else if (event.type === "reminder" && (event.event_date || event.start_time)) {
+          startIso = event.event_date || event.start_time;
+        }
+        if (!startIso) continue;
+
+        const startDate = parseISO(startIso);
+        if (Number.isNaN(startDate.getTime())) continue;
+
+        const startKey = format(startDate, "yyyy-MM-dd-HH-mm");
+        if (startKey !== nowKey) continue;
+
+        const notifyKey = `${event.uniqueKey ?? event.id}-${startKey}`;
+        if (notifiedStartKeysRef.current.has(notifyKey)) continue;
+
+        notifiedStartKeysRef.current.add(notifyKey);
+        const label = event.type === "meeting" ? "Meeting" : "Event";
+        const timeStr = format(startDate, "h:mm a");
+        toast({
+          title: `${label} starting now`,
+          description: `${event.title} at ${timeStr}`,
+        });
+      }
+
+      // Prune old keys so the set doesn't grow forever (keep last ~2 hours)
+      const cutoff = format(
+        new Date(now.getTime() - 2 * 60 * 60 * 1000),
+        "yyyy-MM-dd-HH-mm",
+      );
+      notifiedStartKeysRef.current.forEach((key) => {
+        const parts = key.split("-");
+        const datePart = parts.length >= 5 ? parts.slice(-5).join("-") : "";
+        if (datePart && datePart < cutoff) {
+          notifiedStartKeysRef.current.delete(key);
+        }
+      });
+    };
+
+    checkStartTimeMatch();
+    const interval = setInterval(checkStartTimeMatch, 15_000);
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") checkStartTimeMatch();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [events, toast]);
+
   const handleConnectGoogle = async () => {
     try {
-      const response = await fetch("/api/social/google/auth");
+      const response = await fetch("/api/social/google/auth", {
+        headers: { "X-Frontend-Origin": window.location.origin },
+      });
       const { authUrl } = await response.json();
       window.location.href = authUrl;
     } catch (error) {
@@ -225,18 +300,24 @@ function CalendarPageContent() {
   };
 
   useEffect(() => {
-    const savedProjectId = localStorage.getItem("selectedProjectId");
-    if (savedProjectId) {
-      setCurrentProjectId(savedProjectId);
-    }
+    const applySavedProject = () => {
+      const savedProjectId = localStorage.getItem("selectedProjectId");
+      if (savedProjectId) {
+        setCurrentProjectId(savedProjectId);
+      }
+    };
+    applySavedProject();
+    const t = setTimeout(applySavedProject, 200);
 
     const handleProjectChange = (e: CustomEvent) => {
       setCurrentProjectId(e.detail);
     };
 
     window.addEventListener("projectChange" as any, handleProjectChange);
-    return () =>
+    return () => {
+      clearTimeout(t);
       window.removeEventListener("projectChange" as any, handleProjectChange);
+    };
   }, []);
 
   useEffect(() => {
@@ -254,6 +335,17 @@ function CalendarPageContent() {
   }, [currentProjectId, filters.videos, filters.expenses]);
 
   useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible" && currentProjectId) {
+        fetchMeetings();
+        fetchCalendarEvents();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [currentProjectId]);
+
+  useEffect(() => {
     const combinedEvents: any[] = [];
 
     // Board items with deadlines
@@ -268,11 +360,18 @@ function CalendarPageContent() {
     }
 
     if (filters.meetings) {
-      const meetingEvents = meetings.map((m) => ({
-        ...m,
-        type: "meeting",
-        uniqueKey: `meeting-${m.id}`,
-      }));
+      const meetingEvents = meetings.map((m: any) => {
+        const startTime = m.start_time ?? m.scheduled_for ?? m.created_at;
+        const endTime = m.end_time ?? m.start_time ?? m.scheduled_for ?? m.created_at ?? startTime;
+        return {
+          ...m,
+          type: "meeting" as const,
+          uniqueKey: `meeting-${m.id}`,
+          event_date: startTime,
+          start_time: startTime,
+          end_time: endTime,
+        };
+      });
       combinedEvents.push(...meetingEvents);
     }
 
@@ -282,6 +381,8 @@ function CalendarPageContent() {
           ...e,
           type: "reminder",
           uniqueKey: `reminder-${e.id}`,
+          start_time: e.start_time ?? e.event_date,
+          event_date: e.event_date,
         })),
       );
     }
@@ -314,42 +415,6 @@ function CalendarPageContent() {
     setEvents,
   ]);
 
-  // Notify when current time matches an event/meeting start time
-  useEffect(() => {
-    const checkStartTimeMatch = () => {
-      const now = new Date();
-      const nowMinute = startOfMinute(now);
-
-      for (const event of events) {
-        let startIso: string | undefined;
-        if (event.type === "meeting" && event.start_time) {
-          startIso = event.start_time;
-        } else if (event.type === "reminder" && event.event_date) {
-          startIso = event.event_date;
-        }
-        if (!startIso) continue;
-
-        const startDate = parseISO(startIso);
-        const startMinute = startOfMinute(startDate);
-        if (!isEqual(nowMinute, startMinute)) continue;
-
-        const key = `${event.uniqueKey ?? event.id}-${startIso}`;
-        if (notifiedStartKeysRef.current.has(key)) continue;
-        notifiedStartKeysRef.current.add(key);
-
-        const label = event.type === "meeting" ? "Meeting" : "Event";
-        toast({
-          title: `${label} starting now`,
-          description: event.title,
-        });
-      }
-    };
-
-    checkStartTimeMatch();
-    const interval = setInterval(checkStartTimeMatch, 20000);
-    return () => clearInterval(interval);
-  }, [events, toast]);
-
   const fetchDeadlines = async () => {
     if (!currentProjectId) return;
 
@@ -357,10 +422,16 @@ function CalendarPageContent() {
     try {
       const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http:";
       const supabase = createClient();
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const token = session?.access_token;
+
+      let token: string | undefined;
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        token = session?.access_token;
+      } catch (authError) {
+        console.warn("Auth session error in fetchDeadlines:", authError);
+      }
 
       const response = await fetch(
         `${baseUrl}/projects/${currentProjectId}/videos`,
@@ -397,10 +468,16 @@ function CalendarPageContent() {
     try {
       const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http:";
       const supabase = createClient();
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const token = session?.access_token;
+
+      let token: string | undefined;
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        token = session?.access_token;
+      } catch (authError) {
+        console.warn("Auth session error in fetchSubscriptions:", authError);
+      }
 
       const response = await fetch(
         `${baseUrl}/projects/${currentProjectId}/economy/expenses`,
@@ -430,34 +507,32 @@ function CalendarPageContent() {
   };
 
   const fetchMeetings = async () => {
-    if (!currentProjectId) return;
-
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http:";
-      const supabase = createClient();
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      const response = await fetch(
-        `${baseUrl}/meetings?projectId=${currentProjectId}`,
-        {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            "Content-Type": "application/json",
-          },
-        },
+      const response = await apiFetch(
+        `/api/meetings?projectId=${currentProjectId}`,
+        { credentials: "include" },
       );
+      const text = await response.text();
+      let data: { meetings?: unknown[] } = {};
+      if (text && text.trim()) {
+        try {
+          data = JSON.parse(text) as { meetings?: unknown[] };
+        } catch {
+          console.warn("[Calendar] Meetings API response was not JSON:", text.slice(0, 200));
+        }
+      }
+      const fetchedMeetings = Array.isArray(data.meetings) ? data.meetings : [];
       if (response.ok) {
-        const { meetings: fetchedMeetings } = await response.json();
         const activeMeetings = (fetchedMeetings || []).filter(
           (meeting: any) => meeting.sync_status !== "deleted",
-        );
+        ) as Meeting[];
         setMeetings(activeMeetings);
+      } else {
+        setMeetings([]);
       }
     } catch (error) {
       console.error("Error fetching meetings:", error);
+      setMeetings([]);
     }
   };
 
@@ -465,21 +540,9 @@ function CalendarPageContent() {
     if (!currentProjectId) return;
 
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http:";
-      const supabase = createClient();
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      const response = await fetch(
-        `${baseUrl}/events?projectId=${currentProjectId}`,
-        {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            "Content-Type": "application/json",
-          },
-        },
+      const response = await apiFetch(
+        `/api/events?projectId=${currentProjectId}`,
+        { credentials: "include" },
       );
       if (response.ok) {
         const { events: fetchedEvents } = await response.json();
@@ -500,10 +563,16 @@ function CalendarPageContent() {
 
       const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http:";
       const supabase = createClient();
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const token = session?.access_token;
+
+      let token: string | undefined;
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        token = session?.access_token;
+      } catch (authError) {
+        console.warn("Auth session error in fetchRecurringExpenses:", authError);
+      }
 
       const recurringResponse = await fetch(
         `${baseUrl}/projects/${currentProjectId}/economy/recurring-costs`,
@@ -682,13 +751,15 @@ function CalendarPageContent() {
     return dates;
   };
 
-  const handleEventCreated = () => {
-    fetchDeadlines();
-    fetchMeetings();
-    fetchCalendarEvents();
-    fetchSubscriptions();
+  const handleEventCreated = async () => {
     setDetailsDialogOpen(false);
     setEventToEdit(undefined);
+    await Promise.all([
+      fetchDeadlines(),
+      fetchMeetings(),
+      fetchCalendarEvents(),
+      fetchSubscriptions(),
+    ]);
   };
 
   const handleDayClick = (date: Date) => {
@@ -738,10 +809,48 @@ function CalendarPageContent() {
   const handleDeleteSelectedEvent = async () => {
     if (!selectedEvent) return;
 
+    if (selectedEvent.type === "meeting") {
+      const meetingId = selectedEvent.id;
+      if (!meetingId) return;
+      try {
+        const response = await apiFetch(`/api/meetings/${meetingId}`, {
+          method: "DELETE",
+          credentials: "include",
+        });
+        if (response.ok) {
+          const idStr = String(meetingId);
+          setMeetings((prev) => prev.filter((m) => String(m.id) !== idStr));
+          setEvents(
+            events.filter((e) => e.uniqueKey !== `meeting-${idStr}`),
+          );
+          setEventDetailDialogOpen(false);
+          setSelectedEvent(null);
+          toast({
+            title: "Meeting deleted",
+            description: "The meeting has been removed from your calendar.",
+          });
+        } else {
+          toast({
+            title: "Error",
+            description: "Failed to delete meeting.",
+            variant: "destructive",
+          });
+        }
+      } catch (error) {
+        console.error("Error deleting meeting:", error);
+        toast({
+          title: "Error",
+          description: "Failed to delete meeting.",
+          variant: "destructive",
+        });
+      }
+      return;
+    }
+
     if (selectedEvent.type !== "reminder") {
       toast({
         title: "Cannot delete",
-        description: "Only calendar events can be deleted from here.",
+        description: "Only calendar events and meetings can be deleted from here.",
         variant: "destructive",
       });
       return;
@@ -753,10 +862,16 @@ function CalendarPageContent() {
       let baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http:";
       baseUrl = baseUrl.replace(/\/api\/?$/, "");
       const supabase = createClient();
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const token = session?.access_token;
+
+      let token: string | undefined;
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        token = session?.access_token;
+      } catch (authError) {
+        console.warn("Auth session error in handleDeleteSelectedEvent:", authError);
+      }
 
       const response = await fetch(`${baseUrl}/api/events/${eventId}`, {
         method: "DELETE",

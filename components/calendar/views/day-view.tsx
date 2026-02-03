@@ -132,7 +132,7 @@ export function DayView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearD
                 } else {
                     onTimeSlotClick(startDate);
                 }
-                setIsDragging(false); 
+                setIsDragging(false);
             }
         }
     };
@@ -264,69 +264,61 @@ export function DayView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearD
             </div>
 
             <div className="flex-1 overflow-y-auto visible-scrollbar relative">
-                {/* Deadlines Section */}
-                {filters.videos && (
-                <div className="border-b border-gray-100 bg-gray-50/50 px-4 py-3">
-                    <h3 className="text-[10px] font-medium text-gray-400 uppercase tracking-wide mb-2">Deadlines</h3>
-                    {getDeadlinesForDay().length > 0 ? (
-                        <div className="space-y-1.5">
-                            {getDeadlinesForDay().map((item) => (
-                                <div
-                                    key={item.uniqueKey || item.id}
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        onEventClick(item);
-                                    }}
-                                    className="flex items-center gap-2 px-3 py-2 bg-white border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50 hover:border-gray-300 transition-colors"
-                                >
-                                    <div className="flex-1 min-w-0">
-                                        <p className="text-sm font-medium text-gray-900 truncate">{item.title}</p>
-                                        <p className="text-xs text-gray-500">End of day</p>
-                                    </div>
-                                    {item.status && (
-                                        <span className="text-xs px-2 py-1 rounded bg-gray-100 text-gray-600 flex-shrink-0">
-                                            {item.status}
-                                        </span>
+                {/* Deadlines & Subscriptions Row */}
+                {(filters.videos || filters.subscriptions) && (
+                    <div className="border-b border-gray-200 bg-white">
+                        <div className="flex">
+                            {/* Deadlines */}
+                            {filters.videos && (
+                                <div className="flex-1 px-4 py-2.5 border-r border-gray-100">
+                                    <span className="text-[11px] font-medium text-gray-500 mb-1.5 block">Deadlines</span>
+                                    {getDeadlinesForDay().length > 0 ? (
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {getDeadlinesForDay().map((item) => (
+                                                <div
+                                                    key={item.uniqueKey || item.id}
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        onEventClick(item);
+                                                    }}
+                                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-md text-xs font-medium text-gray-700 cursor-pointer hover:bg-gray-100 transition-colors"
+                                                >
+                                                    <span className="truncate max-w-[150px]">{item.title}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <p className="text-[11px] text-gray-400">None today</p>
                                     )}
                                 </div>
-                            ))}
-                        </div>
-                    ) : (
-                        <p className="text-xs text-gray-400">No deadlines today</p>
-                    )}
-                </div>
-                )}
+                            )}
 
-                {/* Subscriptions Section */}
-                {filters.subscriptions && (
-                <div className="border-b border-gray-100 bg-gray-50/50 px-4 py-3">
-                    <h3 className="text-[10px] font-medium text-gray-400 uppercase tracking-wide mb-2">Subscriptions</h3>
-                    {getSubscriptionsForDay().length > 0 ? (
-                        <div className="space-y-1.5">
-                            {getSubscriptionsForDay().map((sub) => (
-                                <div
-                                    key={sub.uniqueKey || sub.id}
-                                    onClick={() => router.push('/dashboard/economy?tab=subscriptions')}
-                                    className="flex items-center gap-2 px-3 py-2 bg-white border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50 hover:border-gray-300 transition-colors"
-                                >
-                                    <div className="flex-1 min-w-0">
-                                        <p className="text-sm font-medium text-gray-900 truncate">{sub.title}</p>
-                                        {sub.frequency && (
-                                            <p className="text-xs text-gray-500">{sub.frequency}</p>
-                                        )}
-                                    </div>
-                                    {sub.amount && (
-                                        <span className="text-sm font-medium text-gray-600">
-                                            ${sub.amount}
-                                        </span>
+                            {/* Subscriptions */}
+                            {filters.subscriptions && (
+                                <div className="flex-1 px-4 py-2.5">
+                                    <span className="text-[11px] font-medium text-gray-500 mb-1.5 block">Subscriptions</span>
+                                    {getSubscriptionsForDay().length > 0 ? (
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {getSubscriptionsForDay().map((sub) => (
+                                                <div
+                                                    key={sub.uniqueKey || sub.id}
+                                                    onClick={() => router.push('/dashboard/economy?tab=subscriptions')}
+                                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-md text-xs font-medium text-gray-700 cursor-pointer hover:bg-gray-100 transition-colors"
+                                                >
+                                                    <span className="truncate max-w-[120px]">{sub.title}</span>
+                                                    {sub.amount && (
+                                                        <span className="text-gray-500">${sub.amount}</span>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <p className="text-[11px] text-gray-400">None today</p>
                                     )}
                                 </div>
-                            ))}
+                            )}
                         </div>
-                    ) : (
-                        <p className="text-xs text-gray-400">No subscriptions today</p>
-                    )}
-                </div>
+                    </div>
                 )}
 
                 <div className="relative flex">
@@ -342,122 +334,122 @@ export function DayView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearD
                         ))}
                     </div>
 
-                <div className="flex-1 relative">
-                    {isSameDay(currentTime, currentDate) && (
-                        <div
-                            className="absolute left-0 right-0 h-0.5 bg-red-500 z-50"
-                            style={{
-                                top: `${(currentTime.getHours() * 60 + currentTime.getMinutes()) / (24 * 60) * 100}%`
-                            }}
-                        >
-                            <div className="absolute -left-1.5 -top-1.5 h-3 w-3 rounded-full bg-red-500"></div>
-                        </div>
-                    )}
-
-                    {hours.map((hour) => {
-                        return (
-                            <div key={hour} className="h-16 border-b border-gray-200 relative group">
-                                <div className="absolute inset-0 flex flex-col pointer-events-none">
-                                    {[0, 1, 2, 3].map((slot) => (
-                                        <div
-                                            key={slot}
-                                            className="flex-1 hover:bg-blue-50/30 transition-colors cursor-pointer pointer-events-auto"
-                                            onMouseDown={(e) => handleMouseDown(hour, slot * 15, e)}
-                                            onMouseEnter={(e) => handleMouseEnter(hour, slot * 15, e)}
-                                            onMouseUp={handleMouseUp}
-                                        />
-                                    ))}
-                                </div>
-
-                                {dragStart && dragEnd &&
-                                    ((hour > dragStart.hour && hour < dragEnd.hour) ||
-                                        (hour === dragStart.hour && hour === dragEnd.hour && dragStart.minute < dragEnd.minute) ||
-                                        (hour === dragStart.hour && hour < dragEnd.hour) ||
-                                        (hour > dragStart.hour && hour === dragEnd.hour)) && (
-                                        <div
-                                            className="absolute left-0 right-0 bg-blue-500/30 border-l-4 border-blue-500 z-20 pointer-events-none"
-                                            style={{
-                                                top: hour === dragStart.hour ? `${(dragStart.minute / 60) * 100}%` : '0',
-                                                bottom: hour === dragEnd.hour ? `${100 - (dragEnd.minute / 60) * 100}%` : '0',
-                                                height: hour === dragStart.hour && hour === dragEnd.hour
-                                                    ? `${((dragEnd.minute - dragStart.minute) / 60) * 100}%`
-                                                    : 'auto'
-                                            }}
-                                        >
-                                            <div className="text-xs font-medium text-blue-700 p-1">
-                                                {hour === dragStart.hour && "(New Event)"}
-                                            </div>
-                                        </div>
-                                    )}
-
+                    <div className="flex-1 relative">
+                        {isSameDay(currentTime, currentDate) && (
+                            <div
+                                className="absolute left-0 right-0 h-0.5 bg-red-500 z-50"
+                                style={{
+                                    top: `${(currentTime.getHours() * 60 + currentTime.getMinutes()) / (24 * 60) * 100}%`
+                                }}
+                            >
+                                <div className="absolute -left-1.5 -top-1.5 h-3 w-3 rounded-full bg-red-500"></div>
                             </div>
-                        );
-                    })}
+                        )}
 
-                    <div className="absolute inset-0 pointer-events-none z-30">
-                        {getEventsForDay().map((event) => {
-                                        let style: any = { pointerEvents: 'auto' };
-                                        let className = "absolute left-0 right-0 text-[10px] p-2 rounded-lg cursor-pointer border-l-4 shadow-sm truncate";
-                                        let iconClass = "h-4 w-4 inline mr-2 opacity-70";
-
-                            let startDateStr: string | undefined;
-                            let endDateStr: string | undefined;
-
-                            if (event.type === 'meeting' && event.start_time) {
-                                startDateStr = event.start_time;
-                                endDateStr = event.end_time || event.start_time;
-                            } else if (event.type === 'reminder' && event.event_date) {
-                                startDateStr = event.event_date;
-                                endDateStr = event.end_time || event.event_date;
-                            }
-
-                            if (startDateStr && endDateStr) {
-                                const start = parseISO(startDateStr);
-                                const end = parseISO(endDateStr);
-                                
-                                const dayStart = startOfDay(currentDate);
-                                
-                                const startMinutesFromDayStart = differenceInMinutes(start, dayStart);
-                                const durationMinutes = differenceInMinutes(end, start);
-                                
-                                const pixelsPerMinute = 64 / 60;
-                                
-                                style.top = `${startMinutesFromDayStart * pixelsPerMinute}px`;
-                                style.height = `${Math.max(durationMinutes * pixelsPerMinute, 20)}px`;
-                                style.zIndex = 30;
-            }
-
-                                        let icon = null;
-                                        if (event.color) {
-                                            className += ` bg-opacity-90`;
-                                            style.backgroundColor = event.color;
-                                            style.borderColor = event.color;
-                                            style.color = '#ffffff';
-                                        } else if (event.type === 'meeting') {
-                                            className += " bg-green-500 border-green-600 text-white";
-                                        } else if (event.type === 'reminder') {
-                                            className += " bg-purple-500 border-purple-600 text-white";
-                                            icon = <Bell className={iconClass} />;
-                                        }
-
+                        {hours.map((hour) => {
                             return (
-                                <div
-                                    key={event.uniqueKey || event.id}
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        onEventClick(event);
-                                    }}
-                                    className={className}
-                                    style={style}
-                                    title={event.title}
-                                >
-                                    {icon}
-                                    <span className="font-medium">{event.title}</span>
+                                <div key={hour} className="h-16 border-b border-gray-200 relative group">
+                                    <div className="absolute inset-0 flex flex-col pointer-events-none">
+                                        {[0, 1, 2, 3].map((slot) => (
+                                            <div
+                                                key={slot}
+                                                className="flex-1 hover:bg-blue-50/30 transition-colors cursor-pointer pointer-events-auto"
+                                                onMouseDown={(e) => handleMouseDown(hour, slot * 15, e)}
+                                                onMouseEnter={(e) => handleMouseEnter(hour, slot * 15, e)}
+                                                onMouseUp={handleMouseUp}
+                                            />
+                                        ))}
+                                    </div>
+
+                                    {dragStart && dragEnd &&
+                                        ((hour > dragStart.hour && hour < dragEnd.hour) ||
+                                            (hour === dragStart.hour && hour === dragEnd.hour && dragStart.minute < dragEnd.minute) ||
+                                            (hour === dragStart.hour && hour < dragEnd.hour) ||
+                                            (hour > dragStart.hour && hour === dragEnd.hour)) && (
+                                            <div
+                                                className="absolute left-0 right-0 bg-blue-500/30 border-l-4 border-blue-500 z-20 pointer-events-none"
+                                                style={{
+                                                    top: hour === dragStart.hour ? `${(dragStart.minute / 60) * 100}%` : '0',
+                                                    bottom: hour === dragEnd.hour ? `${100 - (dragEnd.minute / 60) * 100}%` : '0',
+                                                    height: hour === dragStart.hour && hour === dragEnd.hour
+                                                        ? `${((dragEnd.minute - dragStart.minute) / 60) * 100}%`
+                                                        : 'auto'
+                                                }}
+                                            >
+                                                <div className="text-xs font-medium text-blue-700 p-1">
+                                                    {hour === dragStart.hour && "(New Event)"}
+                                                </div>
+                                            </div>
+                                        )}
+
                                 </div>
                             );
                         })}
+
+                        <div className="absolute inset-0 pointer-events-none z-30">
+                            {getEventsForDay().map((event) => {
+                                let style: any = { pointerEvents: 'auto' };
+                                let className = "absolute left-0 right-0 text-[10px] p-2 rounded-lg cursor-pointer border-l-4 shadow-sm truncate";
+                                let iconClass = "h-4 w-4 inline mr-2 opacity-70";
+
+                                let startDateStr: string | undefined;
+                                let endDateStr: string | undefined;
+
+                                if (event.type === 'meeting' && event.start_time) {
+                                    startDateStr = event.start_time;
+                                    endDateStr = event.end_time || event.start_time;
+                                } else if (event.type === 'reminder' && event.event_date) {
+                                    startDateStr = event.event_date;
+                                    endDateStr = event.end_time || event.event_date;
+                                }
+
+                                if (startDateStr && endDateStr) {
+                                    const start = parseISO(startDateStr);
+                                    const end = parseISO(endDateStr);
+
+                                    const dayStart = startOfDay(currentDate);
+
+                                    const startMinutesFromDayStart = differenceInMinutes(start, dayStart);
+                                    const durationMinutes = differenceInMinutes(end, start);
+
+                                    const pixelsPerMinute = 64 / 60;
+
+                                    style.top = `${startMinutesFromDayStart * pixelsPerMinute}px`;
+                                    style.height = `${Math.max(durationMinutes * pixelsPerMinute, 20)}px`;
+                                    style.zIndex = 30;
+                                }
+
+                                let icon = null;
+                                if (event.color) {
+                                    className += ` bg-opacity-90`;
+                                    style.backgroundColor = event.color;
+                                    style.borderColor = event.color;
+                                    style.color = '#ffffff';
+                                } else if (event.type === 'meeting') {
+                                    className += " bg-green-500 border-green-600 text-white";
+                                } else if (event.type === 'reminder') {
+                                    className += " bg-purple-500 border-purple-600 text-white";
+                                    icon = <Bell className={iconClass} />;
+                                }
+
+                                return (
+                                    <div
+                                        key={event.uniqueKey || event.id}
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            onEventClick(event);
+                                        }}
+                                        className={className}
+                                        style={style}
+                                        title={event.title}
+                                    >
+                                        {icon}
+                                        <span className="font-medium">{event.title}</span>
+                                    </div>
+                                );
+                            })}
+                        </div>
                     </div>
-                </div>
                 </div>
             </div>
         </div>

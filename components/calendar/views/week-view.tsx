@@ -48,7 +48,7 @@ export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClear
     useEffect(() => {
         const timer = setInterval(() => {
             setCurrentTime(new Date());
-        }, 60000); 
+        }, 60000);
         return () => clearInterval(timer);
     }, []);
 
@@ -57,7 +57,7 @@ export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClear
     const daysInWeek = eachDayOfInterval({ start: weekStart, end: weekEnd });
 
     const hours = Array.from({ length: 24 }, (_, i) => i);
-    const slotsPerHour = 4; 
+    const slotsPerHour = 4;
 
     const getEventsForDay = (day: Date) => {
         return events.filter(event => {
@@ -171,7 +171,7 @@ export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClear
     };
 
     const handleMouseDown = (day: Date, hour: number, minute: number, e: React.MouseEvent) => {
-        e.preventDefault(); 
+        e.preventDefault();
         e.stopPropagation();
         setDragStart({ day, hour, minute: minute });
         setDragEnd({ day, hour, minute: minute + 15 });
@@ -356,75 +356,75 @@ export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClear
             <div className="flex-1 overflow-y-auto visible-scrollbar">
                 {/* Deadlines Row */}
                 {filters.videos && (
-                <div className="flex min-w-max border-b border-gray-100 bg-gray-50/30">
-                    <div className="w-20 flex-shrink-0 px-3 py-2.5 flex items-center">
-                        <span className="text-[11px] font-medium text-gray-500">Deadlines</span>
+                    <div className="flex min-w-max border-b border-gray-200 bg-white">
+                        <div className="w-20 flex-shrink-0 px-3 py-2 flex items-center">
+                            <span className="text-[11px] font-medium text-gray-500">Deadlines</span>
+                        </div>
+                        {daysInWeek.map((day) => {
+                            const dayDeadlines = getDeadlinesForDay(day);
+                            return (
+                                <div
+                                    key={`deadline-${day.toISOString()}`}
+                                    className="flex-1 min-w-[100px] border-l border-gray-100 p-1.5"
+                                >
+                                    {dayDeadlines.length > 0 && (
+                                        <div className="space-y-1">
+                                            {dayDeadlines.map((item) => (
+                                                <div
+                                                    key={item.uniqueKey || item.id}
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        onEventClick(item);
+                                                    }}
+                                                    className="px-2 py-1 bg-gray-50 border border-gray-200 rounded text-[10px] font-medium text-gray-700 truncate cursor-pointer hover:bg-gray-100 transition-colors"
+                                                >
+                                                    {item.title}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
                     </div>
-                    {daysInWeek.map((day) => {
-                        const dayDeadlines = getDeadlinesForDay(day);
-                        return (
-                            <div
-                                key={`deadline-${day.toISOString()}`}
-                                className="flex-1 min-w-[100px] border-l border-gray-100 p-1.5"
-                            >
-                                {dayDeadlines.length > 0 && (
-                                    <div className="space-y-1">
-                                        {dayDeadlines.map((item) => (
-                                            <div
-                                                key={item.uniqueKey || item.id}
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    onEventClick(item);
-                                                }}
-                                                className="px-2 py-1 bg-white border border-gray-200 rounded text-[10px] font-medium text-gray-700 truncate cursor-pointer hover:bg-gray-50 hover:border-gray-300 transition-colors"
-                                            >
-                                                {item.title}
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                        );
-                    })}
-                </div>
                 )}
 
                 {/* Subscriptions Row */}
                 {filters.subscriptions && (
-                <div className="flex min-w-max border-b border-gray-100 bg-gray-50/30">
-                    <div className="w-20 flex-shrink-0 px-3 py-2.5 flex items-center">
-                        <span className="text-[11px] font-medium text-gray-500">Subs</span>
+                    <div className="flex min-w-max border-b border-gray-200 bg-white">
+                        <div className="w-20 flex-shrink-0 px-3 py-2 flex items-center">
+                            <span className="text-[11px] font-medium text-gray-500">Subs</span>
+                        </div>
+                        {daysInWeek.map((day) => {
+                            const daySubscriptions = getSubscriptionsForDay(day);
+                            return (
+                                <div
+                                    key={`subscription-${day.toISOString()}`}
+                                    className="flex-1 min-w-[100px] border-l border-gray-100 p-1.5"
+                                >
+                                    {daySubscriptions.length > 0 && (
+                                        <div className="space-y-1">
+                                            {daySubscriptions.map((sub) => (
+                                                <div
+                                                    key={sub.uniqueKey || sub.id}
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        router.push('/dashboard/economy?tab=subscriptions');
+                                                    }}
+                                                    className="flex items-center gap-1.5 px-2 py-1 bg-gray-50 border border-gray-200 rounded text-[10px] font-medium text-gray-700 truncate cursor-pointer hover:bg-gray-100 transition-colors"
+                                                >
+                                                    <span className="truncate">{sub.title}</span>
+                                                    {sub.amount && (
+                                                        <span className="text-gray-500 ml-auto flex-shrink-0">${sub.amount}</span>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
                     </div>
-                    {daysInWeek.map((day) => {
-                        const daySubscriptions = getSubscriptionsForDay(day);
-                        return (
-                            <div
-                                key={`subscription-${day.toISOString()}`}
-                                className="flex-1 min-w-[100px] border-l border-gray-100 p-1.5"
-                            >
-                                {daySubscriptions.length > 0 && (
-                                    <div className="space-y-1">
-                                        {daySubscriptions.map((sub) => (
-                                            <div
-                                                key={sub.uniqueKey || sub.id}
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    router.push('/dashboard/economy?tab=subscriptions');
-                                                }}
-                                                className="flex items-center gap-1.5 px-2 py-1 bg-white border border-gray-200 rounded text-[10px] font-medium text-gray-700 truncate cursor-pointer hover:bg-gray-50 hover:border-gray-300 transition-colors"
-                                            >
-                                                <span className="truncate">{sub.title}</span>
-                                                {sub.amount && (
-                                                    <span className="text-gray-500 ml-auto flex-shrink-0">${sub.amount}</span>
-                                                )}
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                        );
-                    })}
-                </div>
                 )}
 
                 <div className="flex min-w-max">
@@ -446,7 +446,7 @@ export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClear
                                 {hours.map((hour) => {
                                     return (
                                         <div key={hour} className="h-16 border-b border-gray-200 relative group">
-                                            {}
+                                            { }
                                             <div className="absolute inset-0 flex flex-col pointer-events-none">
                                                 {[0, 1, 2, 3].map((slot) => (
                                                     <div
