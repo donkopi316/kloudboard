@@ -284,12 +284,21 @@ export function CreateEventDialog({
         }
     }, [open, selectedDate, selectedEndDate, eventToEdit]);
 
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     const handleAddAttendee = () => {
         if (attendeeType === "internal") {
             if (!selectedInternalUser) return;
 
             const member = projectMembers.find(m => m.id === selectedInternalUser);
             if (!member) return;
+            if (!member.email?.trim() || !emailRegex.test(member.email.trim())) {
+                toast({
+                    title: "Cannot add attendee",
+                    description: "This team member does not have a valid email address.",
+                    variant: "destructive",
+                });
+                return;
+            }
 
             setAttendees((prev) => {
                 if (prev.find(a => a.email === member.email)) {
@@ -310,7 +319,6 @@ export function CreateEventDialog({
         } else {
             if (!externalEmail.trim()) return;
 
-            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
             if (!emailRegex.test(externalEmail.trim())) {
                 toast({
                     title: "Invalid email",
@@ -395,6 +403,18 @@ export function CreateEventDialog({
             const scheduledFor = startDateTime.toISOString();
             const endTimeIso = endDateTime.toISOString();
 
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            const validAttendees = attendees.filter((a) => a.email?.trim() && emailRegex.test(a.email.trim()));
+            if (validAttendees.length === 0) {
+                toast({
+                    title: "Invalid attendees",
+                    description: "Please add at least one attendee with a valid email address.",
+                    variant: "destructive",
+                });
+                setSubmitting(false);
+                return;
+            }
+
             const headers = await getAuthHeaders();
             const url = `${apiBase || ''}/api/meetings${projectId ? `?projectId=${projectId}` : ''}`;
             const response = await fetch(url, {
@@ -405,7 +425,7 @@ export function CreateEventDialog({
                     description: description || undefined,
                     scheduledFor,
                     endTime: endTimeIso,
-                    attendees: attendees.map((a) => ({ email: a.email, name: a.name })),
+                    attendees: validAttendees.map((a) => ({ email: a.email.trim(), name: a.name || a.email })),
                 }),
             });
 
@@ -419,9 +439,12 @@ export function CreateEventDialog({
                 onOpenChange(false);
             } else {
                 const error = await response.json().catch(() => ({}));
+                const message = Array.isArray(error?.message)
+                    ? error.message.join(". ")
+                    : (error?.message || error?.error || "Please try again.");
                 toast({
                     title: "Failed to create meeting",
-                    description: error?.error || "Please try again",
+                    description: message,
                     variant: "destructive",
                 });
             }
