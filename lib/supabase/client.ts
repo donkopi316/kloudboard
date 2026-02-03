@@ -26,7 +26,7 @@ export function createClient() {
       flowType: 'pkce',
     },
     global: {
-      fetch: async (url, options = {}) => {
+      fetch: async (url: RequestInfo | URL, options: RequestInit = {}) => {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s timeout
 
