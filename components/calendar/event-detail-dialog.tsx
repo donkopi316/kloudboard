@@ -1,8 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Video, Users, Bell, Clock, Calendar as CalendarIcon, Edit2, Trash2, ExternalLink } from "lucide-react";
+import { Video, Users, Bell, Clock, Calendar as CalendarIcon, Edit2, Trash2, ExternalLink, Loader2 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { CalendarEvent } from "./calendar-context";
 
@@ -11,7 +12,7 @@ interface EventDetailDialogProps {
     onOpenChange: (open: boolean) => void;
     event: CalendarEvent | null;
     onEdit: () => void;
-    onDelete: () => void;
+    onDelete: () => void | Promise<void>;
 }
 
 export function EventDetailDialog({
@@ -21,6 +22,8 @@ export function EventDetailDialog({
     onEdit,
     onDelete,
 }: EventDetailDialogProps) {
+    const [isDeleting, setIsDeleting] = useState(false);
+
     if (!event) return null;
 
     const isDeadline = event.type === 'deadline';
@@ -40,11 +43,23 @@ export function EventDetailDialog({
 
     const eventDate = getEventDate();
 
+    const handleDelete = async () => {
+        setIsDeleting(true);
+        try {
+            const result = onDelete();
+            if (result instanceof Promise) {
+                await result;
+            }
+        } finally {
+            setIsDeleting(false);
+        }
+    };
+
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-[500px] bg-white">
                 <DialogHeader>
-                    {}
+                    { }
                     <div className="flex items-center gap-2 mb-2">
                         {isDeadline && (
                             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100">
@@ -75,7 +90,7 @@ export function EventDetailDialog({
                 </DialogHeader>
 
                 <div className="space-y-4 pt-4">
-                    {}
+                    { }
                     <div className="flex items-start gap-3 text-sm">
                         <CalendarIcon className="h-5 w-5 text-gray-400 mt-0.5" />
                         <div>
@@ -101,14 +116,14 @@ export function EventDetailDialog({
                         </div>
                     </div>
 
-                    {}
+                    { }
                     {event.description && (
                         <div className="bg-gray-50 px-4 py-3 rounded-lg">
                             <p className="text-sm text-gray-700 leading-relaxed">{event.description}</p>
                         </div>
                     )}
 
-                    {}
+                    { }
                     {isDeadline && event.status && (
                         <div className="flex items-center gap-2">
                             <span className="text-sm text-gray-600">Status:</span>
@@ -118,7 +133,7 @@ export function EventDetailDialog({
                         </div>
                     )}
 
-                    {}
+                    { }
                     {isMeeting && event.meet_link && (
                         <a
                             href={event.meet_link}
@@ -133,19 +148,19 @@ export function EventDetailDialog({
                     )}
                 </div>
 
-                {}
+                { }
                 <div className="flex gap-2 pt-4 border-t">
                     <Button variant="outline" onClick={() => onOpenChange(false)} className="flex-1">
                         Close
                     </Button>
-                    {isEvent && (
+                    {(isEvent) && (
                         <>
                             <Button variant="outline" onClick={onEdit}>
                                 <Edit2 className="h-4 w-4 mr-2" />
                                 Edit
                             </Button>
-                            <Button variant="outline" onClick={onDelete} className="text-red-600 hover:text-red-700 hover:bg-red-50">
-                                <Trash2 className="h-4 w-4 mr-2" />
+                            <Button variant="outline" onClick={handleDelete} disabled={isDeleting} className="text-red-600 hover:text-red-700 hover:bg-red-50">
+                                {isDeleting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Trash2 className="h-4 w-4 mr-2" />}
                                 Delete
                             </Button>
                         </>

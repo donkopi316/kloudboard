@@ -4,8 +4,18 @@ import * as React from "react"
 import * as PopoverPrimitive from "@radix-ui/react-popover"
 
 import { cn } from "@/lib/utils"
+import { ClientOnly } from "@/components/ui/client-only"
 
-const Popover = PopoverPrimitive.Root
+const PopoverRoot = PopoverPrimitive.Root
+
+const Popover = ({
+  children,
+  ...props
+}: React.ComponentProps<typeof PopoverPrimitive.Root>) => (
+  <ClientOnly>
+    <PopoverRoot {...props}>{children}</PopoverRoot>
+  </ClientOnly>
+)
 
 const PopoverTrigger = PopoverPrimitive.Trigger
 

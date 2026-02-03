@@ -90,7 +90,7 @@ export function CreateVideoModal({
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({ error: "Unknown error" }));
         console.error("API error:", errorData);
-        
+
         // Provide user-friendly error messages
         let errorMessage = errorData.error || "Failed to create video";
         if (errorMessage.includes("row-level security") || errorMessage.includes("RLS") || errorMessage.includes("Permission denied")) {
@@ -98,7 +98,7 @@ export function CreateVideoModal({
         } else if (errorMessage.includes("SUPABASE_SERVICE_ROLE_KEY") || errorMessage.includes("Service unavailable")) {
           errorMessage = "Service configuration error. Please contact your administrator.";
         }
-        
+
         throw new Error(errorMessage);
       }
 

@@ -41,6 +41,7 @@ export function VideoMetadataSection({
   const [pendingLabelId, setPendingLabelId] = useState<string | null>(null);
   const [checklistTitle, setChecklistTitle] = useState("Checklist");
   const [isChecklistPopoverOpen, setIsChecklistPopoverOpen] = useState(false);
+  const [isCreatingChecklist, setIsCreatingChecklist] = useState(false);
   const [isUpdatingDueDate, setIsUpdatingDueDate] = useState(false);
   const { toast } = useToast();
 
@@ -399,6 +400,7 @@ export function VideoMetadataSection({
       return;
     }
 
+    setIsCreatingChecklist(true);
     try {
       const response = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/checklist`, {
         method: "POST",
@@ -421,6 +423,8 @@ export function VideoMetadataSection({
       }
     } catch (error) {
       toast({ title: "Failed to create checklist", variant: "destructive" });
+    } finally {
+      setIsCreatingChecklist(false);
     }
   };
 
@@ -575,126 +579,126 @@ export function VideoMetadataSection({
                 </div>
               )}
               <div className={`sm:flex ${isUpdatingDueDate ? "pointer-events-none select-none" : ""}`}>
-              <div className="border-b sm:border-b-0 sm:border-r border-indigo-100 dark:border-indigo-800/50 bg-gradient-to-b from-indigo-50/80 to-transparent dark:from-indigo-950/30 dark:to-transparent">
-                <div className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 border-b border-indigo-100/80 dark:border-indigo-800/50 flex items-center gap-1.5">
-                  <span className="size-1.5 rounded-full bg-indigo-500" />
-                  Day
+                <div className="border-b sm:border-b-0 sm:border-r border-indigo-100 dark:border-indigo-800/50 bg-gradient-to-b from-indigo-50/80 to-transparent dark:from-indigo-950/30 dark:to-transparent">
+                  <div className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 border-b border-indigo-100/80 dark:border-indigo-800/50 flex items-center gap-1.5">
+                    <span className="size-1.5 rounded-full bg-indigo-500" />
+                    Day
+                  </div>
+                  <div className="p-2">
+                    <CalendarComponent
+                      mode="single"
+                      selected={dueDate ? new Date(dueDate) : undefined}
+                      onSelect={(date) => {
+                        if (date) {
+                          const existingDate = dueDate ? new Date(dueDate) : new Date();
+                          date.setHours(existingDate.getHours());
+                          date.setMinutes(existingDate.getMinutes());
+                          handleUpdateDueDate(date.toISOString());
+                        }
+                      }}
+                      disabled={(date) => date < new Date("1900-01-01")}
+                      showOutsideDays={false}
+                      weekStartsOn={0}
+                      initialFocus
+                      className="rounded-lg border-0"
+                      formatters={{
+                        formatWeekdayName: (date) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][date.getDay()],
+                      }}
+                      classNames={{
+                        caption_label: "text-sm font-semibold text-indigo-800 dark:text-indigo-200",
+                        button_previous: "text-indigo-600 hover:bg-indigo-100 hover:text-indigo-800 dark:text-indigo-400 dark:hover:bg-indigo-900/50",
+                        button_next: "text-indigo-600 hover:bg-indigo-100 hover:text-indigo-800 dark:text-indigo-400 dark:hover:bg-indigo-900/50",
+                        weekday: "text-indigo-600/80 dark:text-indigo-400/80 font-medium text-[0.7rem] w-8 min-w-[2rem]",
+                        day: "h-8 w-8 min-w-[2rem] rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/50 focus:bg-indigo-100 dark:focus:bg-indigo-900/50 rounded-lg",
+                        selected:
+                          "[&>button]:!bg-indigo-600 [&>button]:!text-white [&>button]:hover:!bg-indigo-700 [&>button]:hover:!text-white [&>button]:font-semibold [&>button]:rounded-lg [&>button]:shadow-md [&>button]:ring-2 [&>button]:ring-indigo-300 [&>button]:dark:ring-indigo-500",
+                        today: "[&>button]:ring-2 [&>button]:ring-indigo-300 [&>button]:dark:ring-indigo-600 [&>button]:rounded-lg [&>button]:font-semibold [&>button]:bg-transparent [&>button]:text-indigo-900 [&>button]:dark:text-indigo-100",
+                      }}
+                    />
+                  </div>
                 </div>
-                <div className="p-2">
-                  <CalendarComponent
-                    mode="single"
-                    selected={dueDate ? new Date(dueDate) : undefined}
-                    onSelect={(date) => {
-                      if (date) {
-                        const existingDate = dueDate ? new Date(dueDate) : new Date();
-                        date.setHours(existingDate.getHours());
-                        date.setMinutes(existingDate.getMinutes());
-                        handleUpdateDueDate(date.toISOString());
-                      }
-                    }}
-                    disabled={(date) => date < new Date("1900-01-01")}
-                    showOutsideDays={false}
-                    weekStartsOn={0}
-                    initialFocus
-                    className="rounded-lg border-0"
-                    formatters={{
-                      formatWeekdayName: (date) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][date.getDay()],
-                    }}
-                    classNames={{
-                      caption_label: "text-sm font-semibold text-indigo-800 dark:text-indigo-200",
-                      button_previous: "text-indigo-600 hover:bg-indigo-100 hover:text-indigo-800 dark:text-indigo-400 dark:hover:bg-indigo-900/50",
-                      button_next: "text-indigo-600 hover:bg-indigo-100 hover:text-indigo-800 dark:text-indigo-400 dark:hover:bg-indigo-900/50",
-                      weekday: "text-indigo-600/80 dark:text-indigo-400/80 font-medium text-[0.7rem] w-8 min-w-[2rem]",
-                      day: "h-8 w-8 min-w-[2rem] rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/50 focus:bg-indigo-100 dark:focus:bg-indigo-900/50 rounded-lg",
-                      selected:
-                        "[&>button]:!bg-indigo-600 [&>button]:!text-white [&>button]:hover:!bg-indigo-700 [&>button]:hover:!text-white [&>button]:font-semibold [&>button]:rounded-lg [&>button]:shadow-md [&>button]:ring-2 [&>button]:ring-indigo-300 [&>button]:dark:ring-indigo-500",
-                      today: "[&>button]:ring-2 [&>button]:ring-indigo-300 [&>button]:dark:ring-indigo-600 [&>button]:rounded-lg [&>button]:font-semibold [&>button]:bg-transparent [&>button]:text-indigo-900 [&>button]:dark:text-indigo-100",
-                    }}
-                  />
-                </div>
-              </div>
 
-              <div className="flex flex-col min-w-[140px] bg-gradient-to-b from-amber-50/60 to-transparent dark:from-amber-950/20 dark:to-transparent">
-                <div className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400 border-b border-amber-100/80 dark:border-amber-800/50 flex items-center gap-1.5">
-                  <span className="size-1.5 rounded-full bg-amber-500" />
-                  Time
-                </div>
-                <div className="flex flex-row">
-                  <div
-                    className="time-picker-scrollbar h-[260px] min-w-[56px] overflow-y-auto overflow-x-hidden py-2 pr-1"
-                    style={{ scrollbarGutter: "stable" }}
-                  >
-                    <div className="flex flex-col gap-0.5 items-center">
-                      {Array.from({ length: 24 }, (_, i) => i)
-                        .reverse()
-                        .map((hour) => {
-                          const currentHour = dueDate ? new Date(dueDate).getHours() : -1;
-                          const isSelected = currentHour === hour;
+                <div className="flex flex-col min-w-[140px] bg-gradient-to-b from-amber-50/60 to-transparent dark:from-amber-950/20 dark:to-transparent">
+                  <div className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400 border-b border-amber-100/80 dark:border-amber-800/50 flex items-center gap-1.5">
+                    <span className="size-1.5 rounded-full bg-amber-500" />
+                    Time
+                  </div>
+                  <div className="flex flex-row">
+                    <div
+                      className="time-picker-scrollbar h-[260px] min-w-[56px] overflow-y-auto overflow-x-hidden py-2 pr-1"
+                      style={{ scrollbarGutter: "stable" }}
+                    >
+                      <div className="flex flex-col gap-0.5 items-center">
+                        {Array.from({ length: 24 }, (_, i) => i)
+                          .reverse()
+                          .map((hour) => {
+                            const currentHour = dueDate ? new Date(dueDate).getHours() : -1;
+                            const isSelected = currentHour === hour;
+                            return (
+                              <Button
+                                key={hour}
+                                size="sm"
+                                variant="ghost"
+                                className={`w-12 h-8 text-sm font-mono transition-all ${isSelected ? "bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-md hover:from-amber-500 hover:to-orange-500 hover:text-white rounded-lg font-semibold" : "text-zinc-600 hover:bg-amber-100/80 hover:text-amber-900 dark:text-zinc-400 dark:hover:bg-amber-900/40 dark:hover:text-amber-200 rounded-lg"}`}
+                                onClick={() => {
+                                  const date = dueDate ? new Date(dueDate) : new Date();
+                                  date.setHours(hour);
+                                  handleUpdateDueDate(date.toISOString());
+                                }}
+                              >
+                                {hour.toString().padStart(2, "0")}
+                              </Button>
+                            );
+                          })}
+                      </div>
+                    </div>
+                    <div className="w-px bg-amber-200/80 dark:bg-amber-700/30" />
+                    <div
+                      className="time-picker-scrollbar h-[260px] min-w-[56px] overflow-y-auto overflow-x-hidden py-2 pr-1"
+                      style={{ scrollbarGutter: "stable" }}
+                    >
+                      <div className="flex flex-col gap-0.5 items-center">
+                        {Array.from({ length: 12 }, (_, i) => i * 5).map((minute) => {
+                          const currentMinute = dueDate ? new Date(dueDate).getMinutes() : -1;
+                          const isSelected = currentMinute === minute;
                           return (
                             <Button
-                              key={hour}
+                              key={minute}
                               size="sm"
                               variant="ghost"
-                              className={`w-12 h-8 text-sm font-mono transition-all ${isSelected ? "bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-md hover:from-amber-500 hover:to-orange-500 hover:text-white rounded-lg font-semibold" : "text-zinc-600 hover:bg-amber-100/80 hover:text-amber-900 dark:text-zinc-400 dark:hover:bg-amber-900/40 dark:hover:text-amber-200 rounded-lg"}`}
+                              className={`w-12 h-8 text-sm font-mono transition-all ${isSelected ? "bg-gradient-to-br from-teal-500 to-emerald-500 text-white shadow-md hover:from-teal-500 hover:to-emerald-500 hover:text-white rounded-lg font-semibold" : "text-zinc-600 hover:bg-teal-100/80 hover:text-teal-900 dark:text-zinc-400 dark:hover:bg-teal-900/40 dark:hover:text-teal-200 rounded-lg"}`}
                               onClick={() => {
                                 const date = dueDate ? new Date(dueDate) : new Date();
-                                date.setHours(hour);
+                                date.setMinutes(minute);
                                 handleUpdateDueDate(date.toISOString());
                               }}
                             >
-                              {hour.toString().padStart(2, "0")}
+                              {minute.toString().padStart(2, "0")}
                             </Button>
                           );
                         })}
-                    </div>
-                  </div>
-                  <div className="w-px bg-amber-200/80 dark:bg-amber-700/30" />
-                  <div
-                    className="time-picker-scrollbar h-[260px] min-w-[56px] overflow-y-auto overflow-x-hidden py-2 pr-1"
-                    style={{ scrollbarGutter: "stable" }}
-                  >
-                    <div className="flex flex-col gap-0.5 items-center">
-                      {Array.from({ length: 12 }, (_, i) => i * 5).map((minute) => {
-                        const currentMinute = dueDate ? new Date(dueDate).getMinutes() : -1;
-                        const isSelected = currentMinute === minute;
-                        return (
-                          <Button
-                            key={minute}
-                            size="sm"
-                            variant="ghost"
-                            className={`w-12 h-8 text-sm font-mono transition-all ${isSelected ? "bg-gradient-to-br from-teal-500 to-emerald-500 text-white shadow-md hover:from-teal-500 hover:to-emerald-500 hover:text-white rounded-lg font-semibold" : "text-zinc-600 hover:bg-teal-100/80 hover:text-teal-900 dark:text-zinc-400 dark:hover:bg-teal-900/40 dark:hover:text-teal-200 rounded-lg"}`}
-                            onClick={() => {
-                              const date = dueDate ? new Date(dueDate) : new Date();
-                              date.setMinutes(minute);
-                              handleUpdateDueDate(date.toISOString());
-                            }}
-                          >
-                            {minute.toString().padStart(2, "0")}
-                          </Button>
-                        );
-                      })}
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
-            </div>
-            <div className={`flex gap-2 p-3 border-t border-indigo-100 dark:border-indigo-800/50 bg-gradient-to-r from-indigo-50/60 to-violet-50/60 dark:from-indigo-950/30 dark:to-violet-950/30 ${isUpdatingDueDate ? "pointer-events-none" : ""}`}>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="flex-1 text-zinc-600 hover:text-rose-600 hover:bg-rose-50 dark:text-zinc-400 dark:hover:text-rose-400 dark:hover:bg-rose-950/30 rounded-lg transition-colors"
-                onClick={() => handleUpdateDueDate("")}
-              >
-                Clear
-              </Button>
-              <Button
-                size="sm"
-                className="flex-1 bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-600 hover:to-violet-700 text-white border-0 shadow-md hover:shadow-lg rounded-lg transition-all font-medium"
-                onClick={() => handleUpdateDueDate(new Date().toISOString())}
-              >
-                Now
-              </Button>
-            </div>
+              <div className={`flex gap-2 p-3 border-t border-indigo-100 dark:border-indigo-800/50 bg-gradient-to-r from-indigo-50/60 to-violet-50/60 dark:from-indigo-950/30 dark:to-violet-950/30 ${isUpdatingDueDate ? "pointer-events-none" : ""}`}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="flex-1 text-zinc-600 hover:text-rose-600 hover:bg-rose-50 dark:text-zinc-400 dark:hover:text-rose-400 dark:hover:bg-rose-950/30 rounded-lg transition-colors"
+                  onClick={() => handleUpdateDueDate("")}
+                >
+                  Clear
+                </Button>
+                <Button
+                  size="sm"
+                  className="flex-1 bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-600 hover:to-violet-700 text-white border-0 shadow-md hover:shadow-lg rounded-lg transition-all font-medium"
+                  onClick={() => handleUpdateDueDate(new Date().toISOString())}
+                >
+                  Now
+                </Button>
+              </div>
             </div>
           </PopoverContent>
         </Popover>
@@ -742,9 +746,14 @@ export function VideoMetadataSection({
               <Button
                 size="sm"
                 onClick={handleCreateChecklist}
-                className="w-full h-9 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white border-0 shadow-md rounded-lg font-medium"
+                disabled={isCreatingChecklist}
+                className="w-full h-9 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white border-0 shadow-md rounded-lg font-medium disabled:opacity-90"
               >
-                Add
+                {isCreatingChecklist ? (
+                  <Loader2 className="h-4 w-4 animate-spin mx-auto" />
+                ) : (
+                  "Add"
+                )}
               </Button>
             </div>
           </PopoverContent>

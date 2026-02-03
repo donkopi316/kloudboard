@@ -49,7 +49,7 @@ export function ChatLayout({
   const [startDMOpen, setStartDMOpen] = useState(false);
   const [isInboxOpen, setIsInboxOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  
+
   const { isOnline } = usePresenceContext();
   const [unreadInboxCount, setUnreadInboxCount] = useState(0);
   const { toast } = useToast();
@@ -60,7 +60,7 @@ export function ChatLayout({
       // Try with members join first
       let data: any[] | null = null;
       let fetchError: any = null;
-      
+
       try {
         const result = await supabase
           .from("chat_channels")
@@ -76,13 +76,13 @@ export function ChatLayout({
           `)
           .eq("project_id", projectId)
           .order("created_at", { ascending: true });
-        
+
         data = result.data;
         fetchError = result.error;
       } catch (e) {
         fetchError = e;
       }
-      
+
       // If join fails (table doesn't exist), try without members
       if (fetchError) {
         const errMsg = fetchError?.message || "";

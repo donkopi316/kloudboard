@@ -46,7 +46,7 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
       if (unreadRes.ok) {
         const unreadData = await unreadRes.json();
         const newUnreadItems = unreadData.inbox || [];
-        
+
         if (playSound && previousUnreadCount.current !== null && newUnreadItems.length > previousUnreadCount.current) {
           console.log('🔔 New catch-up item! Playing sound...', {
             previous: previousUnreadCount.current,
@@ -54,7 +54,7 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
           });
           playChatSound(null);
         }
-        
+
         previousUnreadCount.current = newUnreadItems.length;
         setUnreadItems(newUnreadItems);
       }
@@ -115,8 +115,8 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
       });
 
       setUnreadItems([]);
-      setAllItems(prev => 
-        prev.map(item => 
+      setAllItems(prev =>
+        prev.map(item =>
           itemIds.includes(item.id) ? { ...item, is_read: true } : item
         )
       );
@@ -141,7 +141,7 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
 
       if (!item.is_read) {
         setUnreadItems(prev => prev.filter(i => i.id !== item.id));
-        setAllItems(prev => 
+        setAllItems(prev =>
           prev.map(i => i.id === item.id ? { ...i, is_read: true } : i)
         );
 
@@ -296,31 +296,28 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
           <div className="inline-flex items-center gap-1 bg-gray-100 rounded-lg p-1">
             <button
               onClick={() => setActiveTab("unread")}
-              className={`flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-md text-[12px] font-medium transition-all ${
-                activeTab === "unread"
+              className={`flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-md text-[12px] font-medium transition-all ${activeTab === "unread"
                   ? "bg-white text-gray-900 shadow-sm"
                   : "text-gray-500 hover:text-gray-700"
-              }`}
+                }`}
             >
               <Inbox className="h-3.5 w-3.5" />
               Unread
               {unreadItems.length > 0 && (
-                <span className={`ml-1 px-1.5 py-0.5 text-[10px] rounded-full font-medium ${
-                  activeTab === "unread"
+                <span className={`ml-1 px-1.5 py-0.5 text-[10px] rounded-full font-medium ${activeTab === "unread"
                     ? "bg-primary text-primary-foreground"
                     : "bg-gray-300 text-gray-600"
-                }`}>
+                  }`}>
                   {unreadItems.length}
                 </span>
               )}
             </button>
             <button
               onClick={() => setActiveTab("all")}
-              className={`flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-md text-[12px] font-medium transition-all ${
-                activeTab === "all"
+              className={`flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-md text-[12px] font-medium transition-all ${activeTab === "all"
                   ? "bg-white text-gray-900 shadow-sm"
                   : "text-gray-500 hover:text-gray-700"
-              }`}
+                }`}
             >
               <MessageSquare className="h-3.5 w-3.5" />
               All

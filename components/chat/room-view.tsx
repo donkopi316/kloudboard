@@ -82,8 +82,8 @@ export function RoomView({
     }
   }, [projectId, supabase, router, toast]);
 
-  const currentUserName = teamMembers.find(m => m.user_id === userId)?.full_name 
-    || teamMembers.find(m => m.user_id === userId)?.email?.split('@')[0] 
+  const currentUserName = teamMembers.find(m => m.user_id === userId)?.full_name
+    || teamMembers.find(m => m.user_id === userId)?.email?.split('@')[0]
     || 'Someone';
 
   useEffect(() => {
@@ -149,16 +149,13 @@ export function RoomView({
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
       }, 100);
     } catch (error) {
-      console.error("Error loading messages:", error);
-      // Only show error if it's not a missing table error
-      const errorMsg = (error as any)?.message || "";
-      if (!errorMsg.includes("does not exist") && !errorMsg.includes("406")) {
-        toast({
-          title: "Error",
-          description: "Failed to load messages",
-          variant: "destructive",
-        });
-      }
+      if (error instanceof Error && error.name === "AbortError") return;
+      const message = error instanceof Error ? error.message : "Failed to load messages";
+      toast({
+        title: "Error",
+        description: message,
+        variant: "destructive",
+      });
     } finally {
       setLoading(false);
     }
@@ -203,7 +200,7 @@ export function RoomView({
                 .update({ last_read_at: new Date().toISOString() })
                 .eq("channel_id", channel.id)
                 .eq("user_id", userId)
-            ).catch(() => {}); // Ignore if table doesn't exist
+            ).catch(() => { }); // Ignore if table doesn't exist
           }
         }
       )
@@ -364,7 +361,7 @@ export function RoomView({
           updated_at: new Date().toISOString(),
         })
         .eq("id", messageId)
-        .eq("user_id", userId); 
+        .eq("user_id", userId);
 
       if (error) throw error;
     } catch (error) {

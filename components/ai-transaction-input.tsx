@@ -83,35 +83,33 @@ export function AITransactionInput({ type, onParsed, existingPaymentSources, cur
   };
 
   return (
-    <div className="space-y-3">
-      <div className="flex gap-2">
-        <Input
-          placeholder={
-            isEditing
-              ? 'Update specific fields... (e.g., "change date to Oct 3rd 2025")'
-              : type === 'income'
-                ? 'Describe your income...'
-                : 'Describe your expense...'
-          }
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={handleKeyDown}
-          disabled={loading}
-          className="flex-1 rounded-[5px] shadow-none"
-        />
-        <Button
-          onClick={handleParse}
-          disabled={loading || !input.trim()}
-          size="icon"
-          className="shrink-0 !rounded-[5px] bg-[#8dadf2] text-white hover:bg-[#7a9de8] active:bg-[#6b8dde] disabled:opacity-50"
-        >
-          {loading ? (
-            <Loader2 className="h-4 w-4 animate-spin text-white" />
-          ) : (
-            <Sparkles className="h-4 w-4 text-white" />
-          )}
-        </Button>
-      </div>
+    <div className="flex gap-2">
+      <Input
+        placeholder={
+          isEditing
+            ? 'Update specific fields... (e.g., "change date to Oct 3rd 2025")'
+            : type === 'income'
+              ? 'e.g., "2000 from Acme Corp for website project"'
+              : 'e.g., "500 for Adobe subscription monthly"'
+        }
+        value={input}
+        onChange={(e) => setInput(e.target.value)}
+        onKeyDown={handleKeyDown}
+        disabled={loading}
+        className="flex-1"
+      />
+      <Button
+        onClick={handleParse}
+        disabled={loading || !input.trim()}
+        size="icon"
+        className="shrink-0 bg-gray-900 text-white hover:bg-gray-800 disabled:bg-gray-200 disabled:text-gray-400"
+      >
+        {loading ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <Sparkles className="h-4 w-4" />
+        )}
+      </Button>
     </div>
   );
 }

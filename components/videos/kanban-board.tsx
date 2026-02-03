@@ -96,6 +96,7 @@ interface Video {
   status: string;
   is_completed?: boolean;
   is_archived?: boolean;
+  completed_at?: string;
   created_at?: string;
   parent_name?: string;
   template?: {
@@ -291,7 +292,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       const columnName = `Column ${columnNumber}`;
 
       // Stages are project-level (no board-scoped endpoint in backend)
-      const res = await fetch(`/api/projects/${projectId}/stages`, {
+      const res = await apiFetch(`/api/projects/${projectId}/stages`, {
         method: "POST",
         credentials: "include",
         headers: {
@@ -364,7 +365,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
 
-      const res = await fetch(`/api/projects/${projectId}/stages/${stageId}`, {
+      const res = await apiFetch(`/api/projects/${projectId}/stages/${stageId}`, {
         method: "PATCH",
         credentials: "include",
         headers: {
@@ -415,7 +416,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
 
-      const res = await fetch(`/api/projects/${projectId}/stages/${stageId}`, {
+      const res = await apiFetch(`/api/projects/${projectId}/stages/${stageId}`, {
         method: "DELETE",
         credentials: "include",
         headers: {
@@ -506,12 +507,14 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       } else if (videosRes.ok) {
         const videosData = await videosRes.json();
         const allVideos = videosData.videos || [];
-        const activeVideos = allVideos.filter(
-          (v: Video) => !v.is_archived && !v.is_completed
-        );
-        const archived = allVideos.filter(
-          (v: Video) => v.is_archived || v.is_completed
-        );
+        // Treat as completed: is_archived, is_completed, status='Completed', or completed_at set
+        const isCompleted = (v: Video) =>
+          v.is_archived ||
+          v.is_completed ||
+          v.status === "Completed" ||
+          !!v.completed_at;
+        const activeVideos = allVideos.filter((v: Video) => !isCompleted(v));
+        const archived = allVideos.filter((v: Video) => isCompleted(v));
         setVideos(activeVideos);
         setArchivedVideos(archived);
       } else {

@@ -110,7 +110,39 @@ tokenCall.interceptors.request.use(
       );
     }
 
-    const token = getAccessToken();
+    let token: string | null = getAccessToken();
+
+    // Sync with Supabase session so we use a valid/refreshed token (avoids logout on refresh after expiry)
+    if (!token) {
+      try {
+        const supabase = createClient();
+        const {
+          data: { session },
+          error,
+        } = await supabase.auth.getSession();
+        if (session?.access_token && !error) {
+          token = session.access_token;
+          setAccessToken(token);
+        }
+      } catch (error) {
+        console.warn(
+          "[Axios tokenCall] Failed to get session from Supabase:",
+          error,
+        );
+      }
+    } else {
+      try {
+        const supabase = createClient();
+        const {
+          data: { session },
+          error,
+        } = await supabase.auth.getSession();
+        if (session?.access_token && !error && session.access_token !== token) {
+          token = session.access_token;
+          setAccessToken(token);
+        }
+      } catch (_) {}
+    }
 
     if (token) {
       req.headers.Authorization = `Bearer ${token}`;
@@ -146,11 +178,27 @@ tokenCall.interceptors.response.use(
       pendingRequests.delete(requestKey);
     }
 
-    if (error.response?.status === 401 || error.response?.status === 400) {
-      if (error.config?.url?.includes("/auth/get-me")) {
-        removeAccessToken();
-        return Promise.reject(error);
+    const isGetMe = error.config?.url?.includes("/auth/get-me");
+    const isUnauthorizedOrBadRequest =
+      error.response?.status === 401 || error.response?.status === 400;
+
+    if (isGetMe && isUnauthorizedOrBadRequest && !error.config._retry) {
+      try {
+        const supabase = createClient();
+        const { data, error: refreshError } =
+          await supabase.auth.refreshSession();
+        if (!refreshError && data?.session?.access_token) {
+          setAccessToken(data.session.access_token);
+          error.config._retry = true;
+          error.config.headers.Authorization = `Bearer ${data.session.access_token}`;
+          return tokenCall.request(error.config);
+        }
+      } catch (refreshErr) {
+        console.warn("[Axios tokenCall] Session refresh failed:", refreshErr);
       }
+    }
+
+    if (isUnauthorizedOrBadRequest) {
       removeAccessToken();
     }
     return Promise.reject(error);

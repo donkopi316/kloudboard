@@ -96,7 +96,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
 
     setSubmitting(true);
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/videos/${videoId}/comments/${editingComment.id}`,
         {
           method: "PATCH",
@@ -139,7 +139,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
 
   const handleDeleteComment = async (commentId: string) => {
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/videos/${videoId}/comments/${commentId}`,
         { method: "DELETE" }
       );
