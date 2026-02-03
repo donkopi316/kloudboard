@@ -405,6 +405,7 @@ export function CreateEventDialog({
                     description: description || undefined,
                     scheduledFor,
                     endTime: endTimeIso,
+                    attendees: attendees.map((a) => ({ email: a.email, name: a.name })),
                 }),
             });
 
