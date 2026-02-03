@@ -66,6 +66,7 @@ interface IncomeModalProps {
     id: string;
     name: string;
     description?: string;
+    notes?: string;
     amount: number;
     date: string;
     category_id?: string;
@@ -112,7 +113,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
       if (income) {
         form.reset({
           name: income.name,
-          description: income.description || "",
+          description: income.notes ?? income.description ?? "",
           amount: income.amount.toString(),
           date: income.date,
           category_id: income.category_id || "",
@@ -341,7 +342,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
         user_id: userId,
         project_id: projectId,
         name: formData.name,
-        description: formData.description || null,
+        notes: formData.description || null,
         amount: amount,
         date: formData.date,
         category_id: formData.category_id || null,

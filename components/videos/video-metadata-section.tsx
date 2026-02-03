@@ -41,6 +41,7 @@ export function VideoMetadataSection({
   const [pendingLabelId, setPendingLabelId] = useState<string | null>(null);
   const [checklistTitle, setChecklistTitle] = useState("Checklist");
   const [isChecklistPopoverOpen, setIsChecklistPopoverOpen] = useState(false);
+  const [isCreatingChecklist, setIsCreatingChecklist] = useState(false);
   const [isUpdatingDueDate, setIsUpdatingDueDate] = useState(false);
   const { toast } = useToast();
 
@@ -399,6 +400,7 @@ export function VideoMetadataSection({
       return;
     }
 
+    setIsCreatingChecklist(true);
     try {
       const response = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/checklist`, {
         method: "POST",
@@ -421,6 +423,8 @@ export function VideoMetadataSection({
       }
     } catch (error) {
       toast({ title: "Failed to create checklist", variant: "destructive" });
+    } finally {
+      setIsCreatingChecklist(false);
     }
   };
 
@@ -742,9 +746,14 @@ export function VideoMetadataSection({
               <Button
                 size="sm"
                 onClick={handleCreateChecklist}
-                className="w-full h-9 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white border-0 shadow-md rounded-lg font-medium"
+                disabled={isCreatingChecklist}
+                className="w-full h-9 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white border-0 shadow-md rounded-lg font-medium disabled:opacity-90"
               >
-                Add
+                {isCreatingChecklist ? (
+                  <Loader2 className="h-4 w-4 animate-spin mx-auto" />
+                ) : (
+                  "Add"
+                )}
               </Button>
             </div>
           </PopoverContent>

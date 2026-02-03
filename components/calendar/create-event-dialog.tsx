@@ -71,6 +71,7 @@ export function CreateEventDialog({
     const [selectedInternalUser, setSelectedInternalUser] = useState("");
     const [externalEmail, setExternalEmail] = useState("");
     const [projectMembers, setProjectMembers] = useState<Array<{ id: string; email: string; full_name: string }>>([]);
+    const [membersLoading, setMembersLoading] = useState(false);
 
     const [allDay, setAllDay] = useState(false);
 
@@ -98,6 +99,9 @@ export function CreateEventDialog({
 
     const apiBase = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
 
+    // Resolve project ID from props or localStorage so we can load team members even if parent hasn't passed projectId yet
+    const effectiveProjectId = projectId || (typeof window !== "undefined" ? localStorage.getItem("selectedProjectId") : null) || undefined;
+
     useEffect(() => {
         if (open && eventType === "meeting") {
             checkGoogleConnection();
@@ -105,10 +109,10 @@ export function CreateEventDialog({
     }, [open, eventType]);
 
     useEffect(() => {
-        if (open && eventType === "meeting" && projectId) {
-            fetchProjectMembers();
+        if (open && eventType === "meeting" && effectiveProjectId) {
+            fetchProjectMembers(effectiveProjectId);
         }
-    }, [open, eventType, projectId]);
+    }, [open, eventType, effectiveProjectId]);
 
     const checkGoogleConnection = async () => {
         try {
@@ -143,17 +147,25 @@ export function CreateEventDialog({
         }
     };
 
-    const fetchProjectMembers = async () => {
-        if (!projectId) return;
+    const fetchProjectMembers = async (projectIdToUse: string) => {
+        if (!projectIdToUse) return;
 
+        setMembersLoading(true);
         try {
-            const response = await apiFetch(`/api/projects/${projectId}/team`);
+            const response = await apiFetch(`/api/projects/${projectIdToUse}/team`, { credentials: "include" });
             if (response.ok) {
-                const { members } = await response.json();
-                setProjectMembers(members || []);
+                const data = await response.json();
+                const members =
+                    (data?.data?.members ?? data?.members ?? data ?? []) as Array<{ id: string; email: string; full_name: string }>;
+                setProjectMembers(Array.isArray(members) ? members : []);
+            } else {
+                setProjectMembers([]);
             }
         } catch (error) {
             console.error("Error fetching project members:", error);
+            setProjectMembers([]);
+        } finally {
+            setMembersLoading(false);
         }
     };
 
@@ -280,7 +292,7 @@ export function CreateEventDialog({
             return;
         }
 
-        if (eventType === "meeting" && !projectId) {
+        if (eventType === "meeting" && !effectiveProjectId) {
             toast({
                 title: "Project required",
                 description: "Open a project from the sidebar to schedule meetings.",
@@ -311,7 +323,7 @@ export function CreateEventDialog({
             const endDateTime = parseDateTime(endDate, endTime);
 
             const headers = await getAuthHeaders();
-            const url = `${apiBase || ''}/api/meetings${projectId ? `?projectId=${projectId}` : ''}`;
+            const url = `${apiBase || ''}/api/meetings${effectiveProjectId ? `?projectId=${effectiveProjectId}` : ''}`;
             const response = await fetch(url, {
                 method: "POST",
                 headers,
@@ -320,6 +332,9 @@ export function CreateEventDialog({
                     description: description || undefined,
                     scheduledFor: startDateTime.toISOString(),
                     endTime: endDateTime.toISOString(),
+                    attendees: attendees.length > 0
+                        ? attendees.map((a) => ({ email: a.email, name: a.name }))
+                        : undefined,
                 }),
             });
 
@@ -387,8 +402,8 @@ export function CreateEventDialog({
 
             const headers = await getAuthHeaders();
             const fetchUrl = apiBase
-                ? (method === 'POST' && projectId ? `${apiBase}/api/events?projectId=${projectId}` : `${apiBase}/api/events/${eventToEdit?.id || ''}`)
-                : (method === 'POST' && projectId ? `${url}?projectId=${projectId}` : url);
+                ? (method === 'POST' && effectiveProjectId ? `${apiBase}/api/events?projectId=${effectiveProjectId}` : `${apiBase}/api/events/${eventToEdit?.id || ''}`)
+                : (method === 'POST' && effectiveProjectId ? `${url}?projectId=${effectiveProjectId}` : url);
 
             const response = await fetch(fetchUrl, {
                 method,
@@ -716,18 +731,40 @@ export function CreateEventDialog({
 
                                 <div className="flex gap-2">
                                     {attendeeType === "internal" ? (
-                                        <Select value={selectedInternalUser} onValueChange={setSelectedInternalUser}>
+                                        <Select
+                                            value={selectedInternalUser}
+                                            onValueChange={setSelectedInternalUser}
+                                            onOpenChange={(open) => {
+                                                if (open && effectiveProjectId) {
+                                                    fetchProjectMembers(effectiveProjectId);
+                                                }
+                                            }}
+                                        >
                                             <SelectTrigger className="flex-1 h-9">
                                                 <SelectValue placeholder="Select team member" />
                                             </SelectTrigger>
                                             <SelectContent>
-                                                {projectMembers
-                                                    .filter(member => !attendees.find(a => a.email === member.email))
-                                                    .map((member) => (
+                                                {membersLoading ? (
+                                                    <div className="py-4 px-2 text-center text-sm text-muted-foreground">
+                                                        Loading…
+                                                    </div>
+                                                ) : (() => {
+                                                    const available = projectMembers.filter(
+                                                        (member) => !attendees.find((a) => a.email === member.email)
+                                                    );
+                                                    if (available.length === 0) {
+                                                        return (
+                                                            <div className="py-4 px-2 text-center text-sm text-muted-foreground">
+                                                                No team members
+                                                            </div>
+                                                        );
+                                                    }
+                                                    return available.map((member) => (
                                                         <SelectItem key={member.id} value={member.id}>
-                                                            {member.full_name}
+                                                            {member.full_name || member.email || "Unknown"}
                                                         </SelectItem>
-                                                    ))}
+                                                    ));
+                                                })()}
                                             </SelectContent>
                                         </Select>
                                     ) : (

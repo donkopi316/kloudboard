@@ -2,8 +2,13 @@
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { clearAccessToken, getAccessToken } from "@/lib/utils/token";
+import {
+  clearAccessToken,
+  getAccessToken,
+  setAccessToken,
+} from "@/lib/utils/token";
 import { tokenCall } from "@/lib/axios";
+import { createClient } from "@/lib/supabase/client";
 
 type AuthUser = any;
 
@@ -36,27 +41,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const refreshUser = async () => {
-    const token = getAccessToken();
+    let token = getAccessToken();
+    if (!token) {
+      try {
+        const supabase = createClient();
+        const {
+          data: { session },
+          error,
+        } = await supabase.auth.getSession();
+        if (session?.access_token && !error) {
+          setAccessToken(session.access_token);
+          token = session.access_token;
+        }
+      } catch (_) {}
+    }
     if (!token) {
       logout();
       return;
     }
 
-    const { data } = await tokenCall('/auth/get-me');
+    try {
+      const { data } = await tokenCall("/auth/get-me");
 
+      if (!data.success) {
+        logout();
+        return;
+      }
 
-    if (!data.success) {
+      const nextUser = data.data.user || null;
+      if (!nextUser) {
+        logout();
+        return;
+      }
+
+      setUser(nextUser);
+    } catch {
       logout();
-      return;
     }
-
-    const nextUser = data.data.user || null;
-    if (!nextUser) {
-      logout();
-      return;
-    }
-
-    setUser(nextUser);
   };
 
   useEffect(() => {

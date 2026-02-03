@@ -1,6 +1,7 @@
 "use client";
 
 import { ReactNode } from "react";
+import { ClientOnly } from "@/components/ui/client-only";
 import { GlobalInbox } from "@/components/notifications/global-inbox";
 
 interface PageLayoutProps {
@@ -62,7 +63,9 @@ export function PageNavbar({
         </div>
         <div className="flex items-center gap-3 flex-shrink-0">
           {actions}
-          <GlobalInbox />
+          <ClientOnly fallback={<div className="h-10 w-10" />}>
+            <GlobalInbox />
+          </ClientOnly>
         </div>
       </div>
     </header>

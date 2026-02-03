@@ -1,8 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Video, Users, Bell, Clock, Calendar as CalendarIcon, Edit2, Trash2, ExternalLink } from "lucide-react";
+import { Video, Users, Bell, Clock, Calendar as CalendarIcon, Edit2, Trash2, ExternalLink, Loader2 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { CalendarEvent } from "./calendar-context";
 
@@ -11,7 +12,7 @@ interface EventDetailDialogProps {
     onOpenChange: (open: boolean) => void;
     event: CalendarEvent | null;
     onEdit: () => void;
-    onDelete: () => void;
+    onDelete: () => void | Promise<void>;
 }
 
 export function EventDetailDialog({
@@ -21,6 +22,8 @@ export function EventDetailDialog({
     onEdit,
     onDelete,
 }: EventDetailDialogProps) {
+    const [isDeleting, setIsDeleting] = useState(false);
+
     if (!event) return null;
 
     const isDeadline = event.type === 'deadline';
@@ -39,6 +42,18 @@ export function EventDetailDialog({
     };
 
     const eventDate = getEventDate();
+
+    const handleDelete = async () => {
+        setIsDeleting(true);
+        try {
+            const result = onDelete();
+            if (result instanceof Promise) {
+                await result;
+            }
+        } finally {
+            setIsDeleting(false);
+        }
+    };
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -144,8 +159,8 @@ export function EventDetailDialog({
                                 <Edit2 className="h-4 w-4 mr-2" />
                                 Edit
                             </Button>
-                            <Button variant="outline" onClick={onDelete} className="text-red-600 hover:text-red-700 hover:bg-red-50">
-                                <Trash2 className="h-4 w-4 mr-2" />
+                            <Button variant="outline" onClick={handleDelete} disabled={isDeleting} className="text-red-600 hover:text-red-700 hover:bg-red-50">
+                                {isDeleting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Trash2 className="h-4 w-4 mr-2" />}
                                 Delete
                             </Button>
                         </>

@@ -40,7 +40,7 @@ import { IncomeModal } from "@/components/income-modal";
 import { ExpenseModal } from "@/components/expense-modal";
 import { EconomyChart } from "@/components/economy/economy-chart";
 import { useAuth } from "@/contexts/auth-context";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toPng } from "html-to-image";
 
 interface Income {
@@ -626,6 +626,7 @@ export default function EconomyPage() {
           <DialogContent className="p-0 gap-0 max-w-sm overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
             <DialogHeader className="sr-only">
               <DialogTitle>Share Analytics</DialogTitle>
+              <DialogDescription className="sr-only">Export your financial data as image or copy to clipboard.</DialogDescription>
             </DialogHeader>
 
             {/* Header */}
