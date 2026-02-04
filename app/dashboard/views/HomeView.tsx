@@ -536,6 +536,35 @@ export default function DashboardPage() {
     };
   }, [router, supabase, loadConnections, loadKanbanData, useMockData]);
 
+  // Handle YouTube OAuth callback redirect
+  useEffect(() => {
+    const youtubeConnected = searchParams.get("youtube_connected");
+    if (youtubeConnected === "true") {
+      toast({
+        title: "YouTube connected!",
+        description: "Your YouTube channel has been successfully connected.",
+      });
+      loadConnections().then(() => {
+        fetchStatsForPlatform("youtube");
+      });
+      router.replace("/dashboard", { scroll: false });
+      return;
+    }
+    if (youtubeConnected === "false" && searchParams.get("error")) {
+      const err = searchParams.get("error") || "";
+      const isMigrationRequired = err === "migration_required";
+      toast({
+        title: "YouTube connection failed",
+        description: isMigrationRequired
+          ? "Database setup required. Run the migration in Supabase Dashboard → SQL Editor: supabase-migrations/create-social-connections.sql"
+          : String(err),
+        variant: "destructive",
+      });
+      router.replace("/dashboard", { scroll: false });
+      return;
+    }
+  }, [searchParams, loadConnections, fetchStatsForPlatform, router, toast]);
+
   useEffect(() => {
     const connectedPlatform = searchParams.get(
       "social_connected",

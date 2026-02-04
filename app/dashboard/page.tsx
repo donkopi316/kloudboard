@@ -575,7 +575,7 @@ function DashboardContent() {
       const refreshPromises = connections.map(async (connection) => {
         try {
           const response = await fetch(
-            `/api/social/${connection.platform}/stats`,
+            `/api/social/stats/${connection.platform}`,
             {
               method: "POST",
               headers: {
