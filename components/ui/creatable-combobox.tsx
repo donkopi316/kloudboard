@@ -25,8 +25,8 @@ export interface ComboboxOption {
 
 interface CreatableComboboxProps {
   options: ComboboxOption[];
-  value?: string;
-  onValueChange: (value: string) => void;
+  value?: string | string[];
+  onValueChange: (value: string | string[]) => void;
   onCreate: (name: string) => Promise<ComboboxOption | null>;
   placeholder?: string;
   searchPlaceholder?: string;
@@ -34,6 +34,8 @@ interface CreatableComboboxProps {
   createText?: string;
   disabled?: boolean;
   className?: string;
+  multiple?: boolean;
+  renderValue?: (selected: ComboboxOption[], remove: (value: string) => void) => React.ReactNode;
 }
 
 export function CreatableCombobox({
@@ -47,12 +49,23 @@ export function CreatableCombobox({
   createText = "Create",
   disabled,
   className,
+  multiple = false,
+  renderValue,
 }: CreatableComboboxProps) {
   const [open, setOpen] = React.useState(false);
   const [search, setSearch] = React.useState("");
   const [creating, setCreating] = React.useState(false);
 
-  const selectedOption = options.find((opt) => opt.value === value);
+  const selectedValues = React.useMemo<string[]>(() => {
+    if (Array.isArray(value)) {
+      return value;
+    }
+    return value ? [value] : [];
+  }, [value]);
+
+  const selectedOptions = selectedValues
+    .map((selectedValue) => options.find((opt) => opt.value === selectedValue))
+    .filter((opt): opt is ComboboxOption => !!opt);
 
   const filteredOptions = options.filter((opt) =>
     opt.label.toLowerCase().includes(search.toLowerCase())
@@ -71,7 +84,11 @@ export function CreatableCombobox({
     try {
       const newOption = await onCreate(search.trim());
       if (newOption) {
-        onValueChange(newOption.value);
+        if (multiple) {
+          onValueChange([...selectedValues, newOption.value]);
+        } else {
+          onValueChange(newOption.value);
+        }
         setSearch("");
         setOpen(false);
       }
@@ -87,6 +104,12 @@ export function CreatableCombobox({
     }
   };
 
+  const handleRemoveValue = (removeValue: string) => {
+    if (!multiple) return;
+    const nextValues = selectedValues.filter((val) => val !== removeValue);
+    onValueChange(nextValues);
+  };
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -100,8 +123,19 @@ export function CreatableCombobox({
             className
           )}
         >
-          {selectedOption ? (
-            <span className="truncate">{selectedOption.label}</span>
+          {selectedOptions.length > 0 ? (
+            <span className="flex flex-wrap gap-1 truncate">
+              {renderValue
+                ? renderValue(selectedOptions, handleRemoveValue)
+                : selectedOptions.map((option) => (
+                    <span
+                      key={option.value}
+                      className="inline-flex items-center rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700"
+                    >
+                      {option.label}
+                    </span>
+                  ))}
+            </span>
           ) : (
             <span className="text-[#9CA3AF]">{placeholder}</span>
           )}
@@ -142,13 +176,24 @@ export function CreatableCombobox({
                     key={option.value}
                     value={option.value}
                     onSelect={() => {
-                      onValueChange(option.value);
-                      setSearch("");
-                      setOpen(false);
+                      if (multiple) {
+                        const exists = selectedValues.includes(option.value);
+                        const nextValues = exists
+                          ? selectedValues.filter((val) => val !== option.value)
+                          : [...selectedValues, option.value];
+                        onValueChange(nextValues);
+                        if (!exists) {
+                          setSearch("");
+                        }
+                      } else {
+                        onValueChange(option.value);
+                        setSearch("");
+                        setOpen(false);
+                      }
                     }}
                     className={cn(
                       "rounded-md cursor-pointer transition-colors px-2 py-2",
-                      value === option.value
+                      selectedValues.includes(option.value)
                         ? "bg-[#ebebf0] font-medium"
                         : "hover:bg-[#ebebf0]"
                     )}
@@ -156,7 +201,7 @@ export function CreatableCombobox({
                     <Check
                       className={cn(
                         "mr-2 h-4 w-4 shrink-0",
-                        value === option.value ? "opacity-100" : "opacity-0"
+                        selectedValues.includes(option.value) ? "opacity-100" : "opacity-0"
                       )}
                     />
                     {option.label}

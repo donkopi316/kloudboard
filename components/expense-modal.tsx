@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -29,9 +29,30 @@ import {
   FieldError,
 } from "@/components/ui/field";
 import { CreatableCombobox } from "@/components/ui/creatable-combobox";
-import { Loader2, CreditCard } from "lucide-react";
+import { Loader2, CreditCard, X } from "lucide-react";
 import { AITransactionInput } from "@/components/ai-transaction-input";
+import { apiFetch } from "@/lib/api-client";
 import { useAuth } from "@/contexts/auth-context";
+
+/** Normalize assigned_to from DB (array, JSON string, or single ID) into string[] */
+function normalizeAssignedTo(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.filter((id): id is string => typeof id === "string");
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return [];
+    try {
+      const parsed = JSON.parse(trimmed);
+      return Array.isArray(parsed)
+        ? parsed.filter((id: unknown): id is string => typeof id === "string")
+        : [trimmed];
+    } catch {
+      return [trimmed];
+    }
+  }
+  return [];
+}
 
 // Zod schema for form validation
 const expenseFormSchema = z.object({
@@ -43,7 +64,7 @@ const expenseFormSchema = z.object({
   date: z.string().min(1, "Date is required"),
   category_id: z.string(),
   payment_source: z.string(),
-  assigned_to: z.string(),
+  assigned_to: z.array(z.string()).optional(),
   notes: z.string(),
   reference_link: z.string(),
   is_recurring: z.boolean(),
@@ -71,7 +92,7 @@ interface ExpenseModalProps {
     date: string;
     category_id?: string;
     payment_source?: string;
-    assigned_to?: string;
+    assigned_to?: string[] | string | null;
     notes?: string;
     reference_link?: string;
     is_recurring: boolean;
@@ -84,7 +105,17 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
   const [loading, setLoading] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [paymentSources, setPaymentSources] = useState<Array<{ id: string; name: string }>>([]);
+  const [projectMembers, setProjectMembers] = useState<Array<{ user_id: string; email: string; full_name: string | null }>>([]);
   const [nextPaymentDate, setNextPaymentDate] = useState("");
+  const memberOptions = useMemo(
+    () =>
+      projectMembers.map((member) => ({
+        value: member.user_id,
+        label: member.full_name || member.email,
+      })),
+    [projectMembers]
+  );
+
   const { user } = useAuth();
   const supabase = createClient();
   const { toast } = useToast();
@@ -97,7 +128,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
       date: new Date().toISOString().split("T")[0],
       category_id: "",
       payment_source: "",
-      assigned_to: "",
+      assigned_to: [],
       notes: "",
       reference_link: "",
       is_recurring: false,
@@ -114,6 +145,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
     if (isOpen) {
       loadCategories();
       loadPaymentSources();
+      loadProjectMembers();
 
       if (expense) {
         form.reset({
@@ -122,7 +154,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
           date: expense.date,
           category_id: expense.category_id || "",
           payment_source: expense.payment_source || "",
-          assigned_to: expense.assigned_to || "",
+          assigned_to: normalizeAssignedTo(expense.assigned_to),
           notes: expense.notes || "",
           reference_link: expense.reference_link || "",
           is_recurring: expense.is_recurring,
@@ -136,7 +168,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
           date: new Date().toISOString().split("T")[0],
           category_id: "",
           payment_source: "",
-          assigned_to: "",
+          assigned_to: [],
           notes: "",
           reference_link: "",
           is_recurring: false,
@@ -194,6 +226,41 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
       .order("name");
 
     setPaymentSources(data || []);
+  };
+
+  const loadProjectMembers = async () => {
+    if (!projectId) {
+      setProjectMembers([]);
+      return;
+    }
+
+    try {
+      const response = await apiFetch(`/api/projects/${projectId}/team`, { credentials: "include" });
+      if (!response.ok) {
+        throw new Error("Failed to load team members");
+      }
+
+      const data = await response.json();
+      const members =
+        (data?.data?.members ?? data?.members ?? data ?? []) as Array<{
+          user_id: string;
+          email: string;
+          full_name: string | null;
+        }>;
+
+      setProjectMembers(
+        Array.isArray(members)
+          ? members.filter((member) => !!member.user_id && !!member.email)
+          : []
+      );
+    } catch (error) {
+      console.error("Error loading project members:", error);
+      toast({
+        title: "Error",
+        description: "Failed to load project team members",
+        variant: "destructive",
+      });
+    }
   };
 
   const createCategory = async (name: string) => {
@@ -333,7 +400,14 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
     if (data.date) form.setValue('date', data.date);
     if (categoryId) form.setValue('category_id', categoryId);
     if (paymentSourceId) form.setValue('payment_source', paymentSourceId);
-    if (data.assigned_to) form.setValue('assigned_to', data.assigned_to);
+    if (data.assigned_to) {
+      const assignedValue = Array.isArray(data.assigned_to)
+        ? data.assigned_to.filter((id: unknown): id is string => typeof id === "string")
+        : typeof data.assigned_to === "string"
+          ? [data.assigned_to]
+          : [];
+      form.setValue('assigned_to', assignedValue);
+    }
     if (data.notes) form.setValue('notes', data.notes);
     if (data.recurring_interval) form.setValue('recurring_interval', data.recurring_interval);
     if (data.is_recurring !== undefined) form.setValue('is_recurring', data.is_recurring);
@@ -347,6 +421,11 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
       if (!userId) throw new Error("Not authenticated");
 
       const amount = parseFloat(formData.amount);
+      const assignedTo = Array.isArray(formData.assigned_to)
+        ? formData.assigned_to
+        : formData.assigned_to
+          ? [formData.assigned_to]
+          : [];
 
       const expenseData = {
         user_id: userId,
@@ -356,7 +435,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
         date: formData.date,
         category_id: formData.category_id || null,
         payment_source: formData.payment_source || null,
-        assigned_to: formData.assigned_to || null,
+        assigned_to: assignedTo,
         notes: formData.notes || null,
         reference_link: formData.reference_link || null,
         is_recurring: formData.is_recurring,
@@ -437,7 +516,9 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
                 notes: expense.notes,
                 is_recurring: expense.is_recurring,
                 recurring_interval: expense.recurring_interval as 'weekly' | 'monthly' | 'yearly' | undefined,
-                assigned_to: expense.assigned_to,
+                assigned_to: Array.isArray(expense.assigned_to)
+                  ? expense.assigned_to[0] ?? undefined
+                  : expense.assigned_to || undefined,
               } : undefined}
               isEditing={!!expense}
             />
@@ -564,11 +645,48 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
                     <FieldLabel htmlFor={field.name} className="text-xs text-muted-foreground">
                       Assigned To
                     </FieldLabel>
-                    <Input
-                      {...field}
-                      id={field.name}
-                      placeholder="Optional"
-                      aria-invalid={fieldState.invalid}
+                    <CreatableCombobox
+                      options={memberOptions}
+                      value={field.value ?? []}
+                      onValueChange={field.onChange}
+                      onCreate={async () => null}
+                      placeholder={memberOptions.length ? "Select team members..." : "No team members found"}
+                      searchPlaceholder="Search team members..."
+                      createText="Cannot create team members"
+                      disabled={memberOptions.length === 0}
+                      multiple
+                      renderValue={(selected, remove) => (
+                        <div className="flex flex-wrap gap-1">
+                          {selected.map((option) => (
+                            <span
+                              key={option.value}
+                              className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700"
+                            >
+                              {option.label}
+                              <span
+                                role="button"
+                                tabIndex={0}
+                                onClick={(event) => {
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                  remove(option.value);
+                                }}
+                                onKeyDown={(event) => {
+                                  if (event.key === "Enter" || event.key === " ") {
+                                    event.preventDefault();
+                                    event.stopPropagation();
+                                    remove(option.value);
+                                  }
+                                }}
+                                className="text-gray-500 hover:text-gray-700 focus:outline-none cursor-pointer"
+                                aria-label={`Remove ${option.label}`}
+                              >
+                                <X className="h-3 w-3" />
+                              </span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     />
                     {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
                   </Field>
