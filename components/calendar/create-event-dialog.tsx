@@ -215,8 +215,16 @@ export function CreateEventDialog({
         try {
             const response = await apiFetch(`/api/projects/${projectId}/team`);
             if (response.ok) {
-                const { members } = await response.json();
-                setProjectMembers(members || []);
+                const data = await response.json();
+                const rawMembers = data?.data?.members ?? data?.members ?? [];
+                const list = Array.isArray(rawMembers)
+                    ? rawMembers.map((m: { id?: string; user_id?: string; email?: string | null; full_name?: string | null; fullName?: string | null }) => ({
+                        id: m.id ?? m.user_id ?? '',
+                        email: (m.email ?? '').trim(),
+                        full_name: (m.full_name ?? m.fullName ?? '').trim(),
+                    })).filter((m) => m.id)
+                    : [];
+                setProjectMembers(list);
             }
         } catch (error) {
             console.error("Error fetching project members:", error);
@@ -415,11 +423,9 @@ export function CreateEventDialog({
                 return;
             }
 
-            const headers = await getAuthHeaders();
-            const url = `${apiBase || ''}/api/meetings${projectId ? `?projectId=${projectId}` : ''}`;
-            const response = await fetch(url, {
+            const url = `/api/meetings${projectId ? `?projectId=${projectId}` : ''}`;
+            const response = await apiFetch(url, {
                 method: "POST",
-                headers,
                 body: JSON.stringify({
                     title,
                     description: description || undefined,
