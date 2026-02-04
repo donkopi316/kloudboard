@@ -820,21 +820,6 @@ export function CreateEventDialog({
                                                 <p className="text-xs text-muted-foreground">
                                                     Connect to auto-sync and get Google Meet links.
                                                 </p>
-                                                {googleRedirectUri && (
-                                                    <p className="text-xs text-muted-foreground rounded border bg-muted/50 p-2 break-all">
-                                                        If you see &quot;redirect_uri_mismatch&quot;, add this URL in Google Cloud Console → Credentials → OAuth 2.0 Client → Authorized redirect URIs:{" "}
-                                                        <button
-                                                            type="button"
-                                                            className="underline font-mono text-left"
-                                                            onClick={() => {
-                                                                navigator.clipboard.writeText(googleRedirectUri);
-                                                                toast({ title: "Copied", description: "Redirect URI copied to clipboard." });
-                                                            }}
-                                                        >
-                                                            {googleRedirectUri}
-                                                        </button>
-                                                    </p>
-                                                )}
                                                 <Button
                                                     type="button"
                                                     size="sm"
