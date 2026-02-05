@@ -48,6 +48,10 @@ export async function apiFetch(
   if (typeof window !== "undefined" && path.includes("/api/social/") && !headers.has("X-Frontend-Origin")) {
     headers.set("X-Frontend-Origin", window.location.origin);
   }
+  // X (Twitter) does not allow localhost; backend uses this to send 127.0.0.1 as callback (must match X Developer Portal).
+  if (typeof window !== "undefined" && path.includes("/api/social/") && path.includes("twitter") && !headers.has("X-Callback-Base")) {
+    headers.set("X-Callback-Base", getBackendUrl().replace(/localhost/g, "127.0.0.1"));
+  }
   return fetch(url, {
     ...init,
     headers,

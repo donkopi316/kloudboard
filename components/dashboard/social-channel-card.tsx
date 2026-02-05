@@ -4,7 +4,6 @@ import {
   Youtube,
   Instagram,
   Facebook,
-  Twitter,
   Music2,
   Users,
   Eye,
@@ -16,6 +15,7 @@ import {
   RefreshCw,
   AlertCircle
 } from "lucide-react";
+import { SiX } from "react-icons/si";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -46,7 +46,7 @@ const PlatformIcon = ({ platform, className }: { platform: SocialPlatform; class
     case 'facebook':
       return <Facebook className={className} />;
     case 'twitter':
-      return <Twitter className={className} />;
+      return <SiX className={className} />;
   }
 };
 

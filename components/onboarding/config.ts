@@ -54,7 +54,7 @@ export const PLATFORM_OPTIONS: PlatformItem[] = [
   { id: "tiktok", name: "TikTok", iconName: "tiktok" },
   { id: "instagram", name: "Instagram", iconName: "instagram" },
   { id: "facebook", name: "Facebook", iconName: "facebook" },
-  { id: "twitter", name: "Twitter/X", iconName: "x" },
+  { id: "twitter", name: "X (Twitter)", iconName: "x" },
   { id: "linkedin", name: "LinkedIn", iconName: "linkedin" },
   { id: "snapchat", name: "Snapchat", iconName: "snapchat" },
   { id: "podcast", name: "Spotify/Apple Podcasts", iconName: "spotify" },
