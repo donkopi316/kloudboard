@@ -39,7 +39,7 @@ export const PLATFORM_LABELS: Record<SocialPlatform, string> = {
   instagram: "Instagram",
   tiktok: "TikTok",
   facebook: "Facebook",
-  twitter: "X",
+  twitter: "X (Twitter)",
 };
 
 export type ChartMetric = "followers" | "views" | "engagements" | "watch_hours";

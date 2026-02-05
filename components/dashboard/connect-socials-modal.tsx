@@ -59,11 +59,19 @@ export function ConnectSocialsModal({
   );
 
   const isConnected = (platform: SocialPlatform) => {
-    return connections.some((c) => c.platform === platform && c.is_connected);
+    const p = platform.toLowerCase();
+    return connections.some(
+      (c) =>
+        (typeof c.platform === 'string' ? c.platform.toLowerCase() : c.platform) === p &&
+        (c.is_connected === true || !!c.access_token)
+    );
   };
 
   const getConnection = (platform: SocialPlatform) => {
-    return connections.find((c) => c.platform === platform);
+    const p = platform.toLowerCase();
+    return connections.find(
+      (c) => (typeof c.platform === 'string' ? c.platform.toLowerCase() : c.platform) === p
+    );
   };
 
   const handleConnect = async (platform: SocialPlatform) => {
@@ -84,7 +92,9 @@ export function ConnectSocialsModal({
     }
   };
 
-  const connectedCount = connections.filter((c) => c.is_connected).length;
+  const connectedCount = connections.filter(
+    (c) => c.is_connected === true || !!c.access_token
+  ).length;
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
