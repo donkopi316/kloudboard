@@ -109,8 +109,32 @@ export function MessageComposer({
           );
 
           if (!response.ok) {
-            const error = await response.json();
-            throw new Error(error.error || `Failed to upload ${file.name}`);
+            let errorMessage = `Failed to upload ${file.name}`;
+            const contentType = response.headers.get("Content-Type") ?? "";
+            try {
+              if (contentType.includes("application/json")) {
+                const error = await response.json();
+                errorMessage = error.error || errorMessage;
+              } else {
+                const text = await response.text();
+                if (response.status === 403) {
+                  errorMessage =
+                    "Upload was rejected (403). File uploads may be blocked by your deployment—check CloudFront/WAF allows POST and multipart uploads.";
+                } else if (text && !text.startsWith("<")) {
+                  errorMessage = text.slice(0, 200);
+                } else {
+                  errorMessage = `Upload failed (${response.status}). ${errorMessage}`;
+                }
+              }
+            } catch {
+              if (response.status === 403) {
+                errorMessage =
+                  "Upload was rejected (403). File uploads may be blocked by your deployment—check CloudFront/WAF allows POST and multipart uploads.";
+              } else {
+                errorMessage = `Upload failed (${response.status}). ${errorMessage}`;
+              }
+            }
+            throw new Error(errorMessage);
           }
         }
 
