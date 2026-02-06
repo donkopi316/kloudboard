@@ -10,8 +10,10 @@ import { usePresence } from "@/hooks/use-presence";
 import { UploadProvider } from "@/contexts/upload-context";
 import { GlobalUploadPanel } from "@/components/drive/global-upload-panel";
 import { SupportBubble } from "@/components/support-bubble";
+import { ChatInboxToastListener } from "@/components/chat/chat-inbox-toast-listener";
 import { tokenCall } from "@/lib/axios";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
+import { ActiveChatChannelProvider } from "@/contexts/active-chat-channel-context";
 
 interface PresenceContextType {
   isOnline: (userId: string) => boolean;
@@ -176,29 +178,33 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   return (
     <PresenceContext.Provider value={{ isOnline }}>
       <UploadProvider>
-        <BetaGate userEmail={user?.email}>
-          <DashboardLayout
-            userEmail={user?.email || ""}
-            projects={projects}
-            currentProjectId={currentProjectId}
-          >
-            {children}
-          </DashboardLayout>
+        <ActiveChatChannelProvider>
+          <BetaGate userEmail={user?.email}>
+            <DashboardLayout
+              userEmail={user?.email || ""}
+              projects={projects}
+              currentProjectId={currentProjectId}
+            >
+              {children}
+            </DashboardLayout>
 
-          {}
-          {betaStatus === "allowed" && (
-            <OnboardingModal
-              open={showOnboarding}
-              onClose={isFirstProject ? undefined : handleOnboardingClose}
-              onComplete={handleOnboardingComplete}
-              isFirstProject={isFirstProject}
-            />
-          )}
-        </BetaGate>
+            {}
+            {betaStatus === "allowed" && (
+              <OnboardingModal
+                open={showOnboarding}
+                onClose={isFirstProject ? undefined : handleOnboardingClose}
+                onComplete={handleOnboardingComplete}
+                isFirstProject={isFirstProject}
+              />
+            )}
+          </BetaGate>
 
-        <GlobalUploadPanel />
+          <GlobalUploadPanel />
 
-        <SupportBubble />
+          <SupportBubble />
+
+          {betaStatus === "allowed" && <ChatInboxToastListener />}
+        </ActiveChatChannelProvider>
       </UploadProvider>
     </PresenceContext.Provider>
   );

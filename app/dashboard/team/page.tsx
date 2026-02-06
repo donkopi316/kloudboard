@@ -350,7 +350,7 @@ export default function TeamPage() {
                             <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-gray-100 text-muted-foreground">
                               {member.role || member.user_type || "Member"}
                             </span>
-                            {canManageTeam && !member.is_owner && (
+                            {canManageTeam && !member.is_owner && member.user_id !== authUser?.id && (
                               <Button
                                 variant="ghost"
                                 size="icon"

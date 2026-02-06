@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -232,7 +233,10 @@ export function ChannelInfoModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px]">
+      <DialogContent className="sm:max-w-[500px]" aria-describedby="channel-info-description">
+        <DialogDescription id="channel-info-description" className="sr-only">
+          Channel details and members for {channel.name || "Unnamed Channel"}
+        </DialogDescription>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-md bg-primary/10 flex items-center justify-center">

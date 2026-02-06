@@ -220,34 +220,35 @@ export function AuthForm() {
         }
       }
 
-      console.error("Auth error details:", error);
+      const data = error.response?.data;
+      const rawMessage = data?.message ?? data?.error;
+      const backendMessage = Array.isArray(rawMessage)
+        ? rawMessage[0]
+        : typeof rawMessage === "string"
+          ? rawMessage
+          : null;
 
       let errorMessage = "Failed to sign in. Please check your credentials.";
 
       if (error.response) {
         if (error.response.status === 401) {
           errorMessage =
-            error.response.data?.message ||
-            error.response.data?.error ||
+            backendMessage ||
             "Invalid email or password. Please check your credentials.";
         } else if (error.response.status === 400) {
           errorMessage =
-            error.response.data?.message ||
-            error.response.data?.error ||
-            "Invalid request. Please check your input.";
+            backendMessage || "Invalid request. Please check your input.";
         } else if (error.response.status === 503) {
           errorMessage =
-            error.response.data?.message ||
+            backendMessage ||
             "Unable to connect to the authentication service. Please check your internet connection and try again.";
-        } else if (error.response.data?.message) {
-          errorMessage = error.response.data.message;
-        } else if (error.response.data?.error) {
-          errorMessage = error.response.data.error;
+        } else if (backendMessage) {
+          errorMessage = backendMessage;
         }
       } else if (error.request) {
         errorMessage =
           "Unable to connect to the server. Please check your internet connection.";
-      } else if (error.message) {
+      } else if (error.message && !error.message.includes("status code 401")) {
         errorMessage = error.message;
       }
 

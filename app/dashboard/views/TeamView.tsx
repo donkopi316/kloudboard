@@ -321,7 +321,7 @@ export default function TeamPage() {
                         </div>
                       </div>
                     </div>
-                    {canManageTeam && !member.is_owner && (
+                    {canManageTeam && !member.is_owner && member.user_id !== authUser?.id && (
                       <Button
                         variant="ghost"
                         size="sm"

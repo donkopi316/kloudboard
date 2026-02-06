@@ -23,6 +23,7 @@ import { useToast } from "@/hooks/use-toast";
 import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
 import { NotificationsSkeleton } from "@/components/skeletons/account-skeleton";
 import { normalCall } from "@/lib/axios";
+import { unlockAudioForPlayback, playChatSound } from "@/lib/notifications/notification-helpers";
 
 export default function NotificationSettingsPage() {
   const [preferences, setPreferences] =
@@ -177,9 +178,8 @@ export default function NotificationSettingsPage() {
   };
 
   const testSound = () => {
-    const audio = new Audio("/chatsound.mp3");
-    audio.volume = preferences?.audio_volume || 0.25;
-    audio.play().catch(console.error);
+    unlockAudioForPlayback();
+    playChatSound(preferences);
   };
 
   if (loading) {
@@ -678,6 +678,8 @@ export default function NotificationSettingsPage() {
               </div>
 
               <button
+                type="button"
+                onPointerDown={unlockAudioForPlayback}
                 onClick={testSound}
                 className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg text-base font-normal text-gray-900 hover:bg-gray-50 hover:border-gray-400 transition-colors"
               >

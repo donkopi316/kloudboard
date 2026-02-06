@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { apiFetch } from "@/lib/api-client";
 import { ChatChannelWithMembers, ChannelMessageWithUser } from "@/lib/types/chat.types";
 import { RoomHeader } from "./room-header";
 import { MessageList } from "./message-list";
@@ -11,6 +12,8 @@ import { ThreadPanel } from "./thread-panel";
 import { TypingIndicator } from "./typing-indicator";
 import { useToast } from "@/hooks/use-toast";
 import { MessageCircle } from "lucide-react";
+import { playChatSound } from "@/lib/notifications/notification-helpers";
+import { truncateMessage } from "@/lib/notifications/chat-notification-service";
 
 interface TeamMember {
   id: string;
@@ -43,11 +46,12 @@ export function RoomView({
 }: RoomViewProps) {
   const [messages, setMessages] = useState<ChannelMessageWithUser[]>([]);
   const [loading, setLoading] = useState(false);
-  const [sending, setSending] = useState(false);
+  const [sendingCount, setSendingCount] = useState(0);
   const [threadMessage, setThreadMessage] = useState<ChannelMessageWithUser | null>(null);
   const [typingUsers, setTypingUsers] = useState<Array<{ name: string; id: string }>>([]);
   const typingTimeoutRef = useRef<Map<string, NodeJS.Timeout>>(new Map());
   const realtimeChannelRef = useRef<any>(null);
+  const pendingOptimisticIdsRef = useRef<string[]>([]);
   const { toast } = useToast();
   const router = useRouter();
   const supabase = createClient();
@@ -90,9 +94,11 @@ export function RoomView({
     console.log('channel :>> ', channel);
     if (!channel) {
       setMessages([]);
+      pendingOptimisticIdsRef.current = [];
       return;
     }
 
+    pendingOptimisticIdsRef.current = [];
     loadMessages();
   }, [channel?.id]);
 
@@ -187,13 +193,36 @@ export function RoomView({
             user_role: member?.role,
           };
 
-          setMessages(prev => [...prev, enrichedMessage]);
+          // If this is our message, replace the matching optimistic message to avoid duplicate
+          const isOwnMessage = newMessage.user_id === userId;
+          setMessages((prev) => {
+            const toRemove = isOwnMessage ? pendingOptimisticIdsRef.current.shift() : undefined;
+            if (toRemove) {
+              return prev.filter((m) => m.id !== toRemove).concat(enrichedMessage);
+            }
+            return [...prev, enrichedMessage];
+          });
 
           setTimeout(() => {
             messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
           }, 100);
 
           if (newMessage.user_id !== userId) {
+            const senderName = member?.full_name || member?.email?.split("@")[0] || "Someone";
+            const channelName = channel.name || (channel.type === "dm" ? "Direct Message" : "Channel");
+            const content = (newMessage.content as string) || "";
+            const hasAttachments = Array.isArray(newMessage.attachments) && newMessage.attachments.length > 0;
+            const title = channel.type === "dm" ? "New Direct Message" : "New Message";
+            const description =
+              channel.type === "dm"
+                ? hasAttachments
+                  ? `${senderName} sent you an attachment`
+                  : `${senderName}: ${truncateMessage(content)}`
+                : hasAttachments
+                  ? `${senderName} sent an attachment in #${channelName}`
+                  : `${senderName} in #${channelName}: ${truncateMessage(content)}`;
+            toast({ title, description });
+            playChatSound(null);
             void Promise.resolve(
               supabase
                 .from("channel_members")
@@ -214,8 +243,11 @@ export function RoomView({
         },
         (payload) => {
           const updatedMessage = payload.new as ChannelMessageWithUser;
-
-          setMessages(prev => prev.map(msg =>
+          if (updatedMessage.is_deleted) {
+            setMessages((prev) => prev.filter((msg) => msg.id !== updatedMessage.id));
+            return;
+          }
+          setMessages((prev) => prev.map(msg =>
             msg.id === updatedMessage.id
               ? { ...msg, ...updatedMessage }
               : msg
@@ -322,23 +354,47 @@ export function RoomView({
 
     stopTyping();
 
-    setSending(true);
-    try {
-      const { error } = await supabase
-        .from("channel_messages")
-        .insert({
-          channel_id: channel.id,
-          user_id: userId,
-          content: content.trim(),
-          is_edited: false,
-          is_deleted: false,
-        });
+    const trimmed = content.trim();
+    const tempId = `opt-${Date.now()}`;
+    const now = new Date().toISOString();
+    const currentUser = teamMembers.find((m) => m.user_id === userId);
+    const optimisticMessage: ChannelMessageWithUser = {
+      id: tempId,
+      channel_id: channel.id,
+      user_id: userId,
+      content: trimmed,
+      parent_id: null,
+      is_edited: false,
+      is_deleted: false,
+      created_at: now,
+      updated_at: now,
+      user_name: currentUserName,
+      user_email: currentUser?.email,
+      user_role: currentUser?.role,
+    };
 
-      if (error) {
-        console.error("Supabase error sending message:", error.message, error.code, error.details);
-        throw new Error(error.message || "Database error");
+    pendingOptimisticIdsRef.current.push(tempId);
+    setMessages((prev) => [...prev, optimisticMessage]);
+    setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
+
+    setSendingCount((c) => c + 1);
+    try {
+      const res = await apiFetch(`/api/projects/${projectId}/chat/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channelId: channel.id,
+          content: trimmed,
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || err.message || "Failed to send message");
       }
     } catch (error) {
+      pendingOptimisticIdsRef.current = pendingOptimisticIdsRef.current.filter((id) => id !== tempId);
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
       const message = error instanceof Error ? error.message : "Failed to send message";
       console.error("Error sending message:", message);
       toast({
@@ -347,16 +403,17 @@ export function RoomView({
         variant: "destructive",
       });
     } finally {
-      setSending(false);
+      setSendingCount((c) => Math.max(0, c - 1));
     }
   };
 
   const handleEditMessage = async (messageId: string, content: string) => {
+    const trimmed = content.trim();
     try {
       const { error } = await supabase
         .from("channel_messages")
         .update({
-          content: content.trim(),
+          content: trimmed,
           is_edited: true,
           updated_at: new Date().toISOString(),
         })
@@ -364,6 +421,19 @@ export function RoomView({
         .eq("user_id", userId);
 
       if (error) throw error;
+
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === messageId
+            ? {
+              ...m,
+              content: trimmed,
+              is_edited: true,
+              updated_at: new Date().toISOString(),
+            }
+            : m
+        )
+      );
     } catch (error) {
       console.error("Error editing message:", error);
       toast({
@@ -375,19 +445,49 @@ export function RoomView({
   };
 
   const handleDeleteMessage = async (messageId: string) => {
+    const removedMessage = messages.find((m) => m.id === messageId);
+    if (!removedMessage) return;
+
+    // Optimistic update: remove message from UI immediately for instant feedback
+    setMessages((prev) => prev.filter((m) => m.id !== messageId));
+
+    const revert = () => {
+      setMessages((prev) =>
+        [...prev, removedMessage].sort(
+          (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+        )
+      );
+    };
+
     try {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from("channel_messages")
         .update({
           is_deleted: true,
           updated_at: new Date().toISOString(),
         })
         .eq("id", messageId)
-        .eq("user_id", userId);
+        .eq("user_id", userId)
+        .select("id")
+        .maybeSingle();
 
       if (error) throw error;
+      if (!data) {
+        revert();
+        toast({
+          title: "Error",
+          description: "Message could not be deleted. You can only delete your own messages.",
+          variant: "destructive",
+        });
+        return;
+      }
+      toast({
+        title: "Message deleted",
+        variant: "default",
+      });
     } catch (error) {
       console.error("Error deleting message:", error);
+      revert();
       toast({
         title: "Error",
         description: "Failed to delete message",
@@ -451,7 +551,7 @@ export function RoomView({
           <MessageComposer
             onSendMessage={handleSendMessage}
             onTyping={handleTyping}
-            sending={sending}
+            sending={sendingCount > 0}
             channel={channel}
             teamMembers={teamMembers}
             projectId={projectId}

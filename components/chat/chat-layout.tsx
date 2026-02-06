@@ -10,6 +10,7 @@ import { StartDMModal } from "./start-dm-modal";
 import { InboxView } from "./inbox-view";
 import { useToast } from "@/hooks/use-toast";
 import { usePresenceContext } from "@/app/dashboard/layout";
+import { useActiveChatChannel } from "@/contexts/active-chat-channel-context";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
@@ -51,9 +52,15 @@ export function ChatLayout({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const { isOnline } = usePresenceContext();
+  const { setActiveChatChannelId } = useActiveChatChannel();
   const [unreadInboxCount, setUnreadInboxCount] = useState(0);
   const { toast } = useToast();
   const supabase = createClient();
+
+  useEffect(() => {
+    setActiveChatChannelId(selectedChannelId);
+    return () => setActiveChatChannelId(null);
+  }, [selectedChannelId, setActiveChatChannelId]);
 
   const loadChannels = useCallback(async () => {
     try {
@@ -286,6 +293,7 @@ export function ChatLayout({
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <InboxView
             projectId={projectId}
+            teamMembers={teamMembers}
             onOpenMessage={handleInboxMessageOpen}
             onInboxRead={loadChannels}
           />

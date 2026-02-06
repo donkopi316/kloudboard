@@ -188,17 +188,15 @@ export const VideoCard = React.memo(function VideoCard({
   // Expanded view: prefer direct URL for instant display
   const currentAttachment = imageAttachments[currentImageIndex];
   const currentAttachmentId = currentAttachment?.id;
-  const expandedDirectUrl = currentAttachment?.file_url && (currentAttachment.file_url.startsWith("http://") || currentAttachment.file_url.startsWith("https://"))
-    ? currentAttachment.file_url
-    : null;
 
   useEffect(() => {
-    if (!showAllAttachments || !currentAttachmentId || !projectId || !video.id || expandedDirectUrl) return;
+    if (!showAllAttachments || !currentAttachmentId || !projectId || !video.id) return;
     const cached = getAttachmentImageUrl(projectId, video.id, currentAttachmentId);
     if (cached) {
       setExpandedObjectUrl(cached);
       return;
     }
+    setExpandedObjectUrl(null);
     let cancelled = false;
     const base = getBackendUrl();
     const url = `${base}/api/projects/${projectId}/videos/${video.id}/attachments/${currentAttachmentId}/image`;
@@ -217,7 +215,7 @@ export const VideoCard = React.memo(function VideoCard({
       })
       .catch(() => { });
     return () => { cancelled = true; };
-  }, [projectId, video.id, showAllAttachments, currentImageIndex, currentAttachmentId, expandedDirectUrl]);
+  }, [projectId, video.id, showAllAttachments, currentImageIndex, currentAttachmentId]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -432,27 +430,21 @@ export const VideoCard = React.memo(function VideoCard({
         </div>
       </div>
 
-      {/* Expanded attachments view */}
+      {/* Expanded attachments view - image at original size (not enlarged, scale-down only) */}
       {showAllAttachments && hasImages && (
         <div className="border-t border-gray-100">
-          <div className="relative aspect-[16/10] w-full bg-gray-50 group/expanded flex items-center justify-center">
+          <div className="relative min-h-32 max-h-[70vh] w-full bg-gray-50 group/expanded flex items-center justify-center p-2">
             {expandedObjectUrl ? (
               <img
                 src={expandedObjectUrl}
                 alt={imageAttachments[currentImageIndex]?.name || "Attachment"}
-                className="w-full h-full object-cover absolute inset-0"
-              />
-            ) : expandedDirectUrl ? (
-              <img
-                src={expandedDirectUrl}
-                alt={imageAttachments[currentImageIndex]?.name || "Attachment"}
-                className="w-full h-full object-cover absolute inset-0"
+                className="max-w-full max-h-[calc(70vh-1rem)] w-auto h-auto object-scale-down"
               />
             ) : currentAttachmentId && projectId && video.id ? (
               <img
                 src={`/api/projects/${projectId}/videos/${video.id}/attachments/${currentAttachmentId}/image`}
                 alt={imageAttachments[currentImageIndex]?.name || "Attachment"}
-                className="w-full h-full object-cover absolute inset-0"
+                className="max-w-full max-h-[calc(70vh-1rem)] w-auto h-auto object-scale-down"
               />
             ) : (
               <Loader2 className="h-8 w-8 text-gray-400 animate-spin" />

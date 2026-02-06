@@ -565,7 +565,10 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
       </Dialog>
 
       <Dialog open={!!editingMember} onOpenChange={(open) => !open && handleCloseDialog()}>
-        <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto p-0">
+        <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto p-0" aria-describedby="edit-member-description">
+          <DialogDescription id="edit-member-description" className="sr-only">
+            Edit member role, permissions, and payout
+          </DialogDescription>
           <div className="px-6 pt-6 pb-4 border-b">
             <div className="flex items-center gap-3">
               <Avatar className="h-12 w-12">

@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
+import { apiFetch } from "@/lib/api-client";
 
 const EmojiPicker = dynamic(
   () => import("emoji-picker-react"),
@@ -80,6 +81,7 @@ export function MessageComposer({
   const [filePreviews, setFilePreviews] = useState<string[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const pendingSelectionRef = useRef<{ start: number; end: number } | null>(null);
 
   const MAX_FILES = 10;
   const { toast } = useToast();
@@ -89,7 +91,7 @@ export function MessageComposer({
     const hasFiles = pendingFiles.length > 0;
 
     if (!hasMessage && !hasFiles) return;
-    if (sending || uploading) return;
+    if (uploading) return;
 
     if (hasFiles) {
       setUploading(true);
@@ -98,7 +100,7 @@ export function MessageComposer({
           const formData = new FormData();
           formData.append("file", file);
 
-          const response = await fetch(
+          const response = await apiFetch(
             `/api/projects/${projectId}/chat/channels/${channel.id}/attachments`,
             {
               method: "POST",
@@ -118,6 +120,8 @@ export function MessageComposer({
           title: "Files uploaded",
           description: `${pendingFiles.length} file(s) shared`,
         });
+
+        setTimeout(() => textareaRef.current?.focus(), 0);
       } catch (error) {
         console.error("Upload error:", error);
         toast({
@@ -138,6 +142,9 @@ export function MessageComposer({
       if (textareaRef.current) {
         textareaRef.current.style.height = "auto";
       }
+
+      // Refocus the textarea so the user can type the next message without clicking
+      setTimeout(() => textareaRef.current?.focus(), 0);
     }
   };
 
@@ -157,9 +164,16 @@ export function MessageComposer({
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    // Ctrl+Enter (or Cmd+Enter on Mac): always send, including in list mode
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      handleSend();
+      return;
+    }
+
     if (e.key === "Enter") {
       if (e.shiftKey) {
-        return; 
+        return;
       }
 
       const cursorPos = textareaRef.current?.selectionStart || 0;
@@ -171,16 +185,16 @@ export function MessageComposer({
 
       if (isInListMode) {
         e.preventDefault();
-        
+
         if (currentLine.trim() === '-') {
-          const newText = message.substring(0, cursorPos - currentLine.length) + 
-                         message.substring(cursorPos);
+          const newText = message.substring(0, cursorPos - currentLine.length) +
+            message.substring(cursorPos);
           setMessage(newText);
         } else {
           const afterText = message.substring(cursorPos);
           const newText = textBeforeCursor + '\n- ' + afterText;
           setMessage(newText);
-          
+
           setTimeout(() => {
             if (textareaRef.current) {
               const newPos = cursorPos + 3;
@@ -211,7 +225,7 @@ export function MessageComposer({
 
     const textBeforeCursor = value.substring(0, cursorPos);
     const lastAtIndex = textBeforeCursor.lastIndexOf("@");
-    
+
     if (lastAtIndex !== -1) {
       const textAfterAt = textBeforeCursor.substring(lastAtIndex + 1);
       const charBeforeAt = lastAtIndex > 0 ? textBeforeCursor[lastAtIndex - 1] : " ";
@@ -231,16 +245,16 @@ export function MessageComposer({
 
   const handleEmojiSelect = (emojiData: { emoji: string }) => {
     if (!textareaRef.current) return;
-    
+
     const start = textareaRef.current.selectionStart;
     const end = textareaRef.current.selectionEnd;
     const beforeText = message.substring(0, start);
     const afterText = message.substring(end);
-    
+
     const newText = `${beforeText}${emojiData.emoji}${afterText}`;
     setMessage(newText);
     setEmojiPickerOpen(false);
-    
+
     setTimeout(() => {
       if (textareaRef.current) {
         const newCursorPos = start + emojiData.emoji.length;
@@ -252,17 +266,17 @@ export function MessageComposer({
 
   const handleMentionSelect = (member: TeamMember) => {
     if (mentionStartIndex === null || !textareaRef.current) return;
-    
+
     const displayName = member.full_name || member.email?.split("@")[0] || "user";
     const beforeMention = message.substring(0, mentionStartIndex);
     const cursorPos = textareaRef.current.selectionStart;
     const afterMention = message.substring(cursorPos);
-    
+
     const newText = `${beforeMention}@${displayName} ${afterMention}`;
     setMessage(newText);
     setMentionOpen(false);
     setMentionStartIndex(null);
-    
+
     setTimeout(() => {
       if (textareaRef.current) {
         const newCursorPos = beforeMention.length + displayName.length + 2;
@@ -274,17 +288,17 @@ export function MessageComposer({
 
   const handleAtButtonClick = () => {
     if (!textareaRef.current) return;
-    
+
     const start = textareaRef.current.selectionStart;
     const beforeText = message.substring(0, start);
     const afterText = message.substring(start);
-    
+
     const newText = `${beforeText}@${afterText}`;
     setMessage(newText);
     setMentionStartIndex(start);
     setMentionSearch("");
     setMentionOpen(true);
-    
+
     setTimeout(() => {
       if (textareaRef.current) {
         textareaRef.current.focus();
@@ -329,7 +343,7 @@ export function MessageComposer({
       if (file.type.startsWith("image/")) {
         newPreviews.push(URL.createObjectURL(file));
       } else {
-        newPreviews.push(""); 
+        newPreviews.push("");
       }
     }
 
@@ -345,7 +359,7 @@ export function MessageComposer({
 
   const filteredMembers = teamMembers.filter(member => {
     if (member.user_id === userId) return false;
-    
+
     const name = member.full_name?.toLowerCase() || "";
     const email = member.email?.toLowerCase() || "";
     return name.includes(mentionSearch) || email.includes(mentionSearch);
@@ -361,16 +375,153 @@ export function MessageComposer({
     const afterText = message.substring(end);
 
     const newText = `${beforeText}${prefix}${selectedText}${suffix}${afterText}`;
+    const newCursorPos = start + prefix.length + selectedText.length;
+    pendingSelectionRef.current = { start: newCursorPos, end: newCursorPos };
     setMessage(newText);
-
-    setTimeout(() => {
-      if (textareaRef.current) {
-        const newCursorPos = start + prefix.length + selectedText.length;
-        textareaRef.current.focus();
-        textareaRef.current.setSelectionRange(newCursorPos, newCursorPos);
-      }
-    }, 0);
   };
+
+  const handleBoldClick = () => {
+    if (!textareaRef.current) return;
+
+    const start = textareaRef.current.selectionStart;
+    const end = textareaRef.current.selectionEnd;
+
+    // If there's a selection, use standard wrap behavior
+    if (start !== end) {
+      insertFormatting("**", "**");
+      return;
+    }
+
+    const beforeCursor = message.substring(0, start);
+    const afterCursor = message.substring(start);
+
+    // Check if cursor is inside or adjacent to exactly "****" (4 asterisks)
+    const beforeAsterisks = beforeCursor.match(/(\*+)$/)?.[1] ?? "";
+    const afterAsterisks = afterCursor.match(/^(\*+)/)?.[1] ?? "";
+
+    if (beforeAsterisks.length + afterAsterisks.length === 4) {
+      // Toggle off: remove the ****
+      const newMessage =
+        beforeCursor.slice(0, -beforeAsterisks.length) +
+        afterCursor.slice(afterAsterisks.length);
+      const newCursorPos = start - beforeAsterisks.length;
+      setMessage(newMessage);
+      setTimeout(() => {
+        if (textareaRef.current) {
+          textareaRef.current.focus();
+          textareaRef.current.setSelectionRange(newCursorPos, newCursorPos);
+        }
+      }, 0);
+    } else {
+      // Toggle on: insert **** with cursor in the middle
+      insertFormatting("**", "**");
+    }
+  };
+
+  const handleItalicClick = () => {
+    if (!textareaRef.current) return;
+
+    const start = textareaRef.current.selectionStart;
+    const end = textareaRef.current.selectionEnd;
+
+    // If there's a selection, use standard wrap behavior
+    if (start !== end) {
+      insertFormatting("*", "*");
+      return;
+    }
+
+    const beforeCursor = message.substring(0, start);
+    const afterCursor = message.substring(start);
+
+    // Check if cursor is inside or adjacent to exactly "**" (2 asterisks for italic)
+    const beforeAsterisks = beforeCursor.match(/(\*+)$/)?.[1] ?? "";
+    const afterAsterisks = afterCursor.match(/^(\*+)/)?.[1] ?? "";
+
+    if (beforeAsterisks.length + afterAsterisks.length === 2) {
+      // Toggle off: remove the **
+      const newMessage =
+        beforeCursor.slice(0, -beforeAsterisks.length) +
+        afterCursor.slice(afterAsterisks.length);
+      const newCursorPos = start - beforeAsterisks.length;
+      setMessage(newMessage);
+      setTimeout(() => {
+        if (textareaRef.current) {
+          textareaRef.current.focus();
+          textareaRef.current.setSelectionRange(newCursorPos, newCursorPos);
+        }
+      }, 0);
+    } else {
+      // Toggle on: insert ** with cursor in the middle
+      insertFormatting("*", "*");
+    }
+  };
+
+  const handleCodeClick = () => {
+    if (!textareaRef.current) return;
+
+    const start = textareaRef.current.selectionStart;
+    const end = textareaRef.current.selectionEnd;
+
+    // If there's a selection, wrap in backticks (inline code)
+    if (start !== end) {
+      insertFormatting("`", "`");
+      return;
+    }
+
+    const beforeCursor = message.substring(0, start);
+    const afterCursor = message.substring(start);
+
+    // Toggle off: remove "``" when cursor is inside or adjacent to it
+    if (beforeCursor.endsWith("`") && afterCursor.startsWith("`")) {
+      const newMessage = beforeCursor.slice(0, -1) + afterCursor.slice(1);
+      const newCursorPos = start - 1;
+      setMessage(newMessage);
+      setTimeout(() => {
+        if (textareaRef.current) {
+          textareaRef.current.focus();
+          textareaRef.current.setSelectionRange(newCursorPos, newCursorPos);
+        }
+      }, 0);
+      return;
+    }
+    if (beforeCursor.endsWith("``")) {
+      const newMessage = beforeCursor.slice(0, -2) + afterCursor;
+      setMessage(newMessage);
+      setTimeout(() => {
+        if (textareaRef.current) {
+          textareaRef.current.focus();
+          textareaRef.current.setSelectionRange(start - 2, start - 2);
+        }
+      }, 0);
+      return;
+    }
+    if (afterCursor.startsWith("``")) {
+      const newMessage = beforeCursor + afterCursor.slice(2);
+      setMessage(newMessage);
+      setTimeout(() => {
+        if (textareaRef.current) {
+          textareaRef.current.focus();
+          textareaRef.current.setSelectionRange(start, start);
+        }
+      }, 0);
+      return;
+    }
+
+    // Toggle on: insert "``" with cursor between the two backticks
+    const newText = `${beforeCursor}\`\`${afterCursor}`;
+    const newCursorPos = start + 1;
+    pendingSelectionRef.current = { start: newCursorPos, end: newCursorPos };
+    setMessage(newText);
+  };
+
+  useEffect(() => {
+    if (pendingSelectionRef.current && textareaRef.current) {
+      const { start, end } = pendingSelectionRef.current;
+      pendingSelectionRef.current = null;
+      textareaRef.current.focus();
+      textareaRef.current.setSelectionRange(start, end);
+    }
+  }, [message]);
 
   const channelName = channel.type === 'dm'
     ? 'this conversation'
@@ -389,7 +540,8 @@ export function MessageComposer({
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8"
-                onClick={() => insertFormatting("**", "**")}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={handleBoldClick}
               >
                 <Bold className="h-4 w-4" />
               </Button>
@@ -403,7 +555,8 @@ export function MessageComposer({
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8"
-                onClick={() => insertFormatting("*", "*")}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={handleItalicClick}
               >
                 <Italic className="h-4 w-4" />
               </Button>
@@ -417,7 +570,8 @@ export function MessageComposer({
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8"
-                onClick={() => insertFormatting("`", "`")}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={handleCodeClick}
               >
                 <Code className="h-4 w-4" />
               </Button>
@@ -431,18 +585,19 @@ export function MessageComposer({
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8"
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
                   if (!textareaRef.current) return;
                   const cursorPos = textareaRef.current.selectionStart;
                   const beforeText = message.substring(0, cursorPos);
                   const afterText = message.substring(cursorPos);
-                  
+
                   const needsNewline = cursorPos > 0 && beforeText[cursorPos - 1] !== '\n';
                   const prefix = needsNewline ? '\n- ' : '- ';
-                  
+
                   const newText = beforeText + prefix + afterText;
                   setMessage(newText);
-                  
+
                   setTimeout(() => {
                     if (textareaRef.current) {
                       const newPos = cursorPos + prefix.length;
@@ -567,6 +722,43 @@ export function MessageComposer({
         </TooltipProvider>
       </div>
 
+      {/* Attached file previews */}
+      {pendingFiles.length > 0 && (
+        <div className="flex flex-wrap gap-2 mb-2 p-2 rounded-md bg-muted/50 border border-border/50">
+          {pendingFiles.map((file, index) => (
+            <div
+              key={`${file.name}-${index}`}
+              className="relative flex items-center gap-2 rounded-md border border-border bg-background overflow-hidden group"
+            >
+              {filePreviews[index] ? (
+                <img
+                  src={filePreviews[index]}
+                  alt={file.name}
+                  className="h-14 w-14 object-cover shrink-0"
+                />
+              ) : (
+                <div className="h-14 w-14 shrink-0 flex items-center justify-center bg-muted text-muted-foreground">
+                  <Paperclip className="h-5 w-5" />
+                </div>
+              )}
+              <span className="text-sm truncate max-w-[120px] px-1" title={file.name}>
+                {file.name}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-6 w-6 absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity bg-background/80 hover:bg-destructive hover:text-destructive-foreground"
+                onClick={() => removeFile(index)}
+                disabled={uploading}
+              >
+                <X className="h-3 w-3" />
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="flex items-center gap-2">
         <Textarea
           ref={textareaRef}
@@ -577,11 +769,10 @@ export function MessageComposer({
           onBlur={() => setIsFocused(false)}
           placeholder={`Message ${channelName}`}
           className="min-h-[80px] max-h-[200px] resize-none bg-background/50 focus-visible:ring-1 focus-visible:ring-primary/20"
-          disabled={sending}
         />
         <Button
           onClick={handleSend}
-          disabled={(!message.trim() && pendingFiles.length === 0) || sending || uploading}
+          disabled={(!message.trim() && pendingFiles.length === 0) || uploading}
           size="icon"
           className="h-10 w-10 flex-shrink-0"
         >
@@ -595,8 +786,9 @@ export function MessageComposer({
 
       {/* Helper Text */}
       <div className="mt-2 text-xs text-muted-foreground">
-        <span className="font-medium">Enter</span> to send, <span className="font-medium">Shift + Enter</span> for new line
+        <span className="font-medium">Enter</span> to send, <span className="font-medium">Shift + Enter</span> for new line, <span className="font-medium">Ctrl + Enter</span> to send from list
         {uploading && <span className="ml-2 text-primary">Uploading file...</span>}
+        {sending && !uploading && <span className="ml-2 text-muted-foreground">Sending...</span>}
       </div>
     </div>
   );

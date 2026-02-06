@@ -4,10 +4,12 @@ import { useState, useEffect } from "react";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { apiFetch, getBackendUrl } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
@@ -65,7 +67,7 @@ export function AddToBoardModal({
     async function fetchVideos() {
       setLoading(true);
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           `/api/projects/${projectId}/videos`
         );
         if (response.ok) {
@@ -92,13 +94,19 @@ export function AddToBoardModal({
 
     setSaving(true);
     try {
-      const response = await fetch(
-        `/api/projects/${projectId}/videos/${selectedVideo}/attachments`,
+      // Always use backend to fetch the file (avoids CORS/401 when URL is B2). Backend uses from-url and, for B2, getObjectBuffer.
+      const fileUrl =
+        attachment.url.startsWith("http://") || attachment.url.startsWith("https://")
+          ? attachment.url
+          : `${getBackendUrl()}${attachment.url.startsWith("/") ? "" : "/"}${attachment.url}`;
+
+      const response = await apiFetch(
+        `/api/projects/${projectId}/videos/${selectedVideo}/attachments/from-url`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            file_url: attachment.url,
+            file_url: fileUrl,
             name: attachment.name,
             file_type: attachment.mimeType?.startsWith("image/") ? "image" : "file",
           }),
@@ -106,8 +114,10 @@ export function AddToBoardModal({
       );
 
       if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || "Failed to add attachment");
+        const errBody = await response.json().catch(() => ({}));
+        const message =
+          errBody?.message || errBody?.error || "Failed to add attachment";
+        throw new Error(typeof message === "string" ? message : "Failed to add attachment");
       }
 
       const selectedVideoData = videos.find((v) => v.id === selectedVideo);
@@ -160,6 +170,9 @@ export function AddToBoardModal({
             <FileVideo className="h-5 w-5" />
             Add to Board
           </DialogTitle>
+          <DialogDescription>
+            Select a video card to add {attachment.name}
+          </DialogDescription>
         </DialogHeader>
 
         <div className="py-4">

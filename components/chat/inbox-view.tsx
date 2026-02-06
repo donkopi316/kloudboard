@@ -14,7 +14,7 @@ import { playChatSound } from "@/lib/notifications/notification-helpers";
 
 interface InboxItem {
   id: string;
-  type: 'dm' | 'mention' | 'thread_reply' | 'review';
+  type: 'dm' | 'mention' | 'thread_reply' | 'review' | 'message';
   message_id: string;
   channel_id: string;
   channel_name: string;
@@ -26,13 +26,46 @@ interface InboxItem {
   parent_message_content?: string;
 }
 
+interface TeamMember {
+  user_id: string;
+  full_name?: string;
+  email?: string;
+}
+
 interface InboxViewProps {
   projectId: string;
+  teamMembers?: TeamMember[];
   onOpenMessage?: (channelId: string, messageId: string) => void;
   onInboxRead?: () => void;
 }
 
-export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewProps) {
+/** Backend returns { items } with shape: id, message_id, channel_id, type, read, created_at, channel: {name}, message: {content, user_id} */
+function transformBackendItems(
+  items: any[],
+  teamMembers: TeamMember[] = []
+): InboxItem[] {
+  const memberMap = new Map(teamMembers.map((m) => [m.user_id, m]));
+  return (items || []).map((r) => {
+    const channel = r.channel || {};
+    const message = r.message || {};
+    const member = memberMap.get(message.user_id);
+    return {
+      id: r.id,
+      type: r.type || "message",
+      message_id: r.message_id,
+      channel_id: r.channel_id,
+      channel_name: channel.name || "Channel",
+      content: message.content || "",
+      sender_name: member?.full_name || member?.email?.split("@")[0] || "Unknown User",
+      sender_email: member?.email || "",
+      created_at: r.created_at,
+      is_read: !!r.read,
+      parent_message_content: r.parent_message_content,
+    };
+  });
+}
+
+export function InboxView({ projectId, teamMembers = [], onOpenMessage, onInboxRead }: InboxViewProps) {
   const [unreadItems, setUnreadItems] = useState<InboxItem[]>([]);
   const [allItems, setAllItems] = useState<InboxItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -45,7 +78,8 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
       const unreadRes = await apiFetch(`/api/projects/${projectId}/chat/inbox?status=unread`);
       if (unreadRes.ok) {
         const unreadData = await unreadRes.json();
-        const newUnreadItems = unreadData.inbox || [];
+        const rawUnread = unreadData.items ?? unreadData.inbox ?? [];
+        const newUnreadItems = transformBackendItems(rawUnread, teamMembers);
 
         if (playSound && previousUnreadCount.current !== null && newUnreadItems.length > previousUnreadCount.current) {
           console.log('🔔 New catch-up item! Playing sound...', {
@@ -62,12 +96,13 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
       const allRes = await apiFetch(`/api/projects/${projectId}/chat/inbox?status=all`);
       if (allRes.ok) {
         const allData = await allRes.json();
-        setAllItems(allData.inbox || []);
+        const rawAll = allData.items ?? allData.inbox ?? [];
+        setAllItems(transformBackendItems(rawAll, teamMembers));
       }
     } catch (error) {
       console.error("Error fetching inbox:", error);
     }
-  }, [projectId]);
+  }, [projectId, teamMembers]);
 
   useEffect(() => {
     const initialFetch = async () => {
@@ -108,7 +143,7 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
 
     try {
       const itemIds = unreadItems.map(item => item.id);
-      await apiFetch(`/api/projects/${projectId}/chat/inbox`, {
+      await apiFetch(`/api/projects/${projectId}/chat/inbox/mark-read-bulk`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ item_ids: itemIds }),
@@ -131,7 +166,7 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
 
   const handleItemClick = async (item: InboxItem) => {
     try {
-      await apiFetch(`/api/projects/${projectId}/chat/inbox`, {
+      await apiFetch(`/api/projects/${projectId}/chat/inbox/mark-read-bulk`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -189,12 +224,12 @@ export function InboxView({ projectId, onOpenMessage, onInboxRead }: InboxViewPr
   };
 
   const renderItem = (item: InboxItem) => {
-    const initials = item.sender_name
-      .split(' ')
-      .map(n => n[0])
-      .join('')
+    const initials = (item.sender_name || "?")
+      .split(" ")
+      .map((n) => n[0])
+      .join("")
       .toUpperCase()
-      .substring(0, 2);
+      .substring(0, 2) || "?";
 
     return (
       <div

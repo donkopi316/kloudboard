@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 
 import { apiFetch } from "@/lib/api-client";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -620,7 +620,10 @@ export function CreateEventDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-md max-h-[85vh] flex flex-col !top-1/2 !-translate-y-1/2" aria-describedby={undefined}>
+            <DialogContent className="sm:max-w-md max-h-[85vh] flex flex-col !top-1/2 !-translate-y-1/2" aria-describedby="create-event-description">
+                <DialogDescription id="create-event-description" className="sr-only">
+                    {eventToEdit ? (eventToEdit.type === "meeting" ? "Edit meeting" : "Edit event") : "Create event"}
+                </DialogDescription>
                 <DialogHeader className="shrink-0">
                     <DialogTitle className="text-xl font-semibold">
                         {eventToEdit ? (eventToEdit.type === "meeting" ? "Edit Meeting" : "Edit Event") : "Create Event"}

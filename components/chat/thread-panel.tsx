@@ -40,8 +40,11 @@ export function ThreadPanel({
   const [sending, setSending] = useState(false);
   const supabase = createClient();
 
+  const isRealMessageId = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
   useEffect(() => {
     if (!parentMessage) return;
+    if (!isRealMessageId(parentMessage.id)) return;
 
     loadReplies();
 
@@ -75,7 +78,7 @@ export function ThreadPanel({
   }, [parentMessage?.id, supabase, teamMembers]);
 
   const loadReplies = async () => {
-    if (!parentMessage) return;
+    if (!parentMessage || !isRealMessageId(parentMessage.id)) return;
 
     setLoading(true);
     try {
@@ -99,8 +102,12 @@ export function ThreadPanel({
       });
 
       setReplies(enrichedReplies);
-    } catch (error) {
-      console.error("Error loading replies:", error);
+    } catch (error: unknown) {
+      const err = error as { message?: string; details?: string; code?: string };
+      console.error(
+        "Error loading replies:",
+        err?.message ?? err?.details ?? (typeof error === "object" && error !== null ? JSON.stringify(error) : String(error))
+      );
     } finally {
       setLoading(false);
     }
