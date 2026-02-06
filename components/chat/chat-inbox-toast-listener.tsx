@@ -183,4 +183,6 @@ export function ChatInboxToastListener() {
       supabase.removeChannel(channel);
     };
   }, [user?.id, supabase, activeChatChannelId]);
+
+  return null;
 }
