@@ -8,6 +8,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -131,7 +132,7 @@ export function FolderPermissionsDialog({
   const fetchPermissions = async () => {
     try {
       setLoading(true);
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/drive/folders/${folderId}/permissions`
       );
       if (response.ok) {
@@ -150,7 +151,6 @@ export function FolderPermissionsDialog({
       const response = await apiFetch(`/api/projects/${projectId}/team`);
       if (response.ok) {
         const data = await response.json();
-        console.log("📋 Fetched project members for share dialog:", data.members);
         setProjectMembers(data.members || []);
       }
     } catch (error) {
@@ -163,7 +163,7 @@ export function FolderPermissionsDialog({
 
     setSaving(true);
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/drive/folders/${folderId}/permissions`,
         {
           method: "POST",
@@ -197,7 +197,7 @@ export function FolderPermissionsDialog({
     if (!permission) return;
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/drive/folders/${folderId}/permissions`,
         {
           method: "POST",
@@ -225,7 +225,7 @@ export function FolderPermissionsDialog({
       const params = new URLSearchParams();
       params.set("permissionId", permissionId);
       
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/drive/folders/${folderId}/permissions?${params}`,
         { method: "DELETE" }
       );
@@ -272,13 +272,14 @@ export function FolderPermissionsDialog({
 
   const hasDefaultPermission = permissions.some(p => p.user_id === null);
 
-  console.log("📋 Share dialog - projectMembers:", projectMembers.length, "availableMembers:", availableMembers.length, "membersWithoutPermissions:", membersWithoutPermissions.length);
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg" aria-describedby="folder-share-description">
         <DialogHeader>
           <DialogTitle>Share "{folderName}"</DialogTitle>
+          <DialogDescription id="folder-share-description">
+            Add people or set permissions for this folder. All project members have full access by default.
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">

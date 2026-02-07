@@ -21,6 +21,7 @@ interface DriveContentProps {
   onRename?: (file: DriveFile) => void;
   onDelete?: (file: DriveFile) => void;
   onShare?: (file: DriveFile) => void;
+  onStar?: (file: DriveFile) => void;
   section?: DriveSection;
 }
 
@@ -39,6 +40,7 @@ export function DriveContent({
   onRename,
   onDelete,
   onShare,
+  onStar,
   section = 'my-drive',
 }: DriveContentProps) {
   if (files.length === 0) {
@@ -63,6 +65,7 @@ export function DriveContent({
           onRename={onRename}
           onDelete={onDelete}
           onShare={onShare}
+          onStar={onStar}
         />
       ) : (
         <DriveListView
@@ -72,6 +75,7 @@ export function DriveContent({
           onSelectAll={onSelectAll}
           onOpenFolder={onOpenFolder}
           onPreviewFile={onPreviewFile}
+          onStar={onStar}
         />
       )}
     </div>

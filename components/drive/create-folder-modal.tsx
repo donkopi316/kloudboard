@@ -92,6 +92,7 @@ export function CreateFolderModal({
         });
 
         setFolderName("");
+        onOpenChange(false);
         onFolderCreated?.();
       } else if (response.status === 401) {
         const { error: refreshError } = await supabase.auth.refreshSession();

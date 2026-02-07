@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 import { StorageLimitBanner, StorageBlockedModal } from "@/components/storage";
 import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api-client";
+import { useToast } from "@/hooks/use-toast";
 
 export default function DrivePage() {
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
@@ -47,6 +48,7 @@ export default function DrivePage() {
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [activeSection, setActiveSection] = useState<DriveSection>("my-drive");
   const router = useRouter();
+  const { toast } = useToast();
 
   const getProjectId = () => {
     if (typeof window !== "undefined") {
@@ -93,7 +95,9 @@ export default function DrivePage() {
       setLoading(true);
       const params = new URLSearchParams();
 
-      if (debouncedSearch.trim()) {
+      if (activeSection === "starred") {
+        params.set("starred", "true");
+      } else if (debouncedSearch.trim()) {
         params.set("q", debouncedSearch.trim());
       } else if (currentFolder) {
         params.set("parent_id", currentFolder);
@@ -142,7 +146,7 @@ export default function DrivePage() {
     } finally {
       setLoading(false);
     }
-  }, [currentFolder, debouncedSearch]);
+  }, [currentFolder, debouncedSearch, activeSection]);
 
   useEffect(() => {
     const currentProjectId = getProjectId();
@@ -333,6 +337,60 @@ export default function DrivePage() {
     );
   };
 
+  const handleStar = async (file: DriveFile) => {
+    if (file.type !== "file") return;
+    const projectId = getProjectId();
+    if (!projectId) return;
+    try {
+      const { createClient } = await import("@/lib/supabase/client");
+      const { getAccessToken } = await import("@/lib/utils/token");
+      const supabase = createClient();
+      let token: string | null = getAccessToken();
+
+      if (!token) {
+        try {
+          const { data: { session }, error } = await supabase.auth.getSession();
+          if (session?.access_token && !error) {
+            token = session.access_token;
+          }
+        } catch (error) {
+          console.warn('[Drive] Failed to get session for star:', error);
+        }
+      }
+
+      const headers: HeadersInit = {
+        "Content-Type": "application/json",
+      };
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+
+      const starred = !file.starred;
+      const response = await fetch(
+        `/api/projects/${projectId}/drive/files/${file.id}`,
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers,
+          body: JSON.stringify({ starred }),
+        }
+      );
+      if (!response.ok) throw new Error("Failed to update star");
+      toast({
+        title: starred ? "Starred" : "Unstarred",
+        description: starred ? `${file.name} added to starred` : `${file.name} removed from starred`,
+      });
+      fetchFiles();
+    } catch (error) {
+      console.error("Error toggling star:", error);
+      toast({
+        title: "Error",
+        description: "Failed to update file",
+        variant: "destructive",
+      });
+    }
+  };
+
   return (
     <PageLayout>
       <PageNavbar
@@ -454,6 +512,7 @@ export default function DrivePage() {
               onPreviewFile={setPreviewFile}
               onUpload={() => setUploadModalOpen(true)}
               onCreateFolder={() => setCreateFolderModalOpen(true)}
+              onStar={handleStar}
             />
           </main>
         </div>

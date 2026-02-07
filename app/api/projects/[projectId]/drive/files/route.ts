@@ -20,11 +20,13 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const parentIdParam = searchParams.get("parent_id");
     const parentId = parentIdParam && parentIdParam.trim() ? parentIdParam.trim() : null;
     const searchQuery = searchParams.get("q");
-    
+    const starredOnly = searchParams.get("starred") === "true";
+
     console.log(`[Drive Files GET] Request params:`, {
       projectId,
       parentId,
       searchQuery,
+      starredOnly,
       url: request.url
     });
 
@@ -144,7 +146,11 @@ export async function GET(request: NextRequest, context: RouteContext) {
       .eq("project_id", projectId)
       .eq("trashed", false);
 
-    if (searchQuery && searchQuery.trim()) {
+    if (starredOnly) {
+      query = query.eq("starred", true);
+      query = query.eq("type", "file");
+      console.log(`[Drive Files GET] Filtering for starred files only`);
+    } else if (searchQuery && searchQuery.trim()) {
       query = query.ilike("name", `%${searchQuery.trim()}%`);
       query = query.eq("type", "file");
     } else {

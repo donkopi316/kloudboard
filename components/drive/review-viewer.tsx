@@ -69,6 +69,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { SaveToDriveModal } from "@/components/drive/save-to-drive-modal";
+import { apiFetch } from "@/lib/api-client";
 
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
@@ -461,7 +462,7 @@ export function ReviewViewer({
       return;
     }
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/drive/files/${file.id}/reviews`,
         { credentials: "include" }
       );
@@ -872,7 +873,7 @@ export function ReviewViewer({
         return;
       }
 
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/drive/files/${file.id}/reviews`,
         {
           method: "POST",
@@ -952,7 +953,7 @@ export function ReviewViewer({
 
     setSubmittingReply(true);
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/drive/files/${file.id}/reviews`,
         {
           method: "POST",
@@ -1424,7 +1425,6 @@ export function ReviewViewer({
                         className="max-h-full max-w-full object-contain select-none rounded-lg shadow-2xl"
                         draggable={false}
                       />
-                  {}
                   {showAnnotations && (
                     <canvas
                       ref={canvasRef}
@@ -2171,7 +2171,7 @@ export function ReviewViewer({
                 }
                 
                 for (const review of allReviews) {
-                  await fetch(
+                  await apiFetch(
                     `/api/projects/${projectId}/drive/files/${savedFileId}/reviews`,
                     {
                       method: "POST",
@@ -2194,7 +2194,7 @@ export function ReviewViewer({
               if (channelId && messageId && savedFileId) {
                 const reviewMessage = `🔍 REVIEW_NOTIFICATION:${savedFileId}`;
                 
-                const replyResponse = await fetch(
+                const replyResponse = await apiFetch(
                   `/api/projects/${projectId}/chat/channels/${channelId}/messages/${messageId}/reply`,
                   {
                     method: "POST",
@@ -2218,7 +2218,7 @@ export function ReviewViewer({
               } else if (videoContext?.videoId && savedFileId) {
                 const commentContent = `🔍 New review saved: [View in Drive](/dashboard/projects/${projectId}/drive?file=${savedFileId}&review=true)`;
                 
-                const commentResponse = await fetch(
+                const commentResponse = await apiFetch(
                   `/api/projects/${projectId}/videos/${videoContext.videoId}/comments`,
                   {
                     method: "POST",

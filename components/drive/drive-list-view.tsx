@@ -12,6 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
 
 interface DriveListViewProps {
   files: DriveFile[];
@@ -20,6 +21,7 @@ interface DriveListViewProps {
   onSelectAll: () => void;
   onOpenFolder: (folder: DriveFile) => void;
   onPreviewFile: (file: DriveFile) => void;
+  onStar?: (file: DriveFile) => void;
 }
 
 function formatFileSize(bytes?: number): string {
@@ -36,6 +38,7 @@ export function DriveListView({
   onSelectAll,
   onOpenFolder,
   onPreviewFile,
+  onStar,
 }: DriveListViewProps) {
   return (
     <div className="rounded-lg border border-[#E4E7EB]">
@@ -83,9 +86,9 @@ export function DriveListView({
                     <Folder className="h-4 w-4 text-primary" fill="currentColor" />
                   ) : (
                     <div className="relative h-6 w-6 flex-shrink-0">
-                      {file.thumbnail ? (
+                      {(file.thumbnail || (file.url && ((file.mime_type || file.mimeType)?.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp|svg|ico)(\?|$)/i.test(file.name)))) ? (
                         <img
-                          src={file.thumbnail}
+                          src={file.thumbnail || file.url}
                           alt={file.name}
                           className="h-full w-full rounded object-cover"
                         />
@@ -99,9 +102,18 @@ export function DriveListView({
                       <span className="truncate text-xs font-medium">
                         {file.name}
                       </span>
-                      {file.starred && (
+                      {file.type === "file" && onStar ? (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); onStar(file); }}
+                          className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-yellow-500 hover:bg-yellow-50 transition-colors"
+                          title={file.starred ? "Unstar" : "Star"}
+                          aria-label={file.starred ? "Unstar" : "Star"}
+                        >
+                          <Star className={cn("h-3 w-3 flex-shrink-0", file.starred && "fill-yellow-500 text-yellow-500")} />
+                        </button>
+                      ) : file.starred ? (
                         <Star className="h-3 w-3 flex-shrink-0 fill-yellow-500 text-yellow-500" />
-                      )}
+                      ) : null}
                       {file.shared && (
                         <Users className="h-3 w-3 flex-shrink-0 text-muted-foreground" />
                       )}
@@ -130,7 +142,13 @@ export function DriveListView({
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <DropdownMenuItem>Open</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => file.type === "file" ? onPreviewFile(file) : onOpenFolder(file)}>Open</DropdownMenuItem>
+                    {file.type === "file" && onStar && (
+                      <DropdownMenuItem onClick={() => onStar(file)}>
+                        <Star className={cn("h-4 w-4 mr-2", file.starred && "fill-yellow-500 text-yellow-500")} />
+                        {file.starred ? "Unstar" : "Star"}
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuItem>Share</DropdownMenuItem>
                     <DropdownMenuItem>Download</DropdownMenuItem>
                     <DropdownMenuItem>Rename</DropdownMenuItem>

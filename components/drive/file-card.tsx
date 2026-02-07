@@ -14,15 +14,17 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
-const isImage = (mimeType?: string) => mimeType?.startsWith("image/");
+const IMAGE_EXTENSIONS = /\.(png|jpe?g|gif|webp|bmp|svg|ico)(\?|$)/i;
+const isImage = (mimeType?: string, fileName?: string) =>
+  mimeType?.startsWith("image/") || (!!fileName && IMAGE_EXTENSIONS.test(fileName));
 const isVideo = (mimeType?: string) => mimeType?.startsWith("video/");
 const isAudio = (mimeType?: string) => mimeType?.startsWith("audio/");
 const isPdf = (mimeType?: string) => mimeType === "application/pdf";
-const isSpreadsheet = (mimeType?: string) => 
+const isSpreadsheet = (mimeType?: string) =>
   mimeType?.includes("spreadsheet") || mimeType?.includes("excel") || mimeType === "text/csv";
-const isDocument = (mimeType?: string) => 
+const isDocument = (mimeType?: string) =>
   mimeType?.includes("document") || mimeType?.includes("word") || mimeType === "text/plain";
-const isCode = (mimeType?: string) => 
+const isCode = (mimeType?: string) =>
   mimeType?.includes("javascript") || mimeType?.includes("json") || mimeType?.includes("html") || mimeType?.includes("css");
 const isKloudboardDoc = (mimeType?: string) => mimeType === "application/kloudboard.document";
 
@@ -37,23 +39,24 @@ interface FileCardProps {
   onMove?: () => void;
   onDelete?: () => void;
   onShare?: () => void;
+  onStar?: () => void;
 }
 
-export function FileCard({ file, selected, onSelect, onOpen, onReview, onDownload, onRename, onMove, onDelete, onShare }: FileCardProps) {
+export function FileCard({ file, selected, onSelect, onOpen, onReview, onDownload, onRename, onMove, onDelete, onShare, onStar }: FileCardProps) {
   const [imageError, setImageError] = useState(false);
   const mimeType = file.mime_type || file.mimeType;
-  
-  const showImagePreview = isImage(mimeType) && file.url && !imageError;
+
+  const showImagePreview = isImage(mimeType, file.name) && file.url && !imageError;
   const showVideoPreview = isVideo(mimeType) && file.url && !imageError;
 
   const getFileIcon = () => {
     if (isKloudboardDoc(mimeType)) {
       return (
         <svg viewBox="0 0 48 48" className="h-8 w-8">
-          <path fill="#2196F3" d="M37,45H11c-1.657,0-3-1.343-3-3V6c0-1.657,1.343-3,3-3h19l10,10v29C40,43.657,38.657,45,37,45z"/>
-          <path fill="#BBDEFB" d="M40,13H30V3L40,13z"/>
-          <path fill="#1565C0" d="M30,13l10,10V13H30z"/>
-          <path fill="#E3F2FD" d="M15,23h18v2H15V23z M15,27h18v2H15V27z M15,31h18v2H15V31z M15,35h10v2H15V35z"/>
+          <path fill="#2196F3" d="M37,45H11c-1.657,0-3-1.343-3-3V6c0-1.657,1.343-3,3-3h19l10,10v29C40,43.657,38.657,45,37,45z" />
+          <path fill="#BBDEFB" d="M40,13H30V3L40,13z" />
+          <path fill="#1565C0" d="M30,13l10,10V13H30z" />
+          <path fill="#E3F2FD" d="M15,23h18v2H15V23z M15,27h18v2H15V27z M15,31h18v2H15V31z M15,35h10v2H15V35z" />
         </svg>
       );
     }
@@ -127,6 +130,12 @@ export function FileCard({ file, selected, onSelect, onOpen, onReview, onDownloa
               <Pencil className="h-4 w-4 mr-2" />
               Rename
             </DropdownMenuItem>
+            {file.type === "file" && onStar && (
+              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onStar(); }}>
+                <Star className={cn("h-4 w-4 mr-2", file.starred && "fill-yellow-500 text-yellow-500")} />
+                {file.starred ? "Unstar" : "Star"}
+              </DropdownMenuItem>
+            )}
             {file.type === "file" && onMove && (
               <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onMove(); }}>
                 <FolderInput className="h-4 w-4 mr-2" />
@@ -140,7 +149,7 @@ export function FileCard({ file, selected, onSelect, onOpen, onReview, onDownloa
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />
-            <DropdownMenuItem 
+            <DropdownMenuItem
               className="text-[#ef4444] focus:text-[#ef4444] focus:bg-[#FEF2F2]"
               onClick={(e) => { e.stopPropagation(); onDelete?.(); }}
             >
@@ -209,8 +218,19 @@ export function FileCard({ file, selected, onSelect, onOpen, onReview, onDownloa
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-medium leading-tight text-gray-900">{file.name}</p>
         </div>
-        <div className="flex gap-0.5">
-          {file.starred && <Star className="h-3 w-3 shrink-0 fill-yellow-500 text-yellow-500" />}
+        <div className="flex gap-0.5 items-center">
+          {file.type === "file" && onStar ? (
+            <button
+              onClick={(e) => { e.stopPropagation(); onStar(); }}
+              className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-yellow-500 hover:bg-yellow-50 transition-colors"
+              title={file.starred ? "Unstar" : "Star"}
+              aria-label={file.starred ? "Unstar" : "Star"}
+            >
+              <Star className={cn("h-3 w-3", file.starred && "fill-yellow-500 text-yellow-500")} />
+            </button>
+          ) : file.starred ? (
+            <Star className="h-3 w-3 shrink-0 fill-yellow-500 text-yellow-500" />
+          ) : null}
           {file.shared && <Users className="h-3 w-3 shrink-0 text-muted-foreground" />}
         </div>
       </div>

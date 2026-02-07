@@ -34,6 +34,7 @@ import {
 } from "@/lib/types/drive.types";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
+import { apiFetch } from "@/lib/api-client";
 
 export default function ProjectDrivePage() {
   const params = useParams();
@@ -88,47 +89,19 @@ export default function ProjectDrivePage() {
       setLoadError(null);
 
       const params = new URLSearchParams();
-      if (debouncedSearch.trim()) {
+      if (activeSection === "starred") {
+        params.set("starred", "true");
+      } else if (activeSection === "shared") {
+        params.set("shared", "true");
+      } else if (debouncedSearch.trim()) {
         params.set("q", debouncedSearch.trim());
       } else if (currentFolder) {
         params.set("parent_id", currentFolder);
       }
 
-      const rawBase =
-        process.env.NEXT_PUBLIC_BACKEND_URL ||
-        process.env.NEXT_PUBLIC_BASE_URL ||
-        "http://localhost:5000";
-      const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
-
-      const url = `${base}/api/projects/${projectId}/drive/files?${params.toString()}`;
-      console.log('[Drive] Fetching files from:', url);
-
-      const { createClient } = await import("@/lib/supabase/client");
-      const { getAccessToken } = await import("@/lib/utils/token");
-      const supabase = createClient();
-      let token: string | null = getAccessToken();
-
-      if (!token) {
-        try {
-          const { data: { session }, error } = await supabase.auth.getSession();
-          if (session?.access_token && !error) {
-            token = session.access_token;
-          }
-        } catch (error) {
-          console.warn('[Drive] Failed to get session from Supabase:', error);
-        }
-      }
-
-      const headers: HeadersInit = {
-        'Content-Type': 'application/json',
-      };
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
-
-      const response = await fetch(url, {
-        credentials: "include",
-        headers,
+      const url = `/api/projects/${projectId}/drive/files?${params.toString()}`;
+      const response = await apiFetch(url, {
+        headers: { "Content-Type": "application/json" },
       });
 
       if (response.status === 404) {
@@ -139,58 +112,31 @@ export default function ProjectDrivePage() {
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        console.error('[Drive] Fetch files error:', {
+        console.error("[Drive] Fetch files error:", {
           status: response.status,
           statusText: response.statusText,
-          error: errorData
+          error: errorData,
         });
-
-        if (response.status === 401) {
-          try {
-            const { createClient } = await import("@/lib/supabase/client");
-            const supabase = createClient();
-            const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-
-            if (session?.access_token && !sessionError) {
-              console.log('[Drive] Retrying with fresh token...');
-              const retryHeaders: HeadersInit = {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${session.access_token}`,
-              };
-
-              const retryResponse = await fetch(url, {
-                credentials: "include",
-                headers: retryHeaders,
-              });
-
-              if (retryResponse.ok) {
-                const retryData = await retryResponse.json();
-                setFiles(retryData.files || []);
-                setLoading(false);
-                return;
-              }
-            }
-          } catch (retryError) {
-            console.error('[Drive] Retry failed:', retryError);
-          }
-        }
-
-        throw new Error(errorData.error || errorData.details || "Failed to fetch files");
+        throw new Error(
+          errorData.error || errorData.details || "Failed to fetch files"
+        );
       }
 
       const data = await response.json();
       const filesList = data.files || [];
 
-      console.log('[Drive] Files fetched successfully:', {
-        count: filesList.length,
-        files: filesList.map((f: DriveFile) => ({ id: f.id, name: f.name }))
-      });
+      const mappedFiles: DriveFile[] = (filesList as any[]).map(
+        (file: any) => ({
+          ...file,
+          mimeType: file.mime_type,
+          modifiedAt: file.updated_at ? new Date(file.updated_at) : new Date(),
+          modifiedBy: "You",
+          owner: "You",
+          shared: file.shared === true || activeSection === "shared",
+        })
+      );
 
-      setFiles(filesList);
-
-      if (filesList.length > 0) {
-        console.log('[Drive] Files list updated, total files:', filesList.length);
-      }
+      setFiles(mappedFiles);
     } catch (error) {
       console.error("Error fetching files:", error);
       const errorMessage =
@@ -206,7 +152,7 @@ export default function ProjectDrivePage() {
     } finally {
       setLoading(false);
     }
-  }, [projectId, currentFolder, debouncedSearch, toast]);
+  }, [projectId, currentFolder, debouncedSearch, activeSection, toast]);
 
   useEffect(() => {
     fetchFiles();
@@ -334,50 +280,16 @@ export default function ProjectDrivePage() {
 
   useEffect(() => {
     if (completedCount > prevCompletedCountRef.current && prevCompletedCountRef.current > 0) {
-      console.log('[Drive] Upload completed, refreshing files...', {
-        prev: prevCompletedCountRef.current,
-        current: completedCount
-      });
-
       fetchFiles();
       refreshQuota();
-
-      const refreshTimes = [500, 1000, 2000, 3000, 5000];
-      refreshTimes.forEach(delay => {
-        setTimeout(() => {
-          console.log(`[Drive] Refresh after upload (${delay}ms)`);
-          fetchFiles();
-          refreshQuota();
-        }, delay);
-      });
     }
     prevCompletedCountRef.current = completedCount;
   }, [completedCount, fetchFiles, refreshQuota]);
 
   useEffect(() => {
     if (prevIsUploadingRef.current && !isUploading && completedCount > 0) {
-      console.log('[Drive] Upload finished (isUploading changed), refreshing...');
-
       fetchFiles();
       refreshQuota();
-
-      setTimeout(() => {
-        console.log('[Drive] Refresh after upload finished (1.5s)');
-        fetchFiles();
-        refreshQuota();
-      }, 1500);
-
-      setTimeout(() => {
-        console.log('[Drive] Refresh after upload finished (3s)');
-        fetchFiles();
-        refreshQuota();
-      }, 3000);
-
-      setTimeout(() => {
-        console.log('[Drive] Refresh after upload finished (5s)');
-        fetchFiles();
-        refreshQuota();
-      }, 5000);
     }
     prevIsUploadingRef.current = isUploading;
   }, [isUploading, completedCount, fetchFiles, refreshQuota]);
@@ -385,10 +297,9 @@ export default function ProjectDrivePage() {
   useEffect(() => {
     if (!uploadModalOpen && completedCount > 0) {
       const timeoutId = setTimeout(() => {
-        console.log('[Drive] Upload modal closed, refreshing files...');
         fetchFiles();
         refreshQuota();
-      }, 500);
+      }, 300);
 
       return () => clearTimeout(timeoutId);
     }
@@ -396,35 +307,11 @@ export default function ProjectDrivePage() {
 
   useEffect(() => {
     const handleUploadComplete = (event: CustomEvent) => {
-      const { projectId: uploadProjectId, parentId, fileName } = event.detail;
+      const { projectId: uploadProjectId, parentId } = event.detail;
 
-      console.log('[Drive] Received fileUploadCompleted event:', {
-        uploadProjectId,
-        currentProjectId: projectId,
-        parentId,
-        currentFolder,
-        fileName,
-        matches: uploadProjectId === projectId
-      });
-
-      if (uploadProjectId === projectId) {
-        if (!currentFolder || parentId === currentFolder) {
-          console.log('[Drive] Refreshing files after upload completion event');
-
-          fetchFiles();
-          refreshQuota();
-
-          const refreshDelays = [300, 800, 1500, 2500, 4000, 6000];
-          refreshDelays.forEach((delay, index) => {
-            setTimeout(() => {
-              console.log(`[Drive] Refresh after upload event (${delay}ms) - attempt ${index + 1}`);
-              fetchFiles();
-              refreshQuota();
-            }, delay);
-          });
-        } else {
-          console.log('[Drive] Upload completed in different folder, skipping refresh');
-        }
+      if (uploadProjectId === projectId && (!currentFolder || parentId === currentFolder)) {
+        fetchFiles();
+        refreshQuota();
       }
     };
 
@@ -551,6 +438,58 @@ export default function ProjectDrivePage() {
       toast({
         title: "Error",
         description: "Failed to rename file",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleStar = async (file: DriveFile) => {
+    if (file.type !== "file") return;
+    try {
+      const { createClient } = await import("@/lib/supabase/client");
+      const { getAccessToken } = await import("@/lib/utils/token");
+      const supabase = createClient();
+      let token: string | null = getAccessToken();
+
+      if (!token) {
+        try {
+          const { data: { session }, error } = await supabase.auth.getSession();
+          if (session?.access_token && !error) {
+            token = session.access_token;
+          }
+        } catch (error) {
+          console.warn('[Drive] Failed to get session for star:', error);
+        }
+      }
+
+      const headers: HeadersInit = {
+        "Content-Type": "application/json",
+      };
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+
+      const starred = !file.starred;
+      const response = await fetch(
+        `/api/projects/${projectId}/drive/files/${file.id}`,
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers,
+          body: JSON.stringify({ starred }),
+        }
+      );
+      if (!response.ok) throw new Error("Failed to update star");
+      toast({
+        title: starred ? "Starred" : "Unstarred",
+        description: starred ? `${file.name} added to starred` : `${file.name} removed from starred`,
+      });
+      fetchFiles();
+    } catch (error) {
+      console.error("Error toggling star:", error);
+      toast({
+        title: "Error",
+        description: "Failed to update file",
         variant: "destructive",
       });
     }
@@ -741,6 +680,7 @@ export default function ProjectDrivePage() {
                 onRename={(file) => setRenameFile(file)}
                 onDelete={(file) => handleDelete([file.id])}
                 onShare={(file) => setShareFolder(file)}
+                onStar={handleStar}
                 section={activeSection}
               />
             )}
