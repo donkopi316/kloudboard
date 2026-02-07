@@ -37,7 +37,7 @@ import {
 } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
-import { apiFetch } from "@/lib/api-client";
+import { apiFetch, getAuthHeaders } from "@/lib/api-client";
 
 const EmojiPicker = dynamic(
   () => import("emoji-picker-react"),
@@ -96,15 +96,18 @@ export function MessageComposer({
     if (hasFiles) {
       setUploading(true);
       try {
+        const authHeaders = await getAuthHeaders();
         for (const file of pendingFiles) {
           const formData = new FormData();
           formData.append("file", file);
 
-          const response = await apiFetch(
+          // Upload via Next.js API route (server uploads to B2; browser never touches B2)
+          const response = await fetch(
             `/api/projects/${projectId}/chat/channels/${channel.id}/attachments`,
             {
               method: "POST",
               body: formData,
+              headers: authHeaders,
             }
           );
 
