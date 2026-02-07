@@ -14,7 +14,7 @@ interface DriveGridViewProps {
   onRename?: (file: DriveFile) => void;
   onDelete?: (file: DriveFile) => void;
   onShare?: (file: DriveFile) => void;
-  onStar?: (file: DriveFile) => void;
+  onMove?: (file: DriveFile) => void;
 }
 
 export function DriveGridView({
@@ -28,7 +28,7 @@ export function DriveGridView({
   onRename,
   onDelete,
   onShare,
-  onStar,
+  onMove,
 }: DriveGridViewProps) {
   const folders = files.filter((f) => f.type === "folder");
   const regularFiles = files.filter((f) => f.type === "file");
@@ -49,7 +49,6 @@ export function DriveGridView({
                 onRename={() => onRename?.(file)}
                 onDelete={() => onDelete?.(file)}
                 onShare={() => onShare?.(file)}
-                onStar={onStar ? () => onStar(file) : undefined}
               />
             ))}
           </div>
@@ -71,7 +70,7 @@ export function DriveGridView({
                 onDownload={() => onDownload?.(file)}
                 onRename={() => onRename?.(file)}
                 onDelete={() => onDelete?.(file)}
-                onStar={onStar ? () => onStar(file) : undefined}
+                onMove={onMove ? () => onMove(file) : undefined}
               />
             ))}
           </div>

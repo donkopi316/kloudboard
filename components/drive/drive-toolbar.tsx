@@ -11,6 +11,7 @@ import {
   Home,
   Plus,
   FileText,
+  Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,6 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { ViewMode, SortBy, SortOrder } from "@/lib/types/drive.types";
 import { cn } from "@/lib/utils";
 
@@ -39,6 +41,9 @@ interface DriveToolbarProps {
   onDeleteSelected?: () => void;
   folderPath?: { id: string; name: string }[];
   onNavigateToFolder?: (index: number) => void;
+  searchQuery?: string;
+  onSearchChange?: (query: string) => void;
+  showNewButton?: boolean;
 }
 
 export function DriveToolbar({
@@ -57,6 +62,9 @@ export function DriveToolbar({
   onDeleteSelected,
   folderPath = [],
   onNavigateToFolder,
+  searchQuery = "",
+  onSearchChange,
+  showNewButton = true,
 }: DriveToolbarProps) {
   return (
     <div className="flex flex-col border-b border-[#E4E7EB]">
@@ -125,29 +133,31 @@ export function DriveToolbar({
             </>
           ) : (
             <>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-9 gap-2 border-[#E4E7EB]"
-                  >
-                    <Plus className="h-4 w-4" />
-                    <span className="hidden sm:inline">New</span>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-48">
-                  <DropdownMenuItem onClick={onCreateFolder}>
-                    <FolderPlus className="h-4 w-4 mr-2" />
-                    New Folder
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => onCreateDocument?.()}>
-                    <FileText className="h-4 w-4 mr-2 text-blue-500" />
-                    Document
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              {showNewButton && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-9 gap-2 border-[#E4E7EB]"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span className="hidden sm:inline">New</span>
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-48">
+                    <DropdownMenuItem onClick={onCreateFolder}>
+                      <FolderPlus className="h-4 w-4 mr-2" />
+                      New Folder
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => onCreateDocument?.()}>
+                      <FileText className="h-4 w-4 mr-2 text-blue-500" />
+                      Document
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
               <Button
                 size="sm"
                 onClick={onUpload}
@@ -161,6 +171,16 @@ export function DriveToolbar({
         </div>
 
         <div className="flex items-center gap-3">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => onSearchChange?.(e.target.value)}
+              placeholder="Search files..."
+              className="h-9 w-48 pl-8 text-sm border-[#E4E7EB]"
+            />
+          </div>
+
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
