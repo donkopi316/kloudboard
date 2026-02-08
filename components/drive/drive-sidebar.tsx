@@ -61,12 +61,14 @@ export function DriveSidebar({
     <aside className="w-[340px] h-full flex-shrink-0 p-3 pr-0 bg-[#fbfbfb]">
       {/* Sidebar Card */}
       <div className="h-full min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        {/* Fixed top: Header, Actions, Your Files, Quick Access */}
+        {/* Sticky: Header + Buttons + Your Files + Quick Access */}
         <div className="flex-shrink-0 overflow-hidden">
+          {/* Header */}
           <div className="px-4 pt-4 pb-3">
             <h1 className="text-lg font-semibold text-foreground">Storage</h1>
           </div>
 
+          {/* Action Buttons */}
           <div className="px-3 pb-3 flex items-center gap-2">
             {activeSection === 'my-drive' && (
               <Button
@@ -88,7 +90,8 @@ export function DriveSidebar({
             </Button>
           </div>
 
-          <div className="px-3 pb-2">
+          {/* Main Storage Sections - Your Files */}
+          <div className="px-3 pb-3">
             <div className="mb-3">
               <div className="px-2 py-1.5">
                 <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide">Your Files</span>
@@ -152,6 +155,7 @@ export function DriveSidebar({
               </div>
             </div>
 
+            {/* Quick Access Section - Starred, Shared, Trash */}
             <div>
               <div className="px-2 py-1.5">
                 <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide">Quick Access</span>
@@ -233,25 +237,18 @@ export function DriveSidebar({
                 </button>
               </div>
             </div>
+          </div>
 
-            {/* Recent section header - fixed, does not scroll */}
-            <div className="px-2 py-1.5 pt-3">
+          {/* Recent section header - fixed with content above */}
+          <div className="px-3 pb-1">
+            <div className="px-2 py-1.5">
               <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide">Recent</span>
             </div>
           </div>
         </div>
 
-        {/* Scrollable: recent file list only, with visible scrollbar on the right */}
-        <div
-          className={cn(
-            "flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-1",
-            "[scrollbar-gutter:stable]",
-            "[scrollbar-width:thin] [scrollbar-color:theme(colors.gray.300)_transparent]",
-            "[&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent",
-            "[&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300",
-            "[&::-webkit-scrollbar-thumb]:hover:bg-gray-400"
-          )}
-        >
+        {/* Scrollable: Recent files list only - scrollbar on right when content overflows */}
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-2">
           <div className="px-3 pb-4">
             <div className="space-y-px">
               {recentFiles.length === 0 ? (
@@ -260,13 +257,13 @@ export function DriveSidebar({
                   <p className="text-[11px] text-muted-foreground/50">No recent files</p>
                 </div>
               ) : (
-                recentFiles.map((file) => (
+                recentFiles.slice(0, 10).map((file) => (
                   <button
                     key={file.id}
                     onClick={() => onOpenRecentFile?.(file.id)}
                     className="w-full flex items-center gap-2.5 py-2 px-2 rounded-lg text-left cursor-pointer transition-all duration-150 hover:bg-gray-50"
                   >
-                    <div className="h-7 w-7 rounded-md bg-gray-100 flex items-center justify-center shrink-0">
+                    <div className="h-7 w-7 rounded-md bg-gray-100 flex items-center justify-center flex-shrink-0">
                       {getFileIcon(file.mime_type)}
                     </div>
                     <div className="flex-1 min-w-0">

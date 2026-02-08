@@ -614,6 +614,7 @@ function DrivePageContent() {
             )}
 
             <DriveContent
+              projectId={currentProjectId || getProjectId() || ""}
               files={filteredFiles}
               viewMode={viewMode}
               selectedItems={selectedItems}
