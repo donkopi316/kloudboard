@@ -21,7 +21,9 @@ import {
   SortOrder,
 } from "@/lib/types/drive.types";
 import { useStorageQuota } from "@/hooks/use-storage-quota";
+import { useDriveRecentFiles } from "@/hooks/use-drive-recent-files";
 import { formatBytes, getStorageWarningLevel } from "@/lib/storage";
+import { getAuthHeaders } from "@/lib/api-client";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { StorageLimitBanner, StorageBlockedModal } from "@/components/storage";
@@ -139,6 +141,7 @@ function DrivePageContent() {
 
   const currentProjectId = projectId || getProjectId();
   const { completedCount, isUploading } = useProjectUploads(currentProjectId);
+  const { recentFiles, addRecent } = useDriveRecentFiles(currentProjectId);
 
   useEffect(() => {
     console.log('[Drive] Upload tracking state:', {
@@ -182,7 +185,11 @@ function DrivePageContent() {
       setLoading(true);
       const params = new URLSearchParams();
 
-      if (activeSection === "starred") {
+      if (activeSection === "trash") {
+        params.set("trashed", "true");
+      } else if (activeSection === "kloudboard-uploads") {
+        params.set("all_files", "true");
+      } else if (activeSection === "starred") {
         params.set("starred", "true");
       } else if (debouncedSearch.trim()) {
         params.set("q", debouncedSearch.trim());
@@ -259,123 +266,20 @@ function DrivePageContent() {
     }
   }, [fetchFiles, currentProjectId]);
 
-  const prevCompletedCountRef = useRef(0);
-  const uploadModalClosedRef = useRef(true);
-  const wasUploadingRef = useRef(false);
-  const refreshIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const lastRefetchAtCountRef = useRef(0);
 
   useEffect(() => {
-    if (completedCount !== prevCompletedCountRef.current) {
-      console.log(`[Drive] completedCount changed: ${prevCompletedCountRef.current} -> ${completedCount}, currentProjectId: ${currentProjectId}`);
-      prevCompletedCountRef.current = completedCount;
-    }
-  }, [completedCount, currentProjectId]);
-
-  useEffect(() => {
-    if (completedCount > prevCompletedCountRef.current && currentProjectId) {
-      console.log(`[Drive] Upload completed detected! Count: ${prevCompletedCountRef.current} -> ${completedCount}`);
-
-      if (refreshIntervalRef.current) {
-        clearInterval(refreshIntervalRef.current);
-        refreshIntervalRef.current = null;
-      }
-
-      console.log('[Drive] Immediate refresh after upload completion');
+    const uploadJustFinished =
+      completedCount > 0 &&
+      !isUploading &&
+      currentProjectId &&
+      completedCount !== lastRefetchAtCountRef.current;
+    if (uploadJustFinished) {
+      lastRefetchAtCountRef.current = completedCount;
       fetchFiles();
       refreshQuota();
-
-      const delays = [500, 1000, 2000, 3000, 5000];
-      delays.forEach((delay, index) => {
-        setTimeout(() => {
-          console.log(`[Drive] Refresh attempt ${index + 2} after ${delay}ms`);
-          fetchFiles();
-          refreshQuota();
-        }, delay);
-      });
-
-      let pollCount = 0;
-      refreshIntervalRef.current = setInterval(() => {
-        pollCount++;
-        console.log(`[Drive] Polling for new files (attempt ${pollCount})`);
-        fetchFiles();
-        refreshQuota();
-
-        if (pollCount >= 5) {
-          if (refreshIntervalRef.current) {
-            clearInterval(refreshIntervalRef.current);
-            refreshIntervalRef.current = null;
-          }
-        }
-      }, 2000);
-
-      return () => {
-        if (refreshIntervalRef.current) {
-          clearInterval(refreshIntervalRef.current);
-          refreshIntervalRef.current = null;
-        }
-      };
-    } else if (completedCount > prevCompletedCountRef.current && !currentProjectId) {
-      console.warn('[Drive] Upload completed but currentProjectId is null!', { completedCount, projectId });
     }
-  }, [completedCount, fetchFiles, refreshQuota, currentProjectId, projectId]);
-
-  useEffect(() => {
-    if (wasUploadingRef.current && !isUploading && currentProjectId) {
-      console.log('[Drive] Upload state changed: uploading -> not uploading');
-      fetchFiles();
-      refreshQuota();
-
-      const timeout1 = setTimeout(() => {
-        console.log('[Drive] Refresh after upload state change (1.5s)');
-        fetchFiles();
-        refreshQuota();
-      }, 1500);
-
-      const timeout2 = setTimeout(() => {
-        console.log('[Drive] Refresh after upload state change (3s)');
-        fetchFiles();
-        refreshQuota();
-      }, 3000);
-
-      const timeout3 = setTimeout(() => {
-        console.log('[Drive] Refresh after upload state change (5s)');
-        fetchFiles();
-        refreshQuota();
-      }, 5000);
-
-      wasUploadingRef.current = false;
-      return () => {
-        clearTimeout(timeout1);
-        clearTimeout(timeout2);
-        clearTimeout(timeout3);
-      };
-    }
-    if (isUploading) {
-      wasUploadingRef.current = true;
-      console.log('[Drive] Upload started');
-    }
-  }, [isUploading, fetchFiles, refreshQuota, currentProjectId]);
-
-  useEffect(() => {
-    if (!uploadModalOpen && uploadModalClosedRef.current === false) {
-      console.log('[Drive] Upload modal closed, refreshing files. currentProjectId:', currentProjectId);
-
-      const projectIdToUse = currentProjectId || getProjectId();
-      if (projectIdToUse) {
-        const timeoutId = setTimeout(() => {
-          console.log('[Drive] Refreshing files after modal close');
-          fetchFiles();
-          refreshQuota();
-        }, 2000);
-        uploadModalClosedRef.current = true;
-        return () => clearTimeout(timeoutId);
-      }
-      uploadModalClosedRef.current = true;
-    }
-    if (uploadModalOpen) {
-      uploadModalClosedRef.current = false;
-    }
-  }, [uploadModalOpen, fetchFiles, refreshQuota, currentProjectId]);
+  }, [completedCount, isUploading, currentProjectId, fetchFiles, refreshQuota]);
 
   useEffect(() => {
     if (!createFolderModalOpen) {
@@ -386,46 +290,18 @@ function DrivePageContent() {
   useEffect(() => {
     const handleUploadComplete = (event: CustomEvent) => {
       const { projectId: uploadProjectId, parentId } = event.detail;
-      const currentProjectId = getProjectId();
-
-      console.log('[Drive] Received fileUploadCompleted event:', {
-        uploadProjectId,
-        currentProjectId,
-        matches: uploadProjectId === currentProjectId
-      });
-
-      if (uploadProjectId === currentProjectId) {
-        if (!currentFolder || parentId === currentFolder) {
-          console.log('[Drive] Refreshing files after upload completion event');
-          fetchFiles();
-          refreshQuota();
-
-          setTimeout(() => {
-            console.log('[Drive] Refresh after upload event (1s)');
-            fetchFiles();
-            refreshQuota();
-          }, 1000);
-
-          setTimeout(() => {
-            console.log('[Drive] Refresh after upload event (2s)');
-            fetchFiles();
-            refreshQuota();
-          }, 2000);
-
-          setTimeout(() => {
-            console.log('[Drive] Refresh after upload event (3s)');
-            fetchFiles();
-            refreshQuota();
-          }, 3000);
-        }
+      const pid = getProjectId();
+      if (uploadProjectId === pid && (!currentFolder || parentId === currentFolder)) {
+        lastRefetchAtCountRef.current = 0;
+        fetchFiles();
+        refreshQuota();
       }
     };
-
-    window.addEventListener('fileUploadCompleted', handleUploadComplete as EventListener);
-
-    return () => {
-      window.removeEventListener('fileUploadCompleted', handleUploadComplete as EventListener);
-    };
+    if (typeof window !== "undefined") {
+      window.addEventListener("fileUploadCompleted", handleUploadComplete as EventListener);
+      return () =>
+        window.removeEventListener("fileUploadCompleted", handleUploadComplete as EventListener);
+    }
   }, [fetchFiles, refreshQuota, currentFolder]);
 
   const handleSelectItem = (id: string) => {
@@ -462,7 +338,14 @@ function DrivePageContent() {
       file.mimeType?.startsWith("application/kloudboard.");
     if (isKloudboardDoc) {
       // Open kloudboard documents in editor
+      if (currentProjectId && !previewMode) {
+        addRecent({ id: file.id, name: file.name, mime_type: file.mime_type || file.mimeType });
+        router.push(`/dashboard/projects/${currentProjectId}/drive/doc/${file.id}`);
+      }
       return;
+    }
+    if (currentProjectId && !previewMode) {
+      addRecent({ id: file.id, name: file.name, mime_type: file.mime_type || file.mimeType });
     }
     const isReviewable = isReviewableFile(file);
     if (isReviewable) {
@@ -472,10 +355,55 @@ function DrivePageContent() {
     }
   };
 
+  const handleOpenRecentFile = useCallback(
+    async (fileId: string) => {
+      const projectIdToUse = currentProjectId || getProjectId();
+      if (!projectIdToUse || previewMode) return;
+      try {
+        const headers = await getAuthHeaders();
+        const response = await fetch(
+          `/api/projects/${projectIdToUse}/drive/files/${fileId}`,
+          { credentials: "include", headers }
+        );
+        if (!response.ok) return;
+        const data = await response.json();
+        const file = data?.file as DriveFile | undefined;
+        if (!file) return;
+        const isKloudboardDoc = file.mime_type?.startsWith("application/kloudboard.") || file.mimeType?.startsWith("application/kloudboard.");
+        if (isKloudboardDoc) {
+          router.push(`/dashboard/projects/${projectIdToUse}/drive/doc/${file.id}`);
+          return;
+        }
+        const isReviewable = (file.mime_type?.startsWith("video/") || file.mime_type?.startsWith("image/")) ||
+          (file.mimeType?.startsWith("video/") || file.mimeType?.startsWith("image/"));
+        if (isReviewable) {
+          setReviewFile({ ...file, mimeType: file.mime_type || file.mimeType });
+        } else {
+          setPreviewFile({ ...file, mimeType: file.mime_type || file.mimeType });
+        }
+      } catch (err) {
+        console.error("Error opening recent file:", err);
+        toast({ title: "Error", description: "Could not open file", variant: "destructive" });
+      }
+    },
+    [currentProjectId, previewMode, router, toast]
+  );
+
   const handleStar = async (file: DriveFile) => {
     if (file.type !== "file") return;
     const projectIdToUse = currentProjectId || getProjectId();
     if (!projectIdToUse || previewMode) return;
+
+    const starred = !file.starred;
+
+    setFiles((prev) =>
+      prev.map((f) => (f.id === file.id ? { ...f, starred } : f))
+    );
+    toast({
+      title: starred ? "Starred" : "Unstarred",
+      description: starred ? `${file.name} added to starred` : `${file.name} removed from starred`,
+    });
+
     try {
       const { createClient } = await import("@/lib/supabase/client");
       const { getAccessToken } = await import("@/lib/utils/token");
@@ -500,7 +428,6 @@ function DrivePageContent() {
         headers.Authorization = `Bearer ${token}`;
       }
 
-      const starred = !file.starred;
       const response = await fetch(
         `/api/projects/${projectIdToUse}/drive/files/${file.id}`,
         {
@@ -511,13 +438,12 @@ function DrivePageContent() {
         }
       );
       if (!response.ok) throw new Error("Failed to update star");
-      toast({
-        title: starred ? "Starred" : "Unstarred",
-        description: starred ? `${file.name} added to starred` : `${file.name} removed from starred`,
-      });
       fetchFiles();
     } catch (error) {
       console.error("Error toggling star:", error);
+      setFiles((prev) =>
+        prev.map((f) => (f.id === file.id ? { ...f, starred: file.starred } : f))
+      );
       toast({
         title: "Error",
         description: "Failed to update file",
@@ -624,6 +550,8 @@ function DrivePageContent() {
             onSectionChange={handleSectionChange}
             onUpload={() => setUploadModalOpen(true)}
             onCreateFolder={() => setCreateFolderModalOpen(true)}
+            recentFiles={recentFiles}
+            onOpenRecentFile={handleOpenRecentFile}
           />
 
           <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
@@ -716,6 +644,10 @@ function DrivePageContent() {
         onOpenChange={setUploadModalOpen}
         projectId={getProjectId() || undefined}
         parentId={currentFolder}
+        onUploadComplete={() => {
+          fetchFiles();
+          refreshQuota();
+        }}
         onStorageLimitHit={() => setStorageBlockedOpen(true)}
       />
 

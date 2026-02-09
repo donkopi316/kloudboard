@@ -2,7 +2,7 @@
 
 import { DriveFile } from "@/lib/types/drive.types";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Folder, File, Star, Users, MoreVertical } from "lucide-react";
+import { Folder, File, Star, Users, MoreVertical, Trash2, Download, Pencil } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,6 +22,9 @@ interface DriveListViewProps {
   onOpenFolder: (folder: DriveFile) => void;
   onPreviewFile: (file: DriveFile) => void;
   onStar?: (file: DriveFile) => void;
+  onDownload?: (file: DriveFile) => void;
+  onRename?: (file: DriveFile) => void;
+  onDelete?: (file: DriveFile) => void;
 }
 
 function formatFileSize(bytes?: number): string {
@@ -39,6 +42,9 @@ export function DriveListView({
   onOpenFolder,
   onPreviewFile,
   onStar,
+  onDownload,
+  onRename,
+  onDelete,
 }: DriveListViewProps) {
   return (
     <div className="rounded-lg border border-[#E4E7EB]">
@@ -150,10 +156,28 @@ export function DriveListView({
                       </DropdownMenuItem>
                     )}
                     <DropdownMenuItem>Share</DropdownMenuItem>
-                    <DropdownMenuItem>Download</DropdownMenuItem>
-                    <DropdownMenuItem>Rename</DropdownMenuItem>
+                    {file.type === "file" && onDownload && (
+                      <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onDownload(file); }}>
+                        <Download className="h-4 w-4 mr-2" />
+                        Download
+                      </DropdownMenuItem>
+                    )}
+                    {onRename && (
+                      <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onRename(file); }}>
+                        <Pencil className="h-4 w-4 mr-2" />
+                        Rename
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem className="text-red-600">Delete</DropdownMenuItem>
+                    {onDelete && (
+                      <DropdownMenuItem
+                        className="text-red-600 focus:text-red-600 focus:bg-red-50"
+                        onClick={(e) => { e.stopPropagation(); onDelete(file); }}
+                      >
+                        <Trash2 className="h-4 w-4 mr-2" />
+                        Delete
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
               </td>

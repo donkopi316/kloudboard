@@ -25,7 +25,9 @@ import {
 } from "@/components/page-layout";
 import { useToast } from "@/hooks/use-toast";
 import { useStorageQuota } from "@/hooks/use-storage-quota";
+import { useDriveRecentFiles } from "@/hooks/use-drive-recent-files";
 import { formatBytes } from "@/lib/storage";
+import { getAuthHeaders } from "@/lib/api-client";
 import {
   DriveFile,
   ViewMode,
@@ -68,6 +70,7 @@ export default function ProjectDrivePage() {
   const router = useRouter();
 
   const { isUploading, completedCount } = useProjectUploads(projectId);
+  const { recentFiles, addRecent } = useDriveRecentFiles(projectId);
   const prevCompletedCountRef = useRef(0);
   const prevIsUploadingRef = useRef(false);
 
@@ -89,7 +92,11 @@ export default function ProjectDrivePage() {
       setLoadError(null);
 
       const params = new URLSearchParams();
-      if (activeSection === "starred") {
+      if (activeSection === "trash") {
+        params.set("trashed", "true");
+      } else if (activeSection === "kloudboard-uploads") {
+        params.set("all_files", "true");
+      } else if (activeSection === "starred") {
         params.set("starred", "true");
       } else if (activeSection === "shared") {
         params.set("shared", "true");
@@ -264,9 +271,12 @@ export default function ProjectDrivePage() {
       "application/kloudboard."
     );
     if (isKloudboardDoc) {
+      addRecent({ id: file.id, name: file.name, mime_type: file.mime_type });
       router.push(`/dashboard/projects/${projectId}/drive/doc/${file.id}`);
       return;
     }
+
+    addRecent({ id: file.id, name: file.name, mime_type: file.mime_type });
 
     const isReviewable =
       file.mime_type?.startsWith("video/") ||
@@ -278,49 +288,69 @@ export default function ProjectDrivePage() {
     }
   };
 
+  const handleOpenRecentFile = useCallback(
+    async (fileId: string) => {
+      try {
+        const headers = await getAuthHeaders();
+        const response = await fetch(
+          `/api/projects/${projectId}/drive/files/${fileId}`,
+          { credentials: "include", headers }
+        );
+        if (!response.ok) return;
+        const data = await response.json();
+        const file = data?.file as DriveFile | undefined;
+        if (!file) return;
+        const isKloudboardDoc = file.mime_type?.startsWith("application/kloudboard.") || file.mimeType?.startsWith("application/kloudboard.");
+        if (isKloudboardDoc) {
+          router.push(`/dashboard/projects/${projectId}/drive/doc/${file.id}`);
+          return;
+        }
+        const isReviewable =
+          file.mime_type?.startsWith("video/") ||
+          file.mime_type?.startsWith("image/") ||
+          file.mimeType?.startsWith("video/") ||
+          file.mimeType?.startsWith("image/");
+        if (isReviewable) {
+          setReviewFile({ ...file, mimeType: file.mime_type || file.mimeType });
+        } else {
+          setPreviewFile({ ...file, mimeType: file.mime_type || file.mimeType });
+        }
+      } catch (err) {
+        console.error("Error opening recent file:", err);
+        toast({ title: "Error", description: "Could not open file", variant: "destructive" });
+      }
+    },
+    [projectId, router, toast]
+  );
+
+  const lastRefetchAtCountRef = useRef(0);
   useEffect(() => {
-    if (completedCount > prevCompletedCountRef.current && prevCompletedCountRef.current > 0) {
+    const uploadJustFinished =
+      completedCount > 0 &&
+      !isUploading &&
+      completedCount !== lastRefetchAtCountRef.current;
+    if (uploadJustFinished) {
+      lastRefetchAtCountRef.current = completedCount;
       fetchFiles();
       refreshQuota();
     }
     prevCompletedCountRef.current = completedCount;
-  }, [completedCount, fetchFiles, refreshQuota]);
-
-  useEffect(() => {
-    if (prevIsUploadingRef.current && !isUploading && completedCount > 0) {
-      fetchFiles();
-      refreshQuota();
-    }
     prevIsUploadingRef.current = isUploading;
-  }, [isUploading, completedCount, fetchFiles, refreshQuota]);
-
-  useEffect(() => {
-    if (!uploadModalOpen && completedCount > 0) {
-      const timeoutId = setTimeout(() => {
-        fetchFiles();
-        refreshQuota();
-      }, 300);
-
-      return () => clearTimeout(timeoutId);
-    }
-  }, [uploadModalOpen, completedCount, fetchFiles, refreshQuota]);
+  }, [completedCount, isUploading, fetchFiles, refreshQuota]);
 
   useEffect(() => {
     const handleUploadComplete = (event: CustomEvent) => {
       const { projectId: uploadProjectId, parentId } = event.detail;
-
       if (uploadProjectId === projectId && (!currentFolder || parentId === currentFolder)) {
+        lastRefetchAtCountRef.current = 0;
         fetchFiles();
         refreshQuota();
       }
     };
-
-    if (typeof window !== 'undefined') {
-      window.addEventListener('fileUploadCompleted', handleUploadComplete as EventListener);
-
-      return () => {
-        window.removeEventListener('fileUploadCompleted', handleUploadComplete as EventListener);
-      };
+    if (typeof window !== "undefined") {
+      window.addEventListener("fileUploadCompleted", handleUploadComplete as EventListener);
+      return () =>
+        window.removeEventListener("fileUploadCompleted", handleUploadComplete as EventListener);
     }
   }, [projectId, currentFolder, fetchFiles, refreshQuota]);
 
@@ -445,6 +475,17 @@ export default function ProjectDrivePage() {
 
   const handleStar = async (file: DriveFile) => {
     if (file.type !== "file") return;
+
+    const starred = !file.starred;
+
+    setFiles((prev) =>
+      prev.map((f) => (f.id === file.id ? { ...f, starred } : f))
+    );
+    toast({
+      title: starred ? "Starred" : "Unstarred",
+      description: starred ? `${file.name} added to starred` : `${file.name} removed from starred`,
+    });
+
     try {
       const { createClient } = await import("@/lib/supabase/client");
       const { getAccessToken } = await import("@/lib/utils/token");
@@ -469,7 +510,6 @@ export default function ProjectDrivePage() {
         headers.Authorization = `Bearer ${token}`;
       }
 
-      const starred = !file.starred;
       const response = await fetch(
         `/api/projects/${projectId}/drive/files/${file.id}`,
         {
@@ -480,13 +520,12 @@ export default function ProjectDrivePage() {
         }
       );
       if (!response.ok) throw new Error("Failed to update star");
-      toast({
-        title: starred ? "Starred" : "Unstarred",
-        description: starred ? `${file.name} added to starred` : `${file.name} removed from starred`,
-      });
       fetchFiles();
     } catch (error) {
       console.error("Error toggling star:", error);
+      setFiles((prev) =>
+        prev.map((f) => (f.id === file.id ? { ...f, starred: file.starred } : f))
+      );
       toast({
         title: "Error",
         description: "Failed to update file",
@@ -552,7 +591,7 @@ export default function ProjectDrivePage() {
         return sortedFiles.filter(f => f.trashed);
 
       case 'kloudboard-uploads':
-        // Only show root-level files (no folders) in Kloudboard Uploads
+        // All Uploads: API returns all project files; show all (already type=file, !trashed)
         return sortedFiles.filter(f => f.type === 'file' && !f.trashed);
 
       case 'my-drive':
@@ -613,6 +652,8 @@ export default function ProjectDrivePage() {
             onSectionChange={handleSectionChange}
             onUpload={() => setUploadModalOpen(true)}
             onCreateFolder={() => setCreateFolderModalOpen(true)}
+            recentFiles={recentFiles}
+            onOpenRecentFile={handleOpenRecentFile}
           />
           <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
             {quota && !bannerDismissed && warningLevel !== "ok" && (
@@ -693,6 +734,10 @@ export default function ProjectDrivePage() {
         onOpenChange={setUploadModalOpen}
         projectId={projectId}
         parentId={currentFolder}
+        onUploadComplete={() => {
+          fetchFiles();
+          refreshQuota();
+        }}
         onStorageLimitHit={() => setStorageBlockedOpen(true)}
       />
 

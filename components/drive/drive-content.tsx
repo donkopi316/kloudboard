@@ -76,6 +76,9 @@ export function DriveContent({
           onOpenFolder={onOpenFolder}
           onPreviewFile={onPreviewFile}
           onStar={onStar}
+          onDownload={onDownload}
+          onRename={onRename}
+          onDelete={onDelete}
         />
       )}
     </div>

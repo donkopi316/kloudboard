@@ -21,12 +21,16 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const parentId = parentIdParam && parentIdParam.trim() ? parentIdParam.trim() : null;
     const searchQuery = searchParams.get("q");
     const starredOnly = searchParams.get("starred") === "true";
+    const trashedOnly = searchParams.get("trashed") === "true";
+    const allFilesOnly = searchParams.get("all_files") === "true";
 
     console.log(`[Drive Files GET] Request params:`, {
       projectId,
       parentId,
       searchQuery,
       starredOnly,
+      trashedOnly,
+      allFilesOnly,
       url: request.url
     });
 
@@ -144,9 +148,14 @@ export async function GET(request: NextRequest, context: RouteContext) {
         parent_id
       `)
       .eq("project_id", projectId)
-      .eq("trashed", false);
+      .eq("trashed", trashedOnly);
 
-    if (starredOnly) {
+    if (trashedOnly) {
+      console.log(`[Drive Files GET] Filtering for trashed files only`);
+    } else if (allFilesOnly) {
+      query = query.eq("type", "file");
+      console.log(`[Drive Files GET] Filtering for all files (All Uploads)`);
+    } else if (starredOnly) {
       query = query.eq("starred", true);
       query = query.eq("type", "file");
       console.log(`[Drive Files GET] Filtering for starred files only`);
@@ -310,23 +319,29 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const serviceClient = createServiceClient();
 
     const formData = await request.formData();
-    const file = formData.get("file") as File;
+    const file = formData.get("file") as File | null;
     const parentIdParam = formData.get("parent_id") as string | null;
     const parentId = parentIdParam && parentIdParam.trim() ? parentIdParam.trim() : null;
-    
-    console.log(`[Drive Files POST] Uploading file:`, {
-      fileName: file.name,
-      fileSize: file.size,
-      parentId: parentId,
-      projectId: projectId
-    });
 
-    if (!file) {
+    const isBlobLike = file && typeof (file as Blob).arrayBuffer === "function";
+    if (!file || !isBlobLike) {
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
     }
 
+    const fileName = typeof (file as File).name === "string" ? (file as File).name : "file";
+    const fileSize = typeof (file as Blob).size === "number" ? (file as Blob).size : 0;
+    const rawType = (file as File).type;
+    const mimeType = typeof rawType === "string" && rawType.length > 0 ? rawType : "application/octet-stream";
+
+    console.log(`[Drive Files POST] Uploading file:`, {
+      fileName,
+      fileSize,
+      parentId: parentId ?? null,
+      projectId,
+    });
+
     const MAX_FILE_SIZE = 100 * 1024 * 1024;
-    if (file.size > MAX_FILE_SIZE) {
+    if (fileSize > MAX_FILE_SIZE) {
       return NextResponse.json(
         { error: "File too large. Maximum size is 100MB." },
         { status: 400 }
@@ -342,7 +357,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const usedBytes = (storageData || []).reduce((sum, f) => sum + (f.size || 0), 0);
     const DEFAULT_LIMIT = 10 * 1024 * 1024 * 1024;
 
-    if (usedBytes + file.size > DEFAULT_LIMIT) {
+    if (usedBytes + fileSize > DEFAULT_LIMIT) {
       return NextResponse.json(
         { 
           error: "Storage limit reached",
@@ -354,7 +369,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
 
     const timestamp = Date.now();
-    const sanitizedName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
+    const sanitizedName = fileName.replace(/[^a-zA-Z0-9.-]/g, "_");
     const storagePath = `${projectId}/${timestamp}_${sanitizedName}`;
 
     try {
@@ -363,7 +378,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         B2_BUCKETS.DRIVE_FILES,
         storagePath,
         fileBuffer,
-        file.type,
+        mimeType,
         { skipTypeValidation: true }
       );
     } catch (uploadError) {
@@ -373,22 +388,22 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     console.log(`[Drive Files POST] Inserting file record:`, {
       project_id: projectId,
-      parent_id: parentId || null,
-      name: file.name,
-      size: file.size,
+      parent_id: parentId ?? null,
+      name: fileName,
+      size: fileSize,
       storage_path: storagePath,
-      uploaded_by: user.id
+      uploaded_by: user.id,
     });
 
     const { data: driveFile, error: dbError } = await serviceClient
       .from("drive_files")
       .insert({
         project_id: projectId,
-        parent_id: parentId || null,
-        name: file.name,
+        parent_id: parentId ?? null,
+        name: fileName,
         type: "file",
-        mime_type: file.type,
-        size: file.size,
+        mime_type: mimeType,
+        size: fileSize,
         storage_path: storagePath,
         uploaded_by: user.id,
         trashed: false,
@@ -438,7 +453,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
       file: { ...driveFile, url: signedUrl },
     }, { status: 201 });
   } catch (error) {
-    console.error("Error in drive files POST:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    const message = error instanceof Error ? error.message : "Unknown error";
+    const stack = error instanceof Error ? error.stack : undefined;
+    console.error("[Drive Files POST] Error:", message, stack);
+    return NextResponse.json(
+      { error: "Internal server error", details: process.env.NODE_ENV === "development" ? message : undefined },
+      { status: 500 }
+    );
   }
 }
