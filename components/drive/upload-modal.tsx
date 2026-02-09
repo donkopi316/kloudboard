@@ -13,6 +13,7 @@ interface UploadModalProps {
   projectId?: string;
   parentId?: string | null;
   onFilesSelected?: (files: File[]) => void;
+  onUploadComplete?: () => void;
   onStorageLimitHit?: () => void;
 }
 
@@ -22,6 +23,7 @@ export function UploadModal({
   projectId,
   parentId,
   onFilesSelected,
+  onUploadComplete,
   onStorageLimitHit
 }: UploadModalProps) {
   const [dragActive, setDragActive] = useState(false);

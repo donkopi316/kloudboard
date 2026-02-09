@@ -2,7 +2,7 @@
 
 import { DriveFile } from "@/lib/types/drive.types";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Folder, File, FileText, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FolderInput, Share2, Eye } from "lucide-react";
+import { Folder, File, FileText, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FolderInput, Share2, Link2Off, Eye } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
 import {
@@ -190,7 +190,7 @@ export function DriveListView({
                     )}
                     {file.type === "folder" && (file.shared && onUnshare ? (
                       <DropdownMenuItem onClick={() => onUnshare(file)}>
-                        <Share2Off className="h-4 w-4 mr-2" />
+                        <Link2Off className="h-4 w-4 mr-2" />
                         Unshare
                       </DropdownMenuItem>
                     ) : !file.shared && onShare ? (
