@@ -554,51 +554,33 @@ export default function ProjectDrivePage() {
   };
 
   const handleRename = async (fileId: string, newName: string) => {
-    try {
-      const { createClient } = await import("@/lib/supabase/client");
-      const { getAccessToken } = await import("@/lib/utils/token");
-      const supabase = createClient();
-      let token: string | null = getAccessToken();
-
-      if (!token) {
-        try {
-          const { data: { session }, error } = await supabase.auth.getSession();
-          if (session?.access_token && !error) {
-            token = session.access_token;
-          }
-        } catch (error) {
-          console.warn('[Drive] Failed to get session for rename:', error);
-        }
+    const previousName = files.find((f) => f.id === fileId)?.name ?? newName;
+    setFiles((prev) =>
+      prev.map((f) => (f.id === fileId ? { ...f, name: newName } : f))
+    );
+    setRenameFile(null);
+    toast({ title: "Renamed", description: `File renamed to ${newName}` });
+    apiFetch(
+      `/api/projects/${projectId}/drive/files/${fileId}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ name: newName }),
       }
-
-      const headers: HeadersInit = {
-        "Content-Type": "application/json",
-      };
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
-
-      const response = await fetch(
-        `/api/projects/${projectId}/drive/files/${fileId}`,
-        {
-          method: "PATCH",
-          credentials: "include",
-          headers,
-          body: JSON.stringify({ name: newName }),
-        }
-      );
-      if (!response.ok) throw new Error("Failed to rename");
-      toast({ title: "Renamed", description: `File renamed to ${newName}` });
-      setRenameFile(null);
-      fetchFiles();
-    } catch (error) {
-      console.error("Error renaming file:", error);
-      toast({
-        title: "Error",
-        description: "Failed to rename file",
-        variant: "destructive",
+    )
+      .then((response) => {
+        if (!response.ok) throw new Error("Failed to rename");
+      })
+      .catch((error) => {
+        console.error("Error renaming file:", error);
+        setFiles((prev) =>
+          prev.map((f) => (f.id === fileId ? { ...f, name: previousName } : f))
+        );
+        toast({
+          title: "Error",
+          description: "Failed to rename file",
+          variant: "destructive",
+        });
       });
-    }
   };
 
   const handleStar = async (file: DriveFile) => {
@@ -606,44 +588,19 @@ export default function ProjectDrivePage() {
     setFiles((prev) =>
       prev.map((f) => (f.id === file.id ? { ...f, starred } : f))
     );
+    toast({
+      title: starred ? "Favorite" : "Removed from favorites",
+      description: starred ? `${file.name} added to favorites` : `${file.name} removed from favorites`,
+    });
     try {
-      const { createClient } = await import("@/lib/supabase/client");
-      const { getAccessToken } = await import("@/lib/utils/token");
-      const supabase = createClient();
-      let token: string | null = getAccessToken();
-
-      if (!token) {
-        try {
-          const { data: { session }, error } = await supabase.auth.getSession();
-          if (session?.access_token && !error) {
-            token = session.access_token;
-          }
-        } catch (error) {
-          console.warn('[Drive] Failed to get session for star:', error);
-        }
-      }
-
-      const headers: HeadersInit = {
-        "Content-Type": "application/json",
-      };
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
-
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/drive/files/${file.id}`,
         {
           method: "PATCH",
-          credentials: "include",
-          headers,
           body: JSON.stringify({ starred }),
         }
       );
       if (!response.ok) throw new Error("Failed to update star");
-      toast({
-        title: starred ? "Favorite" : "Removed from favorites",
-        description: starred ? `${file.name} added to favorites` : `${file.name} removed from favorites`,
-      });
     } catch (error) {
       console.error("Error toggling star:", error);
       setFiles((prev) =>
@@ -719,35 +676,10 @@ export default function ProjectDrivePage() {
 
   const handleMove = async (fileId: string, destinationFolderId: string | null) => {
     try {
-      const { createClient } = await import("@/lib/supabase/client");
-      const { getAccessToken } = await import("@/lib/utils/token");
-      const supabase = createClient();
-      let token: string | null = getAccessToken();
-
-      if (!token) {
-        try {
-          const { data: { session }, error } = await supabase.auth.getSession();
-          if (session?.access_token && !error) {
-            token = session.access_token;
-          }
-        } catch (error) {
-          console.warn('[Drive] Failed to get session for move:', error);
-        }
-      }
-
-      const headers: HeadersInit = {
-        "Content-Type": "application/json",
-      };
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
-
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/drive/files/${fileId}`,
         {
           method: "PATCH",
-          credentials: "include",
-          headers,
           body: JSON.stringify({ parent_id: destinationFolderId }),
         }
       );
@@ -961,16 +893,16 @@ export default function ProjectDrivePage() {
                 onDelete={
                   activeSection === "shared"
                     ? (file) => {
-                        if (file.type === "folder") {
-                          handleUnshare(file);
-                        } else {
-                          toast({
-                            title: "Remove file from Shared",
-                            description:
-                              "To remove a file from Shared, unshare its folder or move the file to a non-shared folder.",
-                          });
-                        }
+                      if (file.type === "folder") {
+                        handleUnshare(file);
+                      } else {
+                        toast({
+                          title: "Remove file from Shared",
+                          description:
+                            "To remove a file from Shared, unshare its folder or move the file to a non-shared folder.",
+                        });
                       }
+                    }
                     : (file) => handleDelete([file.id])
                 }
                 onShare={(file) => setShareFolder(file)}
@@ -989,6 +921,7 @@ export default function ProjectDrivePage() {
         onOpenChange={setUploadModalOpen}
         projectId={projectId}
         parentId={currentFolder}
+        onUploadComplete={() => fetchFiles(false)}
         onStorageLimitHit={() => setStorageBlockedOpen(true)}
       />
 
@@ -1020,12 +953,12 @@ export default function ProjectDrivePage() {
           onDelete={
             activeSection === "shared"
               ? () => {
-                  toast({
-                    title: "Remove file from Shared",
-                    description:
-                      "To remove a file from Shared, unshare its folder or move the file to a non-shared folder.",
-                  });
-                }
+                toast({
+                  title: "Remove file from Shared",
+                  description:
+                    "To remove a file from Shared, unshare its folder or move the file to a non-shared folder.",
+                });
+              }
               : (file) => handleDelete([file.id])
           }
         />

@@ -139,7 +139,7 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, onReview, 
             </DropdownMenuItem>
             {file.type === "file" && onStar && (
               <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onStar(); }}>
-                <Star className={cn("h-4 w-4 mr-2", file.starred && "fill-yellow-500 text-yellow-500")} />
+                <Star className={cn("h-4 w-4 mr-2 transition-none", file.starred && "fill-yellow-500 text-yellow-500")} />
                 {file.starred ? "Remove from favorites" : "Favorite"}
               </DropdownMenuItem>
             )}
@@ -242,10 +242,10 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, onReview, 
               title={file.starred ? "Unstar" : "Star"}
               aria-label={file.starred ? "Unstar" : "Star"}
             >
-              <Star className={cn("h-3 w-3", file.starred && "fill-yellow-500 text-yellow-500")} />
+              <Star className={cn("h-3 w-3 transition-none", file.starred && "fill-yellow-500 text-yellow-500")} />
             </button>
           ) : file.starred ? (
-            <Star className="h-3 w-3 shrink-0 fill-yellow-500 text-yellow-500" />
+            <Star className="h-3 w-3 shrink-0 transition-none fill-yellow-500 text-yellow-500" />
           ) : null}
           {file.shared && <Users className="h-3 w-3 shrink-0 text-muted-foreground" />}
         </div>

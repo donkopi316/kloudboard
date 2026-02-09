@@ -124,7 +124,7 @@ export function DriveListView({
                         {file.name}
                       </span>
                       {file.starred && (
-                        <Star className="h-3 w-3 flex-shrink-0 fill-yellow-500 text-yellow-500" />
+                        <Star className="h-3 w-3 flex-shrink-0 transition-none fill-yellow-500 text-yellow-500" />
                       )}
                       {file.shared && (
                         <Users className="h-3 w-3 flex-shrink-0 text-muted-foreground" />
@@ -178,7 +178,7 @@ export function DriveListView({
                     )}
                     {file.type === "file" && onStar && (
                       <DropdownMenuItem onClick={() => onStar(file)}>
-                        <Star className={cn("h-4 w-4 mr-2", file.starred && "fill-yellow-500 text-yellow-500")} />
+                        <Star className={cn("h-4 w-4 mr-2 transition-none", file.starred && "fill-yellow-500 text-yellow-500")} />
                         {file.starred ? "Remove from favorites" : "Favorite"}
                       </DropdownMenuItem>
                     )}
