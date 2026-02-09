@@ -48,6 +48,8 @@ export interface PlatformConfig {
   description: string;
   metrics: string[];
   hasRevenue: boolean;
+  /** True when revenue is our estimate (e.g. X/Twitter), not provided by the platform. */
+  revenueIsEstimated?: boolean;
 }
 
 export const PLATFORM_CONFIGS: Record<SocialPlatform, PlatformConfig> = {
@@ -103,8 +105,9 @@ export const PLATFORM_CONFIGS: Record<SocialPlatform, PlatformConfig> = {
     bgColor: 'bg-gray-50',
     borderColor: 'border-gray-200',
     description: 'Connect your X account to track followers and impressions',
-    metrics: ['followers', 'impressions', 'engagement', 'posts'],
-    hasRevenue: false,
+    metrics: ['followers', 'impressions', 'engagement', 'posts', 'revenue'],
+    hasRevenue: true,
+    revenueIsEstimated: true,
   },
 };
 

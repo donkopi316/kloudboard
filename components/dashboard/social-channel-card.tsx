@@ -160,6 +160,12 @@ export function SocialChannelCard({
             value: formatNumber(stats.total_videos),
             icon: Video,
           },
+          {
+            label: 'Revenue',
+            value: formatRevenue(stats.estimated_revenue),
+            icon: DollarSign,
+            highlight: true
+          },
         ];
       default:
         return [];

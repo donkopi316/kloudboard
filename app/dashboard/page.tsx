@@ -9,6 +9,11 @@ import { DashboardTabs } from "@/components/dashboard/dashboard-tabs";
 import { Button } from "@/components/ui/button";
 import { Plus, RefreshCw, Settings, TrendingUp, Eye, Video, DollarSign } from "lucide-react";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
   SiYoutube,
   SiInstagram,
   SiTiktok,
@@ -980,9 +985,22 @@ function DashboardContent() {
                               </span>
                             </div>
                             <div className="flex flex-col justify-center">
-                              <span className="font-medium text-foreground text-sm">
-                                {formatRevenue(stat?.estimated_revenue || 0)}
-                              </span>
+                              {PLATFORM_CONFIGS[platform]?.revenueIsEstimated ? (
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <span className="font-medium text-foreground text-sm cursor-help underline decoration-dotted decoration-muted-foreground/50">
+                                      {formatRevenue(stat?.estimated_revenue || 0)}
+                                    </span>
+                                  </TooltipTrigger>
+                                  <TooltipContent>
+                                    <p>Our estimate (not provided by X)</p>
+                                  </TooltipContent>
+                                </Tooltip>
+                              ) : (
+                                <span className="font-medium text-foreground text-sm">
+                                  {formatRevenue(stat?.estimated_revenue || 0)}
+                                </span>
+                              )}
                             </div>
                           </div>
                         );

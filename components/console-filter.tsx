@@ -20,6 +20,7 @@ function shouldSuppressError(args: unknown[]): boolean {
   if (lower.includes("[intervention]") && lower.includes("slow network")) return true;
   if (lower.includes("user declined or dismissed prompt") || lower.includes("api exponential cool down")) return true;
   if (lower.includes("error retrieving a token") || (lower.includes("networkerror") && lower.includes("token"))) return true;
+  if (lower.includes("failed to refresh") || lower.includes("error fetching stats for")) return true;
   return false;
 }
 

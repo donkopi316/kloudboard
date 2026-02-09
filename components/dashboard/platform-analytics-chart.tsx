@@ -77,7 +77,7 @@ const TIME_PERIOD_ORDER: TimePeriod[] = ["7d", "14d", "30d", "3m", "6m", "12m", 
 export const METRIC_LABELS: Record<ChartMetric, string> = {
   followers: "Followers",
   views: "Views",
-  engagements: "Engagements",
+  engagements: "Likes",
   watch_hours: "Watch Hours",
 };
 

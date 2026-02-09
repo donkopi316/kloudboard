@@ -30,6 +30,11 @@ import {
   SiFacebook,
   SiX,
 } from "react-icons/si";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 import {
   PageLayout,
@@ -804,51 +809,106 @@ export default function DashboardPage() {
       });
 
       if (!response.ok) {
-        const error = await response.json();
-        console.error(`Failed to refresh ${platform}:`, error);
+        const errData = await response.json().catch(() => ({})) as { message?: string };
+        const msg = errData?.message ?? "";
+        const displayName = platform === "youtube" ? "YouTube" : platform === "twitter" ? "X" : platform;
+        if (response.status === 401) {
+          toast({
+            title: `Could not refresh ${displayName}`,
+            description: "Your session may have expired. Try disconnecting and reconnecting your account.",
+            variant: "destructive",
+          });
+        } else if (response.status === 503) {
+          toast({
+            title: "Service temporarily unavailable",
+            description: "Please try again in a moment.",
+            variant: "destructive",
+          });
+        } else {
+          toast({
+            title: `Could not refresh ${displayName}`,
+            description: msg || "Please try again later.",
+            variant: "destructive",
+          });
+        }
+      } else {
+        toast({
+          title: "Stats updated",
+          description: `${platform === "youtube" ? "YouTube" : platform === "twitter" ? "X" : platform} stats refreshed.`,
+        });
       }
 
       await loadConnections();
-    } catch (error) {
-      console.error(`Error refreshing ${platform}:`, error);
+    } catch {
+      toast({
+        title: "Refresh failed",
+        description: "Could not reach the server. Please try again.",
+        variant: "destructive",
+      });
     }
     setRefreshingPlatform(null);
   };
 
   const handleRefreshAll = async () => {
     setRefreshingAll(true);
+    const platformsToRefresh = connections
+      .filter((c) => c.platform === "youtube" || c.platform === "twitter")
+      .map((c) => c.platform as SocialPlatform);
+    const failed: string[] = [];
+    const succeeded: string[] = [];
+
     try {
       const {
         data: { session },
       } = await supabase.auth.getSession();
       if (!session) {
+        toast({
+          title: "Not signed in",
+          description: "Please sign in to refresh stats.",
+          variant: "destructive",
+        });
         setRefreshingAll(false);
         return;
       }
 
-      const refreshPromises = connections.map(async (connection) => {
-        try {
-          const response = await apiFetch(
-            `/api/social/stats/${connection.platform}`,
-            {
+      await Promise.all(
+        platformsToRefresh.map(async (platform) => {
+          try {
+            const response = await apiFetch(`/api/social/stats/${platform}`, {
               method: "POST",
-              headers: {
-                Authorization: `Bearer ${session.access_token}`,
-              },
-            },
-          );
-          if (!response.ok) {
-            console.error(`Failed to refresh ${connection.platform}`);
+              headers: { Authorization: `Bearer ${session.access_token}` },
+            });
+            if (response.ok) {
+              succeeded.push(platform === "youtube" ? "YouTube" : "X");
+            } else {
+              failed.push(platform === "youtube" ? "YouTube" : "X");
+            }
+          } catch {
+            failed.push(platform === "youtube" ? "YouTube" : "X");
           }
-        } catch (error) {
-          console.error(`Error refreshing ${connection.platform}:`, error);
-        }
-      });
+        }),
+      );
 
-      await Promise.all(refreshPromises);
       await loadConnections();
-    } catch (error) {
-      console.error("Error refreshing all:", error);
+
+      if (failed.length > 0) {
+        toast({
+          title: failed.length === platformsToRefresh.length ? "Refresh failed" : "Some stats could not be refreshed",
+          description:
+            failed.length === platformsToRefresh.length
+              ? "Your session may have expired or the service is unavailable. Try disconnecting and reconnecting your accounts."
+              : `${failed.join(", ")}: Please try again or reconnect.`,
+          variant: "destructive",
+        });
+      } else if (succeeded.length > 0) {
+        toast({ title: "Stats updated", description: `${succeeded.join(", ")} refreshed.` });
+      }
+    } catch {
+      toast({
+        title: "Refresh failed",
+        description: "Could not reach the server. Please try again.",
+        variant: "destructive",
+      });
     }
     setRefreshingAll(false);
   };
@@ -897,20 +957,23 @@ export default function DashboardPage() {
     return acc + (stat?.likes_count || 0);
   }, 0);
 
-  // Prepare chart data - add platform info to stats
-  const chartStats = allHistoricalStats.map((stat) => {
-    const connection = connections.find((c) => c.id === stat.connection_id);
-    return {
-      connection_id: stat.connection_id,
-      platform: connection?.platform as SocialPlatform,
-      subscribers_count: stat.subscribers_count,
-      total_views: stat.total_views,
-      likes_count: stat.likes_count,
-      total_watch_hours: stat.total_watch_hours,
-      period_date: (stat as any).period_date as string | undefined,
-      period_start: stat.period_start ?? undefined,
-    };
-  });
+  // Prepare chart data - add platform info to stats; use fetched_at when period_start is null (backend only sets fetched_at)
+  const chartStats = allHistoricalStats
+    .map((stat) => {
+      const connection = connections.find((c) => c.id === stat.connection_id);
+      if (!connection) return null;
+      return {
+        connection_id: stat.connection_id,
+        platform: connection.platform as SocialPlatform,
+        subscribers_count: stat.subscribers_count,
+        total_views: stat.total_views,
+        likes_count: stat.likes_count,
+        total_watch_hours: stat.total_watch_hours,
+        period_date: (stat as { period_date?: string }).period_date,
+        period_start: stat.period_start ?? stat.fetched_at ?? undefined,
+      };
+    })
+    .filter((s): s is NonNullable<typeof s> => s != null);
 
   // Generate inbox items from kanban data
   const getInboxItems = (): InboxItem[] => {
@@ -1057,7 +1120,7 @@ export default function DashboardPage() {
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
-                          Engagements
+                          Likes
                         </p>
                         <p className="text-2xl font-bold text-foreground">
                           {formatNumber(totalEngagements)}
@@ -1242,15 +1305,36 @@ export default function DashboardPage() {
                         </div>
                         <div className="text-right">
                           <p className="text-sm font-semibold">
+                            {formatNumber(stat?.total_videos || 0)}
+                          </p>
+                          <p className="text-xs text-muted-foreground">Contents</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-sm font-semibold">
                             {formatNumber(stat?.total_views || 0)}
                           </p>
                           <p className="text-xs text-muted-foreground">Views</p>
                         </div>
                         <div className="text-right">
-                          <p className="text-sm font-semibold">
-                            {formatRevenue(stat?.estimated_revenue || 0)}
+                          {PLATFORM_CONFIGS[platform]?.revenueIsEstimated ? (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <p className="text-sm font-semibold cursor-help underline decoration-dotted decoration-muted-foreground/50">
+                                  {formatRevenue(stat?.estimated_revenue || 0)}
+                                </p>
+                              </TooltipTrigger>
+                              <TooltipContent>
+                                <p>Our estimate (not provided by X)</p>
+                              </TooltipContent>
+                            </Tooltip>
+                          ) : (
+                            <p className="text-sm font-semibold">
+                              {formatRevenue(stat?.estimated_revenue || 0)}
+                            </p>
+                          )}
+                          <p className="text-xs text-muted-foreground">
+                            Revenue
                           </p>
-                          <p className="text-xs text-muted-foreground">Revenue</p>
                         </div>
                       </div>
                     </div>
