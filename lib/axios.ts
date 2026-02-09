@@ -141,7 +141,7 @@ tokenCall.interceptors.request.use(
           token = session.access_token;
           setAccessToken(token);
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     if (token) {

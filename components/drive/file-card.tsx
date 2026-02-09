@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { DriveFile } from "@/lib/types/drive.types";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Folder, File, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FileVideo, FileAudio, FileText, FileSpreadsheet, FileCode, Play, Presentation, Share2, FolderInput, Eye } from "lucide-react";
@@ -33,16 +34,19 @@ interface FileCardProps {
   selected: boolean;
   onSelect: () => void;
   onOpen: () => void;
+  /** When set, opening uses client-side Link navigation (no full page refresh). Used for Kloudboard docs. */
+  docHref?: string;
   onReview?: () => void;
   onDownload?: () => void;
   onRename?: () => void;
   onMove?: () => void;
   onDelete?: () => void;
   onShare?: () => void;
+  onUnshare?: () => void;
   onStar?: () => void;
 }
 
-export function FileCard({ file, selected, onSelect, onOpen, onReview, onDownload, onRename, onMove, onDelete, onShare, onStar }: FileCardProps) {
+export function FileCard({ file, selected, onSelect, onOpen, docHref, onReview, onDownload, onRename, onMove, onDelete, onShare, onUnshare, onStar }: FileCardProps) {
   const [imageError, setImageError] = useState(false);
   const mimeType = file.mime_type || file.mimeType;
 
@@ -69,14 +73,15 @@ export function FileCard({ file, selected, onSelect, onOpen, onReview, onDownloa
     return <File className="h-8 w-8 text-muted-foreground" />;
   };
 
-  const handleClick = () => {
+  const handleClick = (e: React.MouseEvent) => {
     // For folders: double-click to open, single click to select
-    // For files: single click to open
     if (file.type === "folder") {
       onSelect();
-    } else {
-      onOpen();
+      return;
     }
+    // For doc files with docHref, Link handles navigation (client-side); do not call onOpen
+    if (docHref) return;
+    onOpen();
   };
 
   const handleDoubleClick = () => {
@@ -86,17 +91,19 @@ export function FileCard({ file, selected, onSelect, onOpen, onReview, onDownloa
     }
   };
 
-  return (
-    <div
-      className={cn(
-        "group relative flex flex-col rounded-lg border border-[#E4E7EB] bg-white p-2 transition-all cursor-pointer",
-        "hover:bg-gray-50",
-        selected && "border-gray-400 bg-gray-50"
-      )}
-      onClick={handleClick}
-      onDoubleClick={handleDoubleClick}
-    >
-      <div className="absolute left-1 top-1 z-10" onClick={(e) => e.stopPropagation()}>
+  const cardClassName = cn(
+    "group relative flex flex-col rounded-lg border border-[#E4E7EB] bg-white p-2 transition-all cursor-pointer",
+    "hover:bg-gray-50",
+    selected && "border-gray-400 bg-gray-50"
+  );
+
+  // Checkbox and dropdown stay OUTSIDE any Link so clicking them only toggles selection / opens menu (no navigation)
+  const checkboxAndDropdown = (
+    <>
+      <div
+        className="absolute left-1 top-1 z-10"
+        onClick={(e) => e.stopPropagation()}
+      >
         <Checkbox
           checked={selected}
           onCheckedChange={onSelect}
@@ -133,7 +140,7 @@ export function FileCard({ file, selected, onSelect, onOpen, onReview, onDownloa
             {file.type === "file" && onStar && (
               <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onStar(); }}>
                 <Star className={cn("h-4 w-4 mr-2", file.starred && "fill-yellow-500 text-yellow-500")} />
-                {file.starred ? "Unstar" : "Star"}
+                {file.starred ? "Remove from favorites" : "Favorite"}
               </DropdownMenuItem>
             )}
             {file.type === "file" && onMove && (
@@ -142,12 +149,17 @@ export function FileCard({ file, selected, onSelect, onOpen, onReview, onDownloa
                 Move to...
               </DropdownMenuItem>
             )}
-            {file.type === "folder" && onShare && (
+            {file.type === "folder" && (file.shared && onUnshare ? (
+              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onUnshare(); }}>
+                <Share2 className="h-4 w-4 mr-2" />
+                Unshare
+              </DropdownMenuItem>
+            ) : !file.shared && onShare ? (
               <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onShare(); }}>
                 <Share2 className="h-4 w-4 mr-2" />
                 Share
               </DropdownMenuItem>
-            )}
+            ) : null)}
             <DropdownMenuSeparator />
             <DropdownMenuItem
               className="text-[#ef4444] focus:text-[#ef4444] focus:bg-[#FEF2F2]"
@@ -159,7 +171,11 @@ export function FileCard({ file, selected, onSelect, onOpen, onReview, onDownloa
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+    </>
+  );
 
+  const cardMainContent = (
+    <>
       <div className="relative mb-1.5 flex aspect-square items-center justify-center rounded-md bg-gray-50 border border-[#E4E7EB] overflow-hidden">
         {file.type === "folder" ? (
           <Folder className="h-8 w-8 text-primary" fill="currentColor" />
@@ -234,6 +250,24 @@ export function FileCard({ file, selected, onSelect, onOpen, onReview, onDownloa
           {file.shared && <Users className="h-3 w-3 shrink-0 text-muted-foreground" />}
         </div>
       </div>
+    </>
+  );
+
+  if (docHref && file.type !== "folder") {
+    return (
+      <div className={cardClassName}>
+        {checkboxAndDropdown}
+        <Link href={docHref} className="flex flex-col flex-1 min-w-0">
+          {cardMainContent}
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className={cardClassName} onClick={handleClick} onDoubleClick={handleDoubleClick}>
+      {checkboxAndDropdown}
+      {cardMainContent}
     </div>
   );
 }

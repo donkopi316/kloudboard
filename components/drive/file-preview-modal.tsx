@@ -171,7 +171,7 @@ export function FilePreviewModal({ file, open, onOpenChange, onDelete }: FilePre
               </div>
               <div>
                 <dt className="font-medium text-[#64748B]">Owner</dt>
-                <dd className="mt-1 text-gray-900">{file.owner || file.uploader?.full_name || "Unknown"}</dd>
+                <dd className="mt-1 text-gray-900">{file.owner || file.uploader?.full_name || file.uploader?.email?.split("@")[0] || "Unknown"}</dd>
               </div>
               <div>
                 <dt className="font-medium text-[#64748B]">Modified</dt>

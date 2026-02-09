@@ -69,7 +69,7 @@ export function StorageDetailsPopover({
                 warningLevel === 'blocked' && "[&>div]:bg-red-500",
                 warningLevel === 'critical' && "[&>div]:bg-amber-500",
                 warningLevel === 'warning' && "[&>div]:bg-yellow-500",
-                warningLevel === 'ok' && "[&>div]:bg-blue-500"
+                warningLevel === 'ok' && "[&>div]:bg-primary"
               )}
             />
           </div>
@@ -143,7 +143,8 @@ export function StorageDetailsPopover({
           <Button 
             onClick={onUpgrade} 
             size="sm" 
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white shadow-sm"
+            variant="dark"
+            className="w-full"
           >
             <Plus className="h-4 w-4 mr-2" />
             Add Storage

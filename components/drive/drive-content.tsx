@@ -7,6 +7,7 @@ import { EmptyState } from "./empty-state";
 import { DriveSection } from "./drive-sidebar";
 
 interface DriveContentProps {
+  projectId: string;
   files: DriveFile[];
   viewMode: ViewMode;
   selectedItems: Set<string>;
@@ -21,11 +22,14 @@ interface DriveContentProps {
   onRename?: (file: DriveFile) => void;
   onDelete?: (file: DriveFile) => void;
   onShare?: (file: DriveFile) => void;
+  onUnshare?: (file: DriveFile) => void;
+  onMove?: (file: DriveFile) => void;
   onStar?: (file: DriveFile) => void;
   section?: DriveSection;
 }
 
 export function DriveContent({
+  projectId,
   files,
   viewMode,
   selectedItems,
@@ -40,6 +44,8 @@ export function DriveContent({
   onRename,
   onDelete,
   onShare,
+  onUnshare,
+  onMove,
   onStar,
   section = 'my-drive',
 }: DriveContentProps) {
@@ -55,6 +61,7 @@ export function DriveContent({
     <div className="flex-1 overflow-auto p-5">
       {viewMode === "grid" ? (
         <DriveGridView
+          projectId={projectId}
           files={files}
           selectedItems={selectedItems}
           onSelectItem={onSelectItem}
@@ -65,20 +72,27 @@ export function DriveContent({
           onRename={onRename}
           onDelete={onDelete}
           onShare={onShare}
+          onUnshare={onUnshare}
+          onMove={onMove}
           onStar={onStar}
         />
       ) : (
         <DriveListView
+          projectId={projectId}
           files={files}
           selectedItems={selectedItems}
           onSelectItem={onSelectItem}
           onSelectAll={onSelectAll}
           onOpenFolder={onOpenFolder}
           onPreviewFile={onPreviewFile}
-          onStar={onStar}
+          onReviewFile={onReviewFile}
           onDownload={onDownload}
           onRename={onRename}
           onDelete={onDelete}
+          onShare={onShare}
+          onUnshare={onUnshare}
+          onMove={onMove}
+          onStar={onStar}
         />
       )}
     </div>

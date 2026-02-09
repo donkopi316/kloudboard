@@ -55,8 +55,8 @@ export function CreateDocumentModal({
       });
 
       if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || "Failed to create document");
+        const err = await response.json();
+        throw new Error(err.message || err.error || "Failed to create document");
       }
 
       const data = await response.json();

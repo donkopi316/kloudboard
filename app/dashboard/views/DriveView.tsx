@@ -452,6 +452,7 @@ export default function DrivePage() {
             />
 
             <DriveContent
+              projectId={currentProjectId || getProjectId() || ""}
               files={files}
               viewMode={viewMode}
               selectedItems={selectedItems}

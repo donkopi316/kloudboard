@@ -3,8 +3,9 @@
 export const dynamic = "force-dynamic";
 
 import { useEffect, useState, useCallback, useRef } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { apiFetch } from "@/lib/api-client";
 import { DocumentEditor } from "@/components/drive/document-editor";
 import { ShareDocumentModal } from "@/components/drive/share-document-modal";
 import { Loader2, ArrowLeft, Share2, MoreHorizontal, Cloud, Check, AlertCircle, FileDown, Trash2 } from "lucide-react";
@@ -29,8 +30,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
-import Link from "next/link";
 import { useAuth } from "@/contexts/auth-context";
+import { addRecentFile } from "@/lib/drive-recent";
 
 interface DriveFile {
   id: string;
@@ -45,7 +46,6 @@ export default function DocumentPage() {
   const params = useParams();
   const router = useRouter();
   const { toast } = useToast();
-  const supabase = createClient();
 
   const projectId = params.projectId as string;
   const fileId = params.fileId as string;
@@ -73,16 +73,23 @@ export default function DocumentPage() {
   useEffect(() => {
     async function loadDocument() {
       try {
-        const { data, error } = await supabase
-          .from("drive_files")
-          .select("*")
-          .eq("id", fileId)
-          .single();
-
-        if (error) throw error;
+        const response = await apiFetch(
+          `/api/projects/${projectId}/drive/files/${fileId}`
+        );
+        if (!response.ok) {
+          const err = await response.json().catch(() => ({}));
+          throw new Error(err.message || err.error || "Failed to load document");
+        }
+        const { file: data } = await response.json();
+        if (!data) throw new Error("File not found");
         setFile(data);
         setDocumentName(data.name.replace(/\.(doc|docx|kloudboard)$/i, ""));
         setLastSaved(new Date(data.updated_at));
+        addRecentFile(projectId, {
+          id: data.id,
+          name: data.name,
+          mime_type: data.mime_type,
+        });
       } catch (error) {
         console.error("Error loading document:", error);
         toast({
@@ -95,31 +102,33 @@ export default function DocumentPage() {
     }
 
     loadDocument();
-  }, [fileId, supabase, toast]);
+  }, [projectId, fileId, toast]);
 
   const saveContent = useCallback(async (content: any) => {
     if (!file) return;
-    
-    const { error } = await supabase
-      .from("drive_files")
-      .update({
-        document_content: content,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", fileId);
 
-    if (error) {
-      console.error("Error saving document:", error);
+    const response = await apiFetch(
+      `/api/projects/${projectId}/drive/files/${fileId}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ document_content: content }),
+      }
+    );
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      const message = err.message || err.error || "Failed to save";
+      console.error("Error saving document:", message);
       toast({
         title: "Failed to save",
         description: "Your changes may not be saved. Please try again.",
         variant: "destructive",
       });
-      throw error;
+      throw new Error(message);
     }
-    
+
     setLastSaved(new Date());
-  }, [file, fileId, supabase, toast]);
+  }, [file, projectId, fileId, toast]);
 
   const handleSaveStatusChange = useCallback((status: "idle" | "pending" | "saving" | "saved" | "error") => {
     setSaveStatus(status);
@@ -214,16 +223,17 @@ export default function DocumentPage() {
 
   const deleteDocument = useCallback(async () => {
     if (deleteConfirmText !== "DELETE") return;
-    
+
     setIsDeleting(true);
     try {
-      const { error } = await supabase
-        .from("drive_files")
-        .delete()
-        .eq("id", fileId);
-
-      if (error) throw error;
-
+      const response = await apiFetch(
+        `/api/projects/${projectId}/drive/files/${fileId}`,
+        { method: "DELETE" }
+      );
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.message || err.error || "Failed to delete");
+      }
       toast({ title: "Document deleted" });
       router.push(`/dashboard/projects/${projectId}/drive`);
     } catch (error) {
@@ -233,11 +243,11 @@ export default function DocumentPage() {
       setIsDeleting(false);
       setDeleteDialogOpen(false);
     }
-  }, [deleteConfirmText, fileId, projectId, router, supabase, toast]);
+  }, [deleteConfirmText, fileId, projectId, router, toast]);
 
   const saveName = async () => {
     if (!file || !documentName.trim()) return;
-    
+
     const newName = documentName.trim() + ".kloudboard";
     if (newName === file.name) {
       setIsEditing(false);
@@ -245,12 +255,17 @@ export default function DocumentPage() {
     }
 
     try {
-      const { error } = await supabase
-        .from("drive_files")
-        .update({ name: newName })
-        .eq("id", fileId);
-
-      if (error) throw error;
+      const response = await apiFetch(
+        `/api/projects/${projectId}/drive/files/${fileId}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ name: newName }),
+        }
+      );
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.message || err.error || "Failed to rename");
+      }
       setFile({ ...file, name: newName });
       setIsEditing(false);
       toast({ title: "Document renamed" });
@@ -271,9 +286,9 @@ export default function DocumentPage() {
     return (
       <div className="flex flex-col items-center justify-center h-screen bg-[#f8f9fa]">
         <p className="text-muted-foreground mb-4">Document not found</p>
-        <Button variant="outline" onClick={() => router.back()}>
-          Go Back
-        </Button>
+        <Link href={`/dashboard/projects/${projectId}/drive`}>
+          <Button variant="outline">Go Back</Button>
+        </Link>
       </div>
     );
   }
@@ -281,8 +296,13 @@ export default function DocumentPage() {
   return (
     <div className="h-screen flex flex-col bg-[#f8f9fa]">
       <header className="bg-white border-b px-3 py-2 flex items-center gap-2 shrink-0">
-        <Link href={`/dashboard/projects/${projectId}/drive`}>
-          <Button variant="ghost" size="icon" className="h-10 w-10 text-blue-600 hover:bg-blue-50">
+        <Link href={`/dashboard/projects/${projectId}/drive`} className="inline-flex">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-10 w-10 text-blue-600 hover:bg-blue-50"
+            type="button"
+          >
             <ArrowLeft className="h-5 w-5" />
           </Button>
         </Link>
