@@ -128,7 +128,7 @@ interface ReviewViewerProps {
   file: {
     id: string;
     name: string;
-    type: "file" | "folder";
+    type: "file" | "folder" | "doc";
     mimeType?: string;
     mime_type?: string;
     url?: string;
