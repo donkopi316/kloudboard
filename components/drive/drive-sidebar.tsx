@@ -63,8 +63,8 @@ export function DriveSidebar({
       {/* Sidebar Card */}
       <div className="h-full min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
         {/* Action Buttons */}
-        <div className="px-3 pt-3 pb-3 flex items-center gap-2">
-          {activeSection === 'my-drive' && onCreateFolder && (
+        <div className="px-3 pb-3 flex items-center gap-2">
+          {activeSection === 'my-drive' && (
             <Button
               variant="outline"
               onClick={onCreateFolder}

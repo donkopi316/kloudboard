@@ -330,7 +330,7 @@ export function AuthForm() {
           data: { session },
         } = await supabase.auth.getSession();
         existingEmail = session?.user?.email ?? null;
-      } catch (_) {}
+      } catch (_) { }
 
       if (existingEmail) {
         setExistingUserEmail(existingEmail);
@@ -347,7 +347,7 @@ export function AuthForm() {
       await supabase.auth.signOut();
       clearAccessToken();
       clearPendingRequests();
-    } catch (_) {}
+    } catch (_) { }
     await initiateGoogleOAuth();
   };
 
@@ -422,11 +422,10 @@ export function AuthForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className={`h-12 text-[15px] rounded-xl px-4 focus-visible:ring-0 ${
-                email
+              className={`h-12 text-[15px] rounded-xl px-4 focus-visible:ring-0 ${email
                   ? "bg-blue-50 border-blue-300 text-blue-700 focus-visible:bg-blue-50 focus-visible:border-blue-600"
                   : "border-gray-200 focus-visible:bg-blue-50 focus-visible:border-blue-600"
-              }`}
+                }`}
             />
           </div>
 
@@ -447,11 +446,10 @@ export function AuthForm() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 minLength={6}
-                className={`h-12 text-[15px] rounded-xl px-4 focus-visible:ring-0 ${
-                  password
+                className={`h-12 text-[15px] rounded-xl px-4 focus-visible:ring-0 ${password
                     ? "bg-blue-50 border-blue-300 text-gray-900 focus-visible:bg-blue-50 focus-visible:border-blue-600"
                     : "border-gray-200 focus-visible:bg-blue-50 focus-visible:border-blue-600"
-                }`}
+                  }`}
               />
             </div>
           )}

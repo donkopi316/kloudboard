@@ -39,6 +39,12 @@ interface UserPresenceInfo {
   online_at?: string;
 }
 
+interface UserPresenceInfo {
+  user_id: string;
+  timezone?: string;
+  online_at?: string;
+}
+
 interface PresenceContextType {
   isOnline: (userId: string) => boolean;
   getUserPresence: (userId: string) => UserPresenceInfo | undefined;

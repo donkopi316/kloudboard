@@ -533,7 +533,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   }));
 
   const canMoveVideos = can("board_move_video");
-  
+
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
