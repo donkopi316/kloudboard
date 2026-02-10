@@ -20,8 +20,11 @@ import {
   Check,
   X,
   Settings2,
+  Users,
 } from "lucide-react";
 import { Board, KanbanStage } from "@/lib/types/video.types";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Switch } from "@/components/ui/switch";
 import {
   DndContext,
   DragEndEvent,
@@ -38,12 +41,20 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
+interface BoardMemberInfo {
+  user_id: string;
+  email: string;
+  full_name?: string;
+  avatar_url?: string;
+}
+
 interface EditBoardModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: string;
   board: Board;
   onSuccess: () => void;
+  members?: BoardMemberInfo[];
 }
 
 const COLUMN_COLORS = [
@@ -150,12 +161,34 @@ function SortableStageRow({
   );
 }
 
+const AVATAR_COLORS = [
+  "bg-blue-100 text-blue-600",
+  "bg-purple-100 text-purple-600",
+  "bg-green-100 text-green-600",
+  "bg-amber-100 text-amber-600",
+  "bg-pink-100 text-pink-600",
+  "bg-cyan-100 text-cyan-600",
+];
+
+function getMemberInitials(member: BoardMemberInfo): string {
+  if (member.full_name) {
+    return member.full_name
+      .split(" ")
+      .map((n) => n[0])
+      .join("")
+      .toUpperCase()
+      .slice(0, 2);
+  }
+  return member.email.charAt(0).toUpperCase();
+}
+
 export function EditBoardModal({
   open,
   onOpenChange,
   projectId,
   board,
   onSuccess,
+  members = [],
 }: EditBoardModalProps) {
   const [name, setName] = useState(board.name);
   const [description, setDescription] = useState(board.description || "");
@@ -167,6 +200,9 @@ export function EditBoardModal({
   const [newColumnName, setNewColumnName] = useState("");
   const [addingColumn, setAddingColumn] = useState(false);
   const [showNewColumn, setShowNewColumn] = useState(false);
+  const [boardMemberIds, setBoardMemberIds] = useState<Set<string>>(new Set());
+  const [loadingMembers, setLoadingMembers] = useState(false);
+  const [togglingMember, setTogglingMember] = useState<string | null>(null);
   const newColumnInputRef = useRef<HTMLInputElement>(null);
   const editInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
@@ -181,7 +217,10 @@ export function EditBoardModal({
   }, [board]);
 
   useEffect(() => {
-    if (open) fetchStages();
+    if (open) {
+      fetchStages();
+      fetchBoardMembers();
+    }
   }, [open, projectId]);
 
   useEffect(() => {
@@ -208,6 +247,77 @@ export function EditBoardModal({
       // silent
     } finally {
       setLoadingStages(false);
+    }
+  };
+
+  // Board members
+  const fetchBoardMembers = async () => {
+    setLoadingMembers(true);
+    try {
+      const res = await apiFetch(
+        `/api/projects/${projectId}/boards/${board.id}/members`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const ids = (data.members || []).map((m: { user_id: string }) => m.user_id);
+        setBoardMemberIds(new Set(ids));
+      }
+    } catch {
+      // silent — members section will show all unchecked
+    } finally {
+      setLoadingMembers(false);
+    }
+  };
+
+  const toggleBoardMember = async (userId: string, grant: boolean) => {
+    setTogglingMember(userId);
+    try {
+      if (grant) {
+        const res = await apiFetch(
+          `/api/projects/${projectId}/boards/${board.id}/members`,
+          {
+            method: "POST",
+            body: JSON.stringify({ user_id: userId }),
+          }
+        );
+        if (res.ok) {
+          setBoardMemberIds((prev) => new Set([...prev, userId]));
+        } else {
+          const err = await res.json().catch(() => ({}));
+          toast({
+            title: "Error",
+            description: err.error || "Failed to add member",
+            variant: "destructive",
+          });
+        }
+      } else {
+        const res = await apiFetch(
+          `/api/projects/${projectId}/boards/${board.id}/members/${userId}`,
+          { method: "DELETE" }
+        );
+        if (res.ok) {
+          setBoardMemberIds((prev) => {
+            const next = new Set(prev);
+            next.delete(userId);
+            return next;
+          });
+        } else {
+          const err = await res.json().catch(() => ({}));
+          toast({
+            title: "Error",
+            description: err.error || "Failed to remove member",
+            variant: "destructive",
+          });
+        }
+      }
+    } catch {
+      toast({
+        title: "Error",
+        description: "Failed to update member access",
+        variant: "destructive",
+      });
+    } finally {
+      setTogglingMember(null);
     }
   };
 
@@ -464,7 +574,7 @@ export function EditBoardModal({
               {!showNewColumn && (
                 <button
                   onClick={() => setShowNewColumn(true)}
-                  className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 transition-colors"
+                  className="flex items-center gap-1 text-xs text-white bg-gray-900 hover:bg-gray-800 font-medium px-2.5 py-1 rounded-md transition-colors"
                 >
                   <Plus className="h-3 w-3" />
                   Add
@@ -534,12 +644,12 @@ export function EditBoardModal({
                   <button
                     onClick={handleAddColumn}
                     disabled={addingColumn || !newColumnName.trim()}
-                    className="p-1 rounded text-gray-500 hover:text-gray-700 hover:bg-gray-100 disabled:opacity-40"
+                    className="p-1.5 rounded-md bg-gray-900 text-white hover:bg-gray-800 disabled:opacity-40 transition-colors"
                   >
                     {addingColumn ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
-                      <Check className="h-3 w-3" />
+                      <Check className="h-3.5 w-3.5" />
                     )}
                   </button>
                   <button
@@ -547,11 +657,81 @@ export function EditBoardModal({
                       setShowNewColumn(false);
                       setNewColumnName("");
                     }}
-                    className="p-1 rounded text-gray-400 hover:text-gray-600 hover:bg-gray-100"
+                    className="p-1.5 rounded-md bg-gray-100 text-gray-600 hover:bg-gray-200 transition-colors"
                   >
-                    <X className="h-3 w-3" />
+                    <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
+              )}
+            </div>
+          </div>
+
+          {/* Members section */}
+          <div className="border-t border-[#E4E7EB]">
+            <div className="flex items-center justify-between px-5 py-3">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium text-gray-500">
+                  Members
+                </span>
+                <span className="text-[10px] text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded-full tabular-nums">
+                  {boardMemberIds.size}
+                </span>
+              </div>
+              <Users className="h-3.5 w-3.5 text-gray-400" />
+            </div>
+
+            <div className="px-5 pb-4 space-y-0.5">
+              {loadingMembers ? (
+                <div className="flex items-center justify-center py-6">
+                  <Loader2 className="h-4 w-4 animate-spin text-gray-400" />
+                </div>
+              ) : members.length === 0 ? (
+                <p className="text-xs text-gray-400 text-center py-4">
+                  No project members yet. Invite members in Settings to grant board access.
+                </p>
+              ) : (
+                members.map((member, i) => {
+                  const hasAccess = boardMemberIds.has(member.user_id);
+                  const isToggling = togglingMember === member.user_id;
+                  return (
+                    <div
+                      key={member.user_id}
+                      className="flex items-center gap-3 h-10 px-2 rounded-lg hover:bg-gray-50 transition-colors"
+                    >
+                      <Avatar className="h-7 w-7 shrink-0">
+                        {member.avatar_url && (
+                          <AvatarImage src={member.avatar_url} />
+                        )}
+                        <AvatarFallback
+                          className={`text-[10px] font-medium ${AVATAR_COLORS[i % AVATAR_COLORS.length]}`}
+                        >
+                          {getMemberInitials(member)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[13px] text-gray-700 truncate">
+                          {member.full_name || member.email}
+                        </p>
+                        {member.full_name && (
+                          <p className="text-[11px] text-gray-400 truncate">
+                            {member.email}
+                          </p>
+                        )}
+                      </div>
+                      {isToggling ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-gray-400 shrink-0" />
+                      ) : (
+                        <Switch
+                          checked={hasAccess}
+                          onCheckedChange={(checked) =>
+                            toggleBoardMember(member.user_id, checked)
+                          }
+                          className="shrink-0"
+                        />
+                      )}
+                    </div>
+                  );
+                })
               )}
             </div>
           </div>
@@ -560,10 +740,9 @@ export function EditBoardModal({
         {/* Footer */}
         <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end">
           <Button
-            variant="ghost"
             size="sm"
             onClick={() => onOpenChange(false)}
-            className="text-xs"
+            className="text-xs bg-gray-900 text-white hover:bg-gray-800"
           >
             Done
           </Button>

@@ -1,8 +1,9 @@
 "use client";
 
-import { Suspense, useEffect, useState, useRef } from "react";
+import { Suspense, useEffect, useState, useRef, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, FolderPlus, Trello, Upload } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { Plus, FolderPlus, Trello } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { KanbanBoard, KanbanBoardHandle } from "@/components/videos/kanban-board";
 import { CreateVideoModal } from "@/components/videos/create-video-modal";
@@ -26,19 +27,34 @@ function BoardPageContent() {
   const [createModalStatus, setCreateModalStatus] = useState<string | undefined>();
   const [createBoardModalOpen, setCreateBoardModalOpen] = useState(false);
   const [editBoardModalOpen, setEditBoardModalOpen] = useState(false);
+  const [dashboardEditBoard, setDashboardEditBoard] = useState<string | null>(null);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [projectMembers, setProjectMembers] = useState<{ user_id: string; email: string; full_name?: string; avatar_url?: string }[]>([]);
   const kanbanRef = useRef<KanbanBoardHandle>(null);
   const router = useRouter();
   const searchParams = useSearchParams();
+  const supabase = createClient();
 
   const loading = authLoading || projectLoading || boardLoading;
 
   useEffect(() => {
     setRefreshKey(prev => prev + 1);
   }, [projectId, boardId]);
+
+  useEffect(() => {
+    if (!projectId) return;
+    async function fetchMembers() {
+      const { data } = await supabase
+        .from("project_members")
+        .select("user_id, email, full_name, avatar_url")
+        .eq("project_id", projectId);
+      setProjectMembers(data || []);
+    }
+    fetchMembers();
+  }, [projectId, supabase]);
 
   useEffect(() => {
     const videoId = searchParams.get("video");
@@ -70,6 +86,11 @@ function BoardPageContent() {
     refreshBoards();
     setBoard(newBoardId);
   };
+  const handleDashboardEditBoard = (boardId: string) => {
+    setDashboardEditBoard(boardId);
+  };
+  const dashboardEditBoardObj = boards.find((b) => b.id === dashboardEditBoard) || null;
+
   const handleImportBoard = () => setImportModalOpen(true);
   const handleImportSuccess = (newBoardId: string) => {
     refreshBoards();
@@ -111,36 +132,15 @@ function BoardPageContent() {
   if (showDashboard && !loading) {
     return (
       <PageLayout>
-        <PageNavbar
-          title="Board"
-          actions={
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 gap-1.5 text-xs"
-                onClick={handleImportBoard}
-              >
-                <Upload className="h-3 w-3" />
-                Import CSV
-              </Button>
-              <Button
-                size="sm"
-                className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
-                onClick={handleCreateBoard}
-              >
-                <Plus className="h-3 w-3" />
-                New board
-              </Button>
-            </div>
-          }
-        />
+        <PageNavbar title="Board" />
         <PageContent className="px-0 py-0">
           <BoardDashboard
             boards={boards}
             onSelectBoard={setBoard}
             onCreateBoard={handleCreateBoard}
             onImportCsv={handleImportBoard}
+            onEditBoard={handleDashboardEditBoard}
+            members={projectMembers}
           />
         </PageContent>
 
@@ -157,6 +157,19 @@ function BoardPageContent() {
           projectId={projectId}
           onSuccess={handleImportSuccess}
         />
+
+        {dashboardEditBoardObj && (
+          <EditBoardModal
+            open={!!dashboardEditBoard}
+            onOpenChange={(open) => {
+              if (!open) setDashboardEditBoard(null);
+            }}
+            projectId={projectId}
+            board={dashboardEditBoardObj}
+            onSuccess={refreshBoards}
+            members={projectMembers}
+          />
+        )}
       </PageLayout>
     );
   }
@@ -248,7 +261,11 @@ function BoardPageContent() {
           onOpenChange={setEditBoardModalOpen}
           projectId={projectId}
           board={currentBoard}
-          onSuccess={refreshBoards}
+          onSuccess={() => {
+            refreshBoards();
+            setRefreshKey(prev => prev + 1);
+          }}
+          members={projectMembers}
         />
       )}
 

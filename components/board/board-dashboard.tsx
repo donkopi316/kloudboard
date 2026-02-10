@@ -6,11 +6,20 @@ import { Board } from "@/lib/types/video.types";
 import { BoardIcon } from "@/components/icons/board-icon";
 import { BoardCard } from "./board-card";
 
+export interface BoardMember {
+  user_id: string;
+  email: string;
+  full_name?: string;
+  avatar_url?: string;
+}
+
 interface BoardDashboardProps {
   boards: Board[];
   onSelectBoard: (boardId: string) => void;
   onCreateBoard: () => void;
   onImportCsv: () => void;
+  onEditBoard?: (boardId: string) => void;
+  members?: BoardMember[];
 }
 
 export function BoardDashboard({
@@ -18,6 +27,8 @@ export function BoardDashboard({
   onSelectBoard,
   onCreateBoard,
   onImportCsv,
+  onEditBoard,
+  members = [],
 }: BoardDashboardProps) {
   if (boards.length === 0) {
     return (
@@ -57,25 +68,37 @@ export function BoardDashboard({
   }
 
   return (
-    <div className="px-6 py-5">
-      {/* Board grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
+    <div className="px-8 py-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {boards.map((board) => (
           <BoardCard
             key={board.id}
             board={board}
             onSelect={onSelectBoard}
+            onSettings={onEditBoard}
+            members={members}
           />
         ))}
 
-        {/* New board placeholder */}
+        {/* New board */}
         <button
           onClick={onCreateBoard}
-          className="rounded-xl border border-dashed border-gray-200 hover:border-gray-300 hover:bg-gray-50/50 transition-all flex items-center justify-center min-h-[100px] group"
+          className="rounded-xl border border-dashed border-gray-200 hover:border-gray-300 hover:bg-gray-50/50 transition-all flex items-center justify-center min-h-[88px] group"
         >
           <div className="flex items-center gap-2 text-gray-400 group-hover:text-gray-500 transition-colors">
-            <Plus className="h-3.5 w-3.5" />
-            <span className="text-xs font-medium">New board</span>
+            <Plus className="h-4 w-4" />
+            <span className="text-sm font-medium">New board</span>
+          </div>
+        </button>
+
+        {/* Import CSV */}
+        <button
+          onClick={onImportCsv}
+          className="rounded-xl border border-dashed border-gray-200 hover:border-gray-300 hover:bg-gray-50/50 transition-all flex items-center justify-center min-h-[88px] group"
+        >
+          <div className="flex items-center gap-2 text-gray-400 group-hover:text-gray-500 transition-colors">
+            <Upload className="h-4 w-4" />
+            <span className="text-sm font-medium">Import CSV</span>
           </div>
         </button>
       </div>

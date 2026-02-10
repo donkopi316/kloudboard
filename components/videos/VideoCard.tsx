@@ -277,34 +277,16 @@ export const VideoCard = React.memo(function VideoCard({
       )}
 
       <div className="px-3 py-2.5 flex flex-col flex-1">
-        {/* Labels row */}
-        {hasLabels && (
-          <div className="flex items-center gap-1.5 mb-2 flex-wrap">
-            {video.labels!.filter(l => l.label).slice(0, 4).map((l) => (
-              <span
-                key={l.id}
-                className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium"
-                style={{
-                  backgroundColor: l.label!.color + "18",
-                  color: l.label!.color,
-                }}
-              >
-                {l.label!.name}
-              </span>
-            ))}
-          </div>
-        )}
-
-        {/* Title row: status + title + complete button */}
-        <div className="flex items-start gap-2">
-          <div className="relative" ref={dropdownRef}>
+        {/* Main row: status + title + labels + assignees + complete */}
+        <div className="flex items-center gap-2">
+          <div className="relative shrink-0" ref={dropdownRef}>
             <SimpleTooltip content="Change status" side="top">
               <button
                 onClick={(e) => {
                   e.stopPropagation();
                   handleStatusClick(e);
                 }}
-                className={`mt-[3px] rounded-full hover:bg-blue-50 p-0.5 -m-0.5 transition-colors group/status ${checklistComplete ? 'text-blue-500' : 'text-gray-300 hover:text-blue-500'
+                className={`rounded-full hover:bg-blue-50 p-0.5 -m-0.5 transition-colors group/status ${checklistComplete ? 'text-blue-500' : 'text-gray-300 hover:text-blue-500'
                   }`}
               >
                 <Circle className="h-[14px] w-[14px] stroke-[2] group-hover/status:hidden" />
@@ -334,63 +316,33 @@ export const VideoCard = React.memo(function VideoCard({
             )}
           </div>
 
-          <div className="flex-1 min-w-0">
-            <h4 className="text-[13px] font-medium text-gray-800 leading-snug">{video.title}</h4>
-          </div>
+          <h4 className="text-[13px] font-medium text-gray-800 leading-snug truncate min-w-0 flex-1">{video.title}</h4>
 
-          {onComplete && (
-            <SimpleTooltip content="Complete" side="top">
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onComplete();
-                }}
-                className="flex-shrink-0 mt-0.5 p-1 rounded-md text-gray-300 hover:text-blue-500 hover:bg-blue-50 transition-colors"
-              >
-                <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
-              </button>
-            </SimpleTooltip>
+          {/* Labels — inline to the right of title */}
+          {hasLabels && (
+            <div className="flex items-center gap-1 shrink-0">
+              {video.labels!.filter(l => l.label).slice(0, 3).map((l) => (
+                <span
+                  key={l.id}
+                  className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium whitespace-nowrap"
+                  style={{
+                    backgroundColor: l.label!.color + "18",
+                    color: l.label!.color,
+                  }}
+                >
+                  {l.label!.name}
+                </span>
+              ))}
+              {video.labels!.filter(l => l.label).length > 3 && (
+                <span className="text-[10px] text-gray-400">+{video.labels!.filter(l => l.label).length - 3}</span>
+              )}
+            </div>
           )}
-        </div>
 
-        {/* Metadata row: due date, checklist, comments, attachments */}
-        {(video.due_date || checklistStats.total > 0 || (video.comment_count && video.comment_count > 0) || (video.attachments && video.attachments.length > 0)) && (
-          <div className="flex items-center gap-3 mt-2.5 ml-[22px] text-[11px] text-gray-500">
-            {video.due_date && (
-              <span className={`flex items-center gap-1 ${new Date(video.due_date) < new Date() ? 'text-red-500' : ''}`}>
-                <Calendar className="h-3.5 w-3.5" />
-                <span>{format(new Date(video.due_date), "MMM d")}</span>
-              </span>
-            )}
-
-            {checklistStats.total > 0 && (
-              <span className={`flex items-center gap-1 ${checklistComplete ? 'text-blue-500' : ''}`}>
-                <Check className="h-3.5 w-3.5" strokeWidth={2} />
-                <span>{checklistStats.completed}/{checklistStats.total}</span>
-              </span>
-            )}
-
-            {video.comment_count && video.comment_count > 0 ? (
-              <span className="flex items-center gap-1">
-                <svg className="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor"><path d="M2.5 3A1.5 1.5 0 0 0 1 4.5v5A1.5 1.5 0 0 0 2.5 11H4v2.5l3.5-2.5h4A1.5 1.5 0 0 0 13 9.5v-5A1.5 1.5 0 0 0 11.5 3h-9z" /></svg>
-                <span>{video.comment_count}</span>
-              </span>
-            ) : null}
-
-            {video.attachments && video.attachments.length > 0 && (
-              <span className="flex items-center gap-1">
-                <Paperclip className="h-3.5 w-3.5" />
-                <span>{video.attachments.length}</span>
-              </span>
-            )}
-          </div>
-        )}
-
-        {/* Assignee avatars row */}
-        {video.assignees && video.assignees.length > 0 && (
-          <div className="flex items-center mt-2.5 ml-[22px]">
-            <div className="flex -space-x-1.5">
-              {video.assignees.slice(0, 4).map((assignee) => {
+          {/* Assignee avatars — inline */}
+          {video.assignees && video.assignees.length > 0 && (
+            <div className="flex -space-x-1.5 shrink-0">
+              {video.assignees.slice(0, 3).map((assignee) => {
                 const u = assignee.user;
                 const name = (u?.full_name || u?.email || "").trim();
                 const initials = name.length >= 2
@@ -400,23 +352,71 @@ export const VideoCard = React.memo(function VideoCard({
                 return (
                   <SimpleTooltip key={assignee.id} content={u?.full_name || u?.email || "Unknown"} side="bottom">
                     <div
-                      className="w-6 h-6 rounded-full overflow-hidden bg-blue-500 flex items-center justify-center border-[1.5px] border-white"
+                      className="w-5.5 h-5.5 rounded-full overflow-hidden bg-blue-500 flex items-center justify-center border-[1.5px] border-white"
+                      style={{ width: 22, height: 22 }}
                     >
                       {u?.avatar_url ? (
                         <img src={u.avatar_url} alt={name} className="w-full h-full object-cover" />
                       ) : (
-                        <span className="text-[9px] font-semibold text-white leading-none">{initials}</span>
+                        <span className="text-[8px] font-semibold text-white leading-none">{initials}</span>
                       )}
                     </div>
                   </SimpleTooltip>
                 );
               })}
-              {video.assignees.length > 4 && (
-                <div className="w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center border-[1.5px] border-white">
-                  <span className="text-[9px] font-medium text-gray-500">+{video.assignees.length - 4}</span>
+              {video.assignees.length > 3 && (
+                <div className="rounded-full bg-gray-100 flex items-center justify-center border-[1.5px] border-white" style={{ width: 22, height: 22 }}>
+                  <span className="text-[8px] font-medium text-gray-500">+{video.assignees.length - 3}</span>
                 </div>
               )}
             </div>
+          )}
+
+          {onComplete && (
+            <SimpleTooltip content="Complete" side="top">
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onComplete();
+                }}
+                className="flex-shrink-0 p-1 rounded-md text-gray-300 hover:text-blue-500 hover:bg-blue-50 transition-colors"
+              >
+                <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
+              </button>
+            </SimpleTooltip>
+          )}
+        </div>
+
+        {/* Metadata row: due date, checklist, comments, attachments */}
+        {(video.due_date || checklistStats.total > 0 || (video.comment_count && video.comment_count > 0) || (video.attachments && video.attachments.length > 0)) && (
+          <div className="flex items-center gap-3 mt-1.5 ml-[22px] text-[11px] text-gray-400">
+            {video.due_date && (
+              <span className={`flex items-center gap-1 ${new Date(video.due_date) < new Date() ? 'text-red-500' : ''}`}>
+                <Calendar className="h-3 w-3" />
+                <span>{format(new Date(video.due_date), "MMM d")}</span>
+              </span>
+            )}
+
+            {checklistStats.total > 0 && (
+              <span className={`flex items-center gap-1 ${checklistComplete ? 'text-blue-500' : ''}`}>
+                <Check className="h-3 w-3" strokeWidth={2} />
+                <span>{checklistStats.completed}/{checklistStats.total}</span>
+              </span>
+            )}
+
+            {video.comment_count && video.comment_count > 0 ? (
+              <span className="flex items-center gap-1">
+                <svg className="h-3 w-3" viewBox="0 0 16 16" fill="currentColor"><path d="M2.5 3A1.5 1.5 0 0 0 1 4.5v5A1.5 1.5 0 0 0 2.5 11H4v2.5l3.5-2.5h4A1.5 1.5 0 0 0 13 9.5v-5A1.5 1.5 0 0 0 11.5 3h-9z" /></svg>
+                <span>{video.comment_count}</span>
+              </span>
+            ) : null}
+
+            {video.attachments && video.attachments.length > 0 && (
+              <span className="flex items-center gap-1">
+                <Paperclip className="h-3 w-3" />
+                <span>{video.attachments.length}</span>
+              </span>
+            )}
           </div>
         )}
       </div>
