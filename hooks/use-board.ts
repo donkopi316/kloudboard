@@ -8,6 +8,7 @@ export function useBoard(projectId?: string) {
   const [boardId, setBoardId] = useState<string>("");
   const [boards, setBoards] = useState<Board[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showDashboard, setShowDashboard] = useState(false);
   const supabase = createClient();
 
   const fetchBoards = useCallback(async () => {
@@ -36,6 +37,10 @@ export function useBoard(projectId?: string) {
         const data = await response.json();
         const fetchedBoards = data.boards || [];
         setBoards(fetchedBoards);
+
+        if (fetchedBoards.length === 0) {
+          setShowDashboard(true);
+        }
 
         // If no board is selected, select the default board or first board
         const savedBoardId = localStorage.getItem(`selectedBoardId_${projectId}`);
@@ -78,10 +83,15 @@ export function useBoard(projectId?: string) {
 
   const setBoard = useCallback((newBoardId: string) => {
     setBoardId(newBoardId);
+    setShowDashboard(false);
     if (projectId) {
       localStorage.setItem(`selectedBoardId_${projectId}`, newBoardId);
     }
   }, [projectId]);
+
+  const clearBoard = useCallback(() => {
+    setShowDashboard(true);
+  }, []);
 
   const refreshBoards = useCallback(() => {
     fetchBoards();
@@ -96,5 +106,7 @@ export function useBoard(projectId?: string) {
     currentBoard,
     loading,
     refreshBoards,
+    showDashboard,
+    clearBoard,
   };
 }

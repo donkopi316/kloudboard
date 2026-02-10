@@ -359,8 +359,9 @@ export default function ProjectDrivePage() {
       file.mime_type?.startsWith("image/");
     if (isReviewable) {
       setReviewFile(file);
-    } else {
-      setPreviewFile(file);
+    } else if (file.url) {
+      // Non-reviewable files (documents, PDFs, etc.) open directly
+      window.open(file.url, "_blank");
     }
   };
 

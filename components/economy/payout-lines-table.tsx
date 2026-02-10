@@ -252,7 +252,7 @@ export function PayoutLinesTable({
                           <>
                             <DropdownMenuItem onClick={() => onPayout([line.id])} className="text-green-600">
                               <DollarSign className="h-4 w-4 mr-2" />
-                              Mark as Paid
+                              Pay
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => handleDenyOpen(line)} className="text-red-600">
                               <X className="h-4 w-4 mr-2" />

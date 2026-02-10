@@ -8,11 +8,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Circle, Check, X, MessageSquare, ChevronDown, Plus, Users } from "lucide-react";
+import { Circle, Check, X, MessageSquare, ChevronDown, Plus, Users, MoreHorizontal, Trash2, CheckCircle2, Loader2 } from "lucide-react";
 import { VideoWithDetails, VideoChecklistItem, VideoFinancial, KanbanStage } from "@/lib/types/video.types";
 import { VideoCommentsTab } from "./video-comments-tab";
 import { VideoAttachmentsTab } from "./video-attachments-tab";
 import { VideoMetadataSection } from "./video-metadata-section";
+import { VideoCompletionModal } from "./video-completion-modal";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 interface VideoDetailModalProps {
   open: boolean;
@@ -151,6 +153,9 @@ export function VideoDetailModal({
   });
   const [editingFinancial, setEditingFinancial] = useState<VideoFinancial | null>(null);
   const [teamMembers, setTeamMembers] = useState<any[]>([]);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [showCompletionModal, setShowCompletionModal] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -524,6 +529,32 @@ export function VideoDetailModal({
     });
   };
 
+  const handleDeleteVideo = async () => {
+    if (!video) return;
+
+    try {
+      setIsDeleting(true);
+      const response = await apiFetch(`/api/projects/${projectId}/videos/${video.id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+
+      if (response.ok) {
+        toast({ title: "Item deleted" });
+        setShowDeleteConfirm(false);
+        onOpenChange(false);
+        onSuccess();
+      } else {
+        toast({ title: "Failed to delete item", variant: "destructive" });
+      }
+    } catch (error) {
+      console.error("Error deleting video:", error);
+      toast({ title: "Failed to delete item", variant: "destructive" });
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   const calculateFinancialSummary = () => {
     if (!video?.financials) return { income: 0, expenses: 0, net: 0 };
 
@@ -619,6 +650,33 @@ export function VideoDetailModal({
 
                 {/* Title */}
                 <h1 className="text-[20px] font-semibold text-gray-900 leading-tight truncate">{video.title}</h1>
+
+                {/* Actions Menu */}
+                {!previewMode && (
+                  <div className="ml-auto flex-shrink-0">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors">
+                          <MoreHorizontal className="h-4 w-4 text-gray-500" />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-48">
+                        <DropdownMenuItem onClick={() => setShowCompletionModal(true)}>
+                          <CheckCircle2 className="h-4 w-4 mr-2" />
+                          Mark as complete
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          onClick={() => setShowDeleteConfirm(true)}
+                          className="text-red-600 focus:text-red-600 focus:bg-red-50"
+                        >
+                          <Trash2 className="h-4 w-4 mr-2" />
+                          Delete
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -863,6 +921,54 @@ export function VideoDetailModal({
           </div>
         )}
       </DialogContent>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
+        <DialogContent className="sm:max-w-[400px] p-0 gap-0 border-gray-200 rounded-xl shadow-xl">
+          <DialogHeader className="px-5 pt-5 pb-0">
+            <DialogTitle className="text-base font-semibold text-gray-900">Delete item</DialogTitle>
+            <DialogDescription className="text-sm text-gray-500 mt-1">
+              Are you sure you want to delete &apos;{video?.title}&apos;? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="px-5 py-4 flex justify-end gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowDeleteConfirm(false)}
+              disabled={isDeleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={handleDeleteVideo}
+              disabled={isDeleting}
+            >
+              {isDeleting && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              Delete
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Completion Modal */}
+      {video && (
+        <VideoCompletionModal
+          open={showCompletionModal}
+          onOpenChange={setShowCompletionModal}
+          projectId={projectId}
+          videoId={video.id}
+          videoTitle={video.title}
+          currentAssignees={video.assignees}
+          onComplete={() => {
+            setShowCompletionModal(false);
+            onOpenChange(false);
+            onSuccess();
+          }}
+        />
+      )}
     </Dialog>
   );
 }

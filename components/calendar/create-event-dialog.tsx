@@ -678,7 +678,7 @@ export function CreateEventDialog({
                                 value={description}
                                 onChange={(e) => setDescription(e.target.value)}
                                 rows={3}
-                                className="resize-none"
+                                className="resize-none bg-gray-50 border-gray-200"
                             />
                         </div>
 

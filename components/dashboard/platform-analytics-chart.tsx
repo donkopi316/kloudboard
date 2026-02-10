@@ -14,7 +14,7 @@ import {
   Area,
   AreaChart,
 } from "recharts";
-import { BarChart3, LineChart, TrendingUp, ChevronDown, Calendar, AlertCircle } from "lucide-react";
+import { BarChart3, LineChart, TrendingUp, ChevronDown, Calendar as CalendarIcon, AlertCircle } from "lucide-react";
 import { SocialPlatform } from "@/lib/types/social.types";
 import { cn } from "@/lib/utils";
 import {
@@ -24,6 +24,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { Button } from "@/components/ui/button";
+import { format } from "date-fns";
+import type { DateRange } from "react-day-picker";
 
 // Platform colors
 export const PLATFORM_COLORS: Record<SocialPlatform, string> = {
@@ -52,7 +57,8 @@ export type TimePeriod =
   | "6m"
   | "12m"
   | "ytd"
-  | "all";
+  | "all"
+  | "custom";
 
 interface TimePeriodConfig {
   label: string;
@@ -70,6 +76,7 @@ export const TIME_PERIOD_CONFIG: Record<TimePeriod, TimePeriodConfig> = {
   "12m": { label: "Last 12 months", shortLabel: "12 months", days: 365, group: "months" },
   ytd: { label: "Year to date", shortLabel: "YTD", days: 365, group: "other" },
   all: { label: "All time", shortLabel: "All time", days: 3650, group: "other" },
+  custom: { label: "Custom range", shortLabel: "Custom", days: 0, group: "other" },
 };
 
 const TIME_PERIOD_ORDER: TimePeriod[] = ["7d", "14d", "30d", "3m", "6m", "12m", "ytd", "all"];
@@ -121,6 +128,8 @@ export function PlatformAnalyticsChart({
   const [selectedPlatforms, setSelectedPlatforms] = useState<Set<SocialPlatform>>(
     new Set(connectedPlatforms)
   );
+  const [customRange, setCustomRange] = useState<DateRange | undefined>();
+  const [showDatePicker, setShowDatePicker] = useState(false);
 
   useEffect(() => {
     onPlatformSelectionChange?.(Array.from(selectedPlatforms));
@@ -163,6 +172,13 @@ export function PlatformAnalyticsChart({
 
   // Get date range
   const getDateRange = () => {
+    if (timePeriod === "custom" && customRange?.from) {
+      return {
+        start: customRange.from,
+        end: customRange.to || new Date(),
+      };
+    }
+
     const end = new Date();
     const start = new Date();
 
@@ -174,6 +190,15 @@ export function PlatformAnalyticsChart({
     }
 
     return { start, end };
+  };
+
+  const getTimePeriodLabel = () => {
+    if (timePeriod === "custom" && customRange?.from) {
+      const from = format(customRange.from, "MMM d");
+      const to = customRange.to ? format(customRange.to, "MMM d") : "Now";
+      return `${from} – ${to}`;
+    }
+    return TIME_PERIOD_CONFIG[timePeriod].shortLabel;
   };
 
   // Process and prepare chart data
@@ -351,44 +376,86 @@ export function PlatformAnalyticsChart({
           </div>
 
           <div className="flex items-center gap-2">
-            <DropdownMenu>
-              <DropdownMenuTrigger className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-gray-100 hover:bg-gray-200 transition-colors">
-                <Calendar size={12} className="text-muted-foreground" />
-                {TIME_PERIOD_CONFIG[timePeriod].shortLabel}
-                <ChevronDown size={12} />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
-                {recentPeriods.map((period) => (
-                  <DropdownMenuItem
-                    key={period}
-                    onClick={() => setTimePeriod(period)}
-                    className={cn("text-sm", timePeriod === period && "bg-gray-100 font-medium")}
-                  >
-                    {TIME_PERIOD_CONFIG[period].label}
-                  </DropdownMenuItem>
-                ))}
-                <DropdownMenuSeparator />
-                {monthPeriods.map((period) => (
-                  <DropdownMenuItem
-                    key={period}
-                    onClick={() => setTimePeriod(period)}
-                    className={cn("text-sm", timePeriod === period && "bg-gray-100 font-medium")}
-                  >
-                    {TIME_PERIOD_CONFIG[period].label}
-                  </DropdownMenuItem>
-                ))}
-                <DropdownMenuSeparator />
-                {otherPeriods.map((period) => (
-                  <DropdownMenuItem
-                    key={period}
-                    onClick={() => setTimePeriod(period)}
-                    className={cn("text-sm", timePeriod === period && "bg-gray-100 font-medium")}
-                  >
-                    {TIME_PERIOD_CONFIG[period].label}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <Popover open={showDatePicker} onOpenChange={setShowDatePicker}>
+              <DropdownMenu>
+                <DropdownMenuTrigger className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-gray-100 hover:bg-gray-200 transition-colors">
+                  <CalendarIcon size={12} className="text-muted-foreground" />
+                  {getTimePeriodLabel()}
+                  <ChevronDown size={12} />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  {recentPeriods.map((period) => (
+                    <DropdownMenuItem
+                      key={period}
+                      onClick={() => { setTimePeriod(period); setShowDatePicker(false); }}
+                      className={cn("text-sm", timePeriod === period && "bg-gray-100 font-medium")}
+                    >
+                      {TIME_PERIOD_CONFIG[period].label}
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  {monthPeriods.map((period) => (
+                    <DropdownMenuItem
+                      key={period}
+                      onClick={() => { setTimePeriod(period); setShowDatePicker(false); }}
+                      className={cn("text-sm", timePeriod === period && "bg-gray-100 font-medium")}
+                    >
+                      {TIME_PERIOD_CONFIG[period].label}
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  {otherPeriods.map((period) => (
+                    <DropdownMenuItem
+                      key={period}
+                      onClick={() => { setTimePeriod(period); setShowDatePicker(false); }}
+                      className={cn("text-sm", timePeriod === period && "bg-gray-100 font-medium")}
+                    >
+                      {TIME_PERIOD_CONFIG[period].label}
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <PopoverTrigger asChild>
+                    <DropdownMenuItem
+                      onSelect={(e) => { e.preventDefault(); setShowDatePicker(true); }}
+                      className={cn("text-sm", timePeriod === "custom" && "bg-gray-100 font-medium")}
+                    >
+                      <CalendarIcon size={14} className="mr-2" />
+                      Custom range...
+                    </DropdownMenuItem>
+                  </PopoverTrigger>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <PopoverContent className="w-auto p-0" align="end" sideOffset={8}>
+                <div className="p-3">
+                  <Calendar
+                    mode="range"
+                    selected={customRange}
+                    onSelect={(range) => {
+                      setCustomRange(range);
+                      if (range?.from && range?.to) {
+                        setTimePeriod("custom");
+                        setShowDatePicker(false);
+                      }
+                    }}
+                    numberOfMonths={2}
+                    disabled={{ after: new Date() }}
+                  />
+                  <div className="flex items-center justify-between pt-3 border-t mt-2">
+                    <p className="text-xs text-gray-500">
+                      {customRange?.from ? format(customRange.from, "MMM d, yyyy") : "Start date"} — {customRange?.to ? format(customRange.to, "MMM d, yyyy") : "End date"}
+                    </p>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-xs"
+                      onClick={() => { setCustomRange(undefined); setShowDatePicker(false); }}
+                    >
+                      Clear
+                    </Button>
+                  </div>
+                </div>
+              </PopoverContent>
+            </Popover>
 
             <div className="flex items-center bg-gray-100 rounded-lg p-0.5">
               <button

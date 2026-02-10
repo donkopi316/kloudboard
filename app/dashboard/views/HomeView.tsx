@@ -55,6 +55,9 @@ import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { tokenCall } from "@/lib/axios";
 import { KanbanStage } from "@/lib/types/video.types";
+import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useAuth } from "@/contexts/auth-context";
+import { FreelancerHomeView } from "@/components/dashboard/freelancer-home-view";
 
 interface KanbanVideo {
   id: string;
@@ -65,6 +68,10 @@ interface KanbanVideo {
   due_date?: string;
   checklist_stats?: { total: number; completed: number };
   comment_count?: number;
+  assignees?: Array<{
+    user_id: string;
+    user?: { email: string; full_name?: string; avatar_url?: string };
+  }>;
 }
 
 interface InboxItem {
@@ -305,6 +312,10 @@ export default function DashboardPage() {
   const [kanbanVideos, setKanbanVideos] = useState<KanbanVideo[]>([]);
   const [completedVideos, setCompletedVideos] = useState<KanbanVideo[]>([]);
   const [kanbanLoading, setKanbanLoading] = useState(false);
+
+  const { user: authUser } = useAuth();
+  const { can, loading: permissionsLoading, isOwner } = useProjectPermissions(currentProjectId);
+  const isFreelancer = !isOwner && can("economy_view_wallet") && !can("economy_view_overview");
 
   const handleConnect = async (platform: SocialPlatform) => {
     try {
@@ -1044,11 +1055,28 @@ export default function DashboardPage() {
     return num.toLocaleString();
   };
 
+  if (isFreelancer && !permissionsLoading && !loading) {
+    return (
+      <PageLayout>
+        <PageNavbar title="Dashboard" />
+        <PageContent>
+          <FreelancerHomeView
+            userId={authUser?.id}
+            projectId={currentProjectId}
+            kanbanVideos={kanbanVideos}
+            completedVideos={completedVideos}
+            kanbanLoading={kanbanLoading}
+          />
+        </PageContent>
+      </PageLayout>
+    );
+  }
+
   return (
     <PageLayout>
       <PageNavbar title="Dashboard" />
-      <PageContent>
-        <div className="space-y-6">
+      <PageContent className="py-4">
+        <div className="space-y-4">
           {/* Main Grid: Stats + Chart + Sidebar */}
           <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 items-stretch">
             {/* Left Column - Stats + Chart (3/4 width) */}
@@ -1182,7 +1210,7 @@ export default function DashboardPage() {
                       {(() => {
                         const inboxItems = getInboxItems();
                         return inboxItems.length > 0 ? (
-                          <span className="text-xs font-medium text-white bg-gray-900 px-1.5 py-0.5 rounded-full min-w-[20px] text-center">
+                          <span className="text-xs font-medium text-white bg-[#2563EB] px-1.5 py-0.5 rounded-full min-w-[20px] text-center">
                             {inboxItems.length}
                           </span>
                         ) : null;
@@ -1214,12 +1242,12 @@ export default function DashboardPage() {
                               onClick={() => router.push(`/dashboard/board?video=${item.videoId}`)}
                             >
                               <div className="flex items-start gap-3">
-                                <div className="mt-0.5 h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-gray-100">
-                                  {item.type === "overdue" && <AlertCircle className="h-3.5 w-3.5 text-gray-500" />}
-                                  {item.type === "due_soon" && <Clock className="h-3.5 w-3.5 text-gray-500" />}
-                                  {item.type === "incomplete_checklist" && <CheckSquare className="h-3.5 w-3.5 text-gray-500" />}
-                                  {item.type === "needs_review" && <Eye className="h-3.5 w-3.5 text-gray-500" />}
-                                  {item.type === "new_comment" && <MessageSquare className="h-3.5 w-3.5 text-gray-500" />}
+                                <div className="mt-0.5 h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-blue-50">
+                                  {item.type === "overdue" && <AlertCircle className="h-3.5 w-3.5 text-[#2563EB]" />}
+                                  {item.type === "due_soon" && <Clock className="h-3.5 w-3.5 text-[#2563EB]" />}
+                                  {item.type === "incomplete_checklist" && <CheckSquare className="h-3.5 w-3.5 text-[#2563EB]" />}
+                                  {item.type === "needs_review" && <Eye className="h-3.5 w-3.5 text-[#2563EB]" />}
+                                  {item.type === "new_comment" && <MessageSquare className="h-3.5 w-3.5 text-[#2563EB]" />}
                                 </div>
                                 <div className="flex-1 min-w-0">
                                   <p className="text-sm font-medium text-gray-900 truncate">

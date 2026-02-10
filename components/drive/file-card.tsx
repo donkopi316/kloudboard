@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { DriveFile } from "@/lib/types/drive.types";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Folder, File, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FileVideo, FileAudio, FileText, FileSpreadsheet, FileCode, Play, Presentation, Share2, FolderInput, Eye } from "lucide-react";
+import { Folder, File, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FileVideo, FileAudio, FileText, FileSpreadsheet, FileCode, Play, Presentation, Share2, FolderInput } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -212,22 +212,7 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, onReview, 
           getFileIcon()
         )}
 
-        {/* Review button for files */}
-        {file.type === "file" && onReview && (
-          <div
-            className="absolute bottom-1 right-1 z-10 opacity-0 group-hover:opacity-100 transition-opacity"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 bg-white/90 hover:bg-white shadow-sm"
-              onClick={onReview}
-            >
-              <Eye className="h-3.5 w-3.5 text-gray-700" />
-            </Button>
-          </div>
-        )}
+        {/* Review button removed - images/videos open review on click, documents open directly */}
       </div>
 
       <div className="flex items-start gap-1">

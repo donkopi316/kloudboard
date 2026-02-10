@@ -122,7 +122,7 @@ export function ConnectSocialsModal({
         </div>
 
         {/* Platform List */}
-        <div className="px-4 py-4 space-y-2 max-h-[400px] overflow-y-auto">
+        <div className="px-5 py-4 pb-6 space-y-2.5 max-h-[400px] overflow-y-auto">
           {ALL_PLATFORMS.map((platform) => {
             const config = PLATFORM_CONFIGS[platform];
             const connected = isConnected(platform);
@@ -234,10 +234,9 @@ export function ConnectSocialsModal({
               public analytics. Credentials are never stored.
             </p>
             <Button
-              variant="ghost"
               size="sm"
               onClick={onClose}
-              className="text-xs text-gray-500 hover:text-gray-700"
+              className="text-xs font-medium bg-gray-900 text-white hover:bg-gray-800"
             >
               Done
             </Button>

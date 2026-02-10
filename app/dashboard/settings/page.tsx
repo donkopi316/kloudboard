@@ -10,7 +10,7 @@ import { SettingsLayout } from "@/components/settings/settings-layout";
 import { SettingsSkeleton } from "@/components/skeletons/settings-skeleton";
 import { GeneralSection } from "@/components/settings/general-section";
 import { MembersSection } from "@/components/settings/members-section";
-import { RolesSection } from "@/components/settings/roles-section";
+
 import { BillingSection } from "@/components/settings/billing-section";
 
 import { PageLayout, PageNavbar, PageContentFullHeight } from "@/components/page-layout";
@@ -24,7 +24,7 @@ function SettingsPageContent() {
   const searchParams = useSearchParams();
   const section = searchParams.get("section") || "general";
   const { user: authUser, loading: authLoading } = useAuth();
-  const { permissions, loading: permissionsLoading } = useProjectPermissions(currentProject?.id || "");
+  const { permissions, loading: permissionsLoading, can, isOwner } = useProjectPermissions(currentProject?.id || "");
 
   const loadProjectData = useCallback(async () => {
     const savedProjectId = localStorage.getItem("selectedProjectId");
@@ -70,8 +70,6 @@ function SettingsPageContent() {
     return null;
   }
 
-  const isOwner = permissions?.is_owner || false;
-
   const renderSection = () => {
     if (!currentProject) return null;
 
@@ -79,11 +77,9 @@ function SettingsPageContent() {
       case "general":
         return <GeneralSection project={currentProject} onUpdate={loadProjectData} isOwner={isOwner} />;
       case "members":
-        return isOwner ? <MembersSection projectId={currentProject.id} isOwner={isOwner} /> : null;
-      case "roles":
-        return isOwner ? <RolesSection projectId={currentProject.id} /> : null;
+        return can("team_view_members") ? <MembersSection projectId={currentProject.id} isOwner={isOwner} /> : null;
       case "billing":
-        return isOwner ? <BillingSection projectId={currentProject.id} /> : null;
+        return can("settings_manage_billing") ? <BillingSection projectId={currentProject.id} /> : null;
 
       default:
         return <GeneralSection project={currentProject} onUpdate={loadProjectData} isOwner={isOwner} />;
@@ -100,7 +96,7 @@ function SettingsPageContent() {
         {authLoading || loading || permissionsLoading ? (
           <SettingsSkeleton />
         ) : (
-          <SettingsLayout currentSection={section} isOwner={isOwner}>
+          <SettingsLayout currentSection={section} isOwner={isOwner} can={can}>
             {renderSection()}
           </SettingsLayout>
         )}

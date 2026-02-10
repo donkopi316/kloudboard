@@ -113,16 +113,7 @@ function getFileIcon(type: string) {
 }
 
 function getFileColor(type: string): string {
-  switch (type) {
-    case "image": return "text-purple-500 bg-purple-50";
-    case "video": return "text-pink-500 bg-pink-50";
-    case "audio": return "text-orange-500 bg-orange-50";
-    case "pdf": return "text-red-500 bg-red-50";
-    case "archive": return "text-yellow-600 bg-yellow-50";
-    case "code": return "text-green-500 bg-green-50";
-    case "text": return "text-blue-500 bg-blue-50";
-    default: return "text-gray-500 bg-gray-100";
-  }
+  return "text-gray-500 bg-gray-100";
 }
 
 function getFileLabel(type: string): string {
@@ -471,22 +462,11 @@ export function VideoAttachmentsTab({
         accept="image/*,.pdf,.doc,.docx,.txt,.zip,.rar"
       />
 
-      {/* Drive sync button - shown when there are attachments */}
       {attachments.length > 0 && !previewMode && (
-        <div className="flex items-center justify-between mb-3">
+        <div className="mb-3">
           <span className="text-xs text-gray-500">
             {attachments.length} attachment{attachments.length !== 1 ? "s" : ""}
           </span>
-          <button
-            onClick={() => {
-              setSelectedForSync(attachments[0]);
-              setShowDriveSync(true);
-            }}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-gray-600 hover:text-gray-800 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
-          >
-            <HardDrive className="h-3.5 w-3.5" />
-            Sync to Drive
-          </button>
         </div>
       )}
 

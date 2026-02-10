@@ -2,16 +2,18 @@
 
 import { Suspense, useEffect, useState, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, FolderPlus, Trello } from "lucide-react";
+import { Plus, FolderPlus, Trello, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { KanbanBoard, KanbanBoardHandle } from "@/components/videos/kanban-board";
 import { CreateVideoModal } from "@/components/videos/create-video-modal";
 import { VideoDetailModal } from "@/components/videos/video-detail-modal";
 import { KanbanSkeleton } from "@/components/skeletons/kanban-skeleton";
-import { PageLayout, PageNavbar, PageToolbar, PageContentNoScroll } from "@/components/page-layout";
+import { PageLayout, PageNavbar, PageContent, PageContentNoScroll } from "@/components/page-layout";
 import { BoardSelector } from "@/components/board/board-selector";
 import { CreateBoardModal } from "@/components/board/create-board-modal";
 import { EditBoardModal } from "@/components/board/edit-board-modal";
+import { ImportBoardModal } from "@/components/board/import-board-modal";
+import { BoardDashboard } from "@/components/board/board-dashboard";
 import { useAuth } from "@/hooks/use-auth";
 import { useProject } from "@/hooks/use-project";
 import { useBoard } from "@/hooks/use-board";
@@ -19,10 +21,12 @@ import { useBoard } from "@/hooks/use-board";
 function BoardPageContent() {
   const { user, loading: authLoading } = useAuth();
   const { projectId, loading: projectLoading } = useProject();
-  const { boardId, setBoard, boards, currentBoard, loading: boardLoading, refreshBoards } = useBoard(projectId);
+  const { boardId, setBoard, boards, currentBoard, loading: boardLoading, refreshBoards, showDashboard, clearBoard } = useBoard(projectId);
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [createModalStatus, setCreateModalStatus] = useState<string | undefined>();
   const [createBoardModalOpen, setCreateBoardModalOpen] = useState(false);
   const [editBoardModalOpen, setEditBoardModalOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -50,17 +54,24 @@ function BoardPageContent() {
   const previewMode = previewParam !== null && previewParam !== "false";
   const previewVariant = previewParam ? (parseInt(previewParam) || 3) as 1 | 2 | 3 : 3;
 
-  const handleCreateVideo = () => setCreateModalOpen(true);
+  const handleCreateVideo = (status?: string) => {
+    setCreateModalStatus(status);
+    setCreateModalOpen(true);
+  };
   const handleEditVideo = (videoId: string) => {
     setSelectedVideoId(videoId);
     setDetailModalOpen(true);
   };
   const handleManageTemplates = () => router.push("/dashboard/templates");
   const handleSuccess = () => setRefreshKey(prev => prev + 1);
-  const handleNewColumn = () => kanbanRef.current?.startCreatingColumn();
   const handleCreateBoard = () => setCreateBoardModalOpen(true);
   const handleEditBoard = () => setEditBoardModalOpen(true);
   const handleBoardCreated = (newBoardId: string) => {
+    refreshBoards();
+    setBoard(newBoardId);
+  };
+  const handleImportBoard = () => setImportModalOpen(true);
+  const handleImportSuccess = (newBoardId: string) => {
     refreshBoards();
     setBoard(newBoardId);
   };
@@ -97,35 +108,93 @@ function BoardPageContent() {
     );
   }
 
+  if (showDashboard && !loading) {
+    return (
+      <PageLayout>
+        <PageNavbar
+          title="Board"
+          actions={
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 gap-1.5 text-xs"
+                onClick={handleImportBoard}
+              >
+                <Upload className="h-3 w-3" />
+                Import CSV
+              </Button>
+              <Button
+                size="sm"
+                className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
+                onClick={handleCreateBoard}
+              >
+                <Plus className="h-3 w-3" />
+                New board
+              </Button>
+            </div>
+          }
+        />
+        <PageContent className="px-0 py-0">
+          <BoardDashboard
+            boards={boards}
+            onSelectBoard={setBoard}
+            onCreateBoard={handleCreateBoard}
+            onImportCsv={handleImportBoard}
+          />
+        </PageContent>
+
+        <CreateBoardModal
+          open={createBoardModalOpen}
+          onOpenChange={setCreateBoardModalOpen}
+          projectId={projectId}
+          onSuccess={handleBoardCreated}
+        />
+
+        <ImportBoardModal
+          open={importModalOpen}
+          onOpenChange={setImportModalOpen}
+          projectId={projectId}
+          onSuccess={handleImportSuccess}
+        />
+      </PageLayout>
+    );
+  }
+
   return (
     <PageLayout>
-      <PageNavbar title="Board" />
-
-      <PageToolbar>
-        <div className="flex items-center justify-between w-full">
-          <div className="flex items-center gap-2">
+      <PageNavbar
+        title={
+          <div className="flex items-center gap-1">
+            <button
+              onClick={clearBoard}
+              className="text-gray-400 hover:text-gray-600 transition-colors"
+            >
+              Board
+            </button>
+            <span className="text-gray-300 mx-0.5">/</span>
             <BoardSelector
               boards={boards}
               selectedBoardId={boardId}
               onSelectBoard={setBoard}
               onCreateBoard={handleCreateBoard}
               onEditBoard={handleEditBoard}
-              onAddColumn={handleNewColumn}
               onManageTemplates={handleManageTemplates}
               loading={boardLoading}
             />
           </div>
+        }
+        actions={
           <Button
-            variant="outline"
             size="sm"
-            className="h-9 gap-2"
-            onClick={handleCreateVideo}
+            className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
+            onClick={() => handleCreateVideo()}
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-3 w-3" />
             New Item
           </Button>
-        </div>
-      </PageToolbar>
+        }
+      />
 
       <PageContentNoScroll>
         <div className="h-full">
@@ -150,6 +219,7 @@ function BoardPageContent() {
         open={createModalOpen}
         onOpenChange={setCreateModalOpen}
         projectId={projectId}
+        initialStatus={createModalStatus}
         onSuccess={handleSuccess}
       />
 
@@ -181,6 +251,13 @@ function BoardPageContent() {
           onSuccess={refreshBoards}
         />
       )}
+
+      <ImportBoardModal
+        open={importModalOpen}
+        onOpenChange={setImportModalOpen}
+        projectId={projectId}
+        onSuccess={handleImportSuccess}
+      />
     </PageLayout>
   );
 }

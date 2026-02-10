@@ -1,16 +1,9 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 
 import { apiFetch } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -23,7 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2, AlertTriangle, Camera, Trash2 } from "lucide-react";
+import { Loader2, Camera, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { createClient } from "@/lib/supabase/client";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -39,23 +32,65 @@ export function GeneralSection({
   onUpdate,
   isOwner,
 }: GeneralSectionProps) {
-  const [projectName, setProjectName] = useState(project?.name || "");
-  const [projectDescription, setProjectDescription] = useState(
-    project?.description || "",
-  );
+  const originalName = project?.name || "";
+  const originalDescription = project?.description || "";
+  const [projectName, setProjectName] = useState(originalName);
+  const [projectDescription, setProjectDescription] = useState(originalDescription);
   const [logoUrl, setLogoUrl] = useState(project?.logo_url || null);
   const [saving, setSaving] = useState(false);
+
+  const hasUnsavedChanges = projectName !== originalName || projectDescription !== originalDescription;
+  const hasUnsavedChangesRef = useRef(false);
+  hasUnsavedChangesRef.current = hasUnsavedChanges;
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const [showRemoveLogoDialog, setShowRemoveLogoDialog] = useState(false);
   const [showLeaveDialog, setShowLeaveDialog] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [showDiscardDialog, setShowDiscardDialog] = useState(false);
+  const [pendingNavigation, setPendingNavigation] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
   const supabase = createClient();
   const router = useRouter();
   const { user } = useAuth();
+
+  // Browser tab close / refresh protection
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (hasUnsavedChangesRef.current) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, []);
+
+  // Intercept client-side navigation via link clicks
+  useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      if (!hasUnsavedChangesRef.current) return;
+
+      const anchor = (e.target as HTMLElement).closest("a");
+      if (!anchor) return;
+
+      const href = anchor.getAttribute("href");
+      if (!href || href.startsWith("http") || href.startsWith("#")) return;
+
+      // Same page link, ignore
+      if (href === "/dashboard/settings" || href.startsWith("/dashboard/settings?section=general")) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      setPendingNavigation(href);
+      setShowDiscardDialog(true);
+    };
+
+    document.addEventListener("click", handleClick, true);
+    return () => document.removeEventListener("click", handleClick, true);
+  }, []);
 
   const getInitials = (name: string) => {
     return name
@@ -293,201 +328,226 @@ export function GeneralSection({
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-xl font-semibold text-foreground">General</h1>
-        <p className="text-sm text-gray-500 mt-1">
-          Manage your project's basic information
-        </p>
-        <p className="text-sm mt-8" style={{ color: "white" }}>
-          Manage who has access to this project
-        </p>
-      </div>
-
-      <div className="space-y-4">
-        <h2 className="text-sm font-medium text-gray-500">Project Logo</h2>
-        <div className="flex items-center gap-4">
-          <div className="relative group">
-            <Avatar className="h-16 w-16 rounded-xl border border-gray-100">
-              <AvatarImage
-                src={logoUrl || "/logo.png"}
-                alt={projectName}
-                className="object-contain"
-              />
-              <AvatarFallback className="text-lg rounded-xl bg-primary/10 text-primary">
-                {getInitials(projectName)}
-              </AvatarFallback>
-            </Avatar>
-
-            {uploadingLogo && (
-              <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-xl">
-                <Loader2 className="h-5 w-5 animate-spin text-white" />
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploadingLogo}
-              className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-            >
-              <Camera className="h-5 w-5 text-white" />
-            </button>
+      {/* Project Details Card */}
+      <div className="border border-gray-200 rounded-xl overflow-hidden">
+        {/* Logo Row */}
+        <div className="flex gap-8 px-6 py-5">
+          <div className="w-48 flex-shrink-0 pt-1">
+            <h3 className="text-sm font-medium text-foreground">Project Logo</h3>
+            <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+              Square image, at least 200×200px. Max 5MB.
+            </p>
           </div>
+          <div className="flex-1">
+            <div className="flex items-center gap-4">
+              <div className="relative group">
+                <Avatar className="h-14 w-14 rounded-xl border border-gray-200">
+                  <AvatarImage
+                    src={logoUrl || "/logo.png"}
+                    alt={projectName}
+                    className="object-contain"
+                  />
+                  <AvatarFallback className="text-lg rounded-xl bg-primary/10 text-primary">
+                    {getInitials(projectName)}
+                  </AvatarFallback>
+                </Avatar>
 
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml"
-            onChange={handleLogoUpload}
-            className="hidden"
-          />
+                {uploadingLogo && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-xl">
+                    <Loader2 className="h-5 w-5 animate-spin text-white" />
+                  </div>
+                )}
 
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploadingLogo}
+                  className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                >
+                  <Camera className="h-5 w-5 text-white" />
+                </button>
+
+                {logoUrl && !uploadingLogo && (
+                  <button
+                    type="button"
+                    onClick={() => setShowRemoveLogoDialog(true)}
+                    className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-white border border-gray-200 shadow-sm flex items-center justify-center hover:bg-red-50 hover:border-red-200 transition-colors"
+                  >
+                    <X className="h-3 w-3 text-gray-500 hover:text-red-500" />
+                  </button>
+                )}
+              </div>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml"
+                onChange={handleLogoUpload}
+                className="hidden"
+              />
+
+            </div>
+          </div>
+        </div>
+
+        {/* Name Row */}
+        <div className="flex gap-8 px-6 py-5">
+          <div className="w-48 flex-shrink-0 pt-2">
+            <Label htmlFor="projectName" className="text-sm font-medium text-foreground">
+              Project Name
+            </Label>
+            <p className="text-xs text-muted-foreground mt-1">
+              The name shown across the app
+            </p>
+          </div>
+          <div className="flex-1 max-w-sm">
+            <Input
+              id="projectName"
+              value={projectName}
+              onChange={(e) => setProjectName(e.target.value)}
+              placeholder="My Project"
+            />
+          </div>
+        </div>
+
+        {/* Description Row */}
+        <div className="flex gap-8 px-6 py-5">
+          <div className="w-48 flex-shrink-0 pt-2">
+            <Label htmlFor="projectDescription" className="text-sm font-medium text-foreground">
+              Description
+            </Label>
+            <p className="text-xs text-muted-foreground mt-1">
+              A short summary of your project
+            </p>
+          </div>
+          <div className="flex-1 max-w-md">
+            <Textarea
+              id="projectDescription"
+              value={projectDescription}
+              onChange={(e) => setProjectDescription(e.target.value)}
+              placeholder="Describe your project..."
+              rows={3}
+              className="resize-none"
+            />
+          </div>
+        </div>
+
+        {/* Save Footer */}
+        <div className="border-t border-gray-200 bg-gray-50/50 px-6 py-3 flex items-center justify-between">
+          <div>
+            {hasUnsavedChanges && (
+              <p className="text-xs text-amber-600 font-medium">You have unsaved changes</p>
+            )}
+          </div>
           <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploadingLogo}
-            >
-              {uploadingLogo ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                "Upload"
-              )}
-            </Button>
-
-            {logoUrl && (
+            {hasUnsavedChanges && (
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                onClick={handleRemoveLogo}
-                disabled={uploadingLogo}
-                className="text-muted-foreground hover:text-destructive"
+                onClick={() => {
+                  setProjectName(originalName);
+                  setProjectDescription(originalDescription);
+                }}
+                disabled={saving}
               >
-                Remove
+                Discard
               </Button>
             )}
+            <Button
+              type="button"
+              variant="dark"
+              size="sm"
+              onClick={handleSave}
+              disabled={saving || !hasUnsavedChanges}
+            >
+              {saving ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                "Save Changes"
+              )}
+            </Button>
           </div>
         </div>
-        <p className="text-xs text-gray-500 mt-1">
-          Square image, at least 200×200px. Max 5MB.
-        </p>
       </div>
 
-      <div className="border-t border-gray-100" />
-
-      <div className="space-y-4">
-        <h2 className="text-sm font-medium text-gray-500">Project Details</h2>
-
-        <div className="space-y-2">
-          <Label htmlFor="projectName" className="text-sm">
-            Name
-          </Label>
-          <Input
-            id="projectName"
-            value={projectName}
-            onChange={(e) => setProjectName(e.target.value)}
-            placeholder="My Project"
-            className="max-w-md"
-          />
+      {/* Danger Zone Card */}
+      <div className="border border-red-200 rounded-xl overflow-hidden bg-red-50/40">
+        <div className="px-6 py-4">
+          <h3 className="text-sm font-semibold text-red-600">Danger Zone</h3>
         </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="projectDescription" className="text-sm">
-            Description
-          </Label>
-          <Textarea
-            id="projectDescription"
-            value={projectDescription}
-            onChange={(e) => setProjectDescription(e.target.value)}
-            placeholder="Describe your project..."
-            rows={3}
-            className="max-w-md resize-none"
-          />
-        </div>
-
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={saving}
-          className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border-0 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          style={{
-            width: "120px",
-            height: "30px",
-            padding: 0,
-            fontSize: "13px",
-            background: "#2463eb",
-            color: "#fff",
-          }}
-        >
-          {saving ? (
-            <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Saving...
-            </>
+        <div className="bg-white border-t border-red-200">
+          {isOwner ? (
+            <div className="flex items-center justify-between px-6 py-4">
+              <div>
+                <p className="text-sm font-medium text-gray-900">
+                  Delete project
+                </p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Permanently delete this project and all associated data
+                </p>
+              </div>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => setShowDeleteDialog(true)}
+              >
+                Delete Project
+              </Button>
+            </div>
           ) : (
-            "Save Changes"
+            <div className="flex items-center justify-between px-6 py-4">
+              <div>
+                <p className="text-sm font-medium text-gray-900">Leave project</p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Leave this project and lose access to all content
+                </p>
+              </div>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => setShowLeaveDialog(true)}
+              >
+                Leave Project
+              </Button>
+            </div>
           )}
-        </button>
+        </div>
       </div>
 
-      <div className="border-t border-gray-100" />
-
-      <div className="space-y-4">
-        <h2 className="text-[15px] font-medium text-[#ef4444] mb-2">
-          Danger Zone
-        </h2>
-        {isOwner ? (
-          <div
-            className="flex items-center justify-between px-4 py-2 border rounded-lg"
-            style={{ borderColor: "#fca5a5", background: "#fef6f6" }}
-          >
-            <div>
-              <p className="text-[15px] font-semibold text-gray-900 mb-0">
-                Delete project
-              </p>
-              <p className="text-[14px] text-[#64748b] font-normal mt-1 mb-0">
-                Permanently delete this project and all data
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowDeleteDialog(true)}
-              className="rounded-md text-white text-[14px] font-medium px-5 py-[7px] border-0 transition-colors"
-              style={{
-                background: "#ef4444",
-                minWidth: 70,
-                height: 32,
-                cursor: "pointer",
+      <Dialog open={showRemoveLogoDialog} onOpenChange={setShowRemoveLogoDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Remove Logo</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to remove the project logo? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setShowRemoveLogoDialog(false)}
+              disabled={uploadingLogo}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                setShowRemoveLogoDialog(false);
+                handleRemoveLogo();
               }}
-              onMouseOver={(e) =>
-                (e.currentTarget.style.background = "#dc2626")
-              }
-              onMouseOut={(e) => (e.currentTarget.style.background = "#ef4444")}
+              disabled={uploadingLogo}
+              className="bg-red-600 text-white hover:bg-red-700"
             >
-              Delete
-            </button>
-          </div>
-        ) : (
-          <div className="flex items-center justify-between py-3 px-4 border border-[#FECACA] rounded-lg bg-[#FEF2F2]">
-            <div>
-              <p className="text-lg font-bold text-gray-900">Leave project</p>
-              <p className="text-sm text-gray-500 font-normal">
-                Leave this project and lose access
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowLeaveDialog(true)}
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-md bg-[#EF4444] text-white text-base font-semibold px-4 py-2 border-0 hover:bg-[#DC2626] active:bg-[#B91C1C] transition-colors"
-            >
-              Leave
-            </button>
-          </div>
-        )}
-      </div>
+              {uploadingLogo && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Remove Logo
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={showLeaveDialog} onOpenChange={setShowLeaveDialog}>
         <DialogContent>
@@ -549,36 +609,72 @@ export function GeneralSection({
                 onChange={(e) => setDeleteConfirmation(e.target.value)}
                 placeholder="Enter project name"
                 autoComplete="off"
-                className="h-11 border border-gray-300 rounded-lg placeholder:text-gray-400 placeholder:italic"
+                className="h-11 border border-[#E4E7EB] rounded-lg placeholder:text-[#9CA3AF]"
               />
             </div>
           </div>
 
           <DialogFooter>
-            <button
-              type="button"
+            <Button
+              variant="outline"
               onClick={() => {
                 setShowDeleteDialog(false);
                 setDeleteConfirmation("");
               }}
               disabled={deleting}
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-white text-gray-700 text-base font-medium px-4 py-2 border border-gray-300 hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Cancel
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="destructive"
               onClick={handleDeleteProject}
               disabled={deleting || deleteConfirmation !== project?.name}
-              className={`inline-flex items-center justify-center whitespace-nowrap rounded-lg text-white text-base font-semibold px-4 py-2 border-0 transition-colors ${
-                deleting || deleteConfirmation !== project?.name
-                  ? "bg-[#FCA5A5] cursor-not-allowed"
-                  : "bg-[#EF4444] hover:bg-[#DC2626] active:bg-[#B91C1C]"
-              }`}
             >
               {deleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Delete Project
-            </button>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showDiscardDialog} onOpenChange={(open) => {
+        if (!open) {
+          setShowDiscardDialog(false);
+          setPendingNavigation(null);
+        }
+      }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Discard Changes</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to discard your unsaved changes?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setShowDiscardDialog(false);
+                setPendingNavigation(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              className="bg-red-600 text-white hover:bg-red-700"
+              onClick={() => {
+                setProjectName(originalName);
+                setProjectDescription(originalDescription);
+                setShowDiscardDialog(false);
+                if (pendingNavigation) {
+                  const nav = pendingNavigation;
+                  setPendingNavigation(null);
+                  router.push(nav);
+                }
+              }}
+            >
+              Discard
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

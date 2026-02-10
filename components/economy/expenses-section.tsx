@@ -76,11 +76,11 @@ export function ExpensesSection({ expenses, timeFilter, onTimeFilterChange, onAd
             </thead>
             <tbody className="bg-white divide-y divide-gray-100">
               {expenses.map((item) => (
-                <tr key={item.id} className="hover:bg-gray-50 transition-colors">
-                  <td className="py-3 px-4 text-sm text-gray-500">
+                <tr key={item.id} className="group hover:bg-gray-50 transition-colors">
+                  <td className="py-3.5 px-4 text-sm text-gray-500">
                     {formatDate(item.date)}
                   </td>
-                  <td className="py-3 px-4 text-sm text-gray-900">
+                  <td className="py-3.5 px-4 text-sm text-gray-900">
                     <div className="flex items-center gap-2">
                       {item.name}
                       {item.is_recurring && (
@@ -91,11 +91,11 @@ export function ExpensesSection({ expenses, timeFilter, onTimeFilterChange, onAd
                       )}
                     </div>
                   </td>
-                  <td className="py-3 px-4 text-sm text-right font-medium text-red-600">
+                  <td className="py-3.5 px-4 text-sm text-right font-medium text-red-600">
                     -{formatCurrency(item.amount)}
                   </td>
-                  <td className="py-3 px-4 text-right">
-                    <div className="flex items-center justify-end gap-1">
+                  <td className="py-3.5 px-4 text-right">
+                    <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                       <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => onEdit(item)}>
                         <Edit2 className="h-4 w-4" />
                       </Button>

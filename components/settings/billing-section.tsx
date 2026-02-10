@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 
 import { apiFetch } from "@/lib/api-client";
-import { Loader2 } from "lucide-react";
+import { Loader2, CreditCard } from "lucide-react";
 import { PRICING, IS_BETA } from "@/lib/pricing";
 import { createClient } from "@/lib/supabase/client";
 
@@ -97,14 +97,9 @@ export function BillingSection({ projectId }: BillingSectionProps) {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-lg font-semibold text-gray-900">Billing</h1>
-        <p className="text-sm text-gray-500 mt-1">Subscription and usage</p>
-      </div>
-
+    <div>
       {IS_BETA && (
-        <div className="flex items-center gap-3 py-3 px-4 bg-green-50 border border-green-100 rounded-lg">
+        <div className="flex items-center gap-3 py-3 px-4 bg-green-50 border border-green-100 rounded-xl mb-6">
           <div className="h-2 w-2 bg-green-500 rounded-full" />
           <p className="text-sm text-green-800">
             <span className="font-medium">Beta Access</span> — Everything free, no credit card needed
@@ -112,38 +107,55 @@ export function BillingSection({ projectId }: BillingSectionProps) {
         </div>
       )}
 
-      <div className="grid grid-cols-3 gap-px bg-gray-200 rounded-lg overflow-hidden border border-gray-200">
-        <div className="bg-white p-5">
-          <p className="text-2xl font-semibold text-gray-900">{teamMembers.length}</p>
-          <p className="text-sm text-gray-500 mt-1">Team Members</p>
-        </div>
-        <div className="bg-white p-5">
-          <p className="text-2xl font-semibold text-gray-900">{freelancers.length}</p>
-          <p className="text-sm text-gray-500 mt-1">Freelancers</p>
-        </div>
-        <div className="bg-white p-5">
-          <p className="text-2xl font-semibold text-gray-900">{guests.length}</p>
-          <p className="text-sm text-gray-500 mt-1">Guests</p>
+      {/* Current Plan */}
+      <div className="py-6">
+        <div className="flex gap-8">
+          <div className="w-44 flex-shrink-0 pt-0.5">
+            <h3 className="text-sm font-medium text-foreground">Current Plan</h3>
+            <p className="text-xs text-muted-foreground mt-1">
+              Your current subscription
+            </p>
+          </div>
+          <div className="flex-1">
+            <div className="flex items-baseline gap-1">
+              <span className="text-2xl font-semibold text-gray-900">$0</span>
+              <span className="text-muted-foreground text-sm">/month</span>
+              {IS_BETA && (
+                <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium uppercase tracking-wide bg-green-100 text-green-700">Beta</span>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 
-      <div className="bg-gray-50 rounded-xl p-5">
-        <div className="flex items-baseline gap-1 mb-4">
-          <span className="text-2xl font-semibold text-gray-900">$0</span>
-          <span className="text-gray-500">/month</span>
-          <span className="text-xs text-gray-400 ml-2">{IS_BETA ? '(Beta)' : ''}</span>
-        </div>
-        <div className="space-y-2 text-sm">
-          {[
-            { label: 'Team members', value: IS_BETA ? 'Unlimited' : `${PRICING.FREE_TEAM_MEMBERS} included` },
-            { label: 'Freelancers', value: IS_BETA ? 'Unlimited' : `${PRICING.FREE_FREELANCERS} included` },
-            { label: 'Guests', value: 'Unlimited' },
-          ].map(({ label, value }) => (
-            <div key={label} className="flex justify-between">
-              <span className="text-gray-500">{label}</span>
-              <span className="text-gray-900 font-medium">{value}</span>
+      <div className="border-t border-gray-200" />
+
+      {/* Usage */}
+      <div className="py-6">
+        <div className="flex gap-8">
+          <div className="w-44 flex-shrink-0 pt-0.5">
+            <h3 className="text-sm font-medium text-foreground">Usage</h3>
+            <p className="text-xs text-muted-foreground mt-1">
+              Current seat usage
+            </p>
+          </div>
+          <div className="flex-1">
+            <div className="border border-gray-200 rounded-xl overflow-hidden">
+              {[
+                { label: 'Team Members', count: teamMembers.length, limit: IS_BETA ? 'Unlimited' : `${PRICING.FREE_TEAM_MEMBERS} included` },
+                { label: 'Freelancers', count: freelancers.length, limit: IS_BETA ? 'Unlimited' : `${PRICING.FREE_FREELANCERS} included` },
+                { label: 'Guests', count: guests.length, limit: 'Unlimited' },
+              ].map(({ label, count, limit }, index) => (
+                <div key={label} className={`flex items-center justify-between py-3.5 px-4 ${index < 2 ? 'border-b border-gray-100' : ''}`}>
+                  <div>
+                    <p className="text-sm font-medium text-gray-900">{label}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{limit}</p>
+                  </div>
+                  <span className="text-lg font-semibold text-gray-900 tabular-nums">{count}</span>
+                </div>
+              ))}
             </div>
-          ))}
+          </div>
         </div>
       </div>
     </div>

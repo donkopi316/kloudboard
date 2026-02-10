@@ -104,7 +104,8 @@ export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClear
 
     const renderEvent = (event: CalendarEvent, day: Date) => {
         let style: any = { pointerEvents: 'auto' };
-        let className = "absolute left-1 right-1 text-[11px] p-1.5 rounded cursor-pointer truncate border-l-[3px]";
+        let className = "absolute left-1 right-1 text-[11px] rounded cursor-pointer border-l-[3px] overflow-hidden";
+        let durationMinutes = 0;
 
         let startDateStr: string | undefined;
         let endDateStr: string | undefined;
@@ -133,13 +134,21 @@ export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClear
             const dayStart = startOfDay(day);
 
             const startMinutesFromDayStart = differenceInMinutes(start, dayStart);
-            const durationMinutes = differenceInMinutes(end, start);
+            durationMinutes = differenceInMinutes(end, start);
 
             const pixelsPerMinute = 64 / 60;
 
             style.top = `${startMinutesFromDayStart * pixelsPerMinute}px`;
             style.height = `${Math.max(durationMinutes * pixelsPerMinute, 24)}px`;
             style.zIndex = 30;
+        }
+
+        const isShortEvent = durationMinutes > 0 && durationMinutes < 45;
+
+        if (isShortEvent) {
+            className += " px-1.5 flex items-center leading-none";
+        } else {
+            className += " p-1.5";
         }
 
         if (event.color) {
@@ -165,7 +174,7 @@ export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClear
                 title={event.title}
             >
                 <div className="font-medium truncate">{event.title}</div>
-                {timeDisplay && <div className="text-[9px] text-gray-500 truncate">{timeDisplay}</div>}
+                {timeDisplay && !isShortEvent && <div className="text-[9px] text-gray-500 truncate">{timeDisplay}</div>}
             </div>
         );
     };
@@ -476,7 +485,7 @@ export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClear
                                                                 : 'auto'
                                                         }}
                                                     >
-                                                        <div className="text-xs font-medium text-blue-700 p-1">
+                                                        <div className="text-[11px] font-medium text-blue-700 px-1.5 h-full flex items-center truncate">
                                                             {hour === dragStart.hour && "(New Event)"}
                                                         </div>
                                                     </div>

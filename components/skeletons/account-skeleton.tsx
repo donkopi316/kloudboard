@@ -1,88 +1,245 @@
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export function AccountSkeleton() {
   return (
-    <div className="p-8 space-y-6">
-      <Card>
-        <CardHeader>
-          <Skeleton className="h-6 w-48" />
-          <Skeleton className="h-4 w-64 mt-2" />
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-6">
-            <div className="flex flex-col items-center gap-4 pb-6 border-b">
-              <Skeleton className="h-24 w-24 rounded-full" />
-              <div className="flex gap-2">
-                <Skeleton className="h-9 w-32" />
-                <Skeleton className="h-9 w-24" />
-              </div>
-              <Skeleton className="h-3 w-64" />
-            </div>
+    <div className="space-y-8">
+      {/* Page header */}
+      <div className="space-y-2">
+        <Skeleton className="h-7 w-32 rounded-lg" />
+        <Skeleton className="h-4 w-72 rounded-lg" />
+      </div>
 
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <Skeleton className="h-4 w-24" />
-                <Skeleton className="h-10 w-full" />
-              </div>
-              <Skeleton className="h-10 w-32" />
-              <div className="space-y-2">
-                <Skeleton className="h-4 w-24" />
-                <Skeleton className="h-10 w-full" />
-                <Skeleton className="h-3 w-48" />
-              </div>
-              <div className="space-y-2">
-                <Skeleton className="h-4 w-32" />
-                <Skeleton className="h-10 w-full" />
-              </div>
-            </div>
+      {/* Profile card */}
+      <div className="border border-gray-200/80 rounded-xl overflow-hidden">
+        {/* Avatar row */}
+        <div className="flex gap-8 px-6 py-5">
+          <div className="w-48 flex-shrink-0 space-y-2 pt-1">
+            <Skeleton className="h-4 w-24 rounded-lg" />
+            <Skeleton className="h-3 w-36 rounded-lg" />
           </div>
-        </CardContent>
-      </Card>
+          <div className="flex-1">
+            <Skeleton className="h-16 w-16 rounded-full" />
+          </div>
+        </div>
 
-      <Card>
-        <CardHeader>
-          <Skeleton className="h-6 w-56" />
-          <Skeleton className="h-4 w-72 mt-2" />
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-6">
-            <div className="flex items-center justify-between p-4 border rounded-lg">
-              <div className="space-y-2">
-                <Skeleton className="h-5 w-32" />
-                <Skeleton className="h-4 w-48" />
-              </div>
-              <Skeleton className="h-10 w-28" />
-            </div>
+        {/* Name row */}
+        <div className="flex gap-8 px-6 py-5">
+          <div className="w-48 flex-shrink-0 space-y-2 pt-2">
+            <Skeleton className="h-4 w-20 rounded-lg" />
+            <Skeleton className="h-3 w-28 rounded-lg" />
           </div>
-        </CardContent>
-      </Card>
+          <div className="flex-1 max-w-sm">
+            <Skeleton className="h-10 w-full rounded-lg" />
+          </div>
+        </div>
+
+        {/* Email row */}
+        <div className="flex gap-8 px-6 py-5">
+          <div className="w-48 flex-shrink-0 space-y-2 pt-2">
+            <Skeleton className="h-4 w-16 rounded-lg" />
+            <Skeleton className="h-3 w-32 rounded-lg" />
+          </div>
+          <div className="flex-1 max-w-sm">
+            <Skeleton className="h-10 w-full rounded-lg" />
+          </div>
+        </div>
+
+        {/* Member since row */}
+        <div className="flex gap-8 px-6 py-5">
+          <div className="w-48 flex-shrink-0 pt-2">
+            <Skeleton className="h-4 w-24 rounded-lg" />
+          </div>
+          <div className="flex-1 max-w-sm pt-2">
+            <Skeleton className="h-4 w-40 rounded-lg" />
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="border-t border-gray-100 bg-gray-50/30 px-6 py-3 flex items-center justify-end">
+          <Skeleton className="h-8 w-28 rounded-lg" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function BillingSkeleton() {
+  return (
+    <div className="space-y-8">
+      {/* Page header */}
+      <div className="space-y-2">
+        <Skeleton className="h-7 w-24 rounded-lg" />
+        <Skeleton className="h-4 w-64 rounded-lg" />
+      </div>
+
+      {/* Team Usage card */}
+      <div className="border border-gray-200/80 rounded-xl overflow-hidden">
+        <div className="flex items-center justify-between px-6 py-4">
+          <div className="space-y-1.5">
+            <Skeleton className="h-4 w-24 rounded-lg" />
+            <Skeleton className="h-3 w-48 rounded-lg" />
+          </div>
+          <Skeleton className="h-8 w-32 rounded-lg" />
+        </div>
+
+        <div className="border-t border-gray-100 px-6 py-4 space-y-5">
+          {[1, 2].map((i) => (
+            <div key={i} className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Skeleton className="h-4 w-4 rounded" />
+                  <Skeleton className="h-4 w-28 rounded-lg" />
+                </div>
+                <Skeleton className="h-3 w-20 rounded-lg" />
+              </div>
+              <Skeleton className="h-1.5 w-full rounded-full" />
+            </div>
+          ))}
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Skeleton className="h-4 w-4 rounded" />
+              <Skeleton className="h-4 w-20 rounded-lg" />
+            </div>
+            <Skeleton className="h-5 w-20 rounded-full" />
+          </div>
+        </div>
+
+        <div className="border-t border-gray-100 bg-gray-50/30 px-6 py-3 flex items-center justify-between">
+          <Skeleton className="h-4 w-28 rounded-lg" />
+          <Skeleton className="h-6 w-16 rounded-lg" />
+        </div>
+      </div>
+
+      {/* Subscription card */}
+      <div className="border border-gray-200/80 rounded-xl overflow-hidden">
+        <div className="px-6 py-4 space-y-1.5">
+          <Skeleton className="h-4 w-28 rounded-lg" />
+          <Skeleton className="h-3 w-56 rounded-lg" />
+        </div>
+        <div className="border-t border-gray-100 px-6 py-4">
+          <div className="flex items-center justify-between">
+            <div className="space-y-2">
+              <Skeleton className="h-4 w-32 rounded-lg" />
+              <Skeleton className="h-3 w-48 rounded-lg" />
+            </div>
+            <Skeleton className="h-8 w-28 rounded-lg" />
+          </div>
+        </div>
+      </div>
+
+      {/* Pricing card */}
+      <div className="border border-gray-200/80 rounded-xl overflow-hidden">
+        <div className="px-6 py-4 space-y-1.5">
+          <Skeleton className="h-4 w-32 rounded-lg" />
+          <Skeleton className="h-3 w-48 rounded-lg" />
+        </div>
+        <div className="border-t border-gray-100 px-6 py-4">
+          <div className="grid gap-3 md:grid-cols-3">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="p-4 border border-gray-100 rounded-xl space-y-2.5">
+                <Skeleton className="h-4 w-28 rounded-lg" />
+                <Skeleton className="h-7 w-16 rounded-lg" />
+                <Skeleton className="h-3 w-36 rounded-lg" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function MembersSkeleton() {
+  return (
+    <div className="space-y-8">
+      {/* Page header */}
+      <div className="space-y-2">
+        <Skeleton className="h-7 w-48 rounded-lg" />
+        <Skeleton className="h-4 w-80 rounded-lg" />
+      </div>
+
+      {/* Summary cards */}
+      <div className="grid gap-3 md:grid-cols-3">
+        {[1, 2, 3].map((i) => (
+          <div key={i} className="border border-gray-200/80 rounded-xl p-4 space-y-3">
+            <div className="flex items-center gap-2">
+              <Skeleton className="h-7 w-7 rounded-lg" />
+              <Skeleton className="h-4 w-28 rounded-lg" />
+            </div>
+            <Skeleton className="h-7 w-8 rounded-lg" />
+            <Skeleton className="h-3 w-40 rounded-lg" />
+          </div>
+        ))}
+      </div>
+
+      {/* Project group */}
+      <div className="border border-gray-200/80 rounded-xl overflow-hidden">
+        <div className="px-6 py-4 flex items-center gap-3">
+          <Skeleton className="h-8 w-8 rounded-lg" />
+          <div className="space-y-1.5">
+            <Skeleton className="h-4 w-32 rounded-lg" />
+            <Skeleton className="h-3 w-20 rounded-lg" />
+          </div>
+        </div>
+        <div className="border-t border-gray-100">
+          {[1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className={`flex items-center justify-between px-6 py-3 ${i < 3 ? "border-b border-gray-50" : ""}`}
+            >
+              <div className="flex items-center gap-3">
+                <Skeleton className="h-8 w-8 rounded-full" />
+                <div className="space-y-1.5">
+                  <Skeleton className="h-4 w-32 rounded-lg" />
+                  <Skeleton className="h-3 w-44 rounded-lg" />
+                </div>
+              </div>
+              <Skeleton className="h-5 w-20 rounded-full" />
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
 
 export function NotificationsSkeleton() {
   return (
-    <div className="p-8 space-y-6">
+    <div className="space-y-8">
+      {/* Page header */}
+      <div className="space-y-2">
+        <Skeleton className="h-7 w-36 rounded-lg" />
+        <Skeleton className="h-4 w-72 rounded-lg" />
+      </div>
+
+      {/* Notification cards */}
       {[1, 2, 3, 4].map((i) => (
-        <Card key={i}>
-          <CardHeader>
-            <Skeleton className="h-6 w-48" />
-            <Skeleton className="h-4 w-96 mt-2" />
-          </CardHeader>
-          <CardContent className="space-y-4">
+        <div key={i} className="border border-gray-200/80 rounded-xl overflow-hidden">
+          <div className="px-6 py-4 flex items-center gap-3">
+            <Skeleton className="h-8 w-8 rounded-lg" />
+            <div className="space-y-1.5">
+              <Skeleton className="h-4 w-36 rounded-lg" />
+              <Skeleton className="h-3 w-56 rounded-lg" />
+            </div>
+          </div>
+          <div className="border-t border-gray-100 px-6 py-4 space-y-4">
             {[1, 2, 3].map((j) => (
               <div key={j} className="flex items-center justify-between">
-                <div className="space-y-2 flex-1">
-                  <Skeleton className="h-4 w-32" />
-                  <Skeleton className="h-3 w-64" />
+                <div className="space-y-1.5">
+                  <Skeleton className="h-4 w-32 rounded-lg" />
+                  <Skeleton className="h-3 w-52 rounded-lg" />
                 </div>
-                <Skeleton className="h-6 w-12 rounded-full" />
+                <Skeleton className="h-5 w-9 rounded-full" />
               </div>
             ))}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       ))}
+
+      {/* Save footer */}
+      <div className="border border-gray-200/80 rounded-xl bg-gray-50/30 px-6 py-3 flex items-center justify-end">
+        <Skeleton className="h-8 w-28 rounded-lg" />
+      </div>
     </div>
   );
 }

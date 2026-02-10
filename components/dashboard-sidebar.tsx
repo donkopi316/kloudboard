@@ -24,8 +24,6 @@ import {
   CalendarDays,
   FolderOpen,
   LineChart,
-  Wallet,
-  Users2,
   SlidersHorizontal,
   MessageCircle,
 } from "lucide-react";
@@ -286,8 +284,6 @@ export function DashboardSidebar({
         : "/dashboard/drive",
     },
     { icon: LineChart, label: "Economy", path: "/dashboard/economy" },
-    { icon: Wallet, label: "Payouts", path: "/dashboard/payouts" },
-    { icon: Users2, label: "Members", path: "/dashboard/team" },
     { icon: SlidersHorizontal, label: "Settings", path: "/dashboard/settings" },
   ];
 
@@ -343,8 +339,8 @@ export function DashboardSidebar({
         <div className="px-3 pt-2 pb-1">
           {projects.length === 0 ? (
             <div className="w-full flex items-center gap-2.5 px-3 py-2.5">
-              <Skeleton className="h-7 w-7 rounded-lg shrink-0" />
-              <Skeleton className="h-4 flex-1" />
+              <Skeleton className="h-7 w-7 rounded-lg shrink-0 bg-gray-200/80" />
+              <Skeleton className="h-4 flex-1 bg-gray-200/80" />
             </div>
           ) : (
             <DropdownMenu open={projectDropdownOpen} onOpenChange={setProjectDropdownOpen}>
@@ -379,7 +375,7 @@ export function DashboardSidebar({
                   <ChevronDown size={16} className="text-muted-foreground shrink-0 group-hover:text-gray-600 transition-colors" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-56 p-1.5">
+              <DropdownMenuContent align="start" sideOffset={0} className="w-56 p-1.5">
                 {projects.map((project) => {
                   const isSelected = project.id === currentProjectId;
                   return (
@@ -423,7 +419,7 @@ export function DashboardSidebar({
                     </DropdownMenuItem>
                   );
                 })}
-                <DropdownMenuSeparator className="my-1.5" />
+                <DropdownMenuSeparator className="my-0.5" />
                 <DropdownMenuItem
                   onClick={() => handleProjectChange("__new__")}
                   className="cursor-pointer h-9 px-2.5 rounded-md text-muted-foreground"
@@ -437,7 +433,7 @@ export function DashboardSidebar({
         </div>
 
         {/* Main Navigation */}
-        <div className="flex-1 overflow-y-auto px-3 pt-0 pb-4">
+        <div className="flex-1 overflow-y-auto px-3 pt-1 pb-4">
           <div className="space-y-0.5">
             {navItems.map((item, index) => {
               if ('divider' in item) {

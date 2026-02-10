@@ -11,8 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { RadioGroupItem } from "@/components/ui/radio-group";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -235,115 +234,121 @@ export function ShareDocumentModal({
     return (user?.email || email || "?").charAt(0).toUpperCase();
   };
 
+  const accessOptions: { value: ShareMode; icon: typeof Lock; label: string; desc: string }[] = [
+    { value: "private",  icon: Lock,     label: "Private",          desc: "Only you can access" },
+    { value: "project",  icon: Users,    label: "Project members",  desc: "Anyone in this project can view" },
+    { value: "specific", icon: UserPlus, label: "Specific people",  desc: "Only people you add can access" },
+    { value: "public",   icon: Globe,    label: "Public",           desc: "Anyone with the link can view" },
+  ];
+
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <LinkIcon className="h-5 w-5" />
-            Share "{documentName}"
-          </DialogTitle>
+      <DialogContent className="p-0 gap-0 sm:max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+        <DialogHeader className="sr-only">
+          <DialogTitle>Share document</DialogTitle>
         </DialogHeader>
 
+        {/* Header */}
+        <div className="flex items-center gap-3 px-5 py-4 border-b border-[#E4E7EB]">
+          <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
+            <LinkIcon className="h-4 w-4 text-gray-500" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <h2 className="text-sm font-semibold text-gray-900">Share document</h2>
+            <p className="text-xs text-gray-500 truncate">{documentName}</p>
+          </div>
+          <button onClick={onClose} className="h-7 w-7 rounded-md flex items-center justify-center hover:bg-gray-100 transition-colors text-gray-400 hover:text-gray-600">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
         {loading ? (
-          <div className="py-8 text-center text-muted-foreground">Loading...</div>
+          <div className="py-12 text-center text-sm text-muted-foreground">Loading...</div>
         ) : (
-          <div className="space-y-6">
-            <div className="space-y-3">
-              <Label>Who can access</Label>
-              <RadioGroup
-                value={shareMode}
-                onValueChange={(v) => updateShareMode(v as ShareMode)}
-                className="space-y-2"
-              >
-                <label
-                  className={cn(
-                    "flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors",
-                    shareMode === "private" ? "border-blue-500 bg-blue-50" : "hover:bg-gray-50"
-                  )}
-                >
-                  <RadioGroupItem value="private" />
-                  <Lock className="h-5 w-5 text-gray-500" />
-                  <div className="flex-1">
-                    <div className="font-medium">Private</div>
-                    <div className="text-sm text-muted-foreground">Only you can access</div>
-                  </div>
-                </label>
-
-                <label
-                  className={cn(
-                    "flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors",
-                    shareMode === "project" ? "border-blue-500 bg-blue-50" : "hover:bg-gray-50"
-                  )}
-                >
-                  <RadioGroupItem value="project" />
-                  <Users className="h-5 w-5 text-gray-500" />
-                  <div className="flex-1">
-                    <div className="font-medium">Project members</div>
-                    <div className="text-sm text-muted-foreground">Anyone in this project can view</div>
-                  </div>
-                </label>
-
-                <label
-                  className={cn(
-                    "flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors",
-                    shareMode === "specific" ? "border-blue-500 bg-blue-50" : "hover:bg-gray-50"
-                  )}
-                >
-                  <RadioGroupItem value="specific" />
-                  <UserPlus className="h-5 w-5 text-gray-500" />
-                  <div className="flex-1">
-                    <div className="font-medium">Specific people</div>
-                    <div className="text-sm text-muted-foreground">Only people you add can access</div>
-                  </div>
-                </label>
-
-                <label
-                  className={cn(
-                    "flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors",
-                    shareMode === "public" ? "border-blue-500 bg-blue-50" : "hover:bg-gray-50"
-                  )}
-                >
-                  <RadioGroupItem value="public" />
-                  <Globe className="h-5 w-5 text-gray-500" />
-                  <div className="flex-1">
-                    <div className="font-medium">Public</div>
-                    <div className="text-sm text-muted-foreground">Anyone with the link can view</div>
-                  </div>
-                </label>
-              </RadioGroup>
+          <>
+            {/* Access options */}
+            <div className="px-5 py-4">
+              <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-3">Who can access</p>
+              <div className="space-y-1">
+                {accessOptions.map((opt) => {
+                  const Icon = opt.icon;
+                  const isSelected = shareMode === opt.value;
+                  return (
+                    <label
+                      key={opt.value}
+                      className={cn(
+                        "flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition-all",
+                        isSelected
+                          ? "bg-gray-900/[0.04] ring-1 ring-gray-900/[0.08]"
+                          : "hover:bg-gray-50"
+                      )}
+                    >
+                      <RadioGroupItem
+                        value={opt.value}
+                        checked={isSelected}
+                        onClick={() => updateShareMode(opt.value)}
+                        className="sr-only"
+                      />
+                      <div className={cn(
+                        "h-8 w-8 rounded-lg flex items-center justify-center shrink-0 transition-colors",
+                        isSelected ? "bg-gray-900 text-white" : "bg-gray-100 text-gray-400"
+                      )}>
+                        <Icon className="h-3.5 w-3.5" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className={cn("text-[13px] font-medium", isSelected ? "text-gray-900" : "text-gray-700")}>
+                          {opt.label}
+                        </div>
+                        <div className="text-[11px] text-gray-400">{opt.desc}</div>
+                      </div>
+                      {isSelected && (
+                        <div className="h-4 w-4 rounded-full bg-gray-900 flex items-center justify-center shrink-0">
+                          <Check className="h-2.5 w-2.5 text-white" />
+                        </div>
+                      )}
+                    </label>
+                  );
+                })}
+              </div>
             </div>
 
+            {/* Share link */}
             {shareMode !== "private" && shareToken && (
-              <div className="space-y-2">
-                <Label>Share link</Label>
-                <div className="flex gap-2">
+              <div className="px-5 pb-4">
+                <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-2">Share link</p>
+                <div className="flex gap-1.5">
                   <Input
                     value={getShareUrl()}
                     readOnly
-                    className="text-sm bg-gray-50"
+                    className="text-xs bg-gray-50 border-[#E4E7EB] h-8 font-mono text-gray-500"
                   />
-                  <Button variant="outline" size="icon" onClick={copyLink}>
-                    {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 px-3 border-[#E4E7EB] shrink-0 gap-1.5 text-xs"
+                    onClick={copyLink}
+                  >
+                    {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                    {copied ? "Copied" : "Copy"}
                   </Button>
                 </div>
               </div>
             )}
 
+            {/* People with access */}
             {(shareMode === "specific" || shares.length > 0) && (
-              <div className="space-y-3">
-                <Label>People with access</Label>
-                
-                <div className="flex gap-2">
+              <div className="px-5 pb-4">
+                <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-2">People with access</p>
+                <div className="flex gap-1.5 mb-3">
                   <Input
                     value={newShareEmail}
                     onChange={(e) => setNewShareEmail(e.target.value)}
                     placeholder="Email address"
-                    className="flex-1"
+                    className="flex-1 h-8 text-xs border-[#E4E7EB]"
                     onKeyDown={(e) => e.key === "Enter" && addShare()}
                   />
                   <Select value={newSharePermission} onValueChange={(v: any) => setNewSharePermission(v)}>
-                    <SelectTrigger className="w-28">
+                    <SelectTrigger className="w-24 h-8 text-xs border-[#E4E7EB]">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -352,52 +357,50 @@ export function ShareDocumentModal({
                       <SelectItem value="edit">Edit</SelectItem>
                     </SelectContent>
                   </Select>
-                  <Button onClick={addShare} disabled={!newShareEmail.trim() || saving}>
+                  <Button size="sm" className="h-8 px-3 text-xs" onClick={addShare} disabled={!newShareEmail.trim() || saving}>
                     Add
                   </Button>
                 </div>
 
                 {shares.length > 0 && (
-                  <div className="space-y-2 max-h-48 overflow-y-auto">
+                  <div className="space-y-1 max-h-44 overflow-y-auto">
                     {shares.map((share) => (
                       <div
                         key={share.id}
-                        className="flex items-center gap-3 p-2 rounded-lg bg-gray-50"
+                        className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-gray-50 transition-colors group"
                       >
-                        <Avatar className="h-8 w-8">
+                        <Avatar className="h-7 w-7">
                           <AvatarImage src={share.user?.avatar_url} />
-                          <AvatarFallback className="text-xs">
+                          <AvatarFallback className="text-[10px] bg-gray-100 text-gray-500">
                             {getUserInitials(share.user, share.email || undefined)}
                           </AvatarFallback>
                         </Avatar>
                         <div className="flex-1 min-w-0">
-                          <div className="text-sm font-medium truncate">
+                          <div className="text-xs font-medium text-gray-700 truncate">
                             {share.user?.full_name || share.user?.email || share.email}
                           </div>
                           {share.user?.full_name && (
-                            <div className="text-xs text-muted-foreground truncate">
+                            <div className="text-[11px] text-gray-400 truncate">
                               {share.user.email}
                             </div>
                           )}
                         </div>
-                        <Badge variant="secondary" className="text-xs">
+                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-5 bg-gray-100 text-gray-500 font-normal">
                           {share.can_edit ? "Edit" : share.can_comment ? "Comment" : "View"}
                         </Badge>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
+                        <button
+                          className="h-6 w-6 rounded-md flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-gray-200 transition-all text-gray-400"
                           onClick={() => removeShare(share.id)}
                         >
-                          <X className="h-4 w-4" />
-                        </Button>
+                          <Trash2 className="h-3 w-3" />
+                        </button>
                       </div>
                     ))}
                   </div>
                 )}
               </div>
             )}
-          </div>
+          </>
         )}
       </DialogContent>
     </Dialog>

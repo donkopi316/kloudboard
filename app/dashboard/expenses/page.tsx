@@ -5,15 +5,34 @@ export const dynamic = "force-dynamic";
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { Button } from "@/components/ui/button";
-import { Loader2, Plus, Edit2, Trash2, Download, ExternalLink } from "lucide-react";
-import { ExpensesSkeleton } from "@/components/skeletons/expenses-skeleton";
+import {
+  CreditCard,
+  Plus,
+  Trash2,
+  Pencil,
+  RefreshCw,
+  TrendingUp,
+  TrendingDown,
+  ChevronDown,
+  Search,
+} from "lucide-react";
+import Link from "next/link";
 import { useToast } from "@/hooks/use-toast";
 import { ExpenseModal } from "@/components/expense-modal";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
-import { User } from "@supabase/supabase-js";
+import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
 import { useAuth } from "@/contexts/auth-context";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  CartesianGrid,
+} from "recharts";
+
 interface Expense {
   id: string;
   name: string;
@@ -37,14 +56,43 @@ interface Category {
   color: string;
 }
 
+function formatCurrency(amount: number) {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amount);
+}
+
+function formatDate(dateString: string) {
+  return new Date(dateString).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function getMonthKey(dateString: string) {
+  const d = new Date(dateString);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function formatMonthLabel(key: string) {
+  const [year, month] = key.split("-");
+  const d = new Date(parseInt(year), parseInt(month) - 1, 1);
+  return d.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+}
+
+function formatShortMonth(key: string) {
+  const [year, month] = key.split("-");
+  const d = new Date(parseInt(year), parseInt(month) - 1, 1);
+  return d.toLocaleDateString("en-US", { month: "short" });
+}
+
 export default function ExpensesPage() {
-  const [user, setUser] = useState<User | null>(null);
   const [currentProjectId, setCurrentProjectId] = useState<string>("");
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
+  const [filterCategory, setFilterCategory] = useState<string | null>(null);
+  const [filterRecurring, setFilterRecurring] = useState<"all" | "recurring" | "one_time">("all");
+  const [filterYear, setFilterYear] = useState<string | null>(null);
+  const [filterMonth, setFilterMonth] = useState<string | null>(null);
+  const [filterSearch, setFilterSearch] = useState("");
   const router = useRouter();
   const supabase = createClient();
   const { toast } = useToast();
@@ -53,335 +101,479 @@ export default function ExpensesPage() {
 
   useEffect(() => {
     if (!permissionsLoading && currentProjectId && permissions) {
-      if (permissions.is_owner) {
-        return;
-      }
-
+      if (permissions.is_owner) return;
       if (!permissions.can_view_expenses) {
-        toast({
-          title: "Access Denied",
-          description: "You don't have permission to view expenses",
-          variant: "destructive",
-        });
+        toast({ title: "Access Denied", description: "You don't have permission to view expenses", variant: "destructive" });
         router.push("/dashboard");
       }
     }
   }, [permissions, permissionsLoading, currentProjectId, router, toast]);
 
   const loadExpenses = useCallback(async (projectId: string) => {
-    const { data, error } = await supabase
-      .from("expenses")
-      .select("*")
-      .eq("project_id", projectId)
-      .order("date", { ascending: false });
+    const [expenseRes, catRes] = await Promise.all([
+      supabase.from("expenses").select("*").eq("project_id", projectId).order("date", { ascending: false }),
+      supabase.from("categories").select("*").eq("type", "expense"),
+    ]);
 
-    if (error) {
-      console.error("Error loading expenses:", error);
-      toast({
-        title: "Error",
-        description: "Failed to load expenses. Please try again.",
-        variant: "destructive",
-      });
+    if (expenseRes.error) {
+      toast({ title: "Error", description: "Failed to load expenses.", variant: "destructive" });
       return;
     }
 
-    setExpenses(data || []);
+    setExpenses(expenseRes.data || []);
+    if (catRes.data) setCategories(catRes.data);
   }, [supabase, toast]);
 
   useEffect(() => {
-    async function loadData() {
-      if (!authUser) {
-        router.push("/login");
-        return;
-      }
-
-      setUser(authUser.user);
+    async function init() {
+      if (!authUser) { router.push("/login"); return; }
 
       const savedProjectId = localStorage.getItem("selectedProjectId");
-      const { data: projectsData } = await supabase
-        .from("projects")
-        .select("*")
-        .order("updated_at", { ascending: false });
-
-      const initialProjectId =
-        savedProjectId && projectsData?.some(p => p.id === savedProjectId)
-          ? savedProjectId
-          : projectsData && projectsData.length > 0
-            ? projectsData[0].id
-            : "";
-
-      setCurrentProjectId(initialProjectId);
-
-      const { data: categoriesData } = await supabase
-        .from("categories")
-        .select("*")
-        .eq("type", "expense");
-
-      setCategories(categoriesData || []);
-
-      if (initialProjectId) {
-        await loadExpenses(initialProjectId);
+      if (savedProjectId) {
+        setCurrentProjectId(savedProjectId);
+        await loadExpenses(savedProjectId);
       }
-
       setLoading(false);
     }
-
-    loadData();
-  }, []);
+    init();
+  }, [authUser, router, loadExpenses]);
 
   useEffect(() => {
     const handleProjectChange = async (event: Event) => {
-      const customEvent = event as CustomEvent<string>;
-      const newProjectId = customEvent.detail;
+      const newProjectId = (event as CustomEvent<string>).detail;
       setCurrentProjectId(newProjectId);
       await loadExpenses(newProjectId);
     };
-
     window.addEventListener("projectChange", handleProjectChange);
-    return () => {
-      window.removeEventListener("projectChange", handleProjectChange);
-    };
+    return () => window.removeEventListener("projectChange", handleProjectChange);
   }, [loadExpenses]);
 
-  const totalExpenses = useMemo(() => {
-    return expenses.reduce((sum, e) => sum + e.amount, 0);
+  // Available years from data
+  const availableYears = useMemo(() => {
+    const years = new Set(expenses.map(e => new Date(e.date).getFullYear().toString()));
+    return Array.from(years).sort((a, b) => b.localeCompare(a));
   }, [expenses]);
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-    }).format(amount);
-  };
+  const hasActiveFilters = filterCategory !== null || filterRecurring !== "all" || filterYear !== null || filterMonth !== null || filterSearch !== "";
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
-  };
-
-  const handleAddExpense = () => {
-    setSelectedExpense(null);
-    setIsModalOpen(true);
-  };
-
-  const handleEditExpense = (expense: Expense) => {
-    setSelectedExpense(expense);
-    setIsModalOpen(true);
-  };
-
-  const handleModalSuccess = async () => {
-    if (currentProjectId) {
-      await loadExpenses(currentProjectId);
+  // Apply filters
+  const filteredExpenses = useMemo(() => {
+    let result = expenses;
+    if (filterCategory) result = result.filter(e => e.category_id === filterCategory);
+    if (filterRecurring === "recurring") result = result.filter(e => e.is_recurring);
+    if (filterRecurring === "one_time") result = result.filter(e => !e.is_recurring);
+    if (filterYear) result = result.filter(e => new Date(e.date).getFullYear().toString() === filterYear);
+    if (filterMonth) result = result.filter(e => String(new Date(e.date).getMonth() + 1).padStart(2, "0") === filterMonth);
+    if (filterSearch) {
+      const q = filterSearch.toLowerCase();
+      result = result.filter(e => e.name.toLowerCase().includes(q));
     }
-    setSelectedExpense(null);
-  };
+    return result;
+  }, [expenses, filterCategory, filterRecurring, filterYear, filterMonth, filterSearch]);
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this expense?')) return;
+  const totalExpenses = useMemo(() => filteredExpenses.reduce((sum, e) => sum + e.amount, 0), [filteredExpenses]);
 
-    try {
-      const { error } = await supabase
-        .from('expenses')
-        .delete()
-        .eq('id', id);
+  // Monthly chart data — last 12 months
+  const monthlyData = useMemo(() => {
+    const now = new Date();
+    const months: { key: string; label: string; amount: number }[] = [];
 
-      if (error) throw error;
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      months.push({ key, label: formatShortMonth(key), amount: 0 });
+    }
 
+    filteredExpenses.forEach((item) => {
+      const key = getMonthKey(item.date);
+      const bucket = months.find((m) => m.key === key);
+      if (bucket) bucket.amount += item.amount;
+    });
+
+    return months;
+  }, [filteredExpenses]);
+
+  // This month vs last month
+  const thisMonthTotal = useMemo(() => {
+    const now = new Date();
+    const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    return filteredExpenses.filter((e) => getMonthKey(e.date) === key).reduce((s, e) => s + e.amount, 0);
+  }, [filteredExpenses]);
+
+  const lastMonthTotal = useMemo(() => {
+    const now = new Date();
+    const d = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    return filteredExpenses.filter((e) => getMonthKey(e.date) === key).reduce((s, e) => s + e.amount, 0);
+  }, [filteredExpenses]);
+
+  const monthChange = lastMonthTotal > 0
+    ? ((thisMonthTotal - lastMonthTotal) / lastMonthTotal) * 100
+    : thisMonthTotal > 0 ? 100 : 0;
+
+  // Group entries by month
+  const groupedByMonth = useMemo(() => {
+    const groups: { key: string; label: string; total: number; items: Expense[] }[] = [];
+    const map = new Map<string, Expense[]>();
+
+    filteredExpenses.forEach((item) => {
+      const key = getMonthKey(item.date);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(item);
+    });
+
+    const sortedKeys = Array.from(map.keys()).sort((a, b) => b.localeCompare(a));
+
+    sortedKeys.forEach((key) => {
+      const items = map.get(key)!;
+      groups.push({
+        key,
+        label: formatMonthLabel(key),
+        total: items.reduce((s, e) => s + e.amount, 0),
+        items,
+      });
+    });
+
+    return groups;
+  }, [filteredExpenses]);
+
+  const handleDelete = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!confirm("Delete this expense?")) return;
+    const { error } = await supabase.from("expenses").delete().eq("id", id);
+    if (!error) {
       setExpenses(expenses.filter(e => e.id !== id));
-      toast({
-        title: "Expense deleted",
-        description: "The expense has been removed successfully.",
-      });
-    } catch (err: any) {
-      toast({
-        title: "Error",
-        description: err?.message || "Failed to delete expense. Please try again.",
-        variant: "destructive",
-      });
+      toast({ title: "Expense deleted" });
     }
   };
 
   if (!currentProjectId && !loading) {
     return (
-      <div className="flex-1 flex items-center justify-center p-8">
-        <div className="text-center">
-          <h2 className="text-2xl font-bold mb-2">No Project Selected</h2>
-          <p className="text-muted-foreground">
-            Please select a project from the dropdown to view expenses.
-          </p>
-        </div>
-      </div>
+      <PageLayout>
+        <PageNavbar
+          title={
+            <div className="flex items-center gap-1">
+              <Link href="/dashboard/economy" className="text-gray-400 hover:text-gray-600 transition-colors">
+                Economy
+              </Link>
+              <span className="text-gray-300 mx-0.5">/</span>
+              <span>Expenses</span>
+            </div>
+          }
+        />
+        <PageContent className="flex items-center justify-center">
+          <div className="text-center">
+            <h2 className="text-xl font-semibold mb-2">No Project Selected</h2>
+            <p className="text-muted-foreground">Select a project to view expenses.</p>
+          </div>
+        </PageContent>
+      </PageLayout>
     );
   }
 
   return (
-    <div className="flex-1 p-8 bg-background min-h-screen">
-      <div className="w-full max-w-7xl mx-auto space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900">Expenses</h1>
+    <PageLayout>
+      <PageNavbar
+        title={
+          <div className="flex items-center gap-1">
+            <Link href="/dashboard/economy" className="text-gray-400 hover:text-gray-600 transition-colors">
+              Economy
+            </Link>
+            <span className="text-gray-300 mx-0.5">/</span>
+            <span>Expenses</span>
           </div>
-          <div className="flex gap-3">
-            <Button
-              variant="outline"
-              disabled={expenses.length === 0}
-              className="h-[35px] !rounded-[5px] border-gray-300 text-gray-700 hover:bg-gray-50 shadow-none hover:shadow-none"
-            >
-              <Download className="h-4 w-4 mr-2" />
-              Export CSV
-            </Button>
-            <Button
-              onClick={handleAddExpense}
-              className="h-[35px] !rounded-md bg-primary hover:bg-primary-hover text-primary-foreground shadow-none hover:shadow-none"
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              Add Expense
-            </Button>
-          </div>
-        </div>
+        }
+        actions={
+          <Button
+            size="sm"
+            className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
+            onClick={() => { setSelectedExpense(null); setIsModalOpen(true); }}
+          >
+            <Plus className="h-3 w-3" />
+            Add Expense
+          </Button>
+        }
+      />
+      <PageContent>
+        <div className="space-y-6">
 
-        {loading ? (
-          <ExpensesSkeleton />
-        ) : (
-          <>
-            <Card className="bg-white shadow-sm border-gray-200">
-              <CardContent className="pt-6 pb-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600 mb-2">Total Expenses</p>
-                    <p className="text-4xl font-bold text-destructive">
-                      {formatCurrency(totalExpenses)}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-medium text-gray-600 mb-2">Count</p>
-                    <p className="text-4xl font-bold text-gray-900">
-                      {expenses.length}
-                    </p>
+          {/* Content */}
+          {loading ? (
+            <div className="space-y-4">
+              <div className="bg-white rounded-xl border border-gray-200 p-6 animate-pulse">
+                <div className="h-[180px] bg-gray-50 rounded-lg" />
+              </div>
+              {[1, 2, 3].map(i => (
+                <div key={i} className="bg-white rounded-xl border border-gray-200 px-5 py-3.5 animate-pulse">
+                  <div className="flex items-center gap-3">
+                    <div className="flex-1 space-y-1.5">
+                      <div className="h-3.5 w-28 bg-gray-100 rounded" />
+                      <div className="h-3 w-16 bg-gray-50 rounded" />
+                    </div>
+                    <div className="h-4 w-14 bg-gray-100 rounded" />
                   </div>
                 </div>
-              </CardContent>
-            </Card>
+              ))}
+            </div>
+          ) : expenses.length === 0 && !hasActiveFilters ? (
+            <div className="py-20 text-center">
+              <div className="h-10 w-10 rounded-full bg-gray-50 border border-gray-100 flex items-center justify-center mx-auto mb-3">
+                <CreditCard className="h-4 w-4 text-gray-300" />
+              </div>
+              <p className="text-sm font-medium text-gray-900">No expenses yet</p>
+              <p className="text-xs text-gray-400 mt-1">Click the button above to add your first entry</p>
+            </div>
+          ) : (
+            <>
+              {/* Filters */}
+              <div className="flex items-center gap-2 flex-wrap">
+                {/* Search */}
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={filterSearch}
+                    onChange={(e) => setFilterSearch(e.target.value)}
+                    placeholder="Search..."
+                    className="h-8 w-40 pl-8 pr-3 rounded-lg text-xs bg-gray-100 text-gray-600 border-0 placeholder:text-gray-400 hover:bg-gray-200 transition-colors focus:outline-none focus:ring-2 focus:ring-gray-900/10"
+                  />
+                </div>
 
-            <Card className="bg-white shadow-sm border-gray-200">
-              <CardHeader className="border-b border-gray-100">
-                <CardTitle className="text-xl font-bold text-gray-900">All Expenses</CardTitle>
-              </CardHeader>
-              <CardContent className="pt-6">
-                {expenses.length === 0 ? (
-                  <div className="text-center py-16">
-                    <p className="text-gray-500 mb-6 text-base">
-                      No expenses yet. Add your first expense to get started.
-                    </p>
-                    <Button
-                      onClick={handleAddExpense}
-                      className="bg-primary hover:bg-primary-hover text-primary-foreground shadow-sm"
+                {/* Year filter */}
+                <div className="relative">
+                  <select
+                    value={filterYear ?? ""}
+                    onChange={(e) => setFilterYear(e.target.value || null)}
+                    className="appearance-none h-8 pl-3 pr-8 rounded-lg text-xs font-medium bg-gray-100 text-gray-600 border-0 cursor-pointer hover:bg-gray-200 transition-colors focus:outline-none focus:ring-2 focus:ring-gray-900/10"
+                  >
+                    <option value="">All years</option>
+                    {availableYears.map((y) => (
+                      <option key={y} value={y}>{y}</option>
+                    ))}
+                  </select>
+                  <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+                </div>
+
+                {/* Month filter */}
+                <div className="relative">
+                  <select
+                    value={filterMonth ?? ""}
+                    onChange={(e) => setFilterMonth(e.target.value || null)}
+                    className="appearance-none h-8 pl-3 pr-8 rounded-lg text-xs font-medium bg-gray-100 text-gray-600 border-0 cursor-pointer hover:bg-gray-200 transition-colors focus:outline-none focus:ring-2 focus:ring-gray-900/10"
+                  >
+                    <option value="">All months</option>
+                    {Array.from({ length: 12 }, (_, i) => {
+                      const val = String(i + 1).padStart(2, "0");
+                      const label = new Date(2000, i, 1).toLocaleDateString("en-US", { month: "long" });
+                      return <option key={val} value={val}>{label}</option>;
+                    })}
+                  </select>
+                  <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+                </div>
+
+                {/* Category filter */}
+                <div className="relative">
+                  <select
+                    value={filterCategory ?? ""}
+                    onChange={(e) => setFilterCategory(e.target.value || null)}
+                    className="appearance-none h-8 pl-3 pr-8 rounded-lg text-xs font-medium bg-gray-100 text-gray-600 border-0 cursor-pointer hover:bg-gray-200 transition-colors focus:outline-none focus:ring-2 focus:ring-gray-900/10"
+                  >
+                    <option value="">All categories</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                  <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+                </div>
+
+                {/* Recurring toggle */}
+                <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-0.5">
+                  {([
+                    { key: "all" as const, label: "All" },
+                    { key: "recurring" as const, label: "Recurring" },
+                    { key: "one_time" as const, label: "One-time" },
+                  ]).map((opt) => (
+                    <button
+                      key={opt.key}
+                      onClick={() => setFilterRecurring(opt.key)}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                        filterRecurring === opt.key
+                          ? "bg-white text-gray-900 shadow-sm"
+                          : "text-gray-400 hover:text-gray-600"
+                      }`}
                     >
-                      <Plus className="h-4 w-4 mr-2" />
-                      Add First Expense
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full">
-                      <thead>
-                        <tr className="border-b">
-                          <th className="text-left py-3 px-4 text-sm font-semibold">Date</th>
-                          <th className="text-left py-3 px-4 text-sm font-semibold">Name</th>
-                          <th className="text-left py-3 px-4 text-sm font-semibold">Category</th>
-                          <th className="text-right py-3 px-4 text-sm font-semibold">Amount</th>
-                          <th className="text-right py-3 px-4 text-sm font-semibold">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {expenses.map((expense) => {
-                          const category = categories.find((c) => c.id === expense.category_id);
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
 
-                          return (
-                            <tr key={expense.id} className="border-b hover:bg-muted/50 relative">
-                              <td className="py-3 px-4 text-sm text-muted-foreground">
-                                {formatDate(expense.date)}
-                              </td>
-                              <td className="py-3 px-4">
-                                <div className="flex items-center space-x-2">
-                                  <span className="text-sm font-medium">{expense.name}</span>
-                                  {expense.reference_link && (
-                                    <a
-                                      href={expense.reference_link}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="text-primary hover:text-primary/80"
-                                    >
-                                      <ExternalLink className="h-3 w-3" />
-                                    </a>
-                                  )}
-                                </div>
-                                {expense.notes && (
-                                  <p className="text-xs text-muted-foreground mt-1">{expense.notes}</p>
+                {/* Clear all */}
+                {hasActiveFilters && (
+                  <button
+                    onClick={() => {
+                      setFilterCategory(null);
+                      setFilterRecurring("all");
+                      setFilterYear(null);
+                      setFilterMonth(null);
+                      setFilterSearch("");
+                    }}
+                    className="h-8 px-3 rounded-lg text-xs font-medium text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-colors"
+                  >
+                    Clear filters
+                  </button>
+                )}
+              </div>
+
+              {/* Analytics Card */}
+              <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+                {/* Stats row */}
+                <div className="px-6 py-5 flex items-end gap-8 border-b border-gray-100">
+                  <div>
+                    <p className="text-xs text-gray-400 mb-1">Total Expenses</p>
+                    <p className="text-2xl font-bold text-gray-900 tabular-nums">{formatCurrency(totalExpenses)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-400 mb-1">This Month</p>
+                    <div className="flex items-center gap-2">
+                      <p className="text-lg font-semibold text-gray-900 tabular-nums">{formatCurrency(thisMonthTotal)}</p>
+                      {monthChange !== 0 && (
+                        <span className={`text-[11px] font-medium flex items-center gap-0.5 ${monthChange > 0 ? "text-red-500" : "text-emerald-600"}`}>
+                          {monthChange > 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+                          {Math.abs(monthChange).toFixed(0)}%
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-400 mb-1">Entries</p>
+                    <p className="text-lg font-semibold text-gray-900 tabular-nums">{filteredExpenses.length}</p>
+                  </div>
+                </div>
+
+                {/* Chart */}
+                <div className="px-6 py-5">
+                  <ResponsiveContainer width="100%" height={180}>
+                    <BarChart data={monthlyData} barSize={32}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
+                      <XAxis
+                        dataKey="label"
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fontSize: 11, fill: "#9ca3af" }}
+                      />
+                      <YAxis
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fontSize: 11, fill: "#9ca3af" }}
+                        tickFormatter={(v) => v === 0 ? "0" : `$${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`}
+                        width={45}
+                      />
+                      <Tooltip
+                        cursor={{ fill: "rgba(0,0,0,0.03)" }}
+                        contentStyle={{
+                          backgroundColor: "#fff",
+                          border: "1px solid #e5e7eb",
+                          borderRadius: "10px",
+                          padding: "8px 12px",
+                          boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
+                          fontSize: "12px",
+                        }}
+                        formatter={(value: number | undefined) => [formatCurrency(value ?? 0), "Expenses"]}
+                      />
+                      <Bar dataKey="amount" fill="#93c5fd" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              {/* Month-by-month entries */}
+              {filteredExpenses.length === 0 ? (
+                <div className="py-12 text-center">
+                  <p className="text-sm text-gray-400">No entries match the current filters</p>
+                </div>
+              ) : (
+              <div className="space-y-6">
+                {groupedByMonth.map((group) => (
+                  <div key={group.key}>
+                    {/* Month header */}
+                    <div className="flex items-center justify-between px-1 mb-2">
+                      <h3 className="text-sm font-semibold text-gray-900">{group.label}</h3>
+                      <span className="text-sm font-medium text-gray-500 tabular-nums">{formatCurrency(group.total)}</span>
+                    </div>
+
+                    {/* Entries */}
+                    <div className="space-y-1.5">
+                      {group.items.map((item) => {
+                        const category = categories.find(c => c.id === item.category_id);
+                        return (
+                          <div
+                            key={item.id}
+                            className="bg-white rounded-xl border border-gray-200 px-5 py-3.5 flex items-center gap-4 cursor-pointer hover:bg-gray-50/80 transition-colors group"
+                            onClick={() => { setSelectedExpense(item); setIsModalOpen(true); }}
+                          >
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2">
+                                <p className="text-sm font-medium text-gray-900 truncate">{item.name}</p>
+                                {item.is_recurring && (
+                                  <span className="text-[10px] font-medium text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded-full flex-shrink-0 flex items-center gap-0.5">
+                                    <RefreshCw className="h-2.5 w-2.5" />
+                                    {item.recurring_interval}
+                                  </span>
                                 )}
-                              </td>
-                              <td className="py-3 px-4">
                                 {category && (
                                   <span
-                                    className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium"
-                                    style={{
-                                      backgroundColor: `${category.color}20`,
-                                      color: category.color,
-                                    }}
+                                    className="text-[10px] font-medium px-1.5 py-0.5 rounded-full flex-shrink-0 hidden sm:inline-block"
+                                    style={{ backgroundColor: `${category.color}15`, color: category.color }}
                                   >
                                     {category.name}
                                   </span>
                                 )}
-                              </td>
-                              <td className="py-3 px-4 text-sm font-medium text-right text-red-600">
-                                {formatCurrency(expense.amount)}
-                              </td>
-                              <td className="py-3 px-4">
-                                <div className="flex items-center justify-end gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleEditExpense(expense)}
-                                    className="inline-flex items-center justify-center h-8 w-8 rounded-md hover:bg-accent hover:text-accent-foreground transition-colors"
-                                    aria-label="Edit expense"
-                                  >
-                                    <Edit2 className="h-4 w-4" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDelete(expense.id)}
-                                    className="inline-flex items-center justify-center h-8 w-8 rounded-md text-destructive hover:bg-accent hover:text-destructive transition-colors"
-                                    aria-label="Delete expense"
-                                  >
-                                    <Trash2 className="h-4 w-4" />
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </>
-        )}
-      </div>
+                              </div>
+                              <p className="text-[11px] text-gray-400 mt-0.5">{formatDate(item.date)}</p>
+                            </div>
 
-      <ExpenseModal
-        isOpen={isModalOpen}
-        onClose={() => {
-          setIsModalOpen(false);
-          setSelectedExpense(null);
-        }}
-        onSuccess={handleModalSuccess}
-        projectId={currentProjectId}
-        expense={selectedExpense}
-      />
-    </div>
+                            <p className="text-sm font-semibold text-gray-900 tabular-nums flex-shrink-0">
+                              {formatCurrency(item.amount)}
+                            </p>
+
+                            <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7 text-gray-400 hover:text-gray-700 hover:bg-gray-100"
+                                onClick={(e) => { e.stopPropagation(); setSelectedExpense(item); setIsModalOpen(true); }}
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7 text-gray-300 hover:text-red-500 hover:bg-red-50"
+                                onClick={(e) => handleDelete(item.id, e)}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              )}
+            </>
+          )}
+        </div>
+
+        <ExpenseModal
+          isOpen={isModalOpen}
+          onClose={() => { setIsModalOpen(false); setSelectedExpense(null); }}
+          onSuccess={async () => { await loadExpenses(currentProjectId); setSelectedExpense(null); }}
+          projectId={currentProjectId}
+          expense={selectedExpense}
+        />
+      </PageContent>
+    </PageLayout>
   );
 }

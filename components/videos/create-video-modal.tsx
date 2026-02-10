@@ -21,6 +21,7 @@ interface CreateVideoModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: string;
+  initialStatus?: string;
   onSuccess: () => void;
 }
 
@@ -28,6 +29,7 @@ export function CreateVideoModal({
   open,
   onOpenChange,
   projectId,
+  initialStatus,
   onSuccess,
 }: CreateVideoModalProps) {
   const [title, setTitle] = useState("");
@@ -84,6 +86,7 @@ export function CreateVideoModal({
           description: description.trim() || undefined,
           template_id: templateId || undefined,
           due_date: dueDate ? new Date(dueDate.setHours(23, 59, 59)).toISOString() : undefined,
+          status: initialStatus || undefined,
         }),
       });
 
@@ -128,21 +131,25 @@ export function CreateVideoModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px] p-0 gap-0 overflow-hidden">
-        <DialogHeader className="px-6 pt-6 pb-4">
-          <DialogTitle className="text-lg font-semibold flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center">
-              <Plus className="h-4 w-4 text-primary" />
-            </div>
-            New Item
-          </DialogTitle>
-        </DialogHeader>
+      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+        <DialogTitle className="sr-only">New Item</DialogTitle>
+
+        {/* Header */}
+        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+          <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
+            <Plus className="h-4 w-4 text-gray-500" />
+          </div>
+          <div className="flex-1">
+            <h2 className="text-lg font-semibold text-gray-900">New Item</h2>
+            <p className="text-sm text-gray-500">Add a new item to the board</p>
+          </div>
+        </div>
 
         <form onSubmit={handleSubmit}>
-          {/* Title & Description */}
-          <div className="px-6 space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="title" className="text-sm font-medium text-foreground">
+          <div className="px-5 py-4 space-y-4">
+            {/* Title */}
+            <div className="space-y-1.5">
+              <Label htmlFor="title" className="text-xs text-muted-foreground">
                 Title
               </Label>
               <Input
@@ -151,109 +158,112 @@ export function CreateVideoModal({
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Enter item title..."
                 disabled={loading}
-                className="h-10"
+                className="h-10 rounded-lg border-[#E4E7EB] bg-white px-3.5 text-sm shadow-sm placeholder:text-[#9CA3AF]"
                 autoFocus
               />
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="description" className="text-sm font-medium text-foreground">
-                Description <span className="text-muted-foreground font-normal">(optional)</span>
+            {/* Description */}
+            <div className="space-y-1.5">
+              <Label htmlFor="description" className="text-xs text-muted-foreground">
+                Description <span className="font-normal">(optional)</span>
               </Label>
               <Textarea
                 id="description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Add a description..."
-                rows={3}
+                rows={2}
                 disabled={loading}
-                className="resize-none"
+                className="resize-none rounded-lg border-[#E4E7EB] bg-white px-3.5 py-2 text-sm shadow-sm placeholder:text-[#9CA3AF]"
               />
             </div>
-          </div>
 
-          {/* Optional fields */}
-          <div className="px-6 py-4 grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label className="text-sm font-medium text-foreground">Template</Label>
-              <Select
-                value={templateId || "none"}
-                onValueChange={(value) => setTemplateId(value === "none" ? "" : value)}
-                disabled={loading || loadingTemplates}
-              >
-                <SelectTrigger className="h-10 hover:bg-gray-100 transition-colors">
-                  <div className="flex items-center gap-2">
-                    <FileText className="h-4 w-4 text-muted-foreground" />
-                    <SelectValue placeholder="Select template" />
-                  </div>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">No template</SelectItem>
-                  {templates.map((template) => (
-                    <SelectItem key={template.id} value={template.id}>
-                      {template.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            {/* Template & Due Date */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">Template</Label>
+                <Select
+                  value={templateId || "none"}
+                  onValueChange={(value) => setTemplateId(value === "none" ? "" : value)}
+                  disabled={loading || loadingTemplates}
+                >
+                  <SelectTrigger className="h-10 rounded-lg border-[#E4E7EB] bg-white shadow-sm text-sm hover:bg-gray-50 transition-colors">
+                    <div className="flex items-center gap-2">
+                      <FileText className="h-3.5 w-3.5 text-gray-400" />
+                      <SelectValue placeholder="Select template" />
+                    </div>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No template</SelectItem>
+                    {templates.map((template) => (
+                      <SelectItem key={template.id} value={template.id}>
+                        {template.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
 
-            <div className="space-y-2">
-              <Label className="text-sm font-medium text-foreground">Due Date</Label>
-              <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={loading}
-                    className={cn(
-                      "h-10 w-full justify-start text-sm font-normal hover:bg-gray-100 transition-colors",
-                      !dueDate && "text-muted-foreground"
-                    )}
-                  >
-                    <CalendarIcon className="mr-2 h-4 w-4" />
-                    {dueDate ? format(dueDate, "MMM d, yyyy") : "Select date"}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="start">
-                  <Calendar
-                    mode="single"
-                    selected={dueDate}
-                    onSelect={(date) => {
-                      setDueDate(date);
-                      setCalendarOpen(false);
-                    }}
-                    initialFocus
-                  />
-                </PopoverContent>
-              </Popover>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">Due Date</Label>
+                <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={loading}
+                      className={cn(
+                        "h-10 w-full justify-start text-sm font-normal rounded-lg border-[#E4E7EB] bg-white shadow-sm hover:bg-gray-50 transition-colors",
+                        !dueDate && "text-[#9CA3AF]"
+                      )}
+                    >
+                      <CalendarIcon className="mr-2 h-3.5 w-3.5" />
+                      {dueDate ? format(dueDate, "MMM d, yyyy") : "Select date"}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0" align="start">
+                    <Calendar
+                      mode="single"
+                      selected={dueDate}
+                      onSelect={(date) => {
+                        setDueDate(date);
+                        setCalendarOpen(false);
+                      }}
+                      initialFocus
+                    />
+                  </PopoverContent>
+                </Popover>
+              </div>
             </div>
           </div>
 
           {/* Footer */}
-          <div className="flex items-center justify-end gap-3 px-6 py-4 bg-gray-50/50">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              disabled={loading}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={loading || !title.trim()}
-              className="bg-gray-900 hover:bg-black text-white"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  Creating...
-                </>
-              ) : (
-                "Create Item"
-              )}
-            </Button>
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => onOpenChange(false)}
+                disabled={loading}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={loading || !title.trim()}
+                className="bg-gray-900 hover:bg-gray-800 text-white shadow-sm"
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    Creating...
+                  </>
+                ) : (
+                  "Create Item"
+                )}
+              </Button>
           </div>
         </form>
       </DialogContent>

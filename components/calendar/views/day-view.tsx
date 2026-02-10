@@ -376,7 +376,7 @@ export function DayView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearD
                                                         : 'auto'
                                                 }}
                                             >
-                                                <div className="text-xs font-medium text-blue-700 p-1">
+                                                <div className="text-[11px] font-medium text-blue-700 px-2 h-full flex items-center truncate">
                                                     {hour === dragStart.hour && "(New Event)"}
                                                 </div>
                                             </div>
@@ -389,7 +389,7 @@ export function DayView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearD
                         <div className="absolute inset-0 pointer-events-none z-30">
                             {getEventsForDay().map((event) => {
                                 let style: any = { pointerEvents: 'auto' };
-                                let className = "absolute left-0 right-0 text-[10px] p-2 rounded-lg cursor-pointer border-l-4 shadow-sm truncate";
+                                let className = "absolute left-0 right-0 text-[10px] rounded-lg cursor-pointer border-l-4 shadow-sm truncate";
                                 let iconClass = "h-4 w-4 inline mr-2 opacity-70";
 
                                 let startDateStr: string | undefined;
@@ -403,6 +403,7 @@ export function DayView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearD
                                     endDateStr = event.end_time || event.event_date;
                                 }
 
+                                let eventDuration = 0;
                                 if (startDateStr && endDateStr) {
                                     const start = parseISO(startDateStr);
                                     const end = parseISO(endDateStr);
@@ -410,13 +411,20 @@ export function DayView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearD
                                     const dayStart = startOfDay(currentDate);
 
                                     const startMinutesFromDayStart = differenceInMinutes(start, dayStart);
-                                    const durationMinutes = differenceInMinutes(end, start);
+                                    eventDuration = differenceInMinutes(end, start);
 
                                     const pixelsPerMinute = 64 / 60;
 
                                     style.top = `${startMinutesFromDayStart * pixelsPerMinute}px`;
-                                    style.height = `${Math.max(durationMinutes * pixelsPerMinute, 20)}px`;
+                                    style.height = `${Math.max(eventDuration * pixelsPerMinute, 20)}px`;
                                     style.zIndex = 30;
+                                }
+
+                                const isShortEvent = eventDuration > 0 && eventDuration < 45;
+                                if (isShortEvent) {
+                                    className += " px-2 flex items-center leading-none";
+                                } else {
+                                    className += " p-2";
                                 }
 
                                 let icon = null;

@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Loader2, Plus, Pencil, Users, UserCheck, User } from "lucide-react";
+import { Loader2, Plus, Pencil, Users, UserCheck, User, SlidersHorizontal } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { ProjectPermissions } from "@/lib/types/team.types";
 import { PermissionEditor } from "@/components/permissions";
@@ -187,67 +187,80 @@ export function TemplateManagementDialog({
             <Pencil className="h-4 w-4" />
           </Button>
         ) : (
-          <button
-            type="button"
-            className="inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-[#2463EB] text-white text-base font-semibold px-4 py-2 border-0 shadow-sm hover:bg-[#3B82F6] hover:shadow-md active:bg-[#1D4ED8] transition-all"
-          >
-            <Plus className="mr-2 h-4 w-4" />
+          <Button variant="dark" size="sm" className="gap-2">
+            <Plus className="h-4 w-4" />
             New Template
-          </button>
+          </Button>
         )}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[600px] max-h-[80vh] overflow-y-auto p-0 bg-[hsl(210deg_20%_98.04%)]">
-        <DialogHeader className="px-6 pt-6 pb-4">
-          <DialogTitle className="text-lg font-semibold text-gray-900">{isEditMode ? 'Edit' : 'New'} Template</DialogTitle>
-          <DialogDescription className="sr-only">
-            {isEditMode ? 'Edit permission template' : 'Create a new permission template'}
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl max-h-[85vh] flex flex-col">
+        <DialogTitle className="sr-only">{isEditMode ? 'Edit' : 'New'} Template</DialogTitle>
+        <DialogDescription className="sr-only">
+          {isEditMode ? 'Edit permission template' : 'Create a new permission template'}
+        </DialogDescription>
 
-        <div className="px-6 space-y-5">
-          <div className="space-y-1.5">
-            <Label htmlFor="templateName" className="text-sm font-semibold text-[#555567]">Name</Label>
-            <Input
-              id="templateName"
-              placeholder="e.g., Video Editor"
-              value={templateName}
-              onChange={(e) => setTemplateName(e.target.value)}
-              disabled={loading}
-              className="h-10"
-            />
+        {/* Header */}
+        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB] shrink-0">
+          <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
+            <SlidersHorizontal className="h-4 w-4 text-gray-500" />
           </div>
+          <div className="flex-1">
+            <h2 className="text-lg font-semibold text-gray-900">{isEditMode ? 'Edit' : 'New'} Template</h2>
+            <p className="text-sm text-gray-500">
+              {isEditMode ? 'Update template permissions' : 'Create a reusable permission preset'}
+            </p>
+          </div>
+        </div>
 
-          <div className="space-y-1.5">
-            <Label className="text-sm font-semibold text-[#555567]">User Type</Label>
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { type: 'admin' as const, icon: Users, label: 'Team Member' },
-                { type: 'freelancer' as const, icon: UserCheck, label: 'Freelancer' },
-                { type: 'guest' as const, icon: User, label: 'Guest' },
-              ].map(({ type, icon: Icon, label }) => (
-                <button
-                  key={type}
-                  type="button"
-                  onClick={() => setUserType(type)}
-                  disabled={loading}
-                  className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border transition-all text-sm shadow-sm ${userType === type
-                    ? 'bg-[#eef2fa] text-[#368ff3] border-[#2463eb] hover:bg-[#e0e8f5] active:scale-[0.98] font-medium'
-                    : 'bg-white text-gray-900 border-[#E5E7EB] hover:bg-gray-50 hover:border-gray-300 font-normal'
-                    }`}
-                >
-                  <Icon className={`h-4 w-4 ${userType === type ? 'text-[#368ff3]' : 'text-gray-900'}`} />
-                  {label}
-                </button>
-              ))}
+        {/* Content */}
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <div className="px-5 py-4 space-y-5">
+            {/* Template Name */}
+            <div className="space-y-2">
+              <Label htmlFor="templateName" className="text-xs font-medium text-muted-foreground">
+                Template Name
+              </Label>
+              <Input
+                id="templateName"
+                placeholder="e.g., Video Editor"
+                value={templateName}
+                onChange={(e) => setTemplateName(e.target.value)}
+                disabled={loading}
+                className="h-10 border-[#E4E7EB] rounded-xl"
+              />
             </div>
-          </div>
 
-          <div className="border-t border-gray-200 pt-5">
-            {isGuest ? (
-              <div className="text-center py-8 text-gray-500">
-                <p className="text-sm">Guest permissions are view-only and cannot be customized.</p>
+            {/* User Type Selector */}
+            <div className="space-y-2">
+              <Label className="text-xs font-medium text-muted-foreground">Base Role</Label>
+              <div className="p-1 bg-gray-100 rounded-xl flex gap-0.5">
+                {[
+                  { type: 'admin' as const, icon: Users, label: 'Team Member' },
+                  { type: 'freelancer' as const, icon: UserCheck, label: 'Freelancer' },
+                ].map(({ type, icon: Icon, label }) => {
+                  const isActive = userType === type;
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => setUserType(type)}
+                      disabled={loading}
+                      className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-lg text-sm transition-all ${
+                        isActive
+                          ? 'bg-white shadow-sm font-medium text-gray-900'
+                          : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+                      }`}
+                    >
+                      <Icon className={`h-3.5 w-3.5 ${isActive ? 'text-gray-900' : 'text-gray-400'}`} />
+                      {label}
+                    </button>
+                  );
+                })}
               </div>
-            ) : (
+            </div>
+
+            {/* Permissions */}
+            <div className="border-t border-[#E4E7EB] pt-4">
               <PermissionEditor
                 permissions={permissions}
                 tier={userType}
@@ -255,29 +268,30 @@ export function TemplateManagementDialog({
                 onBulkChange={handleBulkPermissionChange}
                 disabled={loading}
               />
-            )}
+            </div>
           </div>
         </div>
 
-        <DialogFooter className="px-6 py-4 border-t border-[#E5E7EB] mt-4">
+        {/* Footer */}
+        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2 shrink-0">
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
             onClick={() => { resetForm(); setOpen(false); }}
             disabled={loading}
-            className="bg-white border-[#CBD5E1] text-[#1E293B] hover:bg-gray-50 hover:border-[#94A3B8]"
           >
             Cancel
           </Button>
           <Button
+            variant="dark"
             size="sm"
             onClick={handleSave}
             disabled={loading}
-            className="bg-[#2463EB] text-white hover:bg-[#1e52d4] active:scale-[0.98] disabled:bg-[#E5E7EB] disabled:text-[#6B7280]"
           >
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : isEditMode ? "Save Changes" : "Create Template"}
+            {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+            {isEditMode ? "Save Changes" : "Create Template"}
           </Button>
-        </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );

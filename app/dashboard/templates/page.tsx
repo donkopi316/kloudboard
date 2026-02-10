@@ -9,12 +9,13 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, Plus, Edit2, Trash2, ArrowLeft, FileText, FolderPlus } from "lucide-react";
+import { Loader2, Plus, Edit2, Trash2, FileText, FolderPlus } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { CreateTemplateModal } from "@/components/templates/create-template-modal";
-import { PageLayout, PageNavbar, PageToolbar, PageContent } from "@/components/page-layout";
+import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
 import { TemplatesSkeleton } from "@/components/skeletons/templates-skeleton";
 import { useAuth } from "@/contexts/auth-context";
+import { useBoard } from "@/hooks/use-board";
 
 export default function TemplatesPage() {
   const [projectId, setProjectId] = useState<string>("");
@@ -26,6 +27,7 @@ export default function TemplatesPage() {
   const supabase = createClient();
   const { toast } = useToast();
   const { user: authUser, loading: authLoading } = useAuth();
+  const { currentBoard } = useBoard(projectId || undefined);
 
   useEffect(() => {
     async function loadData() {
@@ -137,7 +139,20 @@ export default function TemplatesPage() {
   if (!projectId && !loading) {
     return (
       <PageLayout>
-        <PageNavbar title="Templates" />
+        <PageNavbar
+          title={
+            <div className="flex items-center gap-1">
+              <button
+                onClick={handleBackToBoard}
+                className="text-gray-400 hover:text-gray-600 transition-colors"
+              >
+                Board
+              </button>
+              <span className="text-gray-300 mx-0.5">/</span>
+              <span>Templates</span>
+            </div>
+          }
+        />
         <div className="flex-1 flex items-center justify-center p-8" style={{ paddingBottom: '10vh' }}>
           <div className="text-center max-w-sm">
             <div className="h-14 w-14 bg-gray-100 rounded-xl flex items-center justify-center mx-auto mb-5">
@@ -164,29 +179,41 @@ export default function TemplatesPage() {
 
   return (
     <PageLayout>
-      <PageNavbar title="Templates" />
-
-      <PageToolbar>
-        <div className="flex items-center justify-between w-full">
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
+      <PageNavbar
+        title={
+          <div className="flex items-center gap-1">
+            <button
               onClick={handleBackToBoard}
+              className="text-gray-400 hover:text-gray-600 transition-colors"
             >
-              <ArrowLeft className="h-4 w-4 mr-2" />
-              Back to Board
-            </Button>
+              Board
+            </button>
+            {currentBoard && (
+              <>
+                <span className="text-gray-300 mx-0.5">/</span>
+                <button
+                  onClick={handleBackToBoard}
+                  className="text-gray-400 hover:text-gray-600 transition-colors"
+                >
+                  {currentBoard.name}
+                </button>
+              </>
+            )}
+            <span className="text-gray-300 mx-0.5">/</span>
+            <span>Templates</span>
           </div>
+        }
+        actions={
           <Button
             onClick={() => setCreateModalOpen(true)}
             size="sm"
+            className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
           >
-            <Plus className="h-4 w-4 mr-2" />
+            <Plus className="h-3 w-3" />
             New Template
           </Button>
-        </div>
-      </PageToolbar>
+        }
+      />
 
       <PageContent>
         {loading ? (

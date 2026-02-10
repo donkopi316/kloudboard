@@ -15,12 +15,20 @@ import { tokenCall } from "@/lib/axios";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
 import { ActiveChatChannelProvider } from "@/contexts/active-chat-channel-context";
 
+interface UserPresenceInfo {
+  user_id: string;
+  timezone?: string;
+  online_at?: string;
+}
+
 interface PresenceContextType {
   isOnline: (userId: string) => boolean;
+  getUserPresence: (userId: string) => UserPresenceInfo | undefined;
 }
 
 const PresenceContext = createContext<PresenceContextType>({
   isOnline: () => false,
+  getUserPresence: () => undefined,
 });
 
 export const usePresenceContext = () => useContext(PresenceContext);
@@ -128,12 +136,12 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const { isOnline } = usePresence(currentProjectId, user?.id || "");
+  const { isOnline, getUserPresence } = usePresence(currentProjectId, user?.id || "");
 
   // Render the app shell immediately - pages handle their own skeleton loading
   if (authLoading) {
     return (
-      <PresenceContext.Provider value={{ isOnline: () => false }}>
+      <PresenceContext.Provider value={{ isOnline: () => false, getUserPresence: () => undefined }}>
         <UploadProvider>
           <DashboardLayout
             userEmail=""
@@ -176,7 +184,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <PresenceContext.Provider value={{ isOnline }}>
+    <PresenceContext.Provider value={{ isOnline, getUserPresence }}>
       <UploadProvider>
         <ActiveChatChannelProvider>
           <BetaGate userEmail={user?.email}>

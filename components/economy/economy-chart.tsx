@@ -161,11 +161,11 @@ export function EconomyChart({
         {/* Legend */}
         <div className="flex items-center gap-6 mb-6">
           <div className="flex items-center gap-2">
-            <span className="h-3 w-3 rounded-full bg-foreground" />
+            <span className="h-3 w-3 rounded-full bg-[#2563EB]" />
             <span className="text-sm text-muted-foreground">Income</span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="h-3 w-3 rounded-full bg-gray-300" />
+            <span className="h-3 w-3 rounded-full bg-blue-200" />
             <span className="text-sm text-muted-foreground">Expenses</span>
           </div>
         </div>
@@ -178,12 +178,12 @@ export function EconomyChart({
               >
                 <defs>
                   <linearGradient id="incomeGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#18181b" stopOpacity={0.15} />
-                    <stop offset="95%" stopColor="#18181b" stopOpacity={0} />
+                    <stop offset="5%" stopColor="#2563EB" stopOpacity={0.15} />
+                    <stop offset="95%" stopColor="#2563EB" stopOpacity={0} />
                   </linearGradient>
                   <linearGradient id="expenseGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#d4d4d8" stopOpacity={0.4} />
-                    <stop offset="95%" stopColor="#d4d4d8" stopOpacity={0} />
+                    <stop offset="5%" stopColor="#93c5fd" stopOpacity={0.25} />
+                    <stop offset="95%" stopColor="#93c5fd" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f4f4f5" vertical={false} />
@@ -206,7 +206,7 @@ export function EconomyChart({
                   type="monotone"
                   dataKey="income"
                   name="Income"
-                  stroke="#18181b"
+                  stroke="#2563EB"
                   fill="url(#incomeGradient)"
                   strokeWidth={2}
                 />
@@ -214,7 +214,7 @@ export function EconomyChart({
                   type="monotone"
                   dataKey="expenses"
                   name="Expenses"
-                  stroke="#d4d4d8"
+                  stroke="#93c5fd"
                   fill="url(#expenseGradient)"
                   strokeWidth={2}
                 />
@@ -243,13 +243,13 @@ export function EconomyChart({
                 <Bar
                   dataKey="income"
                   name="Income"
-                  fill="#18181b"
+                  fill="#2563EB"
                   radius={[6, 6, 0, 0]}
                 />
                 <Bar
                   dataKey="expenses"
                   name="Expenses"
-                  fill="#e4e4e7"
+                  fill="#bfdbfe"
                   radius={[6, 6, 0, 0]}
                 />
               </BarChart>

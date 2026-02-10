@@ -3,9 +3,8 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Circle, Calendar, Check, ChevronLeft, ChevronRight, Image as ImageIcon, ChevronDown, ChevronUp, Loader2, Paperclip, File } from "lucide-react";
+import { Circle, Calendar, Check, Loader2, Paperclip } from "lucide-react";
 import { format } from "date-fns";
-import { AvatarImage } from "@/components/ui/avatar-image";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { getAuthHeaders, getBackendUrl } from "@/lib/api-client";
 import { getAttachmentImageUrl, setAttachmentImageUrl } from "@/lib/attachment-image-cache";
@@ -75,6 +74,7 @@ interface VideoCardProps {
   onClick: () => void;
   stages?: Stage[];
   onStatusChange?: (newStatus: string) => void;
+  onComplete?: () => void;
   projectId?: string;
   isOverlay?: boolean;
   style?: React.CSSProperties;
@@ -100,6 +100,7 @@ export const VideoCard = React.memo(function VideoCard({
   onClick,
   stages = [],
   onStatusChange,
+  onComplete,
   projectId,
   isOverlay,
   style,
@@ -112,10 +113,7 @@ export const VideoCard = React.memo(function VideoCard({
   }
 
   const [showStatusDropdown, setShowStatusDropdown] = useState(false);
-  const [currentImageIndex, setCurrentImageIndex] = useState(0);
-  const [showAllAttachments, setShowAllAttachments] = useState(false);
   const [thumbnailObjectUrl, setThumbnailObjectUrl] = useState<string | null>(null);
-  const [expandedObjectUrl, setExpandedObjectUrl] = useState<string | null>(null);
   const [thumbnailLoadFailed, setThumbnailLoadFailed] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -138,16 +136,6 @@ export const VideoCard = React.memo(function VideoCard({
   const directImageUrl = firstAttachment?.file_url && (firstAttachment.file_url.startsWith("http://") || firstAttachment.file_url.startsWith("https://"))
     ? firstAttachment.file_url
     : null;
-
-  const handlePrevImage = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setCurrentImageIndex(prev => prev === 0 ? imageAttachments.length - 1 : prev - 1);
-  };
-
-  const handleNextImage = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setCurrentImageIndex(prev => prev === imageAttachments.length - 1 ? 0 : prev + 1);
-  };
 
   // Load thumbnail via Next.js API route (same-origin, no CORS); skip fetch when direct URL works
   const firstAttachmentId = imageAttachments[0]?.id;
@@ -185,38 +173,6 @@ export const VideoCard = React.memo(function VideoCard({
     return () => { cancelled = true; };
   }, [projectId, video.id, hasImages, firstAttachmentId, useDirectUrl]);
 
-  // Expanded view: prefer direct URL for instant display
-  const currentAttachment = imageAttachments[currentImageIndex];
-  const currentAttachmentId = currentAttachment?.id;
-
-  useEffect(() => {
-    if (!showAllAttachments || !currentAttachmentId || !projectId || !video.id) return;
-    const cached = getAttachmentImageUrl(projectId, video.id, currentAttachmentId);
-    if (cached) {
-      setExpandedObjectUrl(cached);
-      return;
-    }
-    setExpandedObjectUrl(null);
-    let cancelled = false;
-    const base = getBackendUrl();
-    const url = `${base}/api/projects/${projectId}/videos/${video.id}/attachments/${currentAttachmentId}/image`;
-    getAuthHeaders().then((headers) =>
-      fetch(url, { credentials: "include", headers: { ...headers } })
-    )
-      .then((res) => {
-        if (!res.ok) throw new Error("Failed to fetch");
-        return res.blob();
-      })
-      .then((blob) => {
-        if (cancelled) return;
-        const objectUrl = URL.createObjectURL(blob);
-        setAttachmentImageUrl(projectId, video.id, currentAttachmentId, objectUrl);
-        setExpandedObjectUrl(objectUrl);
-      })
-      .catch(() => { });
-    return () => { cancelled = true; };
-  }, [projectId, video.id, showAllAttachments, currentImageIndex, currentAttachmentId]);
-
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
@@ -239,6 +195,21 @@ export const VideoCard = React.memo(function VideoCard({
     setShowStatusDropdown(false);
   };
 
+  // Resolve the image URL for a given attachment
+  const getImageSrc = useCallback((attachment: { id: string; file_url: string }, index: number) => {
+    const directUrl = attachment.file_url?.startsWith("http") ? attachment.file_url : null;
+    if (directUrl) return directUrl;
+    if (index === 0 && thumbnailObjectUrl) return thumbnailObjectUrl;
+    if (projectId && video.id) {
+      const cached = getAttachmentImageUrl(projectId, video.id, attachment.id);
+      if (cached) return cached;
+      return `/api/projects/${projectId}/videos/${video.id}/attachments/${attachment.id}/image`;
+    }
+    return null;
+  }, [thumbnailObjectUrl, projectId, video.id]);
+
+  const hasLabels = video.labels && video.labels.length > 0 && video.labels.some(l => l.label);
+
   return (
     <div
       ref={innerRef}
@@ -256,19 +227,91 @@ export const VideoCard = React.memo(function VideoCard({
       `}
       onClick={onClick}
     >
-      <div className="px-3 py-3 h-full flex flex-col">
-        {/* Row 1: Status circle + Title + Member initials (upper right) */}
+      {/* Cover image — shown inline when attachments exist */}
+      {hasImages && (
+        <div className="relative w-full group/cover overflow-hidden rounded-t-xl">
+          {/* Horizontally scrollable images */}
+          <div
+            className="flex overflow-x-auto snap-x snap-mandatory scrollbar-hide"
+            style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
+          >
+            {imageAttachments.map((attachment, index) => {
+              const src = getImageSrc(attachment, index);
+              return (
+                <div
+                  key={attachment.id}
+                  className="w-full flex-shrink-0 snap-center aspect-[16/10] bg-gray-100 relative"
+                >
+                  {src ? (
+                    <img
+                      src={src}
+                      alt={attachment.name || `Attachment ${index + 1}`}
+                      className="w-full h-full object-cover"
+                      loading="lazy"
+                      onError={(e) => {
+                        const el = e.target as HTMLImageElement;
+                        // Hide the broken image, show a placeholder instead
+                        el.style.display = "none";
+                        if (el.parentElement) {
+                          el.parentElement.classList.add("flex", "items-center", "justify-center");
+                        }
+                      }}
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center">
+                      <Loader2 className="h-5 w-5 text-gray-300 animate-spin" />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Image count badge */}
+          {imageAttachments.length > 1 && (
+            <div className="absolute top-2 right-2 px-1.5 py-0.5 bg-black/50 backdrop-blur-sm rounded text-[10px] text-white font-medium tabular-nums">
+              {imageAttachments.length} <Paperclip className="h-2.5 w-2.5 inline -mt-px" />
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="px-3 py-2.5 flex flex-col flex-1">
+        {/* Labels row */}
+        {hasLabels && (
+          <div className="flex items-center gap-1.5 mb-2 flex-wrap">
+            {video.labels!.filter(l => l.label).slice(0, 4).map((l) => (
+              <span
+                key={l.id}
+                className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium"
+                style={{
+                  backgroundColor: l.label!.color + "18",
+                  color: l.label!.color,
+                }}
+              >
+                {l.label!.name}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* Title row: status + title + complete button */}
         <div className="flex items-start gap-2">
           <div className="relative" ref={dropdownRef}>
-            <button
-              onClick={handleStatusClick}
-              className={`mt-[3px] rounded-full hover:bg-gray-100 p-0.5 -m-0.5 transition-colors ${checklistComplete ? 'text-blue-500' : 'text-gray-300 hover:text-gray-400'
-                }`}
-            >
-              <Circle className="h-[14px] w-[14px] stroke-[2]" />
-            </button>
+            <SimpleTooltip content="Change status" side="top">
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleStatusClick(e);
+                }}
+                className={`mt-[3px] rounded-full hover:bg-blue-50 p-0.5 -m-0.5 transition-colors group/status ${checklistComplete ? 'text-blue-500' : 'text-gray-300 hover:text-blue-500'
+                  }`}
+              >
+                <Circle className="h-[14px] w-[14px] stroke-[2] group-hover/status:hidden" />
+                <Check className="h-[14px] w-[14px] stroke-[2.5] hidden group-hover/status:block" />
+              </button>
+            </SimpleTooltip>
 
-            {/* Status dropdown */}
             {showStatusDropdown && stages.length > 0 && (
               <div className="absolute top-6 left-0 z-50 bg-white border border-gray-100 rounded-xl shadow-lg py-1.5 min-w-[140px]">
                 {stages.map((stage) => (
@@ -280,8 +323,7 @@ export const VideoCard = React.memo(function VideoCard({
                     }}
                     className="w-full px-3 py-2 text-left text-[12px] text-gray-700 hover:bg-gray-50 flex items-center gap-2 transition-colors"
                   >
-                    <Circle className={`h-3 w-3 stroke-[2] ${video.status === stage.name ? 'text-gray-700' : 'text-gray-300'
-                      }`} />
+                    <Circle className={`h-3 w-3 stroke-[2] ${video.status === stage.name ? 'text-gray-700' : 'text-gray-300'}`} />
                     <span>{stage.name}</span>
                     {video.status === stage.name && (
                       <Check className="h-3 w-3 ml-auto text-gray-500" />
@@ -296,221 +338,88 @@ export const VideoCard = React.memo(function VideoCard({
             <h4 className="text-[13px] font-medium text-gray-800 leading-snug">{video.title}</h4>
           </div>
 
-          {/* Member initials in upper right corner */}
-          {video.assignees && video.assignees.length > 0 && (() => {
-            const assignee = video.assignees[0];
-            const u = assignee.user;
-            const name = (
-              u?.full_name ||
-              u?.email ||
-              (assignee as any)?.full_name ||
-              (assignee as any)?.email ||
-              ""
-            ).trim();
-            const twoLetters = name.length >= 2
-              ? name.slice(0, 2).toUpperCase()
-              : name.length === 1
-                ? name[0].toUpperCase()
-                : null;
-
-            if (!twoLetters && !u?.avatar_url) return null;
-
-            return (
-              <div className="flex-shrink-0 mt-0.5">
-                <div className="w-6 h-6 rounded-full overflow-hidden bg-blue-500 flex items-center justify-center border border-white shadow-sm">
-                  {u?.avatar_url ? (
-                    <img
-                      src={u.avatar_url}
-                      alt={u?.full_name || "User"}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <span className="text-[9px] font-semibold text-white leading-none">
-                      {twoLetters}
-                    </span>
-                  )}
-                </div>
-              </div>
-            );
-          })()}
+          {onComplete && (
+            <SimpleTooltip content="Complete" side="top">
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onComplete();
+                }}
+                className="flex-shrink-0 mt-0.5 p-1 rounded-md text-gray-300 hover:text-blue-500 hover:bg-blue-50 transition-colors"
+              >
+                <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
+              </button>
+            </SimpleTooltip>
+          )}
         </div>
 
-        {/* Spacer to push bottom content down */}
-        <div className="flex-1 min-h-[12px]" />
-
-        {/* Row 2: Metadata left + Attachment thumbnail right */}
-        <div className="flex items-end justify-between mt-2 ml-[22px]">
-          <div className="flex items-center gap-3 text-[11px] text-gray-400">
+        {/* Metadata row: due date, checklist, comments, attachments */}
+        {(video.due_date || checklistStats.total > 0 || (video.comment_count && video.comment_count > 0) || (video.attachments && video.attachments.length > 0)) && (
+          <div className="flex items-center gap-3 mt-2.5 ml-[22px] text-[11px] text-gray-500">
             {video.due_date && (
-              <span className="flex items-center gap-1">
-                <Calendar className="h-3 w-3" />
+              <span className={`flex items-center gap-1 ${new Date(video.due_date) < new Date() ? 'text-red-500' : ''}`}>
+                <Calendar className="h-3.5 w-3.5" />
                 <span>{format(new Date(video.due_date), "MMM d")}</span>
               </span>
             )}
 
-            {checklistStats && checklistStats.total > 0 && (
-              <span className={`flex items-center gap-1 ${checklistComplete ? 'text-blue-500' : ''
-                }`}>
-                <Circle className={`h-3 w-3 ${checklistComplete ? 'fill-current' : ''}`} />
+            {checklistStats.total > 0 && (
+              <span className={`flex items-center gap-1 ${checklistComplete ? 'text-blue-500' : ''}`}>
+                <Check className="h-3.5 w-3.5" strokeWidth={2} />
                 <span>{checklistStats.completed}/{checklistStats.total}</span>
               </span>
             )}
 
-            {/* Show attachment count only when we have images but no thumbnail (e.g. show_preview false) */}
-            {!showPreview && hasImages && (
+            {video.comment_count && video.comment_count > 0 ? (
               <span className="flex items-center gap-1">
-                <ImageIcon className="h-3 w-3" />
-                <span>{imageAttachments.length}</span>
+                <svg className="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor"><path d="M2.5 3A1.5 1.5 0 0 0 1 4.5v5A1.5 1.5 0 0 0 2.5 11H4v2.5l3.5-2.5h4A1.5 1.5 0 0 0 13 9.5v-5A1.5 1.5 0 0 0 11.5 3h-9z" /></svg>
+                <span>{video.comment_count}</span>
+              </span>
+            ) : null}
+
+            {video.attachments && video.attachments.length > 0 && (
+              <span className="flex items-center gap-1">
+                <Paperclip className="h-3.5 w-3.5" />
+                <span>{video.attachments.length}</span>
               </span>
             )}
           </div>
+        )}
 
-          <div className="flex items-center gap-2">
-            {/* Attachment thumbnail (picture) bottom right - always show when we have image attachments */}
-            {hasImages && (
-              <SimpleTooltip
-                content={showAllAttachments ? "Collapse" : "Expand"}
-                side="left"
-              >
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setShowAllAttachments(!showAllAttachments);
-                  }}
-                  className="relative flex-shrink-0 group/thumb"
-                >
-                  <div className="w-8 h-8 rounded overflow-hidden bg-gray-100 flex items-center justify-center">
-                    {useDirectUrl && directImageUrl ? (
-                      <img
-                        src={directImageUrl}
-                        alt="Attachment"
-                        className="w-full h-full object-cover"
-                        loading="lazy"
-                        onError={() => setDirectUrlFailed(true)}
-                      />
-                    ) : thumbnailObjectUrl ? (
-                      <img
-                        src={thumbnailObjectUrl}
-                        alt="Attachment"
-                        className="w-full h-full object-cover"
-                        onError={() => setThumbnailLoadFailed(true)}
-                      />
-                    ) : thumbnailLoadFailed ? (
-                      <File className="h-4 w-4 text-gray-500" />
-                    ) : firstAttachmentId && projectId && video.id ? (
-                      <img
-                        src={`/api/projects/${projectId}/videos/${video.id}/attachments/${firstAttachmentId}/image`}
-                        alt="Attachment"
-                        className="w-full h-full object-cover"
-                        loading="lazy"
-                        onError={() => setThumbnailLoadFailed(true)}
-                      />
-                    ) : (
-                      <Loader2 className="h-4 w-4 text-gray-400 animate-spin" />
-                    )}
-                  </div>
-                  {/* Expand/collapse overlay */}
-                  <div className="absolute inset-0 bg-black/0 group-hover/thumb:bg-black/40 rounded flex items-center justify-center transition-all">
-                    {showAllAttachments ? (
-                      <ChevronUp className="h-4 w-4 text-white opacity-0 group-hover/thumb:opacity-100 transition-opacity" />
-                    ) : (
-                      <ChevronDown className="h-4 w-4 text-white opacity-0 group-hover/thumb:opacity-100 transition-opacity" />
-                    )}
-                  </div>
-                  {/* Attachment count badge */}
-                  {imageAttachments.length > 1 && (
-                    <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-gray-900 text-white rounded-full flex items-center justify-center text-[8px] font-medium">
-                      {imageAttachments.length}
-                    </div>
-                  )}
-                </button>
-              </SimpleTooltip>
-            )}
-          </div>
-        </div>
-      </div>
+        {/* Assignee avatars row */}
+        {video.assignees && video.assignees.length > 0 && (
+          <div className="flex items-center mt-2.5 ml-[22px]">
+            <div className="flex -space-x-1.5">
+              {video.assignees.slice(0, 4).map((assignee) => {
+                const u = assignee.user;
+                const name = (u?.full_name || u?.email || "").trim();
+                const initials = name.length >= 2
+                  ? name.slice(0, 2).toUpperCase()
+                  : name.length === 1 ? name[0].toUpperCase() : "?";
 
-      {/* Expanded attachments view - image at original size (not enlarged, scale-down only) */}
-      {showAllAttachments && hasImages && (
-        <div className="border-t border-gray-100">
-          <div className="relative min-h-32 max-h-[70vh] w-full bg-gray-50 group/expanded flex items-center justify-center p-2">
-            {expandedObjectUrl ? (
-              <img
-                src={expandedObjectUrl}
-                alt={imageAttachments[currentImageIndex]?.name || "Attachment"}
-                className="max-w-full max-h-[calc(70vh-1rem)] w-auto h-auto object-scale-down"
-              />
-            ) : currentAttachmentId && projectId && video.id ? (
-              <img
-                src={`/api/projects/${projectId}/videos/${video.id}/attachments/${currentAttachmentId}/image`}
-                alt={imageAttachments[currentImageIndex]?.name || "Attachment"}
-                className="max-w-full max-h-[calc(70vh-1rem)] w-auto h-auto object-scale-down"
-              />
-            ) : (
-              <Loader2 className="h-8 w-8 text-gray-400 animate-spin" />
-            )}
-
-            {/* Image counter */}
-            <div className="absolute top-2 right-2 px-2 py-0.5 bg-black/50 rounded text-[10px] text-white font-medium">
-              {currentImageIndex + 1}/{imageAttachments.length}
-            </div>
-
-            {/* Navigation arrows */}
-            {imageAttachments.length > 1 && (
-              <>
-                <button
-                  onClick={handlePrevImage}
-                  className="absolute left-2 top-1/2 -translate-y-1/2 w-7 h-7 bg-black/40 hover:bg-black/60 rounded-full flex items-center justify-center opacity-0 group-hover/expanded:opacity-100 transition-opacity"
-                >
-                  <ChevronLeft className="h-4 w-4 text-white" />
-                </button>
-                <button
-                  onClick={handleNextImage}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 bg-black/40 hover:bg-black/60 rounded-full flex items-center justify-center opacity-0 group-hover/expanded:opacity-100 transition-opacity"
-                >
-                  <ChevronRight className="h-4 w-4 text-white" />
-                </button>
-              </>
-            )}
-          </div>
-
-          {/* Thumbnail strip */}
-          {imageAttachments.length > 1 && (
-            <div className="flex gap-1 p-2 bg-gray-50 overflow-x-auto">
-              {imageAttachments.map((attachment, index) => {
-                const cachedUrl = projectId && video.id
-                  ? getAttachmentImageUrl(projectId, video.id, attachment.id)
-                  : null;
                 return (
-                  <button
-                    key={attachment.id}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setCurrentImageIndex(index);
-                    }}
-                    className={`shrink-0 w-10 h-10 rounded overflow-hidden transition-all ${index === currentImageIndex
-                      ? 'ring-2 ring-gray-900 ring-offset-1'
-                      : 'opacity-60 hover:opacity-100'
-                      }`}
-                  >
-                    {cachedUrl ? (
-                      <img
-                        src={cachedUrl}
-                        alt={attachment.name || `Attachment ${index + 1}`}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="w-full h-full bg-gray-200 flex items-center justify-center">
-                        <ImageIcon className="h-4 w-4 text-gray-400" />
-                      </div>
-                    )}
-                  </button>
+                  <SimpleTooltip key={assignee.id} content={u?.full_name || u?.email || "Unknown"} side="bottom">
+                    <div
+                      className="w-6 h-6 rounded-full overflow-hidden bg-blue-500 flex items-center justify-center border-[1.5px] border-white"
+                    >
+                      {u?.avatar_url ? (
+                        <img src={u.avatar_url} alt={name} className="w-full h-full object-cover" />
+                      ) : (
+                        <span className="text-[9px] font-semibold text-white leading-none">{initials}</span>
+                      )}
+                    </div>
+                  </SimpleTooltip>
                 );
               })}
+              {video.assignees.length > 4 && (
+                <div className="w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center border-[1.5px] border-white">
+                  <span className="text-[9px] font-medium text-gray-500">+{video.assignees.length - 4}</span>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
     </div>
   );
 });
@@ -520,10 +429,11 @@ interface SortableVideoCardProps {
   onClick: () => void;
   stages?: Stage[];
   onStatusChange?: (newStatus: string) => void;
+  onComplete?: () => void;
   projectId?: string;
 }
 
-export function SortableVideoCard({ video, onClick, stages, onStatusChange, projectId }: SortableVideoCardProps) {
+export function SortableVideoCard({ video, onClick, stages, onStatusChange, onComplete, projectId }: SortableVideoCardProps) {
   const [cardHeight, setCardHeight] = useState<number | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -559,7 +469,7 @@ export function SortableVideoCard({ video, onClick, stages, onStatusChange, proj
       <div
         ref={setNodeRef}
         style={{ ...style, height: cardHeight ? `${cardHeight}px` : 'auto' }}
-        className="bg-gray-100/60 border-2 border-dashed border-gray-200 rounded-xl w-full"
+        className="rounded-xl w-full border border-dashed border-gray-200 bg-gray-50/40"
       />
     );
   }
@@ -570,6 +480,7 @@ export function SortableVideoCard({ video, onClick, stages, onStatusChange, proj
       onClick={onClick}
       stages={stages}
       onStatusChange={onStatusChange}
+      onComplete={onComplete}
       projectId={projectId}
       innerRef={setRefs}
       style={style}
