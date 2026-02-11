@@ -26,7 +26,6 @@ import {
   LineChart,
   SlidersHorizontal,
   MessageCircle,
-  FileText,
   Lock,
 } from "lucide-react";
 import { BoardIcon } from "@/components/icons/board-icon";
@@ -306,7 +305,6 @@ export function DashboardSidebar({
         permissionKey: "page_drive",
         tabKey: "drive",
       },
-      { icon: FileText, label: "Templates", path: "/dashboard/templates", permissionKey: "page_templates", tabKey: "templates" },
       { icon: LineChart, label: "Economy", path: "/dashboard/economy", permissionKey: "page_economy", tabKey: "economy" },
       { icon: SlidersHorizontal, label: "Settings", path: "/dashboard/settings", permissionKey: "page_settings", tabKey: "settings" },
     ];

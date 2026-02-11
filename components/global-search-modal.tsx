@@ -87,7 +87,6 @@ const pageDefinitions: Array<{
     { id: "payouts", title: "Payouts", icon: Wallet, path: "/dashboard/payouts", permissionKey: "page_economy" },
     { id: "members", title: "Members", icon: Users2, path: "/dashboard/team", permissionKey: "page_team" },
     { id: "settings", title: "Settings", icon: SlidersHorizontal, path: "/dashboard/settings", permissionKey: "page_settings" },
-    { id: "templates", title: "Templates", icon: FileText, path: "/dashboard/templates", permissionKey: "page_templates" },
   ];
 
 export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: GlobalSearchModalProps) {

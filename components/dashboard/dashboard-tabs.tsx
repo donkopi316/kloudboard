@@ -78,7 +78,7 @@ export function DashboardTabs({ tabSegments }: DashboardTabsProps) {
             setLoadedViews((prev) => ({ ...prev, [key]: Component }));
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     });
     return () => {
       cancelled = true;
