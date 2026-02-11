@@ -16,8 +16,8 @@ interface DriveContentProps {
   onOpenFolder: (folder: DriveFile) => void;
   onPreviewFile: (file: DriveFile) => void;
   onReviewFile?: (file: DriveFile) => void;
-  onUpload: () => void;
-  onCreateFolder: () => void;
+  onUpload?: () => void;
+  onCreateFolder?: () => void;
   onDownload?: (file: DriveFile) => void;
   onRename?: (file: DriveFile) => void;
   onDelete?: (file: DriveFile) => void;

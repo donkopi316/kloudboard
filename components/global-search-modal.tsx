@@ -22,15 +22,19 @@ import {
   File,
   Folder,
   MapPin,
+  Lock,
 } from "lucide-react";
 import { BoardIcon } from "@/components/icons/board-icon";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDistanceToNow } from "date-fns";
+import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import type { PermissionKey } from "@/lib/permissions";
 
-interface GlobalSearchModalProps {
+export interface GlobalSearchModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  currentProjectId?: string;
 }
 
 interface Project {
@@ -63,22 +67,30 @@ interface SearchItem {
   time?: string;
   path: string;
   category?: string;
+  inactive?: boolean;
 }
 
-// Page definitions with correct icons from dashboard-sidebar
-const pageDefinitions = [
-  { id: "dashboard", title: "Dashboard", icon: LayoutGrid, path: "/dashboard" },
-  { id: "chats", title: "Chats", icon: Inbox, path: "/dashboard/chat" },
-  { id: "board", title: "Board", icon: BoardIcon, path: "/dashboard/board" },
-  { id: "calendar", title: "Calendar", icon: CalendarDays, path: "/dashboard/calendar" },
-  { id: "drive", title: "Drive", icon: FolderOpen, path: "/dashboard/drive" },
-  { id: "economy", title: "Economy", icon: LineChart, path: "/dashboard/economy" },
-  { id: "payouts", title: "Payouts", icon: Wallet, path: "/dashboard/payouts" },
-  { id: "members", title: "Members", icon: Users2, path: "/dashboard/members" },
-  { id: "settings", title: "Settings", icon: SlidersHorizontal, path: "/dashboard/settings" },
+// Page definitions with correct icons and permission keys (match dashboard-sidebar)
+const pageDefinitions: Array<{
+  id: string;
+  title: string;
+  icon: any;
+  path: string;
+  permissionKey?: PermissionKey;
+}> = [
+  { id: "dashboard", title: "Dashboard", icon: LayoutGrid, path: "/dashboard", permissionKey: "page_dashboard" },
+  { id: "chats", title: "Chats", icon: Inbox, path: "/dashboard/chat", permissionKey: "page_chat" },
+  { id: "board", title: "Board", icon: BoardIcon, path: "/dashboard/board", permissionKey: "page_board" },
+  { id: "calendar", title: "Calendar", icon: CalendarDays, path: "/dashboard/calendar", permissionKey: "page_calendar" },
+  { id: "drive", title: "Drive", icon: FolderOpen, path: "/dashboard/drive", permissionKey: "page_drive" },
+  { id: "economy", title: "Economy", icon: LineChart, path: "/dashboard/economy", permissionKey: "page_economy" },
+  { id: "payouts", title: "Payouts", icon: Wallet, path: "/dashboard/payouts", permissionKey: "page_economy" },
+  { id: "members", title: "Members", icon: Users2, path: "/dashboard/team", permissionKey: "page_team" },
+  { id: "settings", title: "Settings", icon: SlidersHorizontal, path: "/dashboard/settings", permissionKey: "page_settings" },
+  { id: "templates", title: "Templates", icon: FileText, path: "/dashboard/templates", permissionKey: "page_templates" },
 ];
 
-export function GlobalSearchModal({ open, onOpenChange }: GlobalSearchModalProps) {
+export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: GlobalSearchModalProps) {
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(-1); // -1 = no selection
   const [projects, setProjects] = useState<Project[]>([]);
@@ -88,6 +100,19 @@ export function GlobalSearchModal({ open, onOpenChange }: GlobalSearchModalProps
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set(["projects", "pages"]));
   const router = useRouter();
   const pathname = usePathname();
+  const { can, loading: permissionsLoading } = useProjectPermissions(currentProjectId ?? null);
+
+  // Match sidebar: item is inactive when user lacks the required permission for the current project
+  const hasAccessToPage = useCallback(
+    (permissionKey: PermissionKey | undefined): boolean => {
+      if (!permissionKey) return true;
+      if (permissionKey === "page_drive") {
+        return can("page_drive") && (can("drive_view_files") || can("drive_upload_files"));
+      }
+      return can(permissionKey);
+    },
+    [can]
+  );
 
   // Find current page info
   const currentPage = useMemo(() => {
@@ -118,8 +143,8 @@ export function GlobalSearchModal({ open, onOpenChange }: GlobalSearchModalProps
     const projectId = getCurrentProjectId();
 
     try {
-      // Fetch projects
-      const projectsRes = await fetch("/api/projects", { credentials: "include" });
+      // Fetch projects (use apiFetch so request goes to backend with auth)
+      const projectsRes = await apiFetch("/api/projects", { credentials: "include" });
       if (projectsRes.ok) {
         const data = await projectsRes.json();
         setProjects(data.projects || []);
@@ -149,7 +174,7 @@ export function GlobalSearchModal({ open, onOpenChange }: GlobalSearchModalProps
 
   // Build categories
   const categories = useMemo((): SearchCategory[] => {
-    const projectId = getCurrentProjectId();
+    const projectId = currentProjectId ?? getCurrentProjectId();
     const cats: SearchCategory[] = [];
 
     // Projects category
@@ -174,7 +199,14 @@ export function GlobalSearchModal({ open, onOpenChange }: GlobalSearchModalProps
       });
     }
 
-    // Pages category - filter out the current page
+    // Pages category - filter out the current page; mark inactive when user lacks permission (match sidebar)
+    const isPageInactive = (p: (typeof pageDefinitions)[number]) =>
+      Boolean(
+        projectId &&
+          !permissionsLoading &&
+          p.permissionKey != null &&
+          !hasAccessToPage(p.permissionKey)
+      );
     const pageItems: SearchItem[] = pageDefinitions
       .filter((p) => p.id !== currentPage?.id) // Don't show current page
       .map((p) => ({
@@ -183,6 +215,7 @@ export function GlobalSearchModal({ open, onOpenChange }: GlobalSearchModalProps
         icon: p.icon,
         path: p.id === "drive" && projectId ? `/dashboard/projects/${projectId}/drive` : p.path,
         category: "pages",
+        inactive: isPageInactive(p),
       }));
 
     if (pageItems.length > 0) {
@@ -298,7 +331,7 @@ export function GlobalSearchModal({ open, onOpenChange }: GlobalSearchModalProps
     }
 
     return cats;
-  }, [projects, files, videos, currentPage]);
+  }, [projects, files, videos, currentPage, currentProjectId, permissionsLoading, hasAccessToPage]);
 
   // Filter categories based on query
   const filteredCategories = useMemo(() => {
@@ -342,6 +375,7 @@ export function GlobalSearchModal({ open, onOpenChange }: GlobalSearchModalProps
 
   const handleSelect = useCallback(
     (item: SearchItem) => {
+      if (item.inactive) return; // Don't navigate to pages user doesn't have access to
       router.push(item.path);
       onOpenChange(false);
       setQuery("");
@@ -370,7 +404,8 @@ export function GlobalSearchModal({ open, onOpenChange }: GlobalSearchModalProps
         setSelectedIndex((i) => Math.max(i - 1, -1));
       } else if (e.key === "Enter" && selectedIndex >= 0 && flatItems[selectedIndex]) {
         e.preventDefault();
-        handleSelect(flatItems[selectedIndex].item);
+        const item = flatItems[selectedIndex].item;
+        if (!item.inactive) handleSelect(item);
       }
     },
     [flatItems, selectedIndex, handleSelect]
@@ -520,31 +555,43 @@ export function GlobalSearchModal({ open, onOpenChange }: GlobalSearchModalProps
                             );
                           }
 
-                          // Default item
+                          // Default item (pages, documents, etc.) — show inactive state for pages without access
+                          const isInactive = item.inactive === true;
                           return (
                             <button
                               key={item.id}
                               onClick={() => handleSelect(item)}
+                              disabled={isInactive}
                               className={cn(
-                                "w-full flex items-center gap-3 px-4 py-2 text-left transition-colors hover:bg-gray-50",
-                                isSelected && selectedIndex >= 0 && "bg-gray-100"
+                                "w-full flex items-center gap-3 px-4 py-2 text-left transition-colors",
+                                isInactive
+                                  ? "cursor-not-allowed opacity-60 text-muted-foreground hover:bg-transparent"
+                                  : "hover:bg-gray-50",
+                                isSelected && selectedIndex >= 0 && !isInactive && "bg-gray-100"
                               )}
+                              title={isInactive ? "You don't have access" : undefined}
                             >
                               {item.image ? (
                                 <div className="h-8 w-8 rounded bg-gray-100 overflow-hidden shrink-0">
                                   <img src={item.image} alt="" className="h-full w-full object-cover" />
                                 </div>
                               ) : ItemIcon ? (
-                                <div className="h-8 w-8 rounded-lg bg-gray-100 flex items-center justify-center shrink-0">
-                                  <ItemIcon className="h-4 w-4 text-gray-500" />
+                                <div className={cn(
+                                  "h-8 w-8 rounded-lg flex items-center justify-center shrink-0",
+                                  isInactive ? "bg-gray-100/60" : "bg-gray-100"
+                                )}>
+                                  <ItemIcon className={cn("h-4 w-4", isInactive ? "text-gray-400" : "text-gray-500")} />
                                 </div>
                               ) : null}
                               <div className="flex-1 min-w-0">
-                                <p className="text-sm text-gray-900 truncate">{item.title}</p>
+                                <p className={cn("text-sm truncate", isInactive && "text-muted-foreground")}>{item.title}</p>
                                 {item.subtitle && (
                                   <p className="text-xs text-gray-500 truncate">{item.subtitle}</p>
                                 )}
                               </div>
+                              {isInactive && (
+                                <Lock className="h-3.5 w-3.5 text-muted-foreground shrink-0" aria-hidden />
+                              )}
                             </button>
                           );
                         })}

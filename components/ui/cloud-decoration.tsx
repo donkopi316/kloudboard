@@ -27,9 +27,9 @@ export function CloudDecoration({
     style,
 }: CloudDecorationProps) {
     const sizeMap = {
-        small: "w-32 h-20",
-        medium: "w-56 h-36",
-        large: "w-80 h-48",
+        small: "w-80 h-48",
+        medium: "w-[36rem] h-[22rem]",
+        large: "w-[56rem] h-[32rem]",
     };
 
     const positionStyles = {

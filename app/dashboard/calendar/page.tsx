@@ -20,7 +20,9 @@ import { DayView } from "@/components/calendar/views/day-view";
 import { isSameDay, parseISO, format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth-context";
+import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { apiFetch } from "@/lib/api-client";
+import { PageAccessDenied } from "@/components/page-access-denied";
 interface DeadlineEvent {
   id: string;
   title: string;
@@ -85,6 +87,12 @@ function CalendarPageContent() {
   const { toast } = useToast();
   const router = useRouter();
   const { user: authUser } = useAuth();
+  const { can, loading: permissionsLoading } = useProjectPermissions(currentProjectId);
+  // Only fetch when Economy is accessible (sidebar) AND user has can_view_economy (backend check)
+  const canViewEconomy = can("page_economy") && can("economy_view_overview");
+  const canCreateCalendarEvents = can("calendar_create_events");
+  const canEditCalendarEvents = can("calendar_edit_events");
+  const canDeleteCalendarEvents = can("calendar_delete_events");
   /** Keys of event start times we've already shown a "starting now" toast for (so we don't repeat). */
   const notifiedStartKeysRef = useRef<Set<string>>(new Set());
   const supabase = createClient();
@@ -328,11 +336,16 @@ function CalendarPageContent() {
     }
     fetchMeetings();
     fetchCalendarEvents();
-    fetchSubscriptions();
-    if (filters.expenses) {
-      fetchRecurringExpenses();
+    if (!permissionsLoading) {
+      if (canViewEconomy) {
+        fetchSubscriptions();
+        if (filters.expenses) fetchRecurringExpenses();
+      } else {
+        setSubscriptions([]);
+        setRecurringExpenses([]);
+      }
     }
-  }, [currentProjectId, filters.videos, filters.expenses]);
+  }, [currentProjectId, filters.videos, filters.expenses, permissionsLoading, canViewEconomy]);
 
   useEffect(() => {
     const onVisibilityChange = () => {
@@ -463,30 +476,11 @@ function CalendarPageContent() {
   };
 
   const fetchSubscriptions = async () => {
-    if (!currentProjectId) return;
+    if (!currentProjectId || !canViewEconomy) return;
 
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http:";
-      const supabase = createClient();
-
-      let token: string | undefined;
-      try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        token = session?.access_token;
-      } catch (authError) {
-        console.warn("Auth session error in fetchSubscriptions:", authError);
-      }
-
-      const response = await fetch(
-        `${baseUrl}/projects/${currentProjectId}/economy/expenses`,
-        {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            "Content-Type": "application/json",
-          },
-        },
+      const response = await apiFetch(
+        `/api/projects/${currentProjectId}/economy/expenses`,
       );
       if (response.ok) {
         const { expenses } = await response.json();
@@ -500,9 +494,12 @@ function CalendarPageContent() {
             recurring_interval: e.recurring_interval,
           }));
         setSubscriptions(subscriptionExpenses);
+      } else if (response.status === 403) {
+        setSubscriptions([]);
       }
-    } catch (error) {
-      console.error("Error fetching subscriptions:", error);
+      // 403 = no economy permission; leave subscriptions empty (no error log)
+    } catch {
+      // Silently ignore; 403 is expected when user lacks economy permission
     }
   };
 
@@ -554,34 +551,15 @@ function CalendarPageContent() {
   };
 
   const fetchRecurringExpenses = async () => {
-    if (!currentProjectId) return;
+    if (!currentProjectId || !canViewEconomy) return;
 
     try {
       const expenseEvents: CalendarEvent[] = [];
       const now = new Date();
       now.setHours(0, 0, 0, 0);
 
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http:";
-      const supabase = createClient();
-
-      let token: string | undefined;
-      try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        token = session?.access_token;
-      } catch (authError) {
-        console.warn("Auth session error in fetchRecurringExpenses:", authError);
-      }
-
-      const recurringResponse = await fetch(
-        `${baseUrl}/projects/${currentProjectId}/economy/recurring-costs`,
-        {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            "Content-Type": "application/json",
-          },
-        },
+      const recurringResponse = await apiFetch(
+        `/api/projects/${currentProjectId}/economy/recurring-costs`,
       );
       if (recurringResponse.ok) {
         const { costs } = await recurringResponse.json();
@@ -619,15 +597,10 @@ function CalendarPageContent() {
           }
         });
       }
+      // 403 = no economy permission; skip recurring costs
 
-      const expensesResponse = await fetch(
-        `${baseUrl}/projects/${currentProjectId}/economy/expenses`,
-        {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            "Content-Type": "application/json",
-          },
-        },
+      const expensesResponse = await apiFetch(
+        `/api/projects/${currentProjectId}/economy/expenses`,
       );
       if (expensesResponse.ok) {
         const { expenses } = await expensesResponse.json();
@@ -684,8 +657,8 @@ function CalendarPageContent() {
       }
 
       setRecurringExpenses(expenseEvents);
-    } catch (error) {
-      console.error("Error fetching expenses:", error);
+    } catch {
+      // Silently ignore; 403 or network errors when user lacks economy permission
     }
   };
 
@@ -758,7 +731,7 @@ function CalendarPageContent() {
       fetchDeadlines(),
       fetchMeetings(),
       fetchCalendarEvents(),
-      fetchSubscriptions(),
+      ...(canViewEconomy ? [fetchSubscriptions()] : []),
     ]);
   };
 
@@ -913,11 +886,21 @@ function CalendarPageContent() {
     setEventDialogOpen(true);
   };
 
+  if (currentProjectId && !permissionsLoading && !can("page_calendar")) {
+    return <PageAccessDenied />;
+  }
+
   return (
     <PageLayout>
       <PageNavbar title="Calendar" />
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        {view === "month" && <MonthView onDayClick={handleDayClick} onNewEvent={() => setEventDialogOpen(true)} />}
+        {view === "month" && (
+          <MonthView
+            onDayClick={handleDayClick}
+            onNewEvent={() => setEventDialogOpen(true)}
+            showNewEventButton={canCreateCalendarEvents}
+          />
+        )}
         {view === "week" && (
           <WeekView
             onEventClick={handleEventClick}
@@ -925,6 +908,7 @@ function CalendarPageContent() {
             onRangeSelect={handleRangeSelect}
             onClearDragState={() => { }}
             onNewEvent={() => setEventDialogOpen(true)}
+            showNewEventButton={canCreateCalendarEvents}
           />
         )}
         {view === "day" && (
@@ -934,6 +918,7 @@ function CalendarPageContent() {
             onRangeSelect={handleRangeSelect}
             onClearDragState={() => { }}
             onNewEvent={() => setEventDialogOpen(true)}
+            showNewEventButton={canCreateCalendarEvents}
           />
         )}
       </div>
@@ -973,6 +958,9 @@ function CalendarPageContent() {
         }}
         onEditEvent={handleEditEvent}
         onDeleteEvent={handleDeleteEvent}
+        canAddEvent={canCreateCalendarEvents}
+        canEditEvents={canEditCalendarEvents}
+        canDeleteEvents={canDeleteCalendarEvents}
       />
 
       <EventDetailDialog
@@ -981,6 +969,8 @@ function CalendarPageContent() {
         event={selectedEvent}
         onEdit={handleEditSelectedEvent}
         onDelete={handleDeleteSelectedEvent}
+        canEdit={canEditCalendarEvents}
+        canDelete={canDeleteCalendarEvents}
       />
     </PageLayout>
   );

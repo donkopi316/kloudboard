@@ -618,19 +618,31 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
           </div>
 
           {/* Footer */}
-          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
-            <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={loading}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              size="sm"
-              disabled={loading}
-              className="bg-gray-900 text-white hover:bg-gray-800"
-            >
-              {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {income ? "Save" : "Add"}
-            </Button>
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center gap-4">
+            <div className="flex items-center gap-4 text-xs text-gray-500">
+              <span className="flex items-center gap-1.5">
+                <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">Tab</kbd>
+                <span>Navigate</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">↵</kbd>
+                <span>Submit</span>
+              </span>
+            </div>
+            <div className="ml-auto flex items-center gap-2">
+              <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={loading}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={loading}
+                className="bg-gray-900 text-white hover:bg-gray-800"
+              >
+                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {income ? "Save" : "Add"}
+              </Button>
+            </div>
           </div>
         </form>
       </DialogContent>

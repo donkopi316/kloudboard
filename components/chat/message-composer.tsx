@@ -59,6 +59,7 @@ interface MessageComposerProps {
   teamMembers?: TeamMember[];
   projectId: string;
   userId: string;
+  can?: (permission: string) => boolean;
 }
 
 export function MessageComposer({
@@ -69,6 +70,7 @@ export function MessageComposer({
   teamMembers = [],
   projectId,
   userId,
+  can = () => true,
 }: MessageComposerProps) {
   const [message, setMessage] = useState("");
   const [isFocused, setIsFocused] = useState(false);
@@ -554,6 +556,19 @@ export function MessageComposer({
     ? 'this conversation'
     : `#${channel.name}`;
 
+  const canSendMessages = can("chat_send_messages");
+  const canSendAttachments = can("chat_send_attachments");
+
+  if (!canSendMessages) {
+    return (
+      <div className="bg-card/30 backdrop-blur-sm p-4">
+        <div className="text-center text-muted-foreground text-sm py-2">
+          You don't have permission to send messages in this channel.
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={cn(
       "bg-card/30 backdrop-blur-sm p-4 transition-all",
@@ -720,24 +735,26 @@ export function MessageComposer({
             </PopoverContent>
           </Popover>
 
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8"
-                onClick={handleFileAttach}
-                disabled={uploading}
-              >
-                {uploading ? (
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                ) : (
-                  <Paperclip className="h-4 w-4" />
-                )}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Attach file</TooltipContent>
-          </Tooltip>
+          {canSendAttachments && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8"
+                  onClick={handleFileAttach}
+                  disabled={uploading}
+                >
+                  {uploading ? (
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                  ) : (
+                    <Paperclip className="h-4 w-4" />
+                  )}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Attach file</TooltipContent>
+            </Tooltip>
+          )}
 
           <input
             ref={fileInputRef}

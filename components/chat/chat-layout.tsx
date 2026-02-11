@@ -10,7 +10,6 @@ import { StartDMModal } from "./start-dm-modal";
 import { InboxView } from "./inbox-view";
 import { useToast } from "@/hooks/use-toast";
 import { usePresenceContext } from "@/app/dashboard/layout";
-import { useActiveChatChannel } from "@/contexts/active-chat-channel-context";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
@@ -30,6 +29,7 @@ interface ChatLayoutProps {
   userId: string;
   isOwner: boolean;
   teamMembers: TeamMember[];
+  can?: (permission: string) => boolean;
 }
 
 export function ChatLayout({
@@ -37,6 +37,7 @@ export function ChatLayout({
   userId,
   isOwner,
   teamMembers,
+  can = () => true,
 }: ChatLayoutProps) {
   const [channels, setChannels] = useState<ChatChannelWithMembers[]>([]);
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(() => {
@@ -51,16 +52,10 @@ export function ChatLayout({
   const [isInboxOpen, setIsInboxOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const { isOnline } = usePresenceContext();
-  const { setActiveChatChannelId } = useActiveChatChannel();
+  const { isOnline, getUserPresence } = usePresenceContext();
   const [unreadInboxCount, setUnreadInboxCount] = useState(0);
   const { toast } = useToast();
   const supabase = createClient();
-
-  useEffect(() => {
-    setActiveChatChannelId(selectedChannelId);
-    return () => setActiveChatChannelId(null);
-  }, [selectedChannelId, setActiveChatChannelId]);
 
   const loadChannels = useCallback(async () => {
     try {
@@ -267,6 +262,8 @@ export function ChatLayout({
               unreadInboxCount={unreadInboxCount}
               isInboxOpen={isInboxOpen}
               isOnline={isOnline}
+              getUserPresence={getUserPresence}
+              can={can}
             />
           </SheetContent>
         </Sheet>
@@ -286,6 +283,8 @@ export function ChatLayout({
           unreadInboxCount={unreadInboxCount}
           isInboxOpen={isInboxOpen}
           isOnline={isOnline}
+          getUserPresence={getUserPresence}
+          can={can}
         />
       </div>
 
@@ -293,7 +292,6 @@ export function ChatLayout({
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <InboxView
             projectId={projectId}
-            teamMembers={teamMembers}
             onOpenMessage={handleInboxMessageOpen}
             onInboxRead={loadChannels}
           />
@@ -307,6 +305,7 @@ export function ChatLayout({
           teamMembers={teamMembers}
           isOnline={isOnline}
           onChannelUpdated={loadChannels}
+          can={can}
         />
       )}
 

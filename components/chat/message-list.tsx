@@ -637,6 +637,7 @@ interface MessageListProps {
   onReplyInThread?: (message: ChannelMessageWithUser) => void;
   onCardClick?: (cardNumber: number) => void;
   messagesEndRef?: React.RefObject<HTMLDivElement | null>;
+  can?: (permission: string) => boolean;
 }
 
 export function MessageList({
@@ -650,6 +651,7 @@ export function MessageList({
   onReplyInThread,
   onCardClick,
   messagesEndRef,
+  can = () => true,
 }: MessageListProps) {
   const [bulkReactions, setBulkReactions] = useState<
     Record<string, ReactionGroup[]>
@@ -933,6 +935,7 @@ export function MessageList({
                 refreshPinnedMessages();
               }}
               threadInfo={bulkThreads[message.id]}
+              can={can}
             />
           </div>
         );
@@ -962,6 +965,7 @@ interface MessageItemProps {
     last_reply_at: string;
     last_replier_name?: string;
   };
+  can?: (permission: string) => boolean;
 }
 
 function MessageItem({
@@ -980,6 +984,7 @@ function MessageItem({
   isPinned: initialIsPinned = false,
   onPinChange,
   threadInfo,
+  can = () => true,
 }: MessageItemProps) {
   const [isHovered, setIsHovered] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -1504,13 +1509,15 @@ function MessageItem({
                 <Copy className="h-4 w-4 mr-2" />
                 Copy text
               </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={handlePinMessage}
-                disabled={pinLoading}
-              >
-                <Pin className="h-4 w-4 mr-2" />
-                {isPinned ? "Unpin message" : "Pin message"}
-              </DropdownMenuItem>
+              {can("chat_pin_messages") && (
+                <DropdownMenuItem
+                  onClick={handlePinMessage}
+                  disabled={pinLoading}
+                >
+                  <Pin className="h-4 w-4 mr-2" />
+                  {isPinned ? "Unpin message" : "Pin message"}
+                </DropdownMenuItem>
+              )}
               {isAttachment && (
                 <>
                   <DropdownMenuSeparator />
@@ -1551,7 +1558,7 @@ function MessageItem({
                   )}
                 </>
               )}
-              {isOwnMessage && (
+              {isOwnMessage && can("chat_delete_own_messages") && (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={() => setIsEditing(true)}>

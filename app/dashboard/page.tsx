@@ -5,6 +5,7 @@ export const dynamic = "force-dynamic";
 import { useEffect, useState, useCallback, useRef, Suspense } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { DashboardTabs } from "@/components/dashboard/dashboard-tabs";
 import { Button } from "@/components/ui/button";
 import { Plus, RefreshCw, Settings, TrendingUp, Eye, Video, DollarSign } from "lucide-react";
@@ -27,6 +28,7 @@ import {
   PageToolbar,
   PageContent,
 } from "@/components/page-layout";
+import { PageAccessDenied } from "@/components/page-access-denied";
 import {
   StatsCardsSkeleton,
   PlatformsTableSkeleton,
@@ -1027,6 +1029,25 @@ function DashboardContent() {
 
 export default function DashboardPage() {
   const pathname = usePathname();
+  const router = useRouter();
+  const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
+  const { can, loading: permissionsLoading } = useProjectPermissions(currentProjectId);
+
+  useEffect(() => {
+    setCurrentProjectId(localStorage.getItem("selectedProjectId"));
+    const onProjectChange = (e: Event) => {
+      const customEvent = e as CustomEvent<string>;
+      setCurrentProjectId(customEvent.detail ?? null);
+    };
+    window.addEventListener("projectChange", onProjectChange);
+    return () => window.removeEventListener("projectChange", onProjectChange);
+  }, []);
+
+  // When user has no access to dashboard, show error page (same URL)
+  if (pathname === "/dashboard" && currentProjectId && !permissionsLoading && !can("page_dashboard")) {
+    return <PageAccessDenied />;
+  }
+
   // /dashboard → show HomeView (stats + chart + Inbox). Other routes use their own pages.
   const tabSegments =
     pathname === "/dashboard" ? [] : pathname.replace(/^\/dashboard\/?/, "").split("/").filter(Boolean);

@@ -1,6 +1,7 @@
 "use client";
 
 import { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 import { ClientOnly } from "@/components/ui/client-only";
 import { GlobalInbox } from "@/components/notifications/global-inbox";
 
@@ -90,7 +91,7 @@ export function PageContent({
   const overflowClass = scrollable ? "overflow-auto" : "overflow-hidden";
 
   return (
-    <div className={`flex-1 px-8 py-6 ${overflowClass} ${className}`}>
+    <div className={cn("flex-1 px-8 py-6", overflowClass, className)}>
       {children}
     </div>
   );

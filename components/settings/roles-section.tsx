@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 
 import { apiFetch } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
-import { Loader2, Trash2, Users, UserCheck, User, ChevronRight } from "lucide-react";
+import { Loader2, Trash2, Users, UserCheck, User, Shield } from "lucide-react";
 import { TemplateManagementDialog } from "@/components/team/template-management-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { createClient } from "@/lib/supabase/client";
@@ -148,67 +148,81 @@ export function RolesSection({ projectId }: RolesSectionProps) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
+      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+        <div className="px-6 py-5 border-b border-gray-100 flex items-center gap-3">
+          <div className="h-8 w-8 rounded-xl bg-gray-100 flex items-center justify-center">
+            <Shield className="h-4 w-4 text-foreground" />
+          </div>
+          <div className="flex-1">
+            <div className="h-5 w-40 bg-gray-200 rounded animate-pulse" />
+          </div>
+        </div>
+        <div className="flex items-center justify-center py-12">
+          <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
+        </div>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold text-gray-900">Permission Templates</h1>
-          <p className="text-sm text-gray-600 mt-1">Quick presets for inviting members</p>
-        </div>
-        <TemplateManagementDialog projectId={projectId} onSaved={loadTemplates} />
-      </div>
-
-      {templates.length === 0 ? (
-        <div className="text-center py-16">
-          <p className="text-base text-gray-500 mb-4">No templates yet</p>
+      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+        <div className="px-6 py-5 flex items-center justify-between border-b border-gray-100">
+          <h3 className="text-base font-semibold flex items-center gap-3">
+            <div className="h-8 w-8 rounded-xl bg-gray-100 flex items-center justify-center">
+              <Shield className="h-4 w-4 text-foreground" />
+            </div>
+            Permission Templates
+          </h3>
           <TemplateManagementDialog projectId={projectId} onSaved={loadTemplates} />
         </div>
-      ) : (
-        <div className="bg-gray-50 rounded-xl overflow-hidden divide-y divide-gray-200">
-          {templates.map((template) => {
-            const tier = template.permissions?.role_tier || 'freelancer';
-            const permCount = getPermissionCount(template.permissions);
-            return (
-              <div key={template.role} className="flex items-center bg-white hover:bg-gray-50 transition-colors">
-                <div className="flex-1 flex items-center gap-3 px-4 py-3">
-                  {getTierIcon(tier)}
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-gray-900 truncate">{template.role}</p>
-                    <p className="text-xs text-gray-500">{getTierLabel(tier)} · {permCount} permissions</p>
+
+        {templates.length === 0 ? (
+          <div className="text-center py-16">
+            <p className="text-sm text-gray-500 mb-4">No templates yet</p>
+            <TemplateManagementDialog projectId={projectId} onSaved={loadTemplates} />
+          </div>
+        ) : (
+          <div className="divide-y divide-gray-100">
+            {templates.map((template) => {
+              const tier = template.permissions?.role_tier || 'freelancer';
+              const permCount = getPermissionCount(template.permissions);
+              return (
+                <div key={template.role} className="flex items-center hover:bg-gray-50 transition-all">
+                  <div className="flex-1 flex items-center gap-3 px-4 py-3">
+                    {getTierIcon(tier)}
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-gray-900 truncate">{template.role}</p>
+                      <p className="text-xs text-gray-500">{getTierLabel(tier)} · {permCount} permissions</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 px-4">
+                    <TemplateManagementDialog
+                      projectId={projectId}
+                      mode="edit"
+                      existingTemplate={template}
+                      onSaved={loadTemplates}
+                    />
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8"
+                      onClick={() => handleDeleteTemplate(template.role)}
+                      disabled={deletingId === template.role}
+                    >
+                      {deletingId === template.role ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-4 w-4 text-gray-400 hover:text-red-500" />
+                      )}
+                    </Button>
                   </div>
                 </div>
-                <div className="flex items-center gap-1 px-2">
-                  <TemplateManagementDialog
-                    projectId={projectId}
-                    mode="edit"
-                    existingTemplate={template}
-                    onSaved={loadTemplates}
-                  />
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    onClick={() => handleDeleteTemplate(template.role)}
-                    disabled={deletingId === template.role}
-                  >
-                    {deletingId === template.role ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Trash2 className="h-4 w-4 text-gray-400 hover:text-red-500" />
-                    )}
-                  </Button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

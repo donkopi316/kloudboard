@@ -33,6 +33,7 @@ interface RoomViewProps {
   teamMembers: TeamMember[];
   isOnline?: (userId: string) => boolean;
   onChannelUpdated?: () => void;
+  can?: (permission: string) => boolean;
 }
 
 export function RoomView({
@@ -43,6 +44,7 @@ export function RoomView({
   teamMembers,
   isOnline = () => false,
   onChannelUpdated,
+  can = () => true,
 }: RoomViewProps) {
   const [messages, setMessages] = useState<ChannelMessageWithUser[]>([]);
   const [loading, setLoading] = useState(false);
@@ -538,6 +540,7 @@ export function RoomView({
             onReplyInThread={(message: ChannelMessageWithUser) => setThreadMessage(message)}
             onCardClick={handleCardClick}
             messagesEndRef={messagesEndRef}
+            can={can}
           />
         </div>
 
@@ -556,6 +559,7 @@ export function RoomView({
             teamMembers={teamMembers}
             projectId={projectId}
             userId={userId}
+            can={can}
           />
         </div>
       </div>

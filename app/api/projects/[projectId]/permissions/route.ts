@@ -15,34 +15,36 @@ export async function GET(
     const { projectId } = await context.params;
     const supabase = await createClient();
 
+    // Prefer cookie-based session (reliable for same-origin); fall back to Bearer
     let user = null;
-    const authHeader = request.headers.get("authorization");
-
-    if (authHeader?.startsWith("Bearer ")) {
-      const token = authHeader.replace("Bearer ", "").trim();
-      try {
-        const { createClient: createSupabaseClient } = await import("@supabase/supabase-js");
-        const supabaseClient = createSupabaseClient(
-          process.env.NEXT_PUBLIC_SUPABASE_URL!,
-          process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-        );
-        const { data: { user: tokenUser }, error: tokenError } = await supabaseClient.auth.getUser(token);
-        if (!tokenError && tokenUser) {
-          user = tokenUser;
+    const { data: { user: cookieUser }, error: cookieError } = await supabase.auth.getUser();
+    if (!cookieError && cookieUser) {
+      user = cookieUser;
+    }
+    if (!user) {
+      const authHeader = request.headers.get("authorization");
+      if (authHeader?.startsWith("Bearer ")) {
+        const token = authHeader.replace("Bearer ", "").trim();
+        try {
+          const { createClient: createSupabaseClient } = await import("@supabase/supabase-js");
+          const supabaseClient = createSupabaseClient(
+            process.env.NEXT_PUBLIC_SUPABASE_URL!,
+            process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+          );
+          const { data: { user: tokenUser }, error: tokenError } = await supabaseClient.auth.getUser(token);
+          if (!tokenError && tokenUser) {
+            user = tokenUser;
+          }
+        } catch {
+          // ignore invalid/expired token
         }
-      } catch (tokenAuthError) {
       }
     }
-
     if (!user) {
-      const { data: { user: cookieUser }, error: authError } = await supabase.auth.getUser();
-      if (authError || !cookieUser) {
-        return NextResponse.json(
-          { error: "Unauthorized" },
-          { status: 401 }
-        );
-      }
-      user = cookieUser;
+      return NextResponse.json(
+        { error: "Unauthorized" },
+        { status: 401 }
+      );
     }
 
     const { data: project, error: projectError } = await supabase
@@ -119,48 +121,43 @@ export async function POST(
   request: NextRequest,
   context: RouteContext
 ) {
-  console.log('[Permissions POST] Route handler called');
   try {
     const { projectId } = await context.params;
-    console.log('[Permissions POST] Request received:', {
-      projectId,
-      url: request.url,
-      method: request.method
-    });
     const supabase = await createClient();
 
+    // Prefer cookie-based session (reliable for same-origin); fall back to Bearer
     let user = null;
-    const authHeader = request.headers.get("authorization");
-
-    if (authHeader?.startsWith("Bearer ")) {
-      const token = authHeader.replace("Bearer ", "").trim();
-      try {
-        const { createClient: createSupabaseClient } = await import("@supabase/supabase-js");
-        const supabaseClient = createSupabaseClient(
-          process.env.NEXT_PUBLIC_SUPABASE_URL!,
-          process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-        );
-        const { data: { user: tokenUser }, error: tokenError } = await supabaseClient.auth.getUser(token);
-        if (!tokenError && tokenUser) {
-          user = tokenUser;
+    const { data: { user: cookieUser }, error: cookieError } = await supabase.auth.getUser();
+    if (!cookieError && cookieUser) {
+      user = cookieUser;
+    }
+    if (!user) {
+      const authHeader = request.headers.get("authorization");
+      if (authHeader?.startsWith("Bearer ")) {
+        const token = authHeader.replace("Bearer ", "").trim();
+        try {
+          const { createClient: createSupabaseClient } = await import("@supabase/supabase-js");
+          const supabaseClient = createSupabaseClient(
+            process.env.NEXT_PUBLIC_SUPABASE_URL!,
+            process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+          );
+          const { data: { user: tokenUser }, error: tokenError } = await supabaseClient.auth.getUser(token);
+          if (!tokenError && tokenUser) {
+            user = tokenUser;
+          }
+        } catch {
+          // ignore invalid/expired token
         }
-      } catch (tokenAuthError) {
       }
     }
-
     if (!user) {
-      const { data: { user: cookieUser }, error: authError } = await supabase.auth.getUser();
-      if (authError || !cookieUser) {
-        return NextResponse.json(
-          { error: "Unauthorized" },
-          { status: 401 }
-        );
-      }
-      user = cookieUser;
+      return NextResponse.json(
+        { error: "Unauthorized" },
+        { status: 401 }
+      );
     }
 
     const body = await request.json();
-    console.log('[Permissions POST] Request body:', { role: body.role, role_tier: body.role_tier, hasPermissions: !!body.permissions });
     const { role, permissions, role_tier } = body;
 
     if (!role || role.trim().length === 0) {
@@ -201,7 +198,18 @@ export async function POST(
       );
     }
 
-    const serviceClient = createServiceClient();
+    let serviceClient;
+    try {
+      serviceClient = createServiceClient();
+    } catch (serviceError: unknown) {
+      const msg = serviceError instanceof Error ? serviceError.message : "Service client unavailable";
+      console.error("Permissions POST – service client:", msg);
+      return NextResponse.json(
+        { error: "Server configuration error. Please set SUPABASE_SERVICE_ROLE_KEY in environment." },
+        { status: 503 }
+      );
+    }
+
     const { data: existingRole } = await serviceClient
       .from("project_permissions")
       .select("*")
@@ -216,23 +224,55 @@ export async function POST(
       );
     }
 
+    // Build insert row from known columns only; avoid undefined and extra keys that can break the insert
+    const knownPermissionKeys = [
+      "can_view_dashboard",
+      "can_view_expenses",
+      "can_view_income",
+      "can_view_chat",
+      "can_view_team",
+      "can_view_videos",
+      "can_view_settings",
+      "can_manage_team",
+      "can_manage_settings",
+      "can_view_economy",
+      "can_view_wallet",
+      "can_approve_payouts",
+      "can_execute_payouts",
+      "can_complete_videos",
+      "can_create_videos",
+      "can_edit_videos",
+      "can_delete_videos",
+      "can_move_videos",
+    ] as const;
+    const permPayload: Record<string, boolean> = {};
+    const perms = permissions && typeof permissions === "object" ? permissions : {};
+    for (const key of knownPermissionKeys) {
+      const v = perms[key];
+      permPayload[key] = v === true;
+    }
+
+    const insertRow = {
+      project_id: projectId,
+      role: role.trim(),
+      role_tier: finalRoleTier,
+      is_protected: false,
+      is_template: true,
+      ...permPayload,
+    };
+
     const { data: newRole, error: createError } = await serviceClient
       .from("project_permissions")
-      .insert({
-        project_id: projectId,
-        role: role.trim(),
-        role_tier: finalRoleTier,
-        is_protected: false,
-        is_template: true,
-        ...permissions,
-      })
+      .insert(insertRow)
       .select()
       .single();
 
     if (createError) {
       console.error("Error creating role:", createError);
+      const message =
+        createError?.message || "Failed to create role";
       return NextResponse.json(
-        { error: "Failed to create role" },
+        { error: "Failed to create role", details: message },
         { status: 500 }
       );
     }

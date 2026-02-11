@@ -5,11 +5,13 @@ export const dynamic = "force-dynamic";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { Button } from "@/components/ui/button";
 import { Calendar, Users, UserCheck, Eye } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { AccountSkeleton } from "@/components/skeletons/account-skeleton";
+import { BillingSkeleton } from "@/components/skeletons/account-skeleton";
 import { PRICING, calculateBilling } from "@/lib/pricing";
 import { useAuth } from "@/contexts/auth-context";
+
 interface BillingData {
   adminCount: number;
   freelancerCount: number;
@@ -54,13 +56,13 @@ export default function BillingPage() {
         return;
       }
       setUser(user);
-      
+
       const { data: userData } = await supabase
         .from('users')
         .select('subscription_status, subscription_plan, stripe_customer_id')
         .eq('id', user.id)
         .single();
-      
+
       setSubscriptionData(userData);
 
       try {
@@ -109,7 +111,7 @@ export default function BillingPage() {
         console.error('Failed to calculate billing data:', e);
         setBillingData(getDefaultBillingData());
       }
-      
+
       setLoading(false);
     }
     if (auth?.user) {
@@ -118,7 +120,7 @@ export default function BillingPage() {
   }, [auth, router, supabase]);
 
   if (loading) {
-    return <AccountSkeleton />;
+    return <BillingSkeleton />;
   }
 
   const planType = subscriptionData?.subscription_plan || 'monthly';
@@ -133,186 +135,188 @@ export default function BillingPage() {
         </p>
       </div>
 
-      <div className="bg-white rounded-xl p-6">
-        <div className="flex items-start justify-between mb-6">
+      {/* Team Usage Card */}
+      <div className="border border-gray-200 rounded-xl overflow-hidden">
+        <div className="flex items-center justify-between px-6 py-4">
           <div>
-            <h2 className="text-xl font-bold text-gray-900">Team Usage</h2>
-            <p className="text-base text-gray-700 mt-1">
-              Your current team size and billing status
-            </p>
+            <h2 className="text-sm font-semibold text-gray-900">Team Usage</h2>
+            <p className="text-xs text-muted-foreground">Your current team size and billing status</p>
           </div>
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => router.push('/dashboard/account/members')}
-            className="inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-white text-sm font-normal text-gray-700 border border-gray-300 px-4 py-2.5 hover:bg-gray-50 hover:text-gray-900 hover:border-gray-400 transition-colors"
           >
             View all members
-          </button>
+          </Button>
         </div>
-        <div className="space-y-0">
-          <div className="py-3 border-b border-gray-200">
+
+        <div className="border-t border-gray-200 px-6 py-4 space-y-4">
+          <div>
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-gray-700" />
-                <span className="text-base font-medium text-gray-700">Team Members</span>
+                <Users className="h-4 w-4 text-gray-500" />
+                <span className="text-sm font-medium text-gray-700">Team Members</span>
               </div>
-              <span className="text-base font-normal text-gray-600">
+              <span className="text-sm text-muted-foreground tabular-nums">
                 {billingData?.adminCount ?? 0} / Infinity free
               </span>
             </div>
-            <div className="w-full h-2 bg-blue-200 rounded-full">
-              <div className="h-full bg-blue-200 rounded-full" style={{ width: '0%' }} />
+            <div className="w-full h-1.5 bg-gray-100 rounded-full">
+              <div className="h-full bg-gray-300 rounded-full" style={{ width: '0%' }} />
             </div>
           </div>
-          <div className="py-3 border-b border-gray-200">
+
+          <div>
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
-                <UserCheck className="h-4 w-4 text-gray-700" />
-                <span className="text-base font-medium text-gray-700">Freelancers</span>
+                <UserCheck className="h-4 w-4 text-gray-500" />
+                <span className="text-sm font-medium text-gray-700">Freelancers</span>
               </div>
-              <span className="text-base font-normal text-gray-600">
+              <span className="text-sm text-muted-foreground tabular-nums">
                 {billingData?.freelancerCount ?? 0} / Infinity free
               </span>
             </div>
-            <div className="w-full h-2 bg-blue-200 rounded-full">
-              <div className="h-full bg-blue-200 rounded-full" style={{ width: '0%' }} />
+            <div className="w-full h-1.5 bg-gray-100 rounded-full">
+              <div className="h-full bg-gray-300 rounded-full" style={{ width: '0%' }} />
             </div>
           </div>
-          <div className="py-3">
-            <div className="flex items-center justify-between mb-1">
-              <div className="flex items-center gap-2">
-                <Eye className="h-4 w-4 text-gray-700" />
-                <span className="text-base font-medium text-gray-700">Guests</span>
-              </div>
-              <span className="inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-white text-sm font-normal text-gray-700 border border-gray-300 px-3 py-1 hover:bg-gray-50 hover:text-gray-900 hover:border-gray-400 transition-colors">
-                Unlimited & Free
+
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Eye className="h-4 w-4 text-gray-500" />
+              <span className="text-sm font-medium text-gray-700">Guests</span>
+              <span className="text-xs text-muted-foreground">
+                ({billingData?.guestCount ?? 0} guest viewers)
               </span>
             </div>
-            <p className="text-xs text-gray-500 italic ml-6">
-              {billingData?.guestCount ?? 0} guest viewers (always free)
-            </p>
+            <span className="text-xs font-medium text-green-600 bg-green-50 px-2 py-0.5 rounded-full">
+              Always free
+            </span>
           </div>
-          <div className="pt-4 border-t border-gray-200">
-            <div className="flex items-center justify-between">
-              <span className="text-lg font-bold text-gray-900">Monthly Total</span>
-              <span>
-                <span className="text-xl font-semibold text-gray-900">${billingData?.totalMonthly ?? 0}</span>
-                <span className="text-sm font-normal text-gray-600">/mo</span>
-              </span>
-            </div>
+        </div>
+
+        <div className="border-t border-gray-200 bg-gray-50/50 px-6 py-3 flex items-center justify-between">
+          <div>
+            <span className="text-sm font-semibold text-gray-900">Monthly Total</span>
             {billingData?.isWithinFreeTier && (
-              <p className="text-sm text-green-600 mt-1">You&apos;re within the free tier!</p>
+              <p className="text-xs text-green-600">You&apos;re within the free tier!</p>
             )}
           </div>
+          <span>
+            <span className="text-xl font-bold text-gray-900 tabular-nums">${billingData?.totalMonthly ?? 0}</span>
+            <span className="text-xs text-muted-foreground">/mo</span>
+          </span>
         </div>
       </div>
 
-      <div className="bg-white rounded-xl shadow-sm p-6">
-        <div className="mb-6">
-          <h2 className="text-2xl font-bold text-gray-900">Subscription</h2>
-          <p className="text-sm text-gray-600 mt-1">
-            View and manage your current subscription plan
-          </p>
+      {/* Subscription Card */}
+      <div className="border border-gray-200 rounded-xl overflow-hidden">
+        <div className="px-6 py-4">
+          <h2 className="text-sm font-semibold text-gray-900">Subscription</h2>
+          <p className="text-xs text-muted-foreground">View and manage your current subscription plan</p>
         </div>
-        <div className="space-y-6">
-          <div className="flex items-center justify-between p-4 border border-gray-300 rounded-lg bg-white">
+
+        <div className="border-t border-gray-200 px-6 py-4">
+          <div className="flex items-center justify-between">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <p className="text-base font-medium text-gray-700">Current Plan</p>
+                <p className="text-sm font-medium text-gray-900">Current Plan</p>
                 {isActive && (
-                  <span className="inline-flex items-center rounded-full bg-gray-100 px-2 py-0.5 text-sm font-medium text-gray-700">
+                  <span className="text-[10px] font-medium text-green-700 bg-green-50 px-1.5 py-0.5 rounded-full border border-green-200">
                     Active
                   </span>
                 )}
                 {!isActive && billingData?.isWithinFreeTier && (
-                  <span className="inline-flex items-center rounded-full bg-gray-100 px-2 py-0.5 text-sm font-medium text-gray-700">
+                  <span className="text-[10px] font-medium text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded-full">
                     Free
                   </span>
                 )}
                 {!isActive && !billingData?.isWithinFreeTier && (
-                  <span className="inline-flex items-center rounded-full bg-gray-100 px-2 py-0.5 text-sm font-medium text-gray-700">
+                  <span className="text-[10px] font-medium text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-full border border-amber-200">
                     Upgrade Required
                   </span>
                 )}
               </div>
-              <p className="text-sm text-gray-600">
+              <p className="text-xs text-muted-foreground">
                 {isActive && planType === 'monthly' && 'Pro Plan - Pay per user monthly'}
                 {isActive && planType === 'annual' && 'Pro Plan - Pay per user annually'}
                 {!isActive && billingData?.isWithinFreeTier && 'Free tier - No payment required'}
                 {!isActive && !billingData?.isWithinFreeTier && 'You need to subscribe to add more users'}
               </p>
             </div>
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => router.push('/pricing')}
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-white text-sm font-normal text-gray-700 border border-gray-300 px-4 py-2.5 hover:bg-gray-50 hover:text-gray-900 hover:border-gray-400 transition-colors"
             >
               {isActive ? 'Manage Plan' : billingData?.isWithinFreeTier ? 'View Plans' : 'Subscribe Now'}
-            </button>
+            </Button>
           </div>
 
-            {isActive && (
-              <div className="space-y-4">
-                <div className="flex items-start gap-3 p-4 bg-gray-50 rounded-lg">
-                  <Calendar className="h-5 w-5 mt-0.5 text-gray-500" />
-                  <div>
-                    <p className="font-medium text-gray-900">Billing Cycle</p>
-                    <p className="text-sm text-gray-600">
-                      {planType === 'monthly' ? 'Renews monthly' : 'Renews annually'}
-                    </p>
-                  </div>
+          {isActive && (
+            <div className="mt-4 space-y-3">
+              <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg">
+                <Calendar className="h-4 w-4 text-gray-500" />
+                <div>
+                  <p className="text-sm font-medium text-gray-900">Billing Cycle</p>
+                  <p className="text-xs text-muted-foreground">
+                    {planType === 'monthly' ? 'Renews monthly' : 'Renews annually'}
+                  </p>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    toast({
-                      title: 'Cancel Subscription',
-                      description: 'Please contact support to cancel your subscription.',
-                    });
-                  }}
-                  className="w-full inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-white text-sm font-normal text-red-600 border border-red-300 px-4 py-2.5 hover:bg-red-50 hover:text-red-700 hover:border-red-400 transition-colors"
-                >
-                  Cancel Subscription
-                </button>
               </div>
-            )}
-          </div>
+
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full text-red-600 hover:text-red-700 hover:bg-red-50 border border-red-200"
+                onClick={() => {
+                  toast({
+                    title: 'Cancel Subscription',
+                    description: 'Please contact support to cancel your subscription.',
+                  });
+                }}
+              >
+                Cancel Subscription
+              </Button>
+            </div>
+          )}
+        </div>
       </div>
 
-      <div className="bg-white rounded-xl shadow-sm p-6">
-        <div className="mb-6">
-          <h2 className="text-2xl font-bold text-gray-900">Pricing Details</h2>
-          <p className="text-sm text-gray-600 mt-1">
-            How our per-user pricing works
-          </p>
+      {/* Pricing Details Card */}
+      <div className="border border-gray-200 rounded-xl overflow-hidden">
+        <div className="px-6 py-4">
+          <h2 className="text-sm font-semibold text-gray-900">Pricing Details</h2>
+          <p className="text-xs text-muted-foreground">How our per-user pricing works</p>
         </div>
-        <div className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-3">
-            <div className="p-6 border border-gray-200 rounded-lg bg-white">
-              <p className="font-semibold text-gray-900 mb-1">Team Members</p>
-              <p className="text-2xl font-bold text-gray-900 mb-1">
+
+        <div className="border-t border-gray-200 px-6 py-4 space-y-4">
+          <div className="grid gap-3 md:grid-cols-3">
+            <div className="p-4 border border-gray-200 rounded-xl bg-white">
+              <p className="text-sm font-medium text-gray-900 mb-1">Team Members</p>
+              <p className="text-2xl font-bold text-gray-900">
                 ${PRICING.TEAM_MEMBER_MONTHLY}
-                <span className="text-sm font-normal text-gray-600">/mo</span>
+                <span className="text-xs font-normal text-muted-foreground">/mo</span>
               </p>
-              <p className="text-sm text-gray-600 mt-1">Infinity free, then pay for all</p>
+              <p className="text-xs text-muted-foreground mt-1">Infinity free, then pay for all</p>
             </div>
-            <div className="p-6 border border-gray-200 rounded-lg bg-white">
-              <p className="font-semibold text-gray-900 mb-1">Freelancers</p>
-              <p className="text-2xl font-bold text-gray-900 mb-1">
+            <div className="p-4 border border-gray-200 rounded-xl bg-white">
+              <p className="text-sm font-medium text-gray-900 mb-1">Freelancers</p>
+              <p className="text-2xl font-bold text-gray-900">
                 ${PRICING.FREELANCER_MONTHLY}
-                <span className="text-sm font-normal text-gray-600">/mo</span>
+                <span className="text-xs font-normal text-muted-foreground">/mo</span>
               </p>
-              <p className="text-sm text-gray-600 mt-1">Infinity free, then pay for all</p>
+              <p className="text-xs text-muted-foreground mt-1">Infinity free, then pay for all</p>
             </div>
-            <div className="p-6 border border-green-300 rounded-lg bg-green-50">
-              <p className="font-semibold text-green-700 mb-1">Guests</p>
-              <p className="text-2xl font-bold text-green-700 mb-1">Free</p>
-              <p className="text-sm text-green-600 mt-1">Unlimited guest viewers</p>
+            <div className="p-4 border border-green-200 rounded-xl bg-green-50/50">
+              <p className="text-sm font-medium text-green-700 mb-1">Guests</p>
+              <p className="text-2xl font-bold text-green-700">Free</p>
+              <p className="text-xs text-green-600 mt-1">Unlimited guest viewers</p>
             </div>
           </div>
-          <p className="text-sm text-gray-600">
-            <strong className="font-bold">How it works:</strong> Stay within the free limits and pay nothing. 
+          <p className="text-xs text-muted-foreground">
+            <strong className="font-medium text-gray-700">How it works:</strong> Stay within the free limits and pay nothing.
             Once you exceed either limit, you pay for <em>all</em> users in that tier, not just the overage.
           </p>
         </div>

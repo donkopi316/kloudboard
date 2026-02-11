@@ -159,7 +159,7 @@ export function CreatableCombobox({
               />
             </div>
           </div>
-          <CommandList className="max-h-[200px] p-1">
+          <CommandList className="max-h-[200px] overflow-y-auto p-1">
             {options.length === 0 && !search.trim() && (
               <div className="py-3 px-2 text-center">
                 <p className="text-sm text-gray-500">No items yet</p>

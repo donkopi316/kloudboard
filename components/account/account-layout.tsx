@@ -11,17 +11,12 @@ import {
   CreditCard,
   Users
 } from "lucide-react";
-import { AccountSkeleton } from "@/components/skeletons/account-skeleton";
-
-interface AccountSection {
-  id: string;
-  label: string;
-  items: AccountItem[];
-}
+import { AccountSkeleton, BillingSkeleton, MembersSkeleton, NotificationsSkeleton } from "@/components/skeletons/account-skeleton";
 
 interface AccountItem {
   id: string;
   label: string;
+  description: string;
   icon: LucideIcon;
   href: string;
 }
@@ -30,36 +25,34 @@ interface AccountLayoutProps {
   children: ReactNode;
 }
 
-const accountSections: AccountSection[] = [
+const accountItems: AccountItem[] = [
   {
-    id: "account",
-    label: "ACCOUNT",
-    items: [
-      {
-        id: "profile",
-        label: "Profile",
-        icon: User,
-        href: "/dashboard/account",
-      },
-      {
-        id: "billing",
-        label: "Billing",
-        icon: CreditCard,
-        href: "/dashboard/account/billing",
-      },
-      {
-        id: "members",
-        label: "Organization",
-        icon: Users,
-        href: "/dashboard/account/members",
-      },
-      {
-        id: "notifications",
-        label: "Notifications",
-        icon: Bell,
-        href: "/dashboard/account/notifications",
-      },
-    ],
+    id: "profile",
+    label: "Profile",
+    description: "Your personal info",
+    icon: User,
+    href: "/dashboard/account",
+  },
+  {
+    id: "billing",
+    label: "Billing",
+    description: "Plans & payments",
+    icon: CreditCard,
+    href: "/dashboard/account/billing",
+  },
+  {
+    id: "members",
+    label: "Organization",
+    description: "Team & members",
+    icon: Users,
+    href: "/dashboard/account/members",
+  },
+  {
+    id: "notifications",
+    label: "Notifications",
+    description: "Alerts & sounds",
+    icon: Bell,
+    href: "/dashboard/account/notifications",
   },
 ];
 
@@ -67,43 +60,57 @@ function AccountSidebarNav() {
   const pathname = usePathname();
 
   return (
-    <nav className="space-y-6 px-4 pt-6 pb-4">
-      {accountSections.map((section) => (
-        <div key={section.id} className="space-y-1">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 px-3">
-            {section.label}
-          </p>
-          <div className="space-y-1">
-            {section.items.map((item) => {
-              const Icon = item.icon;
-              const isActive = pathname === item.href;
-              
-              return (
-                <Link
-                  key={item.id}
-                  href={item.href}
-                  className={cn(
-                    "group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-200 h-10",
-                    isActive
-                      ? "text-[#1D4ED8] font-medium"
-                      : "text-gray-700 hover:bg-gray-100 hover:text-gray-900"
-                  )}
-                >
-                  <Icon
-                    className={cn(
-                      "h-4 w-4 shrink-0 transition-colors duration-200",
-                      isActive ? "text-[#1D4ED8]" : "text-gray-500 group-hover:text-gray-900"
-                    )}
-                  />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-      ))}
+    <nav className="p-2">
+      <div className="space-y-0.5">
+        {accountItems.map((item) => {
+          const Icon = item.icon;
+          const isActive = pathname === item.href;
+
+          return (
+            <Link
+              key={item.id}
+              href={item.href}
+              className={cn(
+                "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left transition-all duration-150",
+                isActive
+                  ? "bg-gray-100"
+                  : "hover:bg-gray-50"
+              )}
+            >
+              <Icon
+                size={16}
+                className={cn(
+                  "flex-shrink-0 transition-colors",
+                  isActive ? "text-gray-700" : "text-gray-400"
+                )}
+              />
+              <div className="flex-1 min-w-0">
+                <span className={cn(
+                  "text-[13px] block leading-tight",
+                  isActive ? "font-medium text-gray-900" : "text-gray-700"
+                )}>
+                  {item.label}
+                </span>
+                <span className={cn(
+                  "text-[11px] block leading-tight mt-0.5",
+                  isActive ? "text-gray-500" : "text-gray-400"
+                )}>
+                  {item.description}
+                </span>
+              </div>
+            </Link>
+          );
+        })}
+      </div>
     </nav>
   );
+}
+
+function getSkeletonForPath(pathname: string) {
+  if (pathname.endsWith("/billing")) return <BillingSkeleton />;
+  if (pathname.endsWith("/members")) return <MembersSkeleton />;
+  if (pathname.endsWith("/notifications")) return <NotificationsSkeleton />;
+  return <AccountSkeleton />;
 }
 
 export function AccountLayout({ children }: AccountLayoutProps) {
@@ -115,12 +122,12 @@ export function AccountLayout({ children }: AccountLayoutProps) {
     if (pathname !== prevPathname) {
       setIsLoading(true);
       setPrevPathname(pathname);
-      
+
       // Show loading skeleton briefly during navigation
       const timer = setTimeout(() => {
         setIsLoading(false);
       }, 200);
-      
+
       return () => clearTimeout(timer);
     } else {
       setIsLoading(false);
@@ -129,15 +136,17 @@ export function AccountLayout({ children }: AccountLayoutProps) {
 
   return (
     <div className="flex flex-1 min-h-0 bg-[#FAFAFA]">
-      <aside className="w-56 flex flex-col border-r border-[#FAFAFA] shrink-0 bg-[#FAFAFA]">
-        <div className="flex-1 overflow-y-auto">
-          <AccountSidebarNav />
+      <aside className="w-[280px] h-full flex-shrink-0 p-3 pr-0 bg-[#FAFAFA]">
+        <div className="h-full min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200/80 overflow-hidden">
+          <div className="flex-1 overflow-y-auto">
+            <AccountSidebarNav />
+          </div>
         </div>
       </aside>
 
       <main className="flex-1 overflow-y-auto bg-[#FAFAFA]">
-        <div className="p-8" key={pathname}>
-          {isLoading ? <AccountSkeleton /> : children}
+        <div className="px-8 py-5" key={pathname}>
+          {isLoading ? getSkeletonForPath(pathname) : children}
         </div>
       </main>
     </div>

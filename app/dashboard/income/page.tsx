@@ -6,14 +6,32 @@ import { useEffect, useState, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Plus, Edit2, Trash2, Download, ExternalLink } from "lucide-react";
-import { IncomeSkeleton } from "@/components/skeletons/income-skeleton";
+import {
+  Wallet,
+  Plus,
+  Trash2,
+  Pencil,
+  RefreshCw,
+  TrendingUp,
+  TrendingDown,
+  ChevronDown,
+  Search,
+} from "lucide-react";
+import Link from "next/link";
 import { useToast } from "@/hooks/use-toast";
 import { IncomeModal } from "@/components/income-modal";
-import { User } from "@supabase/supabase-js";
+import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
 import { useAuth } from "@/contexts/auth-context";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  CartesianGrid,
+} from "recharts";
 
 interface Income {
   id: string;
@@ -39,14 +57,43 @@ interface Category {
   color: string;
 }
 
+function formatCurrency(amount: number) {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amount);
+}
+
+function formatDate(dateString: string) {
+  return new Date(dateString).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function getMonthKey(dateString: string) {
+  const d = new Date(dateString);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function formatMonthLabel(key: string) {
+  const [year, month] = key.split("-");
+  const d = new Date(parseInt(year), parseInt(month) - 1, 1);
+  return d.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+}
+
+function formatShortMonth(key: string) {
+  const [year, month] = key.split("-");
+  const d = new Date(parseInt(year), parseInt(month) - 1, 1);
+  return d.toLocaleDateString("en-US", { month: "short" });
+}
+
 export default function IncomePage() {
-  const [user, setUser] = useState<User | null>(null);
   const [currentProjectId, setCurrentProjectId] = useState<string>("");
   const [income, setIncome] = useState<Income[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedIncome, setSelectedIncome] = useState<Income | null>(null);
+  const [filterCategory, setFilterCategory] = useState<string | null>(null);
+  const [filterRecurring, setFilterRecurring] = useState<"all" | "recurring" | "one_time">("all");
+  const [filterYear, setFilterYear] = useState<string | null>(null);
+  const [filterMonth, setFilterMonth] = useState<string | null>(null);
+  const [filterSearch, setFilterSearch] = useState("");
   const router = useRouter();
   const supabase = createClient();
   const { toast } = useToast();
@@ -55,337 +102,480 @@ export default function IncomePage() {
 
   useEffect(() => {
     if (!permissionsLoading && currentProjectId && permissions) {
-      if (permissions.is_owner) {
-        return;
-      }
-      
+      if (permissions.is_owner) return;
       if (!permissions.can_view_income) {
-        toast({
-          title: "Access Denied",
-          description: "You don't have permission to view income",
-          variant: "destructive",
-        });
+        toast({ title: "Access Denied", description: "You don't have permission to view income", variant: "destructive" });
         router.push("/dashboard");
       }
     }
   }, [permissions, permissionsLoading, currentProjectId, router, toast]);
 
   const loadIncome = useCallback(async (projectId: string) => {
-    const { data, error } = await supabase
-      .from("income")
-      .select("*")
-      .eq("project_id", projectId)
-      .order("date", { ascending: false });
+    const [incomeRes, catRes] = await Promise.all([
+      supabase.from("income").select("*").eq("project_id", projectId).order("date", { ascending: false }),
+      supabase.from("categories").select("*").eq("type", "income"),
+    ]);
 
-    if (error) {
-      console.error("Error loading income:", error);
-      toast({
-        title: "Error",
-        description: "Failed to load income. Please try again.",
-        variant: "destructive",
-      });
+    if (incomeRes.error) {
+      toast({ title: "Error", description: "Failed to load income.", variant: "destructive" });
       return;
     }
 
-    setIncome(data || []);
+    setIncome(incomeRes.data || []);
+    if (catRes.data) setCategories(catRes.data);
   }, [supabase, toast]);
 
   useEffect(() => {
-    async function loadData() {
-      if (!authUser) {
-        router.push("/login");
-        return;
-      }
-
-      setUser(authUser.user);
+    async function init() {
+      if (!authUser) { router.push("/login"); return; }
 
       const savedProjectId = localStorage.getItem("selectedProjectId");
-      const { data: projectsData } = await supabase
-        .from("projects")
-        .select("*")
-        .order("updated_at", { ascending: false });
-
-      const initialProjectId = 
-        savedProjectId && projectsData?.some(p => p.id === savedProjectId)
-          ? savedProjectId
-          : projectsData && projectsData.length > 0 
-            ? projectsData[0].id 
-            : "";
-
-      setCurrentProjectId(initialProjectId);
-
-      const { data: categoriesData } = await supabase
-        .from("categories")
-        .select("*")
-        .eq("type", "income");
-
-      setCategories(categoriesData || []);
-
-      if (initialProjectId) {
-        await loadIncome(initialProjectId);
+      if (savedProjectId) {
+        setCurrentProjectId(savedProjectId);
+        await loadIncome(savedProjectId);
       }
-
       setLoading(false);
     }
-
-    if (authUser) {
-      loadData();
-    }
-  }, [authUser, router, supabase, toast, loadIncome]);
+    init();
+  }, [authUser, router, loadIncome]);
 
   useEffect(() => {
     const handleProjectChange = async (event: Event) => {
-      const customEvent = event as CustomEvent<string>;
-      const newProjectId = customEvent.detail;
+      const newProjectId = (event as CustomEvent<string>).detail;
       setCurrentProjectId(newProjectId);
       await loadIncome(newProjectId);
     };
-
     window.addEventListener("projectChange", handleProjectChange);
-    return () => {
-      window.removeEventListener("projectChange", handleProjectChange);
-    };
+    return () => window.removeEventListener("projectChange", handleProjectChange);
   }, [loadIncome]);
 
-  const totalIncome = useMemo(() => {
-    return income.reduce((sum, i) => sum + i.amount, 0);
+  // Available years from data
+  const availableYears = useMemo(() => {
+    const years = new Set(income.map(i => new Date(i.date).getFullYear().toString()));
+    return Array.from(years).sort((a, b) => b.localeCompare(a));
   }, [income]);
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-    }).format(amount);
-  };
+  const hasActiveFilters = filterCategory !== null || filterRecurring !== "all" || filterYear !== null || filterMonth !== null || filterSearch !== "";
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
+  // Apply filters
+  const filteredIncome = useMemo(() => {
+    let result = income;
+    if (filterCategory) result = result.filter(i => i.category_id === filterCategory);
+    if (filterRecurring === "recurring") result = result.filter(i => i.is_recurring);
+    if (filterRecurring === "one_time") result = result.filter(i => !i.is_recurring);
+    if (filterYear) result = result.filter(i => new Date(i.date).getFullYear().toString() === filterYear);
+    if (filterMonth) result = result.filter(i => String(new Date(i.date).getMonth() + 1).padStart(2, "0") === filterMonth);
+    if (filterSearch) {
+      const q = filterSearch.toLowerCase();
+      result = result.filter(i => i.name.toLowerCase().includes(q) || i.client_name?.toLowerCase().includes(q));
+    }
+    return result;
+  }, [income, filterCategory, filterRecurring, filterYear, filterMonth, filterSearch]);
+
+  const totalIncome = useMemo(() => filteredIncome.reduce((sum, i) => sum + i.amount, 0), [filteredIncome]);
+
+  // Monthly chart data — last 12 months
+  const monthlyData = useMemo(() => {
+    const now = new Date();
+    const months: { key: string; label: string; amount: number }[] = [];
+
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      months.push({ key, label: formatShortMonth(key), amount: 0 });
+    }
+
+    filteredIncome.forEach((item) => {
+      const key = getMonthKey(item.date);
+      const bucket = months.find((m) => m.key === key);
+      if (bucket) bucket.amount += item.amount;
     });
-  };
 
-  const handleAddIncome = () => {
-    setSelectedIncome(null);
-    setIsModalOpen(true);
-  };
+    return months;
+  }, [filteredIncome]);
 
-  const handleEditIncome = (incomeItem: Income) => {
-    setSelectedIncome(incomeItem);
-    setIsModalOpen(true);
-  };
+  // This month vs last month
+  const thisMonthTotal = useMemo(() => {
+    const now = new Date();
+    const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    return filteredIncome.filter((i) => getMonthKey(i.date) === key).reduce((s, i) => s + i.amount, 0);
+  }, [filteredIncome]);
 
-  const handleModalSuccess = async () => {
-    if (currentProjectId) {
-      await loadIncome(currentProjectId);
-    }
-    setSelectedIncome(null);
-  };
+  const lastMonthTotal = useMemo(() => {
+    const now = new Date();
+    const d = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    return filteredIncome.filter((i) => getMonthKey(i.date) === key).reduce((s, i) => s + i.amount, 0);
+  }, [filteredIncome]);
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this income entry?')) return;
-    
-    try {
-      const { error } = await supabase
-        .from('income')
-        .delete()
-        .eq('id', id);
-      
-      if (error) throw error;
-      
+  const monthChange = lastMonthTotal > 0
+    ? ((thisMonthTotal - lastMonthTotal) / lastMonthTotal) * 100
+    : thisMonthTotal > 0 ? 100 : 0;
+
+  // Group entries by month
+  const groupedByMonth = useMemo(() => {
+    const groups: { key: string; label: string; total: number; items: Income[] }[] = [];
+    const map = new Map<string, Income[]>();
+
+    filteredIncome.forEach((item) => {
+      const key = getMonthKey(item.date);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(item);
+    });
+
+    // Sort months descending
+    const sortedKeys = Array.from(map.keys()).sort((a, b) => b.localeCompare(a));
+
+    sortedKeys.forEach((key) => {
+      const items = map.get(key)!;
+      groups.push({
+        key,
+        label: formatMonthLabel(key),
+        total: items.reduce((s, i) => s + i.amount, 0),
+        items,
+      });
+    });
+
+    return groups;
+  }, [filteredIncome]);
+
+  const handleDelete = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!confirm("Delete this income entry?")) return;
+    const { error } = await supabase.from("income").delete().eq("id", id);
+    if (!error) {
       setIncome(income.filter(i => i.id !== id));
-      toast({
-        title: "Income deleted",
-        description: "The income entry has been removed successfully.",
-      });
-    } catch (err: any) {
-      toast({
-        title: "Error",
-        description: err?.message || "Failed to delete income. Please try again.",
-        variant: "destructive",
-      });
+      toast({ title: "Income deleted" });
     }
   };
 
-  if (loading) {
-    return <IncomeSkeleton />;
-  }
-
-  if (!currentProjectId) {
+  if (!currentProjectId && !loading) {
     return (
-      <div className="flex-1 flex items-center justify-center p-8">
-        <div className="text-center">
-          <h2 className="text-2xl font-bold mb-2">No Project Selected</h2>
-          <p className="text-muted-foreground">
-            Please select a project from the dropdown to view income.
-          </p>
-        </div>
-      </div>
+      <PageLayout>
+        <PageNavbar
+          title={
+            <div className="flex items-center gap-1">
+              <Link href="/dashboard/economy" className="text-gray-400 hover:text-gray-600 transition-colors">
+                Economy
+              </Link>
+              <span className="text-gray-300 mx-0.5">/</span>
+              <span>Income</span>
+            </div>
+          }
+        />
+        <PageContent className="flex items-center justify-center">
+          <div className="text-center">
+            <h2 className="text-xl font-semibold mb-2">No Project Selected</h2>
+            <p className="text-muted-foreground">Select a project to view income.</p>
+          </div>
+        </PageContent>
+      </PageLayout>
     );
   }
 
   return (
-    <div className="flex-1 min-h-full bg-white">
-      <div className="max-w-7xl mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-8">
-          <h1 className="text-4xl font-bold text-gray-900">Income</h1>
-          <div className="flex gap-3">
-            <Button 
-              variant="outline" 
-              disabled={income.length === 0}
-              className="h-[35px] !rounded-[5px] text-gray-600 border-gray-300 hover:bg-gray-50 shadow-none hover:shadow-none"
-            >
-              <Download className="h-4 w-4 mr-2" />
-              Export CSV
-            </Button>
-            <Button 
-              onClick={handleAddIncome}
-              className="h-[35px] !rounded-[5px] bg-blue-600 hover:bg-blue-700 text-white shadow-none hover:shadow-none"
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              Add Income
-            </Button>
+    <PageLayout>
+      <PageNavbar
+        title={
+          <div className="flex items-center gap-1">
+            <Link href="/dashboard/economy" className="text-gray-400 hover:text-gray-600 transition-colors">
+              Economy
+            </Link>
+            <span className="text-gray-300 mx-0.5">/</span>
+            <span>Income</span>
           </div>
+        }
+        actions={
+          <Button
+            size="sm"
+            className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
+            onClick={() => { setSelectedIncome(null); setIsModalOpen(true); }}
+          >
+            <Plus className="h-3 w-3" />
+            Add Income
+          </Button>
+        }
+      />
+      <PageContent>
+        <div className="space-y-6">
+
+          {/* Content */}
+          {loading ? (
+            <div className="space-y-4">
+              <div className="bg-white rounded-xl border border-gray-200 p-6 animate-pulse">
+                <div className="h-[180px] bg-gray-50 rounded-lg" />
+              </div>
+              {[1, 2, 3].map(i => (
+                <div key={i} className="bg-white rounded-xl border border-gray-200 px-5 py-3.5 animate-pulse">
+                  <div className="flex items-center gap-3">
+                    <div className="flex-1 space-y-1.5">
+                      <div className="h-3.5 w-28 bg-gray-100 rounded" />
+                      <div className="h-3 w-16 bg-gray-50 rounded" />
+                    </div>
+                    <div className="h-4 w-14 bg-gray-100 rounded" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : income.length === 0 && !hasActiveFilters ? (
+            <div className="py-20 text-center">
+              <div className="h-10 w-10 rounded-full bg-gray-50 border border-gray-100 flex items-center justify-center mx-auto mb-3">
+                <Wallet className="h-4 w-4 text-gray-300" />
+              </div>
+              <p className="text-sm font-medium text-gray-900">No income yet</p>
+              <p className="text-xs text-gray-400 mt-1">Click the button above to add your first entry</p>
+            </div>
+          ) : (
+            <>
+              {/* Filters */}
+              <div className="flex items-center gap-2 flex-wrap">
+                {/* Search */}
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={filterSearch}
+                    onChange={(e) => setFilterSearch(e.target.value)}
+                    placeholder="Search..."
+                    className="h-8 w-40 pl-8 pr-3 rounded-lg text-xs bg-gray-100 text-gray-600 border-0 placeholder:text-gray-400 hover:bg-gray-200 transition-colors focus:outline-none focus:ring-2 focus:ring-gray-900/10"
+                  />
+                </div>
+
+                {/* Year filter */}
+                <div className="relative">
+                  <select
+                    value={filterYear ?? ""}
+                    onChange={(e) => setFilterYear(e.target.value || null)}
+                    className="appearance-none h-8 pl-3 pr-8 rounded-lg text-xs font-medium bg-gray-100 text-gray-600 border-0 cursor-pointer hover:bg-gray-200 transition-colors focus:outline-none focus:ring-2 focus:ring-gray-900/10"
+                  >
+                    <option value="">All years</option>
+                    {availableYears.map((y) => (
+                      <option key={y} value={y}>{y}</option>
+                    ))}
+                  </select>
+                  <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+                </div>
+
+                {/* Month filter */}
+                <div className="relative">
+                  <select
+                    value={filterMonth ?? ""}
+                    onChange={(e) => setFilterMonth(e.target.value || null)}
+                    className="appearance-none h-8 pl-3 pr-8 rounded-lg text-xs font-medium bg-gray-100 text-gray-600 border-0 cursor-pointer hover:bg-gray-200 transition-colors focus:outline-none focus:ring-2 focus:ring-gray-900/10"
+                  >
+                    <option value="">All months</option>
+                    {Array.from({ length: 12 }, (_, i) => {
+                      const val = String(i + 1).padStart(2, "0");
+                      const label = new Date(2000, i, 1).toLocaleDateString("en-US", { month: "long" });
+                      return <option key={val} value={val}>{label}</option>;
+                    })}
+                  </select>
+                  <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+                </div>
+
+                {/* Category filter */}
+                <div className="relative">
+                  <select
+                    value={filterCategory ?? ""}
+                    onChange={(e) => setFilterCategory(e.target.value || null)}
+                    className="appearance-none h-8 pl-3 pr-8 rounded-lg text-xs font-medium bg-gray-100 text-gray-600 border-0 cursor-pointer hover:bg-gray-200 transition-colors focus:outline-none focus:ring-2 focus:ring-gray-900/10"
+                  >
+                    <option value="">All categories</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                  <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+                </div>
+
+                {/* Recurring toggle */}
+                <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-0.5">
+                  {([
+                    { key: "all" as const, label: "All" },
+                    { key: "recurring" as const, label: "Recurring" },
+                    { key: "one_time" as const, label: "One-time" },
+                  ]).map((opt) => (
+                    <button
+                      key={opt.key}
+                      onClick={() => setFilterRecurring(opt.key)}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                        filterRecurring === opt.key
+                          ? "bg-white text-gray-900 shadow-sm"
+                          : "text-gray-400 hover:text-gray-600"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Clear all */}
+                {hasActiveFilters && (
+                  <button
+                    onClick={() => {
+                      setFilterCategory(null);
+                      setFilterRecurring("all");
+                      setFilterYear(null);
+                      setFilterMonth(null);
+                      setFilterSearch("");
+                    }}
+                    className="h-8 px-3 rounded-lg text-xs font-medium text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-colors"
+                  >
+                    Clear filters
+                  </button>
+                )}
+              </div>
+
+              {/* Analytics Card */}
+              <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+                {/* Stats row */}
+                <div className="px-6 py-5 flex items-end gap-8 border-b border-gray-100">
+                  <div>
+                    <p className="text-xs text-gray-400 mb-1">Total Income</p>
+                    <p className="text-2xl font-bold text-gray-900 tabular-nums">{formatCurrency(totalIncome)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-400 mb-1">This Month</p>
+                    <div className="flex items-center gap-2">
+                      <p className="text-lg font-semibold text-gray-900 tabular-nums">{formatCurrency(thisMonthTotal)}</p>
+                      {monthChange !== 0 && (
+                        <span className={`text-[11px] font-medium flex items-center gap-0.5 ${monthChange > 0 ? "text-emerald-600" : "text-red-500"}`}>
+                          {monthChange > 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+                          {Math.abs(monthChange).toFixed(0)}%
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-400 mb-1">Entries</p>
+                    <p className="text-lg font-semibold text-gray-900 tabular-nums">{filteredIncome.length}</p>
+                  </div>
+                </div>
+
+                {/* Chart */}
+                <div className="px-6 py-5">
+                  <ResponsiveContainer width="100%" height={180}>
+                    <BarChart data={monthlyData} barSize={32}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
+                      <XAxis
+                        dataKey="label"
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fontSize: 11, fill: "#9ca3af" }}
+                      />
+                      <YAxis
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fontSize: 11, fill: "#9ca3af" }}
+                        tickFormatter={(v) => v === 0 ? "0" : `$${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`}
+                        width={45}
+                      />
+                      <Tooltip
+                        cursor={{ fill: "rgba(0,0,0,0.03)" }}
+                        contentStyle={{
+                          backgroundColor: "#fff",
+                          border: "1px solid #e5e7eb",
+                          borderRadius: "10px",
+                          padding: "8px 12px",
+                          boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
+                          fontSize: "12px",
+                        }}
+                        formatter={(value: number | undefined) => [formatCurrency(value ?? 0), "Income"]}
+                      />
+                      <Bar dataKey="amount" fill="#2563EB" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              {/* Month-by-month entries */}
+              {filteredIncome.length === 0 ? (
+                <div className="py-12 text-center">
+                  <p className="text-sm text-gray-400">No entries match the current filters</p>
+                </div>
+              ) : (
+              <div className="space-y-6">
+                {groupedByMonth.map((group) => (
+                  <div key={group.key}>
+                    {/* Month header */}
+                    <div className="flex items-center justify-between px-1 mb-2">
+                      <h3 className="text-sm font-semibold text-gray-900">{group.label}</h3>
+                      <span className="text-sm font-medium text-gray-500 tabular-nums">{formatCurrency(group.total)}</span>
+                    </div>
+
+                    {/* Entries */}
+                    <div className="space-y-1.5">
+                      {group.items.map((item) => {
+                        const category = categories.find(c => c.id === item.category_id);
+                        return (
+                          <div
+                            key={item.id}
+                            className="bg-white rounded-xl border border-gray-200 px-5 py-3.5 flex items-center gap-4 cursor-pointer hover:bg-gray-50/80 transition-colors group"
+                            onClick={() => { setSelectedIncome(item); setIsModalOpen(true); }}
+                          >
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2">
+                                <p className="text-sm font-medium text-gray-900 truncate">{item.name}</p>
+                                {item.is_recurring && (
+                                  <span className="text-[10px] font-medium text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded-full flex-shrink-0 flex items-center gap-0.5">
+                                    <RefreshCw className="h-2.5 w-2.5" />
+                                    {item.recurring_interval}
+                                  </span>
+                                )}
+                                {category && (
+                                  <span
+                                    className="text-[10px] font-medium px-1.5 py-0.5 rounded-full flex-shrink-0 hidden sm:inline-block"
+                                    style={{ backgroundColor: `${category.color}15`, color: category.color }}
+                                  >
+                                    {category.name}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-gray-400 mt-0.5">{formatDate(item.date)}</p>
+                            </div>
+
+                            <p className="text-sm font-semibold text-gray-900 tabular-nums flex-shrink-0">
+                              {formatCurrency(item.amount)}
+                            </p>
+
+                            <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7 text-gray-400 hover:text-gray-700 hover:bg-gray-100"
+                                onClick={(e) => { e.stopPropagation(); setSelectedIncome(item); setIsModalOpen(true); }}
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7 text-gray-300 hover:text-red-500 hover:bg-red-50"
+                                onClick={(e) => handleDelete(item.id, e)}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              )}
+            </>
+          )}
         </div>
 
-        <Card className="mb-6 border-gray-200 shadow-sm !rounded-[5px]">
-          <CardContent className="pt-6 pb-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-500 mb-2">Total Income</p>
-                <p className="text-4xl font-bold text-green-600">
-                  {formatCurrency(totalIncome)}
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-sm font-medium text-gray-500 mb-2">Count</p>
-                <p className="text-4xl font-bold text-gray-900">
-                  {income.length}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-gray-200 shadow-sm !rounded-[5px]">
-          <CardHeader className="border-b border-gray-200">
-            <CardTitle className="text-xl font-semibold text-gray-900">All Income</CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            {income.length === 0 ? (
-              <div className="text-center py-20">
-                <p className="text-gray-500 mb-6 text-base">
-                  No income entries yet. Add your first income to get started.
-                </p>
-                <Button 
-                  onClick={handleAddIncome}
-                  className="h-[35px] !rounded-[5px] bg-blue-600 hover:bg-blue-700 text-white"
-                >
-                  <Plus className="h-4 w-4 mr-2" />
-                  Add First Income
-                </Button>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead className="bg-gray-50">
-                    <tr className="border-b border-gray-200">
-                      <th className="text-left py-4 px-6 text-sm font-semibold text-gray-700">Date</th>
-                      <th className="text-left py-4 px-6 text-sm font-semibold text-gray-700">Name</th>
-                      <th className="text-left py-4 px-6 text-sm font-semibold text-gray-700">Category</th>
-                      <th className="text-right py-4 px-6 text-sm font-semibold text-gray-700">Amount</th>
-                      <th className="text-right py-4 px-6 text-sm font-semibold text-gray-700">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white">
-                    {income.map((incomeItem) => {
-                      const category = categories.find((c) => c.id === incomeItem.category_id);
-                      
-                      return (
-                        <tr key={incomeItem.id} className="border-b border-gray-200 hover:bg-gray-50 transition-colors">
-                          <td className="py-4 px-6 text-sm text-gray-600">
-                            {formatDate(incomeItem.date)}
-                          </td>
-                          <td className="py-4 px-6">
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-medium text-gray-900">{incomeItem.name}</span>
-                              {incomeItem.reference_link && (
-                                <a
-                                  href={incomeItem.reference_link}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-blue-600 hover:text-blue-700"
-                                >
-                                  <ExternalLink className="h-3.5 w-3.5" />
-                                </a>
-                              )}
-                            </div>
-                            {incomeItem.notes && (
-                              <p className="text-xs text-gray-500 mt-1">{incomeItem.notes}</p>
-                            )}
-                            {incomeItem.client_name && (
-                              <p className="text-xs text-gray-500 mt-1">Client: {incomeItem.client_name}</p>
-                            )}
-                          </td>
-                          <td className="py-4 px-6">
-                            {category && (
-                              <span
-                                className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium"
-                                style={{
-                                  backgroundColor: `${category.color}20`,
-                                  color: category.color,
-                                }}
-                              >
-                                {category.name}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-4 px-6 text-sm font-semibold text-right text-green-600">
-                            {formatCurrency(incomeItem.amount)}
-                          </td>
-                          <td className="py-4 px-6">
-                            <div className="flex items-center justify-end gap-1">
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 text-gray-600 hover:text-gray-900 hover:bg-gray-100"
-                                onClick={() => handleEditIncome(incomeItem)}
-                                aria-label="Edit income"
-                              >
-                                <Edit2 className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 text-red-600 hover:text-red-700 hover:bg-red-50"
-                                onClick={() => handleDelete(incomeItem.id)}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <IncomeModal
-        isOpen={isModalOpen}
-        onClose={() => {
-          setIsModalOpen(false);
-          setSelectedIncome(null);
-        }}
-        onSuccess={handleModalSuccess}
-        projectId={currentProjectId}
-        income={selectedIncome}
-      />
-    </div>
+        <IncomeModal
+          isOpen={isModalOpen}
+          onClose={() => { setIsModalOpen(false); setSelectedIncome(null); }}
+          onSuccess={async () => { await loadIncome(currentProjectId); setSelectedIncome(null); }}
+          projectId={currentProjectId}
+          income={selectedIncome}
+        />
+      </PageContent>
+    </PageLayout>
   );
 }

@@ -1,20 +1,52 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
+  DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { createClient } from "@/lib/supabase/client";
-import { Loader2 } from "lucide-react";
-import { Board } from "@/lib/types/video.types";
+import { apiFetch } from "@/lib/api-client";
+import {
+  Loader2,
+  Plus,
+  Trash2,
+  GripVertical,
+  Check,
+  X,
+  Settings2,
+  Users,
+} from "lucide-react";
+import { Board, KanbanStage } from "@/lib/types/video.types";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Switch } from "@/components/ui/switch";
+import {
+  DndContext,
+  DragEndEvent,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  closestCenter,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  verticalListSortingStrategy,
+  arrayMove,
+  useSortable,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+
+interface BoardMemberInfo {
+  user_id: string;
+  email: string;
+  full_name?: string;
+  avatar_url?: string;
+}
 
 interface EditBoardModalProps {
   open: boolean;
@@ -22,6 +54,132 @@ interface EditBoardModalProps {
   projectId: string;
   board: Board;
   onSuccess: () => void;
+  members?: BoardMemberInfo[];
+}
+
+const COLUMN_COLORS = [
+  "#6b7280", "#3b82f6", "#f59e0b", "#10b981", "#8b5cf6",
+  "#ef4444", "#ec4899", "#6366f1", "#14b8a6", "#f97316",
+];
+
+interface SortableStageRowProps {
+  stage: KanbanStage;
+  editingStageId: string | null;
+  editingName: string;
+  editInputRef: React.RefObject<HTMLInputElement | null>;
+  onStartEdit: (stage: KanbanStage) => void;
+  onEditNameChange: (name: string) => void;
+  onRename: (stageId: string) => void;
+  onCancelEdit: () => void;
+  onDelete: (stageId: string) => void;
+}
+
+function SortableStageRow({
+  stage,
+  editingStageId,
+  editingName,
+  editInputRef,
+  onStartEdit,
+  onEditNameChange,
+  onRename,
+  onCancelEdit,
+  onDelete,
+}: SortableStageRowProps) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: stage.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  const isEditing = editingStageId === stage.id;
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className="flex items-center gap-2 h-9 px-2 rounded-lg hover:bg-gray-50 group transition-colors"
+    >
+      <button
+        {...attributes}
+        {...listeners}
+        className="cursor-grab active:cursor-grabbing touch-none p-0 border-0 bg-transparent"
+      >
+        <GripVertical className="h-3 w-3 text-gray-300 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" />
+      </button>
+
+      {isEditing ? (
+        <div className="flex items-center gap-1 flex-1 min-w-0">
+          <Input
+            ref={editInputRef}
+            value={editingName}
+            onChange={(e) => onEditNameChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") onRename(stage.id);
+              if (e.key === "Escape") onCancelEdit();
+            }}
+            className="h-7 text-xs flex-1"
+          />
+          <button
+            onClick={() => onRename(stage.id)}
+            className="p-1 rounded text-gray-500 hover:text-gray-700 hover:bg-gray-100"
+          >
+            <Check className="h-3 w-3" />
+          </button>
+          <button
+            onClick={onCancelEdit}
+            className="p-1 rounded text-gray-400 hover:text-gray-600 hover:bg-gray-100"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </div>
+      ) : (
+        <>
+          <span
+            className="text-[13px] text-gray-700 flex-1 truncate cursor-pointer"
+            onClick={() => onStartEdit(stage)}
+          >
+            {stage.name}
+          </span>
+          <button
+            onClick={() => onDelete(stage.id)}
+            className="p-1 rounded text-gray-300 hover:text-red-500 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-all"
+          >
+            <Trash2 className="h-3 w-3" />
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+const AVATAR_COLORS = [
+  "bg-blue-100 text-blue-600",
+  "bg-purple-100 text-purple-600",
+  "bg-green-100 text-green-600",
+  "bg-amber-100 text-amber-600",
+  "bg-pink-100 text-pink-600",
+  "bg-cyan-100 text-cyan-600",
+];
+
+function getMemberInitials(member: BoardMemberInfo): string {
+  if (member.full_name) {
+    return member.full_name
+      .split(" ")
+      .map((n) => n[0])
+      .join("")
+      .toUpperCase()
+      .slice(0, 2);
+  }
+  return member.email.charAt(0).toUpperCase();
 }
 
 export function EditBoardModal({
@@ -30,135 +188,565 @@ export function EditBoardModal({
   projectId,
   board,
   onSuccess,
+  members = [],
 }: EditBoardModalProps) {
-  const supabase = createClient();
   const [name, setName] = useState(board.name);
   const [description, setDescription] = useState(board.description || "");
-  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [stages, setStages] = useState<KanbanStage[]>([]);
+  const [loadingStages, setLoadingStages] = useState(false);
+  const [editingStageId, setEditingStageId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState("");
+  const [newColumnName, setNewColumnName] = useState("");
+  const [addingColumn, setAddingColumn] = useState(false);
+  const [showNewColumn, setShowNewColumn] = useState(false);
+  const [boardMemberIds, setBoardMemberIds] = useState<Set<string>>(new Set());
+  const [loadingMembers, setLoadingMembers] = useState(false);
+  const [togglingMember, setTogglingMember] = useState<string | null>(null);
+  const newColumnInputRef = useRef<HTMLInputElement>(null);
+  const editInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
-  // Reset form when board changes
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
+  );
+
   useEffect(() => {
     setName(board.name);
     setDescription(board.description || "");
   }, [board]);
 
-  const getAuthHeaders = async (): Promise<Record<string, string>> => {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
+  useEffect(() => {
+    if (open) {
+      fetchStages();
+      fetchBoardMembers();
+    }
+  }, [open, projectId]);
 
-    const accessToken = session?.access_token;
-    if (!accessToken) return {};
+  useEffect(() => {
+    if (showNewColumn) {
+      setTimeout(() => newColumnInputRef.current?.focus(), 50);
+    }
+  }, [showNewColumn]);
 
-    return { Authorization: `Bearer ${accessToken}` };
+  useEffect(() => {
+    if (editingStageId) {
+      setTimeout(() => editInputRef.current?.focus(), 50);
+    }
+  }, [editingStageId]);
+
+  const fetchStages = async () => {
+    setLoadingStages(true);
+    try {
+      const res = await apiFetch(`/api/projects/${projectId}/stages`);
+      if (res.ok) {
+        const data = await res.json();
+        setStages(data.stages || []);
+      }
+    } catch {
+      // silent
+    } finally {
+      setLoadingStages(false);
+    }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Board members
+  const fetchBoardMembers = async () => {
+    setLoadingMembers(true);
+    try {
+      const res = await apiFetch(
+        `/api/projects/${projectId}/boards/${board.id}/members`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const ids = (data.members || []).map((m: { user_id: string }) => m.user_id);
+        setBoardMemberIds(new Set(ids));
+      }
+    } catch {
+      // silent — members section will show all unchecked
+    } finally {
+      setLoadingMembers(false);
+    }
+  };
 
-    if (!name.trim()) {
+  const toggleBoardMember = async (userId: string, grant: boolean) => {
+    setTogglingMember(userId);
+    try {
+      if (grant) {
+        const res = await apiFetch(
+          `/api/projects/${projectId}/boards/${board.id}/members`,
+          {
+            method: "POST",
+            body: JSON.stringify({ user_id: userId }),
+          }
+        );
+        if (res.ok) {
+          setBoardMemberIds((prev) => new Set([...prev, userId]));
+        } else {
+          const err = await res.json().catch(() => ({}));
+          toast({
+            title: "Error",
+            description: err.error || "Failed to add member",
+            variant: "destructive",
+          });
+        }
+      } else {
+        const res = await apiFetch(
+          `/api/projects/${projectId}/boards/${board.id}/members/${userId}`,
+          { method: "DELETE" }
+        );
+        if (res.ok) {
+          setBoardMemberIds((prev) => {
+            const next = new Set(prev);
+            next.delete(userId);
+            return next;
+          });
+        } else {
+          const err = await res.json().catch(() => ({}));
+          toast({
+            title: "Error",
+            description: err.error || "Failed to remove member",
+            variant: "destructive",
+          });
+        }
+      }
+    } catch {
       toast({
         title: "Error",
-        description: "Board name is required",
+        description: "Failed to update member access",
         variant: "destructive",
       });
-      return;
+    } finally {
+      setTogglingMember(null);
     }
+  };
 
-    setLoading(true);
+  // Board details
+  const handleSaveBoard = async () => {
+    if (!name.trim()) return;
+    setSaving(true);
     try {
-      const authHeaders = await getAuthHeaders();
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
-
-      const res = await fetch(`${baseUrl}/projects/${projectId}/boards/${board.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json", ...authHeaders },
-        body: JSON.stringify({
-          name: name.trim(),
-          description: description.trim() || null,
-        }),
-      });
-
+      const res = await apiFetch(
+        `/api/projects/${projectId}/boards/${board.id}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            name: name.trim(),
+            description: description.trim() || null,
+          }),
+        }
+      );
       if (res.ok) {
-        toast({
-          title: "Success",
-          description: "Board updated",
-        });
-        onOpenChange(false);
+        toast({ title: "Board updated" });
         onSuccess();
       } else {
-        const error = await res.json();
+        const err = await res.json().catch(() => ({}));
         toast({
           title: "Error",
-          description: error.error || "Failed to update board",
+          description: err.error || "Failed to update board",
           variant: "destructive",
         });
       }
-    } catch (error) {
+    } catch {
       toast({
         title: "Error",
         description: "Failed to update board",
         variant: "destructive",
       });
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
+  // Columns — add
+  const handleAddColumn = async () => {
+    if (!newColumnName.trim()) return;
+    setAddingColumn(true);
+    try {
+      const colorIndex = stages.length % COLUMN_COLORS.length;
+      const res = await apiFetch(`/api/projects/${projectId}/stages`, {
+        method: "POST",
+        body: JSON.stringify({
+          name: newColumnName.trim(),
+          color: COLUMN_COLORS[colorIndex],
+        }),
+      });
+      if (res.ok) {
+        setNewColumnName("");
+        setShowNewColumn(false);
+        fetchStages();
+        onSuccess();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast({
+          title: "Error",
+          description: err.error || "Failed to add column",
+          variant: "destructive",
+        });
+      }
+    } catch {
+      toast({
+        title: "Error",
+        description: "Failed to add column",
+        variant: "destructive",
+      });
+    } finally {
+      setAddingColumn(false);
+    }
+  };
+
+  // Columns — rename
+  const handleRename = async (stageId: string) => {
+    if (!editingName.trim()) {
+      setEditingStageId(null);
+      return;
+    }
+    try {
+      const res = await apiFetch(
+        `/api/projects/${projectId}/stages/${stageId}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ name: editingName.trim() }),
+        }
+      );
+      if (res.ok) {
+        setStages((prev) =>
+          prev.map((s) =>
+            s.id === stageId ? { ...s, name: editingName.trim() } : s
+          )
+        );
+        onSuccess();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast({
+          title: "Error",
+          description: err.error || "Failed to rename column",
+          variant: "destructive",
+        });
+      }
+    } catch {
+      toast({
+        title: "Error",
+        description: "Failed to rename column",
+        variant: "destructive",
+      });
+    } finally {
+      setEditingStageId(null);
+    }
+  };
+
+  // Columns — delete
+  const handleDelete = async (stageId: string) => {
+    try {
+      const res = await apiFetch(
+        `/api/projects/${projectId}/stages/${stageId}`,
+        { method: "DELETE" }
+      );
+      if (res.ok) {
+        setStages((prev) => prev.filter((s) => s.id !== stageId));
+        onSuccess();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast({
+          title: "Error",
+          description: err.error || "Failed to delete column",
+          variant: "destructive",
+        });
+      }
+    } catch {
+      toast({
+        title: "Error",
+        description: "Failed to delete column",
+        variant: "destructive",
+      });
+    }
+  };
+
+  // Columns — reorder
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+
+    const oldIndex = stages.findIndex((s) => s.id === active.id);
+    const newIndex = stages.findIndex((s) => s.id === over.id);
+    if (oldIndex === -1 || newIndex === -1) return;
+
+    const reordered = arrayMove(stages, oldIndex, newIndex);
+    setStages(reordered);
+
+    try {
+      await Promise.all(
+        reordered.map((stage, index) =>
+          apiFetch(`/api/projects/${projectId}/stages/${stage.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ order_index: index }),
+          })
+        )
+      );
+      onSuccess();
+    } catch {
+      toast({
+        title: "Error",
+        description: "Failed to reorder columns",
+        variant: "destructive",
+      });
+      fetchStages();
+    }
+  };
+
+  const boardDirty =
+    name.trim() !== board.name ||
+    (description.trim() || "") !== (board.description || "");
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[400px]">
-        <DialogHeader>
-          <DialogTitle>Edit Board</DialogTitle>
-        </DialogHeader>
+      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+        <DialogTitle className="sr-only">Edit Board</DialogTitle>
+        <DialogDescription className="sr-only">
+          Update board details and manage columns
+        </DialogDescription>
 
-        <form onSubmit={handleSubmit} className="space-y-4 pt-2">
-          <div className="space-y-2">
-            <Label htmlFor="boardName" className="text-sm font-medium">
-              Board Name
-            </Label>
-            <Input
-              id="boardName"
-              placeholder="e.g., Sprint 1, Marketing, Q1 Projects"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              disabled={loading}
-              autoFocus
-              className="bg-input h-10"
-            />
+        {/* Header */}
+        <div className="flex items-center gap-3 px-5 py-4 border-b border-[#E4E7EB]">
+          <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
+            <Settings2 className="h-4 w-4 text-gray-500" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <h2 className="text-base font-semibold text-gray-900">
+              Edit board
+            </h2>
+            <p className="text-xs text-gray-500 truncate">{board.name}</p>
+          </div>
+        </div>
+
+        <div className="max-h-[60vh] overflow-y-auto">
+          {/* Board details */}
+          <div className="px-5 py-4 space-y-3">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-gray-500">Name</label>
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Board name"
+                className="h-9 text-sm"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-gray-500">
+                Description{" "}
+                <span className="text-gray-400 font-normal">(optional)</span>
+              </label>
+              <Textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="What is this board for?"
+                className="min-h-[60px] resize-none text-sm"
+              />
+            </div>
+            {boardDirty && (
+              <div className="flex justify-end">
+                <Button
+                  size="sm"
+                  className="h-7 text-xs bg-gray-900 text-white hover:bg-gray-800"
+                  onClick={handleSaveBoard}
+                  disabled={saving || !name.trim()}
+                >
+                  {saving && (
+                    <Loader2 className="mr-1.5 h-3 w-3 animate-spin" />
+                  )}
+                  Save
+                </Button>
+              </div>
+            )}
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="boardDescription" className="text-sm font-medium">
-              Description
-              <span className="text-gray-400 font-normal ml-1">(optional)</span>
-            </Label>
-            <Textarea
-              id="boardDescription"
-              placeholder="What is this board for?"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              disabled={loading}
-              className="bg-input min-h-[80px] resize-none"
-            />
+          {/* Columns section */}
+          <div className="border-t border-[#E4E7EB]">
+            <div className="flex items-center justify-between px-5 py-3">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium text-gray-500">
+                  Columns
+                </span>
+                <span className="text-[10px] text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded-full tabular-nums">
+                  {stages.length}
+                </span>
+              </div>
+              {!showNewColumn && (
+                <button
+                  onClick={() => setShowNewColumn(true)}
+                  className="flex items-center gap-1 text-xs text-white bg-gray-900 hover:bg-gray-800 font-medium px-2.5 py-1 rounded-md transition-colors"
+                >
+                  <Plus className="h-3 w-3" />
+                  Add
+                </button>
+              )}
+            </div>
+
+            <div className="px-5 pb-4 space-y-1">
+              {loadingStages ? (
+                <div className="flex items-center justify-center py-6">
+                  <Loader2 className="h-4 w-4 animate-spin text-gray-400" />
+                </div>
+              ) : stages.length === 0 ? (
+                <p className="text-xs text-gray-400 text-center py-4">
+                  No columns yet
+                </p>
+              ) : (
+                <DndContext
+                  sensors={sensors}
+                  collisionDetection={closestCenter}
+                  onDragEnd={handleDragEnd}
+                >
+                  <SortableContext
+                    items={stages.map((s) => s.id)}
+                    strategy={verticalListSortingStrategy}
+                  >
+                    {stages.map((stage) => (
+                      <SortableStageRow
+                        key={stage.id}
+                        stage={stage}
+                        editingStageId={editingStageId}
+                        editingName={editingName}
+                        editInputRef={editInputRef}
+                        onStartEdit={(s) => {
+                          setEditingStageId(s.id);
+                          setEditingName(s.name);
+                        }}
+                        onEditNameChange={setEditingName}
+                        onRename={handleRename}
+                        onCancelEdit={() => setEditingStageId(null)}
+                        onDelete={handleDelete}
+                      />
+                    ))}
+                  </SortableContext>
+                </DndContext>
+              )}
+
+              {/* Inline add column */}
+              {showNewColumn && (
+                <div className="flex items-center gap-2 h-9 px-2 rounded-lg bg-gray-50">
+                  <div className="h-3 w-3 shrink-0" />
+                  <Input
+                    ref={newColumnInputRef}
+                    value={newColumnName}
+                    onChange={(e) => setNewColumnName(e.target.value)}
+                    placeholder="Column name"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleAddColumn();
+                      if (e.key === "Escape") {
+                        setShowNewColumn(false);
+                        setNewColumnName("");
+                      }
+                    }}
+                    className="h-7 text-xs flex-1"
+                    disabled={addingColumn}
+                  />
+                  <button
+                    onClick={handleAddColumn}
+                    disabled={addingColumn || !newColumnName.trim()}
+                    className="p-1.5 rounded-md bg-gray-900 text-white hover:bg-gray-800 disabled:opacity-40 transition-colors"
+                  >
+                    {addingColumn ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Check className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowNewColumn(false);
+                      setNewColumnName("");
+                    }}
+                    className="p-1.5 rounded-md bg-gray-100 text-gray-600 hover:bg-gray-200 transition-colors"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className="flex justify-end gap-3 pt-2">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => onOpenChange(false)}
-              disabled={loading}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={loading || !name.trim()}>
-              {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Save Changes
-            </Button>
+          {/* Members section */}
+          <div className="border-t border-[#E4E7EB]">
+            <div className="flex items-center justify-between px-5 py-3">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium text-gray-500">
+                  Members
+                </span>
+                <span className="text-[10px] text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded-full tabular-nums">
+                  {boardMemberIds.size}
+                </span>
+              </div>
+              <Users className="h-3.5 w-3.5 text-gray-400" />
+            </div>
+
+            <div className="px-5 pb-4 space-y-0.5">
+              {loadingMembers ? (
+                <div className="flex items-center justify-center py-6">
+                  <Loader2 className="h-4 w-4 animate-spin text-gray-400" />
+                </div>
+              ) : members.length === 0 ? (
+                <p className="text-xs text-gray-400 text-center py-4">
+                  No project members yet. Invite members in Settings to grant board access.
+                </p>
+              ) : (
+                members.map((member, i) => {
+                  const hasAccess = boardMemberIds.has(member.user_id);
+                  const isToggling = togglingMember === member.user_id;
+                  return (
+                    <div
+                      key={member.user_id}
+                      className="flex items-center gap-3 h-10 px-2 rounded-lg hover:bg-gray-50 transition-colors"
+                    >
+                      <Avatar className="h-7 w-7 shrink-0">
+                        {member.avatar_url && (
+                          <AvatarImage src={member.avatar_url} />
+                        )}
+                        <AvatarFallback
+                          className={`text-[10px] font-medium ${AVATAR_COLORS[i % AVATAR_COLORS.length]}`}
+                        >
+                          {getMemberInitials(member)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[13px] text-gray-700 truncate">
+                          {member.full_name || member.email}
+                        </p>
+                        {member.full_name && (
+                          <p className="text-[11px] text-gray-400 truncate">
+                            {member.email}
+                          </p>
+                        )}
+                      </div>
+                      {isToggling ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-gray-400 shrink-0" />
+                      ) : (
+                        <Switch
+                          checked={hasAccess}
+                          onCheckedChange={(checked) =>
+                            toggleBoardMember(member.user_id, checked)
+                          }
+                          className="shrink-0"
+                        />
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
-        </form>
+        </div>
+
+        {/* Footer */}
+        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end">
+          <Button
+            size="sm"
+            onClick={() => onOpenChange(false)}
+            className="text-xs bg-gray-900 text-white hover:bg-gray-800"
+          >
+            Done
+          </Button>
+        </div>
       </DialogContent>
     </Dialog>
   );

@@ -255,7 +255,9 @@ export default function BoardPage() {
             <KanbanSkeleton />
           ) : (
             <KanbanBoard
+              key={refreshKey}
               projectId={projectId}
+              refreshTrigger={refreshKey}
               onCreateVideo={handleCreateVideo}
               onEditVideo={handleEditVideo}
               onManageStages={() => setManageColumnsOpen(true)}

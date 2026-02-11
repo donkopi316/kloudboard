@@ -33,7 +33,7 @@ async function getSenderDisplayName(
     try {
       const teamRes = await normalCall.get<{
         members?: Array<{ user_id: string; full_name?: string | null; email?: string | null }>;
-      }>(`/api/projects/${projectId}/team-with-names`);
+      }>(`/projects/${projectId}/team-with-names`);
       const members = teamRes.data?.members ?? [];
       const sender = members.find((m) => m.user_id === senderUserId);
       if (sender) {

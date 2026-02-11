@@ -2,6 +2,7 @@
 
 import { FolderTree, Clock, Users, Star, Trash2, Upload, Plus, File, FileText, FileImage, FileVideo, FileAudio } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { DriveFile } from "@/lib/types/drive.types";
 
@@ -17,8 +18,8 @@ interface RecentFile {
 interface DriveSidebarProps {
   activeSection: DriveSection;
   onSectionChange: (section: DriveSection) => void;
-  onUpload: () => void;
-  onCreateFolder: () => void;
+  onUpload?: () => void;
+  onCreateFolder?: () => void;
   recentFiles?: RecentFile[];
   onOpenRecentFile?: (fileId: string) => void;
 }
@@ -61,25 +62,19 @@ export function DriveSidebar({
     <aside className="w-[340px] h-full flex-shrink-0 p-3 pr-0 bg-[#fbfbfb]">
       {/* Sidebar Card */}
       <div className="h-full min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        {/* Sticky: Header + Buttons + Your Files + Quick Access */}
-        <div className="flex-shrink-0 overflow-hidden">
-          {/* Header */}
-          <div className="px-4 pt-4 pb-3">
-            <h1 className="text-lg font-semibold text-foreground">Storage</h1>
-          </div>
-
-          {/* Action Buttons */}
-          <div className="px-3 pb-3 flex items-center gap-2">
-            {activeSection === 'my-drive' && (
-              <Button
-                variant="outline"
-                onClick={onCreateFolder}
-                className="h-10 gap-2 flex-1"
-              >
-                <Plus size={16} />
-                New
-              </Button>
-            )}
+        {/* Action Buttons */}
+        <div className="px-3 pt-3 pb-3 flex items-center gap-2">
+          {activeSection === 'my-drive' && onCreateFolder && (
+            <Button
+              variant="outline"
+              onClick={onCreateFolder}
+              className="h-10 gap-2 flex-1"
+            >
+              <Plus size={16} />
+              New
+            </Button>
+          )}
+          {onUpload && (
             <Button
               variant="dark"
               onClick={onUpload}
@@ -88,10 +83,12 @@ export function DriveSidebar({
               <Upload size={16} />
               Upload
             </Button>
-          </div>
+          )}
+        </div>
 
-          {/* Main Storage Sections - Your Files */}
-          <div className="px-3 pb-3">
+        <ScrollArea className="flex-1 min-h-0">
+          <div className="px-3 pb-4">
+            {/* Main Storage Sections */}
             <div className="mb-3">
               <div className="px-2 py-1.5">
                 <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide">Your Files</span>
@@ -100,26 +97,21 @@ export function DriveSidebar({
                 <button
                   onClick={() => onSectionChange('my-drive')}
                   className={cn(
-                    "w-full flex items-center gap-3 py-2.5 px-2 rounded-lg text-left cursor-pointer transition-all duration-150",
+                    "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left cursor-pointer transition-all duration-150",
                     activeSection === 'my-drive'
                       ? "bg-gray-100"
                       : "hover:bg-gray-50"
                   )}
                 >
-                  <div className={cn(
-                    "h-9 w-9 rounded-full flex items-center justify-center",
-                    activeSection === 'my-drive' ? "bg-gray-200" : "bg-gray-100"
-                  )}>
-                    <FolderTree size={16} className="text-muted-foreground" />
-                  </div>
+                  <FolderTree size={16} className={cn("flex-shrink-0", activeSection === 'my-drive' ? "text-gray-700" : "text-gray-400")} />
                   <div className="flex-1 min-w-0">
                     <span className={cn(
-                      "text-[13px] block",
-                      activeSection === 'my-drive' ? "font-medium text-foreground" : "text-foreground"
+                      "text-[13px] block leading-tight",
+                      activeSection === 'my-drive' ? "font-medium text-gray-900" : "text-gray-700"
                     )}>
                       My Storage
                     </span>
-                    <span className="text-[11px] text-muted-foreground/50">
+                    <span className={cn("text-[11px] block leading-tight mt-0.5", activeSection === 'my-drive' ? "text-gray-500" : "text-gray-400")}>
                       Organized file structure
                     </span>
                   </div>
@@ -128,26 +120,21 @@ export function DriveSidebar({
                 <button
                   onClick={() => onSectionChange('kloudboard-uploads')}
                   className={cn(
-                    "w-full flex items-center gap-3 py-2.5 px-2 rounded-lg text-left cursor-pointer transition-all duration-150",
+                    "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left cursor-pointer transition-all duration-150",
                     activeSection === 'kloudboard-uploads'
                       ? "bg-gray-100"
                       : "hover:bg-gray-50"
                   )}
                 >
-                  <div className={cn(
-                    "h-9 w-9 rounded-full flex items-center justify-center",
-                    activeSection === 'kloudboard-uploads' ? "bg-gray-200" : "bg-gray-100"
-                  )}>
-                    <Upload size={16} className="text-muted-foreground" />
-                  </div>
+                  <Upload size={16} className={cn("flex-shrink-0", activeSection === 'kloudboard-uploads' ? "text-gray-700" : "text-gray-400")} />
                   <div className="flex-1 min-w-0">
                     <span className={cn(
-                      "text-[13px] block",
-                      activeSection === 'kloudboard-uploads' ? "font-medium text-foreground" : "text-foreground"
+                      "text-[13px] block leading-tight",
+                      activeSection === 'kloudboard-uploads' ? "font-medium text-gray-900" : "text-gray-700"
                     )}>
                       All Uploads
                     </span>
-                    <span className="text-[11px] text-muted-foreground/50">
+                    <span className={cn("text-[11px] block leading-tight mt-0.5", activeSection === 'kloudboard-uploads' ? "text-gray-500" : "text-gray-400")}>
                       Quick uploads & attachments
                     </span>
                   </div>
@@ -156,7 +143,7 @@ export function DriveSidebar({
             </div>
 
             {/* Quick Access Section - Starred, Shared, Trash */}
-            <div>
+            <div className="mb-3">
               <div className="px-2 py-1.5">
                 <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide">Quick Access</span>
               </div>
@@ -164,122 +151,95 @@ export function DriveSidebar({
                 <button
                   onClick={() => onSectionChange('starred')}
                   className={cn(
-                    "w-full flex items-center gap-3 py-2.5 px-2 rounded-lg text-left cursor-pointer transition-all duration-150",
+                    "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left cursor-pointer transition-all duration-150",
                     activeSection === 'starred'
                       ? "bg-gray-100"
                       : "hover:bg-gray-50"
                   )}
                 >
-                  <div className={cn(
-                    "h-9 w-9 rounded-full flex items-center justify-center",
-                    activeSection === 'starred' ? "bg-gray-200" : "bg-gray-100"
+                  <Star size={16} className={cn("flex-shrink-0", activeSection === 'starred' ? "text-gray-700" : "text-gray-400")} />
+                  <span className={cn(
+                    "text-[13px]",
+                    activeSection === 'starred' ? "font-medium text-gray-900" : "text-gray-700"
                   )}>
-                    <Star size={16} className="text-muted-foreground" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <span className={cn(
-                      "text-[13px] block",
-                      activeSection === 'starred' ? "font-medium text-foreground" : "text-foreground"
-                    )}>
-                      Starred
-                    </span>
-                  </div>
+                    Starred
+                  </span>
                 </button>
 
                 <button
                   onClick={() => onSectionChange('shared')}
                   className={cn(
-                    "w-full flex items-center gap-3 py-2.5 px-2 rounded-lg text-left cursor-pointer transition-all duration-150",
+                    "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left cursor-pointer transition-all duration-150",
                     activeSection === 'shared'
                       ? "bg-gray-100"
                       : "hover:bg-gray-50"
                   )}
                 >
-                  <div className={cn(
-                    "h-9 w-9 rounded-full flex items-center justify-center",
-                    activeSection === 'shared' ? "bg-gray-200" : "bg-gray-100"
+                  <Users size={16} className={cn("flex-shrink-0", activeSection === 'shared' ? "text-gray-700" : "text-gray-400")} />
+                  <span className={cn(
+                    "text-[13px]",
+                    activeSection === 'shared' ? "font-medium text-gray-900" : "text-gray-700"
                   )}>
-                    <Users size={16} className="text-muted-foreground" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <span className={cn(
-                      "text-[13px] block",
-                      activeSection === 'shared' ? "font-medium text-foreground" : "text-foreground"
-                    )}>
-                      Shared
-                    </span>
-                  </div>
+                    Shared
+                  </span>
                 </button>
 
                 <button
                   onClick={() => onSectionChange('trash')}
                   className={cn(
-                    "w-full flex items-center gap-3 py-2.5 px-2 rounded-lg text-left cursor-pointer transition-all duration-150",
+                    "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left cursor-pointer transition-all duration-150",
                     activeSection === 'trash'
                       ? "bg-gray-100"
                       : "hover:bg-gray-50"
                   )}
                 >
-                  <div className={cn(
-                    "h-9 w-9 rounded-full flex items-center justify-center",
-                    activeSection === 'trash' ? "bg-gray-200" : "bg-gray-100"
+                  <Trash2 size={16} className={cn("flex-shrink-0", activeSection === 'trash' ? "text-gray-700" : "text-gray-400")} />
+                  <span className={cn(
+                    "text-[13px]",
+                    activeSection === 'trash' ? "font-medium text-gray-900" : "text-gray-700"
                   )}>
-                    <Trash2 size={16} className="text-muted-foreground" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <span className={cn(
-                      "text-[13px] block",
-                      activeSection === 'trash' ? "font-medium text-foreground" : "text-foreground"
-                    )}>
-                      Trash
-                    </span>
-                  </div>
+                    Trash
+                  </span>
                 </button>
               </div>
             </div>
-          </div>
 
-          {/* Recent section header - fixed with content above */}
-          <div className="px-3 pb-1">
-            <div className="px-2 py-1.5">
-              <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide">Recent</span>
+            {/* Recent Files Section */}
+            <div>
+              <div className="px-2 py-1.5">
+                <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide">Recent</span>
+              </div>
+              <div className="space-y-px">
+                {recentFiles.length === 0 ? (
+                  <div className="px-2 py-3 text-center">
+                    <Clock size={20} className="mx-auto text-muted-foreground/30 mb-1.5" />
+                    <p className="text-[11px] text-muted-foreground/50">No recent files</p>
+                  </div>
+                ) : (
+                  recentFiles.map((file) => (
+                    <button
+                      key={file.id}
+                      onClick={() => onOpenRecentFile?.(file.id)}
+                      className="w-full flex items-center gap-2.5 py-2 px-2 rounded-lg text-left cursor-pointer transition-all duration-150 hover:bg-gray-50"
+                    >
+                      <div className="h-7 w-7 rounded-md bg-gray-100 flex items-center justify-center flex-shrink-0">
+                        {getFileIcon(file.mime_type)}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <span className="text-[12px] text-foreground block truncate">
+                          {file.name}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground/60">
+                          {formatRelativeTime(file.opened_at)}
+                        </span>
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
             </div>
           </div>
-        </div>
-
-        {/* Scrollable: Recent files list only - scrollbar on right when content overflows */}
-        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-2">
-          <div className="px-3 pb-4">
-            <div className="space-y-px">
-              {recentFiles.length === 0 ? (
-                <div className="px-2 py-3 text-center">
-                  <Clock size={20} className="mx-auto text-muted-foreground/30 mb-1.5" />
-                  <p className="text-[11px] text-muted-foreground/50">No recent files</p>
-                </div>
-              ) : (
-                recentFiles.slice(0, 10).map((file) => (
-                  <button
-                    key={file.id}
-                    onClick={() => onOpenRecentFile?.(file.id)}
-                    className="w-full flex items-center gap-2.5 py-2 px-2 rounded-lg text-left cursor-pointer transition-all duration-150 hover:bg-gray-50"
-                  >
-                    <div className="h-7 w-7 rounded-md bg-gray-100 flex items-center justify-center flex-shrink-0">
-                      {getFileIcon(file.mime_type)}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <span className="text-[12px] text-foreground block truncate">
-                        {file.name}
-                      </span>
-                      <span className="text-[10px] text-muted-foreground/60">
-                        {formatRelativeTime(file.opened_at)}
-                      </span>
-                    </div>
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
+        </ScrollArea>
       </div>
     </aside>
   );

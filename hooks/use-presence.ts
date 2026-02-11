@@ -4,13 +4,21 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { RealtimeChannel } from "@supabase/supabase-js";
 
+interface UserPresenceInfo {
+  user_id: string;
+  timezone?: string;
+  online_at?: string;
+}
+
 interface PresenceState {
   onlineUsers: Set<string>;
   isOnline: (userId: string) => boolean;
+  getUserPresence: (userId: string) => UserPresenceInfo | undefined;
 }
 
 export function usePresence(projectId: string, userId: string): PresenceState {
   const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set());
+  const [userPresenceMap, setUserPresenceMap] = useState<Map<string, UserPresenceInfo>>(new Map());
   const channelRef = useRef<RealtimeChannel | null>(null);
   const supabase = createClient();
 
@@ -30,25 +38,45 @@ export function usePresence(projectId: string, userId: string): PresenceState {
     channel.on("presence", { event: "sync" }, () => {
       const state = channel.presenceState();
       const users = new Set<string>();
+      const presenceMap = new Map<string, UserPresenceInfo>();
 
       Object.keys(state).forEach((key) => {
-        const presences = state[key] as Array<{ user_id?: string }>;
+        const presences = state[key] as Array<{ user_id?: string; timezone?: string; online_at?: string }>;
         presences.forEach((presence) => {
           if (presence.user_id) {
             users.add(presence.user_id);
+            presenceMap.set(presence.user_id, {
+              user_id: presence.user_id,
+              timezone: presence.timezone,
+              online_at: presence.online_at,
+            });
           }
         });
       });
 
       setOnlineUsers(users);
+      setUserPresenceMap(presenceMap);
     });
 
     channel.on("presence", { event: "join" }, ({ key, newPresences }) => {
       setOnlineUsers((prev) => {
         const next = new Set(prev);
-        (newPresences as Array<{ user_id?: string }>).forEach((presence) => {
+        (newPresences as Array<{ user_id?: string; timezone?: string; online_at?: string }>).forEach((presence) => {
           if (presence.user_id) {
             next.add(presence.user_id);
+          }
+        });
+        return next;
+      });
+      setUserPresenceMap((prev) => {
+        const next = new Map(prev);
+        (newPresences as Array<{ user_id?: string; timezone?: string; online_at?: string }>).forEach((presence) => {
+          if (presence.user_id) {
+            next.set(presence.user_id, {
+              user_id: presence.user_id,
+              timezone: presence.timezone,
+              online_at: presence.online_at,
+            });
           }
         });
         return next;
@@ -67,11 +95,14 @@ export function usePresence(projectId: string, userId: string): PresenceState {
       });
     });
 
+    const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
     channel.subscribe(async (status) => {
       if (status === "SUBSCRIBED") {
         await channel.track({
           user_id: userId,
           online_at: new Date().toISOString(),
+          timezone: userTimezone,
         });
       }
     });
@@ -87,12 +118,12 @@ export function usePresence(projectId: string, userId: string): PresenceState {
 
     const handleVisibilityChange = async () => {
       if (document.visibilityState === "visible") {
+        const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
         await channelRef.current?.track({
           user_id: userId,
           online_at: new Date().toISOString(),
+          timezone: userTimezone,
         });
-      } else {
-        console.log("User left the tab");
       }
     };
 
@@ -108,8 +139,14 @@ export function usePresence(projectId: string, userId: string): PresenceState {
     [onlineUsers]
   );
 
+  const getUserPresence = useCallback(
+    (checkUserId: string) => userPresenceMap.get(checkUserId),
+    [userPresenceMap]
+  );
+
   return {
     onlineUsers,
     isOnline,
+    getUserPresence,
   };
 }

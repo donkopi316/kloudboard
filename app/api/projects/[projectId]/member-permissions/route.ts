@@ -1,0 +1,75 @@
+import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { NextRequest, NextResponse } from "next/server";
+
+interface RouteContext {
+  params: Promise<{ projectId: string }>;
+}
+
+/**
+ * Returns the current user's project_members.permissions for the project.
+ * Uses service client so RLS cannot block reading the permissions column.
+ * Used by useProjectPermissions to ensure sidebar and pages see correct access.
+ */
+export async function GET(request: NextRequest, context: RouteContext) {
+  try {
+    const { projectId } = await context.params;
+    const supabase = await createClient();
+
+    let user = null;
+    const { data: { user: cookieUser }, error: cookieError } = await supabase.auth.getUser();
+    if (!cookieError && cookieUser) user = cookieUser;
+    if (!user) {
+      const authHeader = request.headers.get("authorization");
+      if (authHeader?.startsWith("Bearer ")) {
+        const token = authHeader.replace("Bearer ", "").trim();
+        const { createClient: createSupabaseClient } = await import("@supabase/supabase-js");
+        const client = createSupabaseClient(
+          process.env.NEXT_PUBLIC_SUPABASE_URL!,
+          process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+        );
+        const { data: { user: tokenUser }, error: tokenError } = await client.auth.getUser(token);
+        if (!tokenError && tokenUser) user = tokenUser;
+      }
+    }
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const service = createServiceClient();
+    const { data: project, error: projectError } = await service
+      .from("projects")
+      .select("user_id")
+      .eq("id", projectId)
+      .maybeSingle();
+
+    if (projectError || !project) {
+      return NextResponse.json({ error: "Project not found" }, { status: 404 });
+    }
+
+    const isOwner = project.user_id === user.id;
+    if (isOwner) {
+      return NextResponse.json({ isOwner: true, permissions: null });
+    }
+
+    const { data: member, error: memberError } = await service
+      .from("project_members")
+      .select("permissions")
+      .eq("project_id", projectId)
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (memberError || !member) {
+      return NextResponse.json({ isOwner: false, permissions: null });
+    }
+
+    const permissions =
+      member.permissions != null && typeof member.permissions === "object"
+        ? member.permissions
+        : null;
+
+    return NextResponse.json({ isOwner: false, permissions });
+  } catch (err) {
+    console.error("member-permissions GET:", err);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}

@@ -54,6 +54,17 @@ export function CreateProjectDialog({ children }: CreateProjectDialogProps) {
 
       if (error) throw error;
 
+      // So backend stages API recognizes the creator (project_members + projects.user_id)
+      await supabase
+        .from("project_members")
+        .insert({
+          project_id: data.id,
+          user_id: user.id,
+          role: "Owner",
+          role_tier: "admin",
+        })
+        .then((r) => { if (r.error) console.warn("project_members insert:", r.error.message); });
+
       toast({
         title: "Project created",
         description: "Your new YouTube channel project is ready!",

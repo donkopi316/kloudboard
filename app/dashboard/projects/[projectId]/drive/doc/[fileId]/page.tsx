@@ -3,15 +3,16 @@
 export const dynamic = "force-dynamic";
 
 import { useEffect, useState, useCallback, useRef } from "react";
-import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { apiFetch } from "@/lib/api-client";
+import { getSafeSession } from "@/lib/supabase/client";
 import { DocumentEditor } from "@/components/drive/document-editor";
 import { ShareDocumentModal } from "@/components/drive/share-document-modal";
-import { Loader2, ArrowLeft, Share2, MoreHorizontal, Cloud, Check, AlertCircle, FileDown, Trash2 } from "lucide-react";
+import { Loader2, Share2, MoreHorizontal, AlertCircle, FileDown, Trash2 } from "lucide-react";
 import { DocEditorSkeleton } from "@/components/skeletons/doc-editor-skeleton";
+import { PageLayout, PageNavbar } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import Link from "next/link";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,7 +32,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth-context";
-import { addRecentFile } from "@/lib/drive-recent";
 
 interface DriveFile {
   id: string;
@@ -73,23 +73,22 @@ export default function DocumentPage() {
   useEffect(() => {
     async function loadDocument() {
       try {
-        const response = await apiFetch(
-          `/api/projects/${projectId}/drive/files/${fileId}`
-        );
-        if (!response.ok) {
-          const err = await response.json().catch(() => ({}));
-          throw new Error(err.message || err.error || "Failed to load document");
+        const session = await getSafeSession();
+        const headers: HeadersInit = { "Content-Type": "application/json" };
+        if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+
+        const res = await fetch(`/api/projects/${projectId}/drive/files/${fileId}`, {
+          credentials: "include",
+          headers,
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || `Failed to load (${res.status})`);
         }
-        const { file: data } = await response.json();
-        if (!data) throw new Error("File not found");
+        const { file: data } = await res.json();
         setFile(data);
         setDocumentName(data.name.replace(/\.(doc|docx|kloudboard)$/i, ""));
         setLastSaved(new Date(data.updated_at));
-        addRecentFile(projectId, {
-          id: data.id,
-          name: data.name,
-          mime_type: data.mime_type,
-        });
       } catch (error) {
         console.error("Error loading document:", error);
         toast({
@@ -102,33 +101,37 @@ export default function DocumentPage() {
     }
 
     loadDocument();
-  }, [projectId, fileId, toast]);
+  }, [fileId, projectId, toast]);
 
   const saveContent = useCallback(async (content: any) => {
     if (!file) return;
 
-    const response = await apiFetch(
-      `/api/projects/${projectId}/drive/files/${fileId}`,
-      {
-        method: "PATCH",
-        body: JSON.stringify({ document_content: content }),
-      }
-    );
+    try {
+      const session = await getSafeSession();
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
 
-    if (!response.ok) {
-      const err = await response.json().catch(() => ({}));
-      const message = err.message || err.error || "Failed to save";
-      console.error("Error saving document:", message);
+      const res = await fetch(`/api/projects/${projectId}/drive/files/${fileId}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({ document_content: content }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to save");
+      }
+      setLastSaved(new Date());
+    } catch (error) {
+      console.error("Error saving document:", error);
       toast({
         title: "Failed to save",
         description: "Your changes may not be saved. Please try again.",
         variant: "destructive",
       });
-      throw new Error(message);
+      throw error;
     }
-
-    setLastSaved(new Date());
-  }, [file, projectId, fileId, toast]);
+  }, [file, fileId, projectId, toast]);
 
   const handleSaveStatusChange = useCallback((status: "idle" | "pending" | "saving" | "saved" | "error") => {
     setSaveStatus(status);
@@ -136,7 +139,7 @@ export default function DocumentPage() {
 
   const downloadAsPDF = useCallback(async () => {
     toast({ title: "Preparing PDF...", description: "This may take a moment" });
-    
+
     const editorElement = document.querySelector('.ProseMirror') as HTMLElement;
     if (!editorElement) {
       toast({ title: "Error", description: "Could not find document content", variant: "destructive" });
@@ -155,10 +158,10 @@ export default function DocumentPage() {
         backgroundColor: '#ffffff',
       } as any);
 
-      const imgWidth = 210; 
-      const pageHeight = 297; 
+      const imgWidth = 210;
+      const pageHeight = 297;
       const imgHeight = (canvas.height * imgWidth) / canvas.width;
-      
+
       const pdf = new jsPDF('p', 'mm', 'a4');
       let heightLeft = imgHeight;
       let position = 0;
@@ -183,7 +186,7 @@ export default function DocumentPage() {
 
   const downloadAsWord = useCallback(async () => {
     toast({ title: "Preparing Word document..." });
-    
+
     const editorElement = document.querySelector('.ProseMirror');
     if (!editorElement) {
       toast({ title: "Error", description: "Could not find document content", variant: "destructive" });
@@ -217,7 +220,7 @@ export default function DocumentPage() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    
+
     toast({ title: "Downloaded", description: `${documentName}.doc` });
   }, [documentName, toast]);
 
@@ -226,14 +229,20 @@ export default function DocumentPage() {
 
     setIsDeleting(true);
     try {
-      const response = await apiFetch(
-        `/api/projects/${projectId}/drive/files/${fileId}`,
-        { method: "DELETE" }
-      );
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({}));
-        throw new Error(err.message || err.error || "Failed to delete");
+      const session = await getSafeSession();
+      const headers: HeadersInit = {};
+      if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+
+      const res = await fetch(`/api/projects/${projectId}/drive/files/${fileId}`, {
+        method: "DELETE",
+        credentials: "include",
+        headers,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to delete");
       }
+
       toast({ title: "Document deleted" });
       router.push(`/dashboard/projects/${projectId}/drive`);
     } catch (error) {
@@ -255,16 +264,19 @@ export default function DocumentPage() {
     }
 
     try {
-      const response = await apiFetch(
-        `/api/projects/${projectId}/drive/files/${fileId}`,
-        {
-          method: "PATCH",
-          body: JSON.stringify({ name: newName }),
-        }
-      );
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({}));
-        throw new Error(err.message || err.error || "Failed to rename");
+      const session = await getSafeSession();
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+
+      const res = await fetch(`/api/projects/${projectId}/drive/files/${fileId}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({ name: newName }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to rename");
       }
       setFile({ ...file, name: newName });
       setIsEditing(false);
@@ -284,139 +296,116 @@ export default function DocumentPage() {
 
   if (!file) {
     return (
-      <div className="flex flex-col items-center justify-center h-screen bg-[#f8f9fa]">
-        <p className="text-muted-foreground mb-4">Document not found</p>
-        <Link href={`/dashboard/projects/${projectId}/drive`}>
-          <Button variant="outline">Go Back</Button>
-        </Link>
-      </div>
+      <PageLayout>
+        <PageNavbar title="Document" />
+        <div className="flex-1 flex flex-col items-center justify-center">
+          <p className="text-muted-foreground mb-4">Document not found</p>
+          <Button variant="outline" onClick={() => router.back()}>
+            Go Back
+          </Button>
+        </div>
+      </PageLayout>
     );
   }
 
+  const saveIndicator = (
+    <span className="flex items-center gap-1 shrink-0 ml-1 text-xs">
+      {saveStatus === "saving" && (
+        <span className="flex items-center gap-1 text-green-600/70">
+          <Loader2 className="h-3 w-3 animate-spin" />
+          Saving
+        </span>
+      )}
+      {(saveStatus === "saved" || (saveStatus === "idle" && lastSaved)) && (
+        <span className="text-green-600/70">Saved</span>
+      )}
+      {saveStatus === "error" && (
+        <span className="flex items-center gap-1 text-red-500">
+          <AlertCircle className="h-3 w-3" />
+          Failed
+        </span>
+      )}
+    </span>
+  );
+
+  const navTitle = (
+    <span className="flex items-center gap-2">
+      <Link
+        href={`/dashboard/projects/${projectId}/drive`}
+        className="text-muted-foreground hover:text-foreground transition-colors"
+      >
+        Drive
+      </Link>
+      <span className="text-muted-foreground/50">/</span>
+      {isEditing ? (
+        <Input
+          value={documentName}
+          onChange={(e) => setDocumentName(e.target.value)}
+          onBlur={saveName}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") saveName();
+            if (e.key === "Escape") {
+              setDocumentName(file.name.replace(/\.(doc|docx|kloudboard)$/i, ""));
+              setIsEditing(false);
+            }
+          }}
+          className="h-6 w-48 text-[13px] font-semibold px-1.5 py-0 border-gray-300 focus:border-gray-400"
+          autoFocus
+        />
+      ) : (
+        <button
+          onClick={() => setIsEditing(true)}
+          className="font-semibold text-[#1a2530] hover:bg-gray-100 px-1 -mx-1 rounded transition-colors"
+        >
+          {documentName}
+        </button>
+      )}
+      {saveIndicator}
+    </span>
+  );
+
+  const navActions = (
+    <div className="flex items-center gap-1">
+      <Button
+        size="sm"
+        className="gap-1.5 h-7 text-xs bg-gray-900 text-white hover:bg-gray-800"
+        onClick={() => setShareModalOpen(true)}
+      >
+        <Share2 className="h-3 w-3" />
+        Share
+      </Button>
+
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className="h-7 w-7">
+            <MoreHorizontal className="h-3.5 w-3.5" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={downloadAsPDF}>
+            <FileDown className="h-4 w-4 mr-2" />
+            Download as PDF
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={downloadAsWord}>
+            <FileDown className="h-4 w-4 mr-2" />
+            Download as Word
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onClick={() => setDeleteDialogOpen(true)}
+            className="text-destructive focus:text-destructive"
+          >
+            <Trash2 className="h-4 w-4 mr-2" />
+            Delete document
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+
   return (
-    <div className="h-screen flex flex-col bg-[#f8f9fa]">
-      <header className="bg-white border-b px-3 py-2 flex items-center gap-2 shrink-0">
-        <Link href={`/dashboard/projects/${projectId}/drive`} className="inline-flex">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-10 w-10 text-blue-600 hover:bg-blue-50"
-            type="button"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-        </Link>
-        
-        <div className="flex items-center gap-1">
-          <div className="h-10 w-10 flex items-center justify-center">
-            <svg viewBox="0 0 48 48" className="h-8 w-8">
-              <path fill="#2196F3" d="M37,45H11c-1.657,0-3-1.343-3-3V6c0-1.657,1.343-3,3-3h19l10,10v29C40,43.657,38.657,45,37,45z"/>
-              <path fill="#BBDEFB" d="M40,13H30V3L40,13z"/>
-              <path fill="#1565C0" d="M30,13l10,10V13H30z"/>
-              <path fill="#E3F2FD" d="M15,23h18v2H15V23z M15,27h18v2H15V27z M15,31h18v2H15V31z M15,35h10v2H15V35z"/>
-            </svg>
-          </div>
-          
-          <div className="flex flex-col">
-            {isEditing ? (
-              <Input
-                value={documentName}
-                onChange={(e) => setDocumentName(e.target.value)}
-                onBlur={saveName}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") saveName();
-                  if (e.key === "Escape") {
-                    setDocumentName(file.name.replace(/\.(doc|docx|kloudboard)$/i, ""));
-                    setIsEditing(false);
-                  }
-                }}
-                className="h-7 text-lg font-medium px-1 border-blue-500"
-                autoFocus
-              />
-            ) : (
-              <button
-                onClick={() => setIsEditing(true)}
-                className="text-lg font-medium text-left hover:bg-gray-100 px-1 rounded"
-              >
-                {documentName}
-              </button>
-            )}
-            
-            <div className="flex items-center gap-1.5 text-xs px-1 h-4">
-              {saveStatus === "pending" && (
-                <>
-                  <div className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
-                  <span className="text-amber-600">Unsaved changes</span>
-                </>
-              )}
-              {saveStatus === "saving" && (
-                <>
-                  <Loader2 className="h-3 w-3 animate-spin text-[#2563eb]" />
-                  <span className="text-blue-600">Saving...</span>
-                </>
-              )}
-              {saveStatus === "saved" && (
-                <>
-                  <Check className="h-3 w-3 text-green-600" />
-                  <span className="text-green-600">Saved to Drive</span>
-                </>
-              )}
-              {saveStatus === "error" && (
-                <>
-                  <AlertCircle className="h-3 w-3 text-red-500" />
-                  <span className="text-red-600">Save failed</span>
-                </>
-              )}
-              {saveStatus === "idle" && lastSaved && (
-                <>
-                  <Cloud className="h-3 w-3 text-muted-foreground" />
-                  <span className="text-muted-foreground">All changes saved</span>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex-1" />
-
-        <div className="flex items-center gap-1">
-          <Button 
-            variant="ghost" 
-            size="sm" 
-            className="gap-2"
-            onClick={() => setShareModalOpen(true)}
-          >
-            <Share2 className="h-4 w-4" />
-            Share
-          </Button>
-
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="h-9 w-9">
-                <MoreHorizontal className="h-5 w-5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={downloadAsPDF}>
-                <FileDown className="h-4 w-4 mr-2" />
-                Download as PDF
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={downloadAsWord}>
-                <FileDown className="h-4 w-4 mr-2" />
-                Download as Word
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem 
-                onClick={() => setDeleteDialogOpen(true)}
-                className="text-destructive focus:text-destructive"
-              >
-                <Trash2 className="h-4 w-4 mr-2" />
-                Delete document
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </header>
+    <PageLayout>
+      <PageNavbar title={navTitle} actions={navActions} />
 
       <div className="flex-1 overflow-hidden">
         <DocumentEditor
@@ -439,7 +428,7 @@ export default function DocumentPage() {
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete "{documentName}"?</AlertDialogTitle>
+            <AlertDialogTitle>Delete &ldquo;{documentName}&rdquo;?</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="space-y-3 text-sm text-muted-foreground">
                 <span className="block">This action cannot be undone. This will permanently delete the document and all its comments.</span>
@@ -474,6 +463,6 @@ export default function DocumentPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </PageLayout>
   );
 }

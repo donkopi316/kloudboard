@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { DriveFile } from "@/lib/types/drive.types";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Folder, File, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FileVideo, FileAudio, FileText, FileSpreadsheet, FileCode, Play, Presentation, Share2, FolderInput, Eye } from "lucide-react";
+import { Folder, File, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FileVideo, FileAudio, FileText, FileSpreadsheet, FileCode, Play, Presentation, Share2, FolderInput } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -127,16 +127,18 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, onReview, 
               <ExternalLink className="h-4 w-4 mr-2" />
               Open
             </DropdownMenuItem>
-            {file.type === "file" && (
-              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onDownload?.(); }}>
+            {file.type === "file" && onDownload && (
+              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onDownload(); }}>
                 <Download className="h-4 w-4 mr-2" />
                 Download
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onRename?.(); }}>
-              <Pencil className="h-4 w-4 mr-2" />
-              Rename
-            </DropdownMenuItem>
+            {onRename && (
+              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onRename(); }}>
+                <Pencil className="h-4 w-4 mr-2" />
+                Rename
+              </DropdownMenuItem>
+            )}
             {file.type === "file" && onStar && (
               <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onStar(); }}>
                 <Star className={cn("h-4 w-4 mr-2 transition-none", file.starred && "fill-yellow-500 text-yellow-500")} />
@@ -160,14 +162,18 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, onReview, 
                 Share
               </DropdownMenuItem>
             ) : null)}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="text-[#ef4444] focus:text-[#ef4444] focus:bg-[#FEF2F2]"
-              onClick={(e) => { e.stopPropagation(); onDelete?.(); }}
-            >
-              <Trash2 className="h-4 w-4 mr-2 text-[#ef4444]" />
-              Delete
-            </DropdownMenuItem>
+            {onDelete && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="text-[#ef4444] focus:text-[#ef4444] focus:bg-[#FEF2F2]"
+                  onClick={(e) => { e.stopPropagation(); onDelete(); }}
+                >
+                  <Trash2 className="h-4 w-4 mr-2 text-[#ef4444]" />
+                  Delete
+                </DropdownMenuItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -212,22 +218,7 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, onReview, 
           getFileIcon()
         )}
 
-        {/* Review button for files */}
-        {file.type === "file" && onReview && (
-          <div
-            className="absolute bottom-1 right-1 z-10 opacity-0 group-hover:opacity-100 transition-opacity"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 bg-white/90 hover:bg-white shadow-sm"
-              onClick={onReview}
-            >
-              <Eye className="h-3.5 w-3.5 text-gray-700" />
-            </Button>
-          </div>
-        )}
+        {/* Review button removed - images/videos open review on click, documents open directly */}
       </div>
 
       <div className="flex items-start gap-1">

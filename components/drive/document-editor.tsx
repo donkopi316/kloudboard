@@ -484,8 +484,8 @@ export function DocumentEditor({
       disabled={disabled}
       title={title}
       className={cn(
-        "h-7 min-w-7 px-1.5 flex items-center justify-center rounded-sm hover:bg-neutral-200/80 disabled:opacity-40 disabled:cursor-not-allowed transition-colors",
-        isActive && "bg-neutral-200/80",
+        "h-7 min-w-7 px-1.5 flex items-center justify-center rounded-md hover:bg-gray-900/[0.06] disabled:opacity-30 disabled:cursor-not-allowed transition-colors",
+        isActive && "bg-gray-900/[0.08] text-gray-900",
       )}
     >
       {children}
@@ -506,13 +506,13 @@ export function DocumentEditor({
         }}
       />
       {/* Toolbar wrapper for correct JSX structure */}
-      <div className="flex flex-wrap items-center gap-1 p-2 border-b bg-white">
+      <div className="flex flex-wrap items-center gap-0.5 px-3 py-1 border-b border-[#E4E7EB] bg-white/80 backdrop-blur-sm">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              className="h-7 w-27.5 flex items-center justify-between rounded-sm hover:bg-neutral-200/80 px-1.5 text-sm"
+              className="h-7 w-28 flex items-center justify-between rounded-md hover:bg-gray-900/[0.06] px-2 text-[13px] text-gray-700"
             >
               <span
                 className="truncate"
@@ -520,7 +520,7 @@ export function DocumentEditor({
               >
                 {currentFontFamily}
               </span>
-              <ChevronDown className="size-3 shrink-0 ml-1" />
+              <ChevronDown className="size-3 shrink-0 ml-1 text-gray-400" />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-40">
@@ -532,7 +532,7 @@ export function DocumentEditor({
                 }
                 style={{ fontFamily: font.value }}
                 className={cn(
-                  currentFontFamily === font.value && "bg-neutral-100",
+                  currentFontFamily === font.value && "bg-gray-100",
                 )}
               >
                 {font.name}
@@ -540,16 +540,16 @@ export function DocumentEditor({
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-        <Separator orientation="vertical" className="h-6 bg-neutral-300 mx-1" />
+        <Separator orientation="vertical" className="h-4 bg-gray-200/80 mx-1" />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              className="h-7 min-w-22.5 flex items-center justify-between rounded-sm hover:bg-neutral-200/80 px-1.5 text-sm"
+              className="h-7 min-w-[5.5rem] flex items-center justify-between rounded-md hover:bg-gray-900/[0.06] px-2 text-[13px] text-gray-700"
             >
               <span className="truncate">{currentHeading}</span>
-              <ChevronDown className="size-3 shrink-0 ml-1" />
+              <ChevronDown className="size-3 shrink-0 ml-1 text-gray-400" />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent>
@@ -584,19 +584,22 @@ export function DocumentEditor({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <Separator orientation="vertical" className="h-6 bg-neutral-300 mx-1" />
+        <Separator orientation="vertical" className="h-4 bg-gray-200/80 mx-1" />
         <div
-          className="flex items-center gap-0.5"
+          className="flex items-center h-7 rounded-md border border-gray-200/80 overflow-hidden"
           onMouseDown={(e) =>
             e.target === e.currentTarget && e.preventDefault()
           }
         >
-          <ToolbarButton
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => updateFontSize(fontSize - 1)}
             title="Decrease font size"
+            className="h-full px-1 flex items-center justify-center hover:bg-gray-900/[0.06] transition-colors"
           >
-            <Minus className="size-3" />
-          </ToolbarButton>
+            <Minus className="size-3 text-gray-500" />
+          </button>
           <input
             type="text"
             value={inputFontSize}
@@ -612,16 +615,19 @@ export function DocumentEditor({
                 editor.commands.focus();
               }
             }}
-            className="h-7 w-10 text-sm text-center border border-neutral-300 rounded-sm bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="h-full w-8 text-[13px] text-center border-x border-gray-200/80 bg-transparent focus:outline-none text-gray-700"
           />
-          <ToolbarButton
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => updateFontSize(fontSize + 1)}
             title="Increase font size"
+            className="h-full px-1 flex items-center justify-center hover:bg-gray-900/[0.06] transition-colors"
           >
-            <Plus className="size-3" />
-          </ToolbarButton>
+            <Plus className="size-3 text-gray-500" />
+          </button>
         </div>
-        <Separator orientation="vertical" className="h-6 bg-neutral-300 mx-1" />
+        <Separator orientation="vertical" className="h-4 bg-gray-200/80 mx-1" />
         <ToolbarButton
           onClick={() => editor && editor.chain().focus().toggleBold().run()}
           isActive={!!editor && editor.isActive("bold")}
@@ -650,11 +656,11 @@ export function DocumentEditor({
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              className="h-7 min-w-7 flex flex-col items-center justify-center rounded-sm hover:bg-neutral-200/80 px-1"
+              className="h-7 min-w-7 flex flex-col items-center justify-center rounded-md hover:bg-gray-900/[0.06] px-1 gap-0.5"
             >
-              <Type className="size-4" />
+              <Type className="size-3.5" />
               <div
-                className="h-0.5 w-4 bg-black rounded-full"
+                className="h-0.5 w-3.5 rounded-full"
                 style={{
                   backgroundColor:
                     editor.getAttributes("textStyle").color || "#000",
@@ -672,7 +678,7 @@ export function DocumentEditor({
                     e.preventDefault();
                     editor.chain().focus().setColor(color).run();
                   }}
-                  className="h-5 w-5 rounded border border-gray-200 hover:scale-110 transition-transform"
+                  className="h-5 w-5 rounded-md border border-black/[0.06] hover:scale-110 hover:shadow-sm transition-all cursor-pointer"
                   style={{ backgroundColor: color }}
                 />
               ))}
@@ -684,7 +690,7 @@ export function DocumentEditor({
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              className="h-7 min-w-7 flex items-center justify-center rounded-sm hover:bg-neutral-200/80 px-1"
+              className="h-7 min-w-7 flex items-center justify-center rounded-md hover:bg-gray-900/[0.06] px-1"
             >
               <Highlighter className="size-4" />
             </button>
@@ -699,14 +705,14 @@ export function DocumentEditor({
                     e.preventDefault();
                     editor.chain().focus().toggleHighlight({ color }).run();
                   }}
-                  className="h-5 w-5 rounded border border-gray-200 hover:scale-110 transition-transform"
+                  className="h-5 w-5 rounded-md border border-black/[0.06] hover:scale-110 hover:shadow-sm transition-all cursor-pointer"
                   style={{ backgroundColor: color }}
                 />
               ))}
             </div>
           </DropdownMenuContent>
         </DropdownMenu>
-        <Separator orientation="vertical" className="h-6 bg-neutral-300 mx-1" />
+        <Separator orientation="vertical" className="h-4 bg-gray-200/80 mx-1" />
         <ToolbarButton
           onClick={setLink}
           isActive={!!editor && editor.isActive("link")}
@@ -725,13 +731,13 @@ export function DocumentEditor({
             <ImageIcon className="size-4" />
           )}
         </ToolbarButton>
-        <Separator orientation="vertical" className="h-6 bg-neutral-300 mx-1" />
+        <Separator orientation="vertical" className="h-4 bg-gray-200/80 mx-1" />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              className="h-7 min-w-7 flex items-center justify-center rounded-sm hover:bg-neutral-200/80 px-1"
+              className="h-7 min-w-7 flex items-center justify-center rounded-md hover:bg-gray-900/[0.06] px-1"
             >
               <AlignLeft className="size-4" />
             </button>
@@ -770,7 +776,7 @@ export function DocumentEditor({
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              className="h-7 min-w-7 flex items-center justify-center rounded-sm hover:bg-neutral-200/80 px-1"
+              className="h-7 min-w-7 flex items-center justify-center rounded-md hover:bg-gray-900/[0.06] px-1"
               title="Line spacing"
             >
               <ListCollapse className="size-4" />
@@ -789,7 +795,7 @@ export function DocumentEditor({
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-        <Separator orientation="vertical" className="h-6 bg-neutral-300 mx-1" />
+        <Separator orientation="vertical" className="h-4 bg-gray-200/80 mx-1" />
         <ToolbarButton
           onClick={() =>
             editor && editor.chain().focus().toggleBulletList().run()
@@ -817,7 +823,7 @@ export function DocumentEditor({
         >
           <ListTodo className="size-4" />
         </ToolbarButton>
-        <Separator orientation="vertical" className="h-6 bg-neutral-300 mx-1" />
+        <Separator orientation="vertical" className="h-4 bg-gray-200/80 mx-1" />
         <ToolbarButton onClick={insertTable} title="Insert table">
           <TableIcon className="size-4" />
         </ToolbarButton>
@@ -839,7 +845,7 @@ export function DocumentEditor({
         >
           <Code className="size-4" />
         </ToolbarButton>
-        <Separator orientation="vertical" className="h-6 bg-neutral-300 mx-1" />
+        <Separator orientation="vertical" className="h-4 bg-gray-200/80 mx-1" />
         <ToolbarButton
           onClick={() => editor && editor.chain().focus().unsetAllMarks().run()}
           title="Clear formatting"
@@ -849,9 +855,9 @@ export function DocumentEditor({
       </div>
       <div
         ref={editorContainerRef}
-        className="flex-1 overflow-auto bg-[#F9FBFD] px-4 py-4 print:p-0 print:bg-white relative"
+        className="flex-1 overflow-auto bg-[#f7f8fa] px-4 py-10 print:p-0 print:bg-white relative"
       >
-        <div className="max-w-204 mx-auto bg-white shadow-[0_0_4px_rgba(0,0,0,0.1)] border border-[#C7C7C7] min-h-264 print:shadow-none print:border-0 relative overflow-visible">
+        <div className="max-w-204 mx-auto bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.03),0_2px_8px_rgba(0,0,0,0.04)] rounded-lg min-h-264 print:shadow-none print:border-0 relative overflow-visible">
           <EditorContent editor={editor} />
           {documentId && currentUserId && (
             <CommentBubble
@@ -876,7 +882,7 @@ export function DocumentEditor({
       <BubbleMenu
         editor={editor}
         tippyOptions={{ duration: 100 }}
-        className="bg-white shadow-lg rounded-lg border p-1 flex items-center gap-0.5"
+        className="bg-white shadow-lg shadow-black/[0.08] rounded-xl border border-gray-200/60 px-1.5 py-1 flex items-center gap-0.5"
         shouldShow={({ editor }) => {
           if (editor.isActive("image")) return false;
           const { from, to } = editor.state.selection;
@@ -924,12 +930,14 @@ export function DocumentEditor({
       </BubbleMenu>
       <style jsx global>{`
         .ProseMirror {
-          font-family: Arial, sans-serif;
-          font-size: 11pt;
-          line-height: 1.5;
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+          font-size: 15px;
+          line-height: 1.65;
+          color: #1a1a1a;
+          -webkit-font-smoothing: antialiased;
         }
         .ProseMirror p.is-editor-empty:first-child::before {
-          color: #adb5bd;
+          color: #c9cfd6;
           content: attr(data-placeholder);
           float: left;
           height: 0;
@@ -939,37 +947,47 @@ export function DocumentEditor({
           outline: none;
         }
         .ProseMirror h1 {
-          font-size: 2em;
-          font-weight: bold;
-          margin: 0.67em 0;
+          font-size: 1.875em;
+          font-weight: 700;
+          margin: 1em 0 0.4em;
+          letter-spacing: -0.025em;
+          color: #111;
         }
         .ProseMirror h2 {
-          font-size: 1.5em;
-          font-weight: bold;
-          margin: 0.75em 0;
+          font-size: 1.375em;
+          font-weight: 600;
+          margin: 0.9em 0 0.35em;
+          letter-spacing: -0.02em;
+          color: #111;
         }
         .ProseMirror h3 {
-          font-size: 1.17em;
-          font-weight: bold;
-          margin: 0.83em 0;
+          font-size: 1.125em;
+          font-weight: 600;
+          margin: 0.8em 0 0.3em;
+          color: #222;
         }
         .ProseMirror h4 {
           font-size: 1em;
-          font-weight: bold;
-          margin: 1em 0;
+          font-weight: 600;
+          margin: 0.75em 0 0.25em;
+          color: #333;
         }
         .ProseMirror h5 {
-          font-size: 0.83em;
-          font-weight: bold;
-          margin: 1.17em 0;
+          font-size: 0.875em;
+          font-weight: 600;
+          margin: 0.7em 0 0.2em;
+          color: #444;
         }
         .ProseMirror h6 {
-          font-size: 0.67em;
-          font-weight: bold;
-          margin: 1.33em 0;
+          font-size: 0.8em;
+          font-weight: 600;
+          margin: 0.65em 0 0.2em;
+          color: #555;
+          text-transform: uppercase;
+          letter-spacing: 0.05em;
         }
         .ProseMirror p {
-          margin: 0.5em 0;
+          margin: 0.4em 0;
         }
         .ProseMirror ul,
         .ProseMirror ol {
@@ -998,6 +1016,8 @@ export function DocumentEditor({
           height: 1em;
           margin-top: 0.25em;
           cursor: pointer;
+          accent-color: #2563eb;
+          border-radius: 3px;
         }
         .ProseMirror
           ul[data-type="taskList"]
@@ -1008,56 +1028,66 @@ export function DocumentEditor({
           color: #9ca3af;
         }
         .ProseMirror blockquote {
-          border-left: 3px solid #d1d5db;
-          padding-left: 1em;
-          margin: 0.5em 0;
-          color: #6b7280;
+          border-left: 2px solid #e0e0e0;
+          padding-left: 1.2em;
+          margin: 0.75em 0;
+          color: #555;
         }
         .ProseMirror pre {
-          background: #1e1e1e;
-          color: #d4d4d4;
-          padding: 1em;
-          border-radius: 6px;
-          font-family: "Fira Code", "Consolas", monospace;
-          font-size: 0.9em;
+          background: #f8f8f8;
+          color: #333;
+          padding: 1em 1.2em;
+          border-radius: 8px;
+          border: 1px solid #e8e8e8;
+          font-family: "SF Mono", "Fira Code", "Consolas", monospace;
+          font-size: 0.85em;
           overflow-x: auto;
         }
         .ProseMirror code {
-          background: #f3f4f6;
-          padding: 0.2em 0.4em;
-          border-radius: 3px;
-          font-family: "Fira Code", "Consolas", monospace;
-          font-size: 0.9em;
+          background: #f0f1f3;
+          padding: 0.15em 0.4em;
+          border-radius: 4px;
+          font-family: "SF Mono", "Fira Code", "Consolas", monospace;
+          font-size: 0.85em;
+          color: #d63384;
         }
         .ProseMirror pre code {
           background: none;
           padding: 0;
+          color: inherit;
         }
         .ProseMirror table {
           border-collapse: collapse;
           margin: 1em 0;
           width: 100%;
+          border-radius: 6px;
+          overflow: hidden;
         }
         .ProseMirror th,
         .ProseMirror td {
-          border: 1px solid #d1d5db;
-          padding: 8px 12px;
+          border: 1px solid #e5e7eb;
+          padding: 10px 14px;
           text-align: left;
           min-width: 100px;
+          font-size: 0.95em;
         }
         .ProseMirror th {
-          background: #f9fafb;
-          font-weight: 600;
+          background: #f8f9fa;
+          font-weight: 500;
+          color: #555;
+          font-size: 0.85em;
+          text-transform: uppercase;
+          letter-spacing: 0.03em;
         }
         .ProseMirror img {
           max-width: 100%;
           height: auto;
-          border-radius: 4px;
+          border-radius: 8px;
           cursor: pointer;
-          transition: box-shadow 0.2s;
+          transition: box-shadow 0.15s ease;
         }
         .ProseMirror img:hover {
-          box-shadow: 0 0 0 2px #3b82f6;
+          box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.3);
         }
         .ProseMirror img[data-align="left"] {
           margin-right: auto;
@@ -1074,11 +1104,14 @@ export function DocumentEditor({
         }
         .ProseMirror a {
           color: #2563eb;
-          text-decoration: underline;
+          text-decoration: none;
+          border-bottom: 1px solid rgba(37, 99, 235, 0.3);
           cursor: pointer;
+          transition: border-color 0.15s;
         }
         .ProseMirror a:hover {
           color: #1d4ed8;
+          border-bottom-color: #1d4ed8;
         }
         .ProseMirror hr {
           border: none;

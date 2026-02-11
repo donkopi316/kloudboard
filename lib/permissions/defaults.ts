@@ -344,7 +344,7 @@ export const FREELANCER_DEFAULTS: Permissions = {
 
 export const GUEST_DEFAULTS: Permissions = {
   page_dashboard: false,
-  page_board: true,
+  page_board: false,
   page_economy: false,
   page_chat: true,
   page_team: false,
@@ -360,7 +360,7 @@ export const GUEST_DEFAULTS: Permissions = {
   dashboard_export_reports: false,
 
   board_view_all_videos: false,
-  board_view_assigned_only: true,
+  board_view_assigned_only: false,
   board_create_video: false,
   board_edit_video: false,
   board_delete_video: false,
@@ -371,8 +371,8 @@ export const GUEST_DEFAULTS: Permissions = {
   board_archive_video: false,
   board_duplicate_video: false,
   board_bulk_actions: false,
-  board_view_activity: true,
-  board_add_comments: true,
+  board_view_activity: false,
+  board_add_comments: false,
   board_manage_files: false,
   board_set_deadlines: false,
   board_set_priority: false,
@@ -489,4 +489,41 @@ export function mergeWithDefaults(
 ): Permissions {
   const defaults = getDefaultPermissions(tier);
   return { ...defaults, ...partial };
+}
+
+/** All permission keys that control Economy access. When page_economy is false, these must all be false in DB. */
+export const ECONOMY_PERMISSION_KEYS: (keyof Permissions)[] = [
+  'page_economy',
+  'economy_view_overview',
+  'economy_view_income',
+  'economy_view_expenses',
+  'economy_add_income',
+  'economy_add_expense',
+  'economy_edit_entries',
+  'economy_delete_entries',
+  'economy_view_payouts',
+  'economy_approve_payouts',
+  'economy_reject_payouts',
+  'economy_execute_payouts',
+  'economy_view_wallet',
+  'economy_request_payout',
+  'economy_view_team_earnings',
+  'economy_set_rates',
+  'economy_export_data',
+  'economy_view_upcoming',
+];
+
+/**
+ * Ensures that when Economy is disabled (page_economy not true), all economy-related
+ * permissions are explicitly false in the returned object so project_members.permissions
+ * in Supabase never has stray true values for Economy.
+ */
+export function sanitizeEconomyPermissions(perms: Partial<Permissions>): Partial<Permissions> {
+  const out = { ...perms };
+  if (out.page_economy !== true) {
+    for (const key of ECONOMY_PERMISSION_KEYS) {
+      (out as Record<string, boolean>)[key] = false;
+    }
+  }
+  return out;
 }
