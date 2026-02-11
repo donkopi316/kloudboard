@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 
-import { apiFetch } from "@/lib/api-client";
+import { apiFetch, getAuthHeaders } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -134,10 +134,12 @@ export function GeneralSection({
     try {
       const formData = new FormData();
       formData.append("file", file);
+      const authHeaders = await getAuthHeaders();
 
-      const res = await apiFetch(`/api/projects/${project.id}/logo`, {
+      const res = await fetch(`/api/projects/${project.id}/logo`, {
         method: "POST",
         body: formData,
+        headers: authHeaders,
       });
 
       if (res.ok) {
@@ -149,7 +151,7 @@ export function GeneralSection({
         });
         onUpdate();
       } else {
-        const error = await res.json();
+        const error = await res.json().catch(() => ({}));
         toast({
           title: "Error",
           description: error.error || "Failed to upload logo",
@@ -175,8 +177,10 @@ export function GeneralSection({
 
     setUploadingLogo(true);
     try {
-      const res = await apiFetch(`/api/projects/${project.id}/logo`, {
+      const authHeaders = await getAuthHeaders();
+      const res = await fetch(`/api/projects/${project.id}/logo`, {
         method: "DELETE",
+        headers: authHeaders,
       });
 
       if (res.ok) {
@@ -187,7 +191,7 @@ export function GeneralSection({
         });
         onUpdate();
       } else {
-        const error = await res.json();
+        const error = await res.json().catch(() => ({}));
         toast({
           title: "Error",
           description: error.error || "Failed to remove logo",

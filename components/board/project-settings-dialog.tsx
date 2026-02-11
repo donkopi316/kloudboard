@@ -2,7 +2,7 @@
 
 import { useState, useRef } from "react";
 
-import { apiFetch } from "@/lib/api-client";
+import { apiFetch, getAuthHeaders } from "@/lib/api-client";
 import {
   Dialog,
   DialogContent,
@@ -118,10 +118,12 @@ export function ProjectSettingsDialog({
     try {
       const formData = new FormData();
       formData.append("file", file);
+      const authHeaders = await getAuthHeaders();
 
-      const res = await apiFetch(`/api/projects/${projectId}/logo`, {
+      const res = await fetch(`/api/projects/${projectId}/logo`, {
         method: "POST",
         body: formData,
+        headers: authHeaders,
       });
 
       if (res.ok) {
@@ -133,7 +135,7 @@ export function ProjectSettingsDialog({
         });
         onSuccess();
       } else {
-        const error = await res.json();
+        const error = await res.json().catch(() => ({}));
         toast({
           title: "Error",
           description: error.error || "Failed to upload logo",
@@ -157,8 +159,10 @@ export function ProjectSettingsDialog({
   const handleRemoveLogo = async () => {
     setUploadingLogo(true);
     try {
-      const res = await apiFetch(`/api/projects/${projectId}/logo`, {
+      const authHeaders = await getAuthHeaders();
+      const res = await fetch(`/api/projects/${projectId}/logo`, {
         method: "DELETE",
+        headers: authHeaders,
       });
 
       if (res.ok) {
@@ -169,7 +173,7 @@ export function ProjectSettingsDialog({
         });
         onSuccess();
       } else {
-        const error = await res.json();
+        const error = await res.json().catch(() => ({}));
         toast({
           title: "Error",
           description: error.error || "Failed to remove logo",
