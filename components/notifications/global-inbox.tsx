@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { Inbox } from "lucide-react";
+import { Inbox, Bell } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -142,60 +142,62 @@ export function GlobalInbox() {
     return (
         <Popover open={isOpen} onOpenChange={setIsOpen}>
             <PopoverTrigger asChild>
-                <Button variant="ghost" size="icon" className="relative text-gray-500 hover:text-gray-700">
-                    <Inbox className="h-5 w-5" />
+                <Button variant="ghost" size="icon" className="relative h-8 w-8 text-gray-500 hover:text-gray-700">
+                    <Inbox className="h-4 w-4" />
                     {unreadCount > 0 && (
-                        <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-red-500 ring-2 ring-white" />
+                        <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#2563EB] ring-2 ring-white" />
                     )}
                 </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-80 p-0" align="end">
-                <div className="flex items-center justify-between px-4 py-3 border-b">
-                    <h4 className="font-semibold text-sm">Inbox</h4>
+            <PopoverContent className="w-[340px] p-0 z-50 rounded-xl shadow-lg border border-gray-200/80" align="end" sideOffset={8}>
+                <div className="flex items-center justify-between px-4 py-3">
+                    <h4 className="font-semibold text-[13px] text-gray-900">Inbox</h4>
                     {unreadCount > 0 && (
-                        <Button
-                            variant="ghost"
-                            size="sm"
+                        <button
                             onClick={markAllAsRead}
-                            className="h-auto p-0 text-xs text-primary hover:text-primary/80 hover:bg-transparent"
+                            className="text-[11px] text-gray-400 hover:text-gray-600 transition-colors"
                         >
                             Mark all read
-                        </Button>
+                        </button>
                     )}
                 </div>
                 <ScrollArea className="h-[400px]">
                     {notifications.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center h-32 text-center px-4">
-                            <p className="text-sm text-gray-500">No notifications yet</p>
+                        <div className="flex flex-col items-center justify-center py-16 px-6 text-center">
+                            <div className="h-10 w-10 rounded-full bg-gray-50 flex items-center justify-center mb-3">
+                                <Bell className="h-5 w-5 text-gray-300" />
+                            </div>
+                            <p className="text-sm font-medium text-gray-400">No notifications yet</p>
+                            <p className="text-xs text-gray-300 mt-1">We&apos;ll let you know when something arrives</p>
                         </div>
                     ) : (
-                        <div className="divide-y">
-                            {notifications.map((notification) => (
+                        <div>
+                            {notifications.map((notification, idx) => (
                                 <div
                                     key={notification.id}
                                     className={cn(
-                                        "p-4 hover:bg-gray-50 transition-colors cursor-pointer",
-                                        !notification.read && "bg-primary/5"
+                                        "px-4 py-3 hover:bg-gray-50/80 transition-colors cursor-pointer",
+                                        !notification.read && "bg-blue-50/30"
                                     )}
                                     onClick={() => !notification.read && markAsRead(notification.id)}
                                 >
                                     <div className="flex gap-3">
                                         <div className="flex-1 min-w-0">
-                                            <p className={cn("text-sm text-gray-900", !notification.read && "font-medium")}>
-                                                {notification.title}
-                                            </p>
-                                            <p className="text-xs text-gray-500 mt-1 line-clamp-2">
+                                            <div className="flex items-center gap-2">
+                                                <p className={cn("text-[13px] text-gray-900 truncate", !notification.read && "font-medium")}>
+                                                    {notification.title}
+                                                </p>
+                                                {!notification.read && (
+                                                    <div className="h-1.5 w-1.5 rounded-full bg-blue-500 flex-shrink-0" />
+                                                )}
+                                            </div>
+                                            <p className="text-xs text-gray-500 mt-0.5 line-clamp-2 leading-relaxed">
                                                 {notification.message}
                                             </p>
-                                            <p className="text-[10px] text-gray-400 mt-2">
+                                            <p className="text-[10px] text-gray-300 mt-1.5">
                                                 {formatDistanceToNow(new Date(notification.created_at), { addSuffix: true })}
                                             </p>
                                         </div>
-                                        {!notification.read && (
-                                            <div className="flex-shrink-0">
-                                                <div className="h-2 w-2 rounded-full bg-primary" />
-                                            </div>
-                                        )}
                                     </div>
                                 </div>
                             ))}

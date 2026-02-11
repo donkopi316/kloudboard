@@ -13,6 +13,8 @@ interface EventDetailDialogProps {
     event: CalendarEvent | null;
     onEdit: () => void;
     onDelete: () => void | Promise<void>;
+    canEdit?: boolean;
+    canDelete?: boolean;
 }
 
 export function EventDetailDialog({
@@ -21,6 +23,8 @@ export function EventDetailDialog({
     event,
     onEdit,
     onDelete,
+    canEdit = true,
+    canDelete = true,
 }: EventDetailDialogProps) {
     const [isDeleting, setIsDeleting] = useState(false);
 
@@ -153,16 +157,20 @@ export function EventDetailDialog({
                     <Button variant="outline" onClick={() => onOpenChange(false)} className="flex-1">
                         Close
                     </Button>
-                    {(isEvent) && (
+                    {(isEvent) && (canEdit || canDelete) && (
                         <>
-                            <Button variant="outline" onClick={onEdit}>
-                                <Edit2 className="h-4 w-4 mr-2" />
-                                Edit
-                            </Button>
-                            <Button variant="outline" onClick={handleDelete} disabled={isDeleting} className="text-red-600 hover:text-red-700 hover:bg-red-50">
-                                {isDeleting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Trash2 className="h-4 w-4 mr-2" />}
-                                Delete
-                            </Button>
+                            {canEdit && (
+                                <Button variant="outline" onClick={onEdit}>
+                                    <Edit2 className="h-4 w-4 mr-2" />
+                                    Edit
+                                </Button>
+                            )}
+                            {canDelete && (
+                                <Button variant="outline" onClick={handleDelete} disabled={isDeleting} className="text-red-600 hover:text-red-700 hover:bg-red-50">
+                                    {isDeleting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Trash2 className="h-4 w-4 mr-2" />}
+                                    Delete
+                                </Button>
+                            )}
                         </>
                     )}
                 </div>

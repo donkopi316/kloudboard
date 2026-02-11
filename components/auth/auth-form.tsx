@@ -17,11 +17,13 @@ export function AuthForm() {
   const [isSignUp, setIsSignUp] = useState(mode === "signup");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [loadingAction, setLoadingAction] = useState<"google" | "email" | null>(null);
   const router = useRouter();
   const { toast } = useToast();
   const supabase = createClient();
   const isSubmittingRef = useRef(false);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
   const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
 
   const ensureBackendUrl = () => {
@@ -34,17 +36,28 @@ export function AuthForm() {
 
   useEffect(() => {
     setIsSignUp(mode === "signup");
+    setShowPassword(false);
+    setPassword("");
   }, [mode]);
 
-  const handleEmailAuth = async (e: React.FormEvent) => {
+  const handleContinue = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!email) return;
+    if (!showPassword) {
+      setShowPassword(true);
+      setTimeout(() => passwordInputRef.current?.focus(), 50);
+      return;
+    }
+    handleEmailAuth();
+  };
 
-    if (isSubmittingRef.current || loading) {
+  const handleEmailAuth = async () => {
+    if (isSubmittingRef.current || loadingAction) {
       return;
     }
 
     isSubmittingRef.current = true;
-    setLoading(true);
+    setLoadingAction("email");
 
     try {
       if (isSignUp) {
@@ -220,34 +233,35 @@ export function AuthForm() {
         }
       }
 
-      console.error("Auth error details:", error);
+      const data = error.response?.data;
+      const rawMessage = data?.message ?? data?.error;
+      const backendMessage = Array.isArray(rawMessage)
+        ? rawMessage[0]
+        : typeof rawMessage === "string"
+          ? rawMessage
+          : null;
 
       let errorMessage = "Failed to sign in. Please check your credentials.";
 
       if (error.response) {
         if (error.response.status === 401) {
           errorMessage =
-            error.response.data?.message ||
-            error.response.data?.error ||
+            backendMessage ||
             "Invalid email or password. Please check your credentials.";
         } else if (error.response.status === 400) {
           errorMessage =
-            error.response.data?.message ||
-            error.response.data?.error ||
-            "Invalid request. Please check your input.";
+            backendMessage || "Invalid request. Please check your input.";
         } else if (error.response.status === 503) {
           errorMessage =
-            error.response.data?.message ||
+            backendMessage ||
             "Unable to connect to the authentication service. Please check your internet connection and try again.";
-        } else if (error.response.data?.message) {
-          errorMessage = error.response.data.message;
-        } else if (error.response.data?.error) {
-          errorMessage = error.response.data.error;
+        } else if (backendMessage) {
+          errorMessage = backendMessage;
         }
       } else if (error.request) {
         errorMessage =
           "Unable to connect to the server. Please check your internet connection.";
-      } else if (error.message) {
+      } else if (error.message && !error.message.includes("status code 401")) {
         errorMessage = error.message;
       }
 
@@ -257,13 +271,13 @@ export function AuthForm() {
         variant: "destructive",
       });
     } finally {
-      setLoading(false);
+      setLoadingAction(null);
       isSubmittingRef.current = false;
     }
   };
 
   const handleGoogleSignIn = async () => {
-    setLoading(true);
+    setLoadingAction("google");
 
     try {
       const { error } = await supabase.auth.signInWithOAuth({
@@ -292,27 +306,26 @@ export function AuthForm() {
         description: error.message,
         variant: "destructive",
       });
-      setLoading(false);
+      setLoadingAction(null);
     }
   };
 
   return (
     <div className="w-full relative">
-      <h1 className="text-2xl font-semibold text-foreground mb-8">
+      <h1 className="text-[32px] font-semibold text-foreground tracking-tight mb-10">
         {isSignUp ? "Create your account" : "Log in"}
       </h1>
 
-      <div className="space-y-6">
-        <div className="space-y-2.5">
+      <div className="space-y-7">
+        <div className="space-y-3">
           <Button
             type="button"
-            variant="outline"
-            className="w-full h-10 text-sm font-medium border-gray-300 text-gray-900 hover:bg-gray-50 hover:border-gray-400"
+            className={`w-full h-12 text-[15px] font-medium rounded-xl bg-[#2463eb] text-white hover:bg-[#1d5bd6] active:bg-[#1a4fc2] transition-colors ${loadingAction && loadingAction !== "google" ? "opacity-50 pointer-events-none" : ""}`}
             onClick={handleGoogleSignIn}
-            disabled={loading}
+            disabled={loadingAction === "google"}
           >
             <svg
-              className="mr-2 h-4 w-4"
+              className="mr-2.5 h-[18px] w-[18px]"
               viewBox="0 0 24 24"
               xmlns="http://www.w3.org/2000/svg"
             >
@@ -333,29 +346,26 @@ export function AuthForm() {
                 fill="currentColor"
               />
             </svg>
-            Continue with Google
+            {loadingAction === "google" ? "Loading..." : "Continue with Google"}
           </Button>
         </div>
 
         <div className="relative">
           <div className="absolute inset-0 flex items-center">
-            <span
-              className="w-full border-t"
-              style={{ borderColor: "#65758b", borderTopWidth: 1 }}
-            />
+            <span className="w-full border-t border-gray-200" />
           </div>
           <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-white px-2" style={{ color: "#65758b" }}>
+            <span className="bg-white px-3 text-gray-400 tracking-widest">
               OR
             </span>
           </div>
         </div>
 
-        <form onSubmit={handleEmailAuth} className="space-y-4">
-          <div className="space-y-1.5">
+        <form onSubmit={handleContinue} className="space-y-5">
+          <div className="space-y-2">
             <label
               htmlFor="email"
-              className="block text-sm font-medium text-foreground"
+              className="block text-[15px] font-medium text-foreground"
             >
               Email
             </label>
@@ -366,54 +376,54 @@ export function AuthForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className={`h-9 text-sm focus-visible:ring-0 ${
+              className={`h-12 text-[15px] rounded-xl px-4 focus-visible:ring-0 ${
                 email
                   ? "bg-blue-50 border-blue-300 text-blue-700 focus-visible:bg-blue-50 focus-visible:border-blue-600"
-                  : "focus-visible:bg-blue-50 focus-visible:border-blue-600"
+                  : "border-gray-200 focus-visible:bg-blue-50 focus-visible:border-blue-600"
               }`}
             />
           </div>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="password"
-              className="block text-sm font-medium text-foreground"
-            >
-              Password
-            </label>
-            <Input
-              id="password"
-              type="password"
-              placeholder="Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={6}
-              className={`h-9 text-sm focus-visible:ring-0 ${
-                password
-                  ? "bg-blue-50 border-blue-300 text-gray-900 focus-visible:bg-blue-50 focus-visible:border-blue-600"
-                  : "focus-visible:bg-blue-50 focus-visible:border-blue-600"
-              }`}
-            />
-          </div>
+          {showPassword && (
+            <div className="space-y-2">
+              <label
+                htmlFor="password"
+                className="block text-[15px] font-medium text-foreground"
+              >
+                Password
+              </label>
+              <Input
+                ref={passwordInputRef}
+                id="password"
+                type="password"
+                placeholder="Password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                minLength={6}
+                className={`h-12 text-[15px] rounded-xl px-4 focus-visible:ring-0 ${
+                  password
+                    ? "bg-blue-50 border-blue-300 text-gray-900 focus-visible:bg-blue-50 focus-visible:border-blue-600"
+                    : "border-gray-200 focus-visible:bg-blue-50 focus-visible:border-blue-600"
+                }`}
+              />
+            </div>
+          )}
 
           <Button
             type="submit"
-            className="w-full h-9 text-sm font-medium bg-[#2463eb] text-white hover:bg-[#4a7cf5] active:bg-[#1d4ed8]"
-            disabled={loading}
+            className={`w-full h-12 text-[15px] font-medium rounded-xl bg-[#2463eb] text-white hover:bg-[#1d5bd6] active:bg-[#1a4fc2] transition-colors ${loadingAction && loadingAction !== "email" ? "opacity-50 pointer-events-none" : ""}`}
+            disabled={loadingAction === "email"}
           >
-            {loading ? "Loading..." : "Continue"}
+            {loadingAction === "email" ? "Loading..." : "Continue"}
           </Button>
         </form>
 
-        <p
-          className="text-center text-sm text-muted-foreground"
-          style={{ color: "#65759c" }}
-        >
+        <p className="text-center text-[15px] text-gray-500">
           {isSignUp ? "Already have an account?" : "Don't have an account?"}{" "}
           <Link
             href={isSignUp ? "/login" : "/login?mode=signup"}
-            className="underline"
+            className="underline underline-offset-2 hover:text-gray-900 transition-colors"
           >
             {isSignUp ? "Log in" : "Create your account"}
           </Link>

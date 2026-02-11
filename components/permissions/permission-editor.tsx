@@ -2,22 +2,21 @@
 
 import { useState, useCallback } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import {
   ChevronRight,
   ChevronDown,
   Lock,
-  LayoutDashboard,
-  Kanban,
-  DollarSign,
-  MessageSquare,
-  Users,
-  Settings,
-  Calendar,
+  Home,
+  MessagesSquare,
+  CalendarDays,
   FolderOpen,
+  LineChart,
+  SlidersHorizontal,
+  Users,
   FileText,
 } from "lucide-react";
+import { BoardIcon } from "@/components/icons/board-icon";
 import {
   PermissionKey,
   RoleTier,
@@ -52,7 +51,7 @@ const PAGES: PageConfig[] = [
   {
     id: "dashboard",
     label: "Dashboard",
-    icon: LayoutDashboard,
+    icon: Home,
     accessKey: "page_dashboard",
     permissions: [
       { key: "dashboard_view_analytics", label: "View analytics & charts" },
@@ -64,7 +63,7 @@ const PAGES: PageConfig[] = [
   {
     id: "board",
     label: "Board",
-    icon: Kanban,
+    icon: BoardIcon,
     accessKey: "page_board",
     permissions: [
       { key: "board_view_all_videos", label: "View all items" },
@@ -83,7 +82,7 @@ const PAGES: PageConfig[] = [
   {
     id: "economy",
     label: "Economy",
-    icon: DollarSign,
+    icon: LineChart,
     accessKey: "page_economy",
     permissions: [
       { key: "economy_view_overview", label: "View financial overview" },
@@ -108,7 +107,7 @@ const PAGES: PageConfig[] = [
   {
     id: "chat",
     label: "Chat",
-    icon: MessageSquare,
+    icon: MessagesSquare,
     accessKey: "page_chat",
     permissions: [
       { key: "chat_send_messages", label: "Send messages" },
@@ -142,7 +141,7 @@ const PAGES: PageConfig[] = [
   {
     id: "calendar",
     label: "Calendar",
-    icon: Calendar,
+    icon: CalendarDays,
     accessKey: "page_calendar",
     permissions: [
       { key: "calendar_view_schedule", label: "View schedule" },
@@ -183,7 +182,7 @@ const PAGES: PageConfig[] = [
   {
     id: "settings",
     label: "Settings",
-    icon: Settings,
+    icon: SlidersHorizontal,
     accessKey: "page_settings",
     permissions: [
       { key: "settings_view_project", label: "View project settings" },
@@ -228,15 +227,17 @@ export function PermissionEditor({
 
   const togglePageAccess = (page: PageConfig, enabled: boolean) => {
     const updates: PartialPermissions = { [page.accessKey]: enabled };
-
-    if (enabled) {
-      setExpandedPage(page.id);
+    if (!enabled) {
+      page.permissions.forEach(item => {
+        if (!isLocked(item.key)) updates[item.key] = false;
+      });
     }
-
     if (onBulkChange) {
       onBulkChange(updates);
     } else {
-      onChange(page.accessKey, enabled);
+      Object.entries(updates).forEach(([key, value]) => {
+        onChange(key as PermissionKey, value);
+      });
     }
   };
 
@@ -258,11 +259,13 @@ export function PermissionEditor({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       {PAGES.map(page => {
         const stats = getPageStats(page);
         const isExpanded = expandedPage === page.id;
-        const hasAccess = permissions[page.accessKey] === true;
+        const pageKeyAccess = permissions[page.accessKey] === true;
+        const anyGranularEnabled = page.permissions.some(p => permissions[p.key] === true);
+        const hasAccess = pageKeyAccess || anyGranularEnabled;
         const PageIcon = page.icon;
         const accessLocked = isLocked(page.accessKey);
 
@@ -270,135 +273,143 @@ export function PermissionEditor({
           <div
             key={page.id}
             className={cn(
-              "rounded-lg overflow-hidden transition-all shadow-sm",
+              "rounded-xl overflow-hidden transition-colors",
               accessLocked
-                ? "bg-[#f7f8f9] border border-[#ebedf0]"
+                ? "bg-gray-50/50 border border-gray-100"
                 : hasAccess
-                  ? "bg-[#eef2fa] border border-[#e2e5e9]"
-                  : "bg-white border-0"
+                  ? "bg-gray-50 border border-gray-200"
+                  : "bg-white border border-[#E4E7EB]"
             )}
           >
-            { }
-            <div className={cn(
-              "flex items-center gap-4 p-4",
-              accessLocked
-                ? "bg-[#f7f8f9]"
-                : hasAccess
-                  ? "bg-[#eef2fa]"
-                  : "bg-white"
-            )}>
+            <div
+              className={cn(
+                "flex items-center gap-3 px-3.5 py-3 transition-colors",
+                !accessLocked && "cursor-pointer hover:bg-gray-50/50",
+                accessLocked && "cursor-not-allowed",
+              )}
+              onClick={() => {
+                if (!accessLocked) {
+                  setExpandedPage(isExpanded ? null : page.id);
+                }
+              }}
+            >
               {!accessLocked ? (
-                <button
-                  type="button"
-                  onClick={() => setExpandedPage(isExpanded ? null : page.id)}
-                  className="p-1 -m-1 hover:bg-black/5 rounded transition-colors"
-                >
+                <div className="p-0.5 -m-0.5">
                   {isExpanded ? (
-                    <ChevronDown className="h-4 w-4 text-gray-600" />
+                    <ChevronDown className="h-3.5 w-3.5 text-gray-400" />
                   ) : (
-                    <ChevronRight className="h-4 w-4 text-gray-600" />
+                    <ChevronRight className="h-3.5 w-3.5 text-gray-400" />
                   )}
-                </button>
+                </div>
               ) : (
-                <div className="p-1 -m-1">
-                  <Lock className="h-4 w-4 text-gray-600" />
+                <div className="p-0.5 -m-0.5">
+                  <Lock className="h-3.5 w-3.5 text-gray-300" />
                 </div>
               )}
 
               <div className={cn(
-                "p-2 rounded-lg",
-                accessLocked ? "bg-[#2463EB]/80" : "bg-[#2463EB]"
+                "h-7 w-7 rounded-lg flex items-center justify-center",
+                accessLocked ? "bg-gray-300" : "bg-gray-900"
               )}>
-                <PageIcon className="h-4 w-4 text-white" />
+                <PageIcon size={14} className="h-3.5 w-3.5 text-white" />
               </div>
 
               <div className="flex-1 min-w-0">
                 <span className={cn(
-                  "text-base font-semibold",
-                  accessLocked ? "text-[#c8daec]" : "text-gray-900"
+                  "text-[13px] font-medium",
+                  accessLocked ? "text-gray-300" : "text-gray-900"
                 )}>
                   {page.label}
                 </span>
                 {accessLocked && (
-                  <p className="text-xs text-[#c8daec] mt-0.5">
+                  <p className="text-[11px] text-gray-300">
                     Requires Team Member access
                   </p>
                 )}
               </div>
 
-              {hasAccess && stats.available > 0 && !accessLocked && (
-                <span className="text-sm text-gray-600 font-normal">
+              {!accessLocked && stats.available > 0 && (
+                <span className="text-[11px] text-gray-400 font-medium tabular-nums">
                   {stats.enabled}/{stats.available}
                 </span>
               )}
 
               {accessLocked ? (
-                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-[#D1D5DB]">
-                  <Lock className="h-3 w-3 text-gray-600" />
-                  <span className="text-xs text-gray-600 font-medium">Team Member</span>
+                <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-white border border-gray-200">
+                  <Lock className="h-2.5 w-2.5 text-gray-400" />
+                  <span className="text-[10px] text-gray-400 font-medium">Team Member</span>
                 </div>
               ) : (
-                <Switch
-                  checked={hasAccess}
-                  onCheckedChange={(checked) => togglePageAccess(page, checked)}
-                  disabled={disabled}
-                />
+                <div onClick={(e) => e.stopPropagation()}>
+                  <Switch
+                    checked={hasAccess}
+                    onCheckedChange={(checked) => togglePageAccess(page, checked)}
+                    disabled={disabled}
+                  />
+                </div>
               )}
             </div>
 
             {isExpanded && hasAccess && (
-              <div className={cn(
-                "border-t border-gray-200",
-                accessLocked ? "bg-[#f7f8f9]" : "bg-[#eef2fa]"
-              )}>
-                <div className="flex items-center gap-4 px-4 py-2 border-b border-gray-200 bg-gray-50 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => toggleAllInPage(page, true)}
-                    disabled={disabled}
-                    className="text-[#2463EB] hover:underline font-medium"
-                  >
-                    Select all
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => toggleAllInPage(page, false)}
-                    disabled={disabled}
-                    className="text-gray-600 hover:underline"
-                  >
-                    Deselect all
-                  </button>
+              <div className="border-t border-gray-200 bg-white px-3.5 py-3">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">Permissions</span>
+                  <div className="flex items-center gap-2 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => toggleAllInPage(page, true)}
+                      disabled={disabled}
+                      className="text-gray-900 hover:underline font-medium"
+                    >
+                      Select all
+                    </button>
+                    <span className="text-gray-200">|</span>
+                    <button
+                      type="button"
+                      onClick={() => toggleAllInPage(page, false)}
+                      disabled={disabled}
+                      className="text-gray-400 hover:text-gray-600 hover:underline"
+                    >
+                      Deselect all
+                    </button>
+                  </div>
                 </div>
 
-                <div className="p-2">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-1">
-                    {page.permissions.map(item => {
+                <div className="rounded-lg border border-gray-100 overflow-hidden bg-gray-50/30">
+                  <div className="grid grid-cols-2">
+                    {page.permissions.map((item, idx) => {
                       const itemLocked = isLocked(item.key);
                       const isChecked = permissions[item.key] === true;
+                      const totalPerms = page.permissions.length;
+                      const isLastRow = (totalPerms % 2 === 0)
+                        ? idx >= totalPerms - 2
+                        : idx >= totalPerms - 1;
 
                       return (
                         <label
                           key={item.key}
                           className={cn(
-                            "flex items-center gap-3 px-3 py-2 rounded-md cursor-pointer transition-colors",
-                            itemLocked && "opacity-50 cursor-not-allowed",
-                            !itemLocked && "hover:bg-gray-100"
+                            "flex items-center gap-2.5 px-3 py-[9px] cursor-pointer transition-colors",
+                            !isLastRow && "border-b border-gray-100",
+                            idx % 2 === 0 && "border-r border-gray-100",
+                            itemLocked && "opacity-40 cursor-not-allowed",
+                            !itemLocked && "hover:bg-gray-50",
                           )}
                         >
                           <Checkbox
                             checked={isChecked}
                             onCheckedChange={(checked) => onChange(item.key, checked === true)}
                             disabled={disabled || itemLocked}
-                            className="h-4 w-4"
+                            className="h-3.5 w-3.5 shrink-0"
                           />
                           <span className={cn(
-                            "text-sm flex-1",
-                            isChecked ? "text-gray-900" : "text-gray-600"
+                            "text-[12px] leading-tight",
+                            isChecked ? "text-gray-900" : "text-gray-400"
                           )}>
                             {item.label}
                           </span>
                           {itemLocked && (
-                            <Lock className="h-3 w-3 text-gray-600" />
+                            <Lock className="h-2.5 w-2.5 text-gray-400 shrink-0 ml-auto" />
                           )}
                         </label>
                       );
@@ -409,10 +420,7 @@ export function PermissionEditor({
             )}
 
             {isExpanded && !hasAccess && (
-              <div className={cn(
-                "border-t border-gray-200 p-6 text-center text-sm text-gray-600",
-                accessLocked ? "bg-[#f7f8f9]" : "bg-white"
-              )}>
+              <div className="border-t border-gray-100 p-5 text-center text-[12px] text-gray-400">
                 Enable access to configure permissions
               </div>
             )}

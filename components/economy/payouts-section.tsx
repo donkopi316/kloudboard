@@ -165,7 +165,7 @@ export function PayoutsSection({
                     disabled={actionLoading}
                   >
                     {actionLoading ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <DollarSign className="h-4 w-4 mr-1" />}
-                    Mark as Paid
+                    Pay
                   </Button>
                 )}
               </div>

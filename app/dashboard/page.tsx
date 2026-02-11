@@ -3,10 +3,17 @@
 export const dynamic = "force-dynamic";
 
 import { useEffect, useState, useCallback, useRef, Suspense } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { DashboardTabs } from "@/components/dashboard/dashboard-tabs";
 import { Button } from "@/components/ui/button";
 import { Plus, RefreshCw, Settings, TrendingUp, Eye, Video, DollarSign } from "lucide-react";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import {
   SiYoutube,
   SiInstagram,
@@ -21,6 +28,7 @@ import {
   PageToolbar,
   PageContent,
 } from "@/components/page-layout";
+import { PageAccessDenied } from "@/components/page-access-denied";
 import {
   StatsCardsSkeleton,
   PlatformsTableSkeleton,
@@ -37,6 +45,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth-context";
+import { apiFetch } from "@/lib/api-client";
 
 function DashboardContent() {
   const { user, loading: authLoading } = useAuth();
@@ -62,17 +71,71 @@ function DashboardContent() {
         return;
       }
 
-      const response = await fetch(`/api/social/${platform}/auth`, {
+      const response = await apiFetch(`/api/social/${platform}/auth`, {
         method: "GET",
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-        },
+        headers: { Authorization: `Bearer ${session.access_token}` },
       });
 
       const data = await response.json().catch(() => ({}));
 
       if (response.ok && data?.authUrl) {
-        window.location.href = data.authUrl as string;
+        // X (Twitter) OAuth often shows a blank page in a popup (single_sign_on); use same-window redirect so the flow completes.
+        if (platform === "twitter") {
+          if (data.redirectUri) {
+            toast({
+              title: "Redirecting to X",
+              description: `If X shows "Something went wrong", add this URL in the X Developer Portal → Callback URI: ${data.redirectUri}`,
+              duration: 6000,
+            });
+          }
+          window.location.href = data.authUrl as string;
+          return;
+        }
+        // Other platforms: open OAuth in a popup
+        const width = 560;
+        const height = 700;
+        const left = Math.round((window.screen.width - width) / 2);
+        const top = Math.round((window.screen.height - height) / 2);
+        const popup = window.open(
+          data.authUrl as string,
+          "oauth_popup",
+          `width=${width},height=${height},left=${left},top=${top},scrollbars=yes`
+        );
+        if (!popup) {
+          toast({
+            title: "Popup blocked",
+            description: "Please allow popups for this site and try again.",
+            variant: "destructive",
+          });
+          return;
+        }
+        const handleMessage = (event: MessageEvent) => {
+          if (event.origin !== window.location.origin) return;
+          if (event.data?.type === "oauth-result") {
+            window.removeEventListener("message", handleMessage);
+            if (event.data.error) {
+              toast({
+                title: "Connection failed",
+                description: event.data.error,
+                variant: "destructive",
+              });
+            } else if (event.data.platform) {
+              toast({
+                title: "Account connected!",
+                description: `Your ${event.data.platform} account has been connected.`,
+              });
+              loadConnections();
+            }
+          }
+        };
+        window.addEventListener("message", handleMessage);
+        const poll = setInterval(() => {
+          if (popup.closed) {
+            clearInterval(poll);
+            window.removeEventListener("message", handleMessage);
+            loadConnections();
+          }
+        }, 300);
         return;
       }
 
@@ -347,37 +410,46 @@ function DashboardContent() {
   ) as Record<SocialPlatform, string>;
 
   const loadConnections = useCallback(async () => {
-    const { data: connectionsData, error } = await supabase
-      .from("social_connections")
-      .select("*")
-      .order("created_at", { ascending: true });
-
-    if (error) {
-      console.error("Error loading connections:", error);
-      return;
-    }
-
-    setConnections(connectionsData || []);
-
-    if (connectionsData && connectionsData.length > 0) {
-      const connectionIds = connectionsData.map((c) => c.id);
-      const { data: statsData } = await supabase
-        .from("social_channel_stats")
-        .select("*")
-        .in("connection_id", connectionIds)
-        .order("fetched_at", { ascending: false });
-
-      if (statsData) {
-        setAllHistoricalStats(statsData);
-
-        const latestStats: Record<string, SocialChannelStats> = {};
-        statsData.forEach((stat) => {
-          if (!latestStats[stat.connection_id]) {
-            latestStats[stat.connection_id] = stat;
-          }
-        });
-        setStats(latestStats);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        setConnections([]);
+        return;
       }
+      const response = await apiFetch("/api/social/connections", {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      if (!response.ok) {
+        console.error("Error loading connections:", response.status);
+        setConnections([]);
+        return;
+      }
+      const connectionsData = (await response.json()) as SocialConnection[];
+      setConnections(Array.isArray(connectionsData) ? connectionsData : []);
+
+      if (connectionsData && connectionsData.length > 0) {
+        const connectionIds = connectionsData.map((c: SocialConnection) => c.id);
+        const { data: statsData } = await supabase
+          .from("social_channel_stats")
+          .select("*")
+          .in("connection_id", connectionIds)
+          .order("fetched_at", { ascending: false });
+
+        if (statsData) {
+          setAllHistoricalStats(statsData);
+
+          const latestStats: Record<string, SocialChannelStats> = {};
+          statsData.forEach((stat) => {
+            if (!latestStats[stat.connection_id]) {
+              latestStats[stat.connection_id] = stat;
+            }
+          });
+          setStats(latestStats);
+        }
+      }
+    } catch (err) {
+      console.error("Error loading connections:", err);
+      setConnections([]);
     }
   }, [supabase]);
 
@@ -389,7 +461,7 @@ function DashboardContent() {
         } = await supabase.auth.getSession();
         if (!session) return false;
 
-        const response = await fetch(`/api/social/${platform}/stats`, {
+        const response = await apiFetch(`/api/social/stats/${platform}`, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${session.access_token}`,
@@ -404,6 +476,91 @@ function DashboardContent() {
     },
     [supabase],
   );
+
+  // When we are the OAuth popup and received the redirect, notify opener and close
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.opener) return;
+    const connected = searchParams.get("social_connected");
+    const youtubeConnected = searchParams.get("youtube_connected");
+    const twitterConnected = searchParams.get("twitter_connected");
+    const error = searchParams.get("error");
+    if (!connected && !youtubeConnected && !twitterConnected && !error) return;
+    const names: Record<string, string> = {
+      youtube: "YouTube",
+      instagram: "Instagram",
+      tiktok: "TikTok",
+      facebook: "Facebook",
+      twitter: "X (Twitter)",
+    };
+    if (error) {
+      window.opener.postMessage(
+        { type: "oauth-result", error: decodeURIComponent(error) },
+        window.location.origin
+      );
+    } else if (youtubeConnected === "true") {
+      window.opener.postMessage({ type: "oauth-result", platform: "YouTube" }, window.location.origin);
+    } else if (twitterConnected === "true") {
+      window.opener.postMessage({ type: "oauth-result", platform: "X (Twitter)" }, window.location.origin);
+    } else if (connected && connected !== "false") {
+      window.opener.postMessage(
+        { type: "oauth-result", platform: names[connected] || connected },
+        window.location.origin
+      );
+    }
+    window.close();
+  }, [searchParams]);
+
+  // Handle YouTube OAuth callback redirect (same-window from oauth-closing.html)
+  useEffect(() => {
+    const youtubeConnected = searchParams.get("youtube_connected");
+    if (youtubeConnected === "true") {
+      toast({
+        title: "YouTube connected!",
+        description: "Your YouTube channel has been successfully connected.",
+      });
+      loadConnections().then(() => fetchStatsForPlatform("youtube"));
+      router.replace("/dashboard", { scroll: false });
+      return;
+    }
+    if (youtubeConnected === "false" && searchParams.get("error")) {
+      const err = searchParams.get("error") || "";
+      toast({
+        title: "YouTube connection failed",
+        description: err === "migration_required"
+          ? "Database setup required. Run the migration in Supabase Dashboard → SQL Editor: supabase-migrations/create-social-connections.sql"
+          : String(err),
+        variant: "destructive",
+      });
+      router.replace("/dashboard", { scroll: false });
+    }
+  }, [searchParams, loadConnections, fetchStatsForPlatform, router, toast]);
+
+  // Handle X (Twitter) OAuth callback redirect (same flow as YouTube)
+  useEffect(() => {
+    const twitterConnected = searchParams.get("twitter_connected");
+    if (twitterConnected === "true") {
+      toast({
+        title: "X (Twitter) connected!",
+        description: "Your X (Twitter) account has been successfully connected.",
+      });
+      loadConnections().then(() => fetchStatsForPlatform("twitter"));
+      router.replace("/dashboard", { scroll: false });
+      return;
+    }
+    if (twitterConnected === "false" && searchParams.get("error")) {
+      const err = searchParams.get("error") || "";
+      const description = searchParams.get("error_description")
+        || (err === "migration_required"
+          ? "Database setup required. Run the migration in Supabase Dashboard → SQL Editor: supabase-migrations/create-social-connections.sql"
+          : String(err));
+      toast({
+        title: "X (Twitter) connection failed",
+        description,
+        variant: "destructive",
+      });
+      router.replace("/dashboard", { scroll: false });
+    }
+  }, [searchParams, loadConnections, fetchStatsForPlatform, router, toast]);
 
   useEffect(() => {
     async function loadData() {
@@ -444,24 +601,26 @@ function DashboardContent() {
 
     if (
       connectedPlatform &&
+      ALL_PLATFORMS.includes(connectedPlatform) &&
       !initialFetchDone &&
       !dataLoading &&
       connections.length > 0
     ) {
       setInitialFetchDone(true);
 
+      const displayName = PLATFORM_CONFIGS[connectedPlatform]?.name ?? connectedPlatform;
       toast({
         title: "Account connected!",
-        description: `Your ${connectedPlatform} account has been connected. Fetching stats...`,
+        description: `Your ${displayName} account has been connected. Fetching stats...`,
       });
 
       setRefreshingPlatform(connectedPlatform);
       fetchStatsForPlatform(connectedPlatform).then(async (success) => {
+        await loadConnections();
         if (success) {
-          await loadConnections();
           toast({
             title: "Stats updated",
-            description: `${connectedPlatform} stats have been loaded.`,
+            description: `${displayName} stats have been loaded.`,
           });
         }
         setRefreshingPlatform(null);
@@ -478,6 +637,11 @@ function DashboardContent() {
     router,
     toast,
   ]);
+
+  // Refresh connections when Connect modal opens so Connect/Disconnect state is up to date
+  useEffect(() => {
+    if (showConnectModal) loadConnections();
+  }, [showConnectModal, loadConnections]);
 
   const handleDisconnect = async (platform: SocialPlatform) => {
     const connection = connections.find((c) => c.platform === platform);
@@ -496,7 +660,7 @@ function DashboardContent() {
         return;
       }
 
-      const response = await fetch(`/api/social/${platform}/disconnect`, {
+      const response = await apiFetch(`/api/social/${platform}/disconnect`, {
         method: "DELETE",
         headers: {
           Authorization: `Bearer ${session.access_token}`,
@@ -541,7 +705,7 @@ function DashboardContent() {
         return;
       }
 
-      const response = await fetch(`/api/social/${platform}/stats`, {
+      const response = await apiFetch(`/api/social/stats/${platform}`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${session.access_token}`,
@@ -574,8 +738,8 @@ function DashboardContent() {
 
       const refreshPromises = connections.map(async (connection) => {
         try {
-          const response = await fetch(
-            `/api/social/${connection.platform}/stats`,
+          const response = await apiFetch(
+            `/api/social/stats/${connection.platform}`,
             {
               method: "POST",
               headers: {
@@ -823,9 +987,22 @@ function DashboardContent() {
                               </span>
                             </div>
                             <div className="flex flex-col justify-center">
-                              <span className="font-medium text-foreground text-sm">
-                                {formatRevenue(stat?.estimated_revenue || 0)}
-                              </span>
+                              {PLATFORM_CONFIGS[platform]?.revenueIsEstimated ? (
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <span className="font-medium text-foreground text-sm cursor-help underline decoration-dotted decoration-muted-foreground/50">
+                                      {formatRevenue(stat?.estimated_revenue || 0)}
+                                    </span>
+                                  </TooltipTrigger>
+                                  <TooltipContent>
+                                    <p>Our estimate (not provided by X)</p>
+                                  </TooltipContent>
+                                </Tooltip>
+                              ) : (
+                                <span className="font-medium text-foreground text-sm">
+                                  {formatRevenue(stat?.estimated_revenue || 0)}
+                                </span>
+                              )}
                             </div>
                           </div>
                         );
@@ -851,6 +1028,30 @@ function DashboardContent() {
 }
 
 export default function DashboardPage() {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
+  const { can, loading: permissionsLoading } = useProjectPermissions(currentProjectId);
+
+  useEffect(() => {
+    setCurrentProjectId(localStorage.getItem("selectedProjectId"));
+    const onProjectChange = (e: Event) => {
+      const customEvent = e as CustomEvent<string>;
+      setCurrentProjectId(customEvent.detail ?? null);
+    };
+    window.addEventListener("projectChange", onProjectChange);
+    return () => window.removeEventListener("projectChange", onProjectChange);
+  }, []);
+
+  // When user has no access to dashboard, show error page (same URL)
+  if (pathname === "/dashboard" && currentProjectId && !permissionsLoading && !can("page_dashboard")) {
+    return <PageAccessDenied />;
+  }
+
+  // /dashboard → show HomeView (stats + chart + Inbox). Other routes use their own pages.
+  const tabSegments =
+    pathname === "/dashboard" ? [] : pathname.replace(/^\/dashboard\/?/, "").split("/").filter(Boolean);
+
   return (
     <Suspense
       fallback={
@@ -865,7 +1066,7 @@ export default function DashboardPage() {
         </PageLayout>
       }
     >
-      <DashboardContent />
+      <DashboardTabs tabSegments={tabSegments} />
     </Suspense>
   );
 }

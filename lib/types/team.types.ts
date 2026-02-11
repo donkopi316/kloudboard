@@ -224,7 +224,7 @@ export const GUEST_DEFAULT_PERMISSIONS: Omit<ProjectPermissions, 'id' | 'project
   can_view_income: false,
   can_view_chat: true,
   can_view_team: false,
-  can_view_videos: true,
+  can_view_videos: false,
   can_view_settings: false,
   can_manage_team: false,
   can_manage_settings: false,

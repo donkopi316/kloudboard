@@ -4,7 +4,7 @@ import { useState, useEffect, Suspense } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 
-type ViewModule = { default: React.ComponentType } | { PayoutsView: React.ComponentType };
+type ViewModule = { default: React.ComponentType };
 
 // Lazy-load view components for code splitting and faster initial load
 const viewLoaders: Record<string, () => Promise<ViewModule>> = {
@@ -16,15 +16,19 @@ const viewLoaders: Record<string, () => Promise<ViewModule>> = {
   economy: () => import("@/app/dashboard/views/EconomyView"),
   income: () => import("@/app/dashboard/views/IncomeView"),
   expenses: () => import("@/app/dashboard/views/ExpensesView"),
-  "economy/payouts": () => import("@/app/dashboard/views/PayoutsView"),
-  "economy/wallet": () => import("@/app/dashboard/views/WalletView"),
-  team: () => import("@/app/dashboard/views/TeamView"),
   settings: () => import("@/app/dashboard/views/SettingsView"),
   templates: () => import("@/app/dashboard/views/TemplatesView"),
   memory: () => import("@/app/dashboard/views/MemoryView"),
 };
 
 const TAB_KEYS = new Set(Object.keys(viewLoaders));
+
+/** Preload a dashboard view chunk on hover/focus to make tab switch feel instant. */
+export function preloadDashboardView(tabKey: string): void {
+  if (viewLoaders[tabKey]) {
+    viewLoaders[tabKey]();
+  }
+}
 
 function TabPanelSkeleton() {
   return (
@@ -69,9 +73,7 @@ export function DashboardTabs({ tabSegments }: DashboardTabsProps) {
           const Component =
             "default" in mod && mod.default
               ? mod.default
-              : "PayoutsView" in mod && (mod as { PayoutsView: React.ComponentType }).PayoutsView
-                ? (mod as { PayoutsView: React.ComponentType }).PayoutsView
-                : null;
+              : null;
           if (Component) {
             setLoadedViews((prev) => ({ ...prev, [key]: Component }));
           }

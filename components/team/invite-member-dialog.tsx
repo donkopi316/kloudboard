@@ -8,8 +8,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
@@ -22,7 +20,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
 import { UserPlus, Loader2, Save, Users, UserCheck, User } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -35,7 +32,6 @@ import {
   fromDbPermissions,
   toDbPermissions,
 } from "@/lib/permissions";
-import { IS_BETA } from "@/lib/pricing";
 
 interface TemplateData {
   role: string;
@@ -109,8 +105,13 @@ export function InviteMemberDialog({
   const loadTemplates = useCallback(async () => {
     setLoadingTemplates(true);
     try {
-      const response = await apiFetch(`/api/projects/${projectId}/permissions`, {
-        headers: await getAuthHeaders(),
+      // Use same-origin fetch so we hit the Next.js API (same as Permission Templates dialog).
+      // apiFetch targets the backend URL and may return a different/empty list.
+      const headers = await getAuthHeaders();
+      const response = await fetch(`/api/projects/${projectId}/permissions`, {
+        headers: { ...headers, "Content-Type": "application/json" },
+        credentials: "include",
+        cache: "no-store",
       });
       if (!response.ok) return;
 
@@ -290,135 +291,135 @@ export function InviteMemberDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       {!isControlled && (
         <DialogTrigger asChild>
-          <Button className="rounded-full bg-[#2463EB] text-white hover:bg-[#3B82F6] active:bg-[#1D4ED8] shadow-sm hover:shadow-md transition-all font-semibold px-5">
-            <UserPlus className="mr-2 h-4 w-4" />
+          <Button variant="dark" size="sm" className="gap-2">
+            <UserPlus className="h-4 w-4" />
             Invite Member
           </Button>
         </DialogTrigger>
       )}
-      <DialogContent className="sm:max-w-[900px] max-h-[85vh] overflow-y-auto overscroll-y-contain bg-[hsl(210deg_20%_98.04%)] p-[25px] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-gray-300 [&::-webkit-scrollbar-thumb]:rounded-full">
-        <DialogHeader>
-          <DialogTitle>Invite Team Member</DialogTitle>
-          <DialogDescription>
-            Send an invitation to add a new member to your project team.
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl max-h-[85vh] flex flex-col">
+        <DialogTitle className="sr-only">Invite Team Member</DialogTitle>
+        <DialogDescription className="sr-only">Send an invitation to add a new member to your project team.</DialogDescription>
 
-        <div className="space-y-6 py-4">
-          <div className="space-y-2">
-            <Label htmlFor="email">Email Address</Label>
-            <Input
-              id="email"
-              type="email"
-              placeholder="member@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              disabled={loading}
-            />
+        {/* Header */}
+        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+          <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
+            <UserPlus className="h-4 w-4 text-gray-500" />
           </div>
-
-          <div className="space-y-2">
-            <Label>Apply Template (optional)</Label>
-            <Select
-              value={selectedTemplate}
-              onValueChange={applyTemplate}
-              disabled={loading || loadingTemplates}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder={loadingTemplates ? "Loading..." : "Choose a template..."} />
-              </SelectTrigger>
-              <SelectContent>
-                {templates.map((t) => (
-                  <SelectItem key={t.role} value={t.role}>
-                    {t.role}
-                  </SelectItem>
-                ))}
-                {templates.length === 0 && !loadingTemplates && (
-                  <div className="px-2 py-1.5 text-sm text-muted-foreground">
-                    No templates yet
-                  </div>
-                )}
-              </SelectContent>
-            </Select>
-            <p className="text-xs text-muted-foreground">
-              Templates pre-fill permissions. You can still customize below.
-            </p>
+          <div className="flex-1">
+            <h2 className="text-lg font-semibold text-gray-900">Invite Member</h2>
+            <p className="text-sm text-gray-500">Add a new member to your project</p>
           </div>
+        </div>
 
-          <Separator />
-
-          <div className="space-y-3">
-            <Label>User Type</Label>
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => setUserType('admin')}
+        {/* Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <div className="px-5 py-4 space-y-4">
+            {/* Email */}
+            <div className="space-y-1.5">
+              <Label htmlFor="email" className="text-xs text-muted-foreground">Email Address</Label>
+              <Input
+                id="email"
+                type="email"
+                placeholder="member@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 disabled={loading}
-                className={`flex flex-col items-center gap-2 p-4 rounded-lg border transition-all ${userType === 'admin'
-                  ? 'border-blue-500 bg-blue-50'
-                  : 'border-gray-200 hover:border-gray-300 bg-white'
-                  }`}
-              >
-                <Users className="h-5 w-5" />
-                <span className="font-medium">Team Member</span>
-                <span className="text-xs text-muted-foreground">
-                  {IS_BETA ? 'Free (Beta)' : '$19/mo'}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setUserType('freelancer')}
-                disabled={loading}
-                className={`flex flex-col items-center gap-2 p-4 rounded-lg border transition-all ${userType === 'freelancer'
-                  ? 'border-blue-500 bg-blue-50'
-                  : 'border-gray-200 hover:border-gray-300 bg-white'
-                  }`}
-              >
-                <UserCheck className="h-5 w-5" />
-                <span className="font-medium">Freelancer</span>
-                <span className="text-xs text-muted-foreground">
-                  {IS_BETA ? 'Free (Beta)' : '$5/mo'}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setUserType('guest')}
-                disabled={loading}
-                className={`flex flex-col items-center gap-2 p-4 rounded-lg border transition-all ${userType === 'guest'
-                  ? 'border-blue-500 bg-blue-50'
-                  : 'border-gray-200 hover:border-gray-300 bg-white'
-                  }`}
-              >
-                <User className="h-5 w-5" />
-                <span className="font-medium">Guest</span>
-                <span className="text-xs text-muted-foreground">Free</span>
-              </button>
+              />
             </div>
-          </div>
 
-          <Separator />
-
-          {isGuest ? (
-            <div className="text-center py-8 text-muted-foreground">
-              <User className="h-12 w-12 mx-auto mb-4 opacity-50" />
-              <p className="font-medium">Guest permissions are fixed</p>
-              <p className="text-sm mt-1">
-                Guests can only view content and send messages in invited channels.
-              </p>
+            {/* Template */}
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">Template (optional)</Label>
+              <Select
+                value={selectedTemplate}
+                onValueChange={applyTemplate}
+                disabled={loading || loadingTemplates}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder={loadingTemplates ? "Loading..." : "Choose template..."} />
+                </SelectTrigger>
+                <SelectContent>
+                  {templates.map((t) => (
+                    <SelectItem key={t.role} value={t.role}>
+                      {t.role}
+                    </SelectItem>
+                  ))}
+                  {templates.length === 0 && !loadingTemplates && (
+                    <div className="px-2 py-1.5 text-sm text-muted-foreground">
+                      No templates yet
+                    </div>
+                  )}
+                </SelectContent>
+              </Select>
             </div>
-          ) : (
-            <PermissionEditor
-              permissions={permissions}
-              tier={userType}
-              onChange={handlePermissionChange}
-              onBulkChange={handleBulkPermissionChange}
-              disabled={loading}
-            />
-          )}
 
-          {!isGuest && (
-            <>
-              <Separator />
+            {/* User Type - compact inline pills */}
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">Role</Label>
+              <div className="flex gap-1.5 p-1 bg-gray-100 rounded-lg w-fit">
+                <button
+                  type="button"
+                  onClick={() => setUserType('admin')}
+                  disabled={loading}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[13px] font-medium transition-all ${userType === 'admin'
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-500 hover:text-gray-700'
+                  }`}
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  Team Member
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUserType('freelancer')}
+                  disabled={loading}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[13px] font-medium transition-all ${userType === 'freelancer'
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-500 hover:text-gray-700'
+                  }`}
+                >
+                  <UserCheck className="h-3.5 w-3.5" />
+                  Freelancer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUserType('guest')}
+                  disabled={loading}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[13px] font-medium transition-all ${userType === 'guest'
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-500 hover:text-gray-700'
+                  }`}
+                >
+                  <User className="h-3.5 w-3.5" />
+                  Guest
+                </button>
+              </div>
+            </div>
+
+            {/* Permissions */}
+            {isGuest ? (
+              <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-gray-50 border border-gray-100">
+                <User className="h-5 w-5 text-gray-400 shrink-0" />
+                <div>
+                  <p className="text-[13px] font-medium text-gray-700">Guest permissions are fixed</p>
+                  <p className="text-xs text-gray-400 mt-0.5">
+                    Guests can only view content and send messages in invited channels.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <PermissionEditor
+                permissions={permissions}
+                tier={userType}
+                onChange={handlePermissionChange}
+                onBulkChange={handleBulkPermissionChange}
+                disabled={loading}
+              />
+            )}
+
+            {/* Save as template */}
+            {!isGuest && (
               <div className="space-y-2">
                 <div className="flex items-center space-x-2">
                   <Checkbox
@@ -427,8 +428,8 @@ export function InviteMemberDialog({
                     onCheckedChange={(checked) => setSaveAsTemplate(checked === true)}
                     disabled={loading || savingTemplate}
                   />
-                  <label htmlFor="saveTemplate" className="text-sm font-medium cursor-pointer">
-                    Save as template for future invites
+                  <label htmlFor="saveTemplate" className="text-[13px] text-gray-600 cursor-pointer">
+                    Save as template
                   </label>
                 </div>
                 {saveAsTemplate && (
@@ -438,27 +439,31 @@ export function InviteMemberDialog({
                       value={templateName}
                       onChange={(e) => setTemplateName(e.target.value)}
                       disabled={loading || savingTemplate}
+                      className="h-8 text-sm"
                     />
                     <Button
                       variant="outline"
                       size="sm"
+                      className="h-8 px-2.5"
                       onClick={handleSaveAsTemplate}
                       disabled={loading || savingTemplate || !templateName.trim()}
                     >
-                      {savingTemplate ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                      {savingTemplate ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
                     </Button>
                   </div>
                 )}
               </div>
-            </>
-          )}
+            )}
+          </div>
         </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)} disabled={loading}>
+        {/* Footer */}
+
+        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+          <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)} disabled={loading}>
             Cancel
           </Button>
-          <Button className="bg-blue-600 hover:bg-blue-700 text-white" onClick={handleInvite} disabled={loading}>
+          <Button type="button" variant="dark" size="sm" onClick={handleInvite} disabled={loading}>
             {loading ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -468,7 +473,7 @@ export function InviteMemberDialog({
               "Send Invitation"
             )}
           </Button>
-        </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );

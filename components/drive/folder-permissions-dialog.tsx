@@ -8,6 +8,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -68,6 +69,8 @@ interface FolderPermissionsDialogProps {
   projectId: string;
   folderId: string;
   folderName: string;
+  /** Called when a permission is successfully added (e.g. so the UI can switch Share → Unshare). */
+  onPermissionAdded?: () => void;
 }
 
 const levelToFlags = (level: PermissionLevel): PermissionFlags => {
@@ -105,6 +108,7 @@ export function FolderPermissionsDialog({
   projectId,
   folderId,
   folderName,
+  onPermissionAdded,
 }: FolderPermissionsDialogProps) {
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
@@ -131,7 +135,7 @@ export function FolderPermissionsDialog({
   const fetchPermissions = async () => {
     try {
       setLoading(true);
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/drive/folders/${folderId}/permissions`
       );
       if (response.ok) {
@@ -150,7 +154,6 @@ export function FolderPermissionsDialog({
       const response = await apiFetch(`/api/projects/${projectId}/team`);
       if (response.ok) {
         const data = await response.json();
-        console.log("📋 Fetched project members for share dialog:", data.members);
         setProjectMembers(data.members || []);
       }
     } catch (error) {
@@ -163,7 +166,7 @@ export function FolderPermissionsDialog({
 
     setSaving(true);
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/drive/folders/${folderId}/permissions`,
         {
           method: "POST",
@@ -178,6 +181,7 @@ export function FolderPermissionsDialog({
 
       if (response.ok) {
         toast({ title: "Permission added" });
+        onPermissionAdded?.();
         fetchPermissions();
         setSelectedMember("");
         setSelectedPermissions({ view: true, edit: false, upload: false, delete: false, manage: false });
@@ -197,7 +201,7 @@ export function FolderPermissionsDialog({
     if (!permission) return;
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/drive/folders/${folderId}/permissions`,
         {
           method: "POST",
@@ -224,8 +228,8 @@ export function FolderPermissionsDialog({
     try {
       const params = new URLSearchParams();
       params.set("permissionId", permissionId);
-      
-      const response = await fetch(
+
+      const response = await apiFetch(
         `/api/projects/${projectId}/drive/folders/${folderId}/permissions?${params}`,
         { method: "DELETE" }
       );
@@ -242,7 +246,7 @@ export function FolderPermissionsDialog({
   const togglePermission = (key: keyof PermissionFlags) => {
     setSelectedPermissions(prev => {
       const newFlags = { ...prev };
-      
+
       if (key === "manage") {
         if (!prev.manage) {
           return { view: true, edit: true, upload: true, delete: true, manage: true };
@@ -250,7 +254,7 @@ export function FolderPermissionsDialog({
           return { view: true, edit: false, upload: false, delete: false, manage: false };
         }
       }
-      
+
       newFlags[key] = !prev[key];
       newFlags.view = true;
       if (newFlags.view && newFlags.edit && newFlags.upload && newFlags.delete) {
@@ -272,21 +276,22 @@ export function FolderPermissionsDialog({
 
   const hasDefaultPermission = permissions.some(p => p.user_id === null);
 
-  console.log("📋 Share dialog - projectMembers:", projectMembers.length, "availableMembers:", availableMembers.length, "membersWithoutPermissions:", membersWithoutPermissions.length);
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg" aria-describedby="folder-share-description">
         <DialogHeader>
           <DialogTitle>Share "{folderName}"</DialogTitle>
+          <DialogDescription id="folder-share-description">
+            Add people or set permissions for this folder. All project members have full access by default.
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
-          {}
+          { }
           <div className="space-y-3 p-3 bg-muted/50 rounded-lg">
             <Label className="text-sm font-medium">Add people</Label>
-            
-            {}
+
+            { }
             <Select value={selectedMember} onValueChange={setSelectedMember}>
               <SelectTrigger>
                 <SelectValue placeholder="Select a member..." />
@@ -319,42 +324,42 @@ export function FolderPermissionsDialog({
               </SelectContent>
             </Select>
 
-            {}
+            { }
             {selectedMember && (
               <div className="space-y-2 pt-2">
                 <Label className="text-xs text-muted-foreground">Permissions</Label>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="flex items-center gap-2 text-sm cursor-pointer">
-                    <Checkbox 
-                      checked={selectedPermissions.view} 
-                      disabled 
+                    <Checkbox
+                      checked={selectedPermissions.view}
+                      disabled
                     />
                     View
                   </label>
                   <label className="flex items-center gap-2 text-sm cursor-pointer">
-                    <Checkbox 
-                      checked={selectedPermissions.edit} 
+                    <Checkbox
+                      checked={selectedPermissions.edit}
                       onCheckedChange={() => togglePermission("edit")}
                     />
                     Edit
                   </label>
                   <label className="flex items-center gap-2 text-sm cursor-pointer">
-                    <Checkbox 
-                      checked={selectedPermissions.upload} 
+                    <Checkbox
+                      checked={selectedPermissions.upload}
                       onCheckedChange={() => togglePermission("upload")}
                     />
                     Upload
                   </label>
                   <label className="flex items-center gap-2 text-sm cursor-pointer">
-                    <Checkbox 
-                      checked={selectedPermissions.delete} 
+                    <Checkbox
+                      checked={selectedPermissions.delete}
                       onCheckedChange={() => togglePermission("delete")}
                     />
                     Delete
                   </label>
                   <label className="flex items-center gap-2 text-sm cursor-pointer col-span-2 pt-1 border-t">
-                    <Checkbox 
-                      checked={selectedPermissions.manage} 
+                    <Checkbox
+                      checked={selectedPermissions.manage}
                       onCheckedChange={() => togglePermission("manage")}
                     />
                     Full Control (all permissions)
@@ -363,7 +368,7 @@ export function FolderPermissionsDialog({
               </div>
             )}
 
-            {}
+            { }
             {selectedMember && (
               <div className="flex items-center justify-between pt-2">
                 <div className="flex items-center gap-2">
@@ -384,10 +389,10 @@ export function FolderPermissionsDialog({
             )}
           </div>
 
-          {}
+          { }
           <div className="space-y-2">
             <Label className="text-sm font-medium">People with access</Label>
-            
+
             {loading ? (
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />

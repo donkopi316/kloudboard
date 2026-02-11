@@ -4,7 +4,6 @@ import { useState } from "react";
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
@@ -13,23 +12,24 @@ import {
   Check,
   ExternalLink,
   Loader2,
-  AlertCircle
+  AlertCircle,
+  Link2,
+  RefreshCw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   SocialPlatform,
   SocialConnection,
   PLATFORM_CONFIGS,
-  ALL_PLATFORMS
+  ALL_PLATFORMS,
 } from "@/lib/types/social.types";
-import * as simpleIcons from 'simple-icons';
-
-interface SimpleIcon {
-  title: string;
-  slug: string;
-  hex: string;
-  path: string;
-}
+import {
+  SiYoutube,
+  SiInstagram,
+  SiTiktok,
+  SiFacebook,
+  SiX,
+} from "react-icons/si";
 
 interface ConnectSocialsModalProps {
   open: boolean;
@@ -39,17 +39,12 @@ interface ConnectSocialsModalProps {
   onDisconnect: (platform: SocialPlatform) => Promise<void>;
 }
 
-const getBrandIcon = (platform: SocialPlatform): SimpleIcon | undefined => {
-  const iconMap: Record<SocialPlatform, keyof typeof simpleIcons> = {
-    youtube: 'siYoutube',
-    instagram: 'siInstagram',
-    tiktok: 'siTiktok',
-    facebook: 'siFacebook',
-    twitter: 'siX',
-  };
-
-  const iconKey = iconMap[platform];
-  return simpleIcons[iconKey] as unknown as SimpleIcon;
+const platformIcons: Record<SocialPlatform, React.ReactNode> = {
+  youtube: <SiYoutube className="h-5 w-5" style={{ color: "#FF0000" }} />,
+  instagram: <SiInstagram className="h-5 w-5" style={{ color: "#E4405F" }} />,
+  tiktok: <SiTiktok className="h-5 w-5" style={{ color: "#000000" }} />,
+  facebook: <SiFacebook className="h-5 w-5" style={{ color: "#1877F2" }} />,
+  twitter: <SiX className="h-5 w-5" style={{ color: "#000000" }} />,
 };
 
 export function ConnectSocialsModal({
@@ -59,14 +54,24 @@ export function ConnectSocialsModal({
   onConnect,
   onDisconnect,
 }: ConnectSocialsModalProps) {
-  const [loadingPlatform, setLoadingPlatform] = useState<SocialPlatform | null>(null);
+  const [loadingPlatform, setLoadingPlatform] = useState<SocialPlatform | null>(
+    null,
+  );
 
   const isConnected = (platform: SocialPlatform) => {
-    return connections.some(c => c.platform === platform && c.is_connected);
+    const p = platform.toLowerCase();
+    return connections.some(
+      (c) =>
+        (typeof c.platform === 'string' ? c.platform.toLowerCase() : c.platform) === p &&
+        (c.is_connected === true || !!c.access_token)
+    );
   };
 
   const getConnection = (platform: SocialPlatform) => {
-    return connections.find(c => c.platform === platform);
+    const p = platform.toLowerCase();
+    return connections.find(
+      (c) => (typeof c.platform === 'string' ? c.platform.toLowerCase() : c.platform) === p
+    );
   };
 
   const handleConnect = async (platform: SocialPlatform) => {
@@ -87,25 +92,42 @@ export function ConnectSocialsModal({
     }
   };
 
+  const connectedCount = connections.filter(
+    (c) => c.is_connected === true || !!c.access_token
+  ).length;
+
   return (
     <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-xl p-0 overflow-hidden bg-white/95 backdrop-blur-xl border-border/50 shadow-2xl">
-        <div className="p-6 border-b border-[#eceef0] bg-muted/20">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-semibold tracking-tight">Connect Your Channels</DialogTitle>
-            <DialogDescription className="text-[#6f7e92] mt-1.5">
-              Link your social media accounts to track analytics and revenue across all platforms.
-            </DialogDescription>
-          </DialogHeader>
+      <DialogContent className="p-0 gap-0 max-w-lg overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+        <DialogTitle className="sr-only">Connect Your Channels</DialogTitle>
+        <DialogDescription className="sr-only">
+          Link your social media accounts to track analytics
+        </DialogDescription>
+
+        {/* Header */}
+        <div className="flex items-center gap-4 px-6 py-5 border-b border-[#E4E7EB]">
+          <div className="h-10 w-10 rounded-xl bg-gray-100 flex items-center justify-center shrink-0">
+            <Link2 className="h-5 w-5 text-gray-600" />
+          </div>
+          <div className="flex-1">
+            <h2 className="text-lg font-semibold text-gray-900">
+              Connect Your Channels
+            </h2>
+            <p className="text-sm text-gray-500">
+              {connectedCount > 0
+                ? `${connectedCount} platform${connectedCount > 1 ? "s" : ""} connected`
+                : "Link your social accounts to track analytics"}
+            </p>
+          </div>
         </div>
 
-        <div className="p-6 space-y-4 max-h-[600px] overflow-y-auto">
+        {/* Platform List */}
+        <div className="px-5 py-4 pb-6 space-y-2.5 max-h-[400px] overflow-y-auto">
           {ALL_PLATFORMS.map((platform) => {
             const config = PLATFORM_CONFIGS[platform];
             const connected = isConnected(platform);
             const connection = getConnection(platform);
             const isLoading = loadingPlatform === platform;
-            const brandIcon = getBrandIcon(platform);
 
             return (
               <div
@@ -113,43 +135,39 @@ export function ConnectSocialsModal({
                 className={cn(
                   "group flex items-center justify-between p-4 rounded-xl border transition-all duration-200",
                   connected
-                    ? "bg-emerald-50/30 border-[#eceef0] hover:border-emerald-200/50"
-                    : "bg-card hover:bg-muted/30 border-[#eceef0] hover:border-[#eceef0] hover:shadow-sm"
+                    ? "bg-green-50/50 border-green-100"
+                    : "bg-white border-[#E4E7EB] hover:border-gray-300 hover:shadow-sm",
                 )}
               >
-                <div className="flex items-center gap-4">
-                  <div className={cn(
-                    "w-12 h-12 rounded-xl flex items-center justify-center transition-transform group-hover:scale-105",
-                    "bg-white shadow-sm ring-1 ring-black/5"
-                  )}>
-                    {brandIcon && (
-                      <svg
-                        role="img"
-                        viewBox="0 0 24 24"
-                        className="h-6 w-6"
-                        fill={connected ? `#${brandIcon.hex}` : `#${brandIcon.hex}`}
-                        style={{ color: `#${brandIcon.hex}` }}
-                      >
-                        <path d={brandIcon.path} />
-                      </svg>
+                <div className="flex items-center gap-3">
+                  <div
+                    className={cn(
+                      "w-10 h-10 rounded-xl flex items-center justify-center transition-transform group-hover:scale-105",
+                      "bg-white shadow-sm border border-[#E4E7EB]",
                     )}
+                  >
+                    {platformIcons[platform]}
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-semibold text-foreground tracking-tight">{config.name}</span>
+                      <span className="font-semibold text-gray-900 text-sm">
+                        {config.name}
+                      </span>
                       {connected && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-100 text-emerald-700 uppercase tracking-wider">
-                          <Check className="h-3 w-3" />
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-green-100 text-green-700">
+                          <Check className="h-2.5 w-2.5" />
                           Connected
                         </span>
                       )}
                     </div>
                     {connected && connection?.platform_username ? (
-                      <p className="text-sm text-[#6f7e92]">
+                      <p className="text-xs text-gray-500">
                         @{connection.platform_username}
                       </p>
                     ) : (
-                      <p className="text-sm text-[#6f7e92]">{config.description}</p>
+                      <p className="text-xs text-gray-500 max-w-[200px]">
+                        {config.description}
+                      </p>
                     )}
                     {connection?.connection_error && (
                       <div className="flex items-center gap-1 mt-1 text-xs text-red-600 font-medium">
@@ -165,10 +183,12 @@ export function ConnectSocialsModal({
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-9 w-9 text-muted-foreground hover:text-foreground"
-                      onClick={() => window.open(connection.channel_url!, '_blank')}
+                      className="h-8 w-8 text-gray-400 hover:text-gray-600"
+                      onClick={() =>
+                        window.open(connection.channel_url!, "_blank")
+                      }
                     >
-                      <ExternalLink className="h-4 w-4" />
+                      <ExternalLink className="h-3.5 w-3.5" />
                     </Button>
                   )}
 
@@ -178,10 +198,10 @@ export function ConnectSocialsModal({
                       size="sm"
                       onClick={() => handleDisconnect(platform)}
                       disabled={isLoading}
-                      className="text-muted-foreground hover:text-red-600 hover:bg-red-50 hover:border-red-200 transition-colors"
+                      className="h-8 text-xs text-gray-500 hover:text-red-600 hover:bg-red-50 hover:border-red-200 transition-colors"
                     >
                       {isLoading ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       ) : (
                         "Disconnect"
                       )}
@@ -191,13 +211,10 @@ export function ConnectSocialsModal({
                       size="sm"
                       onClick={() => handleConnect(platform)}
                       disabled={isLoading}
-                      className={cn(
-                        "font-medium min-w-[90px] rounded-lg transition-all border-0",
-                        "bg-[#2463eb] text-white hover:bg-[#4a7cf5] active:bg-[#1d4ed8]"
-                      )}
+                      className="h-8 text-xs font-medium min-w-[80px] rounded-lg bg-gray-900 text-white hover:bg-gray-800"
                     >
                       {isLoading ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       ) : (
                         "Connect"
                       )}
@@ -209,11 +226,21 @@ export function ConnectSocialsModal({
           })}
         </div>
 
-        <div className="p-4 bg-muted/30 border-t border-[#eceef0]">
-          <p className="text-xs text-center text-[#6f7e92] max-w-md mx-auto">
-            <span className="font-semibold">Privacy note:</span> We only access public analytics data from your channels.
-            Your login credentials are never stored.
-          </p>
+        {/* Footer */}
+        <div className="px-6 py-4 border-t border-[#E4E7EB] bg-gray-50">
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-gray-500 max-w-[280px]">
+              <span className="font-medium">Privacy:</span> We only access
+              public analytics. Credentials are never stored.
+            </p>
+            <Button
+              size="sm"
+              onClick={onClose}
+              className="text-xs font-medium bg-gray-900 text-white hover:bg-gray-800"
+            >
+              Done
+            </Button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>

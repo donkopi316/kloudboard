@@ -30,6 +30,7 @@ export interface ChannelMessage {
   is_deleted: boolean;
   created_at: string;
   updated_at: string;
+  attachments?: string[];
 }
 
 export interface ChatChannelWithMembers extends ChatChannel {

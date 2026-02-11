@@ -1,7 +1,7 @@
 export interface DriveFile {
   id: string;
   name: string;
-  type: "file" | "folder";
+  type: "file" | "folder" | "doc";
   mime_type?: string;
   mimeType?: string;
   size?: number;

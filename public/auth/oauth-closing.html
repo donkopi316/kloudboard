@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Connecting…</title>
+  <style>body{font-family:system-ui;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;}</style>
+</head>
+<body>
+  <p>Closing…</p>
+  <script>
+    (function() {
+      var params = new URLSearchParams(window.location.search);
+      var error = params.get('error');
+      var socialConnected = params.get('social_connected');
+      var youtubeConnected = params.get('youtube_connected');
+      var twitterConnected = params.get('twitter_connected');
+      var origin = window.location.origin;
+      if (window.opener) {
+        try {
+          if (error) {
+            window.opener.postMessage({ type: 'oauth-result', error: decodeURIComponent(error) }, origin);
+          } else if (youtubeConnected === 'true') {
+            window.opener.postMessage({ type: 'oauth-result', platform: 'YouTube' }, origin);
+          } else if (twitterConnected === 'true') {
+            window.opener.postMessage({ type: 'oauth-result', platform: 'X (Twitter)' }, origin);
+          } else if (socialConnected && socialConnected !== 'false') {
+            var names = { twitter: 'X (Twitter)', youtube: 'YouTube', instagram: 'Instagram', tiktok: 'TikTok', facebook: 'Facebook' };
+            window.opener.postMessage({ type: 'oauth-result', platform: names[socialConnected] || socialConnected }, origin);
+          }
+        } catch (e) {}
+        window.close();
+      } else {
+        // Same-window flow (e.g. X (Twitter)): redirect to dashboard with result params so toasts and refresh run there
+        var q = window.location.search || '';
+        window.location.replace('/dashboard' + (q ? q : ''));
+      }
+    })();
+  </script>
+</body>
+</html>

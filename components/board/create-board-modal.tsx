@@ -155,7 +155,7 @@ export function CreateBoardModal({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={loading || !name.trim()}>
+            <Button type="submit" disabled={loading || !name.trim()} className="bg-gray-900 text-white hover:bg-gray-800">
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Create
             </Button>

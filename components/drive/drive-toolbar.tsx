@@ -11,6 +11,7 @@ import {
   Home,
   Plus,
   FileText,
+  Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,6 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { ViewMode, SortBy, SortOrder } from "@/lib/types/drive.types";
 import { cn } from "@/lib/utils";
 
@@ -32,13 +34,17 @@ interface DriveToolbarProps {
   onSortOrderChange: (order: SortOrder) => void;
   selectedCount: number;
   onClearSelection: () => void;
-  onUpload: () => void;
-  onCreateFolder: () => void;
+  onUpload?: () => void;
+  onCreateFolder?: () => void;
   onCreateDocument?: () => void;
   onDownloadSelected?: () => void;
   onDeleteSelected?: () => void;
   folderPath?: { id: string; name: string }[];
   onNavigateToFolder?: (index: number) => void;
+  searchQuery?: string;
+  onSearchChange?: (query: string) => void;
+  showNewButton?: boolean;
+  showDownloadSelected?: boolean;
 }
 
 export function DriveToolbar({
@@ -57,6 +63,10 @@ export function DriveToolbar({
   onDeleteSelected,
   folderPath = [],
   onNavigateToFolder,
+  searchQuery = "",
+  onSearchChange,
+  showNewButton = true,
+  showDownloadSelected = true,
 }: DriveToolbarProps) {
   return (
     <div className="flex flex-col border-b border-[#E4E7EB]">
@@ -106,61 +116,87 @@ export function DriveToolbar({
                 <span>{selectedCount} selected</span>
               </Button>
               <div className="h-6 w-px bg-[#E4E7EB]" />
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-9"
-                onClick={onDownloadSelected}
-              >
-                Download
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-9 text-destructive hover:text-destructive"
-                onClick={onDeleteSelected}
-              >
-                Delete
-              </Button>
+              {showDownloadSelected && onDownloadSelected && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-9"
+                  onClick={onDownloadSelected}
+                >
+                  Download
+                </Button>
+              )}
+              {onDeleteSelected && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-9 text-destructive hover:text-destructive"
+                  onClick={onDeleteSelected}
+                >
+                  Delete
+                </Button>
+              )}
             </>
           ) : (
             <>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-9 gap-2 border-[#E4E7EB]"
-                  >
-                    <Plus className="h-4 w-4" />
-                    <span className="hidden sm:inline">New</span>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-48">
-                  <DropdownMenuItem onClick={onCreateFolder}>
-                    <FolderPlus className="h-4 w-4 mr-2" />
-                    New Folder
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => onCreateDocument?.()}>
-                    <FileText className="h-4 w-4 mr-2 text-blue-500" />
-                    Document
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <Button
-                size="sm"
-                onClick={onUpload}
-                className="h-9 gap-2 bg-gray-900 text-white hover:bg-gray-800"
-              >
-                <Upload className="h-4 w-4" />
-                <span className="hidden sm:inline">Upload</span>
-              </Button>
+              {showNewButton && (onCreateFolder || onCreateDocument) && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-9 gap-2 border-[#E4E7EB]"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span className="hidden sm:inline">New</span>
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-48">
+                    {onCreateFolder && (
+                      <DropdownMenuItem onClick={onCreateFolder}>
+                        <FolderPlus className="h-4 w-4 mr-2" />
+                        New Folder
+                      </DropdownMenuItem>
+                    )}
+                    {(onCreateFolder && onCreateDocument) && <DropdownMenuSeparator />}
+                    {onCreateDocument && (
+                      <DropdownMenuItem onClick={onCreateDocument}>
+                        <FileText className="h-4 w-4 mr-2 text-blue-500" />
+                        Document
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+              {onUpload && (
+                <Button
+                  size="sm"
+                  onClick={onUpload}
+                  className="h-9 gap-2 bg-gray-900 text-white hover:bg-gray-800"
+                >
+                  <Upload className="h-4 w-4" />
+                  <span className="hidden sm:inline">Upload</span>
+                </Button>
+              )}
             </>
           )}
         </div>
 
         <div className="flex items-center gap-3">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => onSearchChange?.(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.preventDefault();
+              }}
+              placeholder="Search files..."
+              className="h-9 w-48 pl-8 text-sm border-[#E4E7EB]"
+            />
+          </div>
+
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button

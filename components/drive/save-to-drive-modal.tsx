@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
+import { apiFetch } from "@/lib/api-client";
 import {
   Folder,
   ChevronRight,
@@ -64,7 +65,7 @@ export function SaveToDriveModal({
     async function fetchFolders() {
       setLoading(true);
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           `/api/projects/${projectId}/drive/folders`
         );
         if (response.ok) {
@@ -101,7 +102,7 @@ export function SaveToDriveModal({
     
     try {
       if (file.url) {
-        const response = await fetch(
+        const response = await apiFetch(
           `/api/projects/${projectId}/drive/copy-from-url`,
           {
             method: "POST",
@@ -131,7 +132,7 @@ export function SaveToDriveModal({
           formData.append("parent_id", selectedFolder);
         }
 
-        const response = await fetch(
+        const response = await apiFetch(
           `/api/projects/${projectId}/drive/files`,
           {
             method: "POST",

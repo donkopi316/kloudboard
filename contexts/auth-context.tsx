@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import {
   clearAccessToken,
   getAccessToken,
@@ -31,13 +31,17 @@ function getBackendBase(): string {
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
   const logout = () => {
     clearAccessToken();
     setUser(null);
-    router.push("/login");
+    // Don't redirect to login on invite page — allow unauthenticated users to view the invite
+    if (!pathname?.startsWith("/invite")) {
+      router.push("/login");
+    }
   };
 
   const refreshUser = async () => {

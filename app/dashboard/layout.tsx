@@ -1,24 +1,51 @@
 "use client";
 
 import { useEffect, useState, createContext, useContext, useRef } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/dashboard-layout";
-import { CloudLoader } from "@/components/ui/cloud-loader";
-import { OnboardingModal } from "@/components/onboarding-modal";
 import { BetaGate } from "@/components/auth/beta-gate";
 import { usePresence } from "@/hooks/use-presence";
 import { UploadProvider } from "@/contexts/upload-context";
-import { GlobalUploadPanel } from "@/components/drive/global-upload-panel";
-import { SupportBubble } from "@/components/support-bubble";
 import { tokenCall } from "@/lib/axios";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
+import { ActiveChatChannelProvider } from "@/contexts/active-chat-channel-context";
+
+// Lazy-load non-critical UI to improve first load; behavior and props unchanged
+const OnboardingModal = dynamic(
+  () => import("@/components/onboarding-modal").then((m) => ({ default: m.OnboardingModal })),
+  { ssr: false }
+);
+
+const GlobalUploadPanel = dynamic(
+  () => import("@/components/drive/global-upload-panel").then((m) => ({ default: m.GlobalUploadPanel })),
+  { ssr: false }
+);
+
+const SupportBubble = dynamic(
+  () => import("@/components/support-bubble").then((m) => ({ default: m.SupportBubble })),
+  { ssr: false }
+);
+
+const ChatInboxToastListener = dynamic(
+  () => import("@/components/chat/chat-inbox-toast-listener").then((m) => ({ default: m.ChatInboxToastListener })),
+  { ssr: false }
+);
+
+interface UserPresenceInfo {
+  user_id: string;
+  timezone?: string;
+  online_at?: string;
+}
 
 interface PresenceContextType {
   isOnline: (userId: string) => boolean;
+  getUserPresence: (userId: string) => UserPresenceInfo | undefined;
 }
 
 const PresenceContext = createContext<PresenceContextType>({
   isOnline: () => false,
+  getUserPresence: () => undefined,
 });
 
 export const usePresenceContext = () => useContext(PresenceContext);
@@ -126,12 +153,12 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const { isOnline } = usePresence(currentProjectId, user?.id || "");
+  const { isOnline, getUserPresence } = usePresence(currentProjectId, user?.id || "");
 
   // Render the app shell immediately - pages handle their own skeleton loading
   if (authLoading) {
     return (
-      <PresenceContext.Provider value={{ isOnline: () => false }}>
+      <PresenceContext.Provider value={{ isOnline: () => false, getUserPresence: () => undefined }}>
         <UploadProvider>
           <DashboardLayout
             userEmail=""
@@ -174,31 +201,35 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <PresenceContext.Provider value={{ isOnline }}>
+    <PresenceContext.Provider value={{ isOnline, getUserPresence }}>
       <UploadProvider>
-        <BetaGate userEmail={user?.email}>
-          <DashboardLayout
-            userEmail={user?.email || ""}
-            projects={projects}
-            currentProjectId={currentProjectId}
-          >
-            {children}
-          </DashboardLayout>
+        <ActiveChatChannelProvider>
+          <BetaGate userEmail={user?.email}>
+            <DashboardLayout
+              userEmail={user?.email || ""}
+              projects={projects}
+              currentProjectId={currentProjectId}
+            >
+              {children}
+            </DashboardLayout>
 
-          {}
-          {betaStatus === "allowed" && (
-            <OnboardingModal
-              open={showOnboarding}
-              onClose={isFirstProject ? undefined : handleOnboardingClose}
-              onComplete={handleOnboardingComplete}
-              isFirstProject={isFirstProject}
-            />
-          )}
-        </BetaGate>
+            {}
+            {betaStatus === "allowed" && (
+              <OnboardingModal
+                open={showOnboarding}
+                onClose={isFirstProject ? undefined : handleOnboardingClose}
+                onComplete={handleOnboardingComplete}
+                isFirstProject={isFirstProject}
+              />
+            )}
+          </BetaGate>
 
-        <GlobalUploadPanel />
+          <GlobalUploadPanel />
 
-        <SupportBubble />
+          <SupportBubble />
+
+          {betaStatus === "allowed" && <ChatInboxToastListener />}
+        </ActiveChatChannelProvider>
       </UploadProvider>
     </PresenceContext.Provider>
   );

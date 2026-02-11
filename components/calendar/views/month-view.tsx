@@ -18,6 +18,7 @@ import { useCalendar } from "../calendar-context";
 interface MonthViewProps {
     onDayClick: (date: Date) => void;
     onNewEvent: () => void;
+    showNewEventButton?: boolean;
 }
 
 // Event colors matching shadcn UI Kit style
@@ -29,7 +30,7 @@ const eventColors: Record<string, { bg: string; text: string; border: string }> 
     subscription: { bg: "bg-pink-50", text: "text-pink-700", border: "border-l-pink-400" },
 };
 
-export function MonthView({ onDayClick, onNewEvent }: MonthViewProps) {
+export function MonthView({ onDayClick, onNewEvent, showNewEventButton = true }: MonthViewProps) {
     const router = useRouter();
     const { currentDate, events, view, setView, filters, setFilters, navigatePrevious, navigateNext, navigateToday } = useCalendar();
 
@@ -163,13 +164,15 @@ export function MonthView({ onDayClick, onNewEvent }: MonthViewProps) {
                         </Select>
                     </ClientOnly>
 
-                    <Button
-                        onClick={onNewEvent}
-                        className="h-9 gap-2 bg-gray-900 text-white hover:bg-gray-800"
-                    >
-                        <Plus className="h-4 w-4" />
-                        New event
-                    </Button>
+                    {showNewEventButton && (
+                        <Button
+                            onClick={onNewEvent}
+                            className="h-9 gap-2 bg-gray-900 text-white hover:bg-gray-800"
+                        >
+                            <Plus className="h-4 w-4" />
+                            New event
+                        </Button>
+                    )}
                 </div>
             </div>
 

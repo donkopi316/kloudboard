@@ -2,12 +2,21 @@
 
 export const dynamic = "force-dynamic";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState, useRef, useCallback } from "react";
+import { useRouter, usePathname } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Loader2, CreditCard, Calendar, Upload, X, Camera } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Loader2, Camera, X } from "lucide-react";
 import { AvatarImage } from "@/components/ui/avatar-image";
 import { useToast } from "@/hooks/use-toast";
 import { AccountSkeleton } from "@/components/skeletons/account-skeleton";
@@ -18,14 +27,56 @@ export default function AccountPage() {
   const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
+  const [originalName, setOriginalName] = useState("");
   const [saving, setSaving] = useState(false);
-  const [subscriptionData, setSubscriptionData] = useState<any>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [showRemoveAvatarDialog, setShowRemoveAvatarDialog] = useState(false);
+  const [showDiscardDialog, setShowDiscardDialog] = useState(false);
+  const [pendingNavigation, setPendingNavigation] = useState<string | null>(null);
   const router = useRouter();
   const { toast } = useToast();
   const supabase = createClient();
   const auth = useAuth();
+  const hasUnsavedChangesRef = useRef(false);
+
+  const hasUnsavedChanges = fullName !== originalName;
+  hasUnsavedChangesRef.current = hasUnsavedChanges;
+
+  // Browser tab close / refresh protection
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (hasUnsavedChangesRef.current) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, []);
+
+  // Intercept client-side navigation via link clicks
+  useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      if (!hasUnsavedChangesRef.current) return;
+
+      const anchor = (e.target as HTMLElement).closest("a");
+      if (!anchor) return;
+
+      const href = anchor.getAttribute("href");
+      if (!href || href.startsWith("http") || href.startsWith("#")) return;
+
+      // Same page link, ignore
+      if (href === "/dashboard/account") return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      setPendingNavigation(href);
+      setShowDiscardDialog(true);
+    };
+
+    document.addEventListener("click", handleClick, true);
+    return () => document.removeEventListener("click", handleClick, true);
+  }, []);
 
   useEffect(() => {
     async function loadUser() {
@@ -36,7 +87,9 @@ export default function AccountPage() {
       }
       setUser(user);
       setEmail(user.email || "");
-      setFullName(user.user_metadata?.full_name || "");
+      const name = user.user_metadata?.full_name || "";
+      setFullName(name);
+      setOriginalName(name);
 
       const { data: userData } = await supabase
         .from("users")
@@ -46,7 +99,6 @@ export default function AccountPage() {
         .eq("id", user.id)
         .single();
 
-      setSubscriptionData(userData);
       setAvatarUrl(userData?.avatar_url || null);
       setLoading(false);
     }
@@ -129,9 +181,8 @@ export default function AccountPage() {
       const formData = new FormData();
       formData.append("file", compressedFile);
 
-      // Get fresh user to ensure token is valid (this will refresh session if needed)
       const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
-      
+
       if (userError || !currentUser) {
         toast({
           title: "Authentication error",
@@ -142,9 +193,8 @@ export default function AccountPage() {
         return;
       }
 
-      // Get session after getUser (which may have refreshed it)
       const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-      
+
       if (sessionError || !session?.access_token) {
         toast({
           title: "Authentication error",
@@ -155,18 +205,15 @@ export default function AccountPage() {
         return;
       }
 
-      // Use backend API endpoint with fresh token
       const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL || '';
       let normalizedBackendUrl = backendUrl.replace(/\/$/, '');
-      
-      // Remove /api from end if present
+
       if (normalizedBackendUrl.endsWith('/api')) {
         normalizedBackendUrl = normalizedBackendUrl.replace(/\/api$/, '');
       }
-      
+
       const url = `${normalizedBackendUrl}/api/uploads/avatar`;
 
-      // Ensure we don't set Content-Type header - browser will set it with boundary for FormData
       const response = await fetch(url, {
         method: "POST",
         headers: {
@@ -180,13 +227,11 @@ export default function AccountPage() {
         try {
           const error = await response.json();
           errorMessage = error.message || error.error || errorMessage;
-          
-          // If unauthorized, suggest refreshing the page
+
           if (response.status === 401) {
             errorMessage = "Authentication expired. Please refresh the page and try again.";
           }
         } catch (e) {
-          // If response isn't JSON, use status text
           errorMessage = response.statusText || errorMessage;
         }
         throw new Error(errorMessage);
@@ -223,10 +268,9 @@ export default function AccountPage() {
 
     setUploading(true);
     try {
-      // Update user record to remove avatar URL
       const { error } = await supabase
         .from('users')
-        .update({ 
+        .update({
           avatar_url: null,
           avatar_manually_set: false
         })
@@ -261,6 +305,7 @@ export default function AccountPage() {
 
       if (error) throw error;
 
+      setOriginalName(fullName);
       toast({
         title: "Success",
         description: "Your name has been updated",
@@ -289,19 +334,18 @@ export default function AccountPage() {
         </p>
       </div>
 
-      <div className="bg-card rounded-xl p-6">
-        <div className="mb-6">
-          <h2 className="text-2xl font-bold text-foreground">
-            Profile Information
-          </h2>
-          <p className="text-base font-normal text-muted-foreground mt-1">
-            Update your personal details and profile picture
-          </p>
-        </div>
-        <div className="space-y-6">
-          {}
-          <div className="flex flex-col items-center gap-4 pb-6 border-b">
-            <div className="relative">
+      {/* Profile Details Card */}
+      <div className="border border-gray-200 rounded-xl overflow-hidden">
+        {/* Avatar Row */}
+        <div className="flex gap-8 px-6 py-5">
+          <div className="w-48 flex-shrink-0 pt-1">
+            <h3 className="text-sm font-medium text-foreground">Profile Photo</h3>
+            <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+              JPG, PNG, or WebP. Max 5MB. Will be resized to 400x400px.
+            </p>
+          </div>
+          <div className="flex-1">
+            <div className="relative inline-block group">
               <AvatarImage
                 src={avatarUrl}
                 alt={fullName || email}
@@ -313,23 +357,23 @@ export default function AccountPage() {
                   <Loader2 className="h-6 w-6 animate-spin text-white" />
                 </div>
               )}
-            </div>
-            <div className="flex gap-2">
-              <label htmlFor="avatar-upload">
+              <button
+                type="button"
+                onClick={() => document.getElementById("avatar-upload")?.click()}
+                disabled={uploading}
+                className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-full opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+              >
+                <Camera className="h-5 w-5 text-white" />
+              </button>
+              {avatarUrl && !uploading && (
                 <button
                   type="button"
-                  disabled={uploading}
-                  className="group inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-card text-sm font-normal text-foreground border border-border px-4 py-2.5 hover:bg-accent transition-colors cursor-pointer disabled:opacity-50"
-                  onClick={() =>
-                    document.getElementById("avatar-upload")?.click()
-                  }
+                  onClick={() => setShowRemoveAvatarDialog(true)}
+                  className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-white border border-gray-200 shadow-sm flex items-center justify-center hover:bg-red-50 hover:border-red-200 transition-colors"
                 >
-                  <Camera className="mr-2 h-4 w-4 text-foreground group-hover:text-primary transition-colors" />
-                  <span className="group-hover:text-primary transition-colors">
-                    {avatarUrl ? "Change Photo" : "Upload Photo"}
-                  </span>
+                  <X className="h-3 w-3 text-gray-500 hover:text-red-500" />
                 </button>
-              </label>
+              )}
               <input
                 id="avatar-upload"
                 type="file"
@@ -338,85 +382,176 @@ export default function AccountPage() {
                 onChange={handleAvatarUpload}
                 disabled={uploading}
               />
-              {avatarUrl && (
-                <button
-                  type="button"
-                  onClick={handleRemoveAvatar}
-                  disabled={uploading}
-                  className="group inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-card text-sm font-normal text-foreground border border-border px-4 py-2.5 hover:bg-accent transition-colors disabled:opacity-50"
-                >
-                  <X className="mr-2 h-4 w-4 text-foreground group-hover:text-primary transition-colors" />
-                  <span className="group-hover:text-primary transition-colors">
-                    Remove
-                  </span>
-                </button>
-              )}
-            </div>
-            <p className="text-xs text-muted-foreground text-center">
-              JPG, PNG, or WebP. Max 5MB. Will be resized to 400x400px.
-            </p>
-          </div>
-
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label
-                htmlFor="fullName"
-                className="text-sm font-bold text-foreground"
-              >
-                Full Name
-              </Label>
-              <Input
-                id="fullName"
-                type="text"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="Enter your full name"
-                className="h-[38px] rounded-md border-border text-base text-foreground placeholder:text-muted-foreground"
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={handleSaveName}
-              disabled={saving || !fullName.trim()}
-              className="inline-flex items-center justify-center whitespace-nowrap rounded-md bg-primary text-primary-foreground text-base font-normal px-4 py-2 border-0 hover:bg-primary-hover active:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Save Name
-            </button>
-
-            <div className="space-y-2">
-              <Label
-                htmlFor="email"
-                className="text-sm font-bold text-foreground"
-              >
-                Email
-              </Label>
-              <Input
-                id="email"
-                type="email"
-                value={email}
-                disabled
-                className="h-[38px] rounded-md border-border bg-card text-base text-muted-foreground"
-              />
-              <p className="text-xs text-muted-foreground italic">
-                Your email address cannot be changed
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label className="text-sm font-bold text-gray-900">
-                Member Since
-              </Label>
-              <Input
-                value={user?.created_at ? new Date(user.created_at).toLocaleDateString() : "N/A"}
-                disabled
-                className="h-[38px] rounded-md border-border bg-card text-base text-muted-foreground"
-              />
             </div>
           </div>
         </div>
+
+        {/* Full Name Row */}
+        <div className="flex gap-8 px-6 py-5">
+          <div className="w-48 flex-shrink-0 pt-2">
+            <Label htmlFor="fullName" className="text-sm font-medium text-foreground">
+              Full Name
+            </Label>
+            <p className="text-xs text-muted-foreground mt-1">
+              Your display name
+            </p>
+          </div>
+          <div className="flex-1 max-w-sm">
+            <Input
+              id="fullName"
+              type="text"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder="Enter your full name"
+            />
+          </div>
+        </div>
+
+        {/* Email Row */}
+        <div className="flex gap-8 px-6 py-5">
+          <div className="w-48 flex-shrink-0 pt-2">
+            <Label htmlFor="email" className="text-sm font-medium text-foreground">
+              Email
+            </Label>
+            <p className="text-xs text-muted-foreground mt-1">
+              Cannot be changed
+            </p>
+          </div>
+          <div className="flex-1 max-w-sm">
+            <Input
+              id="email"
+              type="email"
+              value={email}
+              disabled
+              className="bg-gray-50 text-muted-foreground"
+            />
+          </div>
+        </div>
+
+        {/* Member Since Row */}
+        <div className="flex gap-8 px-6 py-5">
+          <div className="w-48 flex-shrink-0 pt-2">
+            <Label className="text-sm font-medium text-foreground">
+              Member Since
+            </Label>
+          </div>
+          <div className="flex-1 max-w-sm">
+            <p className="text-sm text-muted-foreground pt-2">
+              {user?.created_at ? new Date(user.created_at).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) : "N/A"}
+            </p>
+          </div>
+        </div>
+
+        {/* Save Footer */}
+        <div className="border-t border-gray-200 bg-gray-50/50 px-6 py-3 flex items-center justify-between">
+          <div>
+            {hasUnsavedChanges && (
+              <p className="text-xs text-amber-600 font-medium">You have unsaved changes</p>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {hasUnsavedChanges && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowDiscardDialog(true)}
+                disabled={saving}
+              >
+                Discard
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="dark"
+              size="sm"
+              onClick={handleSaveName}
+              disabled={saving || !hasUnsavedChanges}
+            >
+              {saving ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                "Save Changes"
+              )}
+            </Button>
+          </div>
+        </div>
       </div>
+
+      <Dialog open={showDiscardDialog} onOpenChange={(open) => {
+        if (!open) {
+          setShowDiscardDialog(false);
+          setPendingNavigation(null);
+        }
+      }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Discard Changes</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to discard your unsaved changes?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setShowDiscardDialog(false);
+                setPendingNavigation(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              className="bg-red-600 text-white hover:bg-red-700"
+              onClick={() => {
+                setFullName(originalName);
+                setShowDiscardDialog(false);
+                if (pendingNavigation) {
+                  const nav = pendingNavigation;
+                  setPendingNavigation(null);
+                  router.push(nav);
+                }
+              }}
+            >
+              Discard
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showRemoveAvatarDialog} onOpenChange={setShowRemoveAvatarDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Remove Profile Photo</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to remove your profile photo?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setShowRemoveAvatarDialog(false)}
+              disabled={uploading}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                setShowRemoveAvatarDialog(false);
+                handleRemoveAvatar();
+              }}
+              disabled={uploading}
+              className="bg-red-600 text-white hover:bg-red-700"
+            >
+              {uploading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Remove Photo
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

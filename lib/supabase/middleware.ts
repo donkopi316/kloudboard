@@ -48,13 +48,29 @@ export async function updateSession(request: NextRequest) {
   );
 
   let user = null;
-  try {
-    const {
-      data: { user: authUser },
-    } = await supabase.auth.getUser();
-    user = authUser;
-  } catch (error) {
-    console.error("[Middleware] Error getting user:", error);
+  const isRetryableNetworkError = (err: unknown) => {
+    const e = err as { message?: string; cause?: { code?: string } };
+    return (
+      e?.message?.includes("fetch failed") ||
+      e?.cause?.code === "EAI_AGAIN" ||
+      e?.cause?.code === "ENOTFOUND"
+    );
+  };
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const {
+        data: { user: authUser },
+      } = await supabase.auth.getUser();
+      user = authUser;
+      break;
+    } catch (error) {
+      if (attempt < 2 && isRetryableNetworkError(error)) {
+        await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+      } else {
+        console.error("[Middleware] Error getting user:", error);
+        break;
+      }
+    }
   }
 
   const publicRoutes = [

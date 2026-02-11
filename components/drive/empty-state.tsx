@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { DriveSection } from "./drive-sidebar";
 
 interface EmptyStateProps {
-  onUpload: () => void;
-  onCreateFolder: () => void;
+  onUpload?: () => void;
+  onCreateFolder?: () => void;
   section?: DriveSection;
 }
 
@@ -71,14 +71,16 @@ export function EmptyState({ onUpload, onCreateFolder, section = 'my-drive' }: E
             This is where all your quick uploads appear - files from chat attachments,
             video uploads, and anything uploaded without selecting a folder.
           </p>
-          <Button
-            onClick={onUpload}
-            variant="dark"
-            className="h-9 gap-2"
-          >
-            <Upload className="h-4 w-4" />
-            Upload Files
-          </Button>
+          {onUpload && (
+            <Button
+              onClick={onUpload}
+              variant="dark"
+              className="h-9 gap-2"
+            >
+              <Upload className="h-4 w-4" />
+              Upload Files
+            </Button>
+          )}
         </div>
       </div>
     );
@@ -96,22 +98,26 @@ export function EmptyState({ onUpload, onCreateFolder, section = 'my-drive' }: E
           Upload files directly into folders to keep everything organized.
         </p>
         <div className="flex items-center justify-center gap-3">
-          <Button
-            onClick={onCreateFolder}
-            variant="outline"
-            className="h-9 gap-2"
-          >
-            <FolderPlus className="h-4 w-4" />
-            New Folder
-          </Button>
-          <Button
-            onClick={onUpload}
-            variant="dark"
-            className="h-9 gap-2"
-          >
-            <Upload className="h-4 w-4" />
-            Upload Files
-          </Button>
+          {onCreateFolder && (
+            <Button
+              onClick={onCreateFolder}
+              variant="outline"
+              className="h-9 gap-2"
+            >
+              <FolderPlus className="h-4 w-4" />
+              New Folder
+            </Button>
+          )}
+          {onUpload && (
+            <Button
+              onClick={onUpload}
+              variant="dark"
+              className="h-9 gap-2"
+            >
+              <Upload className="h-4 w-4" />
+              Upload Files
+            </Button>
+          )}
         </div>
       </div>
     </div>

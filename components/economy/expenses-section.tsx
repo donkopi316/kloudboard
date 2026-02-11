@@ -24,11 +24,14 @@ interface ExpensesSectionProps {
   onAdd: () => void;
   onEdit: (item: Expense) => void;
   onDelete: (id: string) => void;
+  canAdd?: boolean;
+  canEdit?: boolean;
+  canDelete?: boolean;
 }
 
 const formatDate = (date: string) => new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
-export function ExpensesSection({ expenses, timeFilter, onTimeFilterChange, onAdd, onEdit, onDelete }: ExpensesSectionProps) {
+export function ExpensesSection({ expenses, timeFilter, onTimeFilterChange, onAdd, onEdit, onDelete, canAdd = true, canEdit = true, canDelete = true }: ExpensesSectionProps) {
   const totalExpenses = expenses.reduce((sum, item) => sum + Number(item.amount), 0);
   const recurringExpenses = expenses.filter(e => e.is_recurring).reduce((sum, item) => sum + Number(item.amount), 0);
   const payoutExpenses = expenses.filter(e => e.payment_source === "Payout System").reduce((sum, item) => sum + Number(item.amount), 0);
@@ -40,10 +43,12 @@ export function ExpensesSection({ expenses, timeFilter, onTimeFilterChange, onAd
         <h1 className="text-lg font-semibold text-gray-900">Expenses</h1>
         <div className="flex items-center gap-2">
           <TimeFilterSelect value={timeFilter} onChange={onTimeFilterChange} />
-          <Button onClick={onAdd} size="sm" className="h-9">
-            <Plus className="h-4 w-4 mr-1.5" />
-            Add
-          </Button>
+          {canAdd && (
+            <Button onClick={onAdd} size="sm" className="h-9">
+              <Plus className="h-4 w-4 mr-1.5" />
+              Add
+            </Button>
+          )}
         </div>
       </div>
 
@@ -58,10 +63,12 @@ export function ExpensesSection({ expenses, timeFilter, onTimeFilterChange, onAd
       {expenses.length === 0 ? (
         <div className="text-center py-16 bg-gray-50 rounded-xl">
           <p className="text-gray-500 mb-4">No expenses yet</p>
-          <Button onClick={onAdd} size="sm">
-            <Plus className="h-4 w-4 mr-2" />
-            Add Expense
-          </Button>
+          {canAdd && (
+            <Button onClick={onAdd} size="sm">
+              <Plus className="h-4 w-4 mr-2" />
+              Add Expense
+            </Button>
+          )}
         </div>
       ) : (
         <div className="bg-gray-50 rounded-xl overflow-hidden">
@@ -76,11 +83,11 @@ export function ExpensesSection({ expenses, timeFilter, onTimeFilterChange, onAd
             </thead>
             <tbody className="bg-white divide-y divide-gray-100">
               {expenses.map((item) => (
-                <tr key={item.id} className="hover:bg-gray-50 transition-colors">
-                  <td className="py-3 px-4 text-sm text-gray-500">
+                <tr key={item.id} className="group hover:bg-gray-50 transition-colors">
+                  <td className="py-3.5 px-4 text-sm text-gray-500">
                     {formatDate(item.date)}
                   </td>
-                  <td className="py-3 px-4 text-sm text-gray-900">
+                  <td className="py-3.5 px-4 text-sm text-gray-900">
                     <div className="flex items-center gap-2">
                       {item.name}
                       {item.is_recurring && (
@@ -91,18 +98,24 @@ export function ExpensesSection({ expenses, timeFilter, onTimeFilterChange, onAd
                       )}
                     </div>
                   </td>
-                  <td className="py-3 px-4 text-sm text-right font-medium text-red-600">
+                  <td className="py-3.5 px-4 text-sm text-right font-medium text-red-600">
                     -{formatCurrency(item.amount)}
                   </td>
-                  <td className="py-3 px-4 text-right">
-                    <div className="flex items-center justify-end gap-1">
-                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => onEdit(item)}>
-                        <Edit2 className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-gray-400 hover:text-red-500" onClick={() => onDelete(item.id)}>
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
+                  <td className="py-3.5 px-4 text-right">
+                    {(canEdit || canDelete) && (
+                      <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        {canEdit && (
+                          <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => onEdit(item)}>
+                            <Edit2 className="h-4 w-4" />
+                          </Button>
+                        )}
+                        {canDelete && (
+                          <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-gray-400 hover:text-red-500" onClick={() => onDelete(item.id)}>
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}

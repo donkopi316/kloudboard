@@ -1,0 +1,212 @@
+import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { NextRequest, NextResponse } from "next/server";
+
+interface RouteContext {
+  params: Promise<{ projectId: string; fileId: string }>;
+}
+
+async function getCurrentUser(request: NextRequest): Promise<{ id: string } | null> {
+  let user: { id: string } | null = null;
+  const authHeader = request.headers.get("authorization");
+
+  if (authHeader?.startsWith("Bearer ")) {
+    const token = authHeader.replace("Bearer ", "").trim();
+    try {
+      const { createClient: createSupabaseClient } = await import("@supabase/supabase-js");
+      const supabaseClient = createSupabaseClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+      );
+      const { data: { user: tokenUser }, error: tokenError } = await supabaseClient.auth.getUser(token);
+      if (!tokenError && tokenUser) user = tokenUser;
+    } catch {
+      // ignore
+    }
+  }
+
+  if (!user) {
+    const supabase = await createClient();
+    const { data: { user: cookieUser }, error: authError } = await supabase.auth.getUser();
+    if (authError || !cookieUser) return null;
+    user = cookieUser;
+  }
+  return user;
+}
+
+type MemberCheck = { isOwner: boolean; permissions: Record<string, boolean> | null };
+
+/** Ensure user is project member; returns member check or error response. */
+async function ensureProjectMember(
+  projectId: string,
+  userId: string
+): Promise<{ error: NextResponse } | { ok: MemberCheck }> {
+  const serviceClient = createServiceClient();
+  const { data: membership } = await serviceClient
+    .from("project_members")
+    .select("id, permissions")
+    .eq("project_id", projectId)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  const { data: project, error: projectError } = await serviceClient
+    .from("projects")
+    .select("user_id")
+    .eq("id", projectId)
+    .single();
+
+  if (projectError || !project) {
+    return { error: NextResponse.json({ error: "Project not found" }, { status: 404 }) };
+  }
+  const isOwner = project.user_id === userId;
+  const isMember = !!membership;
+  if (!isOwner && !isMember) {
+    return { error: NextResponse.json({ error: "Not a project member" }, { status: 403 }) };
+  }
+  const permissions = (membership?.permissions as Record<string, boolean> | null) ?? null;
+  return { ok: { isOwner, permissions } };
+}
+
+function hasDrivePermission(check: MemberCheck, key: string): boolean {
+  if (check.isOwner) return true;
+  return check.permissions?.[key] === true;
+}
+
+export async function GET(request: NextRequest, context: RouteContext) {
+  try {
+    const { projectId, fileId } = await context.params;
+    const user = await getCurrentUser(request);
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const memberResult = await ensureProjectMember(projectId, user.id);
+    if ("error" in memberResult) return memberResult.error;
+    if (!hasDrivePermission(memberResult.ok, "drive_view_files")) {
+      return NextResponse.json({ error: "You do not have permission to view drive files" }, { status: 403 });
+    }
+
+    const serviceClient = createServiceClient();
+    const { data: file, error } = await serviceClient
+      .from("drive_files")
+      .select("*")
+      .eq("id", fileId)
+      .eq("project_id", projectId)
+      .maybeSingle();
+
+    if (error) {
+      console.error("[Drive Files GET] Error:", error);
+      return NextResponse.json({ error: "Failed to load file" }, { status: 500 });
+    }
+    if (!file) {
+      return NextResponse.json({ error: "File not found" }, { status: 404 });
+    }
+
+    return NextResponse.json({ file });
+  } catch (error) {
+    console.error("[Drive Files GET] Error:", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: NextRequest, context: RouteContext) {
+  try {
+    const { projectId, fileId } = await context.params;
+    const user = await getCurrentUser(request);
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const memberResult = await ensureProjectMember(projectId, user.id);
+    if ("error" in memberResult) return memberResult.error;
+    const check = memberResult.ok;
+
+    const body = await request.json().catch(() => ({}));
+    const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if (body.document_content !== undefined) updates.document_content = body.document_content;
+    if (body.name !== undefined && typeof body.name === "string") updates.name = body.name.trim();
+    if (body.starred !== undefined) updates.starred = body.starred;
+    if (body.parent_id !== undefined) updates.parent_id = body.parent_id;
+    if (body.share_mode !== undefined) updates.share_mode = body.share_mode;
+    if (body.share_token !== undefined) updates.share_token = body.share_token;
+    if (body.shared_at !== undefined) updates.shared_at = body.shared_at;
+    if (body.shared_by !== undefined) updates.shared_by = body.shared_by;
+
+    if ("name" in updates || "parent_id" in updates) {
+      if (!hasDrivePermission(check, "drive_manage_folders")) {
+        return NextResponse.json({ error: "You do not have permission to rename or move files" }, { status: 403 });
+      }
+    }
+    if ("share_mode" in updates || "share_token" in updates || "shared_at" in updates || "shared_by" in updates) {
+      if (!hasDrivePermission(check, "drive_share_files")) {
+        return NextResponse.json({ error: "You do not have permission to share files" }, { status: 403 });
+      }
+    }
+
+    const hasChange =
+      "document_content" in updates ||
+      "name" in updates ||
+      "starred" in updates ||
+      "parent_id" in updates ||
+      "share_mode" in updates ||
+      "share_token" in updates ||
+      "shared_at" in updates ||
+      "shared_by" in updates;
+    if (!hasChange) {
+      return NextResponse.json({ error: "No updates provided" }, { status: 400 });
+    }
+
+    const serviceClient = createServiceClient();
+    const { data: file, error } = await serviceClient
+      .from("drive_files")
+      .update(updates)
+      .eq("id", fileId)
+      .eq("project_id", projectId)
+      .select()
+      .single();
+
+    if (error) {
+      console.error("[Drive Files PATCH] Error:", error);
+      return NextResponse.json({ error: "Failed to update file" }, { status: 500 });
+    }
+    return NextResponse.json({ file });
+  } catch (error) {
+    console.error("[Drive Files PATCH] Error:", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: NextRequest, context: RouteContext) {
+  try {
+    const { projectId, fileId } = await context.params;
+    const user = await getCurrentUser(request);
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const memberResult = await ensureProjectMember(projectId, user.id);
+    if ("error" in memberResult) return memberResult.error;
+    if (!hasDrivePermission(memberResult.ok, "drive_delete_files")) {
+      return NextResponse.json({ error: "You do not have permission to delete drive files" }, { status: 403 });
+    }
+
+    const serviceClient = createServiceClient();
+    const { error } = await serviceClient
+      .from("drive_files")
+      .update({
+        trashed: true,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", fileId)
+      .eq("project_id", projectId);
+
+    if (error) {
+      console.error("[Drive Files DELETE] Error:", error);
+      return NextResponse.json({ error: "Failed to delete file" }, { status: 500 });
+    }
+
+    return new NextResponse(null, { status: 204 });
+  } catch (error) {
+    console.error("[Drive Files DELETE] Error:", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}

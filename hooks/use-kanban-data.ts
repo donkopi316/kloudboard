@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createClient } from "@/lib/supabase/client";
+import { apiFetch } from "@/lib/api-client";
 import { KanbanStage } from "@/lib/types/video.types";
 
 export interface KanbanVideo {
@@ -36,26 +36,9 @@ export interface KanbanData {
 export const KANBAN_QUERY_KEY = "kanban";
 
 async function fetchKanbanData(projectId: string): Promise<KanbanData> {
-  const supabase = createClient();
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  const token = session?.access_token;
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000/api";
-
   const [stagesRes, videosRes] = await Promise.all([
-    fetch(`${baseUrl}/projects/${projectId}/stages`, {
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        "Content-Type": "application/json",
-      },
-    }),
-    fetch(`${baseUrl}/projects/${projectId}/videos`, {
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        "Content-Type": "application/json",
-      },
-    }),
+    apiFetch(`/api/projects/${projectId}/stages`),
+    apiFetch(`/api/projects/${projectId}/videos`),
   ]);
 
   let stages: KanbanStage[] = [];

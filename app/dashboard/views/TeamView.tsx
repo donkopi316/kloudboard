@@ -247,7 +247,7 @@ export default function TeamPage() {
             <h1 className="text-3xl font-bold">Team</h1>
           </div>
           <div className="flex gap-2">
-            {isOwner && (
+            {canManageTeam && (
               <>
                 <Button
                   variant="default"
@@ -321,7 +321,7 @@ export default function TeamPage() {
                         </div>
                       </div>
                     </div>
-                    {canManageTeam && !member.is_owner && (
+                    {canManageTeam && !member.is_owner && member.user_id !== authUser?.id && (
                       <Button
                         variant="ghost"
                         size="sm"

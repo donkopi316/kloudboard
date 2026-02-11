@@ -51,6 +51,11 @@ import {
   Share2,
 } from "lucide-react";
 import { SiYoutube, SiInstagram, SiTiktok, SiFacebook, SiX } from "react-icons/si";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 interface Column {
   id: string;
@@ -195,7 +200,22 @@ export function AnalyticsDataTable({ data, platforms }: AnalyticsDataTableProps)
       );
     }
     if (column.id === "revenue") {
-      return `$${(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      const formatted = `$${(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      if (row?.platform && PLATFORM_CONFIGS[row.platform as SocialPlatform]?.revenueIsEstimated) {
+        return (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="cursor-help underline decoration-dotted decoration-muted-foreground/50">
+                {formatted}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>Our estimate (not provided by X)</p>
+            </TooltipContent>
+          </Tooltip>
+        );
+      }
+      return formatted;
     }
     if (column.id === "watch_hours") {
       return `${(value || 0).toLocaleString()} hrs`;

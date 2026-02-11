@@ -18,14 +18,24 @@ export const B2_BUCKETS = {
 export type B2Bucket = (typeof B2_BUCKETS)[keyof typeof B2_BUCKETS];
 
 function createB2Client(): S3Client {
-  const endpoint = process.env.NEXT_PUBLIC_B2_ENDPOINT;
-  const accessKeyId = process.env.NEXT_PUBLIC_B2_APPLICATION_KEY_ID;
-  const secretAccessKey = process.env.NEXT_PUBLIC_B2_APPLICATION_KEY;
-  const region = process.env.NEXT_PUBLIC_B2_REGION || "us-west-004";
+  const isServer = typeof window === "undefined";
+  const endpoint =
+    (isServer ? process.env.B2_ENDPOINT : null) ??
+    process.env.NEXT_PUBLIC_B2_ENDPOINT;
+  const accessKeyId =
+    (isServer ? process.env.B2_APPLICATION_KEY_ID : null) ??
+    process.env.NEXT_PUBLIC_B2_APPLICATION_KEY_ID;
+  const secretAccessKey =
+    (isServer ? process.env.B2_APPLICATION_KEY : null) ??
+    process.env.NEXT_PUBLIC_B2_APPLICATION_KEY;
+  const region =
+    (isServer ? process.env.B2_REGION : null) ??
+    process.env.NEXT_PUBLIC_B2_REGION ??
+    "us-west-004";
 
   if (!endpoint || !accessKeyId || !secretAccessKey) {
     throw new Error(
-      "Missing B2 configuration. Required: NEXT_PUBLIC_B2_ENDPOINT, NEXT_PUBLIC_B2_APPLICATION_KEY_ID, NEXT_PUBLIC_B2_APPLICATION_KEY",
+      "Missing B2 configuration. On the server set B2_ENDPOINT, B2_APPLICATION_KEY_ID, B2_APPLICATION_KEY (or NEXT_PUBLIC_* in browser).",
     );
   }
 
@@ -163,12 +173,18 @@ export function getPublicUrl(bucket: B2Bucket, key: string): string {
     throw new Error("Invalid file key");
   }
 
-  const publicUrl = process.env.NEXT_PUBLIC_B2_PUBLIC_URL;
+  const publicUrl =
+    (typeof window === "undefined"
+      ? process.env.B2_PUBLIC_URL
+      : null) ?? process.env.NEXT_PUBLIC_B2_PUBLIC_URL;
   if (publicUrl) {
-    return `${publicUrl}/file/${bucket}/${key}`;
+    return `${publicUrl.replace(/\/$/, "")}/file/${bucket}/${key}`;
   }
 
-  const region = process.env.NEXT_PUBLIC_B2_REGION || "us-west-004";
+  const region =
+    (typeof window === "undefined" ? process.env.B2_REGION : null) ??
+    process.env.NEXT_PUBLIC_B2_REGION ??
+    "us-west-004";
   const cluster = region.split("-").pop() || "004";
   return `https://f${cluster}.backblazeb2.com/file/${bucket}/${key}`;
 }

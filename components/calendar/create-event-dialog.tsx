@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 
 import { apiFetch } from "@/lib/api-client";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -215,8 +215,16 @@ export function CreateEventDialog({
         try {
             const response = await apiFetch(`/api/projects/${projectId}/team`);
             if (response.ok) {
-                const { members } = await response.json();
-                setProjectMembers(members || []);
+                const data = await response.json();
+                const rawMembers = data?.data?.members ?? data?.members ?? [];
+                const list = Array.isArray(rawMembers)
+                    ? rawMembers.map((m: { id?: string; user_id?: string; email?: string | null; full_name?: string | null; fullName?: string | null }) => ({
+                        id: m.id ?? m.user_id ?? '',
+                        email: (m.email ?? '').trim(),
+                        full_name: (m.full_name ?? m.fullName ?? '').trim(),
+                    })).filter((m) => m.id)
+                    : [];
+                setProjectMembers(list);
             }
         } catch (error) {
             console.error("Error fetching project members:", error);
@@ -415,11 +423,9 @@ export function CreateEventDialog({
                 return;
             }
 
-            const headers = await getAuthHeaders();
-            const url = `${apiBase || ''}/api/meetings${projectId ? `?projectId=${projectId}` : ''}`;
-            const response = await fetch(url, {
+            const url = `/api/meetings${projectId ? `?projectId=${projectId}` : ''}`;
+            const response = await apiFetch(url, {
                 method: "POST",
-                headers,
                 body: JSON.stringify({
                     title,
                     description: description || undefined,
@@ -532,10 +538,6 @@ export function CreateEventDialog({
             }
 
             const method = eventToEdit ? "PUT" : "POST";
-            const url = eventToEdit
-                ? `/api/events/${eventToEdit.id}`
-                : "/api/events";
-
             const body = {
                 title,
                 description,
@@ -545,14 +547,11 @@ export function CreateEventDialog({
                 allDay: allDay,
             };
 
-            const headers = await getAuthHeaders();
-            const fetchUrl = apiBase
-                ? (method === 'POST' && projectId ? `${apiBase}/api/events?projectId=${projectId}` : `${apiBase}/api/events/${eventToEdit?.id || ''}`)
-                : (method === 'POST' && projectId ? `${url}?projectId=${projectId}` : url);
-
-            const response = await fetch(fetchUrl, {
+            const path = eventToEdit
+                ? `/api/events/${eventToEdit.id}`
+                : `/api/events${projectId ? `?projectId=${projectId}` : ""}`;
+            const response = await apiFetch(path, {
                 method,
-                headers,
                 body: JSON.stringify(body),
             });
 
@@ -614,7 +613,10 @@ export function CreateEventDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-md max-h-[85vh] flex flex-col !top-1/2 !-translate-y-1/2" aria-describedby={undefined}>
+            <DialogContent className="sm:max-w-md max-h-[85vh] flex flex-col !top-1/2 !-translate-y-1/2" aria-describedby="create-event-description">
+                <DialogDescription id="create-event-description" className="sr-only">
+                    {eventToEdit ? (eventToEdit.type === "meeting" ? "Edit meeting" : "Edit event") : "Create event"}
+                </DialogDescription>
                 <DialogHeader className="shrink-0">
                     <DialogTitle className="text-xl font-semibold">
                         {eventToEdit ? (eventToEdit.type === "meeting" ? "Edit Meeting" : "Edit Event") : "Create Event"}
@@ -669,7 +671,7 @@ export function CreateEventDialog({
                                 value={description}
                                 onChange={(e) => setDescription(e.target.value)}
                                 rows={3}
-                                className="resize-none"
+                                className="resize-none bg-gray-50 border-gray-200"
                             />
                         </div>
 
@@ -814,21 +816,6 @@ export function CreateEventDialog({
                                                 <p className="text-xs text-muted-foreground">
                                                     Connect to auto-sync and get Google Meet links.
                                                 </p>
-                                                {googleRedirectUri && (
-                                                    <p className="text-xs text-muted-foreground rounded border bg-muted/50 p-2 break-all">
-                                                        If you see &quot;redirect_uri_mismatch&quot;, add this URL in Google Cloud Console → Credentials → OAuth 2.0 Client → Authorized redirect URIs:{" "}
-                                                        <button
-                                                            type="button"
-                                                            className="underline font-mono text-left"
-                                                            onClick={() => {
-                                                                navigator.clipboard.writeText(googleRedirectUri);
-                                                                toast({ title: "Copied", description: "Redirect URI copied to clipboard." });
-                                                            }}
-                                                        >
-                                                            {googleRedirectUri}
-                                                        </button>
-                                                    </p>
-                                                )}
                                                 <Button
                                                     type="button"
                                                     size="sm"

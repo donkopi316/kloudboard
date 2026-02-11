@@ -1,24 +1,28 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import {
   Volume2,
   Mail,
-  Save,
   Loader2,
+  MessageSquare,
+  Bell,
 } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
 import { NotificationsSkeleton } from "@/components/skeletons/account-skeleton";
@@ -32,22 +36,51 @@ export default function NotificationSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const hasUnsavedChangesRef = useRef(false);
+  hasUnsavedChangesRef.current = hasUnsavedChanges;
+  const [showDiscardDialog, setShowDiscardDialog] = useState(false);
+  const [pendingNavigation, setPendingNavigation] = useState<string | null>(null);
   const { toast } = useToast();
+  const router = useRouter();
 
   useEffect(() => {
     fetchPreferences();
   }, []);
 
+  // Browser tab close / refresh protection
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (hasUnsavedChanges) {
+      if (hasUnsavedChangesRef.current) {
         e.preventDefault();
       }
     };
-
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [hasUnsavedChanges]);
+  }, []);
+
+  // Intercept client-side navigation via link clicks
+  useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      if (!hasUnsavedChangesRef.current) return;
+
+      const anchor = (e.target as HTMLElement).closest("a");
+      if (!anchor) return;
+
+      const href = anchor.getAttribute("href");
+      if (!href || href.startsWith("http") || href.startsWith("#")) return;
+
+      // Same page link, ignore
+      if (href === "/dashboard/account/notifications") return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      setPendingNavigation(href);
+      setShowDiscardDialog(true);
+    };
+
+    document.addEventListener("click", handleClick, true);
+    return () => document.removeEventListener("click", handleClick, true);
+  }, []);
 
   const getDefaultPreferences = (): NotificationPreferences => ({
     id: '',
@@ -88,7 +121,7 @@ export default function NotificationSettingsPage() {
   const fetchPreferences = async () => {
     try {
       const response = await normalCall.get("/api/notifications/preferences");
-      
+
       if (response.status === 200 && response.data) {
         const preferences = response.data.preferences || response.data;
         setPreferences(preferences);
@@ -119,21 +152,19 @@ export default function NotificationSettingsPage() {
     setSaving(true);
     try {
       const { id, user_id, created_at, updated_at, ...updateData } = preferences;
-      
-      // Ensure all boolean fields are properly typed
+
       const sanitizedData: any = {};
       Object.keys(updateData).forEach((key) => {
         const value = (updateData as any)[key];
-        // Convert string booleans to actual booleans if needed
         if (typeof value === 'string' && (value === 'true' || value === 'false')) {
           sanitizedData[key] = value === 'true';
         } else {
           sanitizedData[key] = value;
         }
       });
-      
+
       const response = await normalCall.put("/api/notifications/preferences", sanitizedData);
-      
+
       if (response.status === 200 && response.data) {
         const savedPreferences = response.data.preferences || response.data;
         setOriginalPreferences(savedPreferences);
@@ -168,6 +199,13 @@ export default function NotificationSettingsPage() {
     }
   };
 
+  const handleDiscard = () => {
+    if (originalPreferences) {
+      setPreferences({ ...originalPreferences });
+      setHasUnsavedChanges(false);
+    }
+  };
+
   const updatePreference = (key: keyof NotificationPreferences, value: any) => {
     if (!preferences) return;
 
@@ -190,479 +228,145 @@ export default function NotificationSettingsPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Notifications</h1>
-          <p className="text-sm text-gray-600 mt-2">
-            Manage how you receive notifications and alerts
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          {hasUnsavedChanges && (
-            <p className="text-sm text-orange-600 font-medium">
-              Unsaved changes
-            </p>
-          )}
-          <button
-            onClick={savePreferences}
-            disabled={saving || !hasUnsavedChanges}
-            className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 rounded-lg text-base font-semibold text-white hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-blue-600 transition-colors shadow-sm"
-          >
-            {saving ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Saving...
-              </>
-            ) : (
-              <>
-                <Save className="h-4 w-4" />
-                Save Changes
-              </>
-            )}
-          </button>
-        </div>
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900">Notifications</h1>
+        <p className="text-sm text-gray-600 mt-1">
+          Manage how you receive notifications and alerts
+        </p>
       </div>
 
-      <Card>
-        <CardHeader>
-          <div className="flex items-center gap-2">
-            <CardTitle>Chat Notifications</CardTitle>
+      {/* Chat Notifications Card */}
+      <div className="border border-gray-200 rounded-xl overflow-hidden">
+        <div className="px-6 py-4 flex items-center gap-3">
+          <div className="h-8 w-8 rounded-lg bg-gray-900 flex items-center justify-center">
+            <MessageSquare className="h-4 w-4 text-white" />
           </div>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="space-y-4">
-            <Label className="text-base font-semibold">Play sound for:</Label>
+          <div>
+            <h2 className="text-sm font-semibold text-gray-900">Chat Notifications</h2>
+            <p className="text-xs text-muted-foreground">Configure sound and desktop alerts for chat</p>
+          </div>
+        </div>
 
-            <div className="space-y-3">
-              <div className="flex items-start gap-3">
-                <input
-                  type="checkbox"
-                  id="chat_audio_all_messages"
-                  checked={preferences.chat_audio_all_messages || false}
-                  onChange={(e) =>
-                    updatePreference(
-                      "chat_audio_all_messages",
-                      e.target.checked
-                    )
-                  }
-                  className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                />
-                <div className="flex-1 space-y-0.5">
-                  <Label
-                    htmlFor="chat_audio_all_messages"
-                    className="font-normal cursor-pointer"
-                  >
-                    All messages in all channels
-                  </Label>
-                  <p className="text-xs text-gray-500">
-                    Every message will play a sound (overrides options below)
-                  </p>
-                </div>
-              </div>
+        <div className="border-t border-gray-200 px-6 py-4 space-y-4">
+          <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Play sound for</Label>
 
-              <Separator className="my-2" />
-
-              <p className="text-xs text-gray-500 font-medium">
-                Or choose specific types:
-              </p>
-
-              <div className="flex items-start gap-3">
-                <input
-                  type="checkbox"
-                  id="chat_audio_replies"
-                  checked={
-                    preferences.chat_audio_all_messages ||
-                    preferences.chat_audio_replies ||
-                    false
-                  }
-                  onChange={(e) =>
-                    updatePreference("chat_audio_replies", e.target.checked)
-                  }
-                  disabled={preferences.chat_audio_all_messages}
-                  className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                />
-                <div className="flex-1 space-y-0.5">
-                  <Label
-                    htmlFor="chat_audio_replies"
-                    className="font-normal cursor-pointer"
-                  >
-                    Replies to you
-                  </Label>
-                  <p className="text-xs text-gray-500">
-                    When someone replies to your message
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <input
-                  type="checkbox"
-                  id="chat_audio_mentions"
-                  checked={
-                    preferences.chat_audio_all_messages ||
-                    preferences.chat_audio_mentions ||
-                    false
-                  }
-                  onChange={(e) =>
-                    updatePreference("chat_audio_mentions", e.target.checked)
-                  }
-                  disabled={preferences.chat_audio_all_messages}
-                  className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                />
-                <div className="flex-1 space-y-0.5">
-                  <Label
-                    htmlFor="chat_audio_mentions"
-                    className="font-normal cursor-pointer"
-                  >
-                    @mentions
-                  </Label>
-                  <p className="text-xs text-gray-500">
-                    When someone @mentions you or your role
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <input
-                  type="checkbox"
-                  id="chat_audio_starred_channels"
-                  checked={
-                    preferences.chat_audio_all_messages ||
-                    preferences.chat_audio_starred_channels ||
-                    false
-                  }
-                  onChange={(e) =>
-                    updatePreference(
-                      "chat_audio_starred_channels",
-                      e.target.checked
-                    )
-                  }
-                  disabled={preferences.chat_audio_all_messages}
-                  className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                />
-                <div className="flex-1 space-y-0.5">
-                  <Label
-                    htmlFor="chat_audio_starred_channels"
-                    className="font-normal cursor-pointer"
-                  >
-                    Starred channels
-                  </Label>
-                  <p className="text-xs text-gray-500">
-                    Messages in channels you've starred
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <input
-                  type="checkbox"
-                  id="chat_audio_direct_messages"
-                  checked={
-                    preferences.chat_audio_all_messages ||
-                    preferences.chat_audio_direct_messages ||
-                    false
-                  }
-                  onChange={(e) =>
-                    updatePreference(
-                      "chat_audio_direct_messages",
-                      e.target.checked
-                    )
-                  }
-                  disabled={preferences.chat_audio_all_messages}
-                  className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                />
-                <div className="flex-1 space-y-0.5">
-                  <Label
-                    htmlFor="chat_audio_direct_messages"
-                    className="font-normal cursor-pointer"
-                  >
-                    Direct messages
-                  </Label>
-                  <p className="text-xs text-gray-500">
-                    Private messages sent directly to you
-                  </p>
-                </div>
-              </div>
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-900">All messages in all channels</p>
+              <p className="text-xs text-muted-foreground">Every message will play a sound (overrides options below)</p>
             </div>
+            <Switch
+              checked={preferences.chat_audio_all_messages || false}
+              onCheckedChange={(checked) => updatePreference("chat_audio_all_messages", checked)}
+            />
           </div>
 
           <Separator />
 
-          <div className="flex items-start gap-3">
-            <input
-              type="checkbox"
-              id="chat_desktop_enabled"
-              checked={preferences.chat_desktop_enabled || false}
-              onChange={(e) =>
-                updatePreference("chat_desktop_enabled", e.target.checked)
-              }
-              className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-            />
-            <div className="flex-1 space-y-0.5">
-              <Label
-                htmlFor="chat_desktop_enabled"
-                className="font-normal cursor-pointer"
-              >
-                Desktop Notifications
-              </Label>
-              <p className="text-sm text-gray-500">
-                Show browser notifications for chat messages
-              </p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+          <p className="text-xs text-muted-foreground font-medium">Or choose specific types:</p>
 
-      <Card className="overflow-visible">
-        <CardHeader>
-          <div className="flex items-center gap-2">
-            <CardTitle>General Notifications</CardTitle>
-          </div>
-          <CardDescription>
-            Choose which notifications you want to receive
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="flex items-start gap-3">
-            <input
-              type="checkbox"
-              id="notif_chat_mentions"
-              checked={preferences.notif_chat_mentions || false}
-              onChange={(e) =>
-                updatePreference("notif_chat_mentions", e.target.checked)
-              }
-              className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-            />
-            <div className="flex-1 space-y-0.5">
-              <Label
-                htmlFor="notif_chat_mentions"
-                className="font-normal cursor-pointer"
-              >
-                Chat Mentions
-              </Label>
-              <p className="text-sm text-gray-500">
-                When someone @mentions you or your role
-              </p>
+          {[
+            { key: "chat_audio_replies" as const, label: "Replies to you", desc: "When someone replies to your message" },
+            { key: "chat_audio_mentions" as const, label: "@mentions", desc: "When someone @mentions you or your role" },
+            { key: "chat_audio_starred_channels" as const, label: "Starred channels", desc: "Messages in channels you've starred" },
+            { key: "chat_audio_direct_messages" as const, label: "Direct messages", desc: "Private messages sent directly to you" },
+          ].map(({ key, label, desc }) => (
+            <div key={key} className="flex items-center justify-between">
+              <div>
+                <p className={`text-sm ${preferences.chat_audio_all_messages ? "text-gray-400" : "text-gray-900"}`}>{label}</p>
+                <p className="text-xs text-muted-foreground">{desc}</p>
+              </div>
+              <Switch
+                checked={preferences.chat_audio_all_messages || preferences[key] || false}
+                onCheckedChange={(checked) => updatePreference(key, checked)}
+                disabled={preferences.chat_audio_all_messages}
+              />
             </div>
-          </div>
+          ))}
 
-          <div className="flex items-start gap-3">
-            <input
-              type="checkbox"
-              id="notif_payment_requests"
-              checked={preferences.notif_payment_requests || false}
-              onChange={(e) =>
-                updatePreference("notif_payment_requests", e.target.checked)
-              }
-              className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-            />
-            <div className="flex-1 space-y-0.5">
-              <Label
-                htmlFor="notif_payment_requests"
-                className="font-normal cursor-pointer"
-              >
-                Payment Requests
-              </Label>
-              <p className="text-sm text-gray-500">
-                New payment requests (admin)
-              </p>
-            </div>
-          </div>
+          <Separator />
 
-          <div className="flex items-start gap-3">
-            <input
-              type="checkbox"
-              id="notif_added_to_card"
-              checked={preferences.notif_added_to_card || false}
-              onChange={(e) =>
-                updatePreference("notif_added_to_card", e.target.checked)
-              }
-              className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-            />
-            <div className="flex-1 space-y-0.5">
-              <Label
-                htmlFor="notif_added_to_card"
-                className="font-normal cursor-pointer"
-              >
-                Added to Card/Task
-              </Label>
-              <p className="text-sm text-gray-500">
-                When you're assigned to a task
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3">
-            <input
-              type="checkbox"
-              id="notif_deadline_reminders"
-              checked={preferences.notif_deadline_reminders || false}
-              onChange={(e) =>
-                updatePreference("notif_deadline_reminders", e.target.checked)
-              }
-              className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-            />
-            <div className="flex-1 space-y-0.5">
-              <Label
-                htmlFor="notif_deadline_reminders"
-                className="font-normal cursor-pointer"
-              >
-                Deadline Reminders
-              </Label>
-              <p className="text-sm text-gray-500">
-                Upcoming deadline warnings
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3">
-            <input
-              type="checkbox"
-              id="notif_payment_confirmations"
-              checked={preferences.notif_payment_confirmations || false}
-              onChange={(e) =>
-                updatePreference(
-                  "notif_payment_confirmations",
-                  e.target.checked
-                )
-              }
-              className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-            />
-            <div className="flex-1 space-y-0.5">
-              <Label
-                htmlFor="notif_payment_confirmations"
-                className="font-normal cursor-pointer"
-              >
-                Payment Confirmations
-              </Label>
-              <p className="text-sm text-gray-500">
-                When payment has been sent
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3">
-            <input
-              type="checkbox"
-              id="notif_meeting_invitations"
-              checked={preferences.notif_meeting_invitations || false}
-              onChange={(e) =>
-                updatePreference("notif_meeting_invitations", e.target.checked)
-              }
-              className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-            />
-            <div className="flex-1 space-y-0.5">
-              <Label
-                htmlFor="notif_meeting_invitations"
-                className="font-normal cursor-pointer"
-              >
-                Meeting Invitations
-              </Label>
-              <p className="text-sm text-gray-500">
-                When added to meetings or events
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3">
-            <input
-              type="checkbox"
-              id="notif_task_assignments"
-              checked={preferences.notif_task_assignments || false}
-              onChange={(e) =>
-                updatePreference("notif_task_assignments", e.target.checked)
-              }
-              className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-            />
-            <div className="flex-1 space-y-0.5">
-              <Label
-                htmlFor="notif_task_assignments"
-                className="font-normal cursor-pointer"
-              >
-                Task Assignments
-              </Label>
-              <p className="text-sm text-gray-500">
-                When tasks are assigned to you
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3">
-            <input
-              type="checkbox"
-              id="notif_project_updates"
-              checked={preferences.notif_project_updates || false}
-              onChange={(e) =>
-                updatePreference("notif_project_updates", e.target.checked)
-              }
-              className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-            />
-            <div className="flex-1 space-y-0.5">
-              <Label
-                htmlFor="notif_project_updates"
-                className="font-normal cursor-pointer"
-              >
-                Project Updates
-              </Label>
-              <p className="text-sm text-gray-500">Important project changes</p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3">
-            <input
-              type="checkbox"
-              id="notif_system_messages"
-              checked={preferences.notif_system_messages || false}
-              onChange={(e) =>
-                updatePreference("notif_system_messages", e.target.checked)
-              }
-              className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-            />
-            <div className="flex-1 space-y-0.5">
-              <Label
-                htmlFor="notif_system_messages"
-                className="font-normal cursor-pointer"
-              >
-                System Messages
-              </Label>
-              <p className="text-sm text-gray-500">
-                Important system announcements
-              </p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <div className="flex items-center gap-2">
-            <Volume2 className="h-5 w-5 text-blue-600" />
-            <CardTitle className="text-lg font-bold text-gray-900">Audio Settings</CardTitle>
-          </div>
-          <CardDescription className="text-sm text-gray-600">Control notification sound volume</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
           <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label className="text-base font-semibold text-gray-900">Enable Sounds</Label>
-              <p className="text-sm text-gray-500">
-                Play sound for notifications
-              </p>
+            <div>
+              <p className="text-sm text-gray-900">Desktop Notifications</p>
+              <p className="text-xs text-muted-foreground">Show browser notifications for chat messages</p>
+            </div>
+            <Switch
+              checked={preferences.chat_desktop_enabled || false}
+              onCheckedChange={(checked) => updatePreference("chat_desktop_enabled", checked)}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* General Notifications Card */}
+      <div className="border border-gray-200 rounded-xl overflow-hidden">
+        <div className="px-6 py-4 flex items-center gap-3">
+          <div className="h-8 w-8 rounded-lg bg-gray-900 flex items-center justify-center">
+            <Bell className="h-4 w-4 text-white" />
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold text-gray-900">General Notifications</h2>
+            <p className="text-xs text-muted-foreground">Choose which notifications you want to receive</p>
+          </div>
+        </div>
+
+        <div className="border-t border-gray-200 px-6 py-4 space-y-4">
+          {[
+            { key: "notif_chat_mentions" as const, label: "Chat Mentions", desc: "When someone @mentions you or your role" },
+            { key: "notif_payment_requests" as const, label: "Payment Requests", desc: "New payment requests (admin)" },
+            { key: "notif_added_to_card" as const, label: "Added to Card/Task", desc: "When you're assigned to a task" },
+            { key: "notif_deadline_reminders" as const, label: "Deadline Reminders", desc: "Upcoming deadline warnings" },
+            { key: "notif_payment_confirmations" as const, label: "Payment Confirmations", desc: "When payment has been sent" },
+            { key: "notif_meeting_invitations" as const, label: "Meeting Invitations", desc: "When added to meetings or events" },
+            { key: "notif_task_assignments" as const, label: "Task Assignments", desc: "When tasks are assigned to you" },
+            { key: "notif_project_updates" as const, label: "Project Updates", desc: "Important project changes" },
+            { key: "notif_system_messages" as const, label: "System Messages", desc: "Important system announcements" },
+          ].map(({ key, label, desc }) => (
+            <div key={key} className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-900">{label}</p>
+                <p className="text-xs text-muted-foreground">{desc}</p>
+              </div>
+              <Switch
+                checked={preferences[key] || false}
+                onCheckedChange={(checked) => updatePreference(key, checked)}
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Audio Settings Card */}
+      <div className="border border-gray-200 rounded-xl overflow-hidden">
+        <div className="px-6 py-4 flex items-center gap-3">
+          <div className="h-8 w-8 rounded-lg bg-gray-900 flex items-center justify-center">
+            <Volume2 className="h-4 w-4 text-white" />
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold text-gray-900">Audio Settings</h2>
+            <p className="text-xs text-muted-foreground">Control notification sound volume</p>
+          </div>
+        </div>
+
+        <div className="border-t border-gray-200 px-6 py-4 space-y-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium text-gray-900">Enable Sounds</p>
+              <p className="text-xs text-muted-foreground">Play sound for notifications</p>
             </div>
             <Switch
               checked={preferences.audio_enabled}
-              onCheckedChange={(checked) =>
-                updatePreference("audio_enabled", checked)
-              }
+              onCheckedChange={(checked) => updatePreference("audio_enabled", checked)}
             />
           </div>
 
           {preferences.audio_enabled && (
             <>
-              <div className="space-y-4">
+              <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <Label className="text-base font-semibold text-gray-900">Volume</Label>
-                  <span className="text-sm text-gray-500">
+                  <p className="text-sm text-gray-900">Volume</p>
+                  <span className="text-xs text-muted-foreground tabular-nums">
                     {Math.round(preferences.audio_volume * 100)}%
                   </span>
                 </div>
@@ -677,151 +381,172 @@ export default function NotificationSettingsPage() {
                 />
               </div>
 
-              <button
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
                 onClick={testSound}
-                className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-white border border-gray-300 rounded-lg text-base font-normal text-gray-900 hover:bg-gray-50 hover:border-gray-400 transition-colors"
+                className="w-full"
               >
-                <Volume2 className="h-4 w-4" />
+                <Volume2 className="h-4 w-4 mr-2" />
                 Test Sound
-              </button>
+              </Button>
             </>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
-      <Card>
-        <CardHeader>
-          <div className="flex items-center gap-2">
-            <Mail className="h-5 w-5 text-blue-600" />
-            <CardTitle>Email Notifications</CardTitle>
+      {/* Email Notifications Card */}
+      <div className="border border-gray-200 rounded-xl overflow-hidden">
+        <div className="px-6 py-4 flex items-center gap-3">
+          <div className="h-8 w-8 rounded-lg bg-gray-900 flex items-center justify-center">
+            <Mail className="h-4 w-4 text-white" />
           </div>
-          <CardDescription>
-            Control which notifications trigger emails
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
+          <div>
+            <h2 className="text-sm font-semibold text-gray-900">Email Notifications</h2>
+            <p className="text-xs text-muted-foreground">Control which notifications trigger emails</p>
+          </div>
+        </div>
+
+        <div className="border-t border-gray-200 px-6 py-4 space-y-4">
           <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label>High Priority</Label>
-              <p className="text-sm text-gray-500">
-                Payment requests, deadline warnings, mentions
-              </p>
+            <div>
+              <p className="text-sm text-gray-900">High Priority</p>
+              <p className="text-xs text-muted-foreground">Payment requests, deadline warnings, mentions</p>
             </div>
             <Switch
               checked={preferences.email_high_priority}
-              onCheckedChange={(checked) =>
-                updatePreference("email_high_priority", checked)
-              }
+              onCheckedChange={(checked) => updatePreference("email_high_priority", checked)}
             />
           </div>
 
           <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label>Medium Priority</Label>
-              <p className="text-sm text-gray-500">
-                Task assignments, project updates, payments sent
-              </p>
+            <div>
+              <p className="text-sm text-gray-900">Medium Priority</p>
+              <p className="text-xs text-muted-foreground">Task assignments, project updates, payments sent</p>
             </div>
             <Switch
               checked={preferences.email_medium_priority}
-              onCheckedChange={(checked) =>
-                updatePreference("email_medium_priority", checked)
-              }
+              onCheckedChange={(checked) => updatePreference("email_medium_priority", checked)}
             />
           </div>
 
           <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label>Low Priority</Label>
-              <p className="text-sm text-gray-500">
-                System announcements, general updates
-              </p>
+            <div>
+              <p className="text-sm text-gray-900">Low Priority</p>
+              <p className="text-xs text-muted-foreground">System announcements, general updates</p>
             </div>
             <Switch
               checked={preferences.email_low_priority}
-              onCheckedChange={(checked) =>
-                updatePreference("email_low_priority", checked)
-              }
+              onCheckedChange={(checked) => updatePreference("email_low_priority", checked)}
             />
           </div>
 
           <Separator />
 
-          <div className="space-y-4">
-            <Label className="text-base font-semibold text-gray-900">Email Digest Frequency</Label>
+          <div className="space-y-3">
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Email Digest Frequency</p>
             <RadioGroup
               value={preferences.email_digest_frequency}
-              onValueChange={(value) =>
-                updatePreference("email_digest_frequency", value)
-              }
+              onValueChange={(value) => updatePreference("email_digest_frequency", value)}
+              className="space-y-2"
             >
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem 
-                  value="immediate" 
-                  id="immediate" 
-                  className="border-gray-300 data-[state=checked]:border-blue-600 data-[state=checked]:text-blue-600"
-                />
-                <Label
-                  htmlFor="immediate"
-                  className="font-normal cursor-pointer text-gray-900"
-                >
-                  Immediate (send emails right away)
-                </Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem 
-                  value="daily" 
-                  id="daily"
-                  className="border-gray-300 data-[state=checked]:border-blue-600 data-[state=checked]:text-blue-600"
-                />
-                <Label htmlFor="daily" className="font-normal cursor-pointer text-gray-900">
-                  Daily digest (once per day)
-                </Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem 
-                  value="weekly" 
-                  id="weekly"
-                  className="border-gray-300 data-[state=checked]:border-blue-600 data-[state=checked]:text-blue-600"
-                />
-                <Label htmlFor="weekly" className="font-normal cursor-pointer text-gray-900">
-                  Weekly digest (once per week)
-                </Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem 
-                  value="never" 
-                  id="never"
-                  className="border-gray-300 data-[state=checked]:border-blue-600 data-[state=checked]:text-blue-600"
-                />
-                <Label htmlFor="never" className="font-normal cursor-pointer text-gray-900">
-                  Never (no email notifications)
-                </Label>
-              </div>
+              {[
+                { value: "immediate", label: "Immediate (send emails right away)" },
+                { value: "daily", label: "Daily digest (once per day)" },
+                { value: "weekly", label: "Weekly digest (once per week)" },
+                { value: "never", label: "Never (no email notifications)" },
+              ].map(({ value, label }) => (
+                <div key={value} className="flex items-center space-x-2">
+                  <RadioGroupItem value={value} id={value} />
+                  <Label htmlFor={value} className="font-normal cursor-pointer text-sm text-gray-900">
+                    {label}
+                  </Label>
+                </div>
+              ))}
             </RadioGroup>
           </div>
-        </CardContent>
-      </Card>
-
-      <div className="flex justify-end">
-        <button
-          onClick={savePreferences}
-          disabled={saving}
-          className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 rounded-lg text-base font-semibold text-white hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-blue-600 transition-colors shadow-sm"
-        >
-          {saving ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Saving...
-            </>
-          ) : (
-            <>
-              <Save className="h-4 w-4" />
-              Save Changes
-            </>
-          )}
-        </button>
+        </div>
       </div>
+
+      {/* Save Footer */}
+      <div className="px-6 py-3 flex items-center justify-between">
+        <div>
+          {hasUnsavedChanges && (
+            <p className="text-xs text-amber-600 font-medium">You have unsaved changes</p>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          {hasUnsavedChanges && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowDiscardDialog(true)}
+              disabled={saving}
+            >
+              Discard
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="dark"
+            size="sm"
+            onClick={savePreferences}
+            disabled={saving || !hasUnsavedChanges}
+          >
+            {saving ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Saving...
+              </>
+            ) : (
+              "Save Changes"
+            )}
+          </Button>
+        </div>
+      </div>
+
+      <Dialog open={showDiscardDialog} onOpenChange={(open) => {
+        if (!open) {
+          setShowDiscardDialog(false);
+          setPendingNavigation(null);
+        }
+      }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Discard Changes</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to discard your unsaved changes?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setShowDiscardDialog(false);
+                setPendingNavigation(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              className="bg-red-600 text-white hover:bg-red-700"
+              onClick={() => {
+                handleDiscard();
+                setShowDiscardDialog(false);
+                if (pendingNavigation) {
+                  const nav = pendingNavigation;
+                  setPendingNavigation(null);
+                  router.push(nav);
+                }
+              }}
+            >
+              Discard
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

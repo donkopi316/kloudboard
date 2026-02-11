@@ -48,6 +48,8 @@ export interface PlatformConfig {
   description: string;
   metrics: string[];
   hasRevenue: boolean;
+  /** True when revenue is our estimate (e.g. X/Twitter), not provided by the platform. */
+  revenueIsEstimated?: boolean;
 }
 
 export const PLATFORM_CONFIGS: Record<SocialPlatform, PlatformConfig> = {
@@ -103,12 +105,13 @@ export const PLATFORM_CONFIGS: Record<SocialPlatform, PlatformConfig> = {
     bgColor: 'bg-gray-50',
     borderColor: 'border-gray-200',
     description: 'Connect your X account to track followers and impressions',
-    metrics: ['followers', 'impressions', 'engagement', 'posts'],
-    hasRevenue: false,
+    metrics: ['followers', 'impressions', 'engagement', 'posts', 'revenue'],
+    hasRevenue: true,
+    revenueIsEstimated: true,
   },
 };
 
-export const ALL_PLATFORMS: SocialPlatform[] = ['youtube', 'instagram', 'tiktok', 'facebook', 'twitter'];
+export const ALL_PLATFORMS: SocialPlatform[] = ['youtube', 'instagram', 'tiktok', 'twitter'];
 
 export function formatNumber(num: number): string {
   if (num >= 1_000_000_000) {

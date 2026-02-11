@@ -1,57 +1,53 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
-export function KanbanSkeleton() {
+function SkeletonCard({ hasImage }: { hasImage?: boolean }) {
   return (
-    <div className="flex-1 p-8 bg-gray-50/50 min-h-full flex flex-col">
-      <div className="w-full flex-1 flex flex-col">
-        <div className="flex-1 min-h-0 relative">
-          <div className="flex h-full gap-5 overflow-x-auto pb-4">
-            {[...Array(5)].map((_, i) => (
-              <div
-                key={i}
-                className="flex flex-col w-80 flex-shrink-0 bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden"
-              >
-                <div className="px-3 py-3 border-b border-[#f0f1f3] bg-gray-100">
-                  <div className="flex items-center justify-between gap-2">
-                    <Skeleton className="h-4 w-24" />
-                    <Skeleton className="h-3 w-12" />
-                  </div>
-                </div>
-
-                <div className="flex-1 p-3 space-y-3 bg-gray-50/50">
-                  {[...Array(i === 0 ? 4 : i === 1 ? 3 : i === 2 ? 2 : i === 3 ? 3 : 1)].map((_, cardIndex) => (
-                    <div
-                      key={cardIndex}
-                      className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden"
-                    >
-                      {cardIndex === 0 && i < 2 ? (
-                        <>
-                          <Skeleton className="h-32 w-full rounded-none" />
-                          <div className="p-3 space-y-2">
-                            <Skeleton className="h-4 w-3/4" />
-                            <div className="flex items-center gap-2">
-                              <Skeleton className="h-3 w-16" />
-                              <Skeleton className="h-3 w-12 ml-auto" />
-                            </div>
-                          </div>
-                        </>
-                      ) : (
-                        <div className="p-3 space-y-2">
-                          <Skeleton className="h-4 w-3/4" />
-                          <Skeleton className="h-3 w-full" />
-                          <div className="flex items-center gap-2 pt-1">
-                            <Skeleton className="h-3 w-16" />
-                            <Skeleton className="h-3 w-12 ml-auto" />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
+    <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
+      {hasImage && <Skeleton className="h-[120px] w-full rounded-none" />}
+      <div className="px-3 py-2.5 space-y-2">
+        <div className="flex items-start gap-2">
+          <Skeleton className="h-[14px] w-[14px] rounded-full mt-[3px] shrink-0" />
+          <Skeleton className="h-4 w-3/4" />
         </div>
+        <div className="flex items-center gap-2 ml-[22px]">
+          <Skeleton className="h-3 w-14" />
+          <Skeleton className="h-3 w-10" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function KanbanSkeleton() {
+  const columns = [
+    { cards: [false, false, true] },
+    { cards: [true, false] },
+    { cards: [false, false, false] },
+    { cards: [false] },
+  ];
+
+  return (
+    <div className="flex-1 min-h-full flex">
+      <div className="inline-flex gap-6 min-h-full pb-4">
+        {columns.map((col, i) => (
+          <div
+            key={i}
+            className="flex flex-col w-[340px] flex-shrink-0 rounded-xl px-2.5 py-2.5 bg-gray-100/80"
+          >
+            {/* Column header */}
+            <div className="flex items-center gap-1.5 mb-2.5">
+              <Skeleton className="h-[14px] w-[14px] rounded-full" />
+              <Skeleton className="h-4 w-20" />
+            </div>
+
+            {/* Cards */}
+            <div className="flex-1 space-y-1.5">
+              {col.cards.map((hasImage, cardIndex) => (
+                <SkeletonCard key={cardIndex} hasImage={hasImage} />
+              ))}
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );

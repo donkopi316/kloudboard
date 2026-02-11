@@ -39,6 +39,7 @@ import { DayView } from "@/components/calendar/views/day-view";
 import { isSameDay, parseISO, format, startOfMinute, isEqual } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth-context";
+import { useProjectPermissions } from "@/hooks/use-project-permissions";
 interface VideoEvent {
   id: string;
   title: string;
@@ -98,6 +99,9 @@ function CalendarPageContent() {
   const { toast } = useToast();
   const router = useRouter();
   const user = useAuth();
+  const { can } = useProjectPermissions(currentProjectId);
+  // Only fetch when Economy is accessible (sidebar) AND user has can_view_economy (backend check)
+  const canViewEconomy = can("page_economy") && can("economy_view_overview");
   const notifiedStartKeysRef = useRef<Set<string>>(new Set());
   const supabase = createClient();
 
@@ -267,10 +271,12 @@ function CalendarPageContent() {
     }
     fetchMeetings();
     fetchCalendarEvents();
-    if (filters.expenses) {
+    if (filters.expenses && canViewEconomy) {
       fetchRecurringExpenses();
+    } else if (!canViewEconomy) {
+      setRecurringExpenses([]);
     }
-  }, [currentProjectId, filters.videos, filters.expenses]);
+  }, [currentProjectId, filters.videos, filters.expenses, canViewEconomy]);
 
   useEffect(() => {
     const combinedEvents: any[] = [];
@@ -451,7 +457,7 @@ function CalendarPageContent() {
   };
 
   const fetchRecurringExpenses = async () => {
-    if (!currentProjectId) return;
+    if (!currentProjectId || !canViewEconomy) return;
 
     try {
       const expenseEvents: CalendarEvent[] = [];

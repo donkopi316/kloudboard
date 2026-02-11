@@ -98,6 +98,7 @@ export function fromDbPermissions(
 export function getDefaultLegacyPermissions(tier: RoleTier): LegacyDbPermissions {
   const isAdmin = tier === 'admin' || tier === 'owner';
   const isFreelancer = tier === 'freelancer';
+  const isGuest = tier === 'guest';
 
   return {
     role_tier: tier === 'owner' ? 'admin' : tier as 'admin' | 'freelancer' | 'guest',
@@ -106,21 +107,21 @@ export function getDefaultLegacyPermissions(tier: RoleTier): LegacyDbPermissions
     can_view_dashboard: isAdmin,
     can_view_expenses: isAdmin,
     can_view_income: isAdmin,
-    can_view_chat: true,
+    can_view_chat: true, // Guest has chat access (send/delete own via new permissions)
     can_view_team: isAdmin,
-    can_view_videos: true,
+    can_view_videos: !isGuest,
     can_view_settings: isAdmin,
     can_manage_team: isAdmin,
     can_manage_settings: isAdmin,
     can_view_economy: isAdmin,
-    can_view_wallet: isAdmin || isFreelancer,
+    can_view_wallet: (isAdmin || isFreelancer) && !isGuest,
     can_approve_payouts: isAdmin,
     can_execute_payouts: isAdmin,
     can_complete_videos: isAdmin,
-    can_create_videos: isAdmin || isFreelancer,
-    can_edit_videos: true,
+    can_create_videos: (isAdmin || isFreelancer) && !isGuest,
+    can_edit_videos: (isAdmin || isFreelancer) && !isGuest,
     can_delete_videos: isAdmin,
-    can_move_videos: true,
+    can_move_videos: (isAdmin || isFreelancer) && !isGuest,
   };
 }
 

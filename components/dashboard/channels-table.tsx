@@ -48,8 +48,10 @@ export function ChannelsTable({ connections, stats, onRefresh, isRefreshing }: C
   };
 
   const getRevenueMetric = (connection: SocialConnection, channelStats?: SocialChannelStats) => {
-    if (!channelStats || connection.platform !== 'youtube') return null;
-    
+    if (!channelStats) return null;
+    const config = PLATFORM_CONFIGS[connection.platform];
+    if (!config?.hasRevenue) return null;
+
     return {
       label: "Revenue",
       value: formatRevenue(channelStats.estimated_revenue || 0)

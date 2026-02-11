@@ -1,5 +1,25 @@
 import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
 
+let sharedAudioContext: AudioContext | null = null;
+
+/**
+ * Unlock audio for playback. Call this from a user gesture (e.g. click) before
+ * playing sounds so the browser allows playback. Safe to call multiple times.
+ */
+export function unlockAudioForPlayback(): void {
+  if (typeof window === "undefined") return;
+  try {
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    if (!sharedAudioContext) sharedAudioContext = new Ctx();
+    if (sharedAudioContext.state === "suspended") {
+      sharedAudioContext.resume();
+    }
+  } catch {
+    // Ignore
+  }
+}
+
 export function shouldShowNotification(
   notificationType: string,
   preferences: NotificationPreferences | null
@@ -160,36 +180,27 @@ export function playChatSound(preferences: NotificationPreferences | null) {
       return;
     }
 
+    unlockAudioForPlayback();
+
     let volume = preferences ? getAudioVolume(preferences) : 0.5;
     if (typeof volume !== 'number' || !isFinite(volume)) {
       volume = 0.5;
     }
-    console.log('🔊 Playing notification sound at volume:', volume);
 
     const audio = new Audio('/chatsound.mp3');
     audio.volume = volume;
-
-    audio.addEventListener('canplaythrough', () => {
-      console.log('🔊 Audio loaded and ready to play');
-    });
-
-    audio.addEventListener('playing', () => {
-      console.log('🔊 Audio is now playing');
-    });
-
-    audio.addEventListener('error', (e) => {
-      console.error('🔊 Audio error event:', e);
-    });
 
     const playPromise = audio.play();
 
     if (playPromise !== undefined) {
       playPromise
-        .then(() => {
-          console.log('🔊 Audio playback started successfully');
-        })
+        .then(() => { })
         .catch((error) => {
-          console.error('🔊 Error playing chat sound:', error.message);
+          const msg = error?.message ?? String(error);
+          const isUserGestureRequired = /didn't interact|user didn't interact|interact with the document/i.test(msg);
+          if (!isUserGestureRequired) {
+            console.error('🔊 Error playing chat sound:', msg);
+          }
           playFallbackTone(volume);
         });
     }
@@ -200,25 +211,39 @@ export function playChatSound(preferences: NotificationPreferences | null) {
 
 function playFallbackTone(volume: number = 0.3) {
   try {
-    console.log('🔊 Playing fallback tone...');
-    const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-    const oscillator = audioContext.createOscillator();
-    const gainNode = audioContext.createGain();
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    const audioContext = sharedAudioContext ?? new Ctx();
+    if (!sharedAudioContext) sharedAudioContext = audioContext;
 
-    oscillator.connect(gainNode);
-    gainNode.connect(audioContext.destination);
+    const playTone = () => {
+      try {
+        const oscillator = audioContext.createOscillator();
+        const gainNode = audioContext.createGain();
 
-    oscillator.frequency.value = 800;
-    oscillator.type = 'sine';
+        oscillator.connect(gainNode);
+        gainNode.connect(audioContext.destination);
 
-    gainNode.gain.setValueAtTime(0, audioContext.currentTime);
-    gainNode.gain.linearRampToValueAtTime(volume, audioContext.currentTime + 0.01);
-    gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
+        oscillator.frequency.value = 800;
+        oscillator.type = 'sine';
 
-    oscillator.start(audioContext.currentTime);
-    oscillator.stop(audioContext.currentTime + 0.3);
-    console.log('🔊 Fallback tone played');
-  } catch (fallbackError) {
-    console.error('🔊 Fallback sound also failed:', fallbackError);
+        gainNode.gain.setValueAtTime(0, audioContext.currentTime);
+        gainNode.gain.linearRampToValueAtTime(volume, audioContext.currentTime + 0.01);
+        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
+
+        oscillator.start(audioContext.currentTime);
+        oscillator.stop(audioContext.currentTime + 0.3);
+      } catch {
+        // Ignore
+      }
+    };
+
+    if (audioContext.state === 'suspended') {
+      audioContext.resume().then(playTone).catch(() => { });
+    } else {
+      playTone();
+    }
+  } catch {
+    // Ignore
   }
 }

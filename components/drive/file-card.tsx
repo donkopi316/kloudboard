@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { DriveFile } from "@/lib/types/drive.types";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Folder, File, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FileVideo, FileAudio, FileText, FileSpreadsheet, FileCode, Play, Presentation, Share2, FolderInput, Eye } from "lucide-react";
+import { Folder, File, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FileVideo, FileAudio, FileText, FileSpreadsheet, FileCode, Play, Presentation, Share2, FolderInput } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -14,15 +15,17 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
-const isImage = (mimeType?: string) => mimeType?.startsWith("image/");
+const IMAGE_EXTENSIONS = /\.(png|jpe?g|gif|webp|bmp|svg|ico)(\?|$)/i;
+const isImage = (mimeType?: string, fileName?: string) =>
+  mimeType?.startsWith("image/") || (!!fileName && IMAGE_EXTENSIONS.test(fileName));
 const isVideo = (mimeType?: string) => mimeType?.startsWith("video/");
 const isAudio = (mimeType?: string) => mimeType?.startsWith("audio/");
 const isPdf = (mimeType?: string) => mimeType === "application/pdf";
-const isSpreadsheet = (mimeType?: string) => 
+const isSpreadsheet = (mimeType?: string) =>
   mimeType?.includes("spreadsheet") || mimeType?.includes("excel") || mimeType === "text/csv";
-const isDocument = (mimeType?: string) => 
+const isDocument = (mimeType?: string) =>
   mimeType?.includes("document") || mimeType?.includes("word") || mimeType === "text/plain";
-const isCode = (mimeType?: string) => 
+const isCode = (mimeType?: string) =>
   mimeType?.includes("javascript") || mimeType?.includes("json") || mimeType?.includes("html") || mimeType?.includes("css");
 const isKloudboardDoc = (mimeType?: string) => mimeType === "application/kloudboard.document";
 
@@ -31,29 +34,33 @@ interface FileCardProps {
   selected: boolean;
   onSelect: () => void;
   onOpen: () => void;
+  /** When set, opening uses client-side Link navigation (no full page refresh). Used for Kloudboard docs. */
+  docHref?: string;
   onReview?: () => void;
   onDownload?: () => void;
   onRename?: () => void;
   onMove?: () => void;
   onDelete?: () => void;
   onShare?: () => void;
+  onUnshare?: () => void;
+  onStar?: () => void;
 }
 
-export function FileCard({ file, selected, onSelect, onOpen, onReview, onDownload, onRename, onMove, onDelete, onShare }: FileCardProps) {
+export function FileCard({ file, selected, onSelect, onOpen, docHref, onReview, onDownload, onRename, onMove, onDelete, onShare, onUnshare, onStar }: FileCardProps) {
   const [imageError, setImageError] = useState(false);
   const mimeType = file.mime_type || file.mimeType;
-  
-  const showImagePreview = isImage(mimeType) && file.url && !imageError;
+
+  const showImagePreview = isImage(mimeType, file.name) && file.url && !imageError;
   const showVideoPreview = isVideo(mimeType) && file.url && !imageError;
 
   const getFileIcon = () => {
     if (isKloudboardDoc(mimeType)) {
       return (
         <svg viewBox="0 0 48 48" className="h-8 w-8">
-          <path fill="#2196F3" d="M37,45H11c-1.657,0-3-1.343-3-3V6c0-1.657,1.343-3,3-3h19l10,10v29C40,43.657,38.657,45,37,45z"/>
-          <path fill="#BBDEFB" d="M40,13H30V3L40,13z"/>
-          <path fill="#1565C0" d="M30,13l10,10V13H30z"/>
-          <path fill="#E3F2FD" d="M15,23h18v2H15V23z M15,27h18v2H15V27z M15,31h18v2H15V31z M15,35h10v2H15V35z"/>
+          <path fill="#2196F3" d="M37,45H11c-1.657,0-3-1.343-3-3V6c0-1.657,1.343-3,3-3h19l10,10v29C40,43.657,38.657,45,37,45z" />
+          <path fill="#BBDEFB" d="M40,13H30V3L40,13z" />
+          <path fill="#1565C0" d="M30,13l10,10V13H30z" />
+          <path fill="#E3F2FD" d="M15,23h18v2H15V23z M15,27h18v2H15V27z M15,31h18v2H15V31z M15,35h10v2H15V35z" />
         </svg>
       );
     }
@@ -66,14 +73,15 @@ export function FileCard({ file, selected, onSelect, onOpen, onReview, onDownloa
     return <File className="h-8 w-8 text-muted-foreground" />;
   };
 
-  const handleClick = () => {
+  const handleClick = (e: React.MouseEvent) => {
     // For folders: double-click to open, single click to select
-    // For files: single click to open
     if (file.type === "folder") {
       onSelect();
-    } else {
-      onOpen();
+      return;
     }
+    // For doc files with docHref, Link handles navigation (client-side); do not call onOpen
+    if (docHref) return;
+    onOpen();
   };
 
   const handleDoubleClick = () => {
@@ -83,17 +91,19 @@ export function FileCard({ file, selected, onSelect, onOpen, onReview, onDownloa
     }
   };
 
-  return (
-    <div
-      className={cn(
-        "group relative flex flex-col rounded-lg border border-[#E4E7EB] bg-white p-2 transition-all cursor-pointer",
-        "hover:bg-gray-50",
-        selected && "border-gray-400 bg-gray-50"
-      )}
-      onClick={handleClick}
-      onDoubleClick={handleDoubleClick}
-    >
-      <div className="absolute left-1 top-1 z-10" onClick={(e) => e.stopPropagation()}>
+  const cardClassName = cn(
+    "group relative flex flex-col rounded-lg border border-[#E4E7EB] bg-white p-2 transition-all cursor-pointer",
+    "hover:bg-gray-50",
+    selected && "border-gray-400 bg-gray-50"
+  );
+
+  // Checkbox and dropdown stay OUTSIDE any Link so clicking them only toggles selection / opens menu (no navigation)
+  const checkboxAndDropdown = (
+    <>
+      <div
+        className="absolute left-1 top-1 z-10"
+        onClick={(e) => e.stopPropagation()}
+      >
         <Checkbox
           checked={selected}
           onCheckedChange={onSelect}
@@ -117,40 +127,61 @@ export function FileCard({ file, selected, onSelect, onOpen, onReview, onDownloa
               <ExternalLink className="h-4 w-4 mr-2" />
               Open
             </DropdownMenuItem>
-            {file.type === "file" && (
-              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onDownload?.(); }}>
+            {file.type === "file" && onDownload && (
+              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onDownload(); }}>
                 <Download className="h-4 w-4 mr-2" />
                 Download
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onRename?.(); }}>
-              <Pencil className="h-4 w-4 mr-2" />
-              Rename
-            </DropdownMenuItem>
+            {onRename && (
+              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onRename(); }}>
+                <Pencil className="h-4 w-4 mr-2" />
+                Rename
+              </DropdownMenuItem>
+            )}
+            {file.type === "file" && onStar && (
+              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onStar(); }}>
+                <Star className={cn("h-4 w-4 mr-2 transition-none", file.starred && "fill-yellow-500 text-yellow-500")} />
+                {file.starred ? "Remove from favorites" : "Favorite"}
+              </DropdownMenuItem>
+            )}
             {file.type === "file" && onMove && (
               <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onMove(); }}>
                 <FolderInput className="h-4 w-4 mr-2" />
                 Move to...
               </DropdownMenuItem>
             )}
-            {file.type === "folder" && onShare && (
+            {file.type === "folder" && (file.shared && onUnshare ? (
+              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onUnshare(); }}>
+                <Share2 className="h-4 w-4 mr-2" />
+                Unshare
+              </DropdownMenuItem>
+            ) : !file.shared && onShare ? (
               <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onShare(); }}>
                 <Share2 className="h-4 w-4 mr-2" />
                 Share
               </DropdownMenuItem>
+            ) : null)}
+            {onDelete && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="text-[#ef4444] focus:text-[#ef4444] focus:bg-[#FEF2F2]"
+                  onClick={(e) => { e.stopPropagation(); onDelete(); }}
+                >
+                  <Trash2 className="h-4 w-4 mr-2 text-[#ef4444]" />
+                  Delete
+                </DropdownMenuItem>
+              </>
             )}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem 
-              className="text-[#ef4444] focus:text-[#ef4444] focus:bg-[#FEF2F2]"
-              onClick={(e) => { e.stopPropagation(); onDelete?.(); }}
-            >
-              <Trash2 className="h-4 w-4 mr-2 text-[#ef4444]" />
-              Delete
-            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+    </>
+  );
 
+  const cardMainContent = (
+    <>
       <div className="relative mb-1.5 flex aspect-square items-center justify-center rounded-md bg-gray-50 border border-[#E4E7EB] overflow-hidden">
         {file.type === "folder" ? (
           <Folder className="h-8 w-8 text-primary" fill="currentColor" />
@@ -187,33 +218,47 @@ export function FileCard({ file, selected, onSelect, onOpen, onReview, onDownloa
           getFileIcon()
         )}
 
-        {/* Review button for files */}
-        {file.type === "file" && onReview && (
-          <div
-            className="absolute bottom-1 right-1 z-10 opacity-0 group-hover:opacity-100 transition-opacity"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 bg-white/90 hover:bg-white shadow-sm"
-              onClick={onReview}
-            >
-              <Eye className="h-3.5 w-3.5 text-gray-700" />
-            </Button>
-          </div>
-        )}
+        {/* Review button removed - images/videos open review on click, documents open directly */}
       </div>
 
       <div className="flex items-start gap-1">
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-medium leading-tight text-gray-900">{file.name}</p>
         </div>
-        <div className="flex gap-0.5">
-          {file.starred && <Star className="h-3 w-3 shrink-0 fill-yellow-500 text-yellow-500" />}
+        <div className="flex gap-0.5 items-center">
+          {file.type === "file" && onStar ? (
+            <button
+              onClick={(e) => { e.stopPropagation(); onStar(); }}
+              className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-yellow-500 hover:bg-yellow-50 transition-colors"
+              title={file.starred ? "Unstar" : "Star"}
+              aria-label={file.starred ? "Unstar" : "Star"}
+            >
+              <Star className={cn("h-3 w-3 transition-none", file.starred && "fill-yellow-500 text-yellow-500")} />
+            </button>
+          ) : file.starred ? (
+            <Star className="h-3 w-3 shrink-0 transition-none fill-yellow-500 text-yellow-500" />
+          ) : null}
           {file.shared && <Users className="h-3 w-3 shrink-0 text-muted-foreground" />}
         </div>
       </div>
+    </>
+  );
+
+  if (docHref && file.type !== "folder") {
+    return (
+      <div className={cardClassName}>
+        {checkboxAndDropdown}
+        <Link href={docHref} className="flex flex-col flex-1 min-w-0">
+          {cardMainContent}
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className={cardClassName} onClick={handleClick} onDoubleClick={handleDoubleClick}>
+      {checkboxAndDropdown}
+      {cardMainContent}
     </div>
   );
 }

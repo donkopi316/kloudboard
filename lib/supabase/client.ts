@@ -39,7 +39,7 @@ export function createClient() {
           return response;
         } catch (error: any) {
           clearTimeout(timeoutId);
-          
+
           // Handle connection errors gracefully
           if (error.name === 'AbortError') {
             console.warn('Supabase request timeout:', url);
@@ -48,7 +48,7 @@ export function createClient() {
           } else {
             console.warn('Supabase fetch error:', error.message);
           }
-          
+
           throw error;
         }
       },

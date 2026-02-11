@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, type ComponentType } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -24,14 +24,15 @@ import {
   CalendarDays,
   FolderOpen,
   LineChart,
-  Wallet,
-  Users2,
   SlidersHorizontal,
   MessageCircle,
+  FileText,
+  Lock,
 } from "lucide-react";
 import { BoardIcon } from "@/components/icons/board-icon";
 import { cn } from "@/lib/utils";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import type { PermissionKey } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/client";
 import { tokenCall } from "@/lib/axios";
 import {
@@ -48,6 +49,7 @@ import { playChatSound } from "@/lib/notifications/notification-helpers";
 import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
 import { useAuth } from "@/contexts/auth-context";
 import { GlobalSearchModal, useGlobalSearch } from "@/components/global-search-modal";
+import { preloadDashboardView } from "@/components/dashboard/dashboard-tabs";
 import {
   Popover,
   PopoverContent,
@@ -144,6 +146,7 @@ export function DashboardSidebar({
   const router = useRouter();
   const supabase = createClient();
   const { user } = useAuth();
+  const { can, loading: permissionsLoading } = useProjectPermissions(currentProjectId ?? null);
 
   useEffect(() => {
     if (user?.user?.id) {
@@ -265,31 +268,62 @@ export function DashboardSidebar({
     router.refresh();
   };
 
-  // Navigation items
-  const navItems = [
-    { icon: Home, label: "Dashboard", path: "/dashboard" },
-    { icon: Search, label: "Search", action: "search", shortcut: isMac ? "⌘K" : "Ctrl+K" },
-    { divider: true },
-    {
-      icon: MessagesSquare,
-      label: "Chat",
-      path: "/dashboard/chat",
-      badge: chatCatchUpCount > 0 ? chatCatchUpCount : undefined,
-    },
-    { icon: BoardIcon, label: "Board", path: "/dashboard/board" },
-    { icon: CalendarDays, label: "Calendar", path: "/dashboard/calendar" },
-    {
-      icon: FolderOpen,
-      label: "Drive",
-      path: currentProjectId
-        ? `/dashboard/projects/${currentProjectId}/drive`
-        : "/dashboard/drive",
-    },
-    { icon: LineChart, label: "Economy", path: "/dashboard/economy" },
-    { icon: Wallet, label: "Payouts", path: "/dashboard/payouts" },
-    { icon: Users2, label: "Members", path: "/dashboard/team" },
-    { icon: SlidersHorizontal, label: "Settings", path: "/dashboard/settings" },
-  ];
+  // Navigation items with optional permission key (no key = always visible, e.g. Search)
+  // tabKey: used to preload dashboard view chunk on hover for faster tab switch
+  type NavIcon = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
+  const allNavItems: Array<
+    | { divider: true }
+    | {
+      icon: NavIcon;
+      label: string;
+      path?: string;
+      action?: string;
+      shortcut?: string;
+      badge?: number;
+      permissionKey?: PermissionKey;
+      tabKey?: string;
+    }
+  > = [
+      { icon: Home, label: "Dashboard", path: "/dashboard", permissionKey: "page_dashboard", tabKey: "" },
+      { icon: Search, label: "Search", action: "search", shortcut: isMac ? "⌘K" : "Ctrl+K" },
+      { divider: true },
+      {
+        icon: MessagesSquare,
+        label: "Chat",
+        path: "/dashboard/chat",
+        badge: chatCatchUpCount > 0 ? chatCatchUpCount : undefined,
+        permissionKey: "page_chat",
+        tabKey: "chat",
+      },
+      { icon: BoardIcon, label: "Board", path: "/dashboard/board", permissionKey: "page_board", tabKey: "board" },
+      { icon: CalendarDays, label: "Calendar", path: "/dashboard/calendar", permissionKey: "page_calendar", tabKey: "calendar" },
+      {
+        icon: FolderOpen,
+        label: "Drive",
+        path: currentProjectId
+          ? `/dashboard/projects/${currentProjectId}/drive`
+          : "/dashboard/drive",
+        permissionKey: "page_drive",
+        tabKey: "drive",
+      },
+      { icon: FileText, label: "Templates", path: "/dashboard/templates", permissionKey: "page_templates", tabKey: "templates" },
+      { icon: LineChart, label: "Economy", path: "/dashboard/economy", permissionKey: "page_economy", tabKey: "economy" },
+      { icon: SlidersHorizontal, label: "Settings", path: "/dashboard/settings", permissionKey: "page_settings", tabKey: "settings" },
+    ];
+
+  // Show all items; when a project is selected and permissions are loaded, mark items without access as inactive
+  const navItems = allNavItems;
+
+  const hasAccess = (item: (typeof allNavItems)[number]): boolean => {
+    if ("divider" in item) return true;
+    if (!("permissionKey" in item) || item.permissionKey == null) return true;
+    if (item.permissionKey === "page_drive") {
+      return can("page_drive") && (can("drive_view_files") || can("drive_upload_files"));
+    }
+    return can(item.permissionKey);
+  };
+
+  const isItemInactive = currentProjectId && !permissionsLoading;
 
   // Nav Item Component
   const NavItem = ({
@@ -298,19 +332,50 @@ export function DashboardSidebar({
     path,
     badge,
     shortcut,
+    tabKey,
+    inactive = false,
   }: {
     icon: any;
     label: string;
     path: string;
     badge?: number;
     shortcut?: string;
+    tabKey?: string;
+    inactive?: boolean;
   }) => {
-    const active = isActive(path);
+    const active = !inactive && isActive(path);
+
+    if (inactive) {
+      return (
+        <div
+          className={cn(
+            "w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] text-muted-foreground/50 cursor-not-allowed select-none"
+          )}
+          aria-disabled
+          title="You don't have access"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+          onKeyDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+          role="presentation"
+        >
+          <Icon size={18} strokeWidth={1.25} className="shrink-0 opacity-50" />
+          <span className="flex-1 truncate">{label}</span>
+          <Lock className="size-3.5 shrink-0 opacity-50" aria-hidden />
+        </div>
+      );
+    }
 
     return (
       <Link
         href={path}
         onClick={() => setMobileOpen(false)}
+        onMouseEnter={() => tabKey !== undefined && preloadDashboardView(tabKey)}
+        onFocus={() => tabKey !== undefined && preloadDashboardView(tabKey)}
         className={cn(
           "w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] transition-all duration-150",
           active
@@ -343,8 +408,8 @@ export function DashboardSidebar({
         <div className="px-3 pt-2 pb-1">
           {projects.length === 0 ? (
             <div className="w-full flex items-center gap-2.5 px-3 py-2.5">
-              <Skeleton className="h-7 w-7 rounded-lg shrink-0" />
-              <Skeleton className="h-4 flex-1" />
+              <Skeleton className="h-7 w-7 rounded-lg shrink-0 bg-gray-200/80" />
+              <Skeleton className="h-4 flex-1 bg-gray-200/80" />
             </div>
           ) : (
             <DropdownMenu open={projectDropdownOpen} onOpenChange={setProjectDropdownOpen}>
@@ -379,7 +444,7 @@ export function DashboardSidebar({
                   <ChevronDown size={16} className="text-muted-foreground shrink-0 group-hover:text-gray-600 transition-colors" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-56 p-1.5">
+              <DropdownMenuContent align="start" sideOffset={0} className="w-56 p-1.5">
                 {projects.map((project) => {
                   const isSelected = project.id === currentProjectId;
                   return (
@@ -423,7 +488,7 @@ export function DashboardSidebar({
                     </DropdownMenuItem>
                   );
                 })}
-                <DropdownMenuSeparator className="my-1.5" />
+                <DropdownMenuSeparator className="my-0.5" />
                 <DropdownMenuItem
                   onClick={() => handleProjectChange("__new__")}
                   className="cursor-pointer h-9 px-2.5 rounded-md text-muted-foreground"
@@ -437,7 +502,7 @@ export function DashboardSidebar({
         </div>
 
         {/* Main Navigation */}
-        <div className="flex-1 overflow-y-auto px-3 pt-0 pb-4">
+        <div className="flex-1 overflow-y-auto px-3 pt-1 pb-4">
           <div className="space-y-0.5">
             {navItems.map((item, index) => {
               if ('divider' in item) {
@@ -460,6 +525,7 @@ export function DashboardSidebar({
                   </button>
                 );
               }
+              const inactive = Boolean(isItemInactive && "permissionKey" in item && item.permissionKey != null && !hasAccess(item));
               return (
                 <NavItem
                   key={item.path}
@@ -468,6 +534,8 @@ export function DashboardSidebar({
                   path={item.path!}
                   badge={item.badge}
                   shortcut={item.shortcut}
+                  tabKey={"tabKey" in item ? item.tabKey : undefined}
+                  inactive={inactive}
                 />
               );
             })}
@@ -582,7 +650,7 @@ export function DashboardSidebar({
       </aside>
 
       {/* Global Search Modal */}
-      <GlobalSearchModal open={searchOpen} onOpenChange={setSearchOpen} />
+      <GlobalSearchModal open={searchOpen} onOpenChange={setSearchOpen} currentProjectId={currentProjectId} />
     </>
   );
 }

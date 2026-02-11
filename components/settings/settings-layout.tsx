@@ -5,10 +5,11 @@ import { cn } from "@/lib/utils";
 import Link from "next/link";
 import {
   Users,
-  Shield,
   Info,
   CreditCard,
 } from "lucide-react";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { PermissionKey } from "@/lib/permissions";
 
 interface SettingsSection {
   id: string;
@@ -20,7 +21,8 @@ interface SettingItem {
   id: string;
   label: string;
   icon: any;
-  ownerOnly?: boolean;
+  /** Permission key required to see this item. If omitted, always visible. */
+  requiredPermission?: PermissionKey;
   href?: string;
 }
 
@@ -44,50 +46,47 @@ const settingsSections: SettingsSection[] = [
         id: "members",
         label: "Project Members",
         icon: Users,
-        ownerOnly: false,
-      },
-      {
-        id: "roles",
-        label: "Permission Templates",
-        icon: Shield,
-        ownerOnly: true,
+        requiredPermission: "team_view_members",
       },
       {
         id: "billing",
         label: "Billing",
         icon: CreditCard,
-        ownerOnly: true,
+        requiredPermission: "settings_manage_billing",
       },
     ],
   },
-
 ];
 
 interface SettingsLayoutProps {
   children: ReactNode;
   currentSection: string;
   isOwner: boolean;
+  can: (key: PermissionKey) => boolean;
 }
 
-export function SettingsLayout({ children, currentSection, isOwner }: SettingsLayoutProps) {
+export function SettingsLayout({ children, currentSection, isOwner, can }: SettingsLayoutProps) {
   return (
-    <div className="flex flex-1 min-h-0 bg-[#FAFAFA] p-6">
-      <div className="flex flex-1 overflow-hidden rounded-2xl border border-[#e2e5e9] bg-white shadow-sm">
-        <aside className="w-60 flex flex-col border-r border-[#e2e5e9] shrink-0 bg-[#f8fafc]">
-          <div className="flex-1 overflow-y-auto">
-            <nav className="space-y-6 px-4 pt-6 pb-4">
+    <div className="flex h-full overflow-hidden bg-[#fbfbfb]">
+      {/* Sidebar — mirrors DriveSidebar structure */}
+      <aside className="w-[280px] h-full flex-shrink-0 p-3 pr-0 bg-[#fbfbfb]">
+        <div className="h-full min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+          <ScrollArea className="flex-1 min-h-0">
+            <div className="px-3 pt-3 pb-4">
               {settingsSections.map((section) => {
                 const visibleItems = section.items.filter(
-                  (item) => !item.ownerOnly || isOwner
+                  (item) => !item.requiredPermission || can(item.requiredPermission)
                 );
                 if (visibleItems.length === 0) return null;
 
                 return (
-                  <div key={section.id} className="space-y-1">
-                    <p className="text-[11px] font-bold text-[#6b7280] uppercase tracking-wider mb-3 px-3">
-                      {section.label}
-                    </p>
-                    <div className="space-y-1">
+                  <div key={section.id} className="mb-3">
+                    <div className="px-2 py-1.5">
+                      <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide">
+                        {section.label}
+                      </span>
+                    </div>
+                    <div className="space-y-px">
                       {visibleItems.map((item) => {
                         const Icon = item.icon;
                         const isActive = currentSection === item.id;
@@ -96,17 +95,19 @@ export function SettingsLayout({ children, currentSection, isOwner }: SettingsLa
                             key={item.id}
                             href={item.href || `/dashboard/settings?section=${item.id}`}
                             className={cn(
-                              "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-200 h-10",
+                              "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left transition-all duration-150",
                               isActive
-                                ? "bg-[#2463EB] text-white font-medium"
-                                : "text-[#4b5563] hover:bg-white hover:text-[#111827]"
+                                ? "bg-gray-100"
+                                : "hover:bg-gray-50"
                             )}
                           >
-                            <Icon className={cn(
-                              "h-4 w-4 shrink-0",
-                              isActive ? "text-white" : "text-[#9ca3af]"
-                            )} />
-                            <span>{item.label}</span>
+                            <Icon size={16} className={cn("flex-shrink-0", isActive ? "text-gray-700" : "text-gray-400")} />
+                            <span className={cn(
+                              "text-[13px]",
+                              isActive ? "font-medium text-gray-900" : "text-gray-700"
+                            )}>
+                              {item.label}
+                            </span>
                           </Link>
                         );
                       })}
@@ -114,16 +115,17 @@ export function SettingsLayout({ children, currentSection, isOwner }: SettingsLa
                   </div>
                 );
               })}
-            </nav>
-          </div>
-        </aside>
+            </div>
+          </ScrollArea>
+        </div>
+      </aside>
 
-        <main className="flex-1 overflow-y-auto bg-white">
-          <div className="p-8">
-            {children}
-          </div>
-        </main>
-      </div>
+      {/* Main content — scrollable */}
+      <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
+        <div className="flex-1 overflow-y-auto px-8 py-5">
+          {children}
+        </div>
+      </main>
     </div>
   );
 }
