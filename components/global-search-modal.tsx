@@ -78,17 +78,17 @@ const pageDefinitions: Array<{
   path: string;
   permissionKey?: PermissionKey;
 }> = [
-  { id: "dashboard", title: "Dashboard", icon: LayoutGrid, path: "/dashboard", permissionKey: "page_dashboard" },
-  { id: "chats", title: "Chats", icon: Inbox, path: "/dashboard/chat", permissionKey: "page_chat" },
-  { id: "board", title: "Board", icon: BoardIcon, path: "/dashboard/board", permissionKey: "page_board" },
-  { id: "calendar", title: "Calendar", icon: CalendarDays, path: "/dashboard/calendar", permissionKey: "page_calendar" },
-  { id: "drive", title: "Drive", icon: FolderOpen, path: "/dashboard/drive", permissionKey: "page_drive" },
-  { id: "economy", title: "Economy", icon: LineChart, path: "/dashboard/economy", permissionKey: "page_economy" },
-  { id: "payouts", title: "Payouts", icon: Wallet, path: "/dashboard/payouts", permissionKey: "page_economy" },
-  { id: "members", title: "Members", icon: Users2, path: "/dashboard/team", permissionKey: "page_team" },
-  { id: "settings", title: "Settings", icon: SlidersHorizontal, path: "/dashboard/settings", permissionKey: "page_settings" },
-  { id: "templates", title: "Templates", icon: FileText, path: "/dashboard/templates", permissionKey: "page_templates" },
-];
+    { id: "dashboard", title: "Dashboard", icon: LayoutGrid, path: "/dashboard", permissionKey: "page_dashboard" },
+    { id: "chats", title: "Chats", icon: Inbox, path: "/dashboard/chat", permissionKey: "page_chat" },
+    { id: "board", title: "Board", icon: BoardIcon, path: "/dashboard/board", permissionKey: "page_board" },
+    { id: "calendar", title: "Calendar", icon: CalendarDays, path: "/dashboard/calendar", permissionKey: "page_calendar" },
+    { id: "drive", title: "Drive", icon: FolderOpen, path: "/dashboard/drive", permissionKey: "page_drive" },
+    { id: "economy", title: "Economy", icon: LineChart, path: "/dashboard/economy", permissionKey: "page_economy" },
+    { id: "payouts", title: "Payouts", icon: Wallet, path: "/dashboard/payouts", permissionKey: "page_economy" },
+    { id: "members", title: "Members", icon: Users2, path: "/dashboard/team", permissionKey: "page_team" },
+    { id: "settings", title: "Settings", icon: SlidersHorizontal, path: "/dashboard/settings", permissionKey: "page_settings" },
+    { id: "templates", title: "Templates", icon: FileText, path: "/dashboard/templates", permissionKey: "page_templates" },
+  ];
 
 export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: GlobalSearchModalProps) {
   const [query, setQuery] = useState("");
@@ -203,9 +203,9 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
     const isPageInactive = (p: (typeof pageDefinitions)[number]) =>
       Boolean(
         projectId &&
-          !permissionsLoading &&
-          p.permissionKey != null &&
-          !hasAccessToPage(p.permissionKey)
+        !permissionsLoading &&
+        p.permissionKey != null &&
+        !hasAccessToPage(p.permissionKey)
       );
     const pageItems: SearchItem[] = pageDefinitions
       .filter((p) => p.id !== currentPage?.id) // Don't show current page

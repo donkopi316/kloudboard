@@ -19,6 +19,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useProject } from "@/hooks/use-project";
 import { useBoard } from "@/hooks/use-board";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import type { PermissionKey } from "@/lib/permissions/types";
 import { PageAccessDenied } from "@/components/page-access-denied";
 
 function BoardPageContent() {
@@ -252,7 +253,7 @@ function BoardPageContent() {
               onEditVideo={handleEditVideo}
               onManageChecklists={handleManageTemplates}
               previewMode={previewMode}
-              can={can}
+              can={(permission) => can(permission as PermissionKey)}
             />
           )}
         </div>
@@ -275,7 +276,7 @@ function BoardPageContent() {
           onSuccess={handleSuccess}
           previewMode={previewMode}
           previewVariant={previewVariant}
-          can={can}
+          can={(permission) => can(permission as PermissionKey)}
         />
       )}
 

@@ -13,6 +13,7 @@ import {
   PageContentFullHeight,
 } from "@/components/page-layout";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import type { PermissionKey } from "@/lib/permissions/types";
 import { PageAccessDenied } from "@/components/page-access-denied";
 import { Lock, MessageSquare, FolderPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -256,7 +257,7 @@ export default function ChatPage() {
           userId={userId}
           isOwner={isOwner}
           teamMembers={teamMembers}
-          can={can}
+          can={(permission) => can(permission as PermissionKey)}
         />
       </PageContentFullHeight>
     </PageLayout>

@@ -442,8 +442,8 @@ export default function PayoutsPage() {
                         fontSize: 12,
                         boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
                       }}
-                      formatter={(value: number, name: string) => [
-                        formatCurrency(value),
+                      formatter={(value: number | undefined, name: string | undefined) => [
+                        value != null ? formatCurrency(value) : "—",
                         name === "paid" ? "Paid" : "Pending",
                       ]}
                       cursor={{ fill: "rgba(0,0,0,0.03)" }}

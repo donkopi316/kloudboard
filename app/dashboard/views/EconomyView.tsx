@@ -6,6 +6,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import type { PermissionKey } from "@/lib/permissions/types";
 import { useEconomyData, PayoutTab } from "@/hooks/use-economy-data";
 import { Loader2, FolderPlus, DollarSign, ChevronRight } from "lucide-react";
 import { PayoutLineWithDetails } from "@/lib/types/economy.types";
@@ -443,7 +444,7 @@ export default function EconomyPage() {
             showAdminSections={isAdmin}
             pendingApprovalsCount={pendingApprovalsCount}
             pendingPayoutsCount={pendingPayoutsCount}
-            can={can}
+            can={(permission) => can(permission as PermissionKey)}
           />
           <div className="flex-1 overflow-y-auto">
             {activeSection === "dashboard" && (
