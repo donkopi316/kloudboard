@@ -16,34 +16,38 @@ import { useAuth } from "@/contexts/auth-context";
 
 export default function PricingPage() {
     const [isAnnual, setIsAnnual] = useState(false);
-    const [user, setUser] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [checkoutLoading, setCheckoutLoading] = useState(false);
     const [subscriptionPlan, setSubscriptionPlan] = useState<string | null>(null);
     const router = useRouter();
     const supabase = createClient();
     const { toast } = useToast();
+    const { user } = useAuth();
 
     useEffect(() => {
-        async function getUser() {
-            const user = useAuth();
-            setUser(user);
+        if (!user) {
+            setLoading(false);
+            return;
+        }
+        const userId = user.user?.id ?? user.id;
+        if (!userId) {
+            setLoading(false);
+            return;
+        }
+        async function fetchSubscription() {
+            const { data: userData } = await supabase
+                .from('users')
+                .select('subscription_plan, subscription_status')
+                .eq('id', userId)
+                .single();
 
-            if (user) {
-                const { data: userData } = await supabase
-                    .from('users')
-                    .select('subscription_plan, subscription_status')
-                    .eq('id', user.user.id)
-                    .single();
-
-                if (userData?.subscription_status === 'active') {
-                    setSubscriptionPlan(userData.subscription_plan);
-                }
+            if (userData?.subscription_status === 'active') {
+                setSubscriptionPlan(userData.subscription_plan);
             }
             setLoading(false);
         }
-        getUser();
-    }, [supabase]);
+        fetchSubscription();
+    }, [user, supabase]);
 
     const teamMemberPrice = 20;
     const teamMemberAnnual = 200;

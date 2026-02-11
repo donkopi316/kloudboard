@@ -120,7 +120,7 @@ export default function NotificationSettingsPage() {
 
   const fetchPreferences = async () => {
     try {
-      const response = await normalCall.get("/api/notifications/preferences");
+      const response = await normalCall.get("/notifications/preferences");
 
       if (response.status === 200 && response.data) {
         const preferences = response.data.preferences || response.data;
@@ -146,6 +146,18 @@ export default function NotificationSettingsPage() {
     }
   };
 
+  // Keys allowed by the backend UpdateNotificationPreferencesDto (avoid sending unknown props)
+  const ALLOWED_PREFERENCE_KEYS = [
+    'chat_audio_preference', 'chat_audio_all_messages', 'chat_audio_replies', 'chat_audio_mentions',
+    'chat_audio_starred_channels', 'chat_audio_direct_messages', 'chat_desktop_enabled',
+    'notif_chat_mentions', 'notif_payment_requests', 'notif_added_to_card', 'notif_deadline_reminders',
+    'notif_system_messages', 'notif_payment_confirmations', 'notif_meeting_invitations',
+    'notif_task_assignments', 'notif_project_updates', 'notif_payment_sent', 'notif_meeting_added',
+    'email_high_priority', 'email_medium_priority', 'email_low_priority', 'email_digest_frequency',
+    'email_payment_requests', 'email_added_to_card', 'email_payment_sent', 'email_meeting_added',
+    'email_system_announcement', 'audio_enabled', 'audio_volume',
+  ] as const;
+
   const savePreferences = async () => {
     if (!preferences) return;
 
@@ -153,47 +165,45 @@ export default function NotificationSettingsPage() {
     try {
       const { id, user_id, created_at, updated_at, ...updateData } = preferences;
 
-      const sanitizedData: any = {};
-      Object.keys(updateData).forEach((key) => {
-        const value = (updateData as any)[key];
+      const sanitizedData: Record<string, unknown> = {};
+      for (const key of ALLOWED_PREFERENCE_KEYS) {
+        if (!(key in updateData)) continue;
+        const value = (updateData as Record<string, unknown>)[key];
         if (typeof value === 'string' && (value === 'true' || value === 'false')) {
           sanitizedData[key] = value === 'true';
         } else {
           sanitizedData[key] = value;
         }
-      });
+      }
 
-      const response = await normalCall.put("/api/notifications/preferences", sanitizedData);
+      const response = await normalCall.put("/notifications/preferences", sanitizedData);
 
       if (response.status === 200 && response.data) {
-        const savedPreferences = response.data.preferences || response.data;
-        setOriginalPreferences(savedPreferences);
+        const savedPreferences = response.data.preferences || response.data.data || response.data;
+        const hasValidPrefs = savedPreferences && typeof savedPreferences === 'object' && 'user_id' in savedPreferences;
+        if (hasValidPrefs) {
+          setOriginalPreferences(savedPreferences);
+          setPreferences(savedPreferences);
+        }
         setHasUnsavedChanges(false);
         toast({
           title: "Saved",
           description: "Notification preferences updated successfully",
         });
+        // Refetch from server to ensure we have persisted state
+        await fetchPreferences();
       }
     } catch (error: any) {
       console.error("Error saving preferences:", error);
       if (error?.response?.data) {
         console.error("Error details:", error.response.data);
       }
-      if (error?.response?.status === 404) {
-        setOriginalPreferences(preferences);
-        setHasUnsavedChanges(false);
-        toast({
-          title: "Saved",
-          description: "Notification preferences updated successfully",
-        });
-      } else {
-        const errorMessage = error?.response?.data?.message || error?.message || "Failed to save notification preferences";
-        toast({
-          title: "Error",
-          description: errorMessage,
-          variant: "destructive",
-        });
-      }
+      const errorMessage = error?.response?.data?.message || error?.message || "Failed to save notification preferences";
+      toast({
+        title: "Error",
+        description: errorMessage,
+        variant: "destructive",
+      });
     } finally {
       setSaving(false);
     }
