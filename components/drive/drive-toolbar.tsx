@@ -34,8 +34,8 @@ interface DriveToolbarProps {
   onSortOrderChange: (order: SortOrder) => void;
   selectedCount: number;
   onClearSelection: () => void;
-  onUpload: () => void;
-  onCreateFolder: () => void;
+  onUpload?: () => void;
+  onCreateFolder?: () => void;
   onCreateDocument?: () => void;
   onDownloadSelected?: () => void;
   onDeleteSelected?: () => void;
@@ -44,6 +44,7 @@ interface DriveToolbarProps {
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
   showNewButton?: boolean;
+  showDownloadSelected?: boolean;
 }
 
 export function DriveToolbar({
@@ -65,6 +66,7 @@ export function DriveToolbar({
   searchQuery = "",
   onSearchChange,
   showNewButton = true,
+  showDownloadSelected = true,
 }: DriveToolbarProps) {
   return (
     <div className="flex flex-col border-b border-[#E4E7EB]">
@@ -114,26 +116,30 @@ export function DriveToolbar({
                 <span>{selectedCount} selected</span>
               </Button>
               <div className="h-6 w-px bg-[#E4E7EB]" />
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-9"
-                onClick={onDownloadSelected}
-              >
-                Download
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-9 text-destructive hover:text-destructive"
-                onClick={onDeleteSelected}
-              >
-                Delete
-              </Button>
+              {showDownloadSelected && onDownloadSelected && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-9"
+                  onClick={onDownloadSelected}
+                >
+                  Download
+                </Button>
+              )}
+              {onDeleteSelected && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-9 text-destructive hover:text-destructive"
+                  onClick={onDeleteSelected}
+                >
+                  Delete
+                </Button>
+              )}
             </>
           ) : (
             <>
-              {showNewButton && (
+              {showNewButton && (onCreateFolder || onCreateDocument) && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -146,26 +152,32 @@ export function DriveToolbar({
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="w-48">
-                    <DropdownMenuItem onClick={onCreateFolder}>
-                      <FolderPlus className="h-4 w-4 mr-2" />
-                      New Folder
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => onCreateDocument?.()}>
-                      <FileText className="h-4 w-4 mr-2 text-blue-500" />
-                      Document
-                    </DropdownMenuItem>
+                    {onCreateFolder && (
+                      <DropdownMenuItem onClick={onCreateFolder}>
+                        <FolderPlus className="h-4 w-4 mr-2" />
+                        New Folder
+                      </DropdownMenuItem>
+                    )}
+                    {(onCreateFolder && onCreateDocument) && <DropdownMenuSeparator />}
+                    {onCreateDocument && (
+                      <DropdownMenuItem onClick={onCreateDocument}>
+                        <FileText className="h-4 w-4 mr-2 text-blue-500" />
+                        Document
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
-              <Button
-                size="sm"
-                onClick={onUpload}
-                className="h-9 gap-2 bg-gray-900 text-white hover:bg-gray-800"
-              >
-                <Upload className="h-4 w-4" />
-                <span className="hidden sm:inline">Upload</span>
-              </Button>
+              {onUpload && (
+                <Button
+                  size="sm"
+                  onClick={onUpload}
+                  className="h-9 gap-2 bg-gray-900 text-white hover:bg-gray-800"
+                >
+                  <Upload className="h-4 w-4" />
+                  <span className="hidden sm:inline">Upload</span>
+                </Button>
+              )}
             </>
           )}
         </div>

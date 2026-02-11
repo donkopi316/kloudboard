@@ -22,9 +22,10 @@ interface DayViewProps {
     onRangeSelect?: (start: Date, end: Date) => void;
     onClearDragState?: () => void;
     onNewEvent: () => void;
+    showNewEventButton?: boolean;
 }
 
-export function DayView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearDragState, onNewEvent }: DayViewProps) {
+export function DayView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearDragState, onNewEvent, showNewEventButton = true }: DayViewProps) {
     const router = useRouter();
     const { currentDate, events, filters, setFilters, view, setView, navigatePrevious, navigateNext, navigateToday } = useCalendar();
     const [dragStart, setDragStart] = useState<{ hour: number, minute: number } | null>(null);
@@ -253,13 +254,15 @@ export function DayView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearD
                         </Select>
                     </ClientOnly>
 
-                    <Button
-                        onClick={onNewEvent}
-                        className="h-9 gap-2 bg-gray-900 text-white hover:bg-gray-800"
-                    >
-                        <Plus className="h-4 w-4" />
-                        New event
-                    </Button>
+                    {showNewEventButton && (
+                        <Button
+                            onClick={onNewEvent}
+                            className="h-9 gap-2 bg-gray-900 text-white hover:bg-gray-800"
+                        >
+                            <Plus className="h-4 w-4" />
+                            New event
+                        </Button>
+                    )}
                 </div>
             </div>
 

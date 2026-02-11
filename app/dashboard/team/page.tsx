@@ -292,7 +292,7 @@ export default function TeamPage() {
                     </div>
                     Team Members
                   </h3>
-                  {isOwner && (
+                  {canManageTeam && (
                     <Button
                       size="sm"
                       className="h-9 gap-2 rounded-xl"
@@ -409,7 +409,7 @@ export default function TeamPage() {
                                 Expires {getExpiresIn(invitation.expires_at)}
                               </p>
                             </div>
-                            {isOwner && (
+                            {canManageTeam && (
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -433,7 +433,7 @@ export default function TeamPage() {
               </div>
 
               {/* Quick Actions */}
-              {isOwner && (
+              {canManageTeam && (
                 <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
                   <div className="px-5 py-4 border-b border-gray-100">
                     <h3 className="text-sm font-semibold">Quick Actions</h3>
@@ -455,7 +455,7 @@ export default function TeamPage() {
       </PageContent>
 
       {/* Invite Dialog */}
-      {isOwner && (
+      {canManageTeam && (
         <InviteMemberDialog
           projectId={currentProjectId}
           onInviteSent={() => loadTeamData(currentProjectId)}

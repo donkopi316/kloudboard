@@ -4,7 +4,7 @@ export const dynamic = "force-dynamic";
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { getSafeSession } from "@/lib/supabase/client";
 import { DocumentEditor } from "@/components/drive/document-editor";
 import { ShareDocumentModal } from "@/components/drive/share-document-modal";
 import { Loader2, Share2, MoreHorizontal, AlertCircle, FileDown, Trash2 } from "lucide-react";
@@ -46,7 +46,6 @@ export default function DocumentPage() {
   const params = useParams();
   const router = useRouter();
   const { toast } = useToast();
-  const supabase = createClient();
 
   const projectId = params.projectId as string;
   const fileId = params.fileId as string;
@@ -74,13 +73,19 @@ export default function DocumentPage() {
   useEffect(() => {
     async function loadDocument() {
       try {
-        const { data, error } = await supabase
-          .from("drive_files")
-          .select("*")
-          .eq("id", fileId)
-          .single();
+        const session = await getSafeSession();
+        const headers: HeadersInit = { "Content-Type": "application/json" };
+        if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
 
-        if (error) throw error;
+        const res = await fetch(`/api/projects/${projectId}/drive/files/${fileId}`, {
+          credentials: "include",
+          headers,
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || `Failed to load (${res.status})`);
+        }
+        const { file: data } = await res.json();
         setFile(data);
         setDocumentName(data.name.replace(/\.(doc|docx|kloudboard)$/i, ""));
         setLastSaved(new Date(data.updated_at));
@@ -96,20 +101,28 @@ export default function DocumentPage() {
     }
 
     loadDocument();
-  }, [fileId, supabase, toast]);
+  }, [fileId, projectId, toast]);
 
   const saveContent = useCallback(async (content: any) => {
     if (!file) return;
 
-    const { error } = await supabase
-      .from("drive_files")
-      .update({
-        document_content: content,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", fileId);
+    try {
+      const session = await getSafeSession();
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
 
-    if (error) {
+      const res = await fetch(`/api/projects/${projectId}/drive/files/${fileId}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({ document_content: content }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to save");
+      }
+      setLastSaved(new Date());
+    } catch (error) {
       console.error("Error saving document:", error);
       toast({
         title: "Failed to save",
@@ -118,9 +131,7 @@ export default function DocumentPage() {
       });
       throw error;
     }
-
-    setLastSaved(new Date());
-  }, [file, fileId, supabase, toast]);
+  }, [file, fileId, projectId, toast]);
 
   const handleSaveStatusChange = useCallback((status: "idle" | "pending" | "saving" | "saved" | "error") => {
     setSaveStatus(status);
@@ -218,12 +229,19 @@ export default function DocumentPage() {
 
     setIsDeleting(true);
     try {
-      const { error } = await supabase
-        .from("drive_files")
-        .delete()
-        .eq("id", fileId);
+      const session = await getSafeSession();
+      const headers: HeadersInit = {};
+      if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
 
-      if (error) throw error;
+      const res = await fetch(`/api/projects/${projectId}/drive/files/${fileId}`, {
+        method: "DELETE",
+        credentials: "include",
+        headers,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to delete");
+      }
 
       toast({ title: "Document deleted" });
       router.push(`/dashboard/projects/${projectId}/drive`);
@@ -234,7 +252,7 @@ export default function DocumentPage() {
       setIsDeleting(false);
       setDeleteDialogOpen(false);
     }
-  }, [deleteConfirmText, fileId, projectId, router, supabase, toast]);
+  }, [deleteConfirmText, fileId, projectId, router, toast]);
 
   const saveName = async () => {
     if (!file || !documentName.trim()) return;
@@ -246,12 +264,20 @@ export default function DocumentPage() {
     }
 
     try {
-      const { error } = await supabase
-        .from("drive_files")
-        .update({ name: newName })
-        .eq("id", fileId);
+      const session = await getSafeSession();
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
 
-      if (error) throw error;
+      const res = await fetch(`/api/projects/${projectId}/drive/files/${fileId}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({ name: newName }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to rename");
+      }
       setFile({ ...file, name: newName });
       setIsEditing(false);
       toast({ title: "Document renamed" });

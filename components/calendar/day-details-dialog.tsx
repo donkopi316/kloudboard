@@ -42,6 +42,9 @@ interface DayDetailsDialogProps {
   onAddEvent: () => void;
   onEditEvent: (event: Event) => void;
   onDeleteEvent: (eventId: string) => void;
+  canAddEvent?: boolean;
+  canEditEvents?: boolean;
+  canDeleteEvents?: boolean;
 }
 
 const EVENT_TYPE_CONFIG = {
@@ -88,6 +91,9 @@ export function DayDetailsDialog({
   onAddEvent,
   onEditEvent,
   onDeleteEvent,
+  canAddEvent = true,
+  canEditEvents = true,
+  canDeleteEvents = true,
 }: DayDetailsDialogProps) {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const { toast } = useToast();
@@ -152,17 +158,19 @@ export function DayDetailsDialog({
 
         <div className="p-6 pt-4 space-y-4">
           {events.length === 0 ? (
-            <EmptyState onAddEvent={onAddEvent} />
+            <EmptyState onAddEvent={onAddEvent} canAddEvent={canAddEvent} />
           ) : (
             <EventList
               events={events}
               deletingId={deletingId}
               onEdit={onEditEvent}
               onDelete={handleDelete}
+              canEdit={canEditEvents}
+              canDelete={canDeleteEvents}
             />
           )}
 
-          {events.length > 0 && (
+          {events.length > 0 && canAddEvent && (
             <Button
               onClick={onAddEvent}
               variant="outline"
@@ -178,21 +186,23 @@ export function DayDetailsDialog({
   );
 }
 
-function EmptyState({ onAddEvent }: { onAddEvent: () => void }) {
+function EmptyState({ onAddEvent, canAddEvent = true }: { onAddEvent: () => void; canAddEvent?: boolean }) {
   return (
     <div className="text-center py-12">
       <div className="w-14 h-14 mx-auto mb-4 bg-gray-100 rounded-2xl flex items-center justify-center">
         <CalendarIcon className="h-6 w-6 text-gray-400" />
       </div>
       <p className="text-gray-500 text-[13px] mb-4">No events scheduled</p>
-      <Button
-        onClick={onAddEvent}
-        size="sm"
-        className="rounded-xl bg-gray-900 text-white hover:bg-gray-800"
-      >
-        <Plus className="mr-2 h-4 w-4" />
-        Add Event
-      </Button>
+      {canAddEvent && (
+        <Button
+          onClick={onAddEvent}
+          size="sm"
+          className="rounded-xl bg-gray-900 text-white hover:bg-gray-800"
+        >
+          <Plus className="mr-2 h-4 w-4" />
+          Add Event
+        </Button>
+      )}
     </div>
   );
 }
@@ -202,9 +212,11 @@ interface EventListProps {
   deletingId: string | null;
   onEdit: (event: Event) => void;
   onDelete: (eventId: string, eventType: string) => void;
+  canEdit?: boolean;
+  canDelete?: boolean;
 }
 
-function EventList({ events, deletingId, onEdit, onDelete }: EventListProps) {
+function EventList({ events, deletingId, onEdit, onDelete, canEdit = true, canDelete = true }: EventListProps) {
   return (
     <div className="space-y-2 max-h-[400px] overflow-y-auto pr-1">
       {events.map((event) => (
@@ -214,6 +226,8 @@ function EventList({ events, deletingId, onEdit, onDelete }: EventListProps) {
           isDeleting={deletingId === event.uniqueKey}
           onEdit={onEdit}
           onDelete={onDelete}
+          canEdit={canEdit}
+          canDelete={canDelete}
         />
       ))}
     </div>
@@ -225,11 +239,14 @@ interface EventCardProps {
   isDeleting: boolean;
   onEdit: (event: Event) => void;
   onDelete: (eventId: string, eventType: string) => void;
+  canEdit?: boolean;
+  canDelete?: boolean;
 }
 
-function EventCard({ event, isDeleting, onEdit, onDelete }: EventCardProps) {
+function EventCard({ event, isDeleting, onEdit, onDelete, canEdit = true, canDelete = true }: EventCardProps) {
   const config = EVENT_TYPE_CONFIG[event.type];
   const IconComponent = config.icon;
+  const showActions = event.type === "reminder" && (canEdit || canDelete);
 
   return (
     <div className="p-4 rounded-xl border border-gray-100 bg-gray-50/50 hover:bg-gray-50 transition-all duration-200 group relative">
@@ -239,12 +256,14 @@ function EventCard({ event, isDeleting, onEdit, onDelete }: EventCardProps) {
           config={config}
           IconComponent={IconComponent}
         />
-        {event.type === "reminder" && (
+        {showActions && (
           <EventActions
             event={event}
             isDeleting={isDeleting}
             onEdit={onEdit}
             onDelete={onDelete}
+            canEdit={canEdit}
+            canDelete={canDelete}
           />
         )}
       </div>
@@ -289,6 +308,8 @@ interface EventActionsProps {
   isDeleting: boolean;
   onEdit: (event: Event) => void;
   onDelete: (eventId: string, eventType: string) => void;
+  canEdit?: boolean;
+  canDelete?: boolean;
 }
 
 function EventActions({
@@ -296,32 +317,38 @@ function EventActions({
   isDeleting,
   onEdit,
   onDelete,
+  canEdit = true,
+  canDelete = true,
 }: EventActionsProps) {
   return (
     <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-7 w-7 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg"
-        onClick={() => onEdit(event)}
-        aria-label="Edit event"
-      >
-        <Edit2 className="h-3.5 w-3.5" />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-7 w-7 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg"
-        onClick={() => onDelete(event.uniqueKey, event.type)}
-        disabled={isDeleting}
-        aria-label="Delete event"
-      >
-        {isDeleting ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        ) : (
-          <Trash2 className="h-3.5 w-3.5" />
-        )}
-      </Button>
+      {canEdit && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg"
+          onClick={() => onEdit(event)}
+          aria-label="Edit event"
+        >
+          <Edit2 className="h-3.5 w-3.5" />
+        </Button>
+      )}
+      {canDelete && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg"
+          onClick={() => onDelete(event.uniqueKey, event.type)}
+          disabled={isDeleting}
+          aria-label="Delete event"
+        >
+          {isDeleting ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Trash2 className="h-3.5 w-3.5" />
+          )}
+        </Button>
+      )}
     </div>
   );
 }

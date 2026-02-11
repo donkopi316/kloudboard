@@ -227,11 +227,17 @@ export function PermissionEditor({
 
   const togglePageAccess = (page: PageConfig, enabled: boolean) => {
     const updates: PartialPermissions = { [page.accessKey]: enabled };
-
+    if (!enabled) {
+      page.permissions.forEach(item => {
+        if (!isLocked(item.key)) updates[item.key] = false;
+      });
+    }
     if (onBulkChange) {
       onBulkChange(updates);
     } else {
-      onChange(page.accessKey, enabled);
+      Object.entries(updates).forEach(([key, value]) => {
+        onChange(key as PermissionKey, value);
+      });
     }
   };
 
@@ -257,7 +263,9 @@ export function PermissionEditor({
       {PAGES.map(page => {
         const stats = getPageStats(page);
         const isExpanded = expandedPage === page.id;
-        const hasAccess = permissions[page.accessKey] === true;
+        const pageKeyAccess = permissions[page.accessKey] === true;
+        const anyGranularEnabled = page.permissions.some(p => permissions[p.key] === true);
+        const hasAccess = pageKeyAccess || anyGranularEnabled;
         const PageIcon = page.icon;
         const accessLocked = isLocked(page.accessKey);
 
@@ -322,7 +330,7 @@ export function PermissionEditor({
 
               {!accessLocked && stats.available > 0 && (
                 <span className="text-[11px] text-gray-400 font-medium tabular-nums">
-                  {hasAccess ? stats.enabled : 0}/{stats.available}
+                  {stats.enabled}/{stats.available}
                 </span>
               )}
 

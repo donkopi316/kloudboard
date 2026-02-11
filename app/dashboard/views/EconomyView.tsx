@@ -443,6 +443,7 @@ export default function EconomyPage() {
             showAdminSections={isAdmin}
             pendingApprovalsCount={pendingApprovalsCount}
             pendingPayoutsCount={pendingPayoutsCount}
+            can={can}
           />
           <div className="flex-1 overflow-y-auto">
             {activeSection === "dashboard" && (
@@ -562,6 +563,9 @@ export default function EconomyPage() {
                   setIncomeModalOpen(true);
                 }}
                 onDelete={handleDeleteIncome}
+                canAdd={can("economy_add_income")}
+                canEdit={can("economy_edit_entries")}
+                canDelete={can("economy_delete_entries")}
               />
             )}
 
@@ -579,6 +583,9 @@ export default function EconomyPage() {
                   setExpenseModalOpen(true);
                 }}
                 onDelete={handleDeleteExpense}
+                canAdd={can("economy_add_expense")}
+                canEdit={can("economy_edit_entries")}
+                canDelete={can("economy_delete_entries")}
               />
             )}
 

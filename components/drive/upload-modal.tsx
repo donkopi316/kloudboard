@@ -153,6 +153,14 @@ export function UploadModal({
         description: `${pendingFiles.length} file(s) uploaded`,
       });
       onUploadComplete?.();
+      // Dispatch so drive page's fileUploadCompleted listener can refetch the file list
+      if (typeof window !== "undefined" && projectId) {
+        window.dispatchEvent(
+          new CustomEvent("fileUploadCompleted", {
+            detail: { projectId, parentId: parentId ?? null },
+          })
+        );
+      }
       onOpenChange(false);
     } catch (err) {
       toast({

@@ -23,11 +23,14 @@ interface IncomeSectionProps {
   onAdd: () => void;
   onEdit: (item: Income) => void;
   onDelete: (id: string) => void;
+  canAdd?: boolean;
+  canEdit?: boolean;
+  canDelete?: boolean;
 }
 
 const formatDate = (date: string) => new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
-export function IncomeSection({ income, timeFilter, onTimeFilterChange, onAdd, onEdit, onDelete }: IncomeSectionProps) {
+export function IncomeSection({ income, timeFilter, onTimeFilterChange, onAdd, onEdit, onDelete, canAdd = true, canEdit = true, canDelete = true }: IncomeSectionProps) {
   const totalIncome = income.reduce((sum, item) => sum + Number(item.amount), 0);
   const recurringIncome = income.filter(i => i.is_recurring).reduce((sum, item) => sum + Number(item.amount), 0);
   const oneTimeIncome = totalIncome - recurringIncome;
@@ -38,10 +41,12 @@ export function IncomeSection({ income, timeFilter, onTimeFilterChange, onAdd, o
         <h1 className="text-lg font-semibold text-gray-900">Income</h1>
         <div className="flex items-center gap-2">
           <TimeFilterSelect value={timeFilter} onChange={onTimeFilterChange} />
-          <Button onClick={onAdd} size="sm" className="h-9">
-            <Plus className="h-4 w-4 mr-1.5" />
-            Add
-          </Button>
+          {canAdd && (
+            <Button onClick={onAdd} size="sm" className="h-9">
+              <Plus className="h-4 w-4 mr-1.5" />
+              Add
+            </Button>
+          )}
         </div>
       </div>
 
@@ -55,10 +60,12 @@ export function IncomeSection({ income, timeFilter, onTimeFilterChange, onAdd, o
       {income.length === 0 ? (
         <div className="text-center py-16 bg-gray-50 rounded-xl">
           <p className="text-gray-500 mb-4">No income entries yet</p>
-          <Button onClick={onAdd} size="sm">
-            <Plus className="h-4 w-4 mr-2" />
-            Add Income
-          </Button>
+          {canAdd && (
+            <Button onClick={onAdd} size="sm">
+              <Plus className="h-4 w-4 mr-2" />
+              Add Income
+            </Button>
+          )}
         </div>
       ) : (
         <div className="bg-gray-50 rounded-xl overflow-hidden">
@@ -92,14 +99,20 @@ export function IncomeSection({ income, timeFilter, onTimeFilterChange, onAdd, o
                     +{formatCurrency(item.amount)}
                   </td>
                   <td className="py-3.5 px-4 text-right">
-                    <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => onEdit(item)}>
-                        <Edit2 className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-gray-400 hover:text-red-500" onClick={() => onDelete(item.id)}>
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
+                    {(canEdit || canDelete) && (
+                      <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        {canEdit && (
+                          <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => onEdit(item)}>
+                            <Edit2 className="h-4 w-4" />
+                          </Button>
+                        )}
+                        {canDelete && (
+                          <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-gray-400 hover:text-red-500" onClick={() => onDelete(item.id)}>
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}

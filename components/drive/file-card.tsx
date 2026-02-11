@@ -127,16 +127,18 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, onReview, 
               <ExternalLink className="h-4 w-4 mr-2" />
               Open
             </DropdownMenuItem>
-            {file.type === "file" && (
-              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onDownload?.(); }}>
+            {file.type === "file" && onDownload && (
+              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onDownload(); }}>
                 <Download className="h-4 w-4 mr-2" />
                 Download
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onRename?.(); }}>
-              <Pencil className="h-4 w-4 mr-2" />
-              Rename
-            </DropdownMenuItem>
+            {onRename && (
+              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onRename(); }}>
+                <Pencil className="h-4 w-4 mr-2" />
+                Rename
+              </DropdownMenuItem>
+            )}
             {file.type === "file" && onStar && (
               <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onStar(); }}>
                 <Star className={cn("h-4 w-4 mr-2 transition-none", file.starred && "fill-yellow-500 text-yellow-500")} />
@@ -160,14 +162,18 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, onReview, 
                 Share
               </DropdownMenuItem>
             ) : null)}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="text-[#ef4444] focus:text-[#ef4444] focus:bg-[#FEF2F2]"
-              onClick={(e) => { e.stopPropagation(); onDelete?.(); }}
-            >
-              <Trash2 className="h-4 w-4 mr-2 text-[#ef4444]" />
-              Delete
-            </DropdownMenuItem>
+            {onDelete && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="text-[#ef4444] focus:text-[#ef4444] focus:bg-[#FEF2F2]"
+                  onClick={(e) => { e.stopPropagation(); onDelete(); }}
+                >
+                  <Trash2 className="h-4 w-4 mr-2 text-[#ef4444]" />
+                  Delete
+                </DropdownMenuItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

@@ -18,10 +18,13 @@ import { BoardDashboard } from "@/components/board/board-dashboard";
 import { useAuth } from "@/hooks/use-auth";
 import { useProject } from "@/hooks/use-project";
 import { useBoard } from "@/hooks/use-board";
+import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { PageAccessDenied } from "@/components/page-access-denied";
 
 function BoardPageContent() {
   const { user, loading: authLoading } = useAuth();
   const { projectId, loading: projectLoading } = useProject();
+  const { can, loading: permissionsLoading } = useProjectPermissions(projectId || null);
   const { boardId, setBoard, boards, currentBoard, loading: boardLoading, refreshBoards, showDashboard, clearBoard } = useBoard(projectId);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [createModalStatus, setCreateModalStatus] = useState<string | undefined>();
@@ -47,11 +50,30 @@ function BoardPageContent() {
   useEffect(() => {
     if (!projectId) return;
     async function fetchMembers() {
-      const { data } = await supabase
+      const { data: membersData } = await supabase
         .from("project_members")
-        .select("user_id, email, full_name, avatar_url")
+        .select("user_id")
         .eq("project_id", projectId);
-      setProjectMembers(data || []);
+      const userIds = (membersData || []).map((m) => m.user_id).filter(Boolean);
+      if (userIds.length === 0) {
+        setProjectMembers([]);
+        return;
+      }
+      const { data: usersData } = await supabase
+        .from("users")
+        .select("id, email, full_name, avatar_url")
+        .in("id", userIds);
+      const userMap = new Map((usersData || []).map((u) => [u.id, u]));
+      const normalized = (membersData || []).map((m) => {
+        const u = userMap.get(m.user_id);
+        return {
+          user_id: m.user_id,
+          email: u?.email ?? "",
+          full_name: u?.full_name,
+          avatar_url: u?.avatar_url,
+        };
+      });
+      setProjectMembers(normalized);
     }
     fetchMembers();
   }, [projectId, supabase]);
@@ -129,6 +151,10 @@ function BoardPageContent() {
     );
   }
 
+  if (projectId && !permissionsLoading && !can("page_board")) {
+    return <PageAccessDenied />;
+  }
+
   if (showDashboard && !loading) {
     return (
       <PageLayout>
@@ -198,14 +224,16 @@ function BoardPageContent() {
           </div>
         }
         actions={
-          <Button
-            size="sm"
-            className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
-            onClick={() => handleCreateVideo()}
-          >
-            <Plus className="h-3 w-3" />
-            New Item
-          </Button>
+          can("board_create_video") && (
+            <Button
+              size="sm"
+              className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
+              onClick={() => handleCreateVideo()}
+            >
+              <Plus className="h-3 w-3" />
+              New Item
+            </Button>
+          )
         }
       />
 
@@ -219,10 +247,12 @@ function BoardPageContent() {
               key={refreshKey}
               projectId={projectId}
               boardId={boardId}
+              refreshTrigger={refreshKey}
               onCreateVideo={handleCreateVideo}
               onEditVideo={handleEditVideo}
               onManageChecklists={handleManageTemplates}
               previewMode={previewMode}
+              can={can}
             />
           )}
         </div>
@@ -245,6 +275,7 @@ function BoardPageContent() {
           onSuccess={handleSuccess}
           previewMode={previewMode}
           previewVariant={previewVariant}
+          can={can}
         />
       )}
 

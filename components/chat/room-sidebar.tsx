@@ -39,6 +39,7 @@ interface RoomSidebarProps {
   isInboxOpen?: boolean;
   isOnline?: (userId: string) => boolean;
   getUserPresence?: (userId: string) => UserPresenceInfo | undefined;
+  can?: (permission: string) => boolean;
 }
 
 export function RoomSidebar({
@@ -55,6 +56,7 @@ export function RoomSidebar({
   isInboxOpen = false,
   isOnline = () => false,
   getUserPresence = () => undefined,
+  can = () => true,
 }: RoomSidebarProps) {
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -170,12 +172,14 @@ export function RoomSidebar({
                 <div className="mb-3">
                   <div className="flex items-center px-2 py-1.5">
                     <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide flex-1">Channels</span>
-                    <button
-                      onClick={onCreateChannel}
-                      className="h-5 w-5 rounded flex items-center justify-center text-muted-foreground/30 hover:text-muted-foreground transition-colors"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                    </button>
+                    {can("chat_create_channels") && (
+                      <button
+                        onClick={onCreateChannel}
+                        className="h-5 w-5 rounded flex items-center justify-center text-muted-foreground/30 hover:text-muted-foreground transition-colors"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                   {(unstarredGeneralChannels.length > 0 || unstarredRegularChannels.length > 0) ? (
                     <div className="space-y-px">
@@ -416,15 +420,24 @@ interface UserAvatarWithStatusProps {
 function UserAvatarWithStatus({ member, memberName, online, getUserPresence }: UserAvatarWithStatusProps) {
   const [popoverOpen, setPopoverOpen] = useState(false);
 
+  const openPopover = (e: React.MouseEvent | React.KeyboardEvent) => {
+    e.stopPropagation();
+    setPopoverOpen(true);
+  };
+
   return (
     <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          className="relative flex-shrink-0 focus:outline-none"
-          onClick={(e) => {
-            e.stopPropagation();
-            setPopoverOpen(true);
+        <span
+          role="button"
+          tabIndex={0}
+          className="relative flex-shrink-0 focus:outline-none cursor-pointer inline-flex"
+          onClick={openPopover}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              openPopover(e);
+            }
           }}
         >
           <Avatar className="h-9 w-9">
@@ -438,7 +451,7 @@ function UserAvatarWithStatus({ member, memberName, online, getUserPresence }: U
             "absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white",
             online ? "bg-emerald-500" : "bg-gray-300"
           )} />
-        </button>
+        </span>
       </PopoverTrigger>
       <PopoverContent
         side="right"

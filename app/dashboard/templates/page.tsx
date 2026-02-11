@@ -16,6 +16,8 @@ import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
 import { TemplatesSkeleton } from "@/components/skeletons/templates-skeleton";
 import { useAuth } from "@/contexts/auth-context";
 import { useBoard } from "@/hooks/use-board";
+import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { PageAccessDenied } from "@/components/page-access-denied";
 
 export default function TemplatesPage() {
   const [projectId, setProjectId] = useState<string>("");
@@ -28,6 +30,7 @@ export default function TemplatesPage() {
   const { toast } = useToast();
   const { user: authUser, loading: authLoading } = useAuth();
   const { currentBoard } = useBoard(projectId || undefined);
+  const { can, loading: permissionsLoading } = useProjectPermissions(projectId || null);
 
   useEffect(() => {
     async function loadData() {
@@ -136,6 +139,10 @@ export default function TemplatesPage() {
     return null;
   }
 
+  if (projectId && !permissionsLoading && !can("page_templates")) {
+    return <PageAccessDenied />;
+  }
+
   if (!projectId && !loading) {
     return (
       <PageLayout>
@@ -204,14 +211,16 @@ export default function TemplatesPage() {
           </div>
         }
         actions={
-          <Button
-            onClick={() => setCreateModalOpen(true)}
-            size="sm"
-            className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
-          >
-            <Plus className="h-3 w-3" />
-            New Template
-          </Button>
+          can("templates_create") && (
+            <Button
+              onClick={() => setCreateModalOpen(true)}
+              size="sm"
+              className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
+            >
+              <Plus className="h-3 w-3" />
+              New Template
+            </Button>
+          )
         }
       />
 
@@ -226,15 +235,19 @@ export default function TemplatesPage() {
               </div>
               <h2 className="text-lg font-semibold text-gray-900 mb-2">No templates yet</h2>
               <p className="text-sm text-gray-500 mb-6">
-                Create your first template to streamline your workflow.
+                {can("templates_create") 
+                  ? "Create your first template to streamline your workflow."
+                  : "No templates have been created yet."}
               </p>
-              <Button
-                onClick={() => setCreateModalOpen(true)}
-                className="bg-gray-900 text-white hover:bg-gray-800"
-              >
-                <Plus className="h-4 w-4 mr-2" />
-                Create template
-              </Button>
+              {can("templates_create") && (
+                <Button
+                  onClick={() => setCreateModalOpen(true)}
+                  className="bg-gray-900 text-white hover:bg-gray-800"
+                >
+                  <Plus className="h-4 w-4 mr-2" />
+                  Create template
+                </Button>
+              )}
             </div>
           </div>
         ) : (
@@ -271,22 +284,26 @@ export default function TemplatesPage() {
                         </span>
                       </div>
                       <div className="flex gap-2 pt-1">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="flex-1 h-8 text-[12px]"
-                          onClick={() => setEditingTemplate(template)}
-                        >
-                          <Edit2 className="h-3.5 w-3.5 mr-1.5" />
-                          Edit
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-8 w-8 p-0 text-gray-400 hover:text-red-500 hover:border-red-200"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
+                        {can("templates_edit") && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="flex-1 h-8 text-[12px]"
+                            onClick={() => setEditingTemplate(template)}
+                          >
+                            <Edit2 className="h-3.5 w-3.5 mr-1.5" />
+                            Edit
+                          </Button>
+                        )}
+                        {can("templates_delete") && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 w-8 p-0 text-gray-400 hover:text-red-500 hover:border-red-200"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
                       </div>
                     </div>
                   </CardContent>

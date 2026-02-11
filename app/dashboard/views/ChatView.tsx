@@ -249,6 +249,7 @@ export default function ChatPage() {
           userId={userId}
           isOwner={isOwner}
           teamMembers={teamMembers}
+          can={can}
         />
       </PageContentFullHeight>
     </PageLayout>

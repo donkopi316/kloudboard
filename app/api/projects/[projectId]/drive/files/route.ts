@@ -92,16 +92,18 @@ export async function GET(request: NextRequest, context: RouteContext) {
       }
     }
 
-    const supabase = await createClient();
+    // Use service client for membership check so RLS does not block invited members
+    // (e.g. project_members row inserted by backend on invite accept).
+    const serviceClient = createServiceClient();
 
-    const { data: membership } = await supabase
+    const { data: membership } = await serviceClient
       .from("project_members")
       .select("id")
       .eq("project_id", projectId)
       .eq("user_id", user.id)
       .maybeSingle();
 
-    const { data: project, error: projectError } = await supabase
+    const { data: project, error: projectError } = await serviceClient
       .from("projects")
       .select("user_id")
       .eq("id", projectId)
@@ -119,7 +121,18 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Not a project member" }, { status: 403 });
     }
 
-    const serviceClient = createServiceClient();
+    if (!isOwner && membership) {
+      const { data: memberRow } = await serviceClient
+        .from("project_members")
+        .select("permissions")
+        .eq("project_id", projectId)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      const perms = (memberRow?.permissions as Record<string, boolean> | null) ?? {};
+      if (perms.drive_view_files !== true) {
+        return NextResponse.json({ error: "You do not have permission to view drive files" }, { status: 403 });
+      }
+    }
 
     console.log(`[Drive Files GET] Query parameters:`, {
       projectId,
@@ -313,16 +326,18 @@ export async function POST(request: NextRequest, context: RouteContext) {
       user = cookieUser;
     }
 
-    const supabase = await createClient();
+    // Use service client for membership check so RLS does not block invited members
+    // (e.g. project_members row inserted by backend on invite accept).
+    const serviceClient = createServiceClient();
 
-    const { data: membership } = await supabase
+    const { data: membership } = await serviceClient
       .from("project_members")
       .select("id")
       .eq("project_id", projectId)
       .eq("user_id", user.id)
       .maybeSingle();
 
-    const { data: projectAccess, error: projectAccessError } = await supabase
+    const { data: projectAccess, error: projectAccessError } = await serviceClient
       .from("projects")
       .select("user_id")
       .eq("id", projectId)
@@ -340,7 +355,18 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Not a project member" }, { status: 403 });
     }
 
-    const serviceClient = createServiceClient();
+    if (!isOwner && membership) {
+      const { data: memberRow } = await serviceClient
+        .from("project_members")
+        .select("permissions")
+        .eq("project_id", projectId)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      const perms = (memberRow?.permissions as Record<string, boolean> | null) ?? {};
+      if (perms.drive_upload_files !== true) {
+        return NextResponse.json({ error: "You do not have permission to upload files" }, { status: 403 });
+      }
+    }
 
     const formData = await request.formData();
     const file = formData.get("file") as File;

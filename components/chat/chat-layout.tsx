@@ -29,6 +29,7 @@ interface ChatLayoutProps {
   userId: string;
   isOwner: boolean;
   teamMembers: TeamMember[];
+  can?: (permission: string) => boolean;
 }
 
 export function ChatLayout({
@@ -36,6 +37,7 @@ export function ChatLayout({
   userId,
   isOwner,
   teamMembers,
+  can = () => true,
 }: ChatLayoutProps) {
   const [channels, setChannels] = useState<ChatChannelWithMembers[]>([]);
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(() => {
@@ -261,6 +263,7 @@ export function ChatLayout({
               isInboxOpen={isInboxOpen}
               isOnline={isOnline}
               getUserPresence={getUserPresence}
+              can={can}
             />
           </SheetContent>
         </Sheet>
@@ -281,6 +284,7 @@ export function ChatLayout({
           isInboxOpen={isInboxOpen}
           isOnline={isOnline}
           getUserPresence={getUserPresence}
+          can={can}
         />
       </div>
 
@@ -301,6 +305,7 @@ export function ChatLayout({
           teamMembers={teamMembers}
           isOnline={isOnline}
           onChannelUpdated={loadChannels}
+          can={can}
         />
       )}
 

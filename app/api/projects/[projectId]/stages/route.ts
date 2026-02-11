@@ -58,7 +58,10 @@ export async function GET(
       );
     }
 
-    const isOwner = project.user_id === user.id;
+    const isOwner =
+      !!project.user_id &&
+      !!user.id &&
+      String(project.user_id).toLowerCase().trim() === String(user.id).toLowerCase().trim();
     const { data: membership } = await supabase
       .from("project_members")
       .select("id")

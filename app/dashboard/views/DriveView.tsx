@@ -474,8 +474,10 @@ export default function DrivePage() {
         projectId={getProjectId() || undefined}
         parentId={currentFolder}
         onUploadComplete={() => {
-          fetchFiles();
-          refreshQuota();
+          requestAnimationFrame(() => {
+            fetchFiles();
+            refreshQuota();
+          });
         }}
         onStorageLimitHit={() => setStorageBlockedOpen(true)}
       />

@@ -32,10 +32,9 @@ import { useToast } from "@/hooks/use-toast";
 import { ProjectMember, ProjectInvitation } from "@/lib/types/team.types";
 import { InviteMemberDialog } from "@/components/team/invite-member-dialog";
 import { TemplateManagementDialog } from "@/components/team/template-management-dialog";
-import { apiFetch } from "@/lib/api-client";
 import { PermissionEditor } from "@/components/permissions/permission-editor";
 import { RoleTier, Permissions, PermissionKey, PartialPermissions } from "@/lib/permissions";
-import { getDefaultPermissions } from "@/lib/permissions/defaults";
+import { getDefaultPermissions, sanitizeEconomyPermissions } from "@/lib/permissions/defaults";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { format, addDays, startOfDay, getDay } from "date-fns";
@@ -216,9 +215,11 @@ const PAYOUT_RULE_TYPES = [
 interface MembersSectionProps {
   projectId: string;
   isOwner: boolean;
+  /** If true, show Invite Member and allow inviting. Defaults to isOwner when not provided. */
+  canInviteMembers?: boolean;
 }
 
-export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
+export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner }: MembersSectionProps) {
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [invitations, setInvitations] = useState<ProjectInvitation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -367,8 +368,10 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
     setRolesLoading(true);
     try {
       const headers = await getAuthHeaders();
-      const response = await apiFetch(`/api/projects/${projectId}/permissions`, {
-        headers,
+      // Use same-origin fetch so we hit the same server as the create dialog (Next.js);
+      // apiFetch targets the backend URL and would return a different/cached list.
+      const response = await fetch(`/api/projects/${projectId}/permissions`, {
+        headers: { ...headers, "Content-Type": "application/json" },
         credentials: "include",
         cache: "no-store",
       });
@@ -425,63 +428,78 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
     setOriginalTier(tier);
 
     const savedPermissions = (member as any).permissions;
-    const perms = savedPermissions && Object.keys(savedPermissions).length > 0
-      ? savedPermissions
-      : getDefaultPermissions(tier);
+    // Guest permissions are fixed: only chat send + delete own. Always use defaults for Guest.
+    let perms = tier === 'guest'
+      ? getDefaultPermissions('guest')
+      : (savedPermissions && Object.keys(savedPermissions).length > 0 ? savedPermissions : getDefaultPermissions(tier));
+    // Freelancer/guest must not have Economy access; ensure all economy keys are false (fixes stale true values in project_members.permissions).
+    if (tier === 'freelancer' || tier === 'guest') {
+      perms = sanitizeEconomyPermissions({ ...perms, page_economy: false }) as Partial<Permissions>;
+    } else {
+      perms = sanitizeEconomyPermissions(perms) as Partial<Permissions>;
+    }
     setMemberPermissions(perms);
     setOriginalPermissions(perms);
 
     try {
       const headers = await getAuthHeaders();
-      const res = await fetch(`${getBackendBase()}/api/projects/${projectId}/team/${member.id}/payout-config`, {
-        headers,
-        credentials: "include",
-      });
-      if (res.ok) {
-        const data = await res.json();
-        let rules: PayoutRule[] = [];
-        if (data.configs && Array.isArray(data.configs)) {
-          rules = data.configs.map((c: any) => ({
-            id: c.id || crypto.randomUUID(),
-            type: c.type,
-            amount: c.amount,
-            frequency: c.frequency,
-            schedule: c.schedule,
-            startDate: c.startDate,
-            weekdays: c.weekdays,
-            monthDays: c.monthDays,
-            repeatEvery: c.repeatEvery,
-            repeatUnit: c.repeatUnit,
-            monthMode: c.monthMode,
-            nthWeekday: c.nthWeekday,
-            endMode: c.endMode,
-            endDate: c.endDate,
-            endAfterCount: c.endAfterCount,
-          }));
-        } else if (data.config && data.config.type !== "none") {
-          rules = [{
-            id: crypto.randomUUID(),
-            type: data.config.type,
-            amount: data.config.amount,
-            frequency: data.config.frequency,
-            schedule: data.config.schedule,
-            startDate: data.config.startDate,
-            weekdays: data.config.weekdays,
-            monthDays: data.config.monthDays,
-            repeatEvery: data.config.repeatEvery,
-            repeatUnit: data.config.repeatUnit,
-            monthMode: data.config.monthMode,
-            nthWeekday: data.config.nthWeekday,
-            endMode: data.config.endMode,
-            endDate: data.config.endDate,
-            endAfterCount: data.config.endAfterCount,
-          }];
-        }
-        setPayoutRules(rules);
-        setOriginalPayoutRules(rules);
-      } else {
+      if (!headers.Authorization) {
         setPayoutRules([]);
         setOriginalPayoutRules([]);
+      } else {
+        const res = await fetch(`${getBackendBase()}/api/projects/${projectId}/team/${member.id}/payout-config`, {
+          headers,
+          credentials: "include",
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const row = data.config ?? null;
+          const configsArray = row?.configs && Array.isArray(row.configs) ? row.configs : null;
+          const primaryConfig = row?.config;
+          let rules: PayoutRule[] = [];
+          if (configsArray && configsArray.length > 0) {
+            rules = configsArray.map((c: any) => ({
+              id: c.id || crypto.randomUUID(),
+              type: c.type,
+              amount: c.amount,
+              frequency: c.frequency,
+              schedule: c.schedule,
+              startDate: c.startDate,
+              weekdays: c.weekdays,
+              monthDays: c.monthDays,
+              repeatEvery: c.repeatEvery,
+              repeatUnit: c.repeatUnit,
+              monthMode: c.monthMode,
+              nthWeekday: c.nthWeekday,
+              endMode: c.endMode,
+              endDate: c.endDate,
+              endAfterCount: c.endAfterCount,
+            }));
+          } else if (primaryConfig && primaryConfig.type !== "none") {
+            rules = [{
+              id: crypto.randomUUID(),
+              type: primaryConfig.type,
+              amount: primaryConfig.amount,
+              frequency: primaryConfig.frequency,
+              schedule: primaryConfig.schedule,
+              startDate: primaryConfig.startDate,
+              weekdays: primaryConfig.weekdays,
+              monthDays: primaryConfig.monthDays,
+              repeatEvery: primaryConfig.repeatEvery,
+              repeatUnit: primaryConfig.repeatUnit,
+              monthMode: primaryConfig.monthMode,
+              nthWeekday: primaryConfig.nthWeekday,
+              endMode: primaryConfig.endMode,
+              endDate: primaryConfig.endDate,
+              endAfterCount: primaryConfig.endAfterCount,
+            }];
+          }
+          setPayoutRules(rules);
+          setOriginalPayoutRules(rules);
+        } else {
+          setPayoutRules([]);
+          setOriginalPayoutRules([]);
+        }
       }
     } catch {
       setPayoutRules([]);
@@ -535,13 +553,20 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
     try {
       const headers = await getAuthHeaders();
 
+      // Guest permissions are fixed: only chat send + delete own. Always enforce correct defaults.
+      const rawPermissions = memberTier === 'guest'
+        ? getDefaultPermissions('guest')
+        : memberPermissions;
+      // When Economy is disabled, force all economy-related keys to false so project_members.permissions in Supabase has no Economy permissions set to true.
+      const permissionsToSave = sanitizeEconomyPermissions(rawPermissions);
+
       const response = await fetch(`${getBackendBase()}/api/projects/${projectId}/team/${editingMember.id}`, {
         method: "PATCH",
         headers,
         credentials: "include",
         body: JSON.stringify({
           role_tier: memberTier,
-          permissions: memberPermissions,
+          permissions: permissionsToSave,
         }),
       });
 
@@ -554,7 +579,7 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
         ? { type: payoutRules[0].type, amount: payoutRules[0].amount, frequency: payoutRules[0].frequency }
         : { type: "none", amount: 0 };
 
-      await fetch(`${getBackendBase()}/api/projects/${projectId}/team/${editingMember.id}/payout-config`, {
+      const payoutRes = await fetch(`${getBackendBase()}/api/projects/${projectId}/team/${editingMember.id}/payout-config`, {
         method: "PUT",
         headers,
         credentials: "include",
@@ -578,6 +603,11 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
           })),
         }),
       });
+
+      if (!payoutRes.ok) {
+        const errBody = await payoutRes.json().catch(() => ({}));
+        throw new Error(errBody.message || errBody.error || "Failed to save payout config");
+      }
 
       toast({
         title: "Member updated",
@@ -649,9 +679,10 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
         await loadTeamData();
       } else {
         const error = await response.json().catch(() => ({ error: "Unknown error" }));
+        const message = error?.message ?? error?.error ?? "Failed to cancel invitation";
         toast({
           title: "Error",
-          description: error.error || "Failed to cancel invitation",
+          description: message,
           variant: "destructive",
         });
       }
@@ -758,7 +789,7 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
                 Permission Templates
               </Button>
             )}
-            {isOwner && (
+            {canInviteMembers && (
               <InviteMemberDialog
                 projectId={projectId}
                 onInviteSent={loadTeamData}
@@ -932,7 +963,7 @@ export function MembersSection({ projectId, isOwner }: MembersSectionProps) {
                     {
                       id: "guest" as RoleTier,
                       title: "Guest",
-                      description: "View-only access. Cannot make changes or participate in chat.",
+                      description: "Chat access only (send messages, delete own messages). All other features are disabled.",
                       icon: Eye,
                     },
                   ].map((role) => {

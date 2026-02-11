@@ -538,10 +538,6 @@ export function CreateEventDialog({
             }
 
             const method = eventToEdit ? "PUT" : "POST";
-            const url = eventToEdit
-                ? `/api/events/${eventToEdit.id}`
-                : "/api/events";
-
             const body = {
                 title,
                 description,
@@ -551,14 +547,11 @@ export function CreateEventDialog({
                 allDay: allDay,
             };
 
-            const headers = await getAuthHeaders();
-            const fetchUrl = apiBase
-                ? (method === 'POST' && projectId ? `${apiBase}/api/events?projectId=${projectId}` : `${apiBase}/api/events/${eventToEdit?.id || ''}`)
-                : (method === 'POST' && projectId ? `${url}?projectId=${projectId}` : url);
-
-            const response = await fetch(fetchUrl, {
+            const path = eventToEdit
+                ? `/api/events/${eventToEdit.id}`
+                : `/api/events${projectId ? `?projectId=${projectId}` : ""}`;
+            const response = await apiFetch(path, {
                 method,
-                headers,
                 body: JSON.stringify(body),
             });
 

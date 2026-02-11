@@ -14,6 +14,7 @@ import { MembersSection } from "@/components/settings/members-section";
 import { BillingSection } from "@/components/settings/billing-section";
 
 import { PageLayout, PageNavbar, PageContentFullHeight } from "@/components/page-layout";
+import { PageAccessDenied } from "@/components/page-access-denied";
 import { useAuth } from "@/contexts/auth-context";
 
 function SettingsPageContent() {
@@ -70,6 +71,10 @@ function SettingsPageContent() {
     return null;
   }
 
+  if (currentProject && !permissionsLoading && !can("page_settings")) {
+    return <PageAccessDenied />;
+  }
+
   const renderSection = () => {
     if (!currentProject) return null;
 
@@ -77,7 +82,7 @@ function SettingsPageContent() {
       case "general":
         return <GeneralSection project={currentProject} onUpdate={loadProjectData} isOwner={isOwner} />;
       case "members":
-        return can("team_view_members") ? <MembersSection projectId={currentProject.id} isOwner={isOwner} /> : null;
+        return can("team_view_members") ? <MembersSection projectId={currentProject.id} isOwner={isOwner} canInviteMembers={isOwner || (permissions?.can_manage_team ?? false)} /> : null;
       case "billing":
         return can("settings_manage_billing") ? <BillingSection projectId={currentProject.id} /> : null;
 

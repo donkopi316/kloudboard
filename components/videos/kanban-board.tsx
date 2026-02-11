@@ -208,11 +208,14 @@ interface Video {
 interface KanbanBoardProps {
   projectId: string;
   boardId?: string;
+  /** When this value changes, the board refetches stages and videos (e.g. after creating an item). */
+  refreshTrigger?: number;
   onCreateVideo: (status?: string) => void;
   onEditVideo: (videoId: string) => void;
   onManageStages?: () => void;
   onManageChecklists?: () => void;
   previewMode?: boolean;
+  can?: (permission: string) => boolean;
 }
 
 export interface KanbanBoardHandle {
@@ -316,11 +319,13 @@ const MOCK_VIDEOS: Video[] = [
 export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(function KanbanBoard({
   projectId,
   boardId,
+  refreshTrigger,
   onCreateVideo,
   onEditVideo,
   onManageStages,
   onManageChecklists,
   previewMode = false,
+  can = () => true,
 }, ref) {
   const [stages, setStages] = useState<KanbanStage[]>(previewMode ? MOCK_STAGES : []);
   const [videos, setVideos] = useState<Video[]>(previewMode ? MOCK_VIDEOS : []);
@@ -329,7 +334,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   const [activeStage, setActiveStage] = useState<KanbanStage | null>(null);
   const [loading, setLoading] = useState(previewMode ? false : true);
   const [error, setError] = useState<string | null>(null);
-  const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const [internalRefreshTrigger, setInternalRefreshTrigger] = useState(0);
   const [isOverCompletionZone, setIsOverCompletionZone] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [completionModalOpen, setCompletionModalOpen] = useState(false);
@@ -365,7 +370,23 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       });
 
       if (res.ok) {
-        setRefreshTrigger((prev) => prev + 1);
+        const data = await res.json().catch(() => ({}));
+        const created = data.stage;
+        if (created?.id != null && created?.name != null) {
+          const newStage: KanbanStage = {
+            id: created.id,
+            project_id: projectId,
+            board_id: boardId ?? "",
+            name: created.name,
+            color: created.color ?? "#6B7280",
+            order_index: created.order_index ?? stages.length + 1,
+            created_at: created.created_at ?? new Date().toISOString(),
+            updated_at: created.updated_at ?? new Date().toISOString(),
+          };
+          setStages((prev) => [...prev, newStage].sort((a, b) => a.order_index - b.order_index));
+        } else {
+          setInternalRefreshTrigger((prev) => prev + 1);
+        }
       } else {
         const error = await res.json();
         toast({
@@ -508,10 +529,12 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     startCreatingColumn: createColumnInstantly,
   }));
 
+  const canMoveVideos = can("board_move_video");
+  
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
-        distance: 8, // Require 8px movement before drag starts
+        distance: canMoveVideos ? 8 : Infinity, // Disable drag by requiring infinite distance if no permission
       },
     })
   );
@@ -520,27 +543,15 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     if (!previewMode) {
       fetchData();
     }
-  }, [projectId, boardId, refreshTrigger, previewMode]);
+  }, [projectId, boardId, refreshTrigger, internalRefreshTrigger, previewMode]);
 
   const fetchData = async () => {
     try {
       setLoading(true);
       setError(null);
 
-      const supabase = createClient();
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      // Stages are project-level (backend has no board-scoped stages)
-      const stagesRes = await fetch(`/api/projects/${projectId}/stages`, {
-        credentials: "include",
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          'Content-Type': 'application/json',
-        },
-      });
+      // Use apiFetch so requests go to backend with Bearer token (avoids 403 from Next.js route auth)
+      const stagesRes = await apiFetch(`/api/projects/${projectId}/stages`);
       if (stagesRes.status === 404) {
         setStages([]);
       } else if (stagesRes.ok) {
@@ -552,21 +563,13 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         setStages([]);
       }
 
-      // Videos are project-level (backend has no board-scoped videos)
-      const videosRes = await fetch(`/api/projects/${projectId}/videos`, {
-        credentials: "include",
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          'Content-Type': 'application/json',
-        },
-      });
+      const videosRes = await apiFetch(`/api/projects/${projectId}/videos`);
       if (videosRes.status === 404) {
         setVideos([]);
         setArchivedVideos([]);
       } else if (videosRes.ok) {
         const videosData = await videosRes.json();
         const allVideos = videosData.videos || [];
-        // Treat as completed: is_archived, is_completed, status='Completed', or completed_at set
         const isCompleted = (v: Video) =>
           v.is_archived ||
           v.is_completed ||
@@ -831,7 +834,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   const handleCompletionSuccess = () => {
     setVideoToComplete(null);
     setCompletionModalOpen(false);
-    setRefreshTrigger((prev) => prev + 1);
+    setInternalRefreshTrigger((prev) => prev + 1);
 
     // Trigger celebration animation
     setShowCelebration(true);
@@ -896,7 +899,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
           <div className="h-full w-full flex items-start justify-center pt-24">
             <BoardSetupWizard
               projectId={projectId}
-              onColumnsCreated={() => setRefreshTrigger((prev) => prev + 1)}
+              onColumnsCreated={() => setInternalRefreshTrigger((prev) => prev + 1)}
               onCreateColumn={createColumnInstantly}
             />
           </div>

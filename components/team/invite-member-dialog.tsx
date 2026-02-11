@@ -105,8 +105,13 @@ export function InviteMemberDialog({
   const loadTemplates = useCallback(async () => {
     setLoadingTemplates(true);
     try {
-      const response = await apiFetch(`/api/projects/${projectId}/permissions`, {
-        headers: await getAuthHeaders(),
+      // Use same-origin fetch so we hit the Next.js API (same as Permission Templates dialog).
+      // apiFetch targets the backend URL and may return a different/empty list.
+      const headers = await getAuthHeaders();
+      const response = await fetch(`/api/projects/${projectId}/permissions`, {
+        headers: { ...headers, "Content-Type": "application/json" },
+        credentials: "include",
+        cache: "no-store",
       });
       if (!response.ok) return;
 

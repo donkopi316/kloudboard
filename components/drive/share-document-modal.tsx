@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { createClient, getSafeSession } from "@/lib/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import {
   Dialog,
@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { RadioGroupItem } from "@/components/ui/radio-group";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -83,15 +83,20 @@ export function ShareDocumentModal({
   const loadShareSettings = useCallback(async () => {
     setLoading(true);
     try {
-      const { data: doc } = await supabase
-        .from("drive_files")
-        .select("share_mode, share_token")
-        .eq("id", documentId)
-        .single();
+      const session = await getSafeSession();
+      const headers: HeadersInit = {};
+      if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
 
-      if (doc) {
-        setShareMode((doc.share_mode as ShareMode) || "private");
-        setShareToken(doc.share_token);
+      const res = await fetch(`/api/projects/${projectId}/drive/files/${documentId}`, {
+        credentials: "include",
+        headers,
+      });
+      if (res.ok) {
+        const { file: doc } = await res.json();
+        if (doc) {
+          setShareMode((doc.share_mode as ShareMode) || "private");
+          setShareToken(doc.share_token ?? null);
+        }
       }
 
       const { data: sharesData } = await supabase
@@ -99,12 +104,29 @@ export function ShareDocumentModal({
         .select("*")
         .eq("document_id", documentId);
 
-      const { data: members } = await supabase
+      const { data: membersData } = await supabase
         .from("project_members")
-        .select("user_id, email, full_name, avatar_url")
+        .select("user_id")
         .eq("project_id", projectId);
-
-      setProjectMembers(members || []);
+      const userIds = (membersData || []).map((m) => m.user_id).filter(Boolean);
+      let members: { user_id: string; email: string; full_name?: string; avatar_url?: string }[] = [];
+      if (userIds.length > 0) {
+        const { data: usersData } = await supabase
+          .from("users")
+          .select("id, email, full_name, avatar_url")
+          .in("id", userIds);
+        const userMap = new Map((usersData || []).map((u) => [u.id, u]));
+        members = (membersData || []).map((m) => {
+          const u = userMap.get(m.user_id);
+          return {
+            user_id: m.user_id,
+            email: u?.email ?? "",
+            full_name: u?.full_name,
+            avatar_url: u?.avatar_url,
+          };
+        });
+      }
+      setProjectMembers(members);
 
       const enrichedShares = (sharesData || []).map((share) => ({
         ...share,
@@ -127,23 +149,36 @@ export function ShareDocumentModal({
   const updateShareMode = async (mode: ShareMode) => {
     setSaving(true);
     try {
-      if (!user) return;
+      const currentUserId = user?.id ?? (user as { user?: { id: string } })?.user?.id;
+      if (!currentUserId) {
+        toast({ title: "Please sign in to update sharing", variant: "destructive" });
+        return;
+      }
       let token = shareToken;
       if (mode !== "private" && !token) {
         token = `${documentId.slice(0, 8)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
       }
 
-      const { error } = await supabase
-        .from("drive_files")
-        .update({
+      const session = await getSafeSession();
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+
+      const res = await fetch(`/api/projects/${projectId}/drive/files/${documentId}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({
           share_mode: mode,
           share_token: mode !== "private" ? token : null,
           shared_at: mode !== "private" ? new Date().toISOString() : null,
-          shared_by: mode !== "private" ? user?.user.id : null,
-        })
-        .eq("id", documentId);
+          shared_by: mode !== "private" ? currentUserId : null,
+        }),
+      });
 
-      if (error) throw error;
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to update");
+      }
 
       setShareMode(mode);
       setShareToken(mode !== "private" ? token : null);
@@ -174,7 +209,7 @@ export function ShareDocumentModal({
           email: member ? null : newShareEmail.trim(),
           can_edit: newSharePermission === "edit",
           can_comment: newSharePermission !== "view",
-          invited_by: user?.user.id,
+          invited_by: user?.id ?? (user as { user?: { id: string } })?.user?.id,
         })
         .select()
         .single();
@@ -183,7 +218,7 @@ export function ShareDocumentModal({
 
       setShares((prev) => [...prev, { ...data, user: member }]);
       setNewShareEmail("");
-      
+
       if (shareMode === "private") {
         await updateShareMode("specific");
       }
@@ -235,10 +270,10 @@ export function ShareDocumentModal({
   };
 
   const accessOptions: { value: ShareMode; icon: typeof Lock; label: string; desc: string }[] = [
-    { value: "private",  icon: Lock,     label: "Private",          desc: "Only you can access" },
-    { value: "project",  icon: Users,    label: "Project members",  desc: "Anyone in this project can view" },
-    { value: "specific", icon: UserPlus, label: "Specific people",  desc: "Only people you add can access" },
-    { value: "public",   icon: Globe,    label: "Public",           desc: "Anyone with the link can view" },
+    { value: "private", icon: Lock, label: "Private", desc: "Only you can access" },
+    { value: "project", icon: Users, label: "Project members", desc: "Anyone in this project can view" },
+    { value: "specific", icon: UserPlus, label: "Specific people", desc: "Only people you add can access" },
+    { value: "public", icon: Globe, label: "Public", desc: "Anyone with the link can view" },
   ];
 
   return (
@@ -269,7 +304,7 @@ export function ShareDocumentModal({
             {/* Access options */}
             <div className="px-5 py-4">
               <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-3">Who can access</p>
-              <div className="space-y-1">
+              <RadioGroup value={shareMode} onValueChange={updateShareMode} className="space-y-1">
                 {accessOptions.map((opt) => {
                   const Icon = opt.icon;
                   const isSelected = shareMode === opt.value;
@@ -285,8 +320,6 @@ export function ShareDocumentModal({
                     >
                       <RadioGroupItem
                         value={opt.value}
-                        checked={isSelected}
-                        onClick={() => updateShareMode(opt.value)}
                         className="sr-only"
                       />
                       <div className={cn(
@@ -309,7 +342,7 @@ export function ShareDocumentModal({
                     </label>
                   );
                 })}
-              </div>
+              </RadioGroup>
             </div>
 
             {/* Share link */}

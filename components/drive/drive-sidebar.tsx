@@ -18,8 +18,8 @@ interface RecentFile {
 interface DriveSidebarProps {
   activeSection: DriveSection;
   onSectionChange: (section: DriveSection) => void;
-  onUpload: () => void;
-  onCreateFolder: () => void;
+  onUpload?: () => void;
+  onCreateFolder?: () => void;
   recentFiles?: RecentFile[];
   onOpenRecentFile?: (fileId: string) => void;
 }
@@ -64,7 +64,7 @@ export function DriveSidebar({
       <div className="h-full min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
         {/* Action Buttons */}
         <div className="px-3 pt-3 pb-3 flex items-center gap-2">
-          {activeSection === 'my-drive' && (
+          {activeSection === 'my-drive' && onCreateFolder && (
             <Button
               variant="outline"
               onClick={onCreateFolder}
@@ -74,14 +74,16 @@ export function DriveSidebar({
               New
             </Button>
           )}
-          <Button
-            variant="dark"
-            onClick={onUpload}
-            className="h-10 gap-2 flex-1"
-          >
-            <Upload size={16} />
-            Upload
-          </Button>
+          {onUpload && (
+            <Button
+              variant="dark"
+              onClick={onUpload}
+              className="h-10 gap-2 flex-1"
+            >
+              <Upload size={16} />
+              Upload
+            </Button>
+          )}
         </div>
 
         <ScrollArea className="flex-1 min-h-0">

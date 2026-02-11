@@ -33,6 +33,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
+import { PageAccessDenied } from "@/components/page-access-denied";
 import {
   EconomyStatsSkeleton,
   EconomyChartSkeleton,
@@ -470,6 +471,9 @@ export default function EconomyPage() {
     );
   }
 
+  if (currentProjectId && !permissionsLoading && !can("page_economy")) {
+    return <PageAccessDenied />;
+  }
 
   return (
     <PageLayout>

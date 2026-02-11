@@ -9,6 +9,7 @@ import {
   convertLegacyPermissions,
   LegacyPermissions,
   UsePermissionsResult,
+  getDefaultPermissions,
 } from "@/lib/permissions";
 import { useAuth } from "@/contexts/auth-context";
 export interface UseProjectPermissionsResult {
@@ -30,6 +31,7 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
   const [error, setError] = useState<string | null>(null);
   const supabase = createClient();
   const { user } = useAuth();
+  const userId = user?.id ?? (user as { user?: { id?: string } })?.user?.id;
 
   async function fetchPermissions() {
     if (!projectId) {
@@ -41,17 +43,42 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
       setLoading(true);
       setError(null);
 
-      if (!user?.id) {
+      if (!userId) {
         setError("Not authenticated");
         setLoading(false);
         return;
       }
 
-      const { data, error: permError } = await supabase
-        .rpc("get_user_project_permissions", {
+      const [rpcResult, memberResult, apiResult] = await Promise.all([
+        supabase.rpc("get_user_project_permissions", {
           p_project_id: projectId,
-          p_user_id: user.id,
-        });
+          p_user_id: userId,
+        }),
+        supabase
+          .from("project_members")
+          .select("permissions, role_tier")
+          .eq("project_id", projectId)
+          .eq("user_id", userId)
+          .maybeSingle(),
+        (async () => {
+          try {
+            const { data: session } = await supabase.auth.getSession();
+            const token = session?.session?.access_token;
+            const res = await fetch(`/api/projects/${projectId}/member-permissions`, {
+              credentials: "include",
+              headers: token ? { Authorization: `Bearer ${token}` } : {},
+            });
+            if (!res.ok) return null;
+            const json = await res.json();
+            return json as { isOwner?: boolean; permissions?: Record<string, boolean> | null };
+          } catch {
+            return null;
+          }
+        })(),
+      ]);
+
+      const { data, error: permError } = rpcResult;
+      const { data: memberData, error: memberError } = memberResult;
 
       if (permError) {
         console.error("Error fetching permissions:", permError);
@@ -61,34 +88,30 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
       }
 
       if (data && data.length > 0) {
-        const legacyPerms = data[0];
-
-        try {
-          const { data: memberData, error: memberError } = await supabase
-            .from("project_members")
-            .select("permissions, role_tier")
-            .eq("project_id", projectId)
-            .eq("user_id", user?.id || "")
-            .maybeSingle();
-
-          if (memberError) {
-            setJsonbPermissions(null);
-          } else if (memberData) {
-            if (memberData.permissions && typeof memberData.permissions === 'object' && Object.keys(memberData.permissions).length > 0) {
-              setJsonbPermissions(memberData.permissions);
-            } else {
-              setJsonbPermissions(null);
-            }
-          } else {
-            setJsonbPermissions(null);
-          }
-        } catch (err: any) {
-          setJsonbPermissions(null);
-        }
-
-        setPermissions(legacyPerms);
+        setPermissions(data[0]);
       } else {
         setPermissions(null);
+      }
+
+      const apiPermissions = apiResult?.permissions;
+      const hasApiPerms = apiPermissions != null && typeof apiPermissions === "object" && Object.keys(apiPermissions).length > 0;
+      const hasMemberPerms = !memberError && memberData && memberData.permissions != null && typeof memberData.permissions === "object" && Object.keys(memberData.permissions as object).length > 0;
+
+      if (hasApiPerms) {
+        setJsonbPermissions(apiPermissions as Partial<Permissions>);
+      } else if (hasMemberPerms) {
+        setJsonbPermissions(memberData!.permissions as Partial<Permissions>);
+      } else {
+        // No custom permissions stored: use tier defaults so sidebar reflects correct access
+        // (e.g. Economy locked for freelancers when "Requires Team Member access")
+        const tierFromMember = memberData?.role_tier as RoleTier | undefined;
+        const tierFromRpc = data?.[0] != null ? (data[0] as { role_tier?: string }).role_tier : undefined;
+        const tier = (tierFromMember ?? tierFromRpc ?? "freelancer") as RoleTier;
+        if (tier !== "owner") {
+          setJsonbPermissions(getDefaultPermissions(tier) as Partial<Permissions>);
+        } else {
+          setJsonbPermissions(null);
+        }
       }
 
       setLoading(false);
@@ -101,7 +124,7 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
 
   useEffect(() => {
     fetchPermissions();
-  }, [projectId, user]);
+  }, [projectId, userId]);
 
   const { perms, helpers, isOwner, tier } = useMemo(() => {
     if (!permissions) {
@@ -157,7 +180,7 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
       return true;
     }
 
-    if (jsonbPermissions && key in jsonbPermissions) {
+    if (jsonbPermissions != null && typeof jsonbPermissions === "object") {
       return jsonbPermissions[key] === true;
     }
 

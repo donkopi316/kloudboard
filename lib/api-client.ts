@@ -3,6 +3,7 @@
  * no API request is handled by the Next.js server—the backend is the sole processor.
  */
 import { getSafeSession } from "@/lib/supabase/client";
+import { getAccessToken } from "@/lib/utils/token";
 
 const BACKEND_BASE =
   process.env.NEXT_PUBLIC_BACKEND_URL ||
@@ -14,13 +15,18 @@ export function getBackendUrl(): string {
 }
 
 /**
- * Get auth headers (Bearer token from Supabase session) for backend requests.
- * Call this from the client; returns empty object if no session.
+ * Get auth headers (Bearer token) for backend requests.
+ * Uses Supabase session first, then localStorage accessToken so auth matches
+ * the token used by the auth context and other API calls (e.g. /auth/get-me).
  */
 export async function getAuthHeaders(): Promise<Record<string, string>> {
   const session = await getSafeSession();
   if (session?.access_token) {
     return { Authorization: `Bearer ${session.access_token}` };
+  }
+  const token = getAccessToken();
+  if (token) {
+    return { Authorization: `Bearer ${token}` };
   }
   return {};
 }

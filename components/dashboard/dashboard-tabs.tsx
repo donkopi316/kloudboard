@@ -23,6 +23,13 @@ const viewLoaders: Record<string, () => Promise<ViewModule>> = {
 
 const TAB_KEYS = new Set(Object.keys(viewLoaders));
 
+/** Preload a dashboard view chunk on hover/focus to make tab switch feel instant. */
+export function preloadDashboardView(tabKey: string): void {
+  if (viewLoaders[tabKey]) {
+    viewLoaders[tabKey]();
+  }
+}
+
 function TabPanelSkeleton() {
   return (
     <div className="h-full w-full flex items-center justify-center bg-background/50">

@@ -496,8 +496,8 @@ function DrivePageContent() {
       case 'my-drive':
       default:
         if (!currentFolder) {
-          // At root: only show root-level folders (parent_id is null)
-          return sortedFiles.filter(f => f.type === 'folder' && !f.trashed && !f.parent_id);
+          // At root: show all root-level items (folders and files)
+          return sortedFiles.filter(f => !f.trashed && !f.parent_id);
         }
         // Inside a folder: show items with matching parent_id
         // In preview mode, we filter locally; in real mode, API already filters
@@ -646,8 +646,11 @@ function DrivePageContent() {
         projectId={getProjectId() || undefined}
         parentId={currentFolder}
         onUploadComplete={() => {
-          fetchFiles();
-          refreshQuota();
+          // Defer refetch so it runs after modal close and list updates reliably
+          requestAnimationFrame(() => {
+            fetchFiles();
+            refreshQuota();
+          });
         }}
         onStorageLimitHit={() => setStorageBlockedOpen(true)}
       />

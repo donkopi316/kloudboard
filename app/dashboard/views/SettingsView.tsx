@@ -76,7 +76,7 @@ export default function SettingsPage() {
       case "general":
         return <GeneralSection project={currentProject} onUpdate={loadProjectData} isOwner={isOwner} />;
       case "members":
-        return can("team_view_members") ? <MembersSection projectId={currentProject.id} isOwner={isOwner} /> : null;
+        return can("team_view_members") ? <MembersSection projectId={currentProject.id} isOwner={isOwner} canInviteMembers={isOwner || (permissions?.can_manage_team ?? false)} /> : null;
       case "billing":
         return can("settings_manage_billing") ? <BillingSection projectId={currentProject.id} /> : null;
 

@@ -12,6 +12,7 @@ interface EconomySidebarProps {
   showAdminSections?: boolean;
   pendingApprovalsCount?: number;
   pendingPayoutsCount?: number;
+  can?: (permission: string) => boolean;
 }
 
 interface NavItem {
@@ -28,19 +29,26 @@ export function EconomySidebar({
   showAdminSections = true,
   pendingApprovalsCount = 0,
   pendingPayoutsCount = 0,
+  can = () => true,
 }: EconomySidebarProps) {
-  const adminItems: NavItem[] = [
-    { id: "dashboard", icon: LayoutDashboard, label: "Overview" },
-    { id: "income", icon: TrendingUp, label: "Income" },
-    { id: "expenses", icon: TrendingDown, label: "Expenses" },
-    { id: "payouts", icon: DollarSign, label: "Payouts", badge: pendingApprovalsCount + pendingPayoutsCount },
+  // Define all admin items with their required permissions
+  const allAdminItems: Array<NavItem & { permission?: string }> = [
+    { id: "dashboard", icon: LayoutDashboard, label: "Overview", permission: "economy_view_overview" },
+    { id: "income", icon: TrendingUp, label: "Income", permission: "economy_view_income" },
+    { id: "expenses", icon: TrendingDown, label: "Expenses", permission: "economy_view_expenses" },
+    { id: "payouts", icon: DollarSign, label: "Payouts", badge: pendingApprovalsCount + pendingPayoutsCount, permission: "economy_view_payouts" },
   ];
 
-  const filteredAdminItems = showAdminSections ? adminItems : adminItems.filter(item => item.id === "dashboard");
+  // Filter admin items based on permissions
+  const adminItems = showAdminSections 
+    ? allAdminItems.filter(item => !item.permission || can(item.permission))
+    : [];
 
-  const items: NavItem[] = showWallet
-    ? [...filteredAdminItems, { id: "wallet" as const, icon: Wallet, label: "My Wallet" }]
-    : filteredAdminItems;
+  // Build final items list
+  const walletItem: NavItem = { id: "wallet" as const, icon: Wallet, label: "My Wallet" };
+  const items: NavItem[] = showWallet && can("economy_view_wallet")
+    ? [...adminItems, walletItem]
+    : adminItems;
 
   return (
     <aside className="w-52 flex flex-col overflow-hidden flex-shrink-0 bg-white border-r border-gray-200/50">

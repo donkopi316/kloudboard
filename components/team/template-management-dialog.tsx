@@ -29,7 +29,7 @@ import { createClient } from "@/lib/supabase/client";
 
 interface TemplateManagementDialogProps {
   projectId: string;
-  onSaved: () => void;
+  onSaved: () => void | Promise<void>;
   existingTemplate?: {
     role: string;
     permissions: ProjectPermissions;
@@ -157,12 +157,15 @@ export function TemplateManagementDialog({
           description: `"${templateName}" has been ${isEditMode ? 'updated' : 'saved'} successfully`,
         });
         resetForm();
+        await Promise.resolve(onSaved());
         setOpen(false);
-        onSaved();
       } else {
+        const description = data.details
+          ? `${data.error || "Failed to save template"}: ${data.details}`
+          : (data.error || "Failed to save template");
         toast({
           title: "Error",
-          description: data.error || "Failed to save template",
+          description,
           variant: "destructive",
         });
       }
