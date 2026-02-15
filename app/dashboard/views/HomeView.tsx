@@ -2,7 +2,7 @@
 
 export const dynamic = "force-dynamic";
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 
 import { apiFetch } from "@/lib/api-client";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -53,7 +53,6 @@ import {
 } from "@/lib/types/social.types";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
-import { tokenCall } from "@/lib/axios";
 import { KanbanStage } from "@/lib/types/video.types";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { useAuth } from "@/contexts/auth-context";
@@ -76,7 +75,7 @@ interface KanbanVideo {
 
 interface InboxItem {
   id: string;
-  type: "overdue" | "due_soon" | "incomplete_checklist" | "needs_review" | "new_comment";
+  type: "overdue" | "due_soon" | "incomplete_checklist" | "needs_review" | "new_comment" | "deadline_reminder";
   title: string;
   subtitle: string;
   videoId: string;
@@ -294,7 +293,6 @@ const generateMockKanbanVideos = (): KanbanVideo[] => {
 };
 
 export default function DashboardPage() {
-  const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [connections, setConnections] = useState<SocialConnection[]>([]);
   const [stats, setStats] = useState<Record<string, SocialChannelStats>>({});
@@ -312,6 +310,9 @@ export default function DashboardPage() {
   const [kanbanVideos, setKanbanVideos] = useState<KanbanVideo[]>([]);
   const [completedVideos, setCompletedVideos] = useState<KanbanVideo[]>([]);
   const [kanbanLoading, setKanbanLoading] = useState(false);
+  const [deadlineReminderNotifications, setDeadlineReminderNotifications] = useState<
+    Array<{ id: string; title: string; message: string; link?: string; metadata?: { video_id?: string }; created_at: string }>
+  >([]);
 
   const { user: authUser } = useAuth();
   const { can, loading: permissionsLoading, isOwner } = useProjectPermissions(currentProjectId);
@@ -546,7 +547,6 @@ export default function DashboardPage() {
     async function loadData() {
       // Use mock data if mock parameter is set
       if (useMockData) {
-        setUser({ id: "mock-user", email: "mock@example.com" });
         setConnections(generateMockConnections());
         setStats(generateMockStats());
         setAllHistoricalStats(generateMockHistoricalStats());
@@ -555,28 +555,21 @@ export default function DashboardPage() {
         return;
       }
 
+      if (!authUser) {
+        router.push("/login");
+        return;
+      }
+
       try {
-        const {
-          data: {
-            data: { user },
-          },
-        } = await tokenCall.get("/auth/get-me");
-        if (!user) {
-          router.push("/login");
-          return;
-        }
-
-        setUser(user);
-
-        // Get current project ID
         const savedProjectId = localStorage.getItem("selectedProjectId");
         if (savedProjectId) {
           setCurrentProjectId(savedProjectId);
-          loadKanbanData(savedProjectId);
         }
 
-        await loadConnections();
-        setLoading(false);
+        await Promise.all([
+          savedProjectId ? loadKanbanData(savedProjectId) : Promise.resolve(),
+          loadConnections(),
+        ]);
       } catch (error: any) {
         if (
           error?.response?.status === 401 ||
@@ -586,6 +579,7 @@ export default function DashboardPage() {
           return;
         }
         console.error("Error loading dashboard data:", error);
+      } finally {
         setLoading(false);
       }
     }
@@ -603,7 +597,7 @@ export default function DashboardPage() {
     return () => {
       window.removeEventListener("projectChanged", handleProjectChange);
     };
-  }, [router, supabase, loadConnections, loadKanbanData, useMockData]);
+  }, [router, authUser, loadConnections, loadKanbanData, useMockData]);
 
   // When we are the OAuth popup and received the redirect, notify opener and close
   useEffect(() => {
@@ -937,6 +931,30 @@ export default function DashboardPage() {
     }
   }, [connectedPlatforms, selectedPlatformsForStats.length]);
 
+  // Fetch deadline reminder notifications for the dashboard Inbox column
+  useEffect(() => {
+    if (!authUser?.id) {
+      setDeadlineReminderNotifications([]);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await apiFetch("/api/notifications");
+        if (!response.ok || cancelled) return;
+        const data = (await response.json()) as { notifications?: Array<{ id: string; type: string; title: string; message: string; link?: string; metadata?: { video_id?: string }; created_at: string }> };
+        const list = data?.notifications ?? [];
+        const reminders = list.filter((n) => n.type === "deadline_reminder");
+        if (!cancelled) setDeadlineReminderNotifications(reminders);
+      } catch {
+        if (!cancelled) setDeadlineReminderNotifications([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser?.id]);
+
   // Callback for chart platform selection changes
   const handlePlatformSelectionChange = useCallback((platforms: SocialPlatform[]) => {
     setSelectedPlatformsForStats(platforms);
@@ -1048,6 +1066,22 @@ export default function DashboardPage() {
     // Sort by priority
     return items.sort((a, b) => a.priority - b.priority);
   };
+
+  // Merge kanban-based inbox items with deadline reminder notifications for the right column
+  const inboxItems = useMemo(() => {
+    const kanban = getInboxItems();
+    const fromNotifications: InboxItem[] = deadlineReminderNotifications
+      .map((n) => ({
+        id: `notif-${n.id}`,
+        type: "deadline_reminder" as const,
+        title: n.title,
+        subtitle: n.message,
+        videoId: n.metadata?.video_id ?? "",
+        priority: 2,
+      }))
+      .filter((item) => item.videoId);
+    return [...kanban, ...fromNotifications].sort((a, b) => a.priority - b.priority);
+  }, [kanbanVideos, deadlineReminderNotifications]);
 
   const formatNumber = (num: number) => {
     if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`;
@@ -1207,62 +1241,54 @@ export default function DashboardPage() {
                         <Inbox className="h-4 w-4 text-gray-500" />
                         <h3 className="text-sm font-semibold">Inbox</h3>
                       </div>
-                      {(() => {
-                        const inboxItems = getInboxItems();
-                        return inboxItems.length > 0 ? (
-                          <span className="text-xs font-medium text-white bg-[#2563EB] px-1.5 py-0.5 rounded-full min-w-[20px] text-center">
-                            {inboxItems.length}
-                          </span>
-                        ) : null;
-                      })()}
+                      {inboxItems.length > 0 ? (
+                        <span className="text-xs font-medium text-white bg-[#2563EB] px-1.5 py-0.5 rounded-full min-w-[20px] text-center">
+                          {inboxItems.length}
+                        </span>
+                      ) : null}
                     </div>
                   </div>
                   <div className="flex-1 overflow-y-auto min-h-0">
-                    {(() => {
-                      const inboxItems = getInboxItems();
-                      if (inboxItems.length === 0) {
-                        return (
-                          <div className="flex flex-col items-center justify-center h-full py-8 px-4">
-                            <div className="h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center mb-3">
-                              <CheckSquare className="h-5 w-5 text-gray-400" />
-                            </div>
-                            <p className="text-sm font-medium text-gray-900 mb-1">All caught up!</p>
-                            <p className="text-xs text-gray-500 text-center">
-                              No pending items need your attention
-                            </p>
-                          </div>
-                        );
-                      }
-                      return (
-                        <div className="divide-y divide-gray-100">
-                          {inboxItems.slice(0, 10).map((item) => (
-                            <div
-                              key={item.id}
-                              className="px-4 py-3 hover:bg-gray-50 cursor-pointer transition-colors"
-                              onClick={() => router.push(`/dashboard/board?video=${item.videoId}`)}
-                            >
-                              <div className="flex items-start gap-3">
-                                <div className="mt-0.5 h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-blue-50">
-                                  {item.type === "overdue" && <AlertCircle className="h-3.5 w-3.5 text-[#2563EB]" />}
-                                  {item.type === "due_soon" && <Clock className="h-3.5 w-3.5 text-[#2563EB]" />}
-                                  {item.type === "incomplete_checklist" && <CheckSquare className="h-3.5 w-3.5 text-[#2563EB]" />}
-                                  {item.type === "needs_review" && <Eye className="h-3.5 w-3.5 text-[#2563EB]" />}
-                                  {item.type === "new_comment" && <MessageSquare className="h-3.5 w-3.5 text-[#2563EB]" />}
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <p className="text-sm font-medium text-gray-900 truncate">
-                                    {item.title}
-                                  </p>
-                                  <p className="text-xs text-gray-500 truncate">
-                                    {item.subtitle}
-                                  </p>
-                                </div>
+                    {inboxItems.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center h-full py-8 px-4">
+                        <div className="h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center mb-3">
+                          <CheckSquare className="h-5 w-5 text-gray-400" />
+                        </div>
+                        <p className="text-sm font-medium text-gray-900 mb-1">All caught up!</p>
+                        <p className="text-xs text-gray-500 text-center">
+                          No pending items need your attention
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-gray-100">
+                        {inboxItems.slice(0, 10).map((item) => (
+                          <div
+                            key={item.id}
+                            className="px-4 py-3 hover:bg-gray-50 cursor-pointer transition-colors"
+                            onClick={() => router.push(`/dashboard/board?video=${item.videoId}`)}
+                          >
+                            <div className="flex items-start gap-3">
+                              <div className="mt-0.5 h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-blue-50">
+                                {item.type === "overdue" && <AlertCircle className="h-3.5 w-3.5 text-[#2563EB]" />}
+                                {item.type === "due_soon" && <Clock className="h-3.5 w-3.5 text-[#2563EB]" />}
+                                {item.type === "deadline_reminder" && <Clock className="h-3.5 w-3.5 text-[#2563EB]" />}
+                                {item.type === "incomplete_checklist" && <CheckSquare className="h-3.5 w-3.5 text-[#2563EB]" />}
+                                {item.type === "needs_review" && <Eye className="h-3.5 w-3.5 text-[#2563EB]" />}
+                                {item.type === "new_comment" && <MessageSquare className="h-3.5 w-3.5 text-[#2563EB]" />}
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm font-medium text-gray-900 truncate">
+                                  {item.title}
+                                </p>
+                                <p className="text-xs text-gray-500 truncate">
+                                  {item.subtitle}
+                                </p>
                               </div>
                             </div>
-                          ))}
-                        </div>
-                      );
-                    })()}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

@@ -6,7 +6,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { Circle, Calendar, Check, Loader2, Paperclip } from "lucide-react";
 import { format } from "date-fns";
 import { SimpleTooltip } from "@/components/ui/tooltip";
-import { getAuthHeaders, getBackendUrl } from "@/lib/api-client";
+import { apiFetch } from "@/lib/api-client";
 import { getAttachmentImageUrl, setAttachmentImageUrl } from "@/lib/attachment-image-cache";
 
 interface Stage {
@@ -152,11 +152,8 @@ export const VideoCard = React.memo(function VideoCard({
     }
     setThumbnailLoadFailed(false);
     let cancelled = false;
-    const base = getBackendUrl();
-    const url = `${base}/api/projects/${projectId}/videos/${video.id}/attachments/${firstAttachmentId}/image`;
-    getAuthHeaders().then((headers) =>
-      fetch(url, { credentials: "include", headers: { ...headers } })
-    )
+    const url = `/api/projects/${projectId}/videos/${video.id}/attachments/${firstAttachmentId}/image`;
+    apiFetch(url, { credentials: "include" })
       .then((res) => {
         if (!res.ok) throw new Error("Failed to fetch");
         return res.blob();

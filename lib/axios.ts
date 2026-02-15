@@ -332,22 +332,12 @@ normalCall.interceptors.response.use(
           }
         } else {
           removeAccessToken();
-          if (
-            typeof window !== "undefined" &&
-            !error.config?.url?.includes("/auth/")
-          ) {
-            window.location.href = "/login";
-          }
+          // Do not redirect here — let auth context handle it so session restore can complete first
         }
       } catch (refreshError) {
         console.error("[Axios] Failed to refresh token:", refreshError);
         removeAccessToken();
-        if (
-          typeof window !== "undefined" &&
-          !error.config?.url?.includes("/auth/")
-        ) {
-          window.location.href = "/login";
-        }
+        // Do not redirect here — let auth context handle it
       }
     }
 

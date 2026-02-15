@@ -696,6 +696,7 @@ export function VideoDetailModal({
                     <VideoMetadataSection
                       projectId={projectId}
                       videoId={video.id}
+                      videoTitle={video.title}
                       dueDate={video.due_date}
                       currentStatus={video.status}
                       onUpdate={handleVideoUpdated}

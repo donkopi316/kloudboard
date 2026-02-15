@@ -32,16 +32,26 @@ export async function getAuthHeaders(): Promise<Record<string, string>> {
 }
 
 /**
+ * Paths handled by Next.js API routes (not proxied to backend). Use same-origin
+ * so the request hits this app and avoids 404 when backend doesn't have the route.
+ */
+function isNextApiPath(path: string): boolean {
+  const p = path.startsWith("/") ? path : `/${path}`;
+  const normalized = p.split("?")[0];
+  return (
+    normalized.includes("/member-permissions") ||
+    /\/api\/projects\/[^/]+\/stages$/.test(normalized)
+  );
+}
+
+/**
  * Fetch from the backend directly (same path as before, e.g. /api/projects/...).
- * Auth is added from the current session. Use this instead of fetch('/api/...')
- * so requests hit the backend, not the Next.js server.
+ * Paths for member-permissions and project stages go to this app's API routes instead.
  */
 export async function apiFetch(
   path: string,
   init?: RequestInit
 ): Promise<Response> {
-  const base = getBackendUrl();
-  const url = path.startsWith("http") ? path : `${base}${path.startsWith("/") ? "" : "/"}${path}`;
   const authHeaders = await getAuthHeaders();
   const headers = new Headers(init?.headers);
   if (authHeaders.Authorization && !headers.has("Authorization")) {
@@ -50,6 +60,15 @@ export async function apiFetch(
   if (!headers.has("Content-Type") && typeof init?.body === "string") {
     headers.set("Content-Type", "application/json");
   }
+
+  const useNextApi =
+    typeof window !== "undefined" && isNextApiPath(path);
+  const url = path.startsWith("http")
+    ? path
+    : useNextApi
+      ? (path.startsWith("/") ? path : `/${path}`)
+      : `${getBackendUrl()}${path.startsWith("/") ? "" : "/"}${path}`;
+
   // So backend can build OAuth redirect_uri matching this origin (fixes redirect_uri_mismatch).
   if (typeof window !== "undefined" && path.includes("/api/social/") && !headers.has("X-Frontend-Origin")) {
     headers.set("X-Frontend-Origin", window.location.origin);
@@ -61,5 +80,6 @@ export async function apiFetch(
   return fetch(url, {
     ...init,
     headers,
+    credentials: useNextApi ? "include" : init?.credentials,
   });
 }

@@ -258,6 +258,7 @@ export default function BoardPage() {
               key={refreshKey}
               projectId={projectId}
               refreshTrigger={refreshKey}
+              initialStages={boardStages.length > 0 ? boardStages : undefined}
               onCreateVideo={handleCreateVideo}
               onEditVideo={handleEditVideo}
               onManageStages={() => setManageColumnsOpen(true)}

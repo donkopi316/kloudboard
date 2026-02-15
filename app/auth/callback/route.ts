@@ -1,6 +1,22 @@
 import { createClient } from "@/lib/supabase/server";
-import { setAccessToken } from "@/lib/utils/token";
 import { NextResponse } from "next/server";
+
+const AUTH_CALLBACK_RETRIES = 3;
+const AUTH_CALLBACK_RETRY_DELAY_MS = 2000;
+
+function isRetryableAuthError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error);
+  const cause = error instanceof Error ? (error as any).cause : null;
+  const code = cause?.code ?? (error as any)?.code;
+  return (
+    msg === "fetch failed" ||
+    code === "UND_ERR_CONNECT_TIMEOUT" ||
+    cause?.code === "UND_ERR_CONNECT_TIMEOUT" ||
+    msg.includes("timeout") ||
+    msg.includes("ECONNRESET") ||
+    msg.includes("ETIMEDOUT")
+  );
+}
 
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
@@ -10,22 +26,45 @@ export async function GET(request: Request) {
 
   if (code) {
     const supabase = await createClient();
-    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    let lastError: unknown = null;
 
-    if (!error && data.session) {
-      const forwardedHost = request.headers.get("x-forwarded-host");
-      const isLocalEnv = process.env.NODE_ENV === "development";
+    for (let attempt = 1; attempt <= AUTH_CALLBACK_RETRIES; attempt++) {
+      try {
+        const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
-      const redirectUrl =
-        forwardedHost && !isLocalEnv
-          ? `https://${forwardedHost}${next}`
-          : `${origin}${next}`;
+        if (!error && data.session) {
+          const forwardedHost = request.headers.get("x-forwarded-host");
+          const isLocalEnv = process.env.NODE_ENV === "development";
 
-      return NextResponse.redirect(redirectUrl);
+          const redirectUrl =
+            forwardedHost && !isLocalEnv
+              ? `https://${forwardedHost}${next}`
+              : `${origin}${next}`;
+
+          return NextResponse.redirect(redirectUrl);
+        }
+
+        if (error) {
+          lastError = error;
+          if (!isRetryableAuthError(error)) {
+            console.error("Auth callback error:", error.message);
+            break;
+          }
+        }
+      } catch (err) {
+        lastError = err;
+        if (!isRetryableAuthError(err)) {
+          console.error("Auth callback error:", err instanceof Error ? err.message : err);
+          break;
+        }
+        if (attempt < AUTH_CALLBACK_RETRIES) {
+          await new Promise((r) => setTimeout(r, AUTH_CALLBACK_RETRY_DELAY_MS));
+        }
+      }
     }
 
-    if (error) {
-      console.error("Auth callback error:", error.message);
+    if (lastError) {
+      console.error("Auth callback error:", lastError instanceof Error ? lastError.message : lastError);
     }
   }
 

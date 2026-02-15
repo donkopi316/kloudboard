@@ -1,4 +1,4 @@
-export type PayoutLineStatus = 'pending_approval' | 'denied' | 'approved_unpaid' | 'paid';
+export type PayoutLineStatus = 'pending_approval' | 'denied' | 'approved_unpaid' | 'link_sent' | 'paid';
 export type RateSource = 'profile' | 'override' | 'bonus';
 
 export interface FreelancerPaymentProfile {
@@ -158,7 +158,8 @@ export interface EconomyPermissions {
 export const VALID_STATUS_TRANSITIONS: Record<PayoutLineStatus, PayoutLineStatus[]> = {
   'pending_approval': ['approved_unpaid', 'denied'],
   'denied': [],
-  'approved_unpaid': ['paid'],
+  'approved_unpaid': ['link_sent'],
+  'link_sent': ['paid'],
   'paid': [],
 };
 

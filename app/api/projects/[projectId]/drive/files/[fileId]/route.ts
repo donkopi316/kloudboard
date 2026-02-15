@@ -1,5 +1,6 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
+import { B2_BUCKETS, getSignedDownloadUrl } from "@/lib/b2/client";
 
 interface RouteContext {
   params: Promise<{ projectId: string; fileId: string }>;
@@ -74,6 +75,9 @@ function hasDrivePermission(check: MemberCheck, key: string): boolean {
 export async function GET(request: NextRequest, context: RouteContext) {
   try {
     const { projectId, fileId } = await context.params;
+    const { searchParams } = new URL(request.url);
+    const includeUrl = searchParams.get("url") === "1";
+
     const user = await getCurrentUser(request);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -101,7 +105,20 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "File not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ file });
+    let url: string | null = null;
+    if (includeUrl && file.type !== "folder" && file.storage_path) {
+      try {
+        const key = String(file.storage_path).replace(/^\/+/, "").trim();
+        if (key && !key.includes("..")) {
+          url = await getSignedDownloadUrl(B2_BUCKETS.DRIVE_FILES, key, 3600);
+        }
+      } catch (err) {
+        console.warn("[Drive Files GET] Signed URL failed:", err);
+      }
+    }
+
+    const payload = { ...file, url };
+    return NextResponse.json({ file: payload });
   } catch (error) {
     console.error("[Drive Files GET] Error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

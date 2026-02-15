@@ -14,6 +14,8 @@ interface PageNavbarProps {
   title: string | ReactNode;
   description?: string;
   actions?: ReactNode;
+  /** When true, do not render the default GlobalInbox icon (e.g. when the page provides its own inbox toggle). */
+  hideDefaultInbox?: boolean;
   className?: string;
 }
 
@@ -42,6 +44,7 @@ export function PageNavbar({
   title,
   description,
   actions,
+  hideDefaultInbox = false,
   className = "",
 }: PageNavbarProps) {
   return (
@@ -64,9 +67,11 @@ export function PageNavbar({
         </div>
         <div className="flex items-center gap-3 flex-shrink-0">
           {actions}
-          <ClientOnly fallback={<div className="h-10 w-10" />}>
-            <GlobalInbox />
-          </ClientOnly>
+          {!hideDefaultInbox && (
+            <ClientOnly fallback={<div className="h-10 w-10" />}>
+              <GlobalInbox />
+            </ClientOnly>
+          )}
         </div>
       </div>
     </header>

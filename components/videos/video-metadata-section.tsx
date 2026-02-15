@@ -24,6 +24,8 @@ import { createClient } from "@/lib/supabase/client";
 interface VideoMetadataSectionProps {
   projectId: string;
   videoId: string;
+  /** Video title for "task assigned" notification. */
+  videoTitle?: string;
   dueDate?: string;
   /** Current video status (e.g. "todo") so new checklist items appear in the current stage. */
   currentStatus?: string;
@@ -33,6 +35,7 @@ interface VideoMetadataSectionProps {
 export function VideoMetadataSection({
   projectId,
   videoId,
+  videoTitle,
   dueDate,
   currentStatus,
   onUpdate,
@@ -278,6 +281,30 @@ export function VideoMetadataSection({
       if (response.ok) {
         fetchAssignees();
         onUpdate();
+        // Create in-app notification for the assigned user (same DB as Inbox)
+        const title = (videoTitle && String(videoTitle).trim()) || "video";
+        try {
+          const notifRes = await fetch("/api/notifications/create", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(headers.Authorization ? { Authorization: headers.Authorization } : {}),
+            },
+            credentials: "include",
+            body: JSON.stringify({
+              user_id: userId,
+              type: "task_assigned",
+              title: "Task assigned to you",
+              message: `You were assigned to "${title}"`,
+              link: `/dashboard/board?video=${videoId}`,
+            }),
+          });
+          if (!notifRes.ok) {
+            console.warn("[VideoMetadataSection] create notification:", await notifRes.text());
+          }
+        } catch (e) {
+          console.warn("[VideoMetadataSection] create notification:", e);
+        }
       } else {
         const errorMsg = data.error || "Error";
         const detailsMsg = data.details || data.hint || "Could not add member.";

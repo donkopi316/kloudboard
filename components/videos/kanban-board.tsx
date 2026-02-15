@@ -210,6 +210,8 @@ interface KanbanBoardProps {
   boardId?: string;
   /** When this value changes, the board refetches stages and videos (e.g. after creating an item). */
   refreshTrigger?: number;
+  /** When provided, board uses these stages and only fetches videos (avoids duplicate stages request). */
+  initialStages?: KanbanStage[];
   onCreateVideo: (status?: string) => void;
   onEditVideo: (videoId: string) => void;
   onManageStages?: () => void;
@@ -320,6 +322,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   projectId,
   boardId,
   refreshTrigger,
+  initialStages,
   onCreateVideo,
   onEditVideo,
   onManageStages,
@@ -327,7 +330,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   previewMode = false,
   can = () => true,
 }, ref) {
-  const [stages, setStages] = useState<KanbanStage[]>(previewMode ? MOCK_STAGES : []);
+  const [stages, setStages] = useState<KanbanStage[]>(initialStages?.length ? initialStages : (previewMode ? MOCK_STAGES : []));
   const [videos, setVideos] = useState<Video[]>(previewMode ? MOCK_VIDEOS : []);
   const [archivedVideos, setArchivedVideos] = useState<Video[]>([]);
   const [activeVideo, setActiveVideo] = useState<Video | null>(null);
@@ -540,27 +543,35 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   );
 
   useEffect(() => {
+    if (initialStages && initialStages.length > 0) {
+      setStages(initialStages);
+    }
+  }, [initialStages]);
+
+  useEffect(() => {
     if (!previewMode) {
       fetchData();
     }
-  }, [projectId, boardId, refreshTrigger, internalRefreshTrigger, previewMode]);
+  }, [projectId, boardId, refreshTrigger, internalRefreshTrigger, previewMode, initialStages]);
 
   const fetchData = async () => {
     try {
       setLoading(true);
       setError(null);
 
-      // Use apiFetch so requests go to backend with Bearer token (avoids 403 from Next.js route auth)
-      const stagesRes = await apiFetch(`/api/projects/${projectId}/stages`);
-      if (stagesRes.status === 404) {
-        setStages([]);
-      } else if (stagesRes.ok) {
-        const stagesData = await stagesRes.json();
-        const fetchedStages = stagesData.stages || [];
-        setStages(fetchedStages);
-      } else {
-        const stagesData = await stagesRes.json().catch(() => ({}));
-        setStages([]);
+      const useInitialStages = initialStages && initialStages.length > 0;
+      if (!useInitialStages) {
+        const stagesRes = await apiFetch(`/api/projects/${projectId}/stages`);
+        if (stagesRes.status === 404) {
+          setStages([]);
+        } else if (stagesRes.ok) {
+          const stagesData = await stagesRes.json();
+          const fetchedStages = stagesData.stages || [];
+          setStages(fetchedStages);
+        } else {
+          const stagesData = await stagesRes.json().catch(() => ({}));
+          setStages([]);
+        }
       }
 
       const videosRes = await apiFetch(`/api/projects/${projectId}/videos`);

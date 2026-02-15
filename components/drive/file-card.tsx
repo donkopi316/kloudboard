@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { DriveFile } from "@/lib/types/drive.types";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -33,9 +33,12 @@ interface FileCardProps {
   file: DriveFile;
   selected: boolean;
   onSelect: () => void;
-  onOpen: () => void;
+  /** Called when opening the file; pass file (with optional resolved url for instant preview). */
+  onOpen: (fileToOpen: DriveFile) => void;
   /** When set, opening uses client-side Link navigation (no full page refresh). Used for Kloudboard docs. */
   docHref?: string;
+  /** When set, image files without file.url will fetch URL on demand for preview. */
+  projectId?: string;
   onReview?: () => void;
   onDownload?: () => void;
   onRename?: () => void;
@@ -46,12 +49,63 @@ interface FileCardProps {
   onStar?: () => void;
 }
 
-export function FileCard({ file, selected, onSelect, onOpen, docHref, onReview, onDownload, onRename, onMove, onDelete, onShare, onUnshare, onStar }: FileCardProps) {
+export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId, onReview, onDownload, onRename, onMove, onDelete, onShare, onUnshare, onStar }: FileCardProps) {
   const [imageError, setImageError] = useState(false);
+  const [resolvedImageUrl, setResolvedImageUrl] = useState<string | null>(null);
+  const [isInView, setIsInView] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
   const mimeType = file.mime_type || file.mimeType;
 
-  const showImagePreview = isImage(mimeType, file.name) && file.url && !imageError;
-  const showVideoPreview = isVideo(mimeType) && file.url && !imageError;
+  const isImageFile = isImage(mimeType, file.name);
+  const isVideoFile = isVideo(mimeType);
+  const needsThumbnailUrl = (isImageFile || isVideoFile) && !file.url && file.type !== "folder";
+
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) setIsInView(true);
+      },
+      { rootMargin: "100px", threshold: 0.01 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!isInView || !needsThumbnailUrl || !projectId) return;
+    let cancelled = false;
+    const url = `/api/projects/${projectId}/drive/files/${file.id}?url=1`;
+    (async () => {
+      let token: string | null = null;
+      try {
+        const { getAccessToken } = await import("@/lib/utils/token");
+        const { createClient } = await import("@/lib/supabase/client");
+        token = getAccessToken();
+        if (!token) {
+          const supabase = createClient();
+          const { data: { session } } = await supabase.auth.getSession();
+          if (session?.access_token) token = session.access_token;
+        }
+      } catch {
+        // ignore
+      }
+      const headers: HeadersInit = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const r = await fetch(url, { credentials: "include", headers });
+      if (cancelled) return;
+      if (r.ok) {
+        const data = await r.json();
+        if (data?.file?.url) setResolvedImageUrl(data.file.url);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [isInView, needsThumbnailUrl, file.id, file.url, projectId]);
+
+  const imageUrl = file.url || resolvedImageUrl;
+  const showImagePreview = isImageFile && imageUrl && !imageError;
+  const showVideoPreview = isVideo(mimeType) && imageUrl && !imageError;
 
   const getFileIcon = () => {
     if (isKloudboardDoc(mimeType)) {
@@ -81,13 +135,13 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, onReview, 
     }
     // For doc files with docHref, Link handles navigation (client-side); do not call onOpen
     if (docHref) return;
-    onOpen();
+    onOpen({ ...file, url: imageUrl || file.url });
   };
 
   const handleDoubleClick = () => {
     // Double click opens folders
     if (file.type === "folder") {
-      onOpen();
+      onOpen(file);
     }
   };
 
@@ -123,7 +177,7 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, onReview, 
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onOpen(); }}>
+            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onOpen({ ...file, url: imageUrl || file.url }); }}>
               <ExternalLink className="h-4 w-4 mr-2" />
               Open
             </DropdownMenuItem>
@@ -187,7 +241,7 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, onReview, 
           <Folder className="h-8 w-8 text-primary" fill="currentColor" />
         ) : showImagePreview ? (
           <img
-            src={file.url}
+            src={imageUrl!}
             alt={file.name}
             className="h-full w-full object-cover"
             onError={() => setImageError(true)}
@@ -195,7 +249,7 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, onReview, 
         ) : showVideoPreview ? (
           <div className="relative h-full w-full bg-black">
             <video
-              src={file.url}
+              src={imageUrl!}
               className="h-full w-full object-cover"
               onError={() => setImageError(true)}
               muted
@@ -246,7 +300,7 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, onReview, 
 
   if (docHref && file.type !== "folder") {
     return (
-      <div className={cardClassName}>
+      <div ref={cardRef} className={cardClassName}>
         {checkboxAndDropdown}
         <Link href={docHref} className="flex flex-col flex-1 min-w-0">
           {cardMainContent}
@@ -256,7 +310,7 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, onReview, 
   }
 
   return (
-    <div className={cardClassName} onClick={handleClick} onDoubleClick={handleDoubleClick}>
+    <div ref={cardRef} className={cardClassName} onClick={handleClick} onDoubleClick={handleDoubleClick}>
       {checkboxAndDropdown}
       {cardMainContent}
     </div>

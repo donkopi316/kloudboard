@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { tokenCall } from "@/lib/axios";
+import { getBackendUrl } from "@/lib/api-client";
 import { EconomyOverview, FreelancerWalletSummary, PayoutLineWithDetails } from "@/lib/types/economy.types";
 
 export type PayoutTab = "approvals" | "payout_queue" | "history";
@@ -163,21 +164,24 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
     const statusMap = {
       approvals: "pending_approval",
       payout_queue: "approved_unpaid",
-      history: "denied,paid"
+      history: "denied,paid,link_sent"
     };
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
+      const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
       const { createClient } = await import("@/lib/supabase/client");
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
+      const headers = {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        "Content-Type": "application/json",
+      };
 
-      const res = await fetch(`${baseUrl}/projects/${projectId}/economy/payout-lines?status=${statusMap[tab]}&limit=100`, {
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          'Content-Type': 'application/json',
-        },
-      });
+      // Backend runs generate-recurring in background when payout-lines are requested; no need to block here
+      const res = await fetch(
+        `${baseUrl}/projects/${projectId}/economy/payout-lines?status=${statusMap[tab]}&limit=100`,
+        { headers, credentials: "include" }
+      );
       if (res.ok) {
         const data = await res.json();
         setPayoutLines(data.payout_lines || []);
@@ -247,8 +251,9 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
   const refresh = useCallback(async () => {
     if (!projectId) return;
     setLoading(true);
-    await Promise.all([loadOverview(), loadIncome(), loadExpenses(), loadPayoutCounts(), loadCompletedVideos()]);
+    await Promise.all([loadOverview(), loadIncome(), loadExpenses(), loadPayoutCounts()]);
     setLoading(false);
+    loadCompletedVideos().catch(() => { });
   }, [loadOverview, loadIncome, loadExpenses, loadPayoutCounts, loadCompletedVideos, projectId]);
 
   const deleteIncome = useCallback(async (id: string): Promise<boolean> => {

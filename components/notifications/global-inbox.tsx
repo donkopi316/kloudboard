@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { Inbox, Bell } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -9,7 +9,12 @@ import { createClient } from "@/lib/supabase/client";
 import { Notification, } from "@/lib/types/notification.types";
 import { formatDistanceToNow } from "date-fns";
 import { cn } from "@/lib/utils";
-import { shouldPlayAudio, playChatSound } from "@/lib/notifications/notification-helpers";
+import {
+  shouldPlayAudio,
+  shouldShowNotification,
+  playChatSound,
+  getNotificationCategory,
+} from "@/lib/notifications/notification-helpers";
 import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
 import { useAuth } from "@/contexts/auth-context";
 export function GlobalInbox() {
@@ -34,14 +39,16 @@ export function GlobalInbox() {
         } catch {}
     };
 
+    const userId = user?.id ?? (user as { user?: { id?: string } })?.user?.id;
+
     const fetchNotifications = async () => {
         try {
-            if (!user?.user?.id) return;
+            if (!userId) return;
 
             const { data, error } = await supabase
                 .from('notifications')
                 .select('*')
-                .eq('user_id', user.user.id)
+                .eq('user_id', userId)
                 .order('created_at', { ascending: false })
                 .limit(50);
 
@@ -71,7 +78,7 @@ export function GlobalInbox() {
         let channel: any;
 
         const setupRealtime = async () => {
-            if (!user?.user?.id) return;
+            if (!userId) return;
 
             await fetchNotifications();
             await fetchPreferences();
@@ -84,14 +91,16 @@ export function GlobalInbox() {
                         event: 'INSERT',
                         schema: 'public',
                         table: 'notifications',
-                        filter: `user_id=eq.${user.user.id}`
+                        filter: `user_id=eq.${userId}`
                     },
                     async (payload) => {
                         await fetchNotifications();
 
                         const newNotification = payload.new as Notification;
                         if (shouldPlayAudio(newNotification.type, preferencesRef.current)) {
-                            playChatSound(preferencesRef.current);
+                            const isChat = getNotificationCategory(newNotification.type) === 'chat';
+                            console.log("[Sound] GlobalInbox: playing", { type: newNotification.type, isChat });
+                            playChatSound(preferencesRef.current, { forChat: isChat });
                         }
                     }
                 )
@@ -103,7 +112,7 @@ export function GlobalInbox() {
         return () => {
             if (channel) supabase.removeChannel(channel);
         };
-    }, [user, supabase]);
+    }, [userId, supabase]);
 
     const markAsRead = async (id: string) => {
         try {
@@ -124,12 +133,12 @@ export function GlobalInbox() {
 
     const markAllAsRead = async () => {
         try {
-            if (!user?.user?.id) return;
+            if (!userId) return;
 
             const { error } = await supabase
                 .from('notifications')
                 .update({ read: true })
-                .eq('user_id', user.user.id)
+                .eq('user_id', userId)
                 .eq('read', false);
 
             if (error) throw error;
@@ -139,12 +148,22 @@ export function GlobalInbox() {
         } catch {}
     };
 
+    // Only show notifications the user has enabled in their preferences
+    const visibleNotifications = useMemo(
+        () =>
+            notifications.filter((n) =>
+                shouldShowNotification(n.type, preferences)
+            ),
+        [notifications, preferences]
+    );
+    const visibleUnreadCount = visibleNotifications.filter((n) => !n.read).length;
+
     return (
         <Popover open={isOpen} onOpenChange={setIsOpen}>
             <PopoverTrigger asChild>
                 <Button variant="ghost" size="icon" className="relative h-8 w-8 text-gray-500 hover:text-gray-700">
                     <Inbox className="h-4 w-4" />
-                    {unreadCount > 0 && (
+                    {visibleUnreadCount > 0 && (
                         <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#2563EB] ring-2 ring-white" />
                     )}
                 </Button>
@@ -152,7 +171,7 @@ export function GlobalInbox() {
             <PopoverContent className="w-[340px] p-0 z-50 rounded-xl shadow-lg border border-gray-200/80" align="end" sideOffset={8}>
                 <div className="flex items-center justify-between px-4 py-3">
                     <h4 className="font-semibold text-[13px] text-gray-900">Inbox</h4>
-                    {unreadCount > 0 && (
+                    {visibleUnreadCount > 0 && (
                         <button
                             onClick={markAllAsRead}
                             className="text-[11px] text-gray-400 hover:text-gray-600 transition-colors"
@@ -162,7 +181,7 @@ export function GlobalInbox() {
                     )}
                 </div>
                 <ScrollArea className="h-[400px]">
-                    {notifications.length === 0 ? (
+                    {visibleNotifications.length === 0 ? (
                         <div className="flex flex-col items-center justify-center py-16 px-6 text-center">
                             <div className="h-10 w-10 rounded-full bg-gray-50 flex items-center justify-center mb-3">
                                 <Bell className="h-5 w-5 text-gray-300" />
@@ -172,7 +191,7 @@ export function GlobalInbox() {
                         </div>
                     ) : (
                         <div>
-                            {notifications.map((notification, idx) => (
+                            {visibleNotifications.map((notification) => (
                                 <div
                                     key={notification.id}
                                     className={cn(
@@ -188,7 +207,7 @@ export function GlobalInbox() {
                                                     {notification.title}
                                                 </p>
                                                 {!notification.read && (
-                                                    <div className="h-1.5 w-1.5 rounded-full bg-blue-500 flex-shrink-0" />
+                                                    <div className="h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0" />
                                                 )}
                                             </div>
                                             <p className="text-xs text-gray-500 mt-0.5 line-clamp-2 leading-relaxed">

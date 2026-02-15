@@ -233,6 +233,40 @@ export function ReviewViewer({
   const isVideo = fileMimeType?.startsWith("video/");
   const isImage = fileMimeType?.startsWith("image/");
 
+  const [resolvedMediaUrl, setResolvedMediaUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const needUrl = (isImage || isVideo) && !file.url && projectId && file.id;
+    if (!needUrl) return;
+    let cancelled = false;
+    const url = `/api/projects/${projectId}/drive/files/${file.id}?url=1`;
+    (async () => {
+      let token: string | null = null;
+      try {
+        const { getAccessToken } = await import("@/lib/utils/token");
+        const { createClient } = await import("@/lib/supabase/client");
+        token = getAccessToken();
+        if (!token) {
+          const supabase = createClient();
+          const { data: { session } } = await supabase.auth.getSession();
+          if (session?.access_token) token = session.access_token;
+        }
+      } catch {
+        // ignore
+      }
+      const headers: HeadersInit = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const r = await fetch(url, { credentials: "include", headers });
+      if (cancelled) return;
+      if (r.ok) {
+        const data = await r.json();
+        if (data?.file?.url) setResolvedMediaUrl(data.file.url);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [isImage, isVideo, file.id, file.url, projectId]);
+
+  const displayUrl = file.url || resolvedMediaUrl;
+
   const localComments = viewOnly ? comments.filter(c => c.id.startsWith("local-")) : [];
   const hasUnsavedChanges = annotations.length > 0 || newComment.trim().length > 0 || localComments.length > 0;
 
@@ -361,9 +395,9 @@ export function ReviewViewer({
   };
 
   const handleDownload = () => {
-    if (file.url) {
+    if (displayUrl) {
       const a = document.createElement("a");
-      a.href = file.url;
+      a.href = displayUrl;
       a.download = file.name;
       a.click();
     }
@@ -827,6 +861,7 @@ export function ReviewViewer({
     if (isPlaying) {
       video.pause();
     } else {
+      console.log("[Sound] ReviewViewer: video.play()");
       video.play();
     }
   };
@@ -1292,19 +1327,25 @@ export function ReviewViewer({
                     transform: `scale(${zoom}) translate(${pan.x / zoom}px, ${pan.y / zoom}px)`,
                   }}
                 >
-                  {isVideo && (
+                  {(isImage || isVideo) && !displayUrl && (
+                    <div className="flex flex-col items-center justify-center gap-2 text-muted-foreground">
+                      <Loader2 className="h-10 w-10 animate-spin" />
+                      <span className="text-sm">Loading…</span>
+                    </div>
+                  )}
+                  {isVideo && displayUrl && (
                     <video
                       ref={videoRef}
-                      src={file.url}
+                      src={displayUrl}
                       className="max-h-full max-w-full object-contain rounded-lg shadow-2xl"
                       onClick={togglePlayPause}
                     />
                   )}
-                  {isImage && (
+                  {isImage && displayUrl && (
                     <>
                       <img
                         ref={imageRef}
-                        src={file.url}
+                        src={displayUrl}
                         alt={file.name}
                         className="max-h-full max-w-full object-contain select-none rounded-lg shadow-2xl"
                         draggable={false}
@@ -2069,7 +2110,7 @@ export function ReviewViewer({
           projectId={projectId}
           file={{
             name: file.name,
-            url: file.url,
+            url: displayUrl ?? undefined,
             mimeType: fileMimeType,
           }}
           fileNamePrefix="Reviewed - "

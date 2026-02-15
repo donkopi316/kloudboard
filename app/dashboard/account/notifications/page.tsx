@@ -27,6 +27,7 @@ import { useToast } from "@/hooks/use-toast";
 import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
 import { NotificationsSkeleton } from "@/components/skeletons/account-skeleton";
 import { normalCall } from "@/lib/axios";
+import { requestNotificationPermission } from "@/lib/notifications/browser-notifications";
 
 export default function NotificationSettingsPage() {
   const [preferences, setPreferences] =
@@ -219,12 +220,25 @@ export default function NotificationSettingsPage() {
   const updatePreference = (key: keyof NotificationPreferences, value: any) => {
     if (!preferences) return;
 
+    if (key === "chat_desktop_enabled" && value === true) {
+      requestNotificationPermission().then((permission) => {
+        if (permission === "denied") {
+          toast({
+            title: "Notifications blocked",
+            description: "Allow notifications in your browser settings to see chat alerts when the tab is in the background.",
+            variant: "destructive",
+          });
+        }
+      });
+    }
+
     const updatedPreferences = { ...preferences, [key]: value };
     setPreferences(updatedPreferences);
     setHasUnsavedChanges(true);
   };
 
   const testSound = () => {
+    console.log("[Sound] NotificationSettings: test sound (user clicked)");
     const audio = new Audio("/chatsound.mp3");
     audio.volume = preferences?.audio_volume || 0.25;
     audio.play().catch(console.error);

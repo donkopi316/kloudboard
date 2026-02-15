@@ -12,8 +12,18 @@ import { ThreadPanel } from "./thread-panel";
 import { TypingIndicator } from "./typing-indicator";
 import { useToast } from "@/hooks/use-toast";
 import { MessageCircle } from "lucide-react";
-import { playChatSound } from "@/lib/notifications/notification-helpers";
+import {
+  shouldPlayChatAudio,
+  hasAnyChatSoundEnabled,
+  playChatSound,
+} from "@/lib/notifications/notification-helpers";
 import { truncateMessage } from "@/lib/notifications/chat-notification-service";
+import {
+  isDocumentHidden,
+  showChatBrowserNotification,
+} from "@/lib/notifications/browser-notifications";
+import { normalCall } from "@/lib/axios";
+import type { NotificationPreferences } from "@/lib/types/notification-preferences.types";
 
 interface TeamMember {
   id: string;
@@ -54,6 +64,9 @@ export function RoomView({
   const typingTimeoutRef = useRef<Map<string, NodeJS.Timeout>>(new Map());
   const realtimeChannelRef = useRef<any>(null);
   const pendingOptimisticIdsRef = useRef<string[]>([]);
+  const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
+  const preferencesRef = useRef<NotificationPreferences | null>(null);
+  preferencesRef.current = preferences;
   const { toast } = useToast();
   const router = useRouter();
   const supabase = createClient();
@@ -170,6 +183,22 @@ export function RoomView({
   }, [channel, supabase, teamMembers, userId, toast]);
 
   useEffect(() => {
+    const loadPreferences = async () => {
+      try {
+        const res = await normalCall.get("/notifications/preferences");
+        if (res.status === 200 && res.data?.preferences) {
+          setPreferences(res.data.preferences);
+        } else {
+          setPreferences(null);
+        }
+      } catch {
+        setPreferences(null);
+      }
+    };
+    loadPreferences();
+  }, []);
+
+  useEffect(() => {
     if (!channel) return;
 
     const messageSubscription = supabase
@@ -185,7 +214,29 @@ export function RoomView({
         (payload) => {
           const newMessage = payload.new as ChannelMessageWithUser;
 
-          if (newMessage.parent_id) return;
+          if (newMessage.parent_id) {
+            // Thread reply: play sound when chat_audio_replies is on (no main-feed toast)
+            if (newMessage.user_id !== userId) {
+              const currentUserMembership = channel.members?.find((m: { user_id?: string }) => m.user_id === userId);
+              const isStarredChannel = currentUserMembership?.is_starred === true;
+              const messageContext = {
+                isDirectMessage: channel.type === "dm",
+                isMentioned: false,
+                isReply: true,
+                isStarredChannel,
+                isOwnMessage: false,
+              };
+              const prefs = preferencesRef.current;
+              if (
+                prefs &&
+                hasAnyChatSoundEnabled(prefs) &&
+                shouldPlayChatAudio(messageContext, prefs)
+              ) {
+                playChatSound(prefs, { forChat: true });
+              }
+            }
+            return;
+          }
 
           const member = teamMembers.find(tm => tm.user_id === newMessage.user_id);
           const enrichedMessage = {
@@ -223,8 +274,31 @@ export function RoomView({
                 : hasAttachments
                   ? `${senderName} sent an attachment in #${channelName}`
                   : `${senderName} in #${channelName}: ${truncateMessage(content)}`;
-            toast({ title, description });
-            playChatSound(null);
+            const prefs = preferencesRef.current;
+            const chatDesktopEnabled = prefs?.chat_desktop_enabled !== false;
+            const showNative = chatDesktopEnabled && isDocumentHidden();
+            if (showNative) {
+              showChatBrowserNotification(title, description);
+            } else {
+              toast({ title, description });
+            }
+            const currentUserMembership = channel.members?.find((m: { user_id?: string }) => m.user_id === userId);
+            const isStarredChannel = currentUserMembership?.is_starred === true;
+            const messageContext = {
+              isDirectMessage: channel.type === "dm",
+              isMentioned: false,
+              isReply: false,
+              isStarredChannel,
+              isOwnMessage: false,
+            };
+            if (
+              prefs &&
+              hasAnyChatSoundEnabled(prefs) &&
+              shouldPlayChatAudio(messageContext, prefs)
+            ) {
+              console.log("[Sound] RoomView: playing (new message in channel)");
+              playChatSound(prefs, { forChat: true });
+            }
             void Promise.resolve(
               supabase
                 .from("channel_members")

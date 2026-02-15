@@ -1,6 +1,22 @@
 import { createServerClient } from "@supabase/ssr";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { Agent, fetch as undiciFetch } from "undici";
+
+const SUPABASE_CONNECT_TIMEOUT_MS = 30_000;
+const supabaseServerAgent = new Agent({
+  connectTimeout: SUPABASE_CONNECT_TIMEOUT_MS,
+});
+
+async function fetchWithLongConnectTimeout(
+  input: RequestInfo | URL,
+  init?: RequestInit
+): Promise<Response> {
+  return undiciFetch(input as string | URL, {
+    ...init,
+    dispatcher: supabaseServerAgent,
+  } as any);
+}
 
 export async function createClient() {
   const cookieStore = await cookies();
@@ -9,6 +25,9 @@ export async function createClient() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      global: {
+        fetch: fetchWithLongConnectTimeout,
+      },
       cookies: {
         getAll() {
           return cookieStore.getAll();

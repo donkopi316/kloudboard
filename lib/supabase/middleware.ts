@@ -47,31 +47,12 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
-  let user = null;
-  const isRetryableNetworkError = (err: unknown) => {
-    const e = err as { message?: string; cause?: { code?: string } };
-    return (
-      e?.message?.includes("fetch failed") ||
-      e?.cause?.code === "EAI_AGAIN" ||
-      e?.cause?.code === "ENOTFOUND"
-    );
-  };
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      const {
-        data: { user: authUser },
-      } = await supabase.auth.getUser();
-      user = authUser;
-      break;
-    } catch (error) {
-      if (attempt < 2 && isRetryableNetworkError(error)) {
-        await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
-      } else {
-        console.error("[Middleware] Error getting user:", error);
-        break;
-      }
-    }
-  }
+  // Call getSession() so Supabase can refresh the token if expired and write updated cookies to the response
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  const user = session?.user ?? null;
 
   const publicRoutes = [
     "/",
@@ -82,9 +63,12 @@ export async function updateSession(request: NextRequest) {
     "/invite",
     "/api",
   ];
-  const isPublicRoute = publicRoutes.some((route) =>
-    request.nextUrl.pathname.startsWith(route),
-  );
+  // Dashboard routes: allow through so client can restore session from localStorage
+  // (middleware only sees cookies; email/password login may store session there).
+  const isDashboardRoute = request.nextUrl.pathname.startsWith("/dashboard");
+  const isPublicRoute =
+    publicRoutes.some((route) => request.nextUrl.pathname.startsWith(route)) ||
+    isDashboardRoute;
 
   if (!user && !isPublicRoute) {
     const url = request.nextUrl.clone();

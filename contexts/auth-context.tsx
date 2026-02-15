@@ -57,7 +57,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setAccessToken(session.access_token);
           token = session.access_token;
         }
-      } catch (_) {}
+      } catch (_) { }
+    }
+    // After full page load/refresh, storage may not be ready immediately — wait for document then retry
+    if (!token && typeof document !== "undefined" && document.readyState !== "complete") {
+      await new Promise<void>((r) => {
+        if (document.readyState === "complete") {
+          r();
+          return;
+        }
+        window.addEventListener("load", () => r(), { once: true });
+      });
+      token = getAccessToken();
+    }
+    if (!token) {
+      await new Promise((r) => setTimeout(r, 50));
+      token = getAccessToken();
+      if (!token) {
+        try {
+          const supabase = createClient();
+          const {
+            data: { session },
+            error,
+          } = await supabase.auth.getSession();
+          if (session?.access_token && !error) {
+            setAccessToken(session.access_token);
+            token = session.access_token;
+          }
+        } catch (_) { }
+      }
     }
     if (!token) {
       logout();
@@ -80,6 +108,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       setUser(nextUser);
     } catch {
+      // Retry once after refreshing session (avoids logout on refresh when token expired)
+      try {
+        const supabase = createClient();
+        const { data: refreshData, error: refreshError } =
+          await supabase.auth.refreshSession();
+        if (!refreshError && refreshData?.session?.access_token) {
+          setAccessToken(refreshData.session.access_token);
+          const { data: retryData } = await tokenCall("/auth/get-me");
+          if (retryData?.success && retryData?.data?.user) {
+            setUser(retryData.data.user);
+            return;
+          }
+        }
+      } catch (_) { }
       logout();
     }
   };

@@ -12,6 +12,16 @@ import {
   getDefaultPermissions,
 } from "@/lib/permissions";
 import { useAuth } from "@/contexts/auth-context";
+
+const CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes
+const permissionsCache = new Map<
+  string,
+  { permissions: UserProjectPermissions | null; jsonbPermissions: Partial<Permissions> | null; ts: number }
+>();
+function cacheKey(projectId: string, userId: string) {
+  return `${projectId}:${userId}`;
+}
+
 export interface UseProjectPermissionsResult {
   permissions: UserProjectPermissions | null;
   perms: Permissions | null;
@@ -33,8 +43,24 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
   const { user } = useAuth();
   const userId = user?.id ?? (user as { user?: { id?: string } })?.user?.id;
 
-  async function fetchPermissions() {
+  async function fetchPermissions(forceRefresh = false) {
     if (!projectId) {
+      setLoading(false);
+      return;
+    }
+
+    if (!userId) {
+      setError("Not authenticated");
+      setLoading(false);
+      return;
+    }
+
+    const key = cacheKey(projectId, userId);
+    const cached = !forceRefresh && permissionsCache.get(key);
+    if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+      setPermissions(cached.permissions);
+      setJsonbPermissions(cached.jsonbPermissions);
+      setError(null);
       setLoading(false);
       return;
     }
@@ -42,12 +68,6 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
     try {
       setLoading(true);
       setError(null);
-
-      if (!userId) {
-        setError("Not authenticated");
-        setLoading(false);
-        return;
-      }
 
       const [rpcResult, memberResult, apiResult] = await Promise.all([
         supabase.rpc("get_user_project_permissions", {
@@ -97,22 +117,26 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
       const hasApiPerms = apiPermissions != null && typeof apiPermissions === "object" && Object.keys(apiPermissions).length > 0;
       const hasMemberPerms = !memberError && memberData && memberData.permissions != null && typeof memberData.permissions === "object" && Object.keys(memberData.permissions as object).length > 0;
 
+      let resolvedJsonb: Partial<Permissions> | null;
       if (hasApiPerms) {
-        setJsonbPermissions(apiPermissions as Partial<Permissions>);
+        resolvedJsonb = apiPermissions as Partial<Permissions>;
+        setJsonbPermissions(resolvedJsonb);
       } else if (hasMemberPerms) {
-        setJsonbPermissions(memberData!.permissions as Partial<Permissions>);
+        resolvedJsonb = memberData!.permissions as Partial<Permissions>;
+        setJsonbPermissions(resolvedJsonb);
       } else {
-        // No custom permissions stored: use tier defaults so sidebar reflects correct access
-        // (e.g. Economy locked for freelancers when "Requires Team Member access")
         const tierFromMember = memberData?.role_tier as RoleTier | undefined;
         const tierFromRpc = data?.[0] != null ? (data[0] as { role_tier?: string }).role_tier : undefined;
         const tier = (tierFromMember ?? tierFromRpc ?? "freelancer") as RoleTier;
-        if (tier !== "owner") {
-          setJsonbPermissions(getDefaultPermissions(tier) as Partial<Permissions>);
-        } else {
-          setJsonbPermissions(null);
-        }
+        resolvedJsonb = tier !== "owner" ? (getDefaultPermissions(tier) as Partial<Permissions>) : null;
+        setJsonbPermissions(resolvedJsonb);
       }
+
+      permissionsCache.set(key, {
+        permissions: data?.[0] ?? null,
+        jsonbPermissions: resolvedJsonb,
+        ts: Date.now(),
+      });
 
       setLoading(false);
     } catch (err) {
@@ -199,6 +223,6 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
     can,
     isOwner,
     tier,
-    refetch: fetchPermissions,
+    refetch: () => fetchPermissions(true),
   };
 }

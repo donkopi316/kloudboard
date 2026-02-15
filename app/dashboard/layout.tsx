@@ -10,6 +10,7 @@ import { UploadProvider } from "@/contexts/upload-context";
 import { tokenCall } from "@/lib/axios";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
 import { ActiveChatChannelProvider } from "@/contexts/active-chat-channel-context";
+import { unlockAudioForPlayback } from "@/lib/notifications/notification-helpers";
 
 // Lazy-load non-critical UI to improve first load; behavior and props unchanged
 const OnboardingModal = dynamic(
@@ -53,6 +54,27 @@ export const usePresenceContext = () => useContext(PresenceContext);
 function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   const { user, loading: authLoading } = useAuth();
   const [projects, setProjects] = useState<any[]>([]);
+  const audioUnlockedRef = useRef(false);
+
+  useEffect(() => {
+    if (audioUnlockedRef.current) return;
+    const unlock = () => {
+      if (audioUnlockedRef.current) return;
+      audioUnlockedRef.current = true;
+      unlockAudioForPlayback();
+      document.removeEventListener("click", unlock);
+      document.removeEventListener("touchstart", unlock);
+      document.removeEventListener("keydown", unlock);
+    };
+    document.addEventListener("click", unlock, { once: true, capture: true });
+    document.addEventListener("touchstart", unlock, { once: true, capture: true });
+    document.addEventListener("keydown", unlock, { once: true, capture: true });
+    return () => {
+      document.removeEventListener("click", unlock);
+      document.removeEventListener("touchstart", unlock);
+      document.removeEventListener("keydown", unlock);
+    };
+  }, []);
   const [currentProjectId, setCurrentProjectId] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -110,7 +132,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
             const savedProjectId = localStorage.getItem("selectedProjectId");
             const initialProjectId =
               savedProjectId &&
-              projectsData.some((p: { id: string }) => p.id === savedProjectId)
+                projectsData.some((p: { id: string }) => p.id === savedProjectId)
                 ? savedProjectId
                 : projectsData[0].id;
 
@@ -155,7 +177,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
 
   const { isOnline, getUserPresence } = usePresence(currentProjectId, user?.id || "");
 
-  // Render the app shell immediately - pages handle their own skeleton loading
+  // Do not render children until auth has resolved — otherwise pages see authUser=null and redirect to login before session is restored
   if (authLoading) {
     return (
       <PresenceContext.Provider value={{ isOnline: () => false, getUserPresence: () => undefined }}>
@@ -165,7 +187,9 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
             projects={[]}
             currentProjectId=""
           >
-            {children}
+            <div className="flex min-h-[60vh] items-center justify-center">
+              <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+            </div>
           </DashboardLayout>
         </UploadProvider>
       </PresenceContext.Provider>
@@ -213,7 +237,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
               {children}
             </DashboardLayout>
 
-            {}
+            { }
             {betaStatus === "allowed" && (
               <OnboardingModal
                 open={showOnboarding}

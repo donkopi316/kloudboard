@@ -10,6 +10,7 @@ import { StartDMModal } from "./start-dm-modal";
 import { InboxView } from "./inbox-view";
 import { useToast } from "@/hooks/use-toast";
 import { usePresenceContext } from "@/app/dashboard/layout";
+import { useActiveChatChannel } from "@/contexts/active-chat-channel-context";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
@@ -53,6 +54,7 @@ export function ChatLayout({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const { isOnline, getUserPresence } = usePresenceContext();
+  const { setActiveChatChannelId } = useActiveChatChannel();
   const [unreadInboxCount, setUnreadInboxCount] = useState(0);
   const { toast } = useToast();
   const supabase = createClient();
@@ -160,6 +162,11 @@ export function ChatLayout({
   }, [selectedChannelId, projectId]);
 
   useEffect(() => {
+    setActiveChatChannelId(selectedChannelId);
+    return () => setActiveChatChannelId(null);
+  }, [selectedChannelId, setActiveChatChannelId]);
+
+  useEffect(() => {
     const channelSubscription = supabase
       .channel(`rocketchat_channels_${projectId}`)
       .on(
@@ -195,16 +202,19 @@ export function ChatLayout({
 
   const handleChannelSelect = (channelId: string) => {
     setSelectedChannelId(channelId);
+    setActiveChatChannelId(channelId);
     setIsInboxOpen(false);
   };
 
   const handleOpenInbox = () => {
     setIsInboxOpen(true);
     setSelectedChannelId(null);
+    setActiveChatChannelId(null);
   };
 
   const handleInboxMessageOpen = (channelId: string, messageId: string) => {
     setSelectedChannelId(channelId);
+    setActiveChatChannelId(channelId);
     setIsInboxOpen(false);
   };
 
@@ -326,6 +336,7 @@ export function ChatLayout({
         onSuccess={(channelId) => {
           handleChannelCreated();
           setSelectedChannelId(channelId);
+          setActiveChatChannelId(channelId);
         }}
       />
     </div>

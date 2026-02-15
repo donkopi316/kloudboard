@@ -454,27 +454,45 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
         if (res.ok) {
           const data = await res.json();
           const row = data.config ?? null;
-          const configsArray = row?.configs && Array.isArray(row.configs) ? row.configs : null;
+          // configs may come back as array or as JSON string from DB
+          let configsArray: any[] | null = null;
+          if (row?.configs != null) {
+            if (Array.isArray(row.configs)) {
+              configsArray = row.configs;
+            } else if (typeof row.configs === "string") {
+              try {
+                const parsed = JSON.parse(row.configs);
+                configsArray = Array.isArray(parsed) ? parsed : null;
+              } catch {
+                configsArray = null;
+              }
+            }
+          }
           const primaryConfig = row?.config;
           let rules: PayoutRule[] = [];
           if (configsArray && configsArray.length > 0) {
-            rules = configsArray.map((c: any) => ({
-              id: c.id || crypto.randomUUID(),
-              type: c.type,
-              amount: c.amount,
-              frequency: c.frequency,
-              schedule: c.schedule,
-              startDate: c.startDate,
-              weekdays: c.weekdays,
-              monthDays: c.monthDays,
-              repeatEvery: c.repeatEvery,
-              repeatUnit: c.repeatUnit,
-              monthMode: c.monthMode,
-              nthWeekday: c.nthWeekday,
-              endMode: c.endMode,
-              endDate: c.endDate,
-              endAfterCount: c.endAfterCount,
-            }));
+            rules = configsArray
+              .map((c: any) => {
+                const type = c.type === "recurring" || c.type === "per_item" ? c.type : "per_item";
+                const amount = typeof c.amount === "number" ? c.amount : Number(c.amount) || 0;
+                return {
+                  id: c.id || crypto.randomUUID(),
+                  type,
+                  amount,
+                  frequency: c.frequency,
+                  schedule: c.schedule,
+                  startDate: c.startDate,
+                  weekdays: c.weekdays,
+                  monthDays: c.monthDays,
+                  repeatEvery: c.repeatEvery,
+                  repeatUnit: c.repeatUnit,
+                  monthMode: c.monthMode,
+                  nthWeekday: c.nthWeekday,
+                  endMode: c.endMode,
+                  endDate: c.endDate,
+                  endAfterCount: c.endAfterCount,
+                };
+              });
           } else if (primaryConfig && primaryConfig.type !== "none") {
             rules = [{
               id: crypto.randomUUID(),
@@ -586,6 +604,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
         body: JSON.stringify({
           config: primaryConfig,
           configs: payoutRules.map(r => ({
+            id: r.id,
             type: r.type,
             amount: r.amount,
             frequency: r.frequency,

@@ -231,6 +231,12 @@ export function PermissionEditor({
       page.permissions.forEach(item => {
         if (!isLocked(item.key)) updates[item.key] = false;
       });
+    } else {
+      // When turning page access back ON, enable all available granular permissions
+      // so the count (e.g. 4/4) displays correctly and the user has full access
+      page.permissions.forEach(item => {
+        if (!isLocked(item.key)) updates[item.key] = true;
+      });
     }
     if (onBulkChange) {
       onBulkChange(updates);

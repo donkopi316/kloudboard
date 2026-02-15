@@ -54,7 +54,7 @@ export function DriveGridView({
                 file={file}
                 selected={selectedItems.has(file.id)}
                 onSelect={() => onSelectItem(file.id)}
-                onOpen={() => onOpenFolder(file)}
+                onOpen={(f) => onOpenFolder(f)}
                 onRename={onRename ? () => onRename(file) : undefined}
                 onDelete={onDelete ? () => onDelete(file) : undefined}
                 onShare={!file.shared && onShare ? () => onShare(file) : undefined}
@@ -75,8 +75,9 @@ export function DriveGridView({
                 file={file}
                 selected={selectedItems.has(file.id)}
                 onSelect={() => onSelectItem(file.id)}
-                onOpen={() => onPreviewFile(file)}
+                onOpen={(fileToOpen) => onPreviewFile(fileToOpen)}
                 docHref={isKloudboardDoc(file) ? `/dashboard/projects/${projectId}/drive/doc/${file.id}` : undefined}
+                projectId={projectId}
                 onReview={onReviewFile ? () => onReviewFile(file) : undefined}
                 onDownload={onDownload ? () => onDownload(file) : undefined}
                 onRename={onRename ? () => onRename(file) : undefined}

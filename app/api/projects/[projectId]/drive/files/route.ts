@@ -201,20 +201,6 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Failed to fetch files" }, { status: 500 });
     }
 
-    console.log(`[Drive Files GET] Query result:`, {
-      foundCount: files?.length || 0,
-      projectId,
-      parentId: parentId || 'root',
-      searchQuery: searchQuery || null,
-      files: files?.map(f => ({
-        id: f.id,
-        name: f.name,
-        parent_id: f.parent_id,
-        type: f.type,
-        trashed: f.trashed
-      })) || []
-    });
-
     if (!files || files.length === 0) {
       console.log(`[Drive Files GET] No files found - running debug query...`);
       const { data: debugFiles, error: debugError } = await serviceClient
@@ -241,29 +227,14 @@ export async function GET(request: NextRequest, context: RouteContext) {
       }
     }
 
-    const SIGNED_URL_EXPIRY = 86400;
-    const filesWithUrls = await Promise.all(
-      (files || []).map(async (file) => {
-        if (file.type === "folder" || !file.storage_path) {
-          return { ...file, url: null };
-        }
-
-        try {
-          const signedUrl = await getSignedDownloadUrl(
-            B2_BUCKETS.DRIVE_FILES,
-            file.storage_path,
-            SIGNED_URL_EXPIRY
-          );
-          return { ...file, url: signedUrl };
-        } catch (error) {
-          console.error("Error generating signed URL:", error);
-          return { ...file, url: null };
-        }
-      })
-    );
+    // Return list without signed URLs for speed; clients get URL on demand via GET /files/[fileId]?url=1
+    const filesWithMeta = (files || []).map((file: Record<string, unknown>) => ({
+      ...file,
+      url: null as string | null,
+    }));
 
     const uploaderIds = [...new Set(
-      (filesWithUrls || []).map((f: { uploaded_by?: string }) => f.uploaded_by).filter(Boolean)
+      filesWithMeta.map((f: Record<string, unknown>) => f.uploaded_by as string | undefined).filter(Boolean)
     )] as string[];
     let userMap = new Map<string, { full_name?: string | null; email?: string | null }>();
     if (uploaderIds.length > 0) {
@@ -277,8 +248,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
     }
     const displayName = (u: { full_name?: string | null; email?: string | null } | undefined) =>
       (u?.full_name as string) || (u?.email as string)?.split("@")[0] || null;
-    const enriched = filesWithUrls.map((file: { uploaded_by?: string;[key: string]: unknown }) => {
-      const u = file.uploaded_by ? userMap.get(file.uploaded_by) : undefined;
+    const enriched = filesWithMeta.map((file: Record<string, unknown>) => {
+      const u = file.uploaded_by ? userMap.get(String(file.uploaded_by)) : undefined;
       const name = u ? displayName(u) : null;
       return {
         ...file,

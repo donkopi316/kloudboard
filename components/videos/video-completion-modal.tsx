@@ -78,7 +78,7 @@ export function VideoCompletionModal({
             full_name: member.full_name,
             avatar_url: member.avatar_url,
             default_rate: member.default_rate,
-            amount: member.default_rate,
+            amount: 0, // bonus only; rate comes from default_rate
             role: member.role,
           });
         }
@@ -116,8 +116,15 @@ export function VideoCompletionModal({
               const configRes = await apiFetch(`/api/projects/${projectId}/team/${m.id}/payout-config`);
               if (configRes.ok) {
                 const configData = await configRes.json();
-                if (configData.config?.type === 'per_item' && configData.config?.amount > 0) {
-                  payoutRate = configData.config.amount;
+                // API returns { config: payout_config_row }; row has config (primary) and configs (array)
+                const row = configData.config;
+                const primaryConfig = row?.config;
+                const configsArray = row?.configs;
+                if (primaryConfig?.type === 'per_item' && primaryConfig?.amount > 0) {
+                  payoutRate = primaryConfig.amount;
+                } else if (configsArray && Array.isArray(configsArray)) {
+                  const perItemRule = configsArray.find((c: { type?: string; amount?: number }) => c.type === 'per_item' && (c.amount ?? 0) > 0);
+                  if (perItemRule) payoutRate = perItemRule.amount ?? payoutRate;
                 }
               } else if (configRes.status === 404) {
                 // Endpoint doesn't exist yet - silently ignore
@@ -167,7 +174,7 @@ export function VideoCompletionModal({
         full_name: member.full_name,
         avatar_url: member.avatar_url,
         default_rate: member.default_rate,
-        amount: member.default_rate,
+        amount: 0, // bonus only; rate comes from default_rate
         role: member.role,
       });
     }
@@ -189,10 +196,12 @@ export function VideoCompletionModal({
     try {
       setSubmitting(true);
 
-      const contributors = Array.from(selectedContributors.values()).map(c => ({
-        user_id: c.user_id,
-        amount_override: c.amount !== c.default_rate ? c.amount : undefined,
-      }));
+      const contributors = Array.from(selectedContributors.values())
+        .filter(c => (c.default_rate ?? 0) + (c.amount ?? 0) > 0)
+        .map(c => ({
+          user_id: c.user_id,
+          amount: (c.default_rate ?? 0) + (c.amount ?? 0), // rate + bonus = total
+        }));
 
       const res = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/complete`, {
         method: "POST",
@@ -371,11 +380,9 @@ export function VideoCompletionModal({
               <span className="text-sm text-gray-500">
                 Total: <span className="font-semibold text-gray-900">{formatCurrency(totalPayout)}</span>
               </span>
-              {totalBonus > 0 && (
-                <span className="text-[10px] text-gray-400">
-                  {formatCurrency(totalRate)} rate + {formatCurrency(totalBonus)} bonus
-                </span>
-              )}
+              <span className="text-[10px] text-gray-400">
+                {formatCurrency(totalRate)} rate + {formatCurrency(totalBonus)} bonus
+              </span>
             </div>
           ) : (
             <span className="text-xs text-gray-400">No contributors selected</span>

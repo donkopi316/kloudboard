@@ -386,7 +386,7 @@ export default function ProjectDrivePage() {
     setSelectedItems(new Set());
   };
 
-  const handlePreviewFile = (file: DriveFile) => {
+  const handlePreviewFile = async (file: DriveFile) => {
     if (file.type === "file" || file.type === "doc") {
       addToRecent({
         id: file.id,
@@ -407,15 +407,20 @@ export default function ProjectDrivePage() {
       file.mime_type?.startsWith("image/");
     if (isReviewable) {
       setReviewFile(file);
-    } else if (file.url) {
-      // Non-reviewable files (documents, PDFs, etc.) open directly
-      window.open(file.url, "_blank");
+    } else {
+      // Non-reviewable files: need URL to open (list no longer includes URLs)
+      let url = file.url;
+      if (!url && file.type !== "folder") {
+        const withUrl = await fetchFileWithUrl(file.id);
+        url = withUrl?.url ?? null;
+      }
+      if (url) window.open(url, "_blank");
     }
   };
 
   const handleOpenRecentFile = useCallback(
     async (fileId: string) => {
-      const url = `/api/projects/${projectId}/drive/files/${fileId}`;
+      const url = `/api/projects/${projectId}/drive/files/${fileId}?url=1`;
       let token: string | null = null;
       try {
         const { createClient } = await import("@/lib/supabase/client");
@@ -527,8 +532,37 @@ export default function ProjectDrivePage() {
     fetchFiles();
   };
 
+  const fetchFileWithUrl = useCallback(
+    async (fileId: string): Promise<DriveFile | null> => {
+      const url = `/api/projects/${projectId}/drive/files/${fileId}?url=1`;
+      let token: string | null = null;
+      try {
+        const { createClient } = await import("@/lib/supabase/client");
+        const { getAccessToken } = await import("@/lib/utils/token");
+        const supabase = createClient();
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.access_token) token = session.access_token;
+        if (!token) token = getAccessToken();
+      } catch {
+        // ignore
+      }
+      const headers: HeadersInit = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const res = await fetch(url, { credentials: "include", headers });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data.file as DriveFile;
+    },
+    [projectId]
+  );
+
   const handleDownload = async (file: DriveFile) => {
-    if (!file.url) {
+    let url = file.url;
+    if (!url && file.type !== "folder") {
+      const withUrl = await fetchFileWithUrl(file.id);
+      url = withUrl?.url ?? null;
+    }
+    if (!url) {
       toast({
         title: "Error",
         description: "File URL not available",
@@ -537,7 +571,7 @@ export default function ProjectDrivePage() {
       return;
     }
     const a = document.createElement("a");
-    a.href = file.url;
+    a.href = url;
     a.download = file.name;
     a.click();
     toast({ title: "Download started", description: file.name });

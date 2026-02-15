@@ -10,7 +10,6 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
-import { playChatSound } from "@/lib/notifications/notification-helpers";
 
 interface InboxItem {
   id: string;
@@ -80,14 +79,6 @@ export function InboxView({ projectId, teamMembers = [], onOpenMessage, onInboxR
         const unreadData = await unreadRes.json();
         const rawUnread = unreadData.items ?? unreadData.inbox ?? [];
         const newUnreadItems = transformBackendItems(rawUnread, teamMembers);
-
-        if (playSound && previousUnreadCount.current !== null && newUnreadItems.length > previousUnreadCount.current) {
-          console.log('🔔 New catch-up item! Playing sound...', {
-            previous: previousUnreadCount.current,
-            new: newUnreadItems.length
-          });
-          playChatSound(null);
-        }
 
         previousUnreadCount.current = newUnreadItems.length;
         setUnreadItems(newUnreadItems);

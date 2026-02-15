@@ -40,8 +40,8 @@ const nextConfig: NextConfig = {
       },
     ],
   },
-  // Proxy API requests to backend only when no Next.js route matches.
-  // Using fallback ensures app/api route handlers (e.g. drive/copy-from-url, drive/folders) are hit first.
+  // Proxy API requests to backend. Exclude paths that have Next.js API route handlers
+  // (member-permissions, stages) so they are handled by this app and don't 404 on the backend.
   async rewrites() {
     const backendUrl =
       process.env.NEXT_PUBLIC_BACKEND_URL ||
@@ -51,8 +51,10 @@ const nextConfig: NextConfig = {
     return {
       fallback: [
         {
-          source: "/api/:path*",
-          destination: `${base}/api/:path*`,
+          // Exclude only GET list: projects/:id/member-permissions and projects/:id/stages (not stages/:stageId)
+          source:
+            "/api/:path((?!projects\\/[^/]+\\/member-permissions(?:$|\\/))(?!projects\\/[^/]+\\/stages$).*)",
+          destination: `${base}/api/:path`,
         },
       ],
     };

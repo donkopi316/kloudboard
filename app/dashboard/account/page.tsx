@@ -305,6 +305,24 @@ export default function AccountPage() {
 
       if (error) throw error;
 
+      // Sync full name to payout_lines.freelancer_name for all lines where user is the freelancer
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      if (!sessionError && session?.access_token) {
+        const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL || "";
+        let normalizedBackendUrl = (backendUrl || "").replace(/\/$/, "");
+        if (normalizedBackendUrl.endsWith("/api")) {
+          normalizedBackendUrl = normalizedBackendUrl.replace(/\/api$/, "");
+        }
+        await fetch(`${normalizedBackendUrl}/api/auth/update-profile`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ full_name: fullName }),
+        });
+      }
+
       setOriginalName(fullName);
       toast({
         title: "Success",

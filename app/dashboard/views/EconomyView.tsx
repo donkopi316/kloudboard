@@ -272,20 +272,24 @@ export default function EconomyPage() {
     if (activeSection === "dashboard" && currentProjectId) {
       (async () => {
         try {
-          const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
+          const { getBackendUrl } = await import("@/lib/api-client");
+          const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
           const { createClient } = await import("@/lib/supabase/client");
           const sb = createClient();
           const { data: { session } } = await sb.auth.getSession();
           const token = session?.access_token;
-
+          const headers = {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            "Content-Type": "application/json",
+          };
+          // Ensure recurring payouts are generated before loading
+          await fetch(
+            `${baseUrl}/projects/${currentProjectId}/economy/generate-recurring`,
+            { method: "POST", headers, credentials: "include" }
+          ).catch(() => null);
           const res = await fetch(
             `${baseUrl}/projects/${currentProjectId}/economy/payout-lines?status=pending_approval,approved_unpaid,paid&limit=20`,
-            {
-              headers: {
-                ...(token ? { Authorization: `Bearer ${token}` } : {}),
-                'Content-Type': 'application/json',
-              },
-            }
+            { headers, credentials: "include" }
           );
           if (res.ok) {
             const data = await res.json();

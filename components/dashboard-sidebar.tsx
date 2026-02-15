@@ -44,7 +44,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { playChatSound } from "@/lib/notifications/notification-helpers";
+import { playChatSound, toBool, hasAnyChatSoundEnabled } from "@/lib/notifications/notification-helpers";
 import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
 import { useAuth } from "@/contexts/auth-context";
 import { GlobalSearchModal, useGlobalSearch } from "@/components/global-search-modal";
@@ -193,9 +193,13 @@ export function DashboardSidebar({
 
         if (
           previousCatchUpCount.current !== null &&
-          newCount > previousCatchUpCount.current
+          newCount > previousCatchUpCount.current &&
+          notificationPreferences &&
+          hasAnyChatSoundEnabled(notificationPreferences) &&
+          toBool(notificationPreferences.chat_audio_all_messages)
         ) {
-          playChatSound(notificationPreferences);
+          console.log("[Sound] DashboardSidebar: playing (chat_inbox catch-up)");
+          playChatSound(notificationPreferences, { forChat: true });
         }
 
         previousCatchUpCount.current = newCount;
@@ -368,12 +372,17 @@ export function DashboardSidebar({
       );
     }
 
+    const prefetchRoute = () => {
+      if (path) router.prefetch(path);
+      if (tabKey !== undefined) preloadDashboardView(tabKey);
+    };
+
     return (
       <Link
         href={path}
         onClick={() => setMobileOpen(false)}
-        onMouseEnter={() => tabKey !== undefined && preloadDashboardView(tabKey)}
-        onFocus={() => tabKey !== undefined && preloadDashboardView(tabKey)}
+        onMouseEnter={prefetchRoute}
+        onFocus={prefetchRoute}
         className={cn(
           "w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] transition-all duration-150",
           active
