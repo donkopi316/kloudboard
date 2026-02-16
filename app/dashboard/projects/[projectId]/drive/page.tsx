@@ -412,7 +412,7 @@ export default function ProjectDrivePage() {
       let url = file.url;
       if (!url && file.type !== "folder") {
         const withUrl = await fetchFileWithUrl(file.id);
-        url = withUrl?.url ?? null;
+        url = withUrl?.url;
       }
       if (url) window.open(url, "_blank");
     }
@@ -560,7 +560,7 @@ export default function ProjectDrivePage() {
     let url = file.url;
     if (!url && file.type !== "folder") {
       const withUrl = await fetchFileWithUrl(file.id);
-      url = withUrl?.url ?? null;
+      url = withUrl?.url;
     }
     if (!url) {
       toast({

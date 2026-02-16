@@ -15,7 +15,7 @@ async function fetchWithLongConnectTimeout(
   return undiciFetch(input as string | URL, {
     ...init,
     dispatcher: supabaseServerAgent,
-  } as any);
+  } as any) as unknown as Promise<Response>;
 }
 
 export async function createClient() {
