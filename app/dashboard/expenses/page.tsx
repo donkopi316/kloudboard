@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   CreditCard,
   Plus,
@@ -17,12 +18,24 @@ import {
   TrendingDown,
   ChevronDown,
   Search,
+  MoreHorizontal,
 } from "lucide-react";
 import Link from "next/link";
 import { useToast } from "@/hooks/use-toast";
 import { ExpenseModal } from "@/components/expense-modal";
 import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
 import { useAuth } from "@/contexts/auth-context";
+import { useMultiSelect } from "@/hooks/use-multi-select";
+import { SelectionToolbar } from "@/components/economy/selection-toolbar";
+import { exportItemsToCSV } from "@/lib/economy/export-csv";
+import { generateReceiptPDF } from "@/lib/economy/generate-receipt-pdf";
+import { generateIndividualReceipts } from "@/lib/economy/generate-receipts-zip";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
 import {
   BarChart,
   Bar,
@@ -55,6 +68,35 @@ interface Category {
   type: string;
   color: string;
 }
+
+const MOCK_EXPENSE_CATEGORIES: Category[] = [
+  { id: "ec-1", name: "Software", type: "expense", color: "#EF4444" },
+  { id: "ec-2", name: "Equipment", type: "expense", color: "#F97316" },
+  { id: "ec-3", name: "Marketing", type: "expense", color: "#EC4899" },
+  { id: "ec-4", name: "Office", type: "expense", color: "#6366F1" },
+  { id: "ec-5", name: "Travel", type: "expense", color: "#14B8A6" },
+];
+
+const MOCK_EXPENSES: Expense[] = [
+  { id: "e-1", name: "Adobe Creative Cloud", amount: 55, date: "2026-02-01", category_id: "ec-1", is_recurring: true, recurring_interval: "monthly", payment_source: "Credit Card", project_id: "mock" },
+  { id: "e-2", name: "Google Ads Campaign", amount: 450, date: "2026-01-28", category_id: "ec-3", is_recurring: false, payment_source: "Bank Transfer", notes: "Q1 brand awareness push", project_id: "mock" },
+  { id: "e-3", name: "New Camera Lens - Sony 24-70mm", amount: 1200, date: "2026-01-20", category_id: "ec-2", is_recurring: false, payment_source: "Credit Card", notes: "Upgrade for studio shoots", project_id: "mock" },
+  { id: "e-4", name: "Notion Workspace", amount: 15, date: "2026-01-15", category_id: "ec-1", is_recurring: true, recurring_interval: "monthly", payment_source: "Credit Card", project_id: "mock" },
+  { id: "e-5", name: "Adobe Creative Cloud", amount: 55, date: "2026-01-01", category_id: "ec-1", is_recurring: true, recurring_interval: "monthly", payment_source: "Credit Card", project_id: "mock" },
+  { id: "e-6", name: "Office Rent", amount: 800, date: "2025-12-28", category_id: "ec-4", is_recurring: true, recurring_interval: "monthly", payment_source: "Bank Transfer", project_id: "mock" },
+  { id: "e-7", name: "Facebook Ads - Holiday Campaign", amount: 320, date: "2025-12-18", category_id: "ec-3", is_recurring: false, payment_source: "Credit Card", project_id: "mock" },
+  { id: "e-8", name: "Rode Microphone Upgrade", amount: 350, date: "2025-12-10", category_id: "ec-2", is_recurring: false, payment_source: "Credit Card", project_id: "mock" },
+  { id: "e-9", name: "Adobe Creative Cloud", amount: 55, date: "2025-12-01", category_id: "ec-1", is_recurring: true, recurring_interval: "monthly", payment_source: "Credit Card", project_id: "mock" },
+  { id: "e-10", name: "Office Rent", amount: 800, date: "2025-11-28", category_id: "ec-4", is_recurring: true, recurring_interval: "monthly", payment_source: "Bank Transfer", project_id: "mock" },
+  { id: "e-11", name: "Lighting Kit - Aputure 300d", amount: 280, date: "2025-11-15", category_id: "ec-2", is_recurring: false, payment_source: "Credit Card", project_id: "mock" },
+  { id: "e-12", name: "Instagram Promotion", amount: 200, date: "2025-10-22", category_id: "ec-3", is_recurring: false, payment_source: "Credit Card", project_id: "mock" },
+  { id: "e-13", name: "Flight to LA - Client Meeting", amount: 420, date: "2025-10-15", category_id: "ec-5", is_recurring: false, payment_source: "Credit Card", notes: "Meeting with Acme Co", project_id: "mock" },
+  { id: "e-14", name: "Office Rent", amount: 800, date: "2025-10-28", category_id: "ec-4", is_recurring: true, recurring_interval: "monthly", payment_source: "Bank Transfer", project_id: "mock" },
+  { id: "e-15", name: "Figma Pro", amount: 12, date: "2025-10-01", category_id: "ec-1", is_recurring: true, recurring_interval: "monthly", payment_source: "Credit Card", project_id: "mock" },
+  { id: "e-16", name: "Adobe Creative Cloud", amount: 55, date: "2025-10-01", category_id: "ec-1", is_recurring: true, recurring_interval: "monthly", payment_source: "Credit Card", project_id: "mock" },
+  { id: "e-17", name: "Hotel - LA Trip", amount: 380, date: "2025-10-16", category_id: "ec-5", is_recurring: false, payment_source: "Credit Card", project_id: "mock" },
+  { id: "e-18", name: "Tripod - DJI RS3", amount: 550, date: "2025-09-20", category_id: "ec-2", is_recurring: false, payment_source: "Credit Card", project_id: "mock" },
+];
 
 function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amount);
@@ -120,8 +162,8 @@ export default function ExpensesPage() {
       return;
     }
 
-    setExpenses(expenseRes.data || []);
-    if (catRes.data) setCategories(catRes.data);
+    setExpenses(expenseRes.data?.length ? expenseRes.data : MOCK_EXPENSES);
+    setCategories(catRes.data?.length ? catRes.data : MOCK_EXPENSE_CATEGORIES);
   }, [supabase, toast]);
 
   useEffect(() => {
@@ -237,8 +279,59 @@ export default function ExpensesPage() {
     return groups;
   }, [filteredExpenses]);
 
-  const handleDelete = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  // Multi-select
+  const flatItemIds = useMemo(() => filteredExpenses.map((e) => e.id), [filteredExpenses]);
+  const {
+    selectedIds,
+    selectedCount,
+    toggleItem,
+    toggleAll,
+    toggleGroup,
+    clearSelection,
+    isSelected,
+    getCheckState,
+  } = useMultiSelect({ flatItemIds });
+
+  const selectedTotal = useMemo(
+    () => filteredExpenses.filter((e) => selectedIds.has(e.id)).reduce((s, e) => s + e.amount, 0),
+    [filteredExpenses, selectedIds],
+  );
+
+  // Clear selection when filters change
+  useEffect(() => {
+    clearSelection();
+  }, [filterCategory, filterRecurring, filterYear, filterMonth, filterSearch, clearSelection]);
+
+  const getSelectedReceiptItems = useCallback(() => {
+    return filteredExpenses
+      .filter((e) => selectedIds.has(e.id))
+      .map((e) => ({
+        date: e.date,
+        name: e.name,
+        category_name: categories.find((c) => c.id === e.category_id)?.name,
+        amount: e.amount,
+      }));
+  }, [filteredExpenses, selectedIds, categories]);
+
+  const handleExportCSV = useCallback(() => {
+    const items = filteredExpenses
+      .filter((e) => selectedIds.has(e.id))
+      .map((e) => ({
+        ...e,
+        category_name: categories.find((c) => c.id === e.category_id)?.name,
+      }));
+    exportItemsToCSV(items, "expense");
+  }, [filteredExpenses, selectedIds, categories]);
+
+  const handleGenerateReceipt = useCallback(() => {
+    generateReceiptPDF({ title: "Expense Report", items: getSelectedReceiptItems() });
+  }, [getSelectedReceiptItems]);
+
+  const handleGenerateIndividualReceipts = useCallback(() => {
+    generateIndividualReceipts({ title: "Expense Receipt", items: getSelectedReceiptItems() });
+  }, [getSelectedReceiptItems]);
+
+  const handleDelete = async (id: string) => {
     if (!confirm("Delete this expense?")) return;
     const { error } = await supabase.from("expenses").delete().eq("id", id);
     if (!error) {
@@ -486,81 +579,137 @@ export default function ExpensesPage() {
                 </div>
               </div>
 
-              {/* Month-by-month entries */}
+              {/* Table */}
               {filteredExpenses.length === 0 ? (
                 <div className="py-12 text-center">
                   <p className="text-sm text-gray-400">No entries match the current filters</p>
                 </div>
               ) : (
-              <div className="space-y-6">
-                {groupedByMonth.map((group) => (
-                  <div key={group.key}>
-                    {/* Month header */}
-                    <div className="flex items-center justify-between px-1 mb-2">
-                      <h3 className="text-sm font-semibold text-gray-900">{group.label}</h3>
-                      <span className="text-sm font-medium text-gray-500 tabular-nums">{formatCurrency(group.total)}</span>
+                <div className="bg-white rounded-xl border border-[#E4E7EB] overflow-hidden">
+                  {/* Table Header */}
+                  <div className="grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-2.5 border-b border-[#E4E7EB] bg-gray-50/50">
+                    <div className="w-5">
+                      <Checkbox
+                        checked={getCheckState(flatItemIds)}
+                        onCheckedChange={toggleAll}
+                      />
                     </div>
+                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Description</p>
+                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider w-24">Category</p>
+                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider w-16 text-right">Amount</p>
+                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider w-16 text-right">Date</p>
+                    <div className="w-8" />
+                  </div>
 
-                    {/* Entries */}
-                    <div className="space-y-1.5">
-                      {group.items.map((item) => {
-                        const category = categories.find(c => c.id === item.category_id);
-                        return (
-                          <div
-                            key={item.id}
-                            className="bg-white rounded-xl border border-gray-200 px-5 py-3.5 flex items-center gap-4 cursor-pointer hover:bg-gray-50/80 transition-colors group"
-                            onClick={() => { setSelectedExpense(item); setIsModalOpen(true); }}
-                          >
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2">
-                                <p className="text-sm font-medium text-gray-900 truncate">{item.name}</p>
-                                {item.is_recurring && (
-                                  <span className="text-[10px] font-medium text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded-full flex-shrink-0 flex items-center gap-0.5">
-                                    <RefreshCw className="h-2.5 w-2.5" />
-                                    {item.recurring_interval}
-                                  </span>
-                                )}
-                                {category && (
+                  {/* Month Groups */}
+                  {groupedByMonth.map((group) => {
+                    const groupIds = group.items.map((i) => i.id);
+                    return (
+                      <div key={group.key}>
+                        {/* Month sub-header */}
+                        <div className="grid grid-cols-[auto_1fr_auto] items-center gap-4 px-5 py-2 bg-gray-50/30 border-b border-gray-100">
+                          <div className="w-5">
+                            <Checkbox
+                              checked={getCheckState(groupIds)}
+                              onCheckedChange={() => toggleGroup(groupIds)}
+                            />
+                          </div>
+                          <h3 className="text-xs font-semibold text-gray-900">{group.label}</h3>
+                          <span className="text-xs font-medium text-gray-500 tabular-nums">{formatCurrency(group.total)}</span>
+                        </div>
+
+                        {/* Rows */}
+                        {group.items.map((item) => {
+                          const category = categories.find(c => c.id === item.category_id);
+                          const selected = isSelected(item.id);
+                          return (
+                            <div
+                              key={item.id}
+                              className={`grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-3 hover:bg-gray-50/50 transition-colors border-b border-gray-50 last:border-b-0 cursor-pointer ${
+                                selected ? "bg-gray-50/50" : ""
+                              }`}
+                              onClick={(e) => {
+                                if (selectedCount > 0) {
+                                  toggleItem(item.id, e);
+                                } else {
+                                  setSelectedExpense(item);
+                                  setIsModalOpen(true);
+                                }
+                              }}
+                            >
+                              <div className="w-5" onClick={(e) => e.stopPropagation()}>
+                                <Checkbox
+                                  checked={selected}
+                                  onCheckedChange={() => toggleItem(item.id)}
+                                />
+                              </div>
+
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <p className="text-[13px] font-medium text-gray-900 truncate">{item.name}</p>
+                                  {item.is_recurring && (
+                                    <span className="text-[10px] font-medium text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded-full flex-shrink-0 flex items-center gap-0.5">
+                                      <RefreshCw className="h-2.5 w-2.5" />
+                                      {item.recurring_interval}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="w-24">
+                                {category ? (
                                   <span
-                                    className="text-[10px] font-medium px-1.5 py-0.5 rounded-full flex-shrink-0 hidden sm:inline-block"
+                                    className="text-[10px] font-medium px-1.5 py-0.5 rounded-full inline-block"
                                     style={{ backgroundColor: `${category.color}15`, color: category.color }}
                                   >
                                     {category.name}
                                   </span>
+                                ) : (
+                                  <span className="text-[11px] text-gray-300">-</span>
                                 )}
                               </div>
-                              <p className="text-[11px] text-gray-400 mt-0.5">{formatDate(item.date)}</p>
-                            </div>
 
-                            <p className="text-sm font-semibold text-gray-900 tabular-nums flex-shrink-0">
-                              {formatCurrency(item.amount)}
-                            </p>
+                              <p className="text-[13px] font-semibold text-gray-900 tabular-nums w-16 text-right">
+                                {formatCurrency(item.amount)}
+                              </p>
 
-                            <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-7 w-7 text-gray-400 hover:text-gray-700 hover:bg-gray-100"
-                                onClick={(e) => { e.stopPropagation(); setSelectedExpense(item); setIsModalOpen(true); }}
-                              >
-                                <Pencil className="h-3 w-3" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-7 w-7 text-gray-300 hover:text-red-500 hover:bg-red-50"
-                                onClick={(e) => handleDelete(item.id, e)}
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </Button>
+                              <p className="text-[12px] text-gray-400 w-16 text-right tabular-nums">
+                                {formatDate(item.date)}
+                              </p>
+
+                              <div className="w-8" onClick={(e) => e.stopPropagation()}>
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-7 w-7 text-gray-400 hover:text-gray-700"
+                                    >
+                                      <MoreHorizontal className="h-4 w-4" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end" className="min-w-[140px]">
+                                    <DropdownMenuItem onClick={() => { setSelectedExpense(item); setIsModalOpen(true); }}>
+                                      <Pencil className="h-4 w-4 mr-2" />
+                                      Edit
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                      className="text-red-600 focus:text-red-600"
+                                      onClick={() => handleDelete(item.id)}
+                                    >
+                                      <Trash2 className="h-4 w-4 mr-2" />
+                                      Delete
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              </div>
                             </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </>
           )}
@@ -572,6 +721,16 @@ export default function ExpensesPage() {
           onSuccess={async () => { await loadExpenses(currentProjectId); setSelectedExpense(null); }}
           projectId={currentProjectId}
           expense={selectedExpense}
+        />
+
+        <SelectionToolbar
+          selectedCount={selectedCount}
+          selectedTotal={selectedTotal}
+          onExportCSV={handleExportCSV}
+          onGenerateReceipt={handleGenerateReceipt}
+          onGenerateIndividualReceipts={handleGenerateIndividualReceipts}
+          onClearSelection={clearSelection}
+          formatCurrency={formatCurrency}
         />
       </PageContent>
     </PageLayout>

@@ -4,6 +4,10 @@ import { apiFetch } from "@/lib/api-client";
 import { createClient } from "@/lib/supabase/client";
 import { Board } from "@/lib/types/video.types";
 
+function getDashboardKey(projectId: string) {
+  return `boardView_${projectId}`;
+}
+
 export function useBoard(projectId?: string) {
   const [boardId, setBoardId] = useState<string>("");
   const [boards, setBoards] = useState<Board[]>([]);
@@ -40,6 +44,14 @@ export function useBoard(projectId?: string) {
 
         if (fetchedBoards.length === 0) {
           setShowDashboard(true);
+          return;
+        }
+
+        // Respect persisted dashboard preference
+        const viewPref = localStorage.getItem(getDashboardKey(projectId));
+        if (viewPref === "dashboard") {
+          setShowDashboard(true);
+          return;
         }
 
         // If no board is selected, select the default board or first board
@@ -52,10 +64,8 @@ export function useBoard(projectId?: string) {
           }
         }
       } else if (response.status === 404) {
-        // Endpoint not implemented yet - silently handle by setting empty boards
         setBoards([]);
       } else {
-        // Other errors - log but don't throw
         console.warn(`Failed to fetch boards: ${response.status} ${response.statusText}`);
         setBoards([]);
       }
@@ -69,9 +79,15 @@ export function useBoard(projectId?: string) {
 
   useEffect(() => {
     if (projectId) {
-      const savedBoardId = localStorage.getItem(`selectedBoardId_${projectId}`);
-      if (savedBoardId) {
-        setBoardId(savedBoardId);
+      // Check persisted view preference before restoring board
+      const viewPref = localStorage.getItem(getDashboardKey(projectId));
+      if (viewPref === "dashboard") {
+        setShowDashboard(true);
+      } else {
+        const savedBoardId = localStorage.getItem(`selectedBoardId_${projectId}`);
+        if (savedBoardId) {
+          setBoardId(savedBoardId);
+        }
       }
       fetchBoards();
     } else {
@@ -86,12 +102,16 @@ export function useBoard(projectId?: string) {
     setShowDashboard(false);
     if (projectId) {
       localStorage.setItem(`selectedBoardId_${projectId}`, newBoardId);
+      localStorage.setItem(getDashboardKey(projectId), "board");
     }
   }, [projectId]);
 
   const clearBoard = useCallback(() => {
     setShowDashboard(true);
-  }, []);
+    if (projectId) {
+      localStorage.setItem(getDashboardKey(projectId), "dashboard");
+    }
+  }, [projectId]);
 
   const refreshBoards = useCallback(() => {
     fetchBoards();

@@ -27,6 +27,8 @@ import {
   LineChart,
   SlidersHorizontal,
   MessageCircle,
+  Sparkles,
+  Workflow,
   Lock,
 } from "lucide-react";
 import { BoardIcon } from "@/components/icons/board-icon";
@@ -322,6 +324,10 @@ export function DashboardSidebar({
       },
       { icon: LineChart, label: "Economy", path: "/dashboard/economy", permissionKey: "page_economy", tabKey: "economy" },
       { icon: SlidersHorizontal, label: "Settings", path: "/dashboard/settings", permissionKey: "page_settings", tabKey: "settings" },
+      { sectionLabel: "Coming soon" },
+      { icon: Sparkles, label: "AI Playground", action: "ai-coming-soon" as const },
+      { icon: Workflow, label: "Automations", action: "ai-coming-soon" as const },
+
     ];
 
   // Show all items; when a project is selected and permissions are loaded, mark items without access as inactive
@@ -550,6 +556,22 @@ export function DashboardSidebar({
                       </span>
                     )}
                   </button>
+                );
+              }
+              if ('action' in item && item.action === 'ai-coming-soon') {
+                const Icon = item.icon;
+                return (
+                  <div
+                    key={item.label}
+                    className="w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] text-muted-foreground/60 cursor-default"
+                    title="Coming soon"
+                  >
+                    <Icon size={18} strokeWidth={1.25} className="shrink-0 opacity-50" />
+                    <span className="flex-1 truncate">{item.label}</span>
+                    <span className="shrink-0 text-[10px] font-semibold text-[#2563EB] bg-[#2563EB]/10 px-2 py-0.5 rounded-md">
+                      Soon
+                    </span>
+                  </div>
                 );
               }
               const inactive = Boolean(isItemInactive && "permissionKey" in item && item.permissionKey != null && !hasAccess(item));

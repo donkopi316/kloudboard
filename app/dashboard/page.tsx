@@ -109,9 +109,12 @@ function DashboardContent() {
           });
           return;
         }
+        let handled = false;
         const handleMessage = (event: MessageEvent) => {
           if (event.origin !== window.location.origin) return;
           if (event.data?.type === "oauth-result") {
+            handled = true;
+            clearInterval(poll);
             window.removeEventListener("message", handleMessage);
             if (event.data.error) {
               toast({
@@ -122,9 +125,14 @@ function DashboardContent() {
             } else if (event.data.platform) {
               toast({
                 title: "Account connected!",
-                description: `Your ${event.data.platform} account has been connected.`,
+                description: `Your ${event.data.platform} account has been connected. Fetching stats...`,
               });
-              loadConnections();
+              const platformKey = (event.data.platformKey || platform) as SocialPlatform;
+              setRefreshingPlatform(platformKey);
+              fetchStatsForPlatform(platformKey).then(async () => {
+                await loadConnections();
+                setRefreshingPlatform(null);
+              });
             }
           }
         };
@@ -133,7 +141,13 @@ function DashboardContent() {
           if (popup.closed) {
             clearInterval(poll);
             window.removeEventListener("message", handleMessage);
-            loadConnections();
+            if (!handled) {
+              setRefreshingPlatform(platform);
+              fetchStatsForPlatform(platform).then(async () => {
+                await loadConnections();
+                setRefreshingPlatform(null);
+              });
+            }
           }
         }, 300);
         return;
@@ -498,12 +512,12 @@ function DashboardContent() {
         window.location.origin
       );
     } else if (youtubeConnected === "true") {
-      window.opener.postMessage({ type: "oauth-result", platform: "YouTube" }, window.location.origin);
+      window.opener.postMessage({ type: "oauth-result", platform: "YouTube", platformKey: "youtube" }, window.location.origin);
     } else if (twitterConnected === "true") {
-      window.opener.postMessage({ type: "oauth-result", platform: "X (Twitter)" }, window.location.origin);
+      window.opener.postMessage({ type: "oauth-result", platform: "X (Twitter)", platformKey: "twitter" }, window.location.origin);
     } else if (connected && connected !== "false") {
       window.opener.postMessage(
-        { type: "oauth-result", platform: names[connected] || connected },
+        { type: "oauth-result", platform: names[connected] || connected, platformKey: connected },
         window.location.origin
       );
     }
@@ -516,9 +530,13 @@ function DashboardContent() {
     if (youtubeConnected === "true") {
       toast({
         title: "YouTube connected!",
-        description: "Your YouTube channel has been successfully connected.",
+        description: "Your YouTube channel has been successfully connected. Fetching stats...",
       });
-      loadConnections().then(() => fetchStatsForPlatform("youtube"));
+      setRefreshingPlatform("youtube");
+      fetchStatsForPlatform("youtube").then(async () => {
+        await loadConnections();
+        setRefreshingPlatform(null);
+      });
       router.replace("/dashboard", { scroll: false });
       return;
     }
@@ -541,9 +559,13 @@ function DashboardContent() {
     if (twitterConnected === "true") {
       toast({
         title: "X (Twitter) connected!",
-        description: "Your X (Twitter) account has been successfully connected.",
+        description: "Your X (Twitter) account has been successfully connected. Fetching stats...",
       });
-      loadConnections().then(() => fetchStatsForPlatform("twitter"));
+      setRefreshingPlatform("twitter");
+      fetchStatsForPlatform("twitter").then(async () => {
+        await loadConnections();
+        setRefreshingPlatform(null);
+      });
       router.replace("/dashboard", { scroll: false });
       return;
     }

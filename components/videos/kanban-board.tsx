@@ -915,7 +915,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
             />
           </div>
         ) : (
-          <div className="inline-flex min-h-full pb-4">
+          <div className="inline-flex min-h-full pb-4 -ml-3">
             <DndContext
               sensors={sensors}
               collisionDetection={pointerWithin}

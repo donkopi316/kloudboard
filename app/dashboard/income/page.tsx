@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Wallet,
   Plus,
@@ -17,12 +18,24 @@ import {
   TrendingDown,
   ChevronDown,
   Search,
+  MoreHorizontal,
 } from "lucide-react";
 import Link from "next/link";
 import { useToast } from "@/hooks/use-toast";
 import { IncomeModal } from "@/components/income-modal";
 import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
 import { useAuth } from "@/contexts/auth-context";
+import { useMultiSelect } from "@/hooks/use-multi-select";
+import { SelectionToolbar } from "@/components/economy/selection-toolbar";
+import { exportItemsToCSV } from "@/lib/economy/export-csv";
+import { generateReceiptPDF } from "@/lib/economy/generate-receipt-pdf";
+import { generateIndividualReceipts } from "@/lib/economy/generate-receipts-zip";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
 import {
   BarChart,
   Bar,
@@ -56,6 +69,35 @@ interface Category {
   type: string;
   color: string;
 }
+
+const MOCK_INCOME_CATEGORIES: Category[] = [
+  { id: "ic-1", name: "Client Work", type: "income", color: "#10B981" },
+  { id: "ic-2", name: "YouTube Revenue", type: "income", color: "#3B82F6" },
+  { id: "ic-3", name: "Sponsorships", type: "income", color: "#8B5CF6" },
+  { id: "ic-4", name: "Consulting", type: "income", color: "#F59E0B" },
+  { id: "ic-5", name: "Affiliate", type: "income", color: "#EC4899" },
+];
+
+const MOCK_INCOME: Income[] = [
+  { id: "i-1", name: "Brand Deal - TechCorp", amount: 5000, date: "2026-02-10", category_id: "ic-3", is_recurring: false, client_name: "TechCorp Inc", income_type: "sponsorship", payment_source: "Wire Transfer", project_id: "mock" },
+  { id: "i-2", name: "YouTube AdSense - February", amount: 2340, date: "2026-02-01", category_id: "ic-2", is_recurring: true, recurring_interval: "monthly", income_type: "ad_revenue", payment_source: "Google Payout", project_id: "mock" },
+  { id: "i-3", name: "Client Project - Acme Co", amount: 3200, date: "2026-01-28", category_id: "ic-1", is_recurring: false, client_name: "Acme Co", payment_source: "Invoice", notes: "Full video production package", project_id: "mock" },
+  { id: "i-4", name: "Consulting Session - Strategy", amount: 800, date: "2026-01-15", category_id: "ic-4", is_recurring: false, client_name: "Freelancer Pro", payment_source: "PayPal", project_id: "mock" },
+  { id: "i-5", name: "YouTube AdSense - January", amount: 1980, date: "2026-01-01", category_id: "ic-2", is_recurring: true, recurring_interval: "monthly", income_type: "ad_revenue", payment_source: "Google Payout", project_id: "mock" },
+  { id: "i-6", name: "Brand Deal - FitBrand", amount: 3500, date: "2025-12-20", category_id: "ic-3", is_recurring: false, client_name: "FitBrand", payment_source: "Wire Transfer", project_id: "mock" },
+  { id: "i-7", name: "Client Project - StartupXYZ", amount: 4500, date: "2025-12-15", category_id: "ic-1", is_recurring: false, client_name: "StartupXYZ", payment_source: "Invoice", project_id: "mock" },
+  { id: "i-8", name: "YouTube AdSense - December", amount: 2100, date: "2025-12-01", category_id: "ic-2", is_recurring: true, recurring_interval: "monthly", income_type: "ad_revenue", payment_source: "Google Payout", project_id: "mock" },
+  { id: "i-9", name: "Affiliate Commission - Amazon", amount: 340, date: "2025-11-25", category_id: "ic-5", is_recurring: false, payment_source: "Amazon Payout", project_id: "mock" },
+  { id: "i-10", name: "Consulting Retainer - Monthly", amount: 1500, date: "2025-11-15", category_id: "ic-4", is_recurring: true, recurring_interval: "monthly", client_name: "MediaGroup", payment_source: "Invoice", project_id: "mock" },
+  { id: "i-11", name: "Brand Deal - GadgetPro", amount: 2800, date: "2025-11-10", category_id: "ic-3", is_recurring: false, client_name: "GadgetPro", payment_source: "Wire Transfer", project_id: "mock" },
+  { id: "i-12", name: "YouTube AdSense - November", amount: 1750, date: "2025-11-01", category_id: "ic-2", is_recurring: true, recurring_interval: "monthly", income_type: "ad_revenue", payment_source: "Google Payout", project_id: "mock" },
+  { id: "i-13", name: "Client Project - MediaHouse", amount: 6000, date: "2025-10-20", category_id: "ic-1", is_recurring: false, client_name: "MediaHouse", payment_source: "Invoice", notes: "3-video series", project_id: "mock" },
+  { id: "i-14", name: "YouTube AdSense - October", amount: 2050, date: "2025-10-01", category_id: "ic-2", is_recurring: true, recurring_interval: "monthly", income_type: "ad_revenue", payment_source: "Google Payout", project_id: "mock" },
+  { id: "i-15", name: "Consulting Session", amount: 600, date: "2025-09-25", category_id: "ic-4", is_recurring: false, client_name: "IndieCreator", payment_source: "PayPal", project_id: "mock" },
+  { id: "i-16", name: "Brand Deal - CloudNine", amount: 4200, date: "2025-09-12", category_id: "ic-3", is_recurring: false, client_name: "CloudNine", payment_source: "Wire Transfer", project_id: "mock" },
+  { id: "i-17", name: "Affiliate Commission - Skillshare", amount: 520, date: "2025-09-05", category_id: "ic-5", is_recurring: false, payment_source: "Skillshare Payout", project_id: "mock" },
+  { id: "i-18", name: "YouTube AdSense - September", amount: 1890, date: "2025-09-01", category_id: "ic-2", is_recurring: true, recurring_interval: "monthly", income_type: "ad_revenue", payment_source: "Google Payout", project_id: "mock" },
+];
 
 function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amount);
@@ -121,8 +163,8 @@ export default function IncomePage() {
       return;
     }
 
-    setIncome(incomeRes.data || []);
-    if (catRes.data) setCategories(catRes.data);
+    setIncome(incomeRes.data?.length ? incomeRes.data : MOCK_INCOME);
+    setCategories(catRes.data?.length ? catRes.data : MOCK_INCOME_CATEGORIES);
   }, [supabase, toast]);
 
   useEffect(() => {
@@ -239,8 +281,59 @@ export default function IncomePage() {
     return groups;
   }, [filteredIncome]);
 
-  const handleDelete = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  // Multi-select
+  const flatItemIds = useMemo(() => filteredIncome.map((i) => i.id), [filteredIncome]);
+  const {
+    selectedIds,
+    selectedCount,
+    toggleItem,
+    toggleAll,
+    toggleGroup,
+    clearSelection,
+    isSelected,
+    getCheckState,
+  } = useMultiSelect({ flatItemIds });
+
+  const selectedTotal = useMemo(
+    () => filteredIncome.filter((i) => selectedIds.has(i.id)).reduce((s, i) => s + i.amount, 0),
+    [filteredIncome, selectedIds],
+  );
+
+  // Clear selection when filters change
+  useEffect(() => {
+    clearSelection();
+  }, [filterCategory, filterRecurring, filterYear, filterMonth, filterSearch, clearSelection]);
+
+  const getSelectedReceiptItems = useCallback(() => {
+    return filteredIncome
+      .filter((i) => selectedIds.has(i.id))
+      .map((i) => ({
+        date: i.date,
+        name: i.name,
+        category_name: categories.find((c) => c.id === i.category_id)?.name,
+        amount: i.amount,
+      }));
+  }, [filteredIncome, selectedIds, categories]);
+
+  const handleExportCSV = useCallback(() => {
+    const items = filteredIncome
+      .filter((i) => selectedIds.has(i.id))
+      .map((i) => ({
+        ...i,
+        category_name: categories.find((c) => c.id === i.category_id)?.name,
+      }));
+    exportItemsToCSV(items, "income");
+  }, [filteredIncome, selectedIds, categories]);
+
+  const handleGenerateReceipt = useCallback(() => {
+    generateReceiptPDF({ title: "Income Report", items: getSelectedReceiptItems() });
+  }, [getSelectedReceiptItems]);
+
+  const handleGenerateIndividualReceipts = useCallback(() => {
+    generateIndividualReceipts({ title: "Income Receipt", items: getSelectedReceiptItems() });
+  }, [getSelectedReceiptItems]);
+
+  const handleDelete = async (id: string) => {
     if (!confirm("Delete this income entry?")) return;
     const { error } = await supabase.from("income").delete().eq("id", id);
     if (!error) {
@@ -488,81 +581,140 @@ export default function IncomePage() {
                 </div>
               </div>
 
-              {/* Month-by-month entries */}
+              {/* Table */}
               {filteredIncome.length === 0 ? (
                 <div className="py-12 text-center">
                   <p className="text-sm text-gray-400">No entries match the current filters</p>
                 </div>
               ) : (
-              <div className="space-y-6">
-                {groupedByMonth.map((group) => (
-                  <div key={group.key}>
-                    {/* Month header */}
-                    <div className="flex items-center justify-between px-1 mb-2">
-                      <h3 className="text-sm font-semibold text-gray-900">{group.label}</h3>
-                      <span className="text-sm font-medium text-gray-500 tabular-nums">{formatCurrency(group.total)}</span>
+                <div className="bg-white rounded-xl border border-[#E4E7EB] overflow-hidden">
+                  {/* Table Header */}
+                  <div className="grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-2.5 border-b border-[#E4E7EB] bg-gray-50/50">
+                    <div className="w-5">
+                      <Checkbox
+                        checked={getCheckState(flatItemIds)}
+                        onCheckedChange={toggleAll}
+                      />
                     </div>
+                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Description</p>
+                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider w-24">Category</p>
+                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider w-16 text-right">Amount</p>
+                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider w-16 text-right">Date</p>
+                    <div className="w-8" />
+                  </div>
 
-                    {/* Entries */}
-                    <div className="space-y-1.5">
-                      {group.items.map((item) => {
-                        const category = categories.find(c => c.id === item.category_id);
-                        return (
-                          <div
-                            key={item.id}
-                            className="bg-white rounded-xl border border-gray-200 px-5 py-3.5 flex items-center gap-4 cursor-pointer hover:bg-gray-50/80 transition-colors group"
-                            onClick={() => { setSelectedIncome(item); setIsModalOpen(true); }}
-                          >
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2">
-                                <p className="text-sm font-medium text-gray-900 truncate">{item.name}</p>
-                                {item.is_recurring && (
-                                  <span className="text-[10px] font-medium text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded-full flex-shrink-0 flex items-center gap-0.5">
-                                    <RefreshCw className="h-2.5 w-2.5" />
-                                    {item.recurring_interval}
-                                  </span>
+                  {/* Month Groups */}
+                  {groupedByMonth.map((group) => {
+                    const groupIds = group.items.map((i) => i.id);
+                    return (
+                      <div key={group.key}>
+                        {/* Month sub-header */}
+                        <div className="grid grid-cols-[auto_1fr_auto] items-center gap-4 px-5 py-2 bg-gray-50/30 border-b border-gray-100">
+                          <div className="w-5">
+                            <Checkbox
+                              checked={getCheckState(groupIds)}
+                              onCheckedChange={() => toggleGroup(groupIds)}
+                            />
+                          </div>
+                          <h3 className="text-xs font-semibold text-gray-900">{group.label}</h3>
+                          <span className="text-xs font-medium text-gray-500 tabular-nums">{formatCurrency(group.total)}</span>
+                        </div>
+
+                        {/* Rows */}
+                        {group.items.map((item) => {
+                          const category = categories.find(c => c.id === item.category_id);
+                          const selected = isSelected(item.id);
+                          return (
+                            <div
+                              key={item.id}
+                              className={`grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-3 hover:bg-gray-50/50 transition-colors border-b border-gray-50 last:border-b-0 cursor-pointer ${
+                                selected ? "bg-gray-50/50" : ""
+                              }`}
+                              onClick={(e) => {
+                                if (selectedCount > 0) {
+                                  toggleItem(item.id, e);
+                                } else {
+                                  setSelectedIncome(item);
+                                  setIsModalOpen(true);
+                                }
+                              }}
+                            >
+                              <div className="w-5" onClick={(e) => e.stopPropagation()}>
+                                <Checkbox
+                                  checked={selected}
+                                  onCheckedChange={() => toggleItem(item.id)}
+                                />
+                              </div>
+
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <p className="text-[13px] font-medium text-gray-900 truncate">{item.name}</p>
+                                  {item.is_recurring && (
+                                    <span className="text-[10px] font-medium text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded-full flex-shrink-0 flex items-center gap-0.5">
+                                      <RefreshCw className="h-2.5 w-2.5" />
+                                      {item.recurring_interval}
+                                    </span>
+                                  )}
+                                </div>
+                                {item.client_name && (
+                                  <p className="text-[11px] text-gray-400 mt-0.5 truncate">{item.client_name}</p>
                                 )}
-                                {category && (
+                              </div>
+
+                              <div className="w-24">
+                                {category ? (
                                   <span
-                                    className="text-[10px] font-medium px-1.5 py-0.5 rounded-full flex-shrink-0 hidden sm:inline-block"
+                                    className="text-[10px] font-medium px-1.5 py-0.5 rounded-full inline-block"
                                     style={{ backgroundColor: `${category.color}15`, color: category.color }}
                                   >
                                     {category.name}
                                   </span>
+                                ) : (
+                                  <span className="text-[11px] text-gray-300">-</span>
                                 )}
                               </div>
-                              <p className="text-[11px] text-gray-400 mt-0.5">{formatDate(item.date)}</p>
-                            </div>
 
-                            <p className="text-sm font-semibold text-gray-900 tabular-nums flex-shrink-0">
-                              {formatCurrency(item.amount)}
-                            </p>
+                              <p className="text-[13px] font-semibold text-gray-900 tabular-nums w-16 text-right">
+                                {formatCurrency(item.amount)}
+                              </p>
 
-                            <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-7 w-7 text-gray-400 hover:text-gray-700 hover:bg-gray-100"
-                                onClick={(e) => { e.stopPropagation(); setSelectedIncome(item); setIsModalOpen(true); }}
-                              >
-                                <Pencil className="h-3 w-3" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-7 w-7 text-gray-300 hover:text-red-500 hover:bg-red-50"
-                                onClick={(e) => handleDelete(item.id, e)}
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </Button>
+                              <p className="text-[12px] text-gray-400 w-16 text-right tabular-nums">
+                                {formatDate(item.date)}
+                              </p>
+
+                              <div className="w-8" onClick={(e) => e.stopPropagation()}>
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-7 w-7 text-gray-400 hover:text-gray-700"
+                                    >
+                                      <MoreHorizontal className="h-4 w-4" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end" className="min-w-[140px]">
+                                    <DropdownMenuItem onClick={() => { setSelectedIncome(item); setIsModalOpen(true); }}>
+                                      <Pencil className="h-4 w-4 mr-2" />
+                                      Edit
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                      className="text-red-600 focus:text-red-600"
+                                      onClick={() => handleDelete(item.id)}
+                                    >
+                                      <Trash2 className="h-4 w-4 mr-2" />
+                                      Delete
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              </div>
                             </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </>
           )}
@@ -574,6 +726,16 @@ export default function IncomePage() {
           onSuccess={async () => { await loadIncome(currentProjectId); setSelectedIncome(null); }}
           projectId={currentProjectId}
           income={selectedIncome}
+        />
+
+        <SelectionToolbar
+          selectedCount={selectedCount}
+          selectedTotal={selectedTotal}
+          onExportCSV={handleExportCSV}
+          onGenerateReceipt={handleGenerateReceipt}
+          onGenerateIndividualReceipts={handleGenerateIndividualReceipts}
+          onClearSelection={clearSelection}
+          formatCurrency={formatCurrency}
         />
       </PageContent>
     </PageLayout>

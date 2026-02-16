@@ -27,12 +27,19 @@ interface TeamMember {
   avatar_url?: string | null;
 }
 
+interface UserPresenceInfo {
+  user_id: string;
+  timezone?: string;
+  online_at?: string;
+}
+
 interface RoomHeaderProps {
   channel: ChatChannelWithMembers;
   userId: string;
   isOwner: boolean;
   teamMembers: TeamMember[];
   isOnline?: (userId: string) => boolean;
+  getUserPresence?: (userId: string) => UserPresenceInfo | undefined;
   onChannelUpdated?: () => void;
 }
 
@@ -42,6 +49,7 @@ export function RoomHeader({
   isOwner,
   teamMembers,
   isOnline = () => false,
+  getUserPresence = () => undefined,
   onChannelUpdated,
 }: RoomHeaderProps) {
   const [infoModalOpen, setInfoModalOpen] = useState(false);
@@ -151,47 +159,61 @@ export function RoomHeader({
   const otherUser = isDM ? getOtherUserInDM(channel, userId, teamMembers) : null;
 
   return (
-    <div className="h-16 bg-card px-6 flex items-center justify-between">
+    <div className="h-14 bg-card px-6 flex items-center justify-between border-b border-[#E4E7EB] shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
       <div className="flex items-center gap-3 flex-1 min-w-0">
         {isDM && otherUser ? (
-          <Avatar className="h-8 w-8">
-            <AvatarImage src={otherUser.avatar_url || undefined} />
-            <AvatarFallback>
-              {getInitials(otherUser.full_name || otherUser.email)}
-            </AvatarFallback>
-          </Avatar>
-        ) : (
-          <div className="h-8 w-8 rounded-md bg-primary/10 flex items-center justify-center">
-            {isGeneral ? (
-              <Hash className="h-4 w-4 text-primary" />
-            ) : (
-              <Hash className="h-4 w-4 text-primary" />
-            )}
-          </div>
-        )}
-
-        { }
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <h1 className="font-semibold text-lg truncate">
-              {channelName}
-            </h1>
-            {isGeneral && (
-              <Badge variant="secondary" className="text-xs">
-                General
-              </Badge>
-            )}
-            {isDM && otherUser && (
+          <button
+            onClick={() => setInfoModalOpen(true)}
+            className="flex items-center gap-3 min-w-0 -ml-1.5 pl-1.5 pr-3 py-1 rounded-lg hover:bg-gray-100 transition-colors group/profile cursor-pointer"
+          >
+            <div className="relative">
+              <Avatar className="h-8 w-8 ring-2 ring-transparent group-hover/profile:ring-gray-200 transition-all">
+                <AvatarImage src={otherUser.avatar_url || undefined} />
+                <AvatarFallback>
+                  {getInitials(otherUser.full_name || otherUser.email)}
+                </AvatarFallback>
+              </Avatar>
               <div
-                className={`h-2 w-2 rounded-full ${isOnline(otherUser.user_id) ? 'bg-green-500' : 'bg-gray-300'}`}
+                className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white ${isOnline(otherUser.user_id) ? 'bg-green-500' : 'bg-gray-300'}`}
                 title={isOnline(otherUser.user_id) ? 'Online' : 'Offline'}
               />
-            )}
-          </div>
-          <p className="text-sm text-muted-foreground truncate">
-            {channelDescription}
-          </p>
-        </div>
+            </div>
+            <div className="min-w-0 text-left">
+              <div className="flex items-center gap-1.5">
+                <h1 className="font-semibold text-[15px] truncate">
+                  {channelName}
+                </h1>
+                <span className="text-[10px] text-gray-400 opacity-0 group-hover/profile:opacity-100 transition-opacity">
+                  View profile
+                </span>
+              </div>
+              <p className="text-xs text-gray-500 truncate">
+                {otherUser.role || channelDescription}
+              </p>
+            </div>
+          </button>
+        ) : (
+          <>
+            <div className="h-8 w-8 rounded-md bg-gray-100 flex items-center justify-center">
+              <Hash className="h-4 w-4 text-gray-500" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="font-semibold text-[15px] truncate">
+                  {channelName}
+                </h1>
+                {isGeneral && (
+                  <Badge variant="secondary" className="text-xs">
+                    General
+                  </Badge>
+                )}
+              </div>
+              <p className="text-xs text-gray-500 truncate">
+                {channelDescription}
+              </p>
+            </div>
+          </>
+        )}
       </div>
 
       { }
@@ -241,6 +263,8 @@ export function RoomHeader({
         userId={userId}
         isOwner={isOwner}
         onChannelUpdated={onChannelUpdated}
+        isOnline={isOnline}
+        getUserPresence={getUserPresence}
       />
     </div>
   );

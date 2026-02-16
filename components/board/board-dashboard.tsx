@@ -1,10 +1,11 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Plus, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Board } from "@/lib/types/video.types";
-import { BoardIcon } from "@/components/icons/board-icon";
 import { BoardCard } from "./board-card";
+import { apiFetch } from "@/lib/api-client";
 
 export interface BoardMember {
   user_id: string;
@@ -15,6 +16,7 @@ export interface BoardMember {
 
 interface BoardDashboardProps {
   boards: Board[];
+  projectId: string;
   onSelectBoard: (boardId: string) => void;
   onCreateBoard: () => void;
   onImportCsv: () => void;
@@ -24,81 +26,118 @@ interface BoardDashboardProps {
 
 export function BoardDashboard({
   boards,
+  projectId,
   onSelectBoard,
   onCreateBoard,
   onImportCsv,
   onEditBoard,
   members = [],
 }: BoardDashboardProps) {
-  if (boards.length === 0) {
-    return (
-      <div className="flex-1 flex items-center justify-center p-8" style={{ paddingBottom: "10vh" }}>
-        <div className="text-center max-w-sm">
-          <div className="h-12 w-12 bg-gray-100 rounded-xl flex items-center justify-center mx-auto mb-4">
-            <BoardIcon size={24} className="text-gray-400" />
-          </div>
-          <h2 className="text-base font-semibold text-gray-900 mb-1.5">
-            No boards yet
-          </h2>
-          <p className="text-sm text-gray-500 mb-5">
-            Create your first board to start organizing your workflow, or import from CSV.
-          </p>
-          <div className="flex items-center justify-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onImportCsv}
-              className="gap-1.5 h-8"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              Import CSV
-            </Button>
-            <Button
-              size="sm"
-              onClick={onCreateBoard}
-              className="gap-1.5 h-8 bg-gray-900 text-white hover:bg-gray-800"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              New board
-            </Button>
-          </div>
-        </div>
-      </div>
-    );
+  // Per-board member IDs: { boardId -> Set<userId> }
+  const [boardMemberMap, setBoardMemberMap] = useState<Record<string, Set<string>>>({});
+
+  useEffect(() => {
+    if (!projectId || boards.length === 0) return;
+
+    let cancelled = false;
+
+    async function fetchAllBoardMembers() {
+      const entries: [string, Set<string>][] = await Promise.all(
+        boards.map(async (board) => {
+          try {
+            const res = await apiFetch(
+              `/api/projects/${projectId}/boards/${board.id}/members`
+            );
+            if (res.ok) {
+              const data = await res.json();
+              const ids = (data.members || []).map((m: { user_id: string }) => m.user_id);
+              return [board.id, new Set<string>(ids)] as [string, Set<string>];
+            }
+          } catch {
+            // silent
+          }
+          return [board.id, new Set<string>()] as [string, Set<string>];
+        })
+      );
+      if (!cancelled) {
+        setBoardMemberMap(Object.fromEntries(entries));
+      }
+    }
+
+    fetchAllBoardMembers();
+    return () => { cancelled = true; };
+  }, [projectId, boards]);
+
+  function getBoardMembers(board: Board): BoardMember[] {
+    const ids = boardMemberMap[board.id];
+    const owner = board.created_by
+      ? members.find((m) => m.user_id === board.created_by)
+      : undefined;
+
+    const boardMembers = ids && ids.size > 0
+      ? members.filter((m) => ids.has(m.user_id))
+      : [];
+
+    // Owner always first, deduplicated
+    if (owner) {
+      const rest = boardMembers.filter((m) => m.user_id !== owner.user_id);
+      return [owner, ...rest];
+    }
+    return boardMembers;
   }
 
   return (
-    <div className="px-8 py-6">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+    <div className="px-8 py-6 space-y-5">
+      {/* Header bar */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <h2 className="text-sm font-medium text-gray-900">Your boards</h2>
+          <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-gray-100 text-gray-500 tabular-nums">
+            {boards.length}
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onImportCsv}
+            className="gap-1.5 h-8"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            Import CSV
+          </Button>
+          <Button
+            size="sm"
+            onClick={onCreateBoard}
+            className="gap-1.5 h-8 bg-gray-900 text-white hover:bg-gray-800"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            New board
+          </Button>
+        </div>
+      </div>
+
+      {/* Board grid — fixed-width cards matching kanban columns */}
+      <div className="flex flex-wrap gap-3">
         {boards.map((board) => (
-          <BoardCard
-            key={board.id}
-            board={board}
-            onSelect={onSelectBoard}
-            onSettings={onEditBoard}
-            members={members}
-          />
+          <div key={board.id} className="w-[340px]">
+            <BoardCard
+              board={board}
+              onSelect={onSelectBoard}
+              onSettings={onEditBoard}
+              members={getBoardMembers(board)}
+            />
+          </div>
         ))}
 
-        {/* New board */}
+        {/* Add board card */}
         <button
           onClick={onCreateBoard}
-          className="rounded-xl border border-dashed border-gray-200 hover:border-gray-300 hover:bg-gray-50/50 transition-all flex items-center justify-center min-h-[88px] group"
+          className="w-[340px] rounded-lg border border-dashed border-gray-200 hover:border-gray-300 hover:bg-gray-50/50 transition-all flex items-center justify-center min-h-[80px] group"
         >
-          <div className="flex items-center gap-2 text-gray-400 group-hover:text-gray-500 transition-colors">
+          <div className="flex items-center gap-1.5 text-gray-400 group-hover:text-gray-500 transition-colors">
             <Plus className="h-4 w-4" />
-            <span className="text-sm font-medium">New board</span>
-          </div>
-        </button>
-
-        {/* Import CSV */}
-        <button
-          onClick={onImportCsv}
-          className="rounded-xl border border-dashed border-gray-200 hover:border-gray-300 hover:bg-gray-50/50 transition-all flex items-center justify-center min-h-[88px] group"
-        >
-          <div className="flex items-center gap-2 text-gray-400 group-hover:text-gray-500 transition-colors">
-            <Upload className="h-4 w-4" />
-            <span className="text-sm font-medium">Import CSV</span>
+            <span className="text-[13px] font-medium">New board</span>
           </div>
         </button>
       </div>

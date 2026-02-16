@@ -237,7 +237,7 @@ export function DocumentEditor({
     autofocus: true,
     editorProps: {
       attributes: {
-        class: "focus:outline-none min-h-[1000px] px-[72px] py-[72px]",
+        class: "focus:outline-none min-h-[1000px] px-[96px] py-[72px]",
       },
     },
     onUpdate: ({ editor }) => {
@@ -930,9 +930,9 @@ export function DocumentEditor({
       </BubbleMenu>
       <style jsx global>{`
         .ProseMirror {
-          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-          font-size: 15px;
-          line-height: 1.65;
+          font-family: Arial, sans-serif;
+          font-size: 16px;
+          line-height: 1.5;
           color: #1a1a1a;
           -webkit-font-smoothing: antialiased;
         }
@@ -947,47 +947,47 @@ export function DocumentEditor({
           outline: none;
         }
         .ProseMirror h1 {
-          font-size: 1.875em;
+          font-size: 2em;
           font-weight: 700;
-          margin: 1em 0 0.4em;
+          margin: 0.67em 0;
           letter-spacing: -0.025em;
-          color: #111;
+          color: #000;
         }
         .ProseMirror h2 {
-          font-size: 1.375em;
-          font-weight: 600;
-          margin: 0.9em 0 0.35em;
+          font-size: 1.5em;
+          font-weight: 700;
+          margin: 0.83em 0;
           letter-spacing: -0.02em;
-          color: #111;
+          color: #000;
         }
         .ProseMirror h3 {
-          font-size: 1.125em;
-          font-weight: 600;
-          margin: 0.8em 0 0.3em;
-          color: #222;
+          font-size: 1.17em;
+          font-weight: 700;
+          margin: 1em 0;
+          color: #434343;
         }
         .ProseMirror h4 {
           font-size: 1em;
-          font-weight: 600;
-          margin: 0.75em 0 0.25em;
-          color: #333;
+          font-weight: 700;
+          margin: 1.33em 0;
+          color: #666;
         }
         .ProseMirror h5 {
-          font-size: 0.875em;
-          font-weight: 600;
-          margin: 0.7em 0 0.2em;
-          color: #444;
+          font-size: 0.83em;
+          font-weight: 700;
+          margin: 1.67em 0;
+          color: #666;
         }
         .ProseMirror h6 {
-          font-size: 0.8em;
-          font-weight: 600;
-          margin: 0.65em 0 0.2em;
-          color: #555;
+          font-size: 0.67em;
+          font-weight: 700;
+          margin: 2.33em 0;
+          color: #666;
           text-transform: uppercase;
           letter-spacing: 0.05em;
         }
         .ProseMirror p {
-          margin: 0.4em 0;
+          margin: 0 0 0.25em;
         }
         .ProseMirror ul,
         .ProseMirror ol {

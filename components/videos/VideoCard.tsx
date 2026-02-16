@@ -275,7 +275,7 @@ export const VideoCard = React.memo(function VideoCard({
 
       <div className="px-3 py-2.5 flex flex-col flex-1">
         {/* Main row: status + title + labels + assignees + complete */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <div className="relative shrink-0" ref={dropdownRef}>
             <SimpleTooltip content="Change status" side="top">
               <button
@@ -317,7 +317,7 @@ export const VideoCard = React.memo(function VideoCard({
 
           {/* Labels — inline to the right of title */}
           {hasLabels && (
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-1 shrink-0 overflow-hidden">
               {video.labels!.filter(l => l.label).slice(0, 3).map((l) => (
                 <span
                   key={l.id}

@@ -6,6 +6,7 @@ export interface Board {
   color?: string;
   is_default?: boolean;
   order_index: number;
+  created_by?: string;
   created_at: string;
   updated_at: string;
 }

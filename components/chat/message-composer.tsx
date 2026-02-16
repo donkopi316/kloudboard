@@ -37,7 +37,6 @@ import {
 } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
-import { apiFetch, getAuthHeaders } from "@/lib/api-client";
 
 const EmojiPicker = dynamic(
   () => import("emoji-picker-react"),
@@ -59,7 +58,6 @@ interface MessageComposerProps {
   teamMembers?: TeamMember[];
   projectId: string;
   userId: string;
-  can?: (permission: string) => boolean;
 }
 
 export function MessageComposer({
@@ -70,7 +68,6 @@ export function MessageComposer({
   teamMembers = [],
   projectId,
   userId,
-  can = () => true,
 }: MessageComposerProps) {
   const [message, setMessage] = useState("");
   const [isFocused, setIsFocused] = useState(false);
@@ -83,7 +80,6 @@ export function MessageComposer({
   const [filePreviews, setFilePreviews] = useState<string[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const pendingSelectionRef = useRef<{ start: number; end: number } | null>(null);
 
   const MAX_FILES = 10;
   const { toast } = useToast();
@@ -93,53 +89,26 @@ export function MessageComposer({
     const hasFiles = pendingFiles.length > 0;
 
     if (!hasMessage && !hasFiles) return;
-    if (uploading) return;
+    if (sending || uploading) return;
 
     if (hasFiles) {
       setUploading(true);
       try {
-        const authHeaders = await getAuthHeaders();
         for (const file of pendingFiles) {
           const formData = new FormData();
           formData.append("file", file);
 
-          // Upload via Next.js API route (server uploads to B2; browser never touches B2)
           const response = await fetch(
             `/api/projects/${projectId}/chat/channels/${channel.id}/attachments`,
             {
               method: "POST",
               body: formData,
-              headers: authHeaders,
             }
           );
 
           if (!response.ok) {
-            let errorMessage = `Failed to upload ${file.name}`;
-            const contentType = response.headers.get("Content-Type") ?? "";
-            try {
-              if (contentType.includes("application/json")) {
-                const error = await response.json();
-                errorMessage = error.error || errorMessage;
-              } else {
-                const text = await response.text();
-                if (response.status === 403) {
-                  errorMessage =
-                    "Upload was rejected (403). File uploads may be blocked by your deployment—check CloudFront/WAF allows POST and multipart uploads.";
-                } else if (text && !text.startsWith("<")) {
-                  errorMessage = text.slice(0, 200);
-                } else {
-                  errorMessage = `Upload failed (${response.status}). ${errorMessage}`;
-                }
-              }
-            } catch {
-              if (response.status === 403) {
-                errorMessage =
-                  "Upload was rejected (403). File uploads may be blocked by your deployment—check CloudFront/WAF allows POST and multipart uploads.";
-              } else {
-                errorMessage = `Upload failed (${response.status}). ${errorMessage}`;
-              }
-            }
-            throw new Error(errorMessage);
+            const error = await response.json();
+            throw new Error(error.error || `Failed to upload ${file.name}`);
           }
         }
 
@@ -149,8 +118,6 @@ export function MessageComposer({
           title: "Files uploaded",
           description: `${pendingFiles.length} file(s) shared`,
         });
-
-        setTimeout(() => textareaRef.current?.focus(), 0);
       } catch (error) {
         console.error("Upload error:", error);
         toast({
@@ -171,9 +138,6 @@ export function MessageComposer({
       if (textareaRef.current) {
         textareaRef.current.style.height = "auto";
       }
-
-      // Refocus the textarea so the user can type the next message without clicking
-      setTimeout(() => textareaRef.current?.focus(), 0);
     }
   };
 
@@ -193,13 +157,6 @@ export function MessageComposer({
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    // Ctrl+Enter (or Cmd+Enter on Mac): always send, including in list mode
-    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-      e.preventDefault();
-      handleSend();
-      return;
-    }
-
     if (e.key === "Enter") {
       if (e.shiftKey) {
         return;
@@ -404,406 +361,27 @@ export function MessageComposer({
     const afterText = message.substring(end);
 
     const newText = `${beforeText}${prefix}${selectedText}${suffix}${afterText}`;
-    const newCursorPos = start + prefix.length + selectedText.length;
-    pendingSelectionRef.current = { start: newCursorPos, end: newCursorPos };
     setMessage(newText);
+
+    setTimeout(() => {
+      if (textareaRef.current) {
+        const newCursorPos = start + prefix.length + selectedText.length;
+        textareaRef.current.focus();
+        textareaRef.current.setSelectionRange(newCursorPos, newCursorPos);
+      }
+    }, 0);
   };
-
-  const handleBoldClick = () => {
-    if (!textareaRef.current) return;
-
-    const start = textareaRef.current.selectionStart;
-    const end = textareaRef.current.selectionEnd;
-
-    // If there's a selection, use standard wrap behavior
-    if (start !== end) {
-      insertFormatting("**", "**");
-      return;
-    }
-
-    const beforeCursor = message.substring(0, start);
-    const afterCursor = message.substring(start);
-
-    // Check if cursor is inside or adjacent to exactly "****" (4 asterisks)
-    const beforeAsterisks = beforeCursor.match(/(\*+)$/)?.[1] ?? "";
-    const afterAsterisks = afterCursor.match(/^(\*+)/)?.[1] ?? "";
-
-    if (beforeAsterisks.length + afterAsterisks.length === 4) {
-      // Toggle off: remove the ****
-      const newMessage =
-        beforeCursor.slice(0, -beforeAsterisks.length) +
-        afterCursor.slice(afterAsterisks.length);
-      const newCursorPos = start - beforeAsterisks.length;
-      setMessage(newMessage);
-      setTimeout(() => {
-        if (textareaRef.current) {
-          textareaRef.current.focus();
-          textareaRef.current.setSelectionRange(newCursorPos, newCursorPos);
-        }
-      }, 0);
-    } else {
-      // Toggle on: insert **** with cursor in the middle
-      insertFormatting("**", "**");
-    }
-  };
-
-  const handleItalicClick = () => {
-    if (!textareaRef.current) return;
-
-    const start = textareaRef.current.selectionStart;
-    const end = textareaRef.current.selectionEnd;
-
-    // If there's a selection, use standard wrap behavior
-    if (start !== end) {
-      insertFormatting("*", "*");
-      return;
-    }
-
-    const beforeCursor = message.substring(0, start);
-    const afterCursor = message.substring(start);
-
-    // Check if cursor is inside or adjacent to exactly "**" (2 asterisks for italic)
-    const beforeAsterisks = beforeCursor.match(/(\*+)$/)?.[1] ?? "";
-    const afterAsterisks = afterCursor.match(/^(\*+)/)?.[1] ?? "";
-
-    if (beforeAsterisks.length + afterAsterisks.length === 2) {
-      // Toggle off: remove the **
-      const newMessage =
-        beforeCursor.slice(0, -beforeAsterisks.length) +
-        afterCursor.slice(afterAsterisks.length);
-      const newCursorPos = start - beforeAsterisks.length;
-      setMessage(newMessage);
-      setTimeout(() => {
-        if (textareaRef.current) {
-          textareaRef.current.focus();
-          textareaRef.current.setSelectionRange(newCursorPos, newCursorPos);
-        }
-      }, 0);
-    } else {
-      // Toggle on: insert ** with cursor in the middle
-      insertFormatting("*", "*");
-    }
-  };
-
-  const handleCodeClick = () => {
-    if (!textareaRef.current) return;
-
-    const start = textareaRef.current.selectionStart;
-    const end = textareaRef.current.selectionEnd;
-
-    // If there's a selection, wrap in backticks (inline code)
-    if (start !== end) {
-      insertFormatting("`", "`");
-      return;
-    }
-
-    const beforeCursor = message.substring(0, start);
-    const afterCursor = message.substring(start);
-
-    // Toggle off: remove "``" when cursor is inside or adjacent to it
-    if (beforeCursor.endsWith("`") && afterCursor.startsWith("`")) {
-      const newMessage = beforeCursor.slice(0, -1) + afterCursor.slice(1);
-      const newCursorPos = start - 1;
-      setMessage(newMessage);
-      setTimeout(() => {
-        if (textareaRef.current) {
-          textareaRef.current.focus();
-          textareaRef.current.setSelectionRange(newCursorPos, newCursorPos);
-        }
-      }, 0);
-      return;
-    }
-    if (beforeCursor.endsWith("``")) {
-      const newMessage = beforeCursor.slice(0, -2) + afterCursor;
-      setMessage(newMessage);
-      setTimeout(() => {
-        if (textareaRef.current) {
-          textareaRef.current.focus();
-          textareaRef.current.setSelectionRange(start - 2, start - 2);
-        }
-      }, 0);
-      return;
-    }
-    if (afterCursor.startsWith("``")) {
-      const newMessage = beforeCursor + afterCursor.slice(2);
-      setMessage(newMessage);
-      setTimeout(() => {
-        if (textareaRef.current) {
-          textareaRef.current.focus();
-          textareaRef.current.setSelectionRange(start, start);
-        }
-      }, 0);
-      return;
-    }
-
-    // Toggle on: insert "``" with cursor between the two backticks
-    const newText = `${beforeCursor}\`\`${afterCursor}`;
-    const newCursorPos = start + 1;
-    pendingSelectionRef.current = { start: newCursorPos, end: newCursorPos };
-    setMessage(newText);
-  };
-
-  useEffect(() => {
-    if (pendingSelectionRef.current && textareaRef.current) {
-      const { start, end } = pendingSelectionRef.current;
-      pendingSelectionRef.current = null;
-      textareaRef.current.focus();
-      textareaRef.current.setSelectionRange(start, end);
-    }
-  }, [message]);
 
   const channelName = channel.type === 'dm'
     ? 'this conversation'
     : `#${channel.name}`;
 
-  const canSendMessages = can("chat_send_messages");
-  const canSendAttachments = can("chat_send_attachments");
-
-  if (!canSendMessages) {
-    return (
-      <div className="bg-card/30 backdrop-blur-sm p-4">
-        <div className="text-center text-muted-foreground text-sm py-2">
-          You don't have permission to send messages in this channel.
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className={cn(
-      "bg-card/30 backdrop-blur-sm p-4 transition-all",
-      isFocused && "bg-card/80"
-    )}>
-      <div className="flex items-center gap-1 mb-2">
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={handleBoldClick}
-              >
-                <Bold className="h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Bold</TooltipContent>
-          </Tooltip>
-
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={handleItalicClick}
-              >
-                <Italic className="h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Italic</TooltipContent>
-          </Tooltip>
-
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={handleCodeClick}
-              >
-                <Code className="h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Code</TooltipContent>
-          </Tooltip>
-
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  if (!textareaRef.current) return;
-                  const cursorPos = textareaRef.current.selectionStart;
-                  const beforeText = message.substring(0, cursorPos);
-                  const afterText = message.substring(cursorPos);
-
-                  const needsNewline = cursorPos > 0 && beforeText[cursorPos - 1] !== '\n';
-                  const prefix = needsNewline ? '\n- ' : '- ';
-
-                  const newText = beforeText + prefix + afterText;
-                  setMessage(newText);
-
-                  setTimeout(() => {
-                    if (textareaRef.current) {
-                      const newPos = cursorPos + prefix.length;
-                      textareaRef.current.focus();
-                      textareaRef.current.setSelectionRange(newPos, newPos);
-                    }
-                  }, 0);
-                }}
-              >
-                <List className="h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>List (Enter for new item, Enter on empty to exit)</TooltipContent>
-          </Tooltip>
-
-          <div className="w-px h-6 bg-border mx-1" />
-
-          <Popover open={emojiPickerOpen} onOpenChange={setEmojiPickerOpen}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                  >
-                    <Smile className="h-4 w-4" />
-                  </Button>
-                </PopoverTrigger>
-              </TooltipTrigger>
-              <TooltipContent>Emoji</TooltipContent>
-            </Tooltip>
-            <PopoverContent className="w-full p-0 border-0" align="start" sideOffset={8}>
-              <EmojiPicker
-                onEmojiClick={handleEmojiSelect}
-                width={320}
-                height={400}
-                searchPlaceHolder="Search emoji..."
-                previewConfig={{ showPreview: false }}
-              />
-            </PopoverContent>
-          </Popover>
-
-          <Popover open={mentionOpen} onOpenChange={setMentionOpen}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    onClick={handleAtButtonClick}
-                  >
-                    <AtSign className="h-4 w-4" />
-                  </Button>
-                </PopoverTrigger>
-              </TooltipTrigger>
-              <TooltipContent>Mention</TooltipContent>
-            </Tooltip>
-            <PopoverContent className="w-64 p-0" align="start" sideOffset={8}>
-              <Command>
-                <CommandInput placeholder="Search team members..." value={mentionSearch} onValueChange={setMentionSearch} />
-                <CommandList>
-                  <CommandEmpty>No members found.</CommandEmpty>
-                  <CommandGroup heading="Team Members">
-                    {filteredMembers.map((member) => (
-                      <CommandItem
-                        key={member.user_id}
-                        value={member.full_name || member.email || member.user_id}
-                        onSelect={() => handleMentionSelect(member)}
-                        className="cursor-pointer"
-                      >
-                        <div className="flex items-center gap-2">
-                          <div className="h-6 w-6 rounded-full bg-primary/10 flex items-center justify-center text-xs font-medium">
-                            {(member.full_name?.[0] || member.email?.[0] || "?").toUpperCase()}
-                          </div>
-                          <div className="flex flex-col">
-                            <span className="text-sm font-medium">
-                              {member.full_name || member.email?.split("@")[0]}
-                            </span>
-                            {member.full_name && member.email && (
-                              <span className="text-xs text-muted-foreground">
-                                {member.email}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
-                </CommandList>
-              </Command>
-            </PopoverContent>
-          </Popover>
-
-          {canSendAttachments && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8"
-                  onClick={handleFileAttach}
-                  disabled={uploading}
-                >
-                  {uploading ? (
-                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                  ) : (
-                    <Paperclip className="h-4 w-4" />
-                  )}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Attach file</TooltipContent>
-            </Tooltip>
-          )}
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            className="hidden"
-            onChange={handleFileChange}
-            accept="image/*"
-          />
-        </TooltipProvider>
-      </div>
-
-      {/* Attached file previews */}
-      {pendingFiles.length > 0 && (
-        <div className="flex flex-wrap gap-2 mb-2 p-2 rounded-md bg-muted/50 border border-border/50">
-          {pendingFiles.map((file, index) => (
-            <div
-              key={`${file.name}-${index}`}
-              className="relative flex items-center gap-2 rounded-md border border-border bg-background overflow-hidden group"
-            >
-              {filePreviews[index] ? (
-                <img
-                  src={filePreviews[index]}
-                  alt={file.name}
-                  className="h-14 w-14 object-cover shrink-0"
-                />
-              ) : (
-                <div className="h-14 w-14 shrink-0 flex items-center justify-center bg-muted text-muted-foreground">
-                  <Paperclip className="h-5 w-5" />
-                </div>
-              )}
-              <span className="text-sm truncate max-w-[120px] px-1" title={file.name}>
-                {file.name}
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="h-6 w-6 absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity bg-background/80 hover:bg-destructive hover:text-destructive-foreground"
-                onClick={() => removeFile(index)}
-                disabled={uploading}
-              >
-                <X className="h-3 w-3" />
-              </Button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className="flex items-center gap-2">
+    <div className="px-4 pb-4 pt-2">
+      <div className={cn(
+        "rounded-xl border border-[#E4E7EB] bg-white shadow-sm overflow-hidden transition-shadow",
+        isFocused && "ring-2 ring-primary/20 border-primary"
+      )}>
         <Textarea
           ref={textareaRef}
           value={message}
@@ -812,27 +390,241 @@ export function MessageComposer({
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           placeholder={`Message ${channelName}`}
-          className="min-h-[80px] max-h-[200px] resize-none bg-background/50 focus-visible:ring-1 focus-visible:ring-primary/20"
+          className="border-0 focus-visible:ring-0 bg-transparent px-3.5 py-3 min-h-[60px] max-h-[160px] resize-none shadow-none"
+          disabled={sending}
         />
-        <Button
-          onClick={handleSend}
-          disabled={(!message.trim() && pendingFiles.length === 0) || uploading}
-          size="icon"
-          className="h-10 w-10 flex-shrink-0"
-        >
-          {uploading ? (
-            <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-          ) : (
-            <Send className="h-4 w-4" />
-          )}
-        </Button>
-      </div>
 
-      {/* Helper Text */}
-      <div className="mt-2 text-xs text-muted-foreground">
-        <span className="font-medium">Enter</span> to send, <span className="font-medium">Shift + Enter</span> for new line, <span className="font-medium">Ctrl + Enter</span> to send from list
-        {uploading && <span className="ml-2 text-primary">Uploading file...</span>}
-        {sending && !uploading && <span className="ml-2 text-muted-foreground">Sending...</span>}
+        {/* Pending file previews */}
+        {pendingFiles.length > 0 && (
+          <div className="px-3.5 pb-2 flex gap-2 flex-wrap">
+            {pendingFiles.map((file, idx) => (
+              <div key={idx} className="relative group/file">
+                {filePreviews[idx] ? (
+                  <img src={filePreviews[idx]} alt={file.name} className="h-16 w-16 object-cover rounded-lg border border-[#E4E7EB]" />
+                ) : (
+                  <div className="h-16 w-16 rounded-lg border border-[#E4E7EB] bg-gray-50 flex items-center justify-center">
+                    <Paperclip className="h-4 w-4 text-gray-400" />
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => removeFile(idx)}
+                  className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-gray-800 text-white flex items-center justify-center opacity-0 group-hover/file:opacity-100 transition-opacity"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+                <span className="text-[10px] text-gray-500 truncate block max-w-[64px] mt-0.5">{file.name}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Toolbar footer */}
+        <div className="flex items-center justify-between px-2 py-1.5 border-t border-[#E4E7EB] bg-gray-50/50">
+          <div className="flex items-center gap-0.5">
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    onClick={() => insertFormatting("**", "**")}
+                  >
+                    <Bold className="h-3.5 w-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Bold</TooltipContent>
+              </Tooltip>
+
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    onClick={() => insertFormatting("*", "*")}
+                  >
+                    <Italic className="h-3.5 w-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Italic</TooltipContent>
+              </Tooltip>
+
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    onClick={() => insertFormatting("`", "`")}
+                  >
+                    <Code className="h-3.5 w-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Code</TooltipContent>
+              </Tooltip>
+
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    onClick={() => {
+                      if (!textareaRef.current) return;
+                      const cursorPos = textareaRef.current.selectionStart;
+                      const beforeText = message.substring(0, cursorPos);
+                      const afterText = message.substring(cursorPos);
+
+                      const needsNewline = cursorPos > 0 && beforeText[cursorPos - 1] !== '\n';
+                      const prefix = needsNewline ? '\n- ' : '- ';
+
+                      const newText = beforeText + prefix + afterText;
+                      setMessage(newText);
+
+                      setTimeout(() => {
+                        if (textareaRef.current) {
+                          const newPos = cursorPos + prefix.length;
+                          textareaRef.current.focus();
+                          textareaRef.current.setSelectionRange(newPos, newPos);
+                        }
+                      }, 0);
+                    }}
+                  >
+                    <List className="h-3.5 w-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>List</TooltipContent>
+              </Tooltip>
+
+              <div className="w-px h-4 bg-border mx-1" />
+
+              <Popover open={emojiPickerOpen} onOpenChange={setEmojiPickerOpen}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                      >
+                        <Smile className="h-3.5 w-3.5" />
+                      </Button>
+                    </PopoverTrigger>
+                  </TooltipTrigger>
+                  <TooltipContent>Emoji</TooltipContent>
+                </Tooltip>
+                <PopoverContent className="w-full p-0 border-0" align="start" sideOffset={8}>
+                  <EmojiPicker
+                    onEmojiClick={handleEmojiSelect}
+                    width={320}
+                    height={400}
+                    searchPlaceHolder="Search emoji..."
+                    previewConfig={{ showPreview: false }}
+                  />
+                </PopoverContent>
+              </Popover>
+
+              <Popover open={mentionOpen} onOpenChange={setMentionOpen}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        onClick={handleAtButtonClick}
+                      >
+                        <AtSign className="h-3.5 w-3.5" />
+                      </Button>
+                    </PopoverTrigger>
+                  </TooltipTrigger>
+                  <TooltipContent>Mention</TooltipContent>
+                </Tooltip>
+                <PopoverContent className="w-64 p-0" align="start" sideOffset={8}>
+                  <Command>
+                    <CommandInput placeholder="Search team members..." value={mentionSearch} onValueChange={setMentionSearch} />
+                    <CommandList>
+                      <CommandEmpty>No members found.</CommandEmpty>
+                      <CommandGroup heading="Team Members">
+                        {filteredMembers.map((member) => (
+                          <CommandItem
+                            key={member.user_id}
+                            value={member.full_name || member.email || member.user_id}
+                            onSelect={() => handleMentionSelect(member)}
+                            className="cursor-pointer"
+                          >
+                            <div className="flex items-center gap-2">
+                              <div className="h-6 w-6 rounded-full bg-primary/10 flex items-center justify-center text-xs font-medium">
+                                {(member.full_name?.[0] || member.email?.[0] || "?").toUpperCase()}
+                              </div>
+                              <div className="flex flex-col">
+                                <span className="text-sm font-medium">
+                                  {member.full_name || member.email?.split("@")[0]}
+                                </span>
+                                {member.full_name && member.email && (
+                                  <span className="text-xs text-muted-foreground">
+                                    {member.email}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
+
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    onClick={handleFileAttach}
+                    disabled={uploading}
+                  >
+                    {uploading ? (
+                      <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                    ) : (
+                      <Paperclip className="h-3.5 w-3.5" />
+                    )}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Attach file</TooltipContent>
+              </Tooltip>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                className="hidden"
+                onChange={handleFileChange}
+                accept="image/*"
+              />
+            </TooltipProvider>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] text-gray-400 hidden sm:inline">
+              <kbd className="px-1 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">&crarr;</kbd> send
+            </span>
+            <Button
+              onClick={handleSend}
+              disabled={(!message.trim() && pendingFiles.length === 0) || sending || uploading}
+              size="sm"
+              className="h-7 px-3"
+            >
+              {uploading ? (
+                <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+              ) : (
+                <Send className="h-3.5 w-3.5" />
+              )}
+            </Button>
+          </div>
+        </div>
       </div>
     </div>
   );

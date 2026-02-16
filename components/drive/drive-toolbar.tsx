@@ -7,8 +7,6 @@ import {
   FolderPlus,
   Upload,
   X,
-  ChevronRight,
-  Home,
   Plus,
   FileText,
   Search,
@@ -70,38 +68,6 @@ export function DriveToolbar({
 }: DriveToolbarProps) {
   return (
     <div className="flex flex-col border-b border-[#E4E7EB]">
-      {/* Breadcrumb */}
-      {folderPath.length > 0 && (
-        <div className="flex items-center gap-1 px-5 py-2 text-sm border-b border-[#E4E7EB] bg-gray-50/50">
-          <button
-            onClick={() => onNavigateToFolder?.(-1)}
-            className="flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <Home className="h-4 w-4" />
-            <span>Drive</span>
-          </button>
-          {folderPath.map((folder, index) => (
-            <div
-              key={`${folder.id}-${index}`}
-              className="flex items-center gap-1"
-            >
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-              <button
-                onClick={() => onNavigateToFolder?.(index)}
-                className={cn(
-                  "hover:text-foreground transition-colors",
-                  index === folderPath.length - 1
-                    ? "text-foreground font-medium"
-                    : "text-muted-foreground",
-                )}
-              >
-                {folder.name}
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
       <div className="flex h-14 items-center justify-between gap-4 px-5">
         <div className="flex items-center gap-3">
           {selectedCount > 0 ? (

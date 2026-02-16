@@ -10,6 +10,8 @@ import { MessageList } from "./message-list";
 import { MessageComposer } from "./message-composer";
 import { ThreadPanel } from "./thread-panel";
 import { TypingIndicator } from "./typing-indicator";
+import { CreateTaskFromChatModal } from "./create-task-from-chat-modal";
+import { useTasks } from "@/hooks/use-tasks";
 import { useToast } from "@/hooks/use-toast";
 import { MessageCircle } from "lucide-react";
 import {
@@ -35,6 +37,12 @@ interface TeamMember {
   avatar_url?: string | null;
 }
 
+interface UserPresenceInfo {
+  user_id: string;
+  timezone?: string;
+  online_at?: string;
+}
+
 interface RoomViewProps {
   channel: ChatChannelWithMembers | null;
   projectId: string;
@@ -42,6 +50,7 @@ interface RoomViewProps {
   isOwner: boolean;
   teamMembers: TeamMember[];
   isOnline?: (userId: string) => boolean;
+  getUserPresence?: (userId: string) => UserPresenceInfo | undefined;
   onChannelUpdated?: () => void;
   can?: (permission: string) => boolean;
 }
@@ -53,6 +62,7 @@ export function RoomView({
   isOwner,
   teamMembers,
   isOnline = () => false,
+  getUserPresence = () => undefined,
   onChannelUpdated,
   can = () => true,
 }: RoomViewProps) {
@@ -60,6 +70,7 @@ export function RoomView({
   const [loading, setLoading] = useState(false);
   const [sendingCount, setSendingCount] = useState(0);
   const [threadMessage, setThreadMessage] = useState<ChannelMessageWithUser | null>(null);
+  const [createTaskMessage, setCreateTaskMessage] = useState<ChannelMessageWithUser | null>(null);
   const [typingUsers, setTypingUsers] = useState<Array<{ name: string; id: string }>>([]);
   const typingTimeoutRef = useRef<Map<string, NodeJS.Timeout>>(new Map());
   const realtimeChannelRef = useRef<any>(null);
@@ -71,6 +82,7 @@ export function RoomView({
   const router = useRouter();
   const supabase = createClient();
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const { addTask } = useTasks(userId);
 
   const handleCardClick = useCallback(async (cardNumber: number) => {
     try {
@@ -598,6 +610,7 @@ export function RoomView({
             isOwner={isOwner}
             teamMembers={teamMembers}
             isOnline={isOnline}
+            getUserPresence={getUserPresence}
             onChannelUpdated={onChannelUpdated}
           />
         </div>
@@ -612,9 +625,11 @@ export function RoomView({
             onEditMessage={handleEditMessage}
             onDeleteMessage={handleDeleteMessage}
             onReplyInThread={(message: ChannelMessageWithUser) => setThreadMessage(message)}
+            onCreateTask={(msg: ChannelMessageWithUser) => setCreateTaskMessage(msg)}
             onCardClick={handleCardClick}
             messagesEndRef={messagesEndRef}
-            can={can}
+            isOnline={isOnline}
+            getUserPresence={getUserPresence}
           />
         </div>
 
@@ -645,6 +660,20 @@ export function RoomView({
           userId={userId}
           projectId={projectId}
           teamMembers={teamMembers}
+        />
+      )}
+
+      {createTaskMessage && (
+        <CreateTaskFromChatModal
+          open={!!createTaskMessage}
+          onOpenChange={(open) => { if (!open) setCreateTaskMessage(null); }}
+          message={createTaskMessage}
+          contextMessages={messages}
+          teamMembers={teamMembers}
+          projectId={projectId}
+          onTaskCreated={(title, deadline, assignedTo) => {
+            addTask(title, deadline, assignedTo);
+          }}
         />
       )}
     </div>

@@ -23,21 +23,18 @@ export function ContentHeaderSkeleton() {
   );
 }
 
-// Stats cards skeleton
+// Stats cards skeleton — matches 4-column grid with label + number + icon
 export function StatsCardsSkeleton() {
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-      {[...Array(3)].map((_, i) => (
-        <div key={i} className="bg-card rounded-xl p-6 shadow-sm border border-gray-200">
-          <div className="flex flex-col h-full justify-between">
-            <div className="space-y-2">
-              <Skeleton className="h-10 w-32" />
-              <Skeleton className="h-4 w-24" />
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      {[...Array(4)].map((_, i) => (
+        <div key={i} className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+          <div className="flex items-center justify-between">
+            <div>
+              <Skeleton className="h-3 w-24 mb-3" />
+              <Skeleton className="h-7 w-16" />
             </div>
-            <div className="mt-8 space-y-1.5">
-              <Skeleton className="h-2.5 w-16" />
-              <Skeleton className="h-6 w-20" />
-            </div>
+            <Skeleton className="h-12 w-12 rounded-xl" />
           </div>
         </div>
       ))}
@@ -45,44 +42,52 @@ export function StatsCardsSkeleton() {
   );
 }
 
-// Platforms table skeleton
+// Platforms table skeleton — matches white card with header + platform rows
 export function PlatformsTableSkeleton() {
   return (
-    <>
-      <div className="mb-3">
-        <Skeleton className="h-5 w-44" />
+    <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+      {/* Header */}
+      <div className="px-6 py-5 border-b border-gray-100">
+        <Skeleton className="h-4 w-36" />
       </div>
-      <div className="overflow-hidden">
-        <div className="grid grid-cols-5 gap-4 px-4 py-3 bg-transparent">
+
+      {/* Table */}
+      <div className="p-4">
+        {/* Column headers */}
+        <div className="grid grid-cols-5 gap-4 px-4 py-2">
           <div className="col-span-2">
-            <Skeleton className="h-2.5 w-16" />
+            <Skeleton className="h-2.5 w-14" />
           </div>
           <Skeleton className="h-2.5 w-16" />
-          <Skeleton className="h-2.5 w-12" />
+          <Skeleton className="h-2.5 w-10" />
           <Skeleton className="h-2.5 w-14" />
         </div>
-        {[...Array(4)].map((_, i) => (
-          <div
-            key={i}
-            className="grid grid-cols-5 gap-4 px-4 py-3 items-center"
-          >
-            <div className="col-span-2 flex items-center gap-4">
-              <div className="relative">
-                <Skeleton className="h-10 w-10 rounded-lg" />
-                <Skeleton className="absolute -bottom-1 -right-1 w-3 h-3 rounded-full" />
+
+        {/* Rows */}
+        <div className="space-y-1">
+          {[...Array(3)].map((_, i) => (
+            <div
+              key={i}
+              className="grid grid-cols-5 gap-4 px-4 py-3 rounded-xl items-center"
+            >
+              <div className="col-span-2 flex items-center gap-3">
+                <div className="relative">
+                  <Skeleton className="h-10 w-10 rounded-xl" />
+                  <Skeleton className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white" />
+                </div>
+                <div className="space-y-1.5">
+                  <Skeleton className="h-4 w-28" />
+                  <Skeleton className="h-3 w-16" />
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <Skeleton className="h-4 w-28" />
-                <Skeleton className="h-3 w-16" />
-              </div>
+              <Skeleton className="h-4 w-14" />
+              <Skeleton className="h-4 w-16" />
+              <Skeleton className="h-4 w-12" />
             </div>
-            <Skeleton className="h-4 w-16" />
-            <Skeleton className="h-4 w-20" />
-            <Skeleton className="h-4 w-14" />
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
-    </>
+    </div>
   );
 }
 

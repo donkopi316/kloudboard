@@ -6,9 +6,9 @@ import { createClient } from "@/lib/supabase/client";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
 } from "@/components/ui/dialog";
 import {
   AlertDialog,
@@ -24,11 +24,9 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
-import { 
-  Hash, Users, Calendar, User, Crown, Star, 
-  UserPlus, UserMinus, Pencil, Check, X, Loader2 
+import {
+  Hash, Users, Calendar, User, Crown,
+  UserPlus, UserMinus, Pencil, Check, X, Loader2, Globe
 } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
@@ -49,6 +47,12 @@ interface TeamMember {
   full_name?: string;
 }
 
+interface UserPresenceInfo {
+  user_id: string;
+  timezone?: string;
+  online_at?: string;
+}
+
 interface ChannelInfoModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -57,6 +61,8 @@ interface ChannelInfoModalProps {
   userId: string;
   isOwner: boolean;
   onChannelUpdated?: () => void;
+  isOnline?: (userId: string) => boolean;
+  getUserPresence?: (userId: string) => UserPresenceInfo | undefined;
 }
 
 export function ChannelInfoModal({
@@ -67,6 +73,8 @@ export function ChannelInfoModal({
   userId,
   isOwner,
   onChannelUpdated,
+  isOnline = () => false,
+  getUserPresence = () => undefined,
 }: ChannelInfoModalProps) {
   const [activeTab, setActiveTab] = useState<"about" | "members">("about");
   const [isEditing, setIsEditing] = useState(false);
@@ -181,7 +189,7 @@ export function ChannelInfoModal({
       }
 
       setLocalMemberIds(prev => prev.filter(id => id !== memberId));
-      
+
       toast({ title: "Member removed", description: "Member has been removed from the channel" });
       setMemberToKick(null);
       onChannelUpdated?.();
@@ -217,9 +225,9 @@ export function ChannelInfoModal({
       setLocalMemberIds(prev => [...prev, selectedMemberToInvite]);
 
       const invitedMember = teamMembers.find(tm => tm.user_id === selectedMemberToInvite);
-      toast({ 
-        title: "Member added", 
-        description: `${invitedMember?.full_name || invitedMember?.email} has been added to the channel` 
+      toast({
+        title: "Member added",
+        description: `${invitedMember?.full_name || invitedMember?.email} has been added to the channel`
       });
       setSelectedMemberToInvite("");
       onChannelUpdated?.();
@@ -233,26 +241,30 @@ export function ChannelInfoModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px]" aria-describedby="channel-info-description">
+      <DialogContent className="p-0 gap-0 sm:max-w-[480px] overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl" aria-describedby="channel-info-description">
         <DialogDescription id="channel-info-description" className="sr-only">
           Channel details and members for {channel.name || "Unnamed Channel"}
         </DialogDescription>
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-md bg-primary/10 flex items-center justify-center">
-              {channel.type === 'dm' ? (
-                <User className="h-5 w-5 text-primary" />
+        <DialogTitle className="sr-only">{channel.name || "Channel Info"}</DialogTitle>
+        <DialogDescription className="sr-only">View and manage channel settings.</DialogDescription>
+
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-[#E4E7EB]">
+          <div className="flex items-center gap-3.5">
+            <div className="h-10 w-10 rounded-xl bg-gray-100 flex items-center justify-center flex-shrink-0">
+              {isDM ? (
+                <User className="h-[18px] w-[18px] text-gray-500" />
               ) : (
-                <Hash className="h-5 w-5 text-primary" />
+                <Hash className="h-[18px] w-[18px] text-gray-500" />
               )}
             </div>
             <div className="flex-1 min-w-0">
               {isEditing && !isDM ? (
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <Input
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
-                    className="h-8 text-lg font-semibold"
+                    className="h-8 text-base font-semibold border-[#E4E7EB]"
                     autoFocus
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') handleRename();
@@ -262,74 +274,80 @@ export function ChannelInfoModal({
                       }
                     }}
                   />
-                  <Button size="icon" variant="ghost" onClick={handleRename} disabled={saving}>
-                    {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                  <Button size="icon" variant="ghost" className="h-7 w-7 text-gray-500 hover:text-gray-900" onClick={handleRename} disabled={saving}>
+                    {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
                   </Button>
-                  <Button size="icon" variant="ghost" onClick={() => { setIsEditing(false); setEditName(channel.name || ""); }}>
-                    <X className="h-4 w-4" />
+                  <Button size="icon" variant="ghost" className="h-7 w-7 text-gray-400 hover:text-gray-600" onClick={() => { setIsEditing(false); setEditName(channel.name || ""); }}>
+                    <X className="h-3.5 w-3.5" />
                   </Button>
                 </div>
               ) : (
-                <div className="flex items-center gap-2">
-                  <h2 className="text-xl font-semibold truncate">
+                <div className="flex items-center gap-1.5">
+                  <h2 className="text-base font-semibold text-gray-900 truncate">
                     {channel.name || "Unnamed Channel"}
                   </h2>
                   {canManage && !isDM && (
-                    <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => setIsEditing(true)}>
+                    <button
+                      onClick={() => setIsEditing(true)}
+                      className="h-6 w-6 flex items-center justify-center rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+                    >
                       <Pencil className="h-3 w-3" />
-                    </Button>
+                    </button>
                   )}
                 </div>
               )}
-              <p className="text-sm text-muted-foreground">
+              <p className="text-[13px] text-gray-500">
                 {isDM ? 'Direct Message' : 'Channel'}
               </p>
             </div>
-          </DialogTitle>
-        </DialogHeader>
+          </div>
+        </div>
 
-        <div className="flex border-b">
+        {/* Tabs */}
+        <div className="flex border-b border-[#E4E7EB] px-5">
           <button
             onClick={() => setActiveTab("about")}
-            className={`flex-1 py-2 text-sm font-medium transition-colors ${
-              activeTab === "about"
-                ? "border-b-2 border-primary text-primary"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
+            className={`py-2.5 text-[13px] font-medium transition-colors border-b-2 -mb-px mr-6 ${activeTab === "about"
+                ? "border-gray-900 text-gray-900"
+                : "border-transparent text-gray-400 hover:text-gray-600"
+              }`}
           >
             About
           </button>
           <button
             onClick={() => setActiveTab("members")}
-            className={`flex-1 py-2 text-sm font-medium transition-colors ${
-              activeTab === "members"
-                ? "border-b-2 border-primary text-primary"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
+            className={`py-2.5 text-[13px] font-medium transition-colors border-b-2 -mb-px ${activeTab === "members"
+                ? "border-gray-900 text-gray-900"
+                : "border-transparent text-gray-400 hover:text-gray-600"
+              }`}
           >
-            Members ({channelMembers.length})
+            Members
+            <span className={`ml-1.5 text-[11px] tabular-nums ${activeTab === "members" ? "text-gray-500" : "text-gray-400"
+              }`}>
+              {channelMembers.length}
+            </span>
           </button>
         </div>
 
-        <div className="py-4 max-h-[400px] overflow-y-auto">
+        {/* Body */}
+        <div className="max-h-[380px] overflow-y-auto">
           {activeTab === "about" ? (
-            <div className="space-y-4">
+            <div className="px-5 py-4 space-y-4">
+              {/* Description */}
               {!isDM && (
                 <div>
                   <div className="flex items-center justify-between mb-2">
-                    <h3 className="text-sm font-semibold">Description</h3>
+                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Description</p>
                     {canManage && !isEditingDescription && (
-                      <Button 
-                        size="icon" 
-                        variant="ghost" 
-                        className="h-6 w-6" 
+                      <button
+                        className="h-6 w-6 flex items-center justify-center rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
                         onClick={() => {
                           setEditDescription(channel.description || "");
                           setIsEditingDescription(true);
                         }}
                       >
                         <Pencil className="h-3 w-3" />
-                      </Button>
+                      </button>
                     )}
                   </div>
                   {isEditingDescription ? (
@@ -338,16 +356,18 @@ export function ChannelInfoModal({
                         value={editDescription}
                         onChange={(e) => setEditDescription(e.target.value)}
                         placeholder="Add a description for this channel..."
-                        className="min-h-[80px] resize-none"
+                        className="min-h-[80px] resize-none text-sm border-[#E4E7EB] placeholder:text-[#9CA3AF]"
                         disabled={saving}
                       />
                       <div className="flex gap-2">
-                        <Button size="sm" onClick={handleUpdateDescription} disabled={saving}>
-                          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
+                        <Button size="sm" className="h-7 text-xs bg-gray-900 text-white hover:bg-gray-800" onClick={handleUpdateDescription} disabled={saving}>
+                          {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> : null}
+                          Save
                         </Button>
-                        <Button 
-                          size="sm" 
-                          variant="ghost" 
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 text-xs"
                           onClick={() => {
                             setIsEditingDescription(false);
                             setEditDescription(channel.description || "");
@@ -359,35 +379,34 @@ export function ChannelInfoModal({
                       </div>
                     </div>
                   ) : (
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-[13px] text-gray-500">
                       {channel.description || "No description"}
                     </p>
                   )}
                 </div>
               )}
 
-              {!isDM && <Separator />}
-
-              <div className="space-y-3">
-                <div className="flex items-center gap-3 text-sm">
-                  <Users className="h-4 w-4 text-muted-foreground" />
-                  <span className="text-muted-foreground">Members:</span>
-                  <span className="font-medium">{channelMembers.length}</span>
+              {/* Info rows */}
+              <div className="rounded-lg border border-[#E4E7EB] divide-y divide-[#E4E7EB] overflow-hidden">
+                <div className="flex items-center gap-3 px-3.5 py-2.5">
+                  <Users className="h-4 w-4 text-gray-400 flex-shrink-0" />
+                  <span className="text-[13px] text-gray-500">Members</span>
+                  <span className="text-[13px] font-medium text-gray-900 ml-auto tabular-nums">{channelMembers.length}</span>
                 </div>
 
-                <div className="flex items-center gap-3 text-sm">
-                  <Calendar className="h-4 w-4 text-muted-foreground" />
-                  <span className="text-muted-foreground">Created:</span>
-                  <span className="font-medium">
+                <div className="flex items-center gap-3 px-3.5 py-2.5">
+                  <Calendar className="h-4 w-4 text-gray-400 flex-shrink-0" />
+                  <span className="text-[13px] text-gray-500">Created</span>
+                  <span className="text-[13px] font-medium text-gray-900 ml-auto">
                     {format(new Date(channel.created_at), "MMM d, yyyy")}
                   </span>
                 </div>
 
                 {creator && (
-                  <div className="flex items-center gap-3 text-sm">
-                    <User className="h-4 w-4 text-muted-foreground" />
-                    <span className="text-muted-foreground">Created by:</span>
-                    <span className="font-medium">
+                  <div className="flex items-center gap-3 px-3.5 py-2.5">
+                    <User className="h-4 w-4 text-gray-400 flex-shrink-0" />
+                    <span className="text-[13px] text-gray-500">Created by</span>
+                    <span className="text-[13px] font-medium text-gray-900 ml-auto">
                       {creator.full_name || creator.email?.split('@')[0]}
                     </span>
                   </div>
@@ -395,12 +414,13 @@ export function ChannelInfoModal({
               </div>
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="px-5 py-4 space-y-1">
+              {/* Add member */}
               {canManage && !isDM && (
-                <div className="pb-2 border-b mb-2">
+                <div className="pb-3 mb-2 border-b border-[#E4E7EB]">
                   <div className="flex items-center gap-2">
                     <Select value={selectedMemberToInvite} onValueChange={setSelectedMemberToInvite}>
-                      <SelectTrigger className="flex-1">
+                      <SelectTrigger className="flex-1 h-8 text-[13px] border-[#E4E7EB]">
                         <SelectValue placeholder="Add member..." />
                       </SelectTrigger>
                       <SelectContent>
@@ -411,77 +431,101 @@ export function ChannelInfoModal({
                             </SelectItem>
                           ))
                         ) : (
-                          <div className="px-2 py-4 text-sm text-muted-foreground text-center">
-                            All team members are already in this channel
+                          <div className="px-2 py-4 text-xs text-gray-400 text-center">
+                            All team members are in this channel
                           </div>
                         )}
                       </SelectContent>
                     </Select>
-                    <Button size="sm" onClick={handleInviteMember} disabled={!selectedMemberToInvite || inviting || membersNotInChannel.length === 0}>
-                      {inviting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Add"}
+                    <Button
+                      size="sm"
+                      className="h-8 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800"
+                      onClick={handleInviteMember}
+                      disabled={!selectedMemberToInvite || inviting || membersNotInChannel.length === 0}
+                    >
+                      {inviting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserPlus className="h-3.5 w-3.5" />}
+                      Add
                     </Button>
                   </div>
                 </div>
               )}
 
-              {channelMembers.map((member: any) => (
-                <div
-                  key={member.id}
-                  className="flex items-center gap-3 p-2 rounded-md hover:bg-accent transition-colors group"
-                >
-                  <Avatar className="h-9 w-9">
-                    <AvatarImage src={undefined} />
-                    <AvatarFallback className="text-xs">
-                      {getInitials(member.full_name || member.email)}
-                    </AvatarFallback>
-                  </Avatar>
-                  
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="text-sm font-medium truncate">
-                        {member.full_name || member.email?.split('@')[0] || "Unknown"}
-                      </p>
-                      {member.is_owner && (
-                        <Crown className="h-3 w-3 text-yellow-500" />
-                      )}
-                      {member.user_id === userId && (
-                        <Badge variant="secondary" className="text-xs">You</Badge>
-                      )}
+              {/* Member list */}
+              {channelMembers.map((member: any) => {
+                const memberOnline = isOnline(member.user_id);
+                const memberPresence = getUserPresence(member.user_id);
+                const formatTz = (tz: string) => {
+                  const parts = tz.split("/");
+                  return parts[parts.length - 1].replace(/_/g, " ");
+                };
+
+                return (
+                  <div
+                    key={member.id}
+                    className="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-gray-50/80 transition-colors group"
+                  >
+                    <div className="relative flex-shrink-0">
+                      <Avatar className="h-8 w-8">
+                        <AvatarImage src={undefined} />
+                        <AvatarFallback className="text-[11px] font-medium bg-gray-100 text-gray-500">
+                          {getInitials(member.full_name || member.email)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <span className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white ${memberOnline ? "bg-emerald-500" : "bg-gray-300"
+                        }`} />
                     </div>
-                    {member.email && (
-                      <p className="text-xs text-muted-foreground truncate">
-                        {member.email}
-                      </p>
+
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <p className="text-[13px] font-medium text-gray-900 truncate">
+                          {member.full_name || member.email?.split('@')[0] || "Unknown"}
+                        </p>
+                        {member.is_owner && (
+                          <Crown className="h-3 w-3 text-amber-500 flex-shrink-0" />
+                        )}
+                        {member.user_id === userId && (
+                          <span className="text-[11px] font-medium text-gray-400">You</span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {member.email && (
+                          <p className="text-[11px] text-gray-400 truncate">
+                            {member.email}
+                          </p>
+                        )}
+                        <span className="text-[11px] text-gray-300">·</span>
+                        <div className="flex items-center gap-1 text-[11px] text-gray-400 flex-shrink-0">
+                          <Globe className="h-3 w-3" />
+                          <span>{memberPresence?.timezone ? formatTz(memberPresence.timezone) : "No timezone"}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {member.role && (
+                      <span className="h-6 px-2 rounded-md border border-[#E4E7EB] text-[11px] font-medium text-gray-500 flex items-center flex-shrink-0">
+                        {member.role}
+                      </span>
+                    )}
+
+                    {canManage && !isDM && member.user_id !== userId && !member.is_owner && (
+                      <button
+                        className="h-7 w-7 flex items-center justify-center rounded-md text-gray-400 opacity-0 group-hover:opacity-100 hover:text-red-500 hover:bg-red-50 transition-all flex-shrink-0"
+                        onClick={() => setMemberToKick(member)}
+                        disabled={kickingMember === member.user_id}
+                      >
+                        {kickingMember === member.user_id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <UserMinus className="h-3.5 w-3.5" />
+                        )}
+                      </button>
                     )}
                   </div>
-
-                  {member.role && (
-                    <Badge variant="outline" className="text-xs">
-                      {member.role}
-                    </Badge>
-                  )}
-
-                  {canManage && !isDM && member.user_id !== userId && !member.is_owner && (
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity text-destructive hover:text-destructive hover:bg-destructive/10"
-                      onClick={() => setMemberToKick(member)}
-                      disabled={kickingMember === member.user_id}
-                    >
-                      {kickingMember === member.user_id ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <UserMinus className="h-4 w-4" />
-                      )}
-                    </Button>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
-
       </DialogContent>
 
       <AlertDialog open={!!memberToKick} onOpenChange={(open) => !open && setMemberToKick(null)}>

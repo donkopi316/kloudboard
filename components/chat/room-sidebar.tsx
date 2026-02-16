@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { ChatChannelWithMembers } from "@/lib/types/chat.types";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Plus, Hash, Search, Users, Inbox, Star, Clock, Globe, Circle } from "lucide-react";
+import { Plus, Hash, Search, Users, Inbox, Star, Clock, Globe, Circle, Mail } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -31,6 +31,7 @@ interface RoomSidebarProps {
   onChannelSelect: (channelId: string) => void;
   onCreateChannel: () => void;
   onStartDM: () => void;
+  onCreateDM?: (userId: string) => void;
   onOpenInbox: () => void;
   userId: string;
   teamMembers: TeamMember[];
@@ -48,6 +49,7 @@ export function RoomSidebar({
   onChannelSelect,
   onCreateChannel,
   onStartDM,
+  onCreateDM,
   onOpenInbox,
   userId,
   teamMembers,
@@ -236,6 +238,8 @@ export function RoomSidebar({
                             onClick={() => {
                               if (existingChannel) {
                                 onChannelSelect(existingChannel.id);
+                              } else if (onCreateDM) {
+                                onCreateDM(member.user_id);
                               } else {
                                 onStartDM();
                               }
@@ -553,13 +557,18 @@ function UserAvailabilityCard({ member, memberName, online, getUserPresence }: U
           </span>
         </div>
 
-        {/* Timezone & local time */}
-        {presence?.timezone && (
+        {member.email && (
           <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-            <Globe size={12} className="flex-shrink-0 text-muted-foreground/50" />
-            <span>{formatTimezone(presence.timezone)}</span>
+            <Mail size={12} className="flex-shrink-0 text-muted-foreground/50" />
+            <span className="truncate">{member.email}</span>
           </div>
         )}
+
+        {/* Timezone & local time */}
+        <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+          <Globe size={12} className="flex-shrink-0 text-muted-foreground/50" />
+          <span>{presence?.timezone ? formatTimezone(presence.timezone) : "No timezone set"}</span>
+        </div>
 
         {presence?.timezone && currentTime && (
           <div className="flex items-center gap-2 text-[13px] text-muted-foreground">

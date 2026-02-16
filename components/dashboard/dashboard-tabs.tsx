@@ -18,6 +18,7 @@ const viewLoaders: Record<string, () => Promise<ViewModule>> = {
   expenses: () => import("@/app/dashboard/views/ExpensesView"),
   settings: () => import("@/app/dashboard/views/SettingsView"),
   templates: () => import("@/app/dashboard/views/TemplatesView"),
+  tasks: () => import("@/app/dashboard/views/TasksView"),
   memory: () => import("@/app/dashboard/views/MemoryView"),
 };
 

@@ -579,7 +579,7 @@ export function VideoMetadataSection({
                 </div>
               )}
               <div className={`sm:flex ${isUpdatingDueDate ? "pointer-events-none select-none" : ""}`}>
-                <div className="bg-white">
+                <div className="bg-white flex-shrink-0">
                   <div className="px-3 pt-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
                     Day
                   </div>
@@ -617,7 +617,7 @@ export function VideoMetadataSection({
                   </div>
                 </div>
 
-                <div className="flex flex-col min-w-[140px] bg-white">
+                <div className="flex flex-col min-w-[140px] bg-white border-l border-[#E4E7EB]">
                   <div className="px-3 pt-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
                     Time
                   </div>

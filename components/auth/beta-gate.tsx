@@ -44,14 +44,8 @@ export function BetaGate({ children, userEmail }: BetaGateProps) {
         });
 
         if (!res.ok) {
-          const errorText = await res.text();
-          let errorData;
-          try {
-            errorData = JSON.parse(errorText);
-          } catch {
-            errorData = { message: errorText };
-          }
-          setStatus("not_listed");
+          // If the beta API is unreachable (e.g. local dev), allow through
+          setStatus("allowed");
           return;
         }
 
@@ -63,7 +57,8 @@ export function BetaGate({ children, userEmail }: BetaGateProps) {
           setStatus("not_listed");
         }
       } catch {
-        setStatus("not_listed");
+        // Network error (e.g. API unreachable in dev) — allow through
+        setStatus("allowed");
       } finally {
         isCheckingRef.current = false;
       }

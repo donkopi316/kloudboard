@@ -8,6 +8,7 @@ import { RoomView } from "./room-view";
 import { CreateChannelModal } from "./create-channel-modal";
 import { StartDMModal } from "./start-dm-modal";
 import { InboxView } from "./inbox-view";
+import { apiFetch } from "@/lib/api-client";
 import { useToast } from "@/hooks/use-toast";
 import { usePresenceContext } from "@/app/dashboard/layout";
 import { useActiveChatChannel } from "@/contexts/active-chat-channel-context";
@@ -234,6 +235,33 @@ export function ChatLayout({
     setMobileMenuOpen(false);
   };
 
+  const handleCreateDM = useCallback(async (targetUserId: string) => {
+    try {
+      const response = await apiFetch(`/api/projects/${projectId}/chat/dms`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: targetUserId }),
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || "Failed to start DM");
+      }
+
+      const data = await response.json();
+      await loadChannels();
+      setSelectedChannelId(data.channel.id);
+      setIsInboxOpen(false);
+    } catch (error: any) {
+      console.error("Error creating DM:", error);
+      toast({
+        title: "Error",
+        description: error.message || "Failed to start conversation",
+        variant: "destructive",
+      });
+    }
+  }, [projectId, loadChannels, toast]);
+
   if (!projectId || !userId) {
     return (
       <div className="flex h-full min-h-0 w-full bg-white overflow-hidden items-center justify-center">
@@ -265,6 +293,7 @@ export function ChatLayout({
               onChannelSelect={handleMobileChannelSelect}
               onCreateChannel={() => { setCreateChannelOpen(true); setMobileMenuOpen(false); }}
               onStartDM={() => { setStartDMOpen(true); setMobileMenuOpen(false); }}
+              onCreateDM={handleCreateDM}
               onOpenInbox={handleMobileInboxOpen}
               userId={userId}
               teamMembers={teamMembers}
@@ -286,6 +315,7 @@ export function ChatLayout({
           onChannelSelect={handleChannelSelect}
           onCreateChannel={() => setCreateChannelOpen(true)}
           onStartDM={() => setStartDMOpen(true)}
+          onCreateDM={handleCreateDM}
           onOpenInbox={handleOpenInbox}
           userId={userId}
           teamMembers={teamMembers}
@@ -314,6 +344,7 @@ export function ChatLayout({
           isOwner={isOwner}
           teamMembers={teamMembers}
           isOnline={isOnline}
+          getUserPresence={getUserPresence}
           onChannelUpdated={loadChannels}
           can={can}
         />

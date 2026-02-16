@@ -5,9 +5,30 @@ export const dynamic = "force-dynamic";
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { X, Plus, Loader2 } from "lucide-react";
+import {
+  Plus,
+  MoreHorizontal,
+  Check,
+  X,
+  Banknote,
+  ShieldX,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  CalendarIcon,
+  Users,
+  ListFilter,
+  CheckCircle2,
+  History,
+  Clock,
+  ChevronDown,
+} from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import Link from "next/link";
+import { format, startOfMonth, endOfMonth, subMonths, subDays, startOfQuarter, startOfYear } from "date-fns";
+import { exportItemsToCSV } from "@/lib/economy/export-csv";
+import { generateReceiptPDF } from "@/lib/economy/generate-receipt-pdf";
+import { generateIndividualReceipts, generateIndividualReceiptsNoZip } from "@/lib/economy/generate-receipts-zip";
 import {
   BarChart,
   Bar,
@@ -19,7 +40,16 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
 import { useAuth } from "@/contexts/auth-context";
+import { useMultiSelect } from "@/hooks/use-multi-select";
+import { SelectionToolbar } from "@/components/economy/selection-toolbar";
 import { AddPayoutModal, type PayoutFormData } from "@/components/economy/add-payout-modal";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -36,12 +66,17 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { createClient } from "@/lib/supabase/client";
-import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+} from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import type { DateRange } from "react-day-picker";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-type PayoutStatus = "pending_approval" | "approved_unpaid" | "link_sent" | "paid" | "denied";
+type PayoutStatus = "pending_approval" | "approved_unpaid" | "pending_payout" | "paid" | "denied";
 
 interface PayoutEntry {
   id: string;
@@ -53,38 +88,6 @@ interface PayoutEntry {
   type: "task" | "bonus";
   created_at: string;
   deny_reason?: string;
-  /** When payout is from a recurring rule: human-readable schedule (e.g. "Every week on Thu") */
-  schedule_label?: string | null;
-  /** When payout is from a recurring rule: start date YYYY-MM-DD */
-  recurrence_start_date?: string | null;
-}
-
-function mapApiPayoutToEntry(raw: {
-  id: string;
-  amount: number;
-  status: string;
-  freelancer_email?: string | null;
-  freelancer_name?: string | null;
-  video_title?: string | null;
-  created_at?: string;
-  denial_reason?: string | null;
-  metadata?: { payout_type?: string; schedule_label?: string; start_date?: string } | null;
-}): PayoutEntry {
-  const meta = raw.metadata;
-  const isRecurring = meta && meta.payout_type === "recurring";
-  return {
-    id: raw.id,
-    freelancer_name: raw.freelancer_name ?? "Unknown",
-    freelancer_email: raw.freelancer_email ?? "",
-    video_title: raw.video_title ?? "",
-    amount: Number(raw.amount),
-    status: raw.status as PayoutStatus,
-    type: "task",
-    created_at: raw.created_at ?? new Date().toISOString(),
-    deny_reason: raw.denial_reason ?? undefined,
-    schedule_label: isRecurring ? (meta?.schedule_label ?? null) : null,
-    recurrence_start_date: isRecurring ? (meta?.start_date ?? null) : null,
-  };
 }
 
 // ─── Mock Data ───────────────────────────────────────────────────────────────
@@ -150,90 +153,201 @@ const INITIAL_PAYOUTS: PayoutEntry[] = [
     type: "task",
     created_at: "2025-12-05T10:00:00Z",
   },
+  {
+    id: "p7",
+    freelancer_name: "Mike Rivera",
+    freelancer_email: "mike@example.com",
+    video_title: "Q4 Recap Video",
+    amount: 550,
+    status: "pending_payout",
+    type: "task",
+    created_at: "2025-12-20T11:00:00Z",
+  },
+  {
+    id: "p8",
+    freelancer_name: "Emma Wilson",
+    freelancer_email: "emma@example.com",
+    video_title: "Product Demo Reel",
+    amount: 380,
+    status: "pending_payout",
+    type: "task",
+    created_at: "2025-12-18T09:30:00Z",
+  },
+  {
+    id: "p9",
+    freelancer_name: "Alex Johnson",
+    freelancer_email: "alex@example.com",
+    video_title: "Year-end highlight",
+    amount: 300,
+    status: "pending_payout",
+    type: "bonus",
+    created_at: "2025-12-19T15:00:00Z",
+  },
+  {
+    id: "p10",
+    freelancer_name: "Sara Chen",
+    freelancer_email: "sara@example.com",
+    video_title: "Instagram Reels Package",
+    amount: 420,
+    status: "paid",
+    type: "task",
+    created_at: "2025-11-28T10:00:00Z",
+  },
+  {
+    id: "p11",
+    freelancer_name: "Mike Rivera",
+    freelancer_email: "mike@example.com",
+    video_title: "Logo Animation",
+    amount: 650,
+    status: "paid",
+    type: "task",
+    created_at: "2025-11-15T14:30:00Z",
+  },
+  {
+    id: "p12",
+    freelancer_name: "Emma Wilson",
+    freelancer_email: "emma@example.com",
+    video_title: "Monthly editing retainer",
+    amount: 500,
+    status: "paid",
+    type: "task",
+    created_at: "2025-11-01T09:00:00Z",
+  },
 ];
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function formatCurrency(amount: number) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amount);
 }
 
 function formatDate(dateString: string) {
-  return new Date(dateString).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+  return new Date(dateString).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-// ─── Tab Type ────────────────────────────────────────────────────────────────
+const STATUS_SORT_ORDER: Record<PayoutStatus, number> = {
+  pending_approval: 0,
+  approved_unpaid: 1,
+  pending_payout: 2,
+  paid: 3,
+  denied: 4,
+};
 
-type Tab = "review" | "pay" | "history";
+// ─── Status Badge ────────────────────────────────────────────────────────────
+
+function StatusBadge({ status }: { status: PayoutStatus }) {
+  if (status === "paid") {
+    return (
+      <span className="h-6 px-2.5 rounded-full bg-emerald-50 border border-emerald-100 text-[11px] font-medium text-emerald-700 flex items-center gap-1.5">
+        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+        Paid
+      </span>
+    );
+  }
+  if (status === "denied") {
+    return (
+      <span className="h-6 px-2.5 rounded-full bg-red-50 border border-red-100 text-[11px] font-medium text-red-600 flex items-center gap-1.5">
+        <span className="h-1.5 w-1.5 rounded-full bg-red-400" />
+        Denied
+      </span>
+    );
+  }
+  if (status === "approved_unpaid") {
+    return (
+      <span className="h-6 px-2.5 rounded-full bg-blue-50 border border-blue-100 text-[11px] font-medium text-blue-700 flex items-center gap-1.5">
+        <span className="h-1.5 w-1.5 rounded-full bg-blue-400" />
+        Ready
+      </span>
+    );
+  }
+  if (status === "pending_payout") {
+    return (
+      <span className="h-6 px-2.5 rounded-full bg-violet-50 border border-violet-100 text-[11px] font-medium text-violet-700 flex items-center gap-1.5">
+        <span className="h-1.5 w-1.5 rounded-full bg-violet-400" />
+        Processing
+      </span>
+    );
+  }
+  return (
+    <span className="h-6 px-2.5 rounded-full bg-amber-50 border border-amber-100 text-[11px] font-medium text-amber-700 flex items-center gap-1.5">
+      <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+      Pending
+    </span>
+  );
+}
+
+// ─── Sort types ──────────────────────────────────────────────────────────────
+
+type SortField = "name" | "amount" | "date" | "status";
+type SortDir = "asc" | "desc";
 
 // ─── Page Component ──────────────────────────────────────────────────────────
-
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:5000/api";
 
 export default function PayoutsPage() {
   const router = useRouter();
   const { toast } = useToast();
   const { user: authUser } = useAuth();
-  const [payouts, setPayouts] = useState<PayoutEntry[]>([]);
-  const [tab, setTab] = useState<Tab>("review");
+  const [payouts, setPayouts] = useState<PayoutEntry[]>(INITIAL_PAYOUTS);
   const [bonusModalOpen, setBonusModalOpen] = useState(false);
-  const [currentProjectId, setCurrentProjectId] = useState<string>(() =>
-    typeof window !== "undefined" ? localStorage.getItem("selectedProjectId") ?? "" : ""
-  );
-  const [filterPerson, setFilterPerson] = useState<string | null>(null);
+  const [currentProjectId, setCurrentProjectId] = useState<string>("");
   const [chartRange, setChartRange] = useState<"6m" | "12m" | "all">("6m");
-  const [payoutsLoading, setPayoutsLoading] = useState(false);
-  const [actionLoading, setActionLoading] = useState(false);
-  /** Payout id currently being approved (for row button spinner) */
-  const [approvingPayoutId, setApprovingPayoutId] = useState<string | null>(null);
-  /** Payout id currently being paid (for row button spinner) */
-  const [payingPayoutId, setPayingPayoutId] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<{
     title: string;
     description: string;
-    action: () => void | Promise<void>;
+    action: () => void;
     variant: "default" | "destructive";
   } | null>(null);
   const [denyTarget, setDenyTarget] = useState<{ id: string; name: string; amount: number } | null>(null);
   const [denyReason, setDenyReason] = useState("");
   const [selectedPayout, setSelectedPayout] = useState<PayoutEntry | null>(null);
-  const [selectedPayoutIds, setSelectedPayoutIds] = useState<Set<string>>(new Set());
+  const [detailTab, setDetailTab] = useState<"details" | "history">("details");
+  const [selectedPerson, setSelectedPerson] = useState<string | null>(null);
 
-  const loadPayoutsFromApi = useCallback(async () => {
-    if (!currentProjectId) return;
-    setPayoutsLoading(true);
-    try {
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-      const res = await fetch(
-        `${BASE_URL}/projects/${currentProjectId}/economy/payout-lines?status=pending_approval,approved_unpaid,link_sent,paid,denied&limit=200`,
-        {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            "Content-Type": "application/json",
-          },
-        }
-      );
-      if (!res.ok) {
-        toast({ title: "Failed to load payouts", variant: "destructive" });
-        return;
-      }
-      const data = await res.json();
-      const lines = data.payout_lines ?? [];
-      setPayouts(lines.map(mapApiPayoutToEntry));
-    } catch (e) {
-      console.error("Load payouts error:", e);
-      toast({ title: "Failed to load payouts", variant: "destructive" });
-    } finally {
-      setPayoutsLoading(false);
-    }
-  }, [currentProjectId, toast]);
+  const freelancerHistory = useMemo(() => {
+    if (!selectedPayout) return [];
+    return payouts
+      .filter(p => p.freelancer_name === selectedPayout.freelancer_name && p.id !== selectedPayout.id && (p.status === "paid" || p.status === "denied"))
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  }, [selectedPayout, payouts]);
+
+  const personPayouts = useMemo(() => {
+    if (!selectedPerson) return [];
+    return payouts
+      .filter(p => p.freelancer_name === selectedPerson)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  }, [selectedPerson, payouts]);
+
+  const personStats = useMemo(() => {
+    if (!selectedPerson) return { total: 0, paid: 0, pending: 0, email: "" };
+    const personEntries = payouts.filter(p => p.freelancer_name === selectedPerson);
+    return {
+      total: personEntries.reduce((s, p) => s + p.amount, 0),
+      paid: personEntries.filter(p => p.status === "paid").reduce((s, p) => s + p.amount, 0),
+      pending: personEntries.filter(p => p.status !== "paid" && p.status !== "denied").reduce((s, p) => s + p.amount, 0),
+      email: personEntries[0]?.freelancer_email || "",
+    };
+  }, [selectedPerson, payouts]);
+
+  // ─── View tab state ──────────────────────────────────────────────────────────
+
+  type ViewTab = "all" | "needs_review" | "ready" | "history";
+  const [viewTab, setViewTab] = useState<ViewTab>("all");
+
+  // ─── Filter state ────────────────────────────────────────────────────────────
+
+  const [filterStatuses, setFilterStatuses] = useState<Set<PayoutStatus>>(new Set());
+  const [filterMembers, setFilterMembers] = useState<Set<string>>(new Set());
+  const [filterDateRange, setFilterDateRange] = useState<DateRange | undefined>(undefined);
+
+  // ─── Sort state ──────────────────────────────────────────────────────────────
+
+  const [sortField, setSortField] = useState<SortField | null>(null);
+  const [sortDir, setSortDir] = useState<SortDir | null>(null);
 
   useEffect(() => {
     if (!authUser) router.push("/login");
     const savedProjectId = localStorage.getItem("selectedProjectId");
-    if (savedProjectId && savedProjectId !== currentProjectId) setCurrentProjectId(savedProjectId);
+    if (savedProjectId) setCurrentProjectId(savedProjectId);
 
     const handleProjectChange = (event: Event) => {
       const customEvent = event as CustomEvent<string>;
@@ -241,23 +355,117 @@ export default function PayoutsPage() {
     };
     window.addEventListener("projectChange", handleProjectChange);
     return () => window.removeEventListener("projectChange", handleProjectChange);
-  }, [authUser, router, currentProjectId]);
+  }, [authUser, router]);
 
-  useEffect(() => {
-    if (currentProjectId) {
-      setPayoutsLoading(true);
-      loadPayoutsFromApi();
-    } else {
-      setPayouts([]);
+  // ─── Unique members for filter ─────────────────────────────────────────────
+
+  const uniqueMembers = useMemo(() => {
+    const names = new Set(payouts.map(p => p.freelancer_name));
+    return Array.from(names).sort();
+  }, [payouts]);
+
+  // ─── Filter + sort logic ──────────────────────────────────────────────────
+
+  const hasActiveFilters = filterStatuses.size > 0 || filterMembers.size > 0 || !!filterDateRange?.from;
+
+  // Pre-filter by view tab
+  const tabFilteredPayouts = useMemo(() => {
+    switch (viewTab) {
+      case "needs_review":
+        return payouts.filter(p => p.status === "pending_approval");
+      case "ready":
+        return payouts.filter(p => p.status === "approved_unpaid" || p.status === "pending_payout");
+      case "history":
+        return payouts.filter(p => p.status === "paid" || p.status === "denied");
+      default:
+        return payouts;
     }
-  }, [currentProjectId, loadPayoutsFromApi]);
+  }, [payouts, viewTab]);
 
-  // ─── Grouped payouts ────────────────────────────────────────────────────────
+  // Tab counts
+  const tabCounts = useMemo(() => ({
+    all: payouts.length,
+    needs_review: payouts.filter(p => p.status === "pending_approval").length,
+    ready: payouts.filter(p => p.status === "approved_unpaid" || p.status === "pending_payout").length,
+    history: payouts.filter(p => p.status === "paid" || p.status === "denied").length,
+  }), [payouts]);
 
-  const needsReview = payouts.filter(p => p.status === "pending_approval");
-  const readyToPay = payouts.filter(p => p.status === "approved_unpaid");
-  const history = payouts.filter(p => p.status === "paid" || p.status === "denied" || p.status === "link_sent")
-    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  const filteredPayouts = useMemo(() => {
+    let result = tabFilteredPayouts;
+
+    if (filterStatuses.size > 0) {
+      result = result.filter(p => filterStatuses.has(p.status));
+    }
+    if (filterMembers.size > 0) {
+      result = result.filter(p => filterMembers.has(p.freelancer_name));
+    }
+    if (filterDateRange?.from) {
+      const from = filterDateRange.from;
+      const to = filterDateRange.to || filterDateRange.from;
+      result = result.filter(p => {
+        const d = new Date(p.created_at);
+        return d >= from && d <= new Date(to.getFullYear(), to.getMonth(), to.getDate(), 23, 59, 59);
+      });
+    }
+    return result;
+  }, [tabFilteredPayouts, filterStatuses, filterMembers, filterDateRange]);
+
+  const sortedPayouts = useMemo(() => {
+    if (!sortField || !sortDir) return filteredPayouts;
+
+    const sorted = [...filteredPayouts];
+    const dir = sortDir === "asc" ? 1 : -1;
+
+    sorted.sort((a, b) => {
+      switch (sortField) {
+        case "name":
+          return dir * a.freelancer_name.localeCompare(b.freelancer_name);
+        case "amount":
+          return dir * (a.amount - b.amount);
+        case "date":
+          return dir * (new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+        case "status":
+          return dir * (STATUS_SORT_ORDER[a.status] - STATUS_SORT_ORDER[b.status]);
+        default:
+          return 0;
+      }
+    });
+
+    return sorted;
+  }, [filteredPayouts, sortField, sortDir]);
+
+  const currentPayouts = sortedPayouts;
+
+  const clearAllFilters = useCallback(() => {
+    setFilterStatuses(new Set());
+    setFilterMembers(new Set());
+    setFilterDateRange(undefined);
+  }, []);
+
+  const handleTabChange = useCallback((tab: ViewTab) => {
+    setViewTab(tab);
+    clearAllFilters();
+  }, [clearAllFilters]);
+
+  const toggleSort = useCallback((field: SortField) => {
+    setSortField(prev => {
+      if (prev !== field) {
+        setSortDir("asc");
+        return field;
+      }
+      setSortDir(d => {
+        if (d === "asc") return "desc";
+        // desc -> clear
+        return null;
+      });
+      return field;
+    });
+  }, []);
+
+  // Clear sort when direction becomes null
+  useEffect(() => {
+    if (sortDir === null) setSortField(null);
+  }, [sortDir]);
 
   // ─── Actions ────────────────────────────────────────────────────────────────
 
@@ -266,95 +474,13 @@ export default function PayoutsPage() {
     toast({ title: message });
   };
 
-  const apiCall = useCallback(
-    async (
-      endpoint: "payout-lines/approve" | "payout-lines/deny" | "payout-lines/payout" | "payout-lines/delete",
-      payoutLineIds: string[],
-      body?: Record<string, unknown>
-    ): Promise<boolean> => {
-      if (!currentProjectId) return false;
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-      const res = await fetch(
-        `${BASE_URL}/projects/${currentProjectId}/economy/${endpoint}`,
-        {
-          method: "POST",
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(body ?? { payout_line_ids: payoutLineIds }),
-        }
-      );
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        const msg = (err as { message?: string })?.message ?? res.statusText;
-        toast({ title: "Action failed", description: msg, variant: "destructive" });
-        return false;
-      }
-      return true;
-    },
-    [currentProjectId, toast]
-  );
-
-  const apiCallCreatePayout = useCallback(
-    async (body: { freelancer_user_id: string; amount: number; reason?: string }): Promise<boolean> => {
-      if (!currentProjectId) return false;
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-      const res = await fetch(
-        `${BASE_URL}/projects/${currentProjectId}/economy/payout-lines`,
-        {
-          method: "POST",
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(body),
-        }
-      );
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        const msg = (err as { message?: string })?.message ?? res.statusText;
-        toast({ title: "Failed to add payout", description: msg, variant: "destructive" });
-        return false;
-      }
-      return true;
-    },
-    [currentProjectId, toast]
-  );
-
   const requestApprove = (id: string, name: string, amount: number) => {
-    if (currentProjectId) {
-      setConfirmAction({
-        title: "Approve payout",
-        description: `Approve ${formatCurrency(amount)} payout for ${name}? This will move it to the payment queue.`,
-        variant: "default",
-        action: async () => {
-          setApprovingPayoutId(id);
-          setActionLoading(true);
-          try {
-            const ok = await apiCall("payout-lines/approve", [id]);
-            if (ok) {
-              await loadPayoutsFromApi();
-              toast({ title: `Approved ${name}'s payout` });
-            }
-          } finally {
-            setActionLoading(false);
-            setApprovingPayoutId(null);
-          }
-        },
-      });
-    } else {
-      setConfirmAction({
-        title: "Approve payout",
-        description: `Approve ${formatCurrency(amount)} payout for ${name}? This will move it to the payment queue.`,
-        variant: "default",
-        action: () => updateStatus(id, "approved_unpaid", `Approved ${name}'s payout`),
-      });
-    }
+    setConfirmAction({
+      title: "Approve payout",
+      description: `Approve ${formatCurrency(amount)} payout for ${name}? This will move it to the payment queue.`,
+      variant: "default",
+      action: () => updateStatus(id, "approved_unpaid", `Approved ${name}'s payout`),
+    });
   };
 
   const requestDeny = (id: string, name: string, amount: number) => {
@@ -362,185 +488,46 @@ export default function PayoutsPage() {
     setDenyReason("");
   };
 
-  const confirmDeny = async () => {
+  const confirmDeny = () => {
     if (!denyTarget || !denyReason.trim()) return;
-    if (currentProjectId) {
-      setActionLoading(true);
-      try {
-        const ok = await apiCall("payout-lines/deny", [denyTarget.id]);
-        if (ok) {
-          // Optimistic update so the list updates immediately (row moves to History / disappears from Needs Review)
-          setPayouts((prev) =>
-            prev.map((p) => (p.id === denyTarget.id ? { ...p, status: "denied" as const, deny_reason: denyReason.trim() } : p))
-          );
-          setDenyTarget(null);
-          setDenyReason("");
-          toast({ title: `Denied ${denyTarget.name}'s payout` });
-          await loadPayoutsFromApi();
-        }
-      } finally {
-        setActionLoading(false);
-      }
-    } else {
-      updateStatus(denyTarget.id, "denied", `Denied ${denyTarget.name}'s payout`, denyReason.trim());
-      setDenyTarget(null);
-      setDenyReason("");
-    }
+    updateStatus(denyTarget.id, "denied", `Denied ${denyTarget.name}'s payout`, denyReason.trim());
+    setDenyTarget(null);
+    setDenyReason("");
   };
 
   const requestPay = (id: string, name: string, amount: number) => {
-    if (currentProjectId) {
-      setConfirmAction({
-        title: "Confirm payment",
-        description: `Pay ${formatCurrency(amount)} to ${name}? This will initiate the transfer via Dots.`,
-        variant: "default",
-        action: async () => {
-          setPayingPayoutId(id);
-          setActionLoading(true);
-          try {
-            const ok = await apiCall("payout-lines/payout", [id]);
-            if (ok) {
-              await loadPayoutsFromApi();
-              toast({ title: "Link sent", description: `${name}'s payout link was sent; it will show as Paid once claimed.` });
-            }
-          } finally {
-            setActionLoading(false);
-            setPayingPayoutId(null);
-          }
-        },
-      });
-    } else {
-      setConfirmAction({
-        title: "Confirm payment",
-        description: `Pay ${formatCurrency(amount)} to ${name}? This will initiate the transfer.`,
-        variant: "default",
-        action: () => updateStatus(id, "paid", `Paid ${name}`),
-      });
-    }
+    setConfirmAction({
+      title: "Initiate payment",
+      description: `Initiate ${formatCurrency(amount)} payment to ${name}? This will move it to processing.`,
+      variant: "default",
+      action: () => updateStatus(id, "pending_payout", `Payment processing for ${name}`),
+    });
   };
 
-  const requestApproveAll = () => {
-    const total = needsReview.reduce((s, p) => s + p.amount, 0);
-    if (currentProjectId) {
-      const ids = needsReview.map(p => p.id);
-      setConfirmAction({
-        title: "Approve all payouts",
-        description: `Approve ${needsReview.length} payouts totaling ${formatCurrency(total)}? They will all move to the payment queue.`,
-        variant: "default",
-        action: async () => {
-          setActionLoading(true);
-          try {
-            const ok = await apiCall("payout-lines/approve", ids);
-            if (ok) {
-              await loadPayoutsFromApi();
-              toast({ title: `Approved ${needsReview.length} payouts` });
-            }
-          } finally {
-            setActionLoading(false);
-          }
-        },
-      });
-    } else {
-      setConfirmAction({
-        title: "Approve all payouts",
-        description: `Approve ${needsReview.length} payouts totaling ${formatCurrency(total)}? They will all move to the payment queue.`,
-        variant: "default",
-        action: () => {
-          setPayouts(prev => prev.map(p => p.status === "pending_approval" ? { ...p, status: "approved_unpaid" } : p));
-          toast({ title: `Approved ${needsReview.length} payouts` });
-        },
-      });
-    }
+  const requestConfirmPaid = (id: string, name: string, amount: number) => {
+    setConfirmAction({
+      title: "Confirm payment",
+      description: `Confirm that ${formatCurrency(amount)} has been paid to ${name}?`,
+      variant: "default",
+      action: () => updateStatus(id, "paid", `Paid ${name}`),
+    });
   };
 
-  const requestPayAll = () => {
-    const total = readyToPay.reduce((s, p) => s + p.amount, 0);
-    if (currentProjectId) {
-      const ids = readyToPay.map(p => p.id);
-      setConfirmAction({
-        title: "Pay all",
-        description: `Pay ${readyToPay.length} payouts totaling ${formatCurrency(total)}? This will initiate all transfers via Dots.`,
-        variant: "default",
-        action: async () => {
-          setActionLoading(true);
-          try {
-            const ok = await apiCall("payout-lines/payout", ids);
-            if (ok) {
-              await loadPayoutsFromApi();
-              toast({ title: `Paid ${readyToPay.length} payouts` });
-            }
-          } finally {
-            setActionLoading(false);
-          }
-        },
-      });
-    } else {
-      setConfirmAction({
-        title: "Pay all",
-        description: `Pay ${readyToPay.length} payouts totaling ${formatCurrency(total)}? This will initiate all transfers.`,
-        variant: "default",
-        action: () => {
-          setPayouts(prev => prev.map(p => p.status === "approved_unpaid" ? { ...p, status: "paid" } : p));
-          toast({ title: `Paid ${readyToPay.length} payouts` });
-        },
-      });
-    }
+  const handleAddPayout = (data: PayoutFormData) => {
+    const newPayout: PayoutEntry = {
+      id: `bonus-${Date.now()}`,
+      freelancer_name: data.name,
+      freelancer_email: data.email,
+      video_title: data.reason,
+      amount: Number(data.amount),
+      status: "approved_unpaid",
+      type: "bonus",
+      created_at: new Date().toISOString(),
+    };
+    setPayouts(prev => [newPayout, ...prev]);
+    toast({ title: "Payout added", description: `${formatCurrency(Number(data.amount))} payout for ${data.name}` });
+    setBonusModalOpen(false);
   };
-
-  const handleAddPayout = async (data: PayoutFormData) => {
-    setActionLoading(true);
-    try {
-      if (currentProjectId) {
-        const ok = await apiCallCreatePayout({
-          freelancer_user_id: data.member_id,
-          amount: Number(data.amount),
-          reason: data.reason || undefined,
-        });
-        if (ok) {
-          // Optimistic update so the new payout appears immediately
-          const optimisticEntry: PayoutEntry = {
-            id: `new-${Date.now()}`,
-            freelancer_name: data.name,
-            freelancer_email: data.email,
-            video_title: data.reason || "",
-            amount: Number(data.amount),
-            status: "pending_approval",
-            type: "bonus",
-            created_at: new Date().toISOString(),
-          };
-          setPayouts((prev) => [optimisticEntry, ...prev]);
-          setBonusModalOpen(false);
-          toast({ title: "Payout added", description: `${formatCurrency(Number(data.amount))} payout for ${data.name}` });
-          // Refetch to replace optimistic entry with server data (real id, etc.)
-          await loadPayoutsFromApi();
-        }
-        return;
-      }
-      const newPayout: PayoutEntry = {
-        id: `bonus-${Date.now()}`,
-        freelancer_name: data.name,
-        freelancer_email: data.email,
-        video_title: data.reason,
-        amount: Number(data.amount),
-        status: "approved_unpaid",
-        type: "bonus",
-        created_at: new Date().toISOString(),
-      };
-      setPayouts(prev => [newPayout, ...prev]);
-      toast({ title: "Payout added", description: `${formatCurrency(Number(data.amount))} payout for ${data.name}` });
-      setBonusModalOpen(false);
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  // ─── Tab content ────────────────────────────────────────────────────────────
-
-  const tabs: { key: Tab; label: string; count: number }[] = [
-    { key: "review", label: "Needs Review", count: needsReview.length },
-    { key: "pay", label: "Ready to Pay", count: readyToPay.length },
-    { key: "history", label: "History", count: history.length },
-  ];
 
   // Per-person breakdown
   const perPerson = useMemo(() => {
@@ -550,7 +537,7 @@ export default function PayoutsPage() {
       existing.total += p.amount;
       existing.count += 1;
       if (p.status === "paid") existing.paid += p.amount;
-      if (p.status === "pending_approval" || p.status === "approved_unpaid" || p.status === "link_sent") existing.pending += p.amount;
+      if (p.status === "pending_approval" || p.status === "approved_unpaid" || p.status === "pending_payout") existing.pending += p.amount;
       map.set(p.freelancer_name, existing);
     });
     return Array.from(map.values()).sort((a, b) => b.total - a.total);
@@ -583,147 +570,216 @@ export default function PayoutsPage() {
     return data;
   }, [payouts, chartRange]);
 
-  const allPayouts = tab === "review" ? needsReview : tab === "pay" ? readyToPay : history;
-  const currentPayouts = filterPerson ? allPayouts.filter(p => p.freelancer_name === filterPerson) : allPayouts;
   const totalAll = payouts.reduce((s, p) => s + p.amount, 0);
 
-  // ─── Checkbox multi-select ──────────────────────────────────────────────────
+  // ─── Stat card totals ────────────────────────────────────────────────────────
 
-  const togglePayoutSelect = (id: string) => {
-    setSelectedPayoutIds(prev => {
+  const pendingTotal = useMemo(() => payouts.filter(p => p.status === "pending_approval").reduce((s, p) => s + p.amount, 0), [payouts]);
+  const readyTotal = useMemo(() => payouts.filter(p => p.status === "approved_unpaid").reduce((s, p) => s + p.amount, 0), [payouts]);
+  const processingTotal = useMemo(() => payouts.filter(p => p.status === "pending_payout").reduce((s, p) => s + p.amount, 0), [payouts]);
+  const paidTotal = useMemo(() => payouts.filter(p => p.status === "paid").reduce((s, p) => s + p.amount, 0), [payouts]);
+
+  // ─── Multi-select via shared hook ──────────────────────────────────────────
+
+  const flatItemIds = useMemo(() => currentPayouts.map(p => p.id), [currentPayouts]);
+  const {
+    selectedIds,
+    selectedCount,
+    toggleItem,
+    toggleAll,
+    clearSelection,
+    isSelected,
+    getCheckState,
+  } = useMultiSelect({ flatItemIds });
+
+  const selectedItems = useMemo(
+    () => currentPayouts.filter(p => selectedIds.has(p.id)),
+    [currentPayouts, selectedIds],
+  );
+  const selectedTotal = useMemo(
+    () => selectedItems.reduce((s, p) => s + p.amount, 0),
+    [selectedItems],
+  );
+
+  // Clear selection on filter/sort/tab change
+  useEffect(() => {
+    clearSelection();
+  }, [filterStatuses, filterMembers, filterDateRange, sortField, sortDir, viewTab, clearSelection]);
+
+  const requestBulkApprove = useCallback(() => {
+    const items = selectedItems.filter(p => p.status === "pending_approval");
+    if (items.length === 0) return;
+    const total = items.reduce((s, p) => s + p.amount, 0);
+    setConfirmAction({
+      title: "Approve selected payouts",
+      description: `Approve ${items.length} payout${items.length > 1 ? "s" : ""} totaling ${formatCurrency(total)}?`,
+      variant: "default",
+      action: () => {
+        const ids = new Set(items.map(p => p.id));
+        setPayouts(prev => prev.map(p => ids.has(p.id) ? { ...p, status: "approved_unpaid" as PayoutStatus } : p));
+        toast({ title: `Approved ${items.length} payout${items.length > 1 ? "s" : ""}` });
+        clearSelection();
+      },
+    });
+  }, [selectedItems, toast, clearSelection]);
+
+  const requestBulkPay = useCallback(() => {
+    const items = selectedItems.filter(p => p.status === "approved_unpaid");
+    if (items.length === 0) return;
+    const total = items.reduce((s, p) => s + p.amount, 0);
+    setConfirmAction({
+      title: "Initiate payments",
+      description: `Initiate ${items.length} payment${items.length > 1 ? "s" : ""} totaling ${formatCurrency(total)}? They will be moved to processing.`,
+      variant: "default",
+      action: () => {
+        const ids = new Set(items.map(p => p.id));
+        setPayouts(prev => prev.map(p => ids.has(p.id) ? { ...p, status: "pending_payout" as PayoutStatus } : p));
+        toast({ title: `${items.length} payment${items.length > 1 ? "s" : ""} processing` });
+        clearSelection();
+      },
+    });
+  }, [selectedItems, toast, clearSelection]);
+
+  // ─── Smart CSV export: selected rows or all visible ──────────────────────
+
+  const handleExportCSV = useCallback(() => {
+    const source = selectedCount > 0 ? selectedItems : currentPayouts;
+    const items = source.map((p) => ({
+      id: p.id,
+      name: p.freelancer_name,
+      amount: p.amount,
+      date: p.created_at,
+      category_name: p.video_title,
+    }));
+    exportItemsToCSV(items, "payout");
+  }, [selectedItems, selectedCount, currentPayouts]);
+
+  // ─── Receipt logic: only for paid items ──────────────────────────────────
+
+  const paidSelectedItems = useMemo(
+    () => selectedItems.filter(p => p.status === "paid"),
+    [selectedItems],
+  );
+
+  const getSelectedReceiptItems = useCallback(() => {
+    return paidSelectedItems.map((p) => ({
+      date: p.created_at,
+      name: p.freelancer_name,
+      category_name: p.video_title,
+      amount: p.amount,
+      slug: p.freelancer_name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+    }));
+  }, [paidSelectedItems]);
+
+  const handleGenerateReceipt = useCallback(() => {
+    generateReceiptPDF({ title: "Payout Receipt", items: getSelectedReceiptItems() });
+  }, [getSelectedReceiptItems]);
+
+  const handleGenerateIndividualReceipts = useCallback(() => {
+    generateIndividualReceipts({ title: "Payout Invoice", items: getSelectedReceiptItems() });
+  }, [getSelectedReceiptItems]);
+
+  const handleGenerateIndividualReceiptsNoZip = useCallback(() => {
+    generateIndividualReceiptsNoZip({ title: "Payout Invoice", items: getSelectedReceiptItems() });
+  }, [getSelectedReceiptItems]);
+
+  // ─── Extra toolbar actions ─────────────────────────────────────────────────
+
+  const extraActions = useMemo(() => {
+    const canApprove = selectedItems.some(p => p.status === "pending_approval");
+    const canPay = selectedItems.some(p => p.status === "approved_unpaid");
+    if (!canApprove && !canPay) return undefined;
+    return (
+      <>
+        {canApprove && (
+          <button
+            onClick={requestBulkApprove}
+            className="flex items-center gap-1.5 h-8 px-3 rounded-lg text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 transition-colors"
+          >
+            <Check className="h-3.5 w-3.5" />
+            Approve
+          </button>
+        )}
+        {canPay && (
+          <button
+            onClick={requestBulkPay}
+            className="flex items-center gap-1.5 h-8 px-3 rounded-lg text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 transition-colors"
+          >
+            <Banknote className="h-3.5 w-3.5" />
+            Pay
+          </button>
+        )}
+      </>
+    );
+  }, [selectedItems, requestBulkApprove, requestBulkPay]);
+
+  // ─── Sort header helper ────────────────────────────────────────────────────
+
+  const SortHeader = ({ field, label, className }: { field: SortField; label: string; className?: string }) => {
+    const active = sortField === field;
+    return (
+      <button
+        onClick={() => toggleSort(field)}
+        className={`flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider transition-colors ${active ? "text-gray-700" : "text-gray-400 hover:text-gray-600"} ${className || ""}`}
+      >
+        {label}
+        {active && sortDir === "asc" ? (
+          <ArrowUp className="h-3 w-3" />
+        ) : active && sortDir === "desc" ? (
+          <ArrowDown className="h-3 w-3" />
+        ) : (
+          <ArrowUpDown className="h-3 w-3 opacity-40" />
+        )}
+      </button>
+    );
+  };
+
+  // ─── Filter bar helpers ────────────────────────────────────────────────────
+
+  const allStatuses: { value: PayoutStatus; label: string }[] = [
+    { value: "pending_approval", label: "Pending" },
+    { value: "approved_unpaid", label: "Ready" },
+    { value: "pending_payout", label: "Processing" },
+    { value: "paid", label: "Paid" },
+    { value: "denied", label: "Denied" },
+  ];
+
+  const toggleFilterStatus = (s: PayoutStatus) => {
+    setFilterStatuses(prev => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      if (next.has(s)) next.delete(s);
+      else next.add(s);
       return next;
     });
   };
 
-  const toggleSelectAll = () => {
-    if (selectedPayoutIds.size === currentPayouts.length && currentPayouts.length > 0) {
-      setSelectedPayoutIds(new Set());
-    } else {
-      setSelectedPayoutIds(new Set(currentPayouts.map(p => p.id)));
-    }
+  const toggleFilterMember = (name: string) => {
+    setFilterMembers(prev => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
   };
 
-  const selectedItems = currentPayouts.filter(p => selectedPayoutIds.has(p.id));
-  const selectedTotal = selectedItems.reduce((s, p) => s + p.amount, 0);
+  const datePresets = useMemo(() => {
+    const now = new Date();
+    return [
+      { label: "Last 7 days", from: subDays(now, 6), to: now },
+      { label: "Last 30 days", from: subDays(now, 29), to: now },
+      { label: "This month", from: startOfMonth(now), to: endOfMonth(now) },
+      { label: "Last month", from: startOfMonth(subMonths(now, 1)), to: endOfMonth(subMonths(now, 1)) },
+      { label: "This quarter", from: startOfQuarter(now), to: now },
+      { label: "This year", from: startOfYear(now), to: now },
+    ] as const;
+  }, []);
 
-  const requestBulkApprove = () => {
-    const items = selectedItems.filter(p => p.status === "pending_approval");
-    if (items.length === 0) return;
-    const total = items.reduce((s, p) => s + p.amount, 0);
-    const ids = items.map(p => p.id);
-    if (currentProjectId) {
-      setConfirmAction({
-        title: "Approve selected payouts",
-        description: `Approve ${items.length} payout${items.length > 1 ? "s" : ""} totaling ${formatCurrency(total)}?`,
-        variant: "default",
-        action: async () => {
-          setActionLoading(true);
-          try {
-            const ok = await apiCall("payout-lines/approve", ids);
-            if (ok) {
-              await loadPayoutsFromApi();
-              toast({ title: `Approved ${items.length} payout${items.length > 1 ? "s" : ""}` });
-              setSelectedPayoutIds(new Set());
-            }
-          } finally {
-            setActionLoading(false);
-          }
-        },
-      });
-    } else {
-      setConfirmAction({
-        title: "Approve selected payouts",
-        description: `Approve ${items.length} payout${items.length > 1 ? "s" : ""} totaling ${formatCurrency(total)}?`,
-        variant: "default",
-        action: () => {
-          const idSet = new Set(ids);
-          setPayouts(prev => prev.map(p => idSet.has(p.id) ? { ...p, status: "approved_unpaid" } : p));
-          toast({ title: `Approved ${items.length} payout${items.length > 1 ? "s" : ""}` });
-          setSelectedPayoutIds(new Set());
-        },
-      });
-    }
-  };
-
-  const requestBulkPay = () => {
-    const items = selectedItems.filter(p => p.status === "approved_unpaid");
-    if (items.length === 0) return;
-    const total = items.reduce((s, p) => s + p.amount, 0);
-    const ids = items.map(p => p.id);
-    if (currentProjectId) {
-      setConfirmAction({
-        title: "Pay selected payouts",
-        description: `Pay ${items.length} payout${items.length > 1 ? "s" : ""} totaling ${formatCurrency(total)}? This will initiate all transfers via Dots.`,
-        variant: "default",
-        action: async () => {
-          setActionLoading(true);
-          try {
-            const ok = await apiCall("payout-lines/payout", ids);
-            if (ok) {
-              await loadPayoutsFromApi();
-              toast({ title: "Link sent", description: `${items.length} payout link(s) sent; they will show as Paid once claimed.` });
-              setSelectedPayoutIds(new Set());
-            }
-          } finally {
-            setActionLoading(false);
-          }
-        },
-      });
-    } else {
-      setConfirmAction({
-        title: "Pay selected payouts",
-        description: `Pay ${items.length} payout${items.length > 1 ? "s" : ""} totaling ${formatCurrency(total)}? This will initiate all transfers.`,
-        variant: "default",
-        action: () => {
-          const idSet = new Set(ids);
-          setPayouts(prev => prev.map(p => idSet.has(p.id) ? { ...p, status: "paid" } : p));
-          toast({ title: `Paid ${items.length} payout${items.length > 1 ? "s" : ""}` });
-          setSelectedPayoutIds(new Set());
-        },
-      });
-    }
-  };
-
-  const requestBulkDelete = () => {
-    if (selectedItems.length === 0) return;
-    const ids = selectedItems.map(p => p.id);
-    const total = selectedItems.reduce((s, p) => s + p.amount, 0);
-    if (currentProjectId) {
-      setConfirmAction({
-        title: "Delete selected payouts",
-        description: `Permanently delete ${selectedItems.length} payout${selectedItems.length > 1 ? "s" : ""} totaling ${formatCurrency(total)}? This cannot be undone.`,
-        variant: "destructive",
-        action: async () => {
-          setActionLoading(true);
-          try {
-            const ok = await apiCall("payout-lines/delete", ids);
-            if (ok) {
-              await loadPayoutsFromApi();
-              setSelectedPayoutIds(new Set());
-              toast({ title: `Deleted ${selectedItems.length} payout${selectedItems.length > 1 ? "s" : ""}` });
-            }
-          } finally {
-            setActionLoading(false);
-          }
-        },
-      });
-    } else {
-      setConfirmAction({
-        title: "Delete selected payouts",
-        description: `Remove ${selectedItems.length} payout${selectedItems.length > 1 ? "s" : ""} totaling ${formatCurrency(total)}?`,
-        variant: "destructive",
-        action: () => {
-          const idSet = new Set(ids);
-          setPayouts(prev => prev.filter(p => !idSet.has(p.id)));
-          setSelectedPayoutIds(new Set());
-          toast({ title: `Deleted ${selectedItems.length} payout${selectedItems.length > 1 ? "s" : ""}` });
-        },
-      });
-    }
-  };
+  const activePresetLabel = useMemo(() => {
+    if (!filterDateRange?.from) return null;
+    const from = filterDateRange.from.getTime();
+    const to = (filterDateRange.to || filterDateRange.from).getTime();
+    return datePresets.find(p => p.from.getTime() === from && p.to.getTime() === to)?.label ?? null;
+  }, [filterDateRange, datePresets]);
 
   return (
     <PageLayout>
@@ -751,12 +807,6 @@ export default function PayoutsPage() {
       <PageContent>
         <div className="space-y-6">
 
-          {!currentProjectId && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              <strong>Demo mode.</strong> Select a project from the dashboard to load real payouts and send payments via Dots. Until then, Approve / Deny / Pay only update this preview.
-            </div>
-          )}
-
           {/* Analytics + People */}
           <div className="grid grid-cols-5 gap-5">
             {/* Left: Chart */}
@@ -764,11 +814,7 @@ export default function PayoutsPage() {
               <div className="flex items-start justify-between mb-4">
                 <div>
                   <p className="text-[11px] text-gray-400 uppercase tracking-widest font-medium mb-1">Total Payouts</p>
-                  {currentProjectId && payoutsLoading ? (
-                    <Skeleton className="h-9 w-28 mt-1" />
-                  ) : (
-                    <p className="text-3xl font-semibold text-gray-900 tabular-nums tracking-tight">{formatCurrency(totalAll)}</p>
-                  )}
+                  <p className="text-3xl font-semibold text-gray-900 tabular-nums tracking-tight">{formatCurrency(totalAll)}</p>
                 </div>
                 <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-0.5">
                   {(["6m", "12m", "all"] as const).map((range) => (
@@ -776,8 +822,8 @@ export default function PayoutsPage() {
                       key={range}
                       onClick={() => setChartRange(range)}
                       className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${chartRange === range
-                        ? "bg-white text-gray-900 shadow-sm"
-                        : "text-gray-400 hover:text-gray-600"
+                          ? "bg-white text-gray-900 shadow-sm"
+                          : "text-gray-400 hover:text-gray-600"
                         }`}
                     >
                       {range === "all" ? "All" : range.toUpperCase()}
@@ -786,151 +832,106 @@ export default function PayoutsPage() {
                 </div>
               </div>
               <div className="flex-1 min-h-0">
-                {currentProjectId && payoutsLoading ? (
-                  <div className="h-full w-full flex items-center justify-center">
-                    <Loader2 className="h-8 w-8 animate-spin text-gray-300" />
-                  </div>
-                ) : (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={chartData} barCategoryGap="20%">
-                      <XAxis
-                        dataKey="month"
-                        axisLine={false}
-                        tickLine={false}
-                        tick={{ fontSize: 10, fill: "#9CA3AF" }}
-                        dy={8}
-                      />
-                      <YAxis
-                        axisLine={false}
-                        tickLine={false}
-                        tick={{ fontSize: 10, fill: "#9CA3AF" }}
-                        tickFormatter={(v: number) => `$${v}`}
-                        width={45}
-                      />
-                      <Tooltip
-                        contentStyle={{
-                          backgroundColor: "#fff",
-                          border: "1px solid #E4E7EB",
-                          borderRadius: 12,
-                          fontSize: 12,
-                          boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
-                        }}
-                        formatter={(value: number | undefined, name: string | undefined) => [
-                          value != null ? formatCurrency(value) : "—",
-                          name === "paid" ? "Paid" : "Pending",
-                        ]}
-                        cursor={{ fill: "rgba(0,0,0,0.03)" }}
-                      />
-                      <Bar dataKey="paid" stackId="a" fill="#34D399" radius={[0, 0, 0, 0]} />
-                      <Bar dataKey="pending" stackId="a" fill="#E5E7EB" radius={[3, 3, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                )}
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartData} barCategoryGap="20%">
+                    <XAxis
+                      dataKey="month"
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 10, fill: "#9CA3AF" }}
+                      dy={8}
+                    />
+                    <YAxis
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 10, fill: "#9CA3AF" }}
+                      tickFormatter={(v: number) => `$${v}`}
+                      width={45}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "#fff",
+                        border: "1px solid #E4E7EB",
+                        borderRadius: 12,
+                        fontSize: 12,
+                        boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
+                      }}
+                      formatter={(value: number | undefined, name?: string) => [
+                        formatCurrency(value ?? 0),
+                        name === "paid" ? "Paid" : "Pending",
+                      ]}
+                      cursor={{ fill: "rgba(0,0,0,0.03)" }}
+                    />
+                    <Bar dataKey="paid" stackId="a" fill="#34D399" radius={[0, 0, 0, 0]} />
+                    <Bar dataKey="pending" stackId="a" fill="#E5E7EB" radius={[3, 3, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
             </div>
 
             {/* Right: Stats + People */}
             <div className="col-span-2 flex flex-col gap-3 h-[340px]">
-              {/* 3 stat cards */}
-              <div className="grid grid-cols-3 gap-3">
-                <div className="bg-white rounded-xl border border-[#E4E7EB] px-3.5 py-3">
-                  <div className="flex items-center gap-1.5 mb-0.5">
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-                    <p className="text-[10px] text-gray-400 uppercase tracking-widest font-medium">Pending</p>
-                  </div>
-                  {currentProjectId && payoutsLoading ? <Skeleton className="h-6 w-14 mt-1" /> : (
-                    <p className="text-lg font-semibold text-gray-900 tabular-nums">
-                      {formatCurrency(needsReview.reduce((s, p) => s + p.amount, 0))}
-                    </p>
-                  )}
-                </div>
-                <div className="bg-white rounded-xl border border-[#E4E7EB] px-3.5 py-3">
-                  <div className="flex items-center gap-1.5 mb-0.5">
-                    <span className="h-1.5 w-1.5 rounded-full bg-blue-400" />
-                    <p className="text-[10px] text-gray-400 uppercase tracking-widest font-medium">To Pay</p>
-                  </div>
-                  {currentProjectId && payoutsLoading ? <Skeleton className="h-6 w-14 mt-1" /> : (
-                    <p className="text-lg font-semibold text-gray-900 tabular-nums">
-                      {formatCurrency(readyToPay.reduce((s, p) => s + p.amount, 0))}
-                    </p>
-                  )}
-                </div>
-                <div className="bg-white rounded-xl border border-[#E4E7EB] px-3.5 py-3">
-                  <div className="flex items-center gap-1.5 mb-0.5">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                    <p className="text-[10px] text-gray-400 uppercase tracking-widest font-medium">Paid</p>
-                  </div>
-                  {currentProjectId && payoutsLoading ? <Skeleton className="h-6 w-14 mt-1" /> : (
-                    <p className="text-lg font-semibold text-gray-900 tabular-nums">
-                      {formatCurrency(payouts.filter(p => p.status === "paid").reduce((s, p) => s + p.amount, 0))}
-                    </p>
-                  )}
-                </div>
+              {/* 4 stat cards */}
+              <div className="grid grid-cols-4 gap-2">
+                {([
+                  { label: "Pending", color: "bg-amber-400", total: pendingTotal },
+                  { label: "To Pay", color: "bg-blue-400", total: readyTotal },
+                  { label: "Processing", color: "bg-violet-400", total: processingTotal },
+                  { label: "Paid", color: "bg-emerald-400", total: paidTotal },
+                ] as const).map(({ label, color, total }) => {
+                  return (
+                    <div
+                      key={label}
+                      className="bg-white rounded-xl border border-[#E4E7EB] px-3 py-2.5"
+                    >
+                      <div className="flex items-center gap-1.5 mb-0.5">
+                        <span className={`h-1.5 w-1.5 rounded-full ${color}`} />
+                        <p className="text-[10px] text-gray-400 uppercase tracking-widest font-medium">{label}</p>
+                      </div>
+                      <p className="text-base font-semibold text-gray-900 tabular-nums">
+                        {formatCurrency(total)}
+                      </p>
+                    </div>
+                  );
+                })}
               </div>
 
-              {/* People list */}
+              {/* People list — click to filter table by member */}
               <div className="bg-white rounded-xl border border-[#E4E7EB] overflow-hidden flex flex-col flex-1 min-h-0">
                 <div className="px-4 py-3 border-b border-[#E4E7EB] flex items-center justify-between">
                   <p className="text-[13px] font-semibold text-gray-900">People</p>
-                  {filterPerson ? (
-                    <button
-                      onClick={() => setFilterPerson(null)}
-                      className="flex items-center gap-1.5 text-[11px] font-medium text-gray-500 hover:text-gray-900 transition-colors"
-                    >
-                      <X className="h-3 w-3" />
-                      Clear filter
-                    </button>
-                  ) : (
-                    <p className="text-[11px] text-gray-400">{perPerson.length} contributor{perPerson.length !== 1 ? "s" : ""}</p>
-                  )}
+                  <p className="text-[11px] text-gray-400">{perPerson.length} contributor{perPerson.length !== 1 ? "s" : ""}</p>
                 </div>
                 <div className="flex-1 overflow-y-auto">
-                  {currentProjectId && payoutsLoading ? (
-                    <div className="px-4 py-2 space-y-2">
-                      {[1, 2, 3].map((i) => (
-                        <div key={i} className="flex items-center gap-3 py-2">
-                          <Skeleton className="h-7 w-7 rounded-full" />
-                          <div className="flex-1 space-y-1">
-                            <Skeleton className="h-3 w-24" />
-                            <Skeleton className="h-1 w-full rounded-full" />
-                          </div>
-                          <Skeleton className="h-4 w-12" />
+                  {perPerson.map((person) => {
+                    const paidPercent = person.total > 0 ? (person.paid / person.total) * 100 : 0;
+                    return (
+                      <button
+                        key={person.name}
+                        onClick={() => setSelectedPerson(person.name)}
+                        className="group w-full px-4 py-2.5 flex items-center gap-3 text-left transition-colors hover:bg-gray-50 cursor-pointer"
+                      >
+                        <div className="h-7 w-7 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0 text-[10px] font-medium text-gray-500">
+                          {person.name.split(" ").map(n => n[0]).join("")}
                         </div>
-                      ))}
-                    </div>
-                  ) : (
-                    perPerson.map((person) => {
-                      const paidPercent = person.total > 0 ? (person.paid / person.total) * 100 : 0;
-                      return (
-                        <button
-                          key={person.name}
-                          onClick={() => setFilterPerson(filterPerson === person.name ? null : person.name)}
-                          className={`w-full px-4 py-2.5 flex items-center gap-3 text-left transition-colors ${filterPerson === person.name ? "bg-gray-900/[0.03] ring-1 ring-inset ring-gray-900/10" : "hover:bg-gray-50/50"
-                            }`}
-                        >
-                          <div className={`h-7 w-7 rounded-full flex items-center justify-center flex-shrink-0 text-[10px] font-medium ${filterPerson === person.name ? "bg-gray-900 text-white" : "bg-gray-100 text-gray-500"
-                            }`}>
-                            {person.name.split(" ").map(n => n[0]).join("")}
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[12px] font-medium text-gray-900 truncate">{person.name}</p>
+                          <div className="mt-1 h-1 rounded-full bg-gray-100 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-emerald-400 transition-all"
+                              style={{ width: `${paidPercent}%` }}
+                            />
                           </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-[12px] font-medium text-gray-900 truncate">{person.name}</p>
-                            <div className="mt-1 h-1 rounded-full bg-gray-100 overflow-hidden">
-                              <div
-                                className="h-full rounded-full bg-emerald-400 transition-all"
-                                style={{ width: `${paidPercent}%` }}
-                              />
-                            </div>
-                          </div>
-                          <div className="text-right flex-shrink-0">
-                            <p className="text-[12px] font-semibold text-gray-900 tabular-nums">{formatCurrency(person.total)}</p>
-                            {person.pending > 0 && (
-                              <p className="text-[10px] text-gray-400 tabular-nums">{formatCurrency(person.pending)} pending</p>
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })
-                  )}
+                        </div>
+                        <div className="text-right flex-shrink-0">
+                          <p className="text-[12px] font-semibold text-gray-900 tabular-nums">{formatCurrency(person.total)}</p>
+                          {person.pending > 0 && (
+                            <p className="text-[10px] text-gray-400 tabular-nums">{formatCurrency(person.pending)} pending</p>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -938,119 +939,231 @@ export default function PayoutsPage() {
 
           {/* Main Card */}
           <div className="bg-white rounded-xl border border-[#E4E7EB] overflow-hidden">
-            {/* Tabs */}
-            <div className="flex items-center border-b border-[#E4E7EB] px-2">
-              {tabs.map((t) => (
-                <button
-                  key={t.key}
-                  onClick={() => { setTab(t.key); setSelectedPayoutIds(new Set()); }}
-                  className={`px-4 py-3 text-[13px] font-medium border-b-2 transition-colors -mb-px ${tab === t.key
-                    ? "border-gray-900 text-gray-900"
-                    : "border-transparent text-gray-400 hover:text-gray-600"
-                    }`}
-                >
-                  {t.label}
-                  {t.count > 0 && (
-                    <span className={`ml-1.5 text-[11px] tabular-nums ${tab === t.key ? "text-gray-500" : "text-gray-400"
-                      }`}>
-                      {t.count}
-                    </span>
-                  )}
-                </button>
-              ))}
+            {/* Tabs + Filters */}
+            <div className="flex items-center px-5 py-3 border-b border-[#E4E7EB]">
+              {/* Tabs */}
+              <div className="flex items-center gap-1">
+                {([
+                  { key: "all" as ViewTab, label: "All" },
+                  { key: "needs_review" as ViewTab, label: "Needs Review", icon: Clock },
+                  { key: "ready" as ViewTab, label: "Ready to Pay", icon: Banknote },
+                  { key: "history" as ViewTab, label: "History", icon: History },
+                ]).map(({ key, label, icon: Icon }) => (
+                  <button
+                    key={key}
+                    onClick={() => handleTabChange(key)}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${viewTab === key
+                        ? "bg-gray-100 text-gray-900"
+                        : "text-gray-400 hover:text-gray-600 hover:bg-gray-50"
+                      }`}
+                  >
+                    {Icon && <Icon className="h-3.5 w-3.5" />}
+                    {label}
+                    {tabCounts[key] > 0 && (
+                      <span className={`ml-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full min-w-[18px] text-center ${viewTab === key ? "bg-gray-200 text-gray-700" : "bg-gray-100 text-gray-400"
+                        }`}>
+                        {tabCounts[key]}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
 
-              {selectedPayoutIds.size > 0 ? (
-                <div className="ml-auto mr-3 flex items-center gap-2">
-                  <span className="text-[12px] font-medium text-gray-600">
-                    {selectedPayoutIds.size} selected &middot; {formatCurrency(selectedTotal)}
-                  </span>
-                  {tab === "review" && selectedItems.some(p => p.status === "pending_approval") && (
-                    <button
-                      className="h-7 px-3 rounded-lg text-[12px] font-medium text-white bg-gray-900 hover:bg-gray-800 transition-colors"
-                      onClick={requestBulkApprove}
-                    >
-                      Approve
+              {/* Divider */}
+              <div className="h-5 w-px bg-[#E4E7EB] mx-3" />
+
+              {/* Filters */}
+              <div className="flex items-center gap-1.5 ml-auto">
+                <span className="text-[11px] text-gray-400 font-medium mr-1">Filter</span>
+
+                {/* Status Filter */}
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button className={`flex items-center gap-1 h-7 px-2.5 rounded-md text-[12px] font-medium transition-colors border ${filterStatuses.size > 0
+                        ? "bg-gray-900 text-white border-gray-900"
+                        : "bg-gray-50 text-gray-600 border-[#E4E7EB] hover:bg-gray-100"
+                      }`}>
+                      Status
+                      {filterStatuses.size > 0 ? (
+                        <span className="ml-0.5 h-4 min-w-[16px] px-1 rounded-full bg-white/20 text-[10px] font-semibold flex items-center justify-center">
+                          {filterStatuses.size}
+                        </span>
+                      ) : (
+                        <ChevronDown className="h-3 w-3 opacity-50" />
+                      )}
                     </button>
-                  )}
-                  {tab === "pay" && selectedItems.some(p => p.status === "approved_unpaid") && (
-                    <button
-                      className="h-7 px-3 rounded-lg text-[12px] font-medium text-white bg-gray-900 hover:bg-gray-800 transition-colors"
-                      onClick={requestBulkPay}
-                    >
-                      Pay
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="w-52 p-2">
+                    <div className="space-y-1">
+                      {allStatuses.map(({ value, label }) => (
+                        <button
+                          key={value}
+                          onClick={() => toggleFilterStatus(value)}
+                          className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md text-sm hover:bg-gray-50 transition-colors"
+                        >
+                          <Checkbox
+                            checked={filterStatuses.has(value)}
+                            onCheckedChange={() => toggleFilterStatus(value)}
+                            className="pointer-events-none"
+                          />
+                          <StatusBadge status={value} />
+                        </button>
+                      ))}
+                    </div>
+                  </PopoverContent>
+                </Popover>
+
+                {/* Member Filter */}
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button className={`flex items-center gap-1 h-7 px-2.5 rounded-md text-[12px] font-medium transition-colors border ${filterMembers.size > 0
+                        ? "bg-gray-900 text-white border-gray-900"
+                        : "bg-gray-50 text-gray-600 border-[#E4E7EB] hover:bg-gray-100"
+                      }`}>
+                      Member
+                      {filterMembers.size > 0 ? (
+                        <span className="ml-0.5 h-4 min-w-[16px] px-1 rounded-full bg-white/20 text-[10px] font-semibold flex items-center justify-center">
+                          {filterMembers.size}
+                        </span>
+                      ) : (
+                        <ChevronDown className="h-3 w-3 opacity-50" />
+                      )}
                     </button>
-                  )}
-                  {tab === "history" && (
-                    <button
-                      className="h-7 px-3 rounded-lg text-[12px] font-medium text-red-600 hover:text-red-700 hover:bg-red-50 transition-colors"
-                      onClick={requestBulkDelete}
-                    >
-                      Clear
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="w-56 p-2">
+                    <div className="space-y-1">
+                      {uniqueMembers.map((name) => (
+                        <button
+                          key={name}
+                          onClick={() => toggleFilterMember(name)}
+                          className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md text-sm hover:bg-gray-50 transition-colors"
+                        >
+                          <Checkbox
+                            checked={filterMembers.has(name)}
+                            onCheckedChange={() => toggleFilterMember(name)}
+                            className="pointer-events-none"
+                          />
+                          <div className="h-6 w-6 rounded-full bg-gray-100 flex items-center justify-center text-[9px] font-medium text-gray-500 flex-shrink-0">
+                            {name.split(" ").map(n => n[0]).join("")}
+                          </div>
+                          <span className="text-gray-700 truncate">{name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </PopoverContent>
+                </Popover>
+
+                {/* Date Filter */}
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button className={`flex items-center gap-1 h-7 px-2.5 rounded-md text-[12px] font-medium transition-colors border ${filterDateRange?.from
+                        ? "bg-gray-900 text-white border-gray-900"
+                        : "bg-gray-50 text-gray-600 border-[#E4E7EB] hover:bg-gray-100"
+                      }`}>
+                      {filterDateRange?.from
+                        ? activePresetLabel || `${format(filterDateRange.from, "MMM d")}${filterDateRange.to ? ` – ${format(filterDateRange.to, "MMM d")}` : ""}`
+                        : "Date"
+                      }
+                      {!filterDateRange?.from && <ChevronDown className="h-3 w-3 opacity-50" />}
                     </button>
-                  )}
-                </div>
-              ) : (
-                <>
-                  {tab === "review" && needsReview.length > 1 && (
-                    <button
-                      className="ml-auto mr-3 h-7 px-3 rounded-lg text-[12px] font-medium text-gray-900 bg-gray-100 hover:bg-gray-200 transition-colors"
-                      onClick={requestApproveAll}
-                    >
-                      Approve all
-                    </button>
-                  )}
-                  {tab === "pay" && readyToPay.length > 1 && (
-                    <button
-                      className="ml-auto mr-3 h-7 px-3 rounded-lg text-[12px] font-medium text-gray-900 bg-gray-100 hover:bg-gray-200 transition-colors"
-                      onClick={requestPayAll}
-                    >
-                      Pay all
-                    </button>
-                  )}
-                </>
-              )}
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="w-auto p-0">
+                    <div className="flex">
+                      {/* Presets sidebar */}
+                      <div className="w-[150px] border-r border-[#E4E7EB] p-2 flex flex-col gap-0.5">
+                        {datePresets.map((preset) => (
+                          <button
+                            key={preset.label}
+                            onClick={() => setFilterDateRange({ from: preset.from, to: preset.to })}
+                            className={`px-2.5 py-1.5 rounded-md text-[12px] font-medium text-left transition-colors ${activePresetLabel === preset.label
+                                ? "bg-gray-900 text-white"
+                                : "text-gray-600 hover:bg-gray-100"
+                              }`}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                        {filterDateRange?.from && (
+                          <>
+                            <div className="h-px bg-[#E4E7EB] my-1" />
+                            <button
+                              onClick={() => setFilterDateRange(undefined)}
+                              className="px-2.5 py-1.5 rounded-md text-[12px] font-medium text-red-500 hover:bg-red-50 transition-colors text-left"
+                            >
+                              Clear
+                            </button>
+                          </>
+                        )}
+                      </div>
+                      {/* Calendar */}
+                      <div>
+                        {filterDateRange?.from && (
+                          <div className="px-3 pt-2.5 pb-0">
+                            <p className="text-[11px] text-gray-400 font-medium">
+                              {format(filterDateRange.from, "MMM d, yyyy")}
+                              {filterDateRange.to && filterDateRange.to.getTime() !== filterDateRange.from.getTime()
+                                ? ` – ${format(filterDateRange.to, "MMM d, yyyy")}`
+                                : ""}
+                            </p>
+                          </div>
+                        )}
+                        <Calendar
+                          mode="range"
+                          selected={filterDateRange}
+                          onSelect={setFilterDateRange}
+                          numberOfMonths={2}
+                        />
+                      </div>
+                    </div>
+                  </PopoverContent>
+                </Popover>
+
+                {/* Clear filters */}
+                {hasActiveFilters && (
+                  <button
+                    onClick={clearAllFilters}
+                    className="flex items-center gap-1 h-7 px-2 rounded-md text-[12px] font-medium text-red-500 hover:text-red-600 hover:bg-red-50 transition-colors"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Table Header */}
-            <div className="grid grid-cols-[auto_auto_1fr_auto_auto_auto] items-center gap-4 px-5 py-2.5 border-b border-[#E4E7EB] bg-gray-50/50">
-              <div className="w-5">
+            <div className="grid grid-cols-[auto_auto_1fr_auto_auto_auto_auto_auto] items-center gap-4 px-5 py-2.5 border-b border-[#E4E7EB] bg-gray-50/50">
+              <div
+                className="w-5 -my-2.5 py-2.5 flex items-center cursor-pointer"
+                onClick={() => toggleAll()}
+              >
                 <Checkbox
-                  checked={selectedPayoutIds.size === currentPayouts.length && currentPayouts.length > 0}
-                  onCheckedChange={toggleSelectAll}
+                  checked={getCheckState(flatItemIds)}
+                  onCheckedChange={toggleAll}
+                  onClick={(e) => e.stopPropagation()}
                 />
               </div>
               <div className="w-8" />
-              <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Name</p>
-              <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider w-16 text-right">Amount</p>
-              <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider w-14 text-right">Date</p>
-              <div className="w-[140px] text-right">
-                <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Action</p>
-              </div>
+              <SortHeader field="name" label="Name" />
+              <SortHeader field="amount" label="Amount" className="w-16 justify-end" />
+              <SortHeader field="date" label="Date" className="w-14 justify-end" />
+              <div className="w-24 text-[11px] font-medium text-gray-400 uppercase tracking-wider text-center">Status</div>
+              <div className="w-[130px]" />
+              <div className="w-8" />
             </div>
 
             {/* Content */}
-            {currentProjectId && payoutsLoading ? (
-              <div className="px-5 py-3 space-y-3">
-                {[1, 2, 3, 4, 5].map((i) => (
-                  <div key={i} className="grid grid-cols-[auto_auto_1fr_auto_auto_auto] items-center gap-4 py-3">
-                    <Skeleton className="h-4 w-4 rounded" />
-                    <Skeleton className="h-8 w-8 rounded-full" />
-                    <div className="space-y-1">
-                      <Skeleton className="h-3 w-28" />
-                      <Skeleton className="h-2.5 w-40" />
-                    </div>
-                    <Skeleton className="h-4 w-12 ml-auto" />
-                    <Skeleton className="h-3 w-10" />
-                    <Skeleton className="h-8 w-20 ml-auto" />
-                  </div>
-                ))}
-              </div>
-            ) : currentPayouts.length === 0 ? (
+            {currentPayouts.length === 0 ? (
               <div className="py-20 text-center">
                 <p className="text-sm text-gray-400">
-                  {tab === "review" && "Nothing to review"}
-                  {tab === "pay" && "No payments due"}
-                  {tab === "history" && "No history yet"}
+                  {hasActiveFilters
+                    ? "No payouts match your filters"
+                    : viewTab === "history"
+                      ? "No payout history yet"
+                      : viewTab === "needs_review"
+                        ? "No payouts need review"
+                        : viewTab === "ready"
+                          ? "No payouts ready to pay"
+                          : "No payouts yet"}
                 </p>
               </div>
             ) : (
@@ -1058,20 +1171,29 @@ export default function PayoutsPage() {
                 {currentPayouts.map((payout) => (
                   <div
                     key={payout.id}
-                    className="grid grid-cols-[auto_auto_1fr_auto_auto_auto] items-center gap-4 px-5 py-3 hover:bg-gray-50/50 transition-colors border-b border-gray-50 last:border-b-0 cursor-pointer"
-                    onClick={() => setSelectedPayout(payout)}
+                    className={`grid grid-cols-[auto_auto_1fr_auto_auto_auto_auto_auto] items-center gap-4 px-5 py-3 hover:bg-gray-50/50 transition-colors border-b border-gray-50 last:border-b-0 cursor-pointer ${isSelected(payout.id) ? "bg-gray-50/50" : ""
+                      }`}
+                    onClick={(e) => {
+                      if (selectedCount > 0) {
+                        toggleItem(payout.id, e);
+                      } else {
+                        setSelectedPayout(payout);
+                      }
+                    }}
                   >
-                    {/* Checkbox */}
-                    <div className="w-5" onClick={(e) => e.stopPropagation()}>
+                    {/* Checkbox + Avatar selection target */}
+                    <div
+                      className="col-span-2 -my-3 py-3 -ml-5 pl-5 flex items-center gap-4 cursor-pointer"
+                      onClick={(e) => { e.stopPropagation(); toggleItem(payout.id, e); }}
+                    >
                       <Checkbox
-                        checked={selectedPayoutIds.has(payout.id)}
-                        onCheckedChange={() => togglePayoutSelect(payout.id)}
+                        checked={isSelected(payout.id)}
+                        onCheckedChange={() => toggleItem(payout.id)}
+                        onClick={(e) => e.stopPropagation()}
                       />
-                    </div>
-
-                    {/* Avatar */}
-                    <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center text-[11px] font-medium text-gray-500">
-                      {payout.freelancer_name.split(" ").map(n => n[0]).join("")}
+                      <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center text-[11px] font-medium text-gray-500 flex-shrink-0">
+                        {payout.freelancer_name.split(" ").map(n => n[0]).join("")}
+                      </div>
                     </div>
 
                     {/* Info */}
@@ -1098,72 +1220,66 @@ export default function PayoutsPage() {
                       {formatDate(payout.created_at)}
                     </p>
 
+                    {/* Status */}
+                    <div className="w-24 flex justify-center">
+                      <StatusBadge status={payout.status} />
+                    </div>
+
                     {/* Actions */}
-                    <div className="w-[140px] flex items-center justify-end gap-1.5">
+                    <div className="w-[130px] flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
                       {payout.status === "pending_approval" && (
                         <>
-                          <button
-                            className="h-[30px] px-3.5 rounded-lg text-[12px] font-medium text-white bg-gray-900 hover:bg-gray-800 transition-colors flex items-center justify-center gap-1.5 min-w-[80px]"
-                            disabled={approvingPayoutId === payout.id}
-                            onClick={(e) => { e.stopPropagation(); requestApprove(payout.id, payout.freelancer_name, payout.amount); }}
+                          <Button
+                            size="sm"
+                            className="h-7 px-3 text-xs bg-amber-100 text-amber-800 hover:bg-amber-200 shadow-none border border-amber-200"
+                            onClick={() => requestApprove(payout.id, payout.freelancer_name, payout.amount)}
                           >
-                            {approvingPayoutId === payout.id ? (
-                              <>
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                Approve
-                              </>
-                            ) : (
-                              "Approve"
-                            )}
-                          </button>
-                          <button
-                            className="h-[30px] px-2.5 rounded-lg text-[12px] font-medium text-gray-400 hover:bg-red-50 hover:text-red-600 transition-colors"
-                            onClick={(e) => { e.stopPropagation(); requestDeny(payout.id, payout.freelancer_name, payout.amount); }}
+                            Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-3 text-xs text-gray-500 border-[#E4E7EB] hover:text-red-600 hover:border-red-200 hover:bg-red-50 shadow-none"
+                            onClick={() => requestDeny(payout.id, payout.freelancer_name, payout.amount)}
                           >
                             Deny
-                          </button>
+                          </Button>
                         </>
                       )}
                       {payout.status === "approved_unpaid" && (
-                        <button
-                          className="h-[30px] px-3.5 rounded-lg text-[12px] font-medium text-white bg-gray-900 hover:bg-gray-800 transition-colors flex items-center justify-center gap-1.5 min-w-[88px] disabled:opacity-70"
-                          disabled={payingPayoutId === payout.id}
-                          onClick={(e) => { e.stopPropagation(); requestPay(payout.id, payout.freelancer_name, payout.amount); }}
+                        <Button
+                          size="sm"
+                          className="h-7 px-3 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-none"
+                          onClick={() => requestPay(payout.id, payout.freelancer_name, payout.amount)}
                         >
-                          {payingPayoutId === payout.id ? (
-                            <>
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              Pay now
-                            </>
-                          ) : (
-                            "Pay now"
-                          )}
-                        </button>
+                          Pay Now
+                        </Button>
                       )}
-                      {payout.status === "paid" && (
-                        <span className="h-6 px-2.5 rounded-full bg-emerald-50 border border-emerald-100 text-[11px] font-medium text-emerald-700 flex items-center gap-1.5">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                          Paid
-                        </span>
-                      )}
-                      {payout.status === "link_sent" && (
-                        <span className="h-6 px-2.5 rounded-full bg-gray-100 border border-gray-200 text-[11px] font-medium text-gray-700 flex items-center gap-1.5">
-                          <span className="h-1.5 w-1.5 rounded-full bg-gray-400" />
-                          Pending
-                        </span>
-                      )}
-                      {payout.status === "denied" && (
-                        <span className="h-6 px-2.5 rounded-full bg-red-50 border border-red-100 text-[11px] font-medium text-red-600 flex items-center gap-1.5">
-                          <span className="h-1.5 w-1.5 rounded-full bg-red-400" />
-                          Denied
-                        </span>
-                      )}
+                    </div>
+
+                    {/* 3-dot menu */}
+                    <div className="w-8" onClick={(e) => e.stopPropagation()}>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-gray-400 hover:text-gray-700"
+                          >
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="min-w-[160px]">
+                          <DropdownMenuItem onClick={() => setSelectedPayout(payout)}>
+                            View details
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </div>
                 ))}
               </div>
             )}
-
           </div>
         </div>
 
@@ -1173,6 +1289,19 @@ export default function PayoutsPage() {
           onClose={() => setBonusModalOpen(false)}
           onSubmit={handleAddPayout}
           projectId={currentProjectId}
+        />
+
+        {/* Shared Selection Toolbar */}
+        <SelectionToolbar
+          selectedCount={selectedCount}
+          selectedTotal={selectedTotal}
+          onExportCSV={handleExportCSV}
+          onGenerateReceipt={paidSelectedItems.length > 0 ? handleGenerateReceipt : undefined}
+          onGenerateIndividualReceipts={paidSelectedItems.length >= 2 ? handleGenerateIndividualReceipts : undefined}
+          onGenerateIndividualReceiptsNoZip={paidSelectedItems.length >= 2 ? handleGenerateIndividualReceiptsNoZip : undefined}
+          onClearSelection={clearSelection}
+          formatCurrency={formatCurrency}
+          extraActions={extraActions}
         />
 
         {/* Confirmation Dialog */}
@@ -1185,23 +1314,13 @@ export default function PayoutsPage() {
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
               <AlertDialogAction
-                type="button"
-                className="bg-gray-900 hover:bg-gray-800 text-white flex items-center gap-2"
-                disabled={actionLoading}
-                onClick={async (e) => {
-                  e.preventDefault();
-                  await confirmAction?.action();
+                className="bg-gray-900 hover:bg-gray-800 text-white"
+                onClick={() => {
+                  confirmAction?.action();
                   setConfirmAction(null);
                 }}
               >
-                {actionLoading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Confirm
-                  </>
-                ) : (
-                  "Confirm"
-                )}
+                Confirm
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -1258,112 +1377,125 @@ export default function PayoutsPage() {
               <Button
                 type="button"
                 size="sm"
-                className="bg-red-600 hover:bg-red-700 text-white flex items-center gap-2"
+                className="bg-red-600 hover:bg-red-700 text-white"
                 onClick={confirmDeny}
-                disabled={!denyReason.trim() || actionLoading}
+                disabled={!denyReason.trim()}
               >
-                {actionLoading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Deny Payout
-                  </>
-                ) : (
-                  "Deny Payout"
-                )}
+                Deny Payout
               </Button>
             </div>
           </DialogContent>
         </Dialog>
 
         {/* Payout Detail Modal */}
-        <Dialog open={!!selectedPayout} onOpenChange={(open) => { if (!open) setSelectedPayout(null); }}>
+        <Dialog open={!!selectedPayout} onOpenChange={(open) => { if (!open) { setSelectedPayout(null); setDetailTab("details"); } }}>
           <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
             <DialogTitle className="sr-only">Payout Details</DialogTitle>
             <DialogDescription className="sr-only">View payout details and take action.</DialogDescription>
 
             {selectedPayout && (
               <>
-                {/* Header */}
-                <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
-                  <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0 text-xs font-semibold text-gray-600">
-                    {selectedPayout.freelancer_name.split(" ").map(n => n[0]).join("")}
+                {/* Hero header */}
+                <div className="px-7 pt-7 pb-6">
+                  <div className="flex items-start gap-4">
+                    <div className="h-12 w-12 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0 text-sm font-semibold text-gray-600">
+                      {selectedPayout.freelancer_name.split(" ").map(n => n[0]).join("")}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2.5">
+                        <h2 className="text-lg font-semibold text-gray-900">{selectedPayout.freelancer_name}</h2>
+                        <StatusBadge status={selectedPayout.status} />
+                      </div>
+                      <p className="text-sm text-gray-500 truncate mt-1">{selectedPayout.video_title}</p>
+                    </div>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <h2 className="text-base font-semibold text-gray-900">{selectedPayout.freelancer_name}</h2>
-                    <p className="text-sm text-gray-500 truncate">{selectedPayout.video_title}</p>
+                  <div className="mt-6 flex items-baseline gap-2.5">
+                    <p className="text-3xl font-bold text-gray-900 tabular-nums">{formatCurrency(selectedPayout.amount)}</p>
+                    <p className="text-sm text-gray-400">
+                      {new Date(selectedPayout.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                    </p>
                   </div>
-                  {selectedPayout.status === "pending_approval" && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-100 text-amber-700 flex-shrink-0">
-                      Needs review
-                    </span>
-                  )}
-                  {selectedPayout.status === "approved_unpaid" && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-100 text-blue-700 flex-shrink-0">
-                      Ready to pay
-                    </span>
-                  )}
-                  {selectedPayout.status === "paid" && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 text-emerald-700 flex-shrink-0">
-                      Paid
-                    </span>
-                  )}
-                  {selectedPayout.status === "link_sent" && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-gray-100 text-gray-700 flex-shrink-0">
-                      Pending
-                    </span>
-                  )}
-                  {selectedPayout.status === "denied" && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-red-50 text-red-600 flex-shrink-0">
-                      Denied
-                    </span>
-                  )}
                 </div>
 
-                {/* Content */}
-                <div className="px-5 py-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <p className="text-xs text-gray-500 mb-1">Amount</p>
-                      <p className="text-xl font-bold text-gray-900">{formatCurrency(selectedPayout.amount)}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-gray-500 mb-1">Date</p>
-                      <p className="text-sm font-medium text-gray-900">
-                        {new Date(selectedPayout.created_at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-gray-500 mb-1">Email</p>
-                      <p className="text-sm text-gray-900">{selectedPayout.freelancer_email}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-gray-500 mb-1">Type</p>
-                      <p className="text-sm text-gray-900 capitalize">{selectedPayout.type}</p>
-                    </div>
-                    {(selectedPayout.schedule_label || selectedPayout.recurrence_start_date) && (
-                      <div className="col-span-2">
-                        <p className="text-xs text-gray-500 mb-1">Recurrence</p>
-                        <p className="text-sm text-gray-900">
-                          {selectedPayout.schedule_label}
-                          {selectedPayout.schedule_label && selectedPayout.recurrence_start_date && " · "}
-                          {selectedPayout.recurrence_start_date && (
-                            <span>Starts {selectedPayout.recurrence_start_date}</span>
-                          )}
-                        </p>
+                {/* Tabs */}
+                <div className="flex items-center gap-5 px-7 border-b border-[#E4E7EB]">
+                  {(["details", "history"] as const).map((tab) => (
+                    <button
+                      key={tab}
+                      onClick={() => setDetailTab(tab)}
+                      className={`pb-3 text-[13px] font-medium transition-colors border-b-2 -mb-px ${detailTab === tab
+                          ? "border-gray-900 text-gray-900"
+                          : "border-transparent text-gray-400 hover:text-gray-600"
+                        }`}
+                    >
+                      {tab === "details" ? "Details" : `History (${freelancerHistory.length})`}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Tab Content */}
+                {detailTab === "details" ? (
+                  <div className="px-7 py-6">
+                    <div className="space-y-5">
+                      <div className="grid grid-cols-2 gap-x-6 gap-y-5">
+                        <div>
+                          <p className="text-[11px] uppercase tracking-wider text-gray-400 font-medium mb-1.5">Email</p>
+                          <p className="text-sm text-gray-900">{selectedPayout.freelancer_email}</p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] uppercase tracking-wider text-gray-400 font-medium mb-1.5">Type</p>
+                          <p className="text-sm text-gray-900 capitalize">{selectedPayout.type}</p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] uppercase tracking-wider text-gray-400 font-medium mb-1.5">Date</p>
+                          <p className="text-sm text-gray-900">
+                            {new Date(selectedPayout.created_at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] uppercase tracking-wider text-gray-400 font-medium mb-1.5">Status</p>
+                          <StatusBadge status={selectedPayout.status} />
+                        </div>
                       </div>
-                    )}
-                    {selectedPayout.status === "denied" && selectedPayout.deny_reason && (
-                      <div className="col-span-2">
-                        <p className="text-xs text-gray-500 mb-1">Deny Reason</p>
-                        <p className="text-sm text-red-600">{selectedPayout.deny_reason}</p>
+                      {selectedPayout.status === "denied" && selectedPayout.deny_reason && (
+                        <div className="rounded-lg bg-red-50 border border-red-100 px-4 py-3.5">
+                          <p className="text-[11px] uppercase tracking-wider text-red-400 font-medium mb-1.5">Deny Reason</p>
+                          <p className="text-sm text-red-700">{selectedPayout.deny_reason}</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="px-7 py-6">
+                    {freelancerHistory.length === 0 ? (
+                      <div className="text-center py-10">
+                        <p className="text-sm text-gray-400">No previous payments for {selectedPayout.freelancer_name}</p>
+                      </div>
+                    ) : (
+                      <div>
+                        {freelancerHistory.map((entry, i) => (
+                          <div key={entry.id} className={`flex items-center justify-between py-3.5 ${i < freelancerHistory.length - 1 ? "border-b border-[#E4E7EB]" : ""}`}>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-[13px] font-medium text-gray-900 truncate">{entry.video_title}</p>
+                              <p className="text-[12px] text-gray-400 mt-1">
+                                {new Date(entry.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                                {entry.type === "bonus" && <span className="ml-1.5 text-gray-300">&middot; bonus</span>}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-3 ml-4">
+                              <p className="text-[13px] font-semibold text-gray-900 tabular-nums">{formatCurrency(entry.amount)}</p>
+                              <StatusBadge status={entry.status} />
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     )}
                   </div>
-                </div>
+                )}
 
                 {/* Footer */}
-                {(selectedPayout.status === "pending_approval" || selectedPayout.status === "approved_unpaid" || selectedPayout.status === "link_sent") && (
-                  <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+                {(selectedPayout.status === "pending_approval" || selectedPayout.status === "approved_unpaid" || selectedPayout.status === "pending_payout") && (
+                  <div className="px-7 py-4 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2.5">
                     {selectedPayout.status === "pending_approval" && (
                       <>
                         <Button
@@ -1404,11 +1536,88 @@ export default function PayoutsPage() {
                         Pay Now
                       </Button>
                     )}
-                    {selectedPayout.status === "link_sent" && (
-                      <p className="text-xs text-muted-foreground">Link sent; payout will show as Paid once the recipient claims it.</p>
+                    {selectedPayout.status === "pending_payout" && (
+                      <Button
+                        size="sm"
+                        className="bg-gray-900 text-white hover:bg-gray-800 shadow-none"
+                        onClick={() => {
+                          const p = selectedPayout;
+                          setSelectedPayout(null);
+                          requestConfirmPaid(p.id, p.freelancer_name, p.amount);
+                        }}
+                      >
+                        Confirm Paid
+                      </Button>
                     )}
                   </div>
                 )}
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
+        {/* Person Modal */}
+        <Dialog open={!!selectedPerson} onOpenChange={(open) => { if (!open) setSelectedPerson(null); }}>
+          <DialogContent className="p-0 gap-0 max-w-lg overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+            <DialogTitle className="sr-only">Person Details</DialogTitle>
+            <DialogDescription className="sr-only">View person details and payment history.</DialogDescription>
+
+            {selectedPerson && (
+              <>
+                {/* Profile header */}
+                <div className="px-7 pt-8 pb-7 text-center">
+                  <div className="h-16 w-16 rounded-full bg-gray-100 flex items-center justify-center mx-auto text-lg font-semibold text-gray-600">
+                    {selectedPerson.split(" ").map(n => n[0]).join("")}
+                  </div>
+                  <h2 className="text-xl font-semibold text-gray-900 mt-4">{selectedPerson}</h2>
+                  <p className="text-sm text-gray-400 mt-1">{personStats.email}</p>
+
+                  {/* Stats row */}
+                  <div className="mt-6 grid grid-cols-3 gap-3">
+                    <div className="rounded-xl bg-gray-50 border border-[#E4E7EB] py-3 px-2">
+                      <p className="text-2xl font-bold text-gray-900 tabular-nums">{formatCurrency(personStats.total)}</p>
+                      <p className="text-[11px] text-gray-400 font-medium mt-1">Total</p>
+                    </div>
+                    <div className="rounded-xl bg-emerald-50 border border-emerald-100 py-3 px-2">
+                      <p className="text-2xl font-bold text-emerald-700 tabular-nums">{formatCurrency(personStats.paid)}</p>
+                      <p className="text-[11px] text-emerald-500 font-medium mt-1">Paid</p>
+                    </div>
+                    <div className="rounded-xl bg-amber-50 border border-amber-100 py-3 px-2">
+                      <p className="text-2xl font-bold text-amber-700 tabular-nums">{formatCurrency(personStats.pending)}</p>
+                      <p className="text-[11px] text-amber-500 font-medium mt-1">Pending</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Payments list */}
+                <div className="border-t border-[#E4E7EB]">
+                  <div className="px-7 py-3 bg-gray-50/80">
+                    <p className="text-[11px] uppercase tracking-wider text-gray-400 font-medium">
+                      Payments ({personPayouts.length})
+                    </p>
+                  </div>
+                  <div className="max-h-[280px] overflow-y-auto">
+                    {personPayouts.map((entry, i) => (
+                      <button
+                        key={entry.id}
+                        onClick={() => { setSelectedPerson(null); setSelectedPayout(entry); }}
+                        className={`group w-full px-7 py-3.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors ${i < personPayouts.length - 1 ? "border-b border-gray-100" : ""
+                          }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[13px] font-medium text-gray-900 truncate group-hover:text-gray-700">{entry.video_title}</p>
+                          <p className="text-[12px] text-gray-400 mt-0.5">
+                            {new Date(entry.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                            {entry.type === "bonus" && <span className="ml-1.5 text-gray-300">&middot; bonus</span>}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-3 ml-4 flex-shrink-0">
+                          <p className="text-[13px] font-semibold text-gray-900 tabular-nums">{formatCurrency(entry.amount)}</p>
+                          <StatusBadge status={entry.status} />
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </>
             )}
           </DialogContent>
