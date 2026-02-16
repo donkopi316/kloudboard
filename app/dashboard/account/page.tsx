@@ -297,6 +297,24 @@ export default function AccountPage() {
   };
 
   const handleSaveName = async () => {
+    const trimmed = fullName.trim();
+    if (/\d/.test(trimmed)) {
+      toast({
+        title: "Invalid Full Name",
+        description: "The Full Name field must not contain numbers. Please remove any numbers and try again.",
+        variant: "destructive",
+      });
+      return;
+    }
+    const parts = trimmed.split(/\s+/).filter(Boolean);
+    if (parts.length < 2) {
+      toast({
+        title: "Invalid Full Name",
+        description: "Please enter your name in the format 'firstname lastname' (first name, space, then last name).",
+        variant: "destructive",
+      });
+      return;
+    }
     setSaving(true);
     try {
       const { error } = await supabase.auth.updateUser({
@@ -411,7 +429,7 @@ export default function AccountPage() {
               Full Name
             </Label>
             <p className="text-xs text-muted-foreground mt-1">
-              Your display name
+              Enter first name, space, then last name (e.g. John Smith)
             </p>
           </div>
           <div className="flex-1 max-w-sm">
@@ -420,7 +438,7 @@ export default function AccountPage() {
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="Enter your full name"
+              placeholder="First name Last name"
             />
           </div>
         </div>

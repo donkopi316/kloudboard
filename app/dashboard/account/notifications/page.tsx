@@ -337,15 +337,11 @@ export default function NotificationSettingsPage() {
 
         <div className="border-t border-gray-200 px-6 py-4 space-y-4">
           {[
-            { key: "notif_chat_mentions" as const, label: "Chat Mentions", desc: "When someone @mentions you or your role" },
             { key: "notif_payment_requests" as const, label: "Payment Requests", desc: "New payment requests (admin)" },
             { key: "notif_added_to_card" as const, label: "Added to Card/Task", desc: "When you're assigned to a task" },
             { key: "notif_deadline_reminders" as const, label: "Deadline Reminders", desc: "Upcoming deadline warnings" },
             { key: "notif_payment_confirmations" as const, label: "Payment Confirmations", desc: "When payment has been sent" },
             { key: "notif_meeting_invitations" as const, label: "Meeting Invitations", desc: "When added to meetings or events" },
-            { key: "notif_task_assignments" as const, label: "Task Assignments", desc: "When tasks are assigned to you" },
-            { key: "notif_project_updates" as const, label: "Project Updates", desc: "Important project changes" },
-            { key: "notif_system_messages" as const, label: "System Messages", desc: "Important system announcements" },
           ].map(({ key, label, desc }) => (
             <div key={key} className="flex items-center justify-between">
               <div>

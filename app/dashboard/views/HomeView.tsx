@@ -311,8 +311,11 @@ export default function DashboardPage() {
   const [completedVideos, setCompletedVideos] = useState<KanbanVideo[]>([]);
   const [kanbanLoading, setKanbanLoading] = useState(false);
   const [deadlineReminderNotifications, setDeadlineReminderNotifications] = useState<
-    Array<{ id: string; title: string; message: string; link?: string; metadata?: { video_id?: string }; created_at: string }>
+    Array<{ id: string; read?: boolean; title: string; message: string; link?: string; metadata?: { video_id?: string }; created_at: string }>
   >([]);
+  const [dismissedInboxIds, setDismissedInboxIds] = useState<Set<string>>(() => new Set());
+
+  const INBOX_DISMISSED_STORAGE_KEY = "kloud-inbox-dismissed";
 
   const { user: authUser } = useAuth();
   const { can, loading: permissionsLoading, isOwner } = useProjectPermissions(currentProjectId);
@@ -931,7 +934,7 @@ export default function DashboardPage() {
     }
   }, [connectedPlatforms, selectedPlatformsForStats.length]);
 
-  // Fetch deadline reminder notifications for the dashboard Inbox column
+  // Fetch deadline reminder notifications for the dashboard Inbox column (only unread so count persists after refresh)
   useEffect(() => {
     if (!authUser?.id) {
       setDeadlineReminderNotifications([]);
@@ -942,9 +945,9 @@ export default function DashboardPage() {
       try {
         const response = await apiFetch("/api/notifications");
         if (!response.ok || cancelled) return;
-        const data = (await response.json()) as { notifications?: Array<{ id: string; type: string; title: string; message: string; link?: string; metadata?: { video_id?: string }; created_at: string }> };
+        const data = (await response.json()) as { notifications?: Array<{ id: string; type: string; read?: boolean; title: string; message: string; link?: string; metadata?: { video_id?: string }; created_at: string }> };
         const list = data?.notifications ?? [];
-        const reminders = list.filter((n) => n.type === "deadline_reminder");
+        const reminders = list.filter((n) => n.type === "deadline_reminder" && n.read !== true);
         if (!cancelled) setDeadlineReminderNotifications(reminders);
       } catch {
         if (!cancelled) setDeadlineReminderNotifications([]);
@@ -954,6 +957,31 @@ export default function DashboardPage() {
       cancelled = true;
     };
   }, [authUser?.id]);
+
+  // Persist dismissed inbox IDs per project so badge count survives refresh
+  useEffect(() => {
+    if (!currentProjectId || typeof window === "undefined") return;
+    try {
+      const key = `${INBOX_DISMISSED_STORAGE_KEY}-${currentProjectId}`;
+      const raw = window.localStorage.getItem(key);
+      const parsed = raw ? (JSON.parse(raw) as string[]) : [];
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        setDismissedInboxIds(new Set(parsed));
+      }
+    } catch {
+      // ignore invalid stored data
+    }
+  }, [currentProjectId]);
+
+  const persistDismissedInboxIds = useCallback((next: Set<string>) => {
+    if (!currentProjectId || typeof window === "undefined") return;
+    try {
+      const key = `${INBOX_DISMISSED_STORAGE_KEY}-${currentProjectId}`;
+      window.localStorage.setItem(key, JSON.stringify([...next]));
+    } catch {
+      // ignore
+    }
+  }, [currentProjectId]);
 
   // Callback for chart platform selection changes
   const handlePlatformSelectionChange = useCallback((platforms: SocialPlatform[]) => {
@@ -1004,13 +1032,22 @@ export default function DashboardPage() {
     })
     .filter((s): s is NonNullable<typeof s> => s != null);
 
-  // Generate inbox items from kanban data
+  // Generate inbox items from kanban data.
+  // If not project owner, only include videos where the current user is an assignee.
   const getInboxItems = (): InboxItem[] => {
     const items: InboxItem[] = [];
     const now = new Date();
     const threeDaysFromNow = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
 
-    kanbanVideos.forEach((video) => {
+    const videosToConsider =
+      isOwner
+        ? kanbanVideos
+        : kanbanVideos.filter(
+          (v) =>
+            authUser?.id && v.assignees?.some((a) => a.user_id === authUser.id)
+        );
+
+    videosToConsider.forEach((video) => {
       // Check for overdue videos
       if (video.due_date) {
         const dueDate = new Date(video.due_date);
@@ -1067,7 +1104,8 @@ export default function DashboardPage() {
     return items.sort((a, b) => a.priority - b.priority);
   };
 
-  // Merge kanban-based inbox items with deadline reminder notifications for the right column
+  // Merge kanban-based inbox items with deadline reminder notifications for the right column.
+  // Owners see all items; non-owners see only items for videos they're assigned to (notifications API already returns only current user's).
   const inboxItems = useMemo(() => {
     const kanban = getInboxItems();
     const fromNotifications: InboxItem[] = deadlineReminderNotifications
@@ -1081,7 +1119,34 @@ export default function DashboardPage() {
       }))
       .filter((item) => item.videoId);
     return [...kanban, ...fromNotifications].sort((a, b) => a.priority - b.priority);
-  }, [kanbanVideos, deadlineReminderNotifications]);
+  }, [kanbanVideos, deadlineReminderNotifications, isOwner, authUser?.id]);
+
+  // Inbox items not yet dismissed by click; badge and list use this so count decreases when user clicks an item.
+  const visibleInboxItems = useMemo(
+    () => inboxItems.filter((item) => !dismissedInboxIds.has(item.id)),
+    [inboxItems, dismissedInboxIds]
+  );
+
+  const handleInboxItemClick = useCallback(
+    (item: InboxItem) => {
+      setDismissedInboxIds((prev) => {
+        const next = new Set(prev).add(item.id);
+        persistDismissedInboxIds(next);
+        return next;
+      });
+      // If item came from a notification, mark it read in the backend so count persists after refresh.
+      if (item.id.startsWith("notif-")) {
+        const notificationId = item.id.slice(6);
+        apiFetch("/api/notifications/mark-read", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ notificationId }),
+        }).catch(() => { });
+      }
+      router.push(`/dashboard/board?video=${item.videoId}`);
+    },
+    [router, persistDismissedInboxIds]
+  );
 
   const formatNumber = (num: number) => {
     if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`;
@@ -1241,15 +1306,15 @@ export default function DashboardPage() {
                         <Inbox className="h-4 w-4 text-gray-500" />
                         <h3 className="text-sm font-semibold">Inbox</h3>
                       </div>
-                      {inboxItems.length > 0 ? (
+                      {visibleInboxItems.length > 0 ? (
                         <span className="text-xs font-medium text-white bg-[#2563EB] px-1.5 py-0.5 rounded-full min-w-[20px] text-center">
-                          {inboxItems.length}
+                          {visibleInboxItems.length}
                         </span>
                       ) : null}
                     </div>
                   </div>
                   <div className="flex-1 overflow-y-auto min-h-0">
-                    {inboxItems.length === 0 ? (
+                    {visibleInboxItems.length === 0 ? (
                       <div className="flex flex-col items-center justify-center h-full py-8 px-4">
                         <div className="h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center mb-3">
                           <CheckSquare className="h-5 w-5 text-gray-400" />
@@ -1261,11 +1326,11 @@ export default function DashboardPage() {
                       </div>
                     ) : (
                       <div className="divide-y divide-gray-100">
-                        {inboxItems.slice(0, 10).map((item) => (
+                        {visibleInboxItems.slice(0, 10).map((item) => (
                           <div
                             key={item.id}
                             className="px-4 py-3 hover:bg-gray-50 cursor-pointer transition-colors"
-                            onClick={() => router.push(`/dashboard/board?video=${item.videoId}`)}
+                            onClick={() => handleInboxItemClick(item)}
                           >
                             <div className="flex items-start gap-3">
                               <div className="mt-0.5 h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-blue-50">
