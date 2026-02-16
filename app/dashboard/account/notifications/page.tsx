@@ -416,78 +416,102 @@ export default function NotificationSettingsPage() {
         </div>
       </div>
 
-      {/* Email Notifications Card */}
-      <div className="border border-gray-200 rounded-xl overflow-hidden">
-        <div className="px-6 py-4 flex items-center gap-3">
-          <div className="h-8 w-8 rounded-lg bg-gray-900 flex items-center justify-center">
-            <Mail className="h-4 w-4 text-white" />
-          </div>
-          <div>
-            <h2 className="text-sm font-semibold text-gray-900">Email Notifications</h2>
-            <p className="text-xs text-muted-foreground">Control which notifications trigger emails</p>
-          </div>
-        </div>
-
-        <div className="border-t border-gray-200 px-6 py-4 space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-900">High Priority</p>
-              <p className="text-xs text-muted-foreground">Payment requests, deadline warnings, mentions</p>
-            </div>
-            <Switch
-              checked={preferences.email_high_priority}
-              onCheckedChange={(checked) => updatePreference("email_high_priority", checked)}
-            />
-          </div>
-
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-900">Medium Priority</p>
-              <p className="text-xs text-muted-foreground">Task assignments, project updates, payments sent</p>
-            </div>
-            <Switch
-              checked={preferences.email_medium_priority}
-              onCheckedChange={(checked) => updatePreference("email_medium_priority", checked)}
-            />
-          </div>
-
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-900">Low Priority</p>
-              <p className="text-xs text-muted-foreground">System announcements, general updates</p>
-            </div>
-            <Switch
-              checked={preferences.email_low_priority}
-              onCheckedChange={(checked) => updatePreference("email_low_priority", checked)}
-            />
-          </div>
-
-          <Separator />
-
-          <div className="space-y-3">
-            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Email Digest Frequency</p>
-            <RadioGroup
-              value={preferences.email_digest_frequency}
-              onValueChange={(value) => updatePreference("email_digest_frequency", value)}
-              className="space-y-2"
-            >
-              {[
-                { value: "immediate", label: "Immediate (send emails right away)" },
-                { value: "daily", label: "Daily digest (once per day)" },
-                { value: "weekly", label: "Weekly digest (once per week)" },
-                { value: "never", label: "Never (no email notifications)" },
-              ].map(({ value, label }) => (
-                <div key={value} className="flex items-center space-x-2">
-                  <RadioGroupItem value={value} id={value} />
-                  <Label htmlFor={value} className="font-normal cursor-pointer text-sm text-gray-900">
-                    {label}
-                  </Label>
+      {/* {(() => {
+        const SHOW_EMAIL_NOTIFICATIONS_UI = false;
+        if (!SHOW_EMAIL_NOTIFICATIONS_UI) {
+          return (
+            <div className="border border-gray-200 rounded-xl overflow-hidden">
+              <div className="px-6 py-4 flex items-center gap-3">
+                <div className="h-8 w-8 rounded-lg bg-gray-900 flex items-center justify-center">
+                  <Mail className="h-4 w-4 text-white" />
                 </div>
-              ))}
-            </RadioGroup>
+                <div>
+                  <h2 className="text-sm font-semibold text-gray-900">Email Notifications</h2>
+                  <p className="text-xs text-muted-foreground">Control which notifications trigger emails</p>
+                </div>
+              </div>
+              <div className="border-t border-gray-200 px-6 py-4">
+                <p className="text-sm text-muted-foreground">
+                  Email notification settings are not available at this time. High/medium/low priority toggles and digest frequency (immediate, daily, weekly, never) can be re-enabled in code by setting <code className="text-xs bg-gray-100 px-1 rounded">SHOW_EMAIL_NOTIFICATIONS_UI</code> to <code className="text-xs bg-gray-100 px-1 rounded">true</code> in this component.
+                </p>
+              </div>
+            </div>
+          );
+        }
+        return (
+          <div className="border border-gray-200 rounded-xl overflow-hidden">
+            <div className="px-6 py-4 flex items-center gap-3">
+              <div className="h-8 w-8 rounded-lg bg-gray-900 flex items-center justify-center">
+                <Mail className="h-4 w-4 text-white" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-gray-900">Email Notifications</h2>
+                <p className="text-xs text-muted-foreground">Control which notifications trigger emails</p>
+              </div>
+            </div>
+
+            <div className="border-t border-gray-200 px-6 py-4 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-gray-900">High Priority</p>
+                  <p className="text-xs text-muted-foreground">Payment requests, deadline warnings, mentions</p>
+                </div>
+                <Switch
+                  checked={preferences.email_high_priority}
+                  onCheckedChange={(checked) => updatePreference("email_high_priority", checked)}
+                />
+              </div>
+
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-gray-900">Medium Priority</p>
+                  <p className="text-xs text-muted-foreground">Task assignments, project updates, payments sent</p>
+                </div>
+                <Switch
+                  checked={preferences.email_medium_priority}
+                  onCheckedChange={(checked) => updatePreference("email_medium_priority", checked)}
+                />
+              </div>
+
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-gray-900">Low Priority</p>
+                  <p className="text-xs text-muted-foreground">System announcements, general updates</p>
+                </div>
+                <Switch
+                  checked={preferences.email_low_priority}
+                  onCheckedChange={(checked) => updatePreference("email_low_priority", checked)}
+                />
+              </div>
+
+              <Separator />
+
+              <div className="space-y-3">
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Email Digest Frequency</p>
+                <RadioGroup
+                  value={preferences.email_digest_frequency}
+                  onValueChange={(value) => updatePreference("email_digest_frequency", value)}
+                  className="space-y-2"
+                >
+                  {[
+                    { value: "immediate", label: "Immediate (send emails right away)" },
+                    { value: "daily", label: "Daily digest (once per day)" },
+                    { value: "weekly", label: "Weekly digest (once per week)" },
+                    { value: "never", label: "Never (no email notifications)" },
+                  ].map(({ value, label }) => (
+                    <div key={value} className="flex items-center space-x-2">
+                      <RadioGroupItem value={value} id={value} />
+                      <Label htmlFor={value} className="font-normal cursor-pointer text-sm text-gray-900">
+                        {label}
+                      </Label>
+                    </div>
+                  ))}
+                </RadioGroup>
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
+        );
+      })()} */}
 
       {/* Save Footer */}
       <div className="px-6 py-3 flex items-center justify-between">

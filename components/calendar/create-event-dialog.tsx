@@ -82,6 +82,20 @@ export function CreateEventDialog({
     const { toast } = useToast();
     const supabase = createClient();
 
+    const notifyInbox = async (type: "event_created" | "meeting_created", notifTitle: string, message: string, projId?: string) => {
+        const link = projId ? `/dashboard/calendar?project=${projId}` : undefined;
+        const payload = { type, title: notifTitle, message, link };
+        try {
+            const res = await apiFetch("/api/notifications/self", {
+                method: "POST",
+                body: JSON.stringify(payload),
+            });
+            const data = await res.json().catch(() => ({}));
+        } catch (err) {
+            console.log("[notifyInbox] Error:", err);
+        }
+    };
+
     const getAuthHeaders = async () => {
         try {
             const { data: { session } = {} as any } = await supabase.auth.getSession();
@@ -204,6 +218,32 @@ export function CreateEventDialog({
             toast({
                 title: "Error",
                 description: "Failed to connect Google Calendar",
+                variant: "destructive",
+            });
+        }
+    };
+
+    const handleDisconnectGoogle = async () => {
+        try {
+            const response = await apiFetch("/api/social/google/disconnect", { method: "POST" });
+            if (response.ok) {
+                setIsGoogleConnected(false);
+                toast({
+                    title: "Disconnected",
+                    description: "Google Calendar has been disconnected",
+                });
+            } else {
+                const data = await response.json().catch(() => ({}));
+                toast({
+                    title: "Error",
+                    description: (data as { error?: string })?.error || "Failed to disconnect Google Calendar",
+                    variant: "destructive",
+                });
+            }
+        } catch (error) {
+            toast({
+                title: "Error",
+                description: "Failed to disconnect Google Calendar",
                 variant: "destructive",
             });
         }
@@ -440,6 +480,7 @@ export function CreateEventDialog({
                     title: "Meeting created!",
                     description: "Meeting added to calendar",
                 });
+                notifyInbox("meeting_created", "Meeting scheduled", `"${title}" has been added to your calendar.`, projectId);
                 resetForm();
                 onSuccess();
                 onOpenChange(false);
@@ -560,6 +601,9 @@ export function CreateEventDialog({
                     title: eventToEdit ? "Event updated!" : "Event created!",
                     description: "Your calendar has been updated",
                 });
+                if (!eventToEdit) {
+                    notifyInbox("event_created", "Event created", `"${title}" has been added to your calendar.`, projectId);
+                }
                 resetForm();
 
                 setTimeout(() => {
@@ -806,6 +850,15 @@ export function CreateEventDialog({
                                                 <p className="text-xs text-muted-foreground mt-0.5">
                                                     Meeting will sync and generate a Google Meet link.
                                                 </p>
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    onClick={handleDisconnectGoogle}
+                                                    className="h-7 text-xs mt-2"
+                                                >
+                                                    Disconnect
+                                                </Button>
                                             </div>
                                         </>
                                     ) : (

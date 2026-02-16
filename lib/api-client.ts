@@ -40,7 +40,8 @@ function isNextApiPath(path: string): boolean {
   const normalized = p.split("?")[0];
   return (
     normalized.includes("/member-permissions") ||
-    /\/api\/projects\/[^/]+\/stages$/.test(normalized)
+    /\/api\/projects\/[^/]+\/stages$/.test(normalized) ||
+    normalized === "/api/notifications/self"
   );
 }
 
