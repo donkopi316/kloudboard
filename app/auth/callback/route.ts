@@ -36,10 +36,13 @@ export async function GET(request: Request) {
           const forwardedHost = request.headers.get("x-forwarded-host");
           const isLocalEnv = process.env.NODE_ENV === "development";
 
+          // Redirect through session-sync so the client can update token storage
+          // (OAuth callback runs server-side and cannot write to localStorage)
+          const sessionSyncPath = `/auth/session-sync?next=${encodeURIComponent(next)}`;
           const redirectUrl =
             forwardedHost && !isLocalEnv
-              ? `https://${forwardedHost}${next}`
-              : `${origin}${next}`;
+              ? `https://${forwardedHost}${sessionSyncPath}`
+              : `${origin}${sessionSyncPath}`;
 
           return NextResponse.redirect(redirectUrl);
         }

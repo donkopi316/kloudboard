@@ -9,7 +9,21 @@ import { useToast } from "@/hooks/use-toast";
 import Link from "next/link";
 import { authCall, clearPendingRequests } from "@/lib/axios";
 import axios from "axios";
-import { setAccessToken } from "@/lib/utils/token";
+import {
+  setAccessToken,
+  getAccessToken,
+  clearAccessToken,
+} from "@/lib/utils/token";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 export function AuthForm() {
   const searchParams = useSearchParams();
@@ -19,6 +33,8 @@ export function AuthForm() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loadingAction, setLoadingAction] = useState<"google" | "email" | null>(null);
+  const [showOAuthSwitchConfirm, setShowOAuthSwitchConfirm] = useState(false);
+  const [existingUserEmail, setExistingUserEmail] = useState<string | null>(null);
   const router = useRouter();
   const { toast } = useToast();
   const supabase = createClient();
@@ -276,8 +292,10 @@ export function AuthForm() {
     }
   };
 
-  const handleGoogleSignIn = async () => {
+  const initiateGoogleOAuth = async () => {
     setLoadingAction("google");
+    setShowOAuthSwitchConfirm(false);
+    setExistingUserEmail(null);
 
     try {
       const { error } = await supabase.auth.signInWithOAuth({
@@ -291,14 +309,6 @@ export function AuthForm() {
         },
       });
 
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (session) {
-        setAccessToken(session.access_token);
-        // router.push("/dashboard");
-      }
-
       if (error) throw error;
     } catch (error: any) {
       toast({
@@ -308,6 +318,42 @@ export function AuthForm() {
       });
       setLoadingAction(null);
     }
+  };
+
+  const handleGoogleSignIn = async () => {
+    const token = getAccessToken();
+    let existingEmail: string | null = null;
+
+    if (token) {
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        existingEmail = session?.user?.email ?? null;
+      } catch (_) {}
+
+      if (existingEmail) {
+        setExistingUserEmail(existingEmail);
+        setShowOAuthSwitchConfirm(true);
+        return;
+      }
+    }
+
+    await initiateGoogleOAuth();
+  };
+
+  const handleOAuthSwitchConfirm = async () => {
+    try {
+      await supabase.auth.signOut();
+      clearAccessToken();
+      clearPendingRequests();
+    } catch (_) {}
+    await initiateGoogleOAuth();
+  };
+
+  const handleOAuthSwitchCancel = () => {
+    setShowOAuthSwitchConfirm(false);
+    setExistingUserEmail(null);
   };
 
   return (
@@ -429,6 +475,31 @@ export function AuthForm() {
           </Link>
         </p>
       </div>
+
+      <AlertDialog open={showOAuthSwitchConfirm} onOpenChange={(open) => !open && handleOAuthSwitchCancel()}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Switch account?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You&apos;re already signed in as {existingUserEmail ?? "another account"}. Signing in
+              with Google will switch to your Google account. Continue?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={handleOAuthSwitchCancel}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                handleOAuthSwitchConfirm();
+              }}
+            >
+              Continue with Google
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
