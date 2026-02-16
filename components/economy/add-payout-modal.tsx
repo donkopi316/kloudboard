@@ -49,13 +49,14 @@ export interface PayoutFormData {
 interface AddPayoutModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: PayoutFormData) => void;
+  onSubmit: (data: PayoutFormData) => void | Promise<void>;
   projectId: string;
 }
 
 export function AddPayoutModal({ isOpen, onClose, onSubmit, projectId }: AddPayoutModalProps) {
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const form = useForm<PayoutFormValues>({
     resolver: zodResolver(payoutSchema),
@@ -89,16 +90,22 @@ export function AddPayoutModal({ isOpen, onClose, onSubmit, projectId }: AddPayo
     onClose();
   };
 
-  const handleSubmit = (data: PayoutFormValues) => {
+  const handleSubmit = async (data: PayoutFormValues) => {
     const member = members.find(m => m.user_id === data.member_id);
-    onSubmit({
+    const payload: PayoutFormData = {
       name: member?.full_name || member?.email || "",
       email: member?.email || "",
       member_id: data.member_id,
       amount: data.amount,
       reason: data.reason,
-    });
-    form.reset();
+    };
+    setSubmitting(true);
+    try {
+      await Promise.resolve(onSubmit(payload));
+      form.reset();
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -188,12 +195,19 @@ export function AddPayoutModal({ isOpen, onClose, onSubmit, projectId }: AddPayo
 
           {/* Footer */}
           <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
-              <Button type="button" variant="ghost" size="sm" onClick={handleClose}>
-                Cancel
-              </Button>
-              <Button type="submit" size="sm" className="bg-gray-900 hover:bg-gray-800 text-white">
-                Add Payout
-              </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={handleClose}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" className="bg-gray-900 hover:bg-gray-800 text-white" disabled={submitting}>
+              {submitting ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Add Payout
+                </>
+              ) : (
+                "Add Payout"
+              )}
+            </Button>
           </div>
         </form>
       </DialogContent>

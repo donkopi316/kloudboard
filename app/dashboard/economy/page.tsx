@@ -126,6 +126,7 @@ export default function EconomyPage() {
   const [isCapturing, setIsCapturing] = useState(false);
   const [showCustomize, setShowCustomize] = useState(false);
   const [captureMode, setCaptureMode] = useState<'copy' | 'download' | null>(null);
+  const [payingPayoutId, setPayingPayoutId] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<{
     title: string;
     description: string;
@@ -133,6 +134,7 @@ export default function EconomyPage() {
   } | null>(null);
   const [confirmActionLoading, setConfirmActionLoading] = useState(false);
   const [denyTarget, setDenyTarget] = useState<{ id: string; name: string; amount: number } | null>(null);
+  const [denyLoading, setDenyLoading] = useState(false);
   const [denyReason, setDenyReason] = useState("");
   const [selectedPayoutIds, setSelectedPayoutIds] = useState<Set<string>>(new Set());
 
@@ -427,6 +429,7 @@ export default function EconomyPage() {
       setDenyReason("");
       return;
     }
+    setDenyLoading(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
@@ -457,6 +460,8 @@ export default function EconomyPage() {
     } catch (e) {
       console.error("Deny payout error:", e);
       toast({ title: "Action failed", description: "Failed to deny payout", variant: "destructive" });
+    } finally {
+      setDenyLoading(false);
     }
   };
 
@@ -465,6 +470,7 @@ export default function EconomyPage() {
       title: "Confirm payment",
       description: `Pay ${formatCurrency(payout.amount)} to ${payout.freelancer_name}? This will initiate the transfer.`,
       action: async () => {
+        setPayingPayoutId(payout.id);
         setConfirmActionLoading(true);
         try {
           const ok = await payoutApiCall("payout-lines/payout", [payout.id]);
@@ -477,6 +483,7 @@ export default function EconomyPage() {
           }
         } finally {
           setConfirmActionLoading(false);
+          setPayingPayoutId(null);
         }
       },
     });
@@ -906,13 +913,21 @@ export default function EconomyPage() {
                             )}
                             {payout.status === "approved_unpaid" && (
                               <button
-                                className="h-6 px-2.5 rounded text-[11px] font-medium text-blue-700 bg-blue-100 hover:bg-blue-200 transition-colors"
+                                className="h-6 px-2.5 rounded text-[11px] font-medium text-blue-700 bg-blue-100 hover:bg-blue-200 transition-colors flex items-center justify-center gap-1.5 min-w-[72px] disabled:opacity-70"
+                                disabled={payingPayoutId === payout.id}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   requestPay(payout);
                                 }}
                               >
-                                Pay Now
+                                {payingPayoutId === payout.id ? (
+                                  <>
+                                    <Loader2 className="h-3 w-3 animate-spin shrink-0" />
+                                    Pay Now
+                                  </>
+                                ) : (
+                                  "Pay Now"
+                                )}
                               </button>
                             )}
                             {payout.status === "link_sent" && (
@@ -1290,7 +1305,7 @@ export default function EconomyPage() {
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
               <AlertDialogAction
-                className="bg-gray-900 hover:bg-gray-800 text-white"
+                className="bg-gray-900 hover:bg-gray-800 text-white flex items-center gap-2"
                 disabled={confirmActionLoading}
                 onClick={async () => {
                   const action = confirmAction?.action;
@@ -1299,7 +1314,14 @@ export default function EconomyPage() {
                   setConfirmAction(null);
                 }}
               >
-                {confirmActionLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Confirm"}
+                {confirmActionLoading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Confirm
+                  </>
+                ) : (
+                  "Confirm"
+                )}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -1356,11 +1378,18 @@ export default function EconomyPage() {
               <Button
                 type="button"
                 size="sm"
-                className="bg-red-600 hover:bg-red-700 text-white"
+                className="bg-red-600 hover:bg-red-700 text-white flex items-center gap-2"
                 onClick={confirmDeny}
-                disabled={!denyReason.trim()}
+                disabled={!denyReason.trim() || denyLoading}
               >
-                Deny Payout
+                {denyLoading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Deny Payout
+                  </>
+                ) : (
+                  "Deny Payout"
+                )}
               </Button>
             </div>
           </DialogContent>

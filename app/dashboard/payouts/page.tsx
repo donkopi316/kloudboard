@@ -184,6 +184,10 @@ export default function PayoutsPage() {
   const [chartRange, setChartRange] = useState<"6m" | "12m" | "all">("6m");
   const [payoutsLoading, setPayoutsLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  /** Payout id currently being approved (for row button spinner) */
+  const [approvingPayoutId, setApprovingPayoutId] = useState<string | null>(null);
+  /** Payout id currently being paid (for row button spinner) */
+  const [payingPayoutId, setPayingPayoutId] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<{
     title: string;
     description: string;
@@ -329,6 +333,7 @@ export default function PayoutsPage() {
         description: `Approve ${formatCurrency(amount)} payout for ${name}? This will move it to the payment queue.`,
         variant: "default",
         action: async () => {
+          setApprovingPayoutId(id);
           setActionLoading(true);
           try {
             const ok = await apiCall("payout-lines/approve", [id]);
@@ -338,6 +343,7 @@ export default function PayoutsPage() {
             }
           } finally {
             setActionLoading(false);
+            setApprovingPayoutId(null);
           }
         },
       });
@@ -389,6 +395,7 @@ export default function PayoutsPage() {
         description: `Pay ${formatCurrency(amount)} to ${name}? This will initiate the transfer via Dots.`,
         variant: "default",
         action: async () => {
+          setPayingPayoutId(id);
           setActionLoading(true);
           try {
             const ok = await apiCall("payout-lines/payout", [id]);
@@ -398,6 +405,7 @@ export default function PayoutsPage() {
             }
           } finally {
             setActionLoading(false);
+            setPayingPayoutId(null);
           }
         },
       });
@@ -480,9 +488,9 @@ export default function PayoutsPage() {
   };
 
   const handleAddPayout = async (data: PayoutFormData) => {
-    if (currentProjectId) {
-      setActionLoading(true);
-      try {
+    setActionLoading(true);
+    try {
+      if (currentProjectId) {
         const ok = await apiCallCreatePayout({
           freelancer_user_id: data.member_id,
           amount: Number(data.amount),
@@ -506,24 +514,24 @@ export default function PayoutsPage() {
           // Refetch to replace optimistic entry with server data (real id, etc.)
           await loadPayoutsFromApi();
         }
-      } finally {
-        setActionLoading(false);
+        return;
       }
-      return;
+      const newPayout: PayoutEntry = {
+        id: `bonus-${Date.now()}`,
+        freelancer_name: data.name,
+        freelancer_email: data.email,
+        video_title: data.reason,
+        amount: Number(data.amount),
+        status: "approved_unpaid",
+        type: "bonus",
+        created_at: new Date().toISOString(),
+      };
+      setPayouts(prev => [newPayout, ...prev]);
+      toast({ title: "Payout added", description: `${formatCurrency(Number(data.amount))} payout for ${data.name}` });
+      setBonusModalOpen(false);
+    } finally {
+      setActionLoading(false);
     }
-    const newPayout: PayoutEntry = {
-      id: `bonus-${Date.now()}`,
-      freelancer_name: data.name,
-      freelancer_email: data.email,
-      video_title: data.reason,
-      amount: Number(data.amount),
-      status: "approved_unpaid",
-      type: "bonus",
-      created_at: new Date().toISOString(),
-    };
-    setPayouts(prev => [newPayout, ...prev]);
-    toast({ title: "Payout added", description: `${formatCurrency(Number(data.amount))} payout for ${data.name}` });
-    setBonusModalOpen(false);
   };
 
   // ─── Tab content ────────────────────────────────────────────────────────────
@@ -1095,10 +1103,18 @@ export default function PayoutsPage() {
                       {payout.status === "pending_approval" && (
                         <>
                           <button
-                            className="h-[30px] px-3.5 rounded-lg text-[12px] font-medium text-white bg-gray-900 hover:bg-gray-800 transition-colors"
+                            className="h-[30px] px-3.5 rounded-lg text-[12px] font-medium text-white bg-gray-900 hover:bg-gray-800 transition-colors flex items-center justify-center gap-1.5 min-w-[80px]"
+                            disabled={approvingPayoutId === payout.id}
                             onClick={(e) => { e.stopPropagation(); requestApprove(payout.id, payout.freelancer_name, payout.amount); }}
                           >
-                            Approve
+                            {approvingPayoutId === payout.id ? (
+                              <>
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                Approve
+                              </>
+                            ) : (
+                              "Approve"
+                            )}
                           </button>
                           <button
                             className="h-[30px] px-2.5 rounded-lg text-[12px] font-medium text-gray-400 hover:bg-red-50 hover:text-red-600 transition-colors"
@@ -1110,10 +1126,18 @@ export default function PayoutsPage() {
                       )}
                       {payout.status === "approved_unpaid" && (
                         <button
-                          className="h-[30px] px-3.5 rounded-lg text-[12px] font-medium text-white bg-gray-900 hover:bg-gray-800 transition-colors"
+                          className="h-[30px] px-3.5 rounded-lg text-[12px] font-medium text-white bg-gray-900 hover:bg-gray-800 transition-colors flex items-center justify-center gap-1.5 min-w-[88px] disabled:opacity-70"
+                          disabled={payingPayoutId === payout.id}
                           onClick={(e) => { e.stopPropagation(); requestPay(payout.id, payout.freelancer_name, payout.amount); }}
                         >
-                          Pay now
+                          {payingPayoutId === payout.id ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              Pay now
+                            </>
+                          ) : (
+                            "Pay now"
+                          )}
                         </button>
                       )}
                       {payout.status === "paid" && (
@@ -1162,7 +1186,7 @@ export default function PayoutsPage() {
               <AlertDialogCancel>Cancel</AlertDialogCancel>
               <AlertDialogAction
                 type="button"
-                className="bg-gray-900 hover:bg-gray-800 text-white"
+                className="bg-gray-900 hover:bg-gray-800 text-white flex items-center gap-2"
                 disabled={actionLoading}
                 onClick={async (e) => {
                   e.preventDefault();
@@ -1170,7 +1194,14 @@ export default function PayoutsPage() {
                   setConfirmAction(null);
                 }}
               >
-                {actionLoading ? "..." : "Confirm"}
+                {actionLoading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Confirm
+                  </>
+                ) : (
+                  "Confirm"
+                )}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -1227,11 +1258,18 @@ export default function PayoutsPage() {
               <Button
                 type="button"
                 size="sm"
-                className="bg-red-600 hover:bg-red-700 text-white"
+                className="bg-red-600 hover:bg-red-700 text-white flex items-center gap-2"
                 onClick={confirmDeny}
-                disabled={!denyReason.trim()}
+                disabled={!denyReason.trim() || actionLoading}
               >
-                Deny Payout
+                {actionLoading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Deny Payout
+                  </>
+                ) : (
+                  "Deny Payout"
+                )}
               </Button>
             </div>
           </DialogContent>
