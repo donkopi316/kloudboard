@@ -4,6 +4,7 @@ import { useEffect, useState, createContext, useContext, useRef } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/dashboard-layout";
+import { ProfileOnboardingModal } from "@/components/profile-onboarding-modal";
 import { BetaGate } from "@/components/auth/beta-gate";
 import { usePresence } from "@/hooks/use-presence";
 import { UploadProvider } from "@/contexts/upload-context";
@@ -84,6 +85,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   const [currentProjectId, setCurrentProjectId] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [showProfileOnboarding, setShowProfileOnboarding] = useState(false);
   const [isFirstProject, setIsFirstProject] = useState(true);
   const [betaStatus, setBetaStatus] = useState<
     "loading" | "allowed" | "blocked"
@@ -123,6 +125,13 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
           return;
         }
 
+        // Profile onboarding check: only new users with explicit false see it
+        // TODO: revert to `user.profile_onboarding_completed === false`
+        if (true) {
+          setShowProfileOnboarding(true);
+          setLoading(false);
+          return;
+        }
 
         const { data: projectsResponse } = await tokenCall.get("/projects");
         const projectsData =
@@ -230,6 +239,37 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const handleProfileOnboardingComplete = async () => {
+    setShowProfileOnboarding(false);
+
+    try {
+      const { data: projectsResponse } = await tokenCall.get("/projects");
+      const projectsData =
+        projectsResponse?.data?.projects || projectsResponse?.projects || [];
+
+      if (projectsData) {
+        setProjects(projectsData);
+        setIsFirstProject(projectsData.length === 0);
+
+        if (projectsData.length === 0) {
+          setShowOnboarding(true);
+        } else {
+          const savedProjectId = localStorage.getItem("selectedProjectId");
+          const initialProjectId =
+            savedProjectId &&
+              projectsData.some((p: { id: string }) => p.id === savedProjectId)
+              ? savedProjectId
+              : projectsData[0].id;
+
+          setCurrentProjectId(initialProjectId);
+          localStorage.setItem("selectedProjectId", initialProjectId);
+        }
+      }
+    } catch (error) {
+      console.error("Error after profile onboarding:", error);
+    }
+  };
+
   return (
     <PresenceContext.Provider value={{ isOnline, getUserPresence }}>
       <UploadProvider>
@@ -243,8 +283,14 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
               {children}
             </DashboardLayout>
 
-            { }
-            {betaStatus === "allowed" && (
+            {betaStatus === "allowed" && showProfileOnboarding && (
+              <ProfileOnboardingModal
+                open={showProfileOnboarding}
+                onComplete={handleProfileOnboardingComplete}
+              />
+            )}
+
+            {betaStatus === "allowed" && !showProfileOnboarding && (
               <OnboardingModal
                 open={showOnboarding}
                 onClose={isFirstProject ? undefined : handleOnboardingClose}

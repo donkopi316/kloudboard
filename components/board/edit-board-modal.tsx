@@ -7,6 +7,15 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -25,6 +34,7 @@ import {
 import { Board, KanbanStage } from "@/lib/types/video.types";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Switch } from "@/components/ui/switch";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   DndContext,
   DragEndEvent,
@@ -54,6 +64,7 @@ interface EditBoardModalProps {
   projectId: string;
   board: Board;
   onSuccess: () => void;
+  onDelete?: (boardId: string) => void;
   members?: BoardMemberInfo[];
 }
 
@@ -188,6 +199,7 @@ export function EditBoardModal({
   projectId,
   board,
   onSuccess,
+  onDelete,
   members = [],
 }: EditBoardModalProps) {
   const [name, setName] = useState(board.name);
@@ -203,6 +215,9 @@ export function EditBoardModal({
   const [boardMemberIds, setBoardMemberIds] = useState<Set<string>>(new Set());
   const [loadingMembers, setLoadingMembers] = useState(false);
   const [togglingMember, setTogglingMember] = useState<string | null>(null);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deleting, setDeleting] = useState(false);
   const newColumnInputRef = useRef<HTMLInputElement>(null);
   const editInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
@@ -238,7 +253,7 @@ export function EditBoardModal({
   const fetchStages = async () => {
     setLoadingStages(true);
     try {
-      const res = await apiFetch(`/api/projects/${projectId}/stages`);
+      const res = await apiFetch(`/api/projects/${projectId}/stages?board_id=${board.id}`);
       if (res.ok) {
         const data = await res.json();
         setStages(data.stages || []);
@@ -369,6 +384,7 @@ export function EditBoardModal({
         body: JSON.stringify({
           name: newColumnName.trim(),
           color: COLUMN_COLORS[colorIndex],
+          board_id: board.id,
         }),
       });
       if (res.ok) {
@@ -498,7 +514,39 @@ export function EditBoardModal({
     name.trim() !== board.name ||
     (description.trim() || "") !== (board.description || "");
 
+  const handleDeleteBoard = async () => {
+    setDeleting(true);
+    try {
+      const res = await apiFetch(
+        `/api/projects/${projectId}/boards/${board.id}`,
+        { method: "DELETE" }
+      );
+      if (res.ok) {
+        toast({ title: "Board deleted" });
+        setDeleteConfirmOpen(false);
+        onOpenChange(false);
+        onDelete?.(board.id);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast({
+          title: "Error",
+          description: err.error || "Failed to delete board",
+          variant: "destructive",
+        });
+      }
+    } catch {
+      toast({
+        title: "Error",
+        description: "Failed to delete board",
+        variant: "destructive",
+      });
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
         <DialogTitle className="sr-only">Edit Board</DialogTitle>
@@ -584,8 +632,13 @@ export function EditBoardModal({
 
             <div className="px-5 pb-4 space-y-1">
               {loadingStages ? (
-                <div className="flex items-center justify-center py-6">
-                  <Loader2 className="h-4 w-4 animate-spin text-gray-400" />
+                <div className="space-y-1">
+                  {[...Array(3)].map((_, i) => (
+                    <div key={i} className="flex items-center gap-2 h-9 px-2">
+                      <Skeleton className="h-3 w-3 rounded shrink-0" />
+                      <Skeleton className="h-4 flex-1 rounded" />
+                    </div>
+                  ))}
                 </div>
               ) : stages.length === 0 ? (
                 <p className="text-xs text-gray-400 text-center py-4">
@@ -682,8 +735,17 @@ export function EditBoardModal({
 
             <div className="px-5 pb-4 space-y-0.5">
               {loadingMembers ? (
-                <div className="flex items-center justify-center py-6">
-                  <Loader2 className="h-4 w-4 animate-spin text-gray-400" />
+                <div className="space-y-0.5">
+                  {[...Array(3)].map((_, i) => (
+                    <div key={i} className="flex items-center gap-3 h-10 px-2">
+                      <Skeleton className="h-7 w-7 rounded-full shrink-0" />
+                      <div className="flex-1 min-w-0 space-y-1.5">
+                        <Skeleton className="h-3.5 w-32 rounded" />
+                        <Skeleton className="h-3 w-40 rounded" />
+                      </div>
+                      <Skeleton className="h-5 w-9 rounded-full shrink-0" />
+                    </div>
+                  ))}
                 </div>
               ) : members.length === 0 ? (
                 <p className="text-xs text-gray-400 text-center py-4">
@@ -738,7 +800,19 @@ export function EditBoardModal({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end">
+        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-between">
+          {onDelete ? (
+            <button
+              type="button"
+              onClick={() => setDeleteConfirmOpen(true)}
+              className="flex items-center gap-1.5 text-xs text-red-500 hover:text-red-600 font-medium px-2 py-1.5 rounded-md hover:bg-red-50 transition-colors"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete board
+            </button>
+          ) : (
+            <div />
+          )}
           <Button
             size="sm"
             onClick={() => onOpenChange(false)}
@@ -749,5 +823,49 @@ export function EditBoardModal({
         </div>
       </DialogContent>
     </Dialog>
+
+    <AlertDialog
+      open={deleteConfirmOpen}
+      onOpenChange={(open) => {
+        setDeleteConfirmOpen(open);
+        if (!open) setDeleteConfirmText("");
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete this board?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This will permanently delete <strong>{board.name}</strong> and all
+            its columns. Cards will be unlinked but not deleted. This cannot be
+            undone.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-gray-500">
+            Type &quot;{board.name}&quot; to confirm
+          </label>
+          <Input
+            value={deleteConfirmText}
+            onChange={(e) => setDeleteConfirmText(e.target.value)}
+            placeholder={board.name}
+            className="h-9 text-sm"
+            autoFocus
+          />
+        </div>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+          <Button
+            variant="destructive"
+            onClick={handleDeleteBoard}
+            disabled={deleteConfirmText !== board.name || deleting}
+            className="rounded-xl"
+          >
+            {deleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Delete board
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }

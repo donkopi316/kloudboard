@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState, useRef, useCallback, useMemo } from "rea
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { Plus, FolderPlus, Trello, Inbox, AlertCircle, Clock, CheckSquare, Eye, MessageSquare, Bell } from "lucide-react";
+import { Plus, FolderPlus, Trello, Upload, Inbox, AlertCircle, Clock, CheckSquare, Eye, MessageSquare, Bell } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { KanbanBoardHandle } from "@/components/videos/kanban-board";
 import { KanbanSkeleton } from "@/components/skeletons/kanban-skeleton";
@@ -155,6 +155,12 @@ function BoardPageContent() {
   };
   const dashboardEditBoardObj = boards.find((b) => b.id === dashboardEditBoard) || null;
 
+  const handleDeleteBoard = (boardId: string) => {
+    refreshBoards();
+    clearBoard();
+    localStorage.removeItem(`selectedBoardId_${projectId}`);
+  };
+
   const handleImportBoard = () => setImportModalOpen(true);
   const handleImportSuccess = (newBoardId: string) => {
     refreshBoards();
@@ -200,7 +206,30 @@ function BoardPageContent() {
   if (showDashboard && !loading) {
     return (
       <PageLayout>
-        <PageNavbar title="Board" />
+        <PageNavbar
+          title="Board"
+          actions={
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 gap-1.5 text-xs"
+                onClick={handleImportBoard}
+              >
+                <Upload className="h-3 w-3" />
+                Import CSV
+              </Button>
+              <Button
+                size="sm"
+                className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
+                onClick={handleCreateBoard}
+              >
+                <Plus className="h-3 w-3" />
+                New board
+              </Button>
+            </>
+          }
+        />
         <PageContent className="px-0 py-0">
           <BoardDashboard
             boards={boards}
@@ -223,6 +252,7 @@ function BoardPageContent() {
           open={importModalOpen}
           onOpenChange={setImportModalOpen}
           projectId={projectId}
+          boards={boards}
           onSuccess={handleImportSuccess}
         />
 
@@ -235,6 +265,10 @@ function BoardPageContent() {
             projectId={projectId}
             board={dashboardEditBoardObj}
             onSuccess={refreshBoards}
+            onDelete={(boardId) => {
+              setDashboardEditBoard(null);
+              handleDeleteBoard(boardId);
+            }}
             members={projectMembers}
           />
         )}
@@ -387,6 +421,7 @@ function BoardPageContent() {
         open={createModalOpen}
         onOpenChange={setCreateModalOpen}
         projectId={projectId}
+        boardId={boardId}
         initialStatus={createModalStatus}
         onSuccess={handleSuccess}
       />
@@ -421,6 +456,7 @@ function BoardPageContent() {
             refreshBoards();
             setRefreshKey(prev => prev + 1);
           }}
+          onDelete={handleDeleteBoard}
           members={projectMembers}
         />
       )}
@@ -429,6 +465,8 @@ function BoardPageContent() {
         open={importModalOpen}
         onOpenChange={setImportModalOpen}
         projectId={projectId}
+        boards={boards}
+        currentBoardId={boardId}
         onSuccess={handleImportSuccess}
       />
     </PageLayout>

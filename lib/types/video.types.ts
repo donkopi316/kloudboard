@@ -49,6 +49,7 @@ export interface TemplateChecklistItem {
 export interface Video {
   id: string;
   project_id: string;
+  board_id?: string;
   template_id?: string;
   title: string;
   description?: string;
@@ -133,6 +134,7 @@ export interface CreateVideoRequest {
   template_id?: string;
   status?: string;
   due_date?: string;
+  board_id?: string;
 }
 
 export interface UpdateVideoRequest {

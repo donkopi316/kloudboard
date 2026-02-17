@@ -22,6 +22,7 @@ import {
   History,
   Clock,
   ChevronDown,
+  Search,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import Link from "next/link";
@@ -50,6 +51,8 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import { PayMethodModal } from "@/components/economy/pay-method-modal";
+import { MOCK_WALLET_SUMMARY } from "@/lib/mock-data/wallet";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -297,17 +300,20 @@ export default function PayoutsPage() {
     action: () => void;
     variant: "default" | "destructive";
   } | null>(null);
-  const [denyTarget, setDenyTarget] = useState<{ id: string; name: string; amount: number } | null>(null);
+  const [denyTarget, setDenyTarget] = useState<{ id: string; name: string; amount: number; context?: "deny" | "revoke" | "cancel" } | null>(null);
   const [denyReason, setDenyReason] = useState("");
   const [selectedPayout, setSelectedPayout] = useState<PayoutEntry | null>(null);
+  const [detailMode, setDetailMode] = useState<"full" | "compact">("full");
   const [detailTab, setDetailTab] = useState<"details" | "history">("details");
   const [selectedPerson, setSelectedPerson] = useState<string | null>(null);
+  const [payMethodTarget, setPayMethodTarget] = useState<{ id: string; name: string; amount: number } | null>(null);
 
   const freelancerHistory = useMemo(() => {
     if (!selectedPayout) return [];
     return payouts
       .filter(p => p.freelancer_name === selectedPayout.freelancer_name && p.id !== selectedPayout.id && (p.status === "paid" || p.status === "denied"))
-      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+      .slice(0, 3);
   }, [selectedPayout, payouts]);
 
   const personPayouts = useMemo(() => {
@@ -338,6 +344,7 @@ export default function PayoutsPage() {
   const [filterStatuses, setFilterStatuses] = useState<Set<PayoutStatus>>(new Set());
   const [filterMembers, setFilterMembers] = useState<Set<string>>(new Set());
   const [filterDateRange, setFilterDateRange] = useState<DateRange | undefined>(undefined);
+  const [filterSearch, setFilterSearch] = useState("");
 
   // ─── Sort state ──────────────────────────────────────────────────────────────
 
@@ -366,7 +373,7 @@ export default function PayoutsPage() {
 
   // ─── Filter + sort logic ──────────────────────────────────────────────────
 
-  const hasActiveFilters = filterStatuses.size > 0 || filterMembers.size > 0 || !!filterDateRange?.from;
+  const hasActiveFilters = filterStatuses.size > 0 || filterMembers.size > 0 || !!filterDateRange?.from || filterSearch !== "";
 
   // Pre-filter by view tab
   const tabFilteredPayouts = useMemo(() => {
@@ -393,6 +400,10 @@ export default function PayoutsPage() {
   const filteredPayouts = useMemo(() => {
     let result = tabFilteredPayouts;
 
+    if (filterSearch) {
+      const q = filterSearch.toLowerCase();
+      result = result.filter(p => p.freelancer_name.toLowerCase().includes(q) || p.video_title.toLowerCase().includes(q));
+    }
     if (filterStatuses.size > 0) {
       result = result.filter(p => filterStatuses.has(p.status));
     }
@@ -408,7 +419,7 @@ export default function PayoutsPage() {
       });
     }
     return result;
-  }, [tabFilteredPayouts, filterStatuses, filterMembers, filterDateRange]);
+  }, [tabFilteredPayouts, filterStatuses, filterMembers, filterDateRange, filterSearch]);
 
   const sortedPayouts = useMemo(() => {
     if (!sortField || !sortDir) return filteredPayouts;
@@ -440,6 +451,7 @@ export default function PayoutsPage() {
     setFilterStatuses(new Set());
     setFilterMembers(new Set());
     setFilterDateRange(undefined);
+    setFilterSearch("");
   }, []);
 
   const handleTabChange = useCallback((tab: ViewTab) => {
@@ -484,24 +496,47 @@ export default function PayoutsPage() {
   };
 
   const requestDeny = (id: string, name: string, amount: number) => {
-    setDenyTarget({ id, name, amount });
+    setDenyTarget({ id, name, amount, context: "deny" });
+    setDenyReason("");
+  };
+
+  const requestRevoke = (id: string, name: string, amount: number) => {
+    setDenyTarget({ id, name, amount, context: "revoke" });
+    setDenyReason("");
+  };
+
+  const requestCancel = (id: string, name: string, amount: number) => {
+    setDenyTarget({ id, name, amount, context: "cancel" });
     setDenyReason("");
   };
 
   const confirmDeny = () => {
     if (!denyTarget || !denyReason.trim()) return;
-    updateStatus(denyTarget.id, "denied", `Denied ${denyTarget.name}'s payout`, denyReason.trim());
+    const ctx = denyTarget.context || "deny";
+    const message = ctx === "revoke"
+      ? `Revoked approval for ${denyTarget.name}'s payout`
+      : ctx === "cancel"
+        ? `Cancelled payment for ${denyTarget.name}`
+        : `Denied ${denyTarget.name}'s payout`;
+    updateStatus(denyTarget.id, "denied", message, denyReason.trim());
     setDenyTarget(null);
     setDenyReason("");
   };
 
   const requestPay = (id: string, name: string, amount: number) => {
-    setConfirmAction({
-      title: "Initiate payment",
-      description: `Initiate ${formatCurrency(amount)} payment to ${name}? This will move it to processing.`,
-      variant: "default",
-      action: () => updateStatus(id, "pending_payout", `Payment processing for ${name}`),
-    });
+    setPayMethodTarget({ id, name, amount });
+  };
+
+  const handlePayViaWallet = () => {
+    if (!payMethodTarget) return;
+    updateStatus(payMethodTarget.id, "pending_payout", `Payment processing for ${payMethodTarget.name} via Wallet`);
+    setPayMethodTarget(null);
+  };
+
+  const handlePayViaStripe = () => {
+    if (!payMethodTarget) return;
+    updateStatus(payMethodTarget.id, "pending_payout", `Payment processing for ${payMethodTarget.name} via Stripe`);
+    setPayMethodTarget(null);
   };
 
   const requestConfirmPaid = (id: string, name: string, amount: number) => {
@@ -529,21 +564,15 @@ export default function PayoutsPage() {
     setBonusModalOpen(false);
   };
 
-  // Per-person breakdown
-  const perPerson = useMemo(() => {
-    const map = new Map<string, { name: string; total: number; paid: number; pending: number; count: number }>();
-    payouts.forEach((p) => {
-      const existing = map.get(p.freelancer_name) || { name: p.freelancer_name, total: 0, paid: 0, pending: 0, count: 0 };
-      existing.total += p.amount;
-      existing.count += 1;
-      if (p.status === "paid") existing.paid += p.amount;
-      if (p.status === "pending_approval" || p.status === "approved_unpaid" || p.status === "pending_payout") existing.pending += p.amount;
-      map.set(p.freelancer_name, existing);
-    });
-    return Array.from(map.values()).sort((a, b) => b.total - a.total);
+  // Recent paid payouts for the sidebar — uses filtered data
+  const recentPaidPayouts = useMemo(() => {
+    return [...payouts]
+      .filter(p => p.status === "paid")
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+      .slice(0, 4);
   }, [payouts]);
 
-  // Chart data - monthly aggregation
+  // Chart data - monthly aggregation (uses filtered data)
   const chartData = useMemo(() => {
     const months = chartRange === "6m" ? 6 : chartRange === "12m" ? 12 : 24;
     const now = new Date();
@@ -556,7 +585,7 @@ export default function PayoutsPage() {
 
       let paid = 0;
       let pending = 0;
-      payouts.forEach((p) => {
+      filteredPayouts.forEach((p) => {
         const pDate = new Date(p.created_at);
         const pKey = `${pDate.getFullYear()}-${String(pDate.getMonth() + 1).padStart(2, "0")}`;
         if (pKey === key) {
@@ -568,16 +597,9 @@ export default function PayoutsPage() {
       data.push({ month: label, paid, pending });
     }
     return data;
-  }, [payouts, chartRange]);
+  }, [filteredPayouts, chartRange]);
 
-  const totalAll = payouts.reduce((s, p) => s + p.amount, 0);
-
-  // ─── Stat card totals ────────────────────────────────────────────────────────
-
-  const pendingTotal = useMemo(() => payouts.filter(p => p.status === "pending_approval").reduce((s, p) => s + p.amount, 0), [payouts]);
-  const readyTotal = useMemo(() => payouts.filter(p => p.status === "approved_unpaid").reduce((s, p) => s + p.amount, 0), [payouts]);
-  const processingTotal = useMemo(() => payouts.filter(p => p.status === "pending_payout").reduce((s, p) => s + p.amount, 0), [payouts]);
-  const paidTotal = useMemo(() => payouts.filter(p => p.status === "paid").reduce((s, p) => s + p.amount, 0), [payouts]);
+  const totalAll = useMemo(() => filteredPayouts.reduce((s, p) => s + p.amount, 0), [filteredPayouts]);
 
   // ─── Multi-select via shared hook ──────────────────────────────────────────
 
@@ -604,7 +626,7 @@ export default function PayoutsPage() {
   // Clear selection on filter/sort/tab change
   useEffect(() => {
     clearSelection();
-  }, [filterStatuses, filterMembers, filterDateRange, sortField, sortDir, viewTab, clearSelection]);
+  }, [filterStatuses, filterMembers, filterDateRange, filterSearch, sortField, sortDir, viewTab, clearSelection]);
 
   const requestBulkApprove = useCallback(() => {
     const items = selectedItems.filter(p => p.status === "pending_approval");
@@ -694,7 +716,7 @@ export default function PayoutsPage() {
         {canApprove && (
           <button
             onClick={requestBulkApprove}
-            className="flex items-center gap-1.5 h-8 px-3 rounded-lg text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 transition-colors"
+            className="flex items-center gap-1.5 h-8 px-3 rounded-lg text-sm font-medium text-amber-900 bg-amber-400 hover:bg-amber-500 transition-colors"
           >
             <Check className="h-3.5 w-3.5" />
             Approve
@@ -703,7 +725,7 @@ export default function PayoutsPage() {
         {canPay && (
           <button
             onClick={requestBulkPay}
-            className="flex items-center gap-1.5 h-8 px-3 rounded-lg text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 transition-colors"
+            className="flex items-center gap-1.5 h-8 px-3 rounded-lg text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 transition-colors"
           >
             <Banknote className="h-3.5 w-3.5" />
             Pay
@@ -804,13 +826,13 @@ export default function PayoutsPage() {
           </Button>
         }
       />
-      <PageContent>
-        <div className="space-y-6">
+      <PageContent scrollable={false}>
+        <div className="flex flex-col h-full gap-4">
 
-          {/* Analytics + People */}
-          <div className="grid grid-cols-5 gap-5">
+          {/* Analytics + Payment History */}
+          <div className="grid grid-cols-5 gap-5 flex-shrink-0">
             {/* Left: Chart */}
-            <div className="col-span-3 bg-white rounded-xl border border-[#E4E7EB] px-6 py-5 flex flex-col h-[340px]">
+            <div className="col-span-3 bg-white rounded-xl border border-[#E4E7EB] px-6 py-5 flex flex-col h-[280px]">
               <div className="flex items-start justify-between mb-4">
                 <div>
                   <p className="text-[11px] text-gray-400 uppercase tracking-widest font-medium mb-1">Total Payouts</p>
@@ -862,276 +884,245 @@ export default function PayoutsPage() {
                       ]}
                       cursor={{ fill: "rgba(0,0,0,0.03)" }}
                     />
-                    <Bar dataKey="paid" stackId="a" fill="#34D399" radius={[0, 0, 0, 0]} />
+                    <Bar dataKey="paid" stackId="a" fill="#3B82F6" radius={[0, 0, 0, 0]} />
                     <Bar dataKey="pending" stackId="a" fill="#E5E7EB" radius={[3, 3, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </div>
 
-            {/* Right: Stats + People */}
-            <div className="col-span-2 flex flex-col gap-3 h-[340px]">
-              {/* 4 stat cards */}
-              <div className="grid grid-cols-4 gap-2">
-                {([
-                  { label: "Pending", color: "bg-amber-400", total: pendingTotal },
-                  { label: "To Pay", color: "bg-blue-400", total: readyTotal },
-                  { label: "Processing", color: "bg-violet-400", total: processingTotal },
-                  { label: "Paid", color: "bg-emerald-400", total: paidTotal },
-                ] as const).map(({ label, color, total }) => {
-                  return (
-                    <div
-                      key={label}
-                      className="bg-white rounded-xl border border-[#E4E7EB] px-3 py-2.5"
-                    >
-                      <div className="flex items-center gap-1.5 mb-0.5">
-                        <span className={`h-1.5 w-1.5 rounded-full ${color}`} />
-                        <p className="text-[10px] text-gray-400 uppercase tracking-widest font-medium">{label}</p>
-                      </div>
-                      <p className="text-base font-semibold text-gray-900 tabular-nums">
-                        {formatCurrency(total)}
-                      </p>
-                    </div>
-                  );
-                })}
+            {/* Right: Payment History */}
+            <div className="col-span-2 bg-white rounded-xl border border-[#E4E7EB] overflow-hidden flex flex-col h-[280px]">
+              <div className="px-4 py-3 border-b border-[#E4E7EB] flex items-center justify-between flex-shrink-0">
+                <p className="text-[13px] font-semibold text-gray-900">Payment History</p>
+                <p className="text-[11px] text-gray-400">{recentPaidPayouts.length} paid</p>
               </div>
-
-              {/* People list — click to filter table by member */}
-              <div className="bg-white rounded-xl border border-[#E4E7EB] overflow-hidden flex flex-col flex-1 min-h-0">
-                <div className="px-4 py-3 border-b border-[#E4E7EB] flex items-center justify-between">
-                  <p className="text-[13px] font-semibold text-gray-900">People</p>
-                  <p className="text-[11px] text-gray-400">{perPerson.length} contributor{perPerson.length !== 1 ? "s" : ""}</p>
-                </div>
-                <div className="flex-1 overflow-y-auto">
-                  {perPerson.map((person) => {
-                    const paidPercent = person.total > 0 ? (person.paid / person.total) * 100 : 0;
-                    return (
+              <div className="flex-1 overflow-hidden flex flex-col">
+                {recentPaidPayouts.length === 0 ? (
+                  <div className="flex items-center justify-center h-full">
+                    <p className="text-xs text-gray-400">No completed payments yet</p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-gray-100">
+                    {recentPaidPayouts.map((payout) => (
                       <button
-                        key={person.name}
-                        onClick={() => setSelectedPerson(person.name)}
-                        className="group w-full px-4 py-2.5 flex items-center gap-3 text-left transition-colors hover:bg-gray-50 cursor-pointer"
+                        key={payout.id}
+                        onClick={() => { setDetailMode("compact"); setDetailTab("details"); setSelectedPayout(payout); }}
+                        className="group w-full px-5 h-[54px] flex items-center gap-4 text-left transition-colors hover:bg-gray-50 cursor-pointer"
                       >
-                        <div className="h-7 w-7 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0 text-[10px] font-medium text-gray-500">
-                          {person.name.split(" ").map(n => n[0]).join("")}
+                        <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0 text-[10px] font-semibold text-gray-500">
+                          {payout.freelancer_name.split(" ").map(n => n[0]).join("")}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-[12px] font-medium text-gray-900 truncate">{person.name}</p>
-                          <div className="mt-1 h-1 rounded-full bg-gray-100 overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-emerald-400 transition-all"
-                              style={{ width: `${paidPercent}%` }}
-                            />
-                          </div>
+                          <p className="text-[13px] font-medium text-gray-900 truncate">{payout.freelancer_name}</p>
+                          <p className="text-[11px] text-gray-400 truncate">{payout.video_title}</p>
                         </div>
                         <div className="text-right flex-shrink-0">
-                          <p className="text-[12px] font-semibold text-gray-900 tabular-nums">{formatCurrency(person.total)}</p>
-                          {person.pending > 0 && (
-                            <p className="text-[10px] text-gray-400 tabular-nums">{formatCurrency(person.pending)} pending</p>
-                          )}
+                          <p className="text-sm font-semibold text-gray-900 tabular-nums">{formatCurrency(payout.amount)}</p>
+                          <p className="text-[11px] text-gray-400 tabular-nums mt-0.5">
+                            {new Date(payout.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                          </p>
                         </div>
                       </button>
-                    );
-                  })}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </div>
 
           {/* Main Card */}
-          <div className="bg-white rounded-xl border border-[#E4E7EB] overflow-hidden">
-            {/* Tabs + Filters */}
-            <div className="flex items-center px-5 py-3 border-b border-[#E4E7EB]">
-              {/* Tabs */}
-              <div className="flex items-center gap-1">
+          <div className="bg-white rounded-xl border border-[#E4E7EB] overflow-hidden flex flex-col flex-1 min-h-0">
+            {/* Filters */}
+            <div className="flex items-center gap-2 flex-wrap px-5 py-3 border-b border-[#E4E7EB] flex-shrink-0">
+              {/* Search */}
+              <div className="relative">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+                <input
+                  type="text"
+                  value={filterSearch}
+                  onChange={(e) => setFilterSearch(e.target.value)}
+                  placeholder="Search..."
+                  className="h-8 w-40 pl-8 pr-3 rounded-lg text-xs bg-gray-100 text-gray-600 border-0 placeholder:text-gray-400 hover:bg-gray-200 transition-colors focus:outline-none focus:ring-2 focus:ring-gray-900/10"
+                />
+              </div>
+
+              {/* Status Filter */}
+              <Popover>
+                <PopoverTrigger asChild>
+                  <button className={`flex items-center gap-1 h-8 px-3 rounded-lg text-xs font-medium transition-colors ${filterStatuses.size > 0
+                      ? "bg-gray-900 text-white"
+                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                    }`}>
+                    Status
+                    {filterStatuses.size > 0 ? (
+                      <span className="ml-0.5 h-4 min-w-[16px] px-1 rounded-full bg-white/20 text-[10px] font-semibold flex items-center justify-center">
+                        {filterStatuses.size}
+                      </span>
+                    ) : (
+                      <ChevronDown className="h-3 w-3 opacity-50" />
+                    )}
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-52 p-2">
+                  <div className="space-y-1">
+                    {allStatuses.map(({ value, label }) => (
+                      <button
+                        key={value}
+                        onClick={() => toggleFilterStatus(value)}
+                        className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md text-sm hover:bg-gray-50 transition-colors"
+                      >
+                        <Checkbox
+                          checked={filterStatuses.has(value)}
+                          onCheckedChange={() => toggleFilterStatus(value)}
+                          className="pointer-events-none"
+                        />
+                        <StatusBadge status={value} />
+                      </button>
+                    ))}
+                  </div>
+                </PopoverContent>
+              </Popover>
+
+              {/* Member Filter */}
+              <Popover>
+                <PopoverTrigger asChild>
+                  <button className={`flex items-center gap-1 h-8 px-3 rounded-lg text-xs font-medium transition-colors ${filterMembers.size > 0
+                      ? "bg-gray-900 text-white"
+                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                    }`}>
+                    Member
+                    {filterMembers.size > 0 ? (
+                      <span className="ml-0.5 h-4 min-w-[16px] px-1 rounded-full bg-white/20 text-[10px] font-semibold flex items-center justify-center">
+                        {filterMembers.size}
+                      </span>
+                    ) : (
+                      <ChevronDown className="h-3 w-3 opacity-50" />
+                    )}
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-56 p-2">
+                  <div className="space-y-1">
+                    {uniqueMembers.map((name) => (
+                      <button
+                        key={name}
+                        onClick={() => toggleFilterMember(name)}
+                        className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md text-sm hover:bg-gray-50 transition-colors"
+                      >
+                        <Checkbox
+                          checked={filterMembers.has(name)}
+                          onCheckedChange={() => toggleFilterMember(name)}
+                          className="pointer-events-none"
+                        />
+                        <div className="h-6 w-6 rounded-full bg-gray-100 flex items-center justify-center text-[9px] font-medium text-gray-500 flex-shrink-0">
+                          {name.split(" ").map(n => n[0]).join("")}
+                        </div>
+                        <span className="text-gray-700 truncate">{name}</span>
+                      </button>
+                    ))}
+                  </div>
+                </PopoverContent>
+              </Popover>
+
+              {/* Date Filter */}
+              <Popover>
+                <PopoverTrigger asChild>
+                  <button className={`flex items-center gap-1 h-8 px-3 rounded-lg text-xs font-medium transition-colors ${filterDateRange?.from
+                      ? "bg-gray-900 text-white"
+                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                    }`}>
+                    {filterDateRange?.from
+                      ? activePresetLabel || `${format(filterDateRange.from, "MMM d")}${filterDateRange.to ? ` – ${format(filterDateRange.to, "MMM d")}` : ""}`
+                      : "Date"
+                    }
+                    {!filterDateRange?.from && <ChevronDown className="h-3 w-3 opacity-50" />}
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-auto p-0">
+                  <div className="flex">
+                    {/* Presets sidebar */}
+                    <div className="w-[150px] border-r border-[#E4E7EB] p-2 flex flex-col gap-0.5">
+                      {datePresets.map((preset) => (
+                        <button
+                          key={preset.label}
+                          onClick={() => setFilterDateRange({ from: preset.from, to: preset.to })}
+                          className={`px-2.5 py-1.5 rounded-md text-[12px] font-medium text-left transition-colors ${activePresetLabel === preset.label
+                              ? "bg-gray-900 text-white"
+                              : "text-gray-600 hover:bg-gray-100"
+                            }`}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                      {filterDateRange?.from && (
+                        <>
+                          <div className="h-px bg-[#E4E7EB] my-1" />
+                          <button
+                            onClick={() => setFilterDateRange(undefined)}
+                            className="px-2.5 py-1.5 rounded-md text-[12px] font-medium text-red-500 hover:bg-red-50 transition-colors text-left"
+                          >
+                            Clear
+                          </button>
+                        </>
+                      )}
+                    </div>
+                    {/* Calendar */}
+                    <div>
+                      {filterDateRange?.from && (
+                        <div className="px-3 pt-2.5 pb-0">
+                          <p className="text-[11px] text-gray-400 font-medium">
+                            {format(filterDateRange.from, "MMM d, yyyy")}
+                            {filterDateRange.to && filterDateRange.to.getTime() !== filterDateRange.from.getTime()
+                              ? ` – ${format(filterDateRange.to, "MMM d, yyyy")}`
+                              : ""}
+                          </p>
+                        </div>
+                      )}
+                      <Calendar
+                        mode="range"
+                        selected={filterDateRange}
+                        onSelect={setFilterDateRange}
+                        numberOfMonths={2}
+                      />
+                    </div>
+                  </div>
+                </PopoverContent>
+              </Popover>
+
+              {/* View toggle */}
+              <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-0.5 ml-auto">
                 {([
                   { key: "all" as ViewTab, label: "All" },
-                  { key: "needs_review" as ViewTab, label: "Needs Review", icon: Clock },
-                  { key: "ready" as ViewTab, label: "Ready to Pay", icon: Banknote },
-                  { key: "history" as ViewTab, label: "History", icon: History },
-                ]).map(({ key, label, icon: Icon }) => (
+                  { key: "needs_review" as ViewTab, label: "Needs Review" },
+                  { key: "ready" as ViewTab, label: "Ready to Pay" },
+                  { key: "history" as ViewTab, label: "History" },
+                ]).map(({ key, label }) => (
                   <button
                     key={key}
                     onClick={() => handleTabChange(key)}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${viewTab === key
-                        ? "bg-gray-100 text-gray-900"
-                        : "text-gray-400 hover:text-gray-600 hover:bg-gray-50"
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${viewTab === key
+                        ? "bg-white text-gray-900 shadow-sm"
+                        : "text-gray-400 hover:text-gray-600"
                       }`}
                   >
-                    {Icon && <Icon className="h-3.5 w-3.5" />}
                     {label}
-                    {tabCounts[key] > 0 && (
-                      <span className={`ml-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full min-w-[18px] text-center ${viewTab === key ? "bg-gray-200 text-gray-700" : "bg-gray-100 text-gray-400"
-                        }`}>
-                        {tabCounts[key]}
-                      </span>
-                    )}
                   </button>
                 ))}
               </div>
 
-              {/* Divider */}
-              <div className="h-5 w-px bg-[#E4E7EB] mx-3" />
-
-              {/* Filters */}
-              <div className="flex items-center gap-1.5 ml-auto">
-                <span className="text-[11px] text-gray-400 font-medium mr-1">Filter</span>
-
-                {/* Status Filter */}
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <button className={`flex items-center gap-1 h-7 px-2.5 rounded-md text-[12px] font-medium transition-colors border ${filterStatuses.size > 0
-                        ? "bg-gray-900 text-white border-gray-900"
-                        : "bg-gray-50 text-gray-600 border-[#E4E7EB] hover:bg-gray-100"
-                      }`}>
-                      Status
-                      {filterStatuses.size > 0 ? (
-                        <span className="ml-0.5 h-4 min-w-[16px] px-1 rounded-full bg-white/20 text-[10px] font-semibold flex items-center justify-center">
-                          {filterStatuses.size}
-                        </span>
-                      ) : (
-                        <ChevronDown className="h-3 w-3 opacity-50" />
-                      )}
-                    </button>
-                  </PopoverTrigger>
-                  <PopoverContent align="end" className="w-52 p-2">
-                    <div className="space-y-1">
-                      {allStatuses.map(({ value, label }) => (
-                        <button
-                          key={value}
-                          onClick={() => toggleFilterStatus(value)}
-                          className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md text-sm hover:bg-gray-50 transition-colors"
-                        >
-                          <Checkbox
-                            checked={filterStatuses.has(value)}
-                            onCheckedChange={() => toggleFilterStatus(value)}
-                            className="pointer-events-none"
-                          />
-                          <StatusBadge status={value} />
-                        </button>
-                      ))}
-                    </div>
-                  </PopoverContent>
-                </Popover>
-
-                {/* Member Filter */}
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <button className={`flex items-center gap-1 h-7 px-2.5 rounded-md text-[12px] font-medium transition-colors border ${filterMembers.size > 0
-                        ? "bg-gray-900 text-white border-gray-900"
-                        : "bg-gray-50 text-gray-600 border-[#E4E7EB] hover:bg-gray-100"
-                      }`}>
-                      Member
-                      {filterMembers.size > 0 ? (
-                        <span className="ml-0.5 h-4 min-w-[16px] px-1 rounded-full bg-white/20 text-[10px] font-semibold flex items-center justify-center">
-                          {filterMembers.size}
-                        </span>
-                      ) : (
-                        <ChevronDown className="h-3 w-3 opacity-50" />
-                      )}
-                    </button>
-                  </PopoverTrigger>
-                  <PopoverContent align="end" className="w-56 p-2">
-                    <div className="space-y-1">
-                      {uniqueMembers.map((name) => (
-                        <button
-                          key={name}
-                          onClick={() => toggleFilterMember(name)}
-                          className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md text-sm hover:bg-gray-50 transition-colors"
-                        >
-                          <Checkbox
-                            checked={filterMembers.has(name)}
-                            onCheckedChange={() => toggleFilterMember(name)}
-                            className="pointer-events-none"
-                          />
-                          <div className="h-6 w-6 rounded-full bg-gray-100 flex items-center justify-center text-[9px] font-medium text-gray-500 flex-shrink-0">
-                            {name.split(" ").map(n => n[0]).join("")}
-                          </div>
-                          <span className="text-gray-700 truncate">{name}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </PopoverContent>
-                </Popover>
-
-                {/* Date Filter */}
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <button className={`flex items-center gap-1 h-7 px-2.5 rounded-md text-[12px] font-medium transition-colors border ${filterDateRange?.from
-                        ? "bg-gray-900 text-white border-gray-900"
-                        : "bg-gray-50 text-gray-600 border-[#E4E7EB] hover:bg-gray-100"
-                      }`}>
-                      {filterDateRange?.from
-                        ? activePresetLabel || `${format(filterDateRange.from, "MMM d")}${filterDateRange.to ? ` – ${format(filterDateRange.to, "MMM d")}` : ""}`
-                        : "Date"
-                      }
-                      {!filterDateRange?.from && <ChevronDown className="h-3 w-3 opacity-50" />}
-                    </button>
-                  </PopoverTrigger>
-                  <PopoverContent align="end" className="w-auto p-0">
-                    <div className="flex">
-                      {/* Presets sidebar */}
-                      <div className="w-[150px] border-r border-[#E4E7EB] p-2 flex flex-col gap-0.5">
-                        {datePresets.map((preset) => (
-                          <button
-                            key={preset.label}
-                            onClick={() => setFilterDateRange({ from: preset.from, to: preset.to })}
-                            className={`px-2.5 py-1.5 rounded-md text-[12px] font-medium text-left transition-colors ${activePresetLabel === preset.label
-                                ? "bg-gray-900 text-white"
-                                : "text-gray-600 hover:bg-gray-100"
-                              }`}
-                          >
-                            {preset.label}
-                          </button>
-                        ))}
-                        {filterDateRange?.from && (
-                          <>
-                            <div className="h-px bg-[#E4E7EB] my-1" />
-                            <button
-                              onClick={() => setFilterDateRange(undefined)}
-                              className="px-2.5 py-1.5 rounded-md text-[12px] font-medium text-red-500 hover:bg-red-50 transition-colors text-left"
-                            >
-                              Clear
-                            </button>
-                          </>
-                        )}
-                      </div>
-                      {/* Calendar */}
-                      <div>
-                        {filterDateRange?.from && (
-                          <div className="px-3 pt-2.5 pb-0">
-                            <p className="text-[11px] text-gray-400 font-medium">
-                              {format(filterDateRange.from, "MMM d, yyyy")}
-                              {filterDateRange.to && filterDateRange.to.getTime() !== filterDateRange.from.getTime()
-                                ? ` – ${format(filterDateRange.to, "MMM d, yyyy")}`
-                                : ""}
-                            </p>
-                          </div>
-                        )}
-                        <Calendar
-                          mode="range"
-                          selected={filterDateRange}
-                          onSelect={setFilterDateRange}
-                          numberOfMonths={2}
-                        />
-                      </div>
-                    </div>
-                  </PopoverContent>
-                </Popover>
-
-                {/* Clear filters */}
-                {hasActiveFilters && (
-                  <button
-                    onClick={clearAllFilters}
-                    className="flex items-center gap-1 h-7 px-2 rounded-md text-[12px] font-medium text-red-500 hover:text-red-600 hover:bg-red-50 transition-colors"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
+              {/* Clear all */}
+              {hasActiveFilters && (
+                <button
+                  onClick={clearAllFilters}
+                  className="h-8 px-3 rounded-lg text-xs font-medium text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-colors"
+                >
+                  Clear filters
+                </button>
+              )}
             </div>
 
             {/* Table Header */}
-            <div className="grid grid-cols-[auto_auto_1fr_auto_auto_auto_auto_auto] items-center gap-4 px-5 py-2.5 border-b border-[#E4E7EB] bg-gray-50/50">
+            <div className="grid grid-cols-[auto_auto_1fr_auto_auto_auto_auto_auto] items-center gap-4 px-5 py-2.5 border-b border-[#E4E7EB] bg-gray-50/50 flex-shrink-0">
               <div
                 className="w-5 -my-2.5 py-2.5 flex items-center cursor-pointer"
                 onClick={() => toggleAll()}
@@ -1152,134 +1143,180 @@ export default function PayoutsPage() {
             </div>
 
             {/* Content */}
-            {currentPayouts.length === 0 ? (
-              <div className="py-20 text-center">
-                <p className="text-sm text-gray-400">
-                  {hasActiveFilters
-                    ? "No payouts match your filters"
-                    : viewTab === "history"
-                      ? "No payout history yet"
-                      : viewTab === "needs_review"
-                        ? "No payouts need review"
-                        : viewTab === "ready"
-                          ? "No payouts ready to pay"
-                          : "No payouts yet"}
-                </p>
-              </div>
-            ) : (
-              <div>
-                {currentPayouts.map((payout) => (
-                  <div
-                    key={payout.id}
-                    className={`grid grid-cols-[auto_auto_1fr_auto_auto_auto_auto_auto] items-center gap-4 px-5 py-3 hover:bg-gray-50/50 transition-colors border-b border-gray-50 last:border-b-0 cursor-pointer ${isSelected(payout.id) ? "bg-gray-50/50" : ""
-                      }`}
-                    onClick={(e) => {
-                      if (selectedCount > 0) {
-                        toggleItem(payout.id, e);
-                      } else {
-                        setSelectedPayout(payout);
-                      }
-                    }}
-                  >
-                    {/* Checkbox + Avatar selection target */}
+            <div className="flex-1 min-h-0 overflow-y-auto">
+              {currentPayouts.length === 0 ? (
+                <div className="py-20 text-center">
+                  <p className="text-sm text-gray-400">
+                    {hasActiveFilters
+                      ? "No payouts match your filters"
+                      : viewTab === "history"
+                        ? "No payout history yet"
+                        : viewTab === "needs_review"
+                          ? "No payouts need review"
+                          : viewTab === "ready"
+                            ? "No payouts ready to pay"
+                            : "No payouts yet"}
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  {currentPayouts.map((payout) => (
                     <div
-                      className="col-span-2 -my-3 py-3 -ml-5 pl-5 flex items-center gap-4 cursor-pointer"
-                      onClick={(e) => { e.stopPropagation(); toggleItem(payout.id, e); }}
+                      key={payout.id}
+                      className={`grid grid-cols-[auto_auto_1fr_auto_auto_auto_auto_auto] items-center gap-4 px-5 py-3 hover:bg-gray-50/50 transition-colors border-b border-gray-50 last:border-b-0 cursor-pointer ${isSelected(payout.id) ? "bg-gray-50/50" : ""
+                        }`}
+                      onClick={(e) => {
+                        if (selectedCount > 0) {
+                          toggleItem(payout.id, e);
+                        } else {
+                          setDetailMode("full");
+                          setDetailTab("details");
+                          setSelectedPayout(payout);
+                        }
+                      }}
                     >
-                      <Checkbox
-                        checked={isSelected(payout.id)}
-                        onCheckedChange={() => toggleItem(payout.id)}
-                        onClick={(e) => e.stopPropagation()}
-                      />
-                      <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center text-[11px] font-medium text-gray-500 flex-shrink-0">
-                        {payout.freelancer_name.split(" ").map(n => n[0]).join("")}
+                      {/* Checkbox + Avatar selection target */}
+                      <div
+                        className="col-span-2 -my-3 py-3 -ml-5 pl-5 flex items-center gap-4 cursor-pointer"
+                        onClick={(e) => { e.stopPropagation(); toggleItem(payout.id, e); }}
+                      >
+                        <Checkbox
+                          checked={isSelected(payout.id)}
+                          onCheckedChange={() => toggleItem(payout.id)}
+                          onClick={(e) => e.stopPropagation()}
+                        />
+                        <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center text-[11px] font-medium text-gray-500 flex-shrink-0">
+                          {payout.freelancer_name.split(" ").map(n => n[0]).join("")}
+                        </div>
                       </div>
-                    </div>
 
-                    {/* Info */}
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-medium text-gray-900 truncate">{payout.freelancer_name}</p>
-                      <p className="text-[12px] text-gray-400 truncate mt-0.5">
-                        {payout.video_title}
-                        {payout.type === "bonus" && <span className="ml-1.5 text-gray-300">&middot; bonus</span>}
-                      </p>
-                      {payout.status === "denied" && payout.deny_reason && (
-                        <p className="text-[11px] text-red-400 truncate mt-0.5">
-                          Reason: {payout.deny_reason}
+                      {/* Info */}
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-medium text-gray-900 truncate">{payout.freelancer_name}</p>
+                        <p className="text-[12px] text-gray-400 truncate mt-0.5">
+                          {payout.video_title}
+                          {payout.type === "bonus" && <span className="ml-1.5 text-gray-300">&middot; bonus</span>}
                         </p>
-                      )}
-                    </div>
+                        {payout.status === "denied" && payout.deny_reason && (
+                          <p className="text-[11px] text-red-400 truncate mt-0.5">
+                            Reason: {payout.deny_reason}
+                          </p>
+                        )}
+                      </div>
 
-                    {/* Amount */}
-                    <p className="text-[13px] font-semibold text-gray-900 tabular-nums w-16 text-right">
-                      {formatCurrency(payout.amount)}
-                    </p>
+                      {/* Amount */}
+                      <p className="text-[13px] font-semibold text-gray-900 tabular-nums w-16 text-right">
+                        {formatCurrency(payout.amount)}
+                      </p>
 
-                    {/* Date */}
-                    <p className="text-[12px] text-gray-400 w-14 text-right tabular-nums">
-                      {formatDate(payout.created_at)}
-                    </p>
+                      {/* Date */}
+                      <p className="text-[12px] text-gray-400 w-14 text-right tabular-nums">
+                        {formatDate(payout.created_at)}
+                      </p>
 
-                    {/* Status */}
-                    <div className="w-24 flex justify-center">
-                      <StatusBadge status={payout.status} />
-                    </div>
+                      {/* Status */}
+                      <div className="w-24 flex justify-center">
+                        <StatusBadge status={payout.status} />
+                      </div>
 
-                    {/* Actions */}
-                    <div className="w-[130px] flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-                      {payout.status === "pending_approval" && (
-                        <>
-                          <Button
-                            size="sm"
-                            className="h-7 px-3 text-xs bg-amber-100 text-amber-800 hover:bg-amber-200 shadow-none border border-amber-200"
-                            onClick={() => requestApprove(payout.id, payout.freelancer_name, payout.amount)}
-                          >
-                            Approve
-                          </Button>
+                      {/* Actions */}
+                      <div className="w-[130px] flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+                        {payout.status === "pending_approval" && (
+                          <>
+                            <Button
+                              size="sm"
+                              className="h-7 px-3 text-xs bg-amber-100 text-amber-800 hover:bg-amber-200 shadow-none border border-amber-200"
+                              onClick={() => requestApprove(payout.id, payout.freelancer_name, payout.amount)}
+                            >
+                              Approve
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-3 text-xs text-gray-500 border-[#E4E7EB] hover:text-red-600 hover:border-red-200 hover:bg-red-50 shadow-none"
+                              onClick={() => requestDeny(payout.id, payout.freelancer_name, payout.amount)}
+                            >
+                              Deny
+                            </Button>
+                          </>
+                        )}
+                        {payout.status === "approved_unpaid" && (
+                          <>
+                            <Button
+                              size="sm"
+                              className="h-7 px-3 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-none"
+                              onClick={() => requestPay(payout.id, payout.freelancer_name, payout.amount)}
+                            >
+                              Pay Now
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-3 text-xs text-gray-500 border-[#E4E7EB] hover:text-red-600 hover:border-red-200 hover:bg-red-50 shadow-none"
+                              onClick={() => requestRevoke(payout.id, payout.freelancer_name, payout.amount)}
+                            >
+                              Revoke
+                            </Button>
+                          </>
+                        )}
+                        {payout.status === "pending_payout" && (
                           <Button
                             size="sm"
                             variant="outline"
                             className="h-7 px-3 text-xs text-gray-500 border-[#E4E7EB] hover:text-red-600 hover:border-red-200 hover:bg-red-50 shadow-none"
-                            onClick={() => requestDeny(payout.id, payout.freelancer_name, payout.amount)}
+                            onClick={() => requestCancel(payout.id, payout.freelancer_name, payout.amount)}
                           >
-                            Deny
+                            Cancel
                           </Button>
-                        </>
-                      )}
-                      {payout.status === "approved_unpaid" && (
-                        <Button
-                          size="sm"
-                          className="h-7 px-3 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-none"
-                          onClick={() => requestPay(payout.id, payout.freelancer_name, payout.amount)}
-                        >
-                          Pay Now
-                        </Button>
-                      )}
-                    </div>
+                        )}
+                      </div>
 
-                    {/* 3-dot menu */}
-                    <div className="w-8" onClick={(e) => e.stopPropagation()}>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 text-gray-400 hover:text-gray-700"
-                          >
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="min-w-[160px]">
-                          <DropdownMenuItem onClick={() => setSelectedPayout(payout)}>
-                            View details
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                      {/* 3-dot menu */}
+                      <div className="w-8" onClick={(e) => e.stopPropagation()}>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 text-gray-400 hover:text-gray-700"
+                            >
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="min-w-[160px]">
+                            <DropdownMenuItem onClick={() => { setDetailMode("full"); setDetailTab("details"); setSelectedPayout(payout); }}>
+                              View details
+                            </DropdownMenuItem>
+                            {payout.status === "approved_unpaid" && (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  className="text-red-600 focus:text-red-600"
+                                  onClick={() => requestRevoke(payout.id, payout.freelancer_name, payout.amount)}
+                                >
+                                  Revoke approval
+                                </DropdownMenuItem>
+                              </>
+                            )}
+                            {payout.status === "pending_payout" && (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  className="text-red-600 focus:text-red-600"
+                                  onClick={() => requestCancel(payout.id, payout.freelancer_name, payout.amount)}
+                                >
+                                  Cancel payment
+                                </DropdownMenuItem>
+                              </>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -1289,6 +1326,17 @@ export default function PayoutsPage() {
           onClose={() => setBonusModalOpen(false)}
           onSubmit={handleAddPayout}
           projectId={currentProjectId}
+        />
+
+        {/* Pay Method Modal */}
+        <PayMethodModal
+          isOpen={!!payMethodTarget}
+          onClose={() => setPayMethodTarget(null)}
+          payoutName={payMethodTarget?.name || ""}
+          payoutAmount={payMethodTarget?.amount || 0}
+          walletBalance={MOCK_WALLET_SUMMARY.balance}
+          onSelectWallet={handlePayViaWallet}
+          onSelectStripe={handlePayViaStripe}
         />
 
         {/* Shared Selection Toolbar */}
@@ -1306,7 +1354,7 @@ export default function PayoutsPage() {
 
         {/* Confirmation Dialog */}
         <AlertDialog open={!!confirmAction} onOpenChange={(open) => !open && setConfirmAction(null)}>
-          <AlertDialogContent>
+          <AlertDialogContent onClose={() => setConfirmAction(null)}>
             <AlertDialogHeader>
               <AlertDialogTitle>{confirmAction?.title}</AlertDialogTitle>
               <AlertDialogDescription>{confirmAction?.description}</AlertDialogDescription>
@@ -1329,13 +1377,19 @@ export default function PayoutsPage() {
         {/* Deny Dialog with Reason */}
         <Dialog open={!!denyTarget} onOpenChange={(open) => { if (!open) { setDenyTarget(null); setDenyReason(""); } }}>
           <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
-            <DialogTitle className="sr-only">Deny Payout</DialogTitle>
-            <DialogDescription className="sr-only">Deny a payout and provide a reason.</DialogDescription>
+            <DialogTitle className="sr-only">
+              {denyTarget?.context === "revoke" ? "Revoke Approval" : denyTarget?.context === "cancel" ? "Cancel Payment" : "Deny Payout"}
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              {denyTarget?.context === "revoke" ? "Revoke an approved payout and provide a reason." : denyTarget?.context === "cancel" ? "Cancel a processing payment and provide a reason." : "Deny a payout and provide a reason."}
+            </DialogDescription>
 
             {/* Header */}
             <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
               <div className="flex-1">
-                <h2 className="text-lg font-semibold text-gray-900">Deny Payout</h2>
+                <h2 className="text-lg font-semibold text-gray-900">
+                  {denyTarget?.context === "revoke" ? "Revoke Approval" : denyTarget?.context === "cancel" ? "Cancel Payment" : "Deny Payout"}
+                </h2>
                 <p className="text-sm text-gray-500">
                   {denyTarget ? `${formatCurrency(denyTarget.amount)} for ${denyTarget.name}` : ""}
                 </p>
@@ -1345,7 +1399,11 @@ export default function PayoutsPage() {
             {/* Content */}
             <div className="px-5 py-4 space-y-4">
               <p className="text-sm text-gray-500">
-                This payout will be denied and the freelancer will be notified. This action cannot be undone.
+                {denyTarget?.context === "revoke"
+                  ? "This will revoke the approval and move the payout back to denied. The freelancer will be notified."
+                  : denyTarget?.context === "cancel"
+                    ? "This will cancel the in-progress payment and move the payout to denied. The freelancer will be notified."
+                    : "This payout will be denied and the freelancer will be notified. This action cannot be undone."}
               </p>
 
               <div>
@@ -1356,7 +1414,13 @@ export default function PayoutsPage() {
                   id="deny-reason"
                   value={denyReason}
                   onChange={(e) => setDenyReason(e.target.value)}
-                  placeholder="Let them know why this was denied..."
+                  placeholder={
+                    denyTarget?.context === "revoke"
+                      ? "Reason for revoking approval..."
+                      : denyTarget?.context === "cancel"
+                        ? "Reason for cancelling payment..."
+                        : "Let them know why this was denied..."
+                  }
                   rows={3}
                   autoFocus
                   className="w-full rounded-lg border border-[#E4E7EB] bg-white px-3.5 py-2.5 text-sm shadow-sm placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary resize-none"
@@ -1381,111 +1445,95 @@ export default function PayoutsPage() {
                 onClick={confirmDeny}
                 disabled={!denyReason.trim()}
               >
-                Deny Payout
+                {denyTarget?.context === "revoke" ? "Revoke Approval" : denyTarget?.context === "cancel" ? "Cancel Payment" : "Deny Payout"}
               </Button>
             </div>
           </DialogContent>
         </Dialog>
 
         {/* Payout Detail Modal */}
-        <Dialog open={!!selectedPayout} onOpenChange={(open) => { if (!open) { setSelectedPayout(null); setDetailTab("details"); } }}>
-          <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+        <Dialog open={!!selectedPayout} onOpenChange={(open) => { if (!open) setSelectedPayout(null); }}>
+          <DialogContent className={`p-0 gap-0 overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl ${detailMode === "full" ? "max-w-2xl" : "max-w-md"}`}>
             <DialogTitle className="sr-only">Payout Details</DialogTitle>
             <DialogDescription className="sr-only">View payout details and take action.</DialogDescription>
 
             {selectedPayout && (
               <>
-                {/* Hero header */}
-                <div className="px-7 pt-7 pb-6">
-                  <div className="flex items-start gap-4">
-                    <div className="h-12 w-12 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0 text-sm font-semibold text-gray-600">
-                      {selectedPayout.freelancer_name.split(" ").map(n => n[0]).join("")}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2.5">
-                        <h2 className="text-lg font-semibold text-gray-900">{selectedPayout.freelancer_name}</h2>
-                        <StatusBadge status={selectedPayout.status} />
-                      </div>
-                      <p className="text-sm text-gray-500 truncate mt-1">{selectedPayout.video_title}</p>
-                    </div>
+                {/* Header */}
+                <div className="flex items-center gap-4 pl-7 pr-14 pt-6 pb-5">
+                  <div className="h-11 w-11 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0 text-sm font-semibold text-gray-600">
+                    {selectedPayout.freelancer_name.split(" ").map(n => n[0]).join("")}
                   </div>
-                  <div className="mt-6 flex items-baseline gap-2.5">
-                    <p className="text-3xl font-bold text-gray-900 tabular-nums">{formatCurrency(selectedPayout.amount)}</p>
-                    <p className="text-sm text-gray-400">
-                      {new Date(selectedPayout.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-                    </p>
+                  <div className="flex-1 min-w-0">
+                    <h2 className="text-base font-semibold text-gray-900">{selectedPayout.freelancer_name}</h2>
+                    <p className="text-xl font-bold text-gray-900 tabular-nums mt-0.5">{formatCurrency(selectedPayout.amount)}</p>
+                    <p className="text-[13px] text-gray-400 truncate mt-0.5">{selectedPayout.video_title}</p>
                   </div>
                 </div>
 
-                {/* Tabs */}
-                <div className="flex items-center gap-5 px-7 border-b border-[#E4E7EB]">
-                  {(["details", "history"] as const).map((tab) => (
-                    <button
-                      key={tab}
-                      onClick={() => setDetailTab(tab)}
-                      className={`pb-3 text-[13px] font-medium transition-colors border-b-2 -mb-px ${detailTab === tab
-                          ? "border-gray-900 text-gray-900"
-                          : "border-transparent text-gray-400 hover:text-gray-600"
-                        }`}
-                    >
-                      {tab === "details" ? "Details" : `History (${freelancerHistory.length})`}
-                    </button>
-                  ))}
-                </div>
+                {/* Tab bar (only for full mode) */}
+                {detailMode === "full" && (
+                  <div className="flex items-center gap-0 px-7 border-b border-[#E4E7EB]">
+                    {(["details", "history"] as const).map((tab) => (
+                      <button
+                        key={tab}
+                        onClick={() => setDetailTab(tab)}
+                        className={`px-4 py-2.5 text-[13px] font-medium border-b-2 transition-colors -mb-px ${detailTab === tab
+                            ? "border-gray-900 text-gray-900"
+                            : "border-transparent text-gray-400 hover:text-gray-600"
+                          }`}
+                      >
+                        {tab === "details" ? "Details" : "History"}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
-                {/* Tab Content */}
-                {detailTab === "details" ? (
-                  <div className="px-7 py-6">
-                    <div className="space-y-5">
-                      <div className="grid grid-cols-2 gap-x-6 gap-y-5">
-                        <div>
-                          <p className="text-[11px] uppercase tracking-wider text-gray-400 font-medium mb-1.5">Email</p>
-                          <p className="text-sm text-gray-900">{selectedPayout.freelancer_email}</p>
-                        </div>
-                        <div>
-                          <p className="text-[11px] uppercase tracking-wider text-gray-400 font-medium mb-1.5">Type</p>
-                          <p className="text-sm text-gray-900 capitalize">{selectedPayout.type}</p>
-                        </div>
-                        <div>
-                          <p className="text-[11px] uppercase tracking-wider text-gray-400 font-medium mb-1.5">Date</p>
-                          <p className="text-sm text-gray-900">
-                            {new Date(selectedPayout.created_at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-[11px] uppercase tracking-wider text-gray-400 font-medium mb-1.5">Status</p>
-                          <StatusBadge status={selectedPayout.status} />
-                        </div>
+                {/* Content */}
+                {(detailMode === "compact" || detailTab === "details") ? (
+                  /* Details tab / Compact mode */
+                  <div className="px-7 py-5">
+                    <div className="space-y-4">
+                      <div>
+                        <p className="text-[11px] text-gray-400 mb-1">Email</p>
+                        <p className="text-[13px] text-gray-900">{selectedPayout.freelancer_email}</p>
                       </div>
-                      {selectedPayout.status === "denied" && selectedPayout.deny_reason && (
-                        <div className="rounded-lg bg-red-50 border border-red-100 px-4 py-3.5">
-                          <p className="text-[11px] uppercase tracking-wider text-red-400 font-medium mb-1.5">Deny Reason</p>
-                          <p className="text-sm text-red-700">{selectedPayout.deny_reason}</p>
-                        </div>
-                      )}
+                      <div>
+                        <p className="text-[11px] text-gray-400 mb-1">Type</p>
+                        <p className="text-[13px] text-gray-900 capitalize">{selectedPayout.type}</p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-gray-400 mb-1">Date</p>
+                        <p className="text-[13px] text-gray-900">
+                          {new Date(selectedPayout.created_at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
+                        </p>
+                      </div>
                     </div>
+                    {selectedPayout.status === "denied" && selectedPayout.deny_reason && (
+                      <div className="mt-4 rounded-lg bg-red-50 border border-red-100 px-3.5 py-3">
+                        <p className="text-[11px] text-red-400 mb-1">Deny Reason</p>
+                        <p className="text-[13px] text-red-700">{selectedPayout.deny_reason}</p>
+                      </div>
+                    )}
                   </div>
                 ) : (
-                  <div className="px-7 py-6">
+                  /* History tab */
+                  <div className="px-5 py-4">
                     {freelancerHistory.length === 0 ? (
-                      <div className="text-center py-10">
-                        <p className="text-sm text-gray-400">No previous payments for {selectedPayout.freelancer_name}</p>
+                      <div className="flex items-center justify-center py-10">
+                        <p className="text-xs text-gray-400">No previous payments</p>
                       </div>
                     ) : (
-                      <div>
-                        {freelancerHistory.map((entry, i) => (
-                          <div key={entry.id} className={`flex items-center justify-between py-3.5 ${i < freelancerHistory.length - 1 ? "border-b border-[#E4E7EB]" : ""}`}>
-                            <div className="min-w-0 flex-1">
+                      <div className="space-y-0">
+                        {freelancerHistory.map((entry) => (
+                          <div key={entry.id} className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors">
+                            <div className="flex-1 min-w-0">
                               <p className="text-[13px] font-medium text-gray-900 truncate">{entry.video_title}</p>
-                              <p className="text-[12px] text-gray-400 mt-1">
-                                {new Date(entry.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-                                {entry.type === "bonus" && <span className="ml-1.5 text-gray-300">&middot; bonus</span>}
-                              </p>
                             </div>
-                            <div className="flex items-center gap-3 ml-4">
-                              <p className="text-[13px] font-semibold text-gray-900 tabular-nums">{formatCurrency(entry.amount)}</p>
-                              <StatusBadge status={entry.status} />
-                            </div>
+                            <p className="text-[13px] text-gray-500 tabular-nums flex-shrink-0">
+                              {new Date(entry.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                            </p>
+                            <p className="text-[14px] font-semibold text-gray-900 tabular-nums flex-shrink-0 w-16 text-right">{formatCurrency(entry.amount)}</p>
                           </div>
                         ))}
                       </div>
@@ -1524,30 +1572,58 @@ export default function PayoutsPage() {
                       </>
                     )}
                     {selectedPayout.status === "approved_unpaid" && (
-                      <Button
-                        size="sm"
-                        className="bg-gray-900 text-white hover:bg-gray-800 shadow-none"
-                        onClick={() => {
-                          const p = selectedPayout;
-                          setSelectedPayout(null);
-                          requestPay(p.id, p.freelancer_name, p.amount);
-                        }}
-                      >
-                        Pay Now
-                      </Button>
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-gray-500 border border-gray-200 hover:text-red-600 hover:border-red-200 hover:bg-red-50"
+                          onClick={() => {
+                            const p = selectedPayout;
+                            setSelectedPayout(null);
+                            requestRevoke(p.id, p.freelancer_name, p.amount);
+                          }}
+                        >
+                          Revoke Approval
+                        </Button>
+                        <Button
+                          size="sm"
+                          className="bg-gray-900 text-white hover:bg-gray-800 shadow-none"
+                          onClick={() => {
+                            const p = selectedPayout;
+                            setSelectedPayout(null);
+                            requestPay(p.id, p.freelancer_name, p.amount);
+                          }}
+                        >
+                          Pay Now
+                        </Button>
+                      </>
                     )}
                     {selectedPayout.status === "pending_payout" && (
-                      <Button
-                        size="sm"
-                        className="bg-gray-900 text-white hover:bg-gray-800 shadow-none"
-                        onClick={() => {
-                          const p = selectedPayout;
-                          setSelectedPayout(null);
-                          requestConfirmPaid(p.id, p.freelancer_name, p.amount);
-                        }}
-                      >
-                        Confirm Paid
-                      </Button>
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-gray-500 border border-gray-200 hover:text-red-600 hover:border-red-200 hover:bg-red-50"
+                          onClick={() => {
+                            const p = selectedPayout;
+                            setSelectedPayout(null);
+                            requestCancel(p.id, p.freelancer_name, p.amount);
+                          }}
+                        >
+                          Cancel Payment
+                        </Button>
+                        <Button
+                          size="sm"
+                          className="bg-gray-900 text-white hover:bg-gray-800 shadow-none"
+                          onClick={() => {
+                            const p = selectedPayout;
+                            setSelectedPayout(null);
+                            requestConfirmPaid(p.id, p.freelancer_name, p.amount);
+                          }}
+                        >
+                          Confirm Paid
+                        </Button>
+                      </>
                     )}
                   </div>
                 )}
@@ -1599,7 +1675,7 @@ export default function PayoutsPage() {
                     {personPayouts.map((entry, i) => (
                       <button
                         key={entry.id}
-                        onClick={() => { setSelectedPerson(null); setSelectedPayout(entry); }}
+                        onClick={() => { setSelectedPerson(null); setDetailMode("full"); setDetailTab("details"); setSelectedPayout(entry); }}
                         className={`group w-full px-7 py-3.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors ${i < personPayouts.length - 1 ? "border-b border-gray-100" : ""
                           }`}
                       >

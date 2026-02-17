@@ -26,7 +26,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Hash, Users, Calendar, User, Crown,
-  UserPlus, UserMinus, Pencil, Check, X, Loader2, Globe
+  UserPlus, UserMinus, Pencil, Check, X, Loader2, Globe, ChevronDown
 } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
@@ -51,6 +51,7 @@ interface UserPresenceInfo {
   user_id: string;
   timezone?: string;
   online_at?: string;
+  availability?: Record<string, { enabled: boolean; start: string; end: string }>;
 }
 
 interface ChannelInfoModalProps {
@@ -308,8 +309,8 @@ export function ChannelInfoModal({
           <button
             onClick={() => setActiveTab("about")}
             className={`py-2.5 text-[13px] font-medium transition-colors border-b-2 -mb-px mr-6 ${activeTab === "about"
-                ? "border-gray-900 text-gray-900"
-                : "border-transparent text-gray-400 hover:text-gray-600"
+              ? "border-gray-900 text-gray-900"
+              : "border-transparent text-gray-400 hover:text-gray-600"
               }`}
           >
             About
@@ -317,8 +318,8 @@ export function ChannelInfoModal({
           <button
             onClick={() => setActiveTab("members")}
             className={`py-2.5 text-[13px] font-medium transition-colors border-b-2 -mb-px ${activeTab === "members"
-                ? "border-gray-900 text-gray-900"
-                : "border-transparent text-gray-400 hover:text-gray-600"
+              ? "border-gray-900 text-gray-900"
+              : "border-transparent text-gray-400 hover:text-gray-600"
               }`}
           >
             Members
@@ -451,78 +452,19 @@ export function ChannelInfoModal({
               )}
 
               {/* Member list */}
-              {channelMembers.map((member: any) => {
-                const memberOnline = isOnline(member.user_id);
-                const memberPresence = getUserPresence(member.user_id);
-                const formatTz = (tz: string) => {
-                  const parts = tz.split("/");
-                  return parts[parts.length - 1].replace(/_/g, " ");
-                };
-
-                return (
-                  <div
-                    key={member.id}
-                    className="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-gray-50/80 transition-colors group"
-                  >
-                    <div className="relative flex-shrink-0">
-                      <Avatar className="h-8 w-8">
-                        <AvatarImage src={undefined} />
-                        <AvatarFallback className="text-[11px] font-medium bg-gray-100 text-gray-500">
-                          {getInitials(member.full_name || member.email)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <span className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white ${memberOnline ? "bg-emerald-500" : "bg-gray-300"
-                        }`} />
-                    </div>
-
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <p className="text-[13px] font-medium text-gray-900 truncate">
-                          {member.full_name || member.email?.split('@')[0] || "Unknown"}
-                        </p>
-                        {member.is_owner && (
-                          <Crown className="h-3 w-3 text-amber-500 flex-shrink-0" />
-                        )}
-                        {member.user_id === userId && (
-                          <span className="text-[11px] font-medium text-gray-400">You</span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {member.email && (
-                          <p className="text-[11px] text-gray-400 truncate">
-                            {member.email}
-                          </p>
-                        )}
-                        <span className="text-[11px] text-gray-300">·</span>
-                        <div className="flex items-center gap-1 text-[11px] text-gray-400 flex-shrink-0">
-                          <Globe className="h-3 w-3" />
-                          <span>{memberPresence?.timezone ? formatTz(memberPresence.timezone) : "No timezone"}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {member.role && (
-                      <span className="h-6 px-2 rounded-md border border-[#E4E7EB] text-[11px] font-medium text-gray-500 flex items-center flex-shrink-0">
-                        {member.role}
-                      </span>
-                    )}
-
-                    {canManage && !isDM && member.user_id !== userId && !member.is_owner && (
-                      <button
-                        className="h-7 w-7 flex items-center justify-center rounded-md text-gray-400 opacity-0 group-hover:opacity-100 hover:text-red-500 hover:bg-red-50 transition-all flex-shrink-0"
-                        onClick={() => setMemberToKick(member)}
-                        disabled={kickingMember === member.user_id}
-                      >
-                        {kickingMember === member.user_id ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <UserMinus className="h-3.5 w-3.5" />
-                        )}
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
+              {channelMembers.map((member: any) => (
+                <MemberItem
+                  key={member.id}
+                  member={member}
+                  userId={userId}
+                  isOnline={isOnline}
+                  getUserPresence={getUserPresence}
+                  canManage={canManage}
+                  isDM={isDM}
+                  kickingMember={kickingMember}
+                  onKick={() => setMemberToKick(member)}
+                />
+              ))}
             </div>
           )}
         </div>
@@ -550,6 +492,159 @@ export function ChannelInfoModal({
         </AlertDialogContent>
       </AlertDialog>
     </Dialog>
+  );
+}
+
+const MODAL_AVAILABILITY_DAYS = [
+  { key: "monday", label: "Mon" },
+  { key: "tuesday", label: "Tue" },
+  { key: "wednesday", label: "Wed" },
+  { key: "thursday", label: "Thu" },
+  { key: "friday", label: "Fri" },
+  { key: "saturday", label: "Sat" },
+  { key: "sunday", label: "Sun" },
+];
+
+const MODAL_DEFAULT_AVAILABILITY: Record<string, { enabled: boolean; start: string; end: string }> = {
+  monday: { enabled: true, start: "09:00", end: "17:00" },
+  tuesday: { enabled: true, start: "09:00", end: "17:00" },
+  wednesday: { enabled: true, start: "09:00", end: "17:00" },
+  thursday: { enabled: true, start: "09:00", end: "17:00" },
+  friday: { enabled: true, start: "09:00", end: "17:00" },
+  saturday: { enabled: false, start: "09:00", end: "17:00" },
+  sunday: { enabled: false, start: "09:00", end: "17:00" },
+};
+
+function modalFormatTime12(time: string): string {
+  const [h, m] = time.split(":").map(Number);
+  const hour12 = h % 12 || 12;
+  const ampm = h < 12 ? "a" : "p";
+  return m === 0 ? `${hour12}${ampm}` : `${hour12}:${String(m).padStart(2, "0")}${ampm}`;
+}
+
+function MemberItem({
+  member,
+  userId,
+  isOnline,
+  getUserPresence,
+  canManage,
+  isDM,
+  kickingMember,
+  onKick,
+}: {
+  member: any;
+  userId: string;
+  isOnline: (userId: string) => boolean;
+  getUserPresence: (userId: string) => UserPresenceInfo | undefined;
+  canManage: boolean;
+  isDM: boolean;
+  kickingMember: string | null;
+  onKick: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const memberOnline = isOnline(member.user_id);
+  const memberPresence = getUserPresence(member.user_id);
+  const formatTz = (tz: string) => {
+    const parts = tz.split("/");
+    return parts[parts.length - 1].replace(/_/g, " ");
+  };
+  const availability = memberPresence?.availability || MODAL_DEFAULT_AVAILABILITY;
+
+  return (
+    <div className="rounded-lg hover:bg-gray-50/80 transition-colors group">
+      <div className="flex items-center gap-3 px-2 py-2">
+        <div className="relative flex-shrink-0">
+          <Avatar className="h-8 w-8">
+            <AvatarImage src={undefined} />
+            <AvatarFallback className="text-[11px] font-medium bg-gray-100 text-gray-500">
+              {getInitials(member.full_name || member.email)}
+            </AvatarFallback>
+          </Avatar>
+          <span className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white ${memberOnline ? "bg-emerald-500" : "bg-gray-300"
+            }`} />
+        </div>
+
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-1.5">
+            <p className="text-[13px] font-medium text-gray-900 truncate">
+              {member.full_name || member.email?.split('@')[0] || "Unknown"}
+            </p>
+            {member.is_owner && (
+              <Crown className="h-3 w-3 text-amber-500 flex-shrink-0" />
+            )}
+            {member.user_id === userId && (
+              <span className="text-[11px] font-medium text-gray-400">You</span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {member.email && (
+              <p className="text-[11px] text-gray-400 truncate">
+                {member.email}
+              </p>
+            )}
+            <span className="text-[11px] text-gray-300">&middot;</span>
+            <div className="flex items-center gap-1 text-[11px] text-gray-400 flex-shrink-0">
+              <Globe className="h-3 w-3" />
+              <span>{memberPresence?.timezone ? formatTz(memberPresence.timezone) : "No timezone"}</span>
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setExpanded(!expanded)}
+          className="h-6 w-6 flex items-center justify-center rounded-md text-gray-300 hover:text-gray-500 transition-colors flex-shrink-0"
+        >
+          <ChevronDown className={`h-3.5 w-3.5 transition-transform ${expanded ? "rotate-180" : ""}`} />
+        </button>
+
+        {member.role && (
+          <span className="h-6 px-2 rounded-md border border-[#E4E7EB] text-[11px] font-medium text-gray-500 flex items-center flex-shrink-0">
+            {member.role}
+          </span>
+        )}
+
+        {canManage && !isDM && member.user_id !== userId && !member.is_owner && (
+          <button
+            className="h-7 w-7 flex items-center justify-center rounded-md text-gray-400 opacity-0 group-hover:opacity-100 hover:text-red-500 hover:bg-red-50 transition-all flex-shrink-0"
+            onClick={onKick}
+            disabled={kickingMember === member.user_id}
+          >
+            {kickingMember === member.user_id ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <UserMinus className="h-3.5 w-3.5" />
+            )}
+          </button>
+        )}
+      </div>
+
+      {expanded && (
+        <div className="px-2 pb-2 pl-[52px]">
+          <p className="text-[10px] font-medium text-gray-400 uppercase tracking-wide mb-1">Working hours</p>
+          <div className="space-y-0.5">
+            {MODAL_AVAILABILITY_DAYS.map(({ key, label }) => {
+              const day = availability[key];
+              const enabled = day?.enabled;
+              return (
+                <div
+                  key={key}
+                  className={`flex items-center justify-between text-[11px] ${enabled ? "text-gray-500" : "text-gray-300"
+                    }`}
+                >
+                  <span className="w-7 font-medium">{label}</span>
+                  <span>
+                    {enabled
+                      ? `${modalFormatTime12(day.start)} – ${modalFormatTime12(day.end)}`
+                      : "Off"}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

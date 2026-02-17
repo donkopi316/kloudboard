@@ -73,11 +73,42 @@ export async function GET(request: NextRequest, context: RouteContext) {
     if (access?.error) return access.error;
 
     const serviceClient = createServiceClient();
-    const { data: videos, error } = await serviceClient
-      .from("videos")
-      .select("*")
-      .eq("project_id", projectId)
-      .order("created_at", { ascending: false });
+    const boardId = request.nextUrl.searchParams.get("board_id");
+
+    let videos: any[] | null = null;
+    let error: any = null;
+
+    // Try with board_id filter first; fall back to unfiltered if column doesn't exist yet
+    if (boardId) {
+      const result = await serviceClient
+        .from("videos")
+        .select("*")
+        .eq("project_id", projectId)
+        .or(`board_id.eq.${boardId},board_id.is.null`)
+        .order("created_at", { ascending: false });
+
+      if (result.error && result.error.message?.includes("board_id")) {
+        // board_id column doesn't exist yet — fall back to unfiltered
+        const fallback = await serviceClient
+          .from("videos")
+          .select("*")
+          .eq("project_id", projectId)
+          .order("created_at", { ascending: false });
+        videos = fallback.data;
+        error = fallback.error;
+      } else {
+        videos = result.data;
+        error = result.error;
+      }
+    } else {
+      const result = await serviceClient
+        .from("videos")
+        .select("*")
+        .eq("project_id", projectId)
+        .order("created_at", { ascending: false });
+      videos = result.data;
+      error = result.error;
+    }
 
     if (error) {
       console.error("Error fetching videos:", error);
@@ -237,6 +268,7 @@ export async function POST(
     let status = body.status?.trim() || null;
     const template_id = body.template_id || null;
     const due_date = body.due_date || null;
+    const board_id = body.board_id || null;
 
     if (!title) {
       return NextResponse.json(
@@ -265,12 +297,31 @@ export async function POST(
     };
     if (template_id) insertPayload.template_id = template_id;
     if (due_date) insertPayload.due_date = due_date;
+    if (board_id) insertPayload.board_id = board_id;
 
-    const { data: video, error: insertError } = await serviceClient
+    let video: any = null;
+    let insertError: any = null;
+
+    const result = await serviceClient
       .from("videos")
       .insert(insertPayload)
       .select()
       .single();
+
+    if (result.error && board_id && result.error.message?.includes("board_id")) {
+      // board_id column doesn't exist yet — retry without it
+      delete insertPayload.board_id;
+      const retry = await serviceClient
+        .from("videos")
+        .insert(insertPayload)
+        .select()
+        .single();
+      video = retry.data;
+      insertError = retry.error;
+    } else {
+      video = result.data;
+      insertError = result.error;
+    }
 
     if (insertError) {
       console.error("Error creating video:", insertError);

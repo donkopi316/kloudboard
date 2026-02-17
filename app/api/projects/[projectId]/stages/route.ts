@@ -89,12 +89,41 @@ export async function GET(
     if (access.error) return access.error;
 
     const serviceClient = createServiceClient();
+    const boardId = request.nextUrl.searchParams.get("board_id");
 
-    const { data: stages, error: stagesError } = await serviceClient
-      .from("kanban_stages")
-      .select("*")
-      .eq("project_id", projectId)
-      .order("order_index", { ascending: true });
+    let stages: any[] | null = null;
+    let stagesError: any = null;
+
+    if (boardId) {
+      const result = await serviceClient
+        .from("kanban_stages")
+        .select("*")
+        .eq("project_id", projectId)
+        .or(`board_id.eq.${boardId},board_id.is.null`)
+        .order("order_index", { ascending: true });
+
+      if (result.error && result.error.message?.includes("board_id")) {
+        // board_id column doesn't exist yet — fall back to unfiltered
+        const fallback = await serviceClient
+          .from("kanban_stages")
+          .select("*")
+          .eq("project_id", projectId)
+          .order("order_index", { ascending: true });
+        stages = fallback.data;
+        stagesError = fallback.error;
+      } else {
+        stages = result.data;
+        stagesError = result.error;
+      }
+    } else {
+      const result = await serviceClient
+        .from("kanban_stages")
+        .select("*")
+        .eq("project_id", projectId)
+        .order("order_index", { ascending: true });
+      stages = result.data;
+      stagesError = result.error;
+    }
 
     if (stagesError) {
       console.error("Error fetching stages:", stagesError);

@@ -49,6 +49,64 @@ function getInitials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
+const MSG_AVAILABILITY_DAYS = [
+  { key: "monday", label: "Mon" },
+  { key: "tuesday", label: "Tue" },
+  { key: "wednesday", label: "Wed" },
+  { key: "thursday", label: "Thu" },
+  { key: "friday", label: "Fri" },
+  { key: "saturday", label: "Sat" },
+  { key: "sunday", label: "Sun" },
+];
+
+const MSG_DEFAULT_AVAILABILITY: Record<string, DayAvailability> = {
+  monday: { enabled: true, start: "09:00", end: "17:00" },
+  tuesday: { enabled: true, start: "09:00", end: "17:00" },
+  wednesday: { enabled: true, start: "09:00", end: "17:00" },
+  thursday: { enabled: true, start: "09:00", end: "17:00" },
+  friday: { enabled: true, start: "09:00", end: "17:00" },
+  saturday: { enabled: false, start: "09:00", end: "17:00" },
+  sunday: { enabled: false, start: "09:00", end: "17:00" },
+};
+
+function formatTime12Short(time: string): string {
+  const [h, m] = time.split(":").map(Number);
+  const hour12 = h % 12 || 12;
+  const ampm = h < 12 ? "a" : "p";
+  return m === 0 ? `${hour12}${ampm}` : `${hour12}:${String(m).padStart(2, "0")}${ampm}`;
+}
+
+function MessageAvailabilitySummary({ availability }: { availability?: Record<string, DayAvailability> }) {
+  const data = availability || MSG_DEFAULT_AVAILABILITY;
+
+  return (
+    <div className="mt-3 pt-3 border-t border-gray-100">
+      <p className="text-[10px] font-medium text-gray-400 uppercase tracking-wide mb-1.5">Working hours</p>
+      <div className="space-y-0.5">
+        {MSG_AVAILABILITY_DAYS.map(({ key, label }) => {
+          const day = data[key];
+          const enabled = day?.enabled;
+          return (
+            <div
+              key={key}
+              className={`flex items-center justify-between py-0.5 text-[11px] ${
+                enabled ? "text-gray-500" : "text-gray-300"
+              }`}
+            >
+              <span className="w-7 font-medium">{label}</span>
+              <span>
+                {enabled
+                  ? `${formatTime12Short(day.start)} – ${formatTime12Short(day.end)}`
+                  : "Off"}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 import { useState, useEffect, useCallback } from "react";
 import { ChannelMessageWithUser } from "@/lib/types/chat.types";
 import { ReactionGroup } from "@/lib/types/reactions.types";
@@ -570,6 +628,9 @@ function UserProfilePopover({
               <span>{presence?.timezone ? formatTimezone(presence.timezone) : "No timezone set"}</span>
             </div>
           </div>
+
+          {/* Working hours */}
+          <MessageAvailabilitySummary availability={presence?.availability} />
         </div>
       </PopoverContent>
     </Popover>
@@ -592,10 +653,17 @@ const pinnedMessagesCache = new Map<
   { data: Set<string>; timestamp: number }
 >();
 
+interface DayAvailability {
+  enabled: boolean;
+  start: string;
+  end: string;
+}
+
 interface UserPresenceInfo {
   user_id: string;
   timezone?: string;
   online_at?: string;
+  availability?: Record<string, DayAvailability>;
 }
 
 interface MessageListProps {

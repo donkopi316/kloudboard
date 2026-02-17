@@ -387,8 +387,8 @@ export default function ExpensesPage() {
           </Button>
         }
       />
-      <PageContent>
-        <div className="space-y-6">
+      <PageContent scrollable={false}>
+        <div className="flex flex-col h-full gap-4">
 
           {/* Content */}
           {loading ? (
@@ -419,7 +419,7 @@ export default function ExpensesPage() {
           ) : (
             <>
               {/* Filters */}
-              <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap flex-shrink-0">
                 {/* Search */}
                 <div className="relative">
                   <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
@@ -518,7 +518,7 @@ export default function ExpensesPage() {
               </div>
 
               {/* Analytics Card */}
-              <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+              <div className="bg-white rounded-xl border border-gray-200 overflow-hidden flex-shrink-0">
                 {/* Stats row */}
                 <div className="px-6 py-5 flex items-end gap-8 border-b border-gray-100">
                   <div>
@@ -585,9 +585,9 @@ export default function ExpensesPage() {
                   <p className="text-sm text-gray-400">No entries match the current filters</p>
                 </div>
               ) : (
-                <div className="bg-white rounded-xl border border-[#E4E7EB] overflow-hidden">
+                <div className="bg-white rounded-xl border border-[#E4E7EB] overflow-hidden flex flex-col flex-1 min-h-0">
                   {/* Table Header */}
-                  <div className="grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-2.5 border-b border-[#E4E7EB] bg-gray-50/50">
+                  <div className="grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-2.5 border-b border-[#E4E7EB] bg-gray-50/50 flex-shrink-0">
                     <div className="w-5">
                       <Checkbox
                         checked={getCheckState(flatItemIds)}
@@ -602,6 +602,7 @@ export default function ExpensesPage() {
                   </div>
 
                   {/* Month Groups */}
+                  <div className="flex-1 min-h-0 overflow-y-auto">
                   {groupedByMonth.map((group) => {
                     const groupIds = group.items.map((i) => i.id);
                     return (
@@ -709,6 +710,7 @@ export default function ExpensesPage() {
                       </div>
                     );
                   })}
+                  </div>
                 </div>
               )}
             </>
