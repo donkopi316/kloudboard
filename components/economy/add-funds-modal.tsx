@@ -149,26 +149,14 @@ export function AddFundsModal({ isOpen, onClose, onSubmit }: AddFundsModalProps)
           </div>
 
           {/* Footer */}
-          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center gap-4">
-            <div className="flex items-center gap-4 text-xs text-gray-500">
-              <span className="flex items-center gap-1.5">
-                <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">Tab</kbd>
-                <span>Navigate</span>
-              </span>
-              <span className="flex items-center gap-1.5">
-                <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">&crarr;</kbd>
-                <span>Submit</span>
-              </span>
-            </div>
-            <div className="ml-auto flex items-center gap-2">
-              <Button type="button" variant="ghost" size="sm" onClick={() => { form.reset(); onClose(); }}>
-                Cancel
-              </Button>
-              <Button type="submit" size="sm" disabled={loading}>
-                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Add Funds
-              </Button>
-            </div>
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" className="border-[#E4E7EB] text-gray-600 hover:bg-gray-100" onClick={() => { form.reset(); onClose(); }}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" className="bg-gray-900 text-white hover:bg-gray-800" disabled={loading}>
+              {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Add Funds
+            </Button>
           </div>
         </form>
       </DialogContent>

@@ -68,6 +68,7 @@ export class ProfileOnboardingService {
 
   async saveProfileOnboarding(
     formData: ProfileOnboardingFormData,
+    isInvitedUser: boolean,
   ): Promise<void> {
     // Upload avatar if provided
     if (formData.avatarFile) {
@@ -77,10 +78,24 @@ export class ProfileOnboardingService {
     // Update name via Supabase
     await this.updateName(formData.fullName);
 
-    // Save timezone + availability via backend
-    await tokenCall.patch("/users/profile-onboarding", {
+    // Build payload — timezone + availability always included
+    const payload: Record<string, any> = {
       timezone: formData.timezone,
       availability: formData.availability,
-    });
+    };
+
+    if (isInvitedUser) {
+      if (formData.payoutMethod) {
+        payload.payout_method = formData.payoutMethod;
+        payload.payout_details = formData.payoutDetails;
+      }
+    } else {
+      payload.role = formData.role;
+      payload.team_size = formData.teamSize;
+      payload.use_case = formData.useCase;
+    }
+
+    // Save profile onboarding data via backend
+    await tokenCall.patch("/users/profile-onboarding", payload);
   }
 }

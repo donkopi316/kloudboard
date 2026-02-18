@@ -1,6 +1,7 @@
 export interface ProfileOnboardingModalProps {
   open: boolean;
-  onComplete: () => void;
+  onComplete: (projectId?: string) => void;
+  isInvitedUser: boolean;
 }
 
 export interface DayAvailability {
@@ -26,6 +27,9 @@ export interface ProfileOnboardingFormData {
   avatarFile: File | null;
   avatarPreview: string | null;
   timezone: string;
+  role: string;
+  teamSize: string;
+  useCase: string;
   availability: Record<string, DayAvailability>;
   payoutMethod: PayoutMethod | null;
   payoutDetails: PayoutDetails;

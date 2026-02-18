@@ -61,7 +61,6 @@ import { toPng } from "html-to-image";
 import { apiFetch } from "@/lib/api-client";
 import { SocialConnection, SocialChannelStats, SocialPlatform, PLATFORM_CONFIGS } from "@/lib/types/social.types";
 import { SiYoutube, SiInstagram, SiTiktok, SiFacebook, SiX } from "react-icons/si";
-import { MOCK_WALLET_TRANSACTIONS, MOCK_WALLET_SUMMARY } from "@/lib/mock-data/wallet";
 
 const PLATFORM_ICON_MAP: Record<string, React.ReactNode> = {
   youtube: <SiYoutube className="h-3 w-3 text-red-600" />,
@@ -590,7 +589,7 @@ export default function EconomyPage() {
   return (
     <PageLayout>
       <PageNavbar title="Economy" />
-      <PageContent scrollable={false}>
+      <PageContent>
         <div className="flex flex-col h-full gap-4">
           {/* Main Grid: Stats + Chart + Sidebar */}
           <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 flex-shrink-0">
@@ -750,68 +749,8 @@ export default function EconomyPage() {
             </div>
           </div>
 
-          {/* Wallet + Payouts + Income + Expenses — 4-column layout */}
-          <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 flex-1 min-h-0">
-            {/* Wallet */}
-            {loading || permissionsLoading ? (
-              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 animate-pulse">
-                <div className="h-5 w-24 bg-gray-200 rounded mb-4" />
-                <div className="space-y-3">
-                  <div className="h-12 bg-gray-100 rounded-lg" />
-                  <div className="h-12 bg-gray-100 rounded-lg" />
-                </div>
-              </div>
-            ) : (
-              <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex flex-col">
-                <div className="px-5 py-4 flex items-center justify-between border-b border-gray-100 flex-shrink-0">
-                  <h3 className="text-sm font-semibold flex items-center gap-2.5">
-                    <div className="h-8 w-8 rounded-full bg-gray-900 flex items-center justify-center">
-                      <Wallet size={14} className="text-white" />
-                    </div>
-                    Wallet
-                  </h3>
-                  <div className="flex items-center gap-1.5">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 text-xs rounded-lg gap-1"
-                      onClick={() => router.push("/dashboard/economy/wallet")}
-                    >
-                      View All
-                      <ChevronRight className="h-3 w-3" />
-                    </Button>
-                  </div>
-                </div>
-                <div className="px-5 py-4 flex-1 min-h-0 flex flex-col">
-                  {/* Balance */}
-                  <div className="mb-4">
-                    <p className="text-xs text-muted-foreground mb-1">Available Balance</p>
-                    <p className="text-2xl font-bold text-foreground">{formatCurrency(MOCK_WALLET_SUMMARY.balance)}</p>
-                  </div>
-
-                  {/* Recent transactions */}
-                  <div className="space-y-2 flex-1 min-h-0 overflow-hidden">
-                    {[...MOCK_WALLET_TRANSACTIONS]
-                      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-                      .slice(0, 3)
-                      .map((tx) => (
-                        <div key={tx.id} className="flex items-center gap-2">
-                          {tx.type === "deposit" ? (
-                            <ArrowUpRight className="h-3 w-3 text-green-600 flex-shrink-0" />
-                          ) : (
-                            <ArrowDownRight className="h-3 w-3 text-muted-foreground flex-shrink-0" />
-                          )}
-                          <span className="text-xs text-muted-foreground truncate flex-1">{tx.description}</span>
-                          <span className={`text-xs font-medium ${tx.type === "deposit" ? "text-green-600" : ""}`}>
-                            {tx.type === "deposit" ? "+" : "-"}{formatCurrency(tx.amount)}
-                          </span>
-                        </div>
-                      ))}
-                  </div>
-                </div>
-              </div>
-            )}
-
+          {/* Payouts + Income + Expenses — 3-column layout */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 flex-1 min-h-0">
             {/* Payouts */}
             {loading || permissionsLoading ? (
               <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 animate-pulse">

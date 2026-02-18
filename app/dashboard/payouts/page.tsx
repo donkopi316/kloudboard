@@ -15,6 +15,8 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
+  ArrowDownRight,
+  ArrowUpRight,
   CalendarIcon,
   Users,
   ListFilter,
@@ -23,6 +25,7 @@ import {
   Clock,
   ChevronDown,
   Search,
+  Wallet,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import Link from "next/link";
@@ -52,7 +55,10 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { PayMethodModal } from "@/components/economy/pay-method-modal";
-import { MOCK_WALLET_SUMMARY } from "@/lib/mock-data/wallet";
+import { MOCK_WALLET_SUMMARY, MOCK_WALLET_TRANSACTIONS } from "@/lib/mock-data/wallet";
+import type { WalletTransaction } from "@/lib/types/wallet.types";
+import { AddFundsModal, type AddFundsFormData } from "@/components/economy/add-funds-modal";
+import { WithdrawModal, type WithdrawFormData } from "@/components/economy/withdraw-modal";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -307,6 +313,42 @@ export default function PayoutsPage() {
   const [detailTab, setDetailTab] = useState<"details" | "history">("details");
   const [selectedPerson, setSelectedPerson] = useState<string | null>(null);
   const [payMethodTarget, setPayMethodTarget] = useState<{ id: string; name: string; amount: number } | null>(null);
+  const [addFundsOpen, setAddFundsOpen] = useState(false);
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [walletBalance, setWalletBalance] = useState(MOCK_WALLET_SUMMARY.balance);
+  const [walletTransactions, setWalletTransactions] = useState<WalletTransaction[]>(
+    [...MOCK_WALLET_TRANSACTIONS].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+  );
+
+  const recentDeposits = useMemo(() =>
+    walletTransactions.filter(t => t.type === "deposit").slice(0, 3),
+    [walletTransactions]
+  );
+
+  const handleAddFunds = (data: AddFundsFormData) => {
+    const amount = Number(data.amount);
+    const newBalance = walletBalance + amount;
+    const methodLabel = data.method === "bank_transfer" ? "Bank Transfer" : "Card";
+    const newTx: WalletTransaction = {
+      id: `wt-${Date.now()}`,
+      type: "deposit",
+      amount,
+      description: data.note ? `${data.note} (${methodLabel})` : `Deposit via ${methodLabel}`,
+      date: new Date().toISOString(),
+      balance_after: newBalance,
+    };
+    setWalletTransactions(prev => [newTx, ...prev]);
+    setWalletBalance(newBalance);
+    toast({ title: "Funds added", description: `${formatCurrency(amount)} deposited to wallet` });
+    setAddFundsOpen(false);
+  };
+
+  const handleWithdraw = (data: WithdrawFormData) => {
+    const amount = Number(data.amount);
+    setWalletBalance(prev => prev - amount);
+    toast({ title: "Withdrawal initiated", description: `${formatCurrency(amount)} withdrawn from wallet` });
+    setWithdrawOpen(false);
+  };
 
   const freelancerHistory = useMemo(() => {
     if (!selectedPayout) return [];
@@ -829,9 +871,9 @@ export default function PayoutsPage() {
       <PageContent scrollable={false}>
         <div className="flex flex-col h-full gap-4">
 
-          {/* Analytics + Payment History */}
-          <div className="grid grid-cols-5 gap-5 flex-shrink-0">
-            {/* Left: Chart */}
+          {/* Analytics + Payment History + Wallet */}
+          <div className="grid grid-cols-6 gap-4 flex-shrink-0">
+            {/* Chart */}
             <div className="col-span-3 bg-white rounded-xl border border-[#E4E7EB] px-6 py-5 flex flex-col h-[280px]">
               <div className="flex items-start justify-between mb-4">
                 <div>
@@ -924,6 +966,66 @@ export default function PayoutsPage() {
                           </p>
                         </div>
                       </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Wallet + Recent Top-ups */}
+            <div className="col-span-1 flex flex-col gap-3 h-[280px]">
+              {/* Wallet Balance */}
+              <div className="bg-white rounded-xl border border-[#E4E7EB] px-4 py-3 flex flex-col gap-2.5 flex-shrink-0">
+                <div className="flex items-center gap-2">
+                  <div className="h-7 w-7 rounded-full bg-gray-100 flex items-center justify-center">
+                    <Wallet size={12} className="text-gray-500" />
+                  </div>
+                  <h3 className="text-[13px] font-semibold text-gray-900">Wallet</h3>
+                </div>
+                <div>
+                  <p className="text-[10px] text-gray-400 uppercase tracking-wider font-medium mb-0.5">Balance</p>
+                  <p className="text-xl font-bold text-gray-900 tabular-nums leading-tight">{formatCurrency(walletBalance)}</p>
+                </div>
+                <div className="flex gap-1.5">
+                  <Button
+                    size="sm"
+                    className="h-7 flex-1 text-[11px] bg-gray-900 text-white hover:bg-gray-800 shadow-none gap-1"
+                    onClick={() => setAddFundsOpen(true)}
+                  >
+                    <Plus className="h-3 w-3" />
+                    Add
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 flex-1 text-[11px] border-[#E4E7EB] text-gray-600 hover:bg-gray-50 shadow-none gap-1"
+                    onClick={() => setWithdrawOpen(true)}
+                  >
+                    <ArrowDownRight className="h-3 w-3" />
+                    Withdraw
+                  </Button>
+                </div>
+              </div>
+
+              {/* Recent Top-ups */}
+              <div className="bg-white rounded-xl border border-[#E4E7EB] overflow-hidden flex flex-col flex-1 min-h-0">
+                <div className="px-4 py-2 border-b border-[#E4E7EB] flex-shrink-0">
+                  <p className="text-[11px] font-semibold text-gray-900">Recent Top-ups</p>
+                </div>
+                {recentDeposits.length === 0 ? (
+                  <div className="flex items-center justify-center flex-1">
+                    <p className="text-[11px] text-gray-400">No deposits yet</p>
+                  </div>
+                ) : (
+                  <div className="px-3 py-2 flex flex-col justify-evenly flex-1">
+                    {recentDeposits.map((tx) => (
+                      <div key={tx.id} className="flex items-center gap-2 px-1">
+                        <ArrowUpRight className="h-3 w-3 text-emerald-500 flex-shrink-0" />
+                        <span className="text-[11px] text-gray-500 truncate flex-1">{tx.description}</span>
+                        <span className="text-[11px] font-medium text-emerald-600 tabular-nums flex-shrink-0">
+                          +{formatCurrency(tx.amount)}
+                        </span>
+                      </div>
                     ))}
                   </div>
                 )}
@@ -1334,9 +1436,22 @@ export default function PayoutsPage() {
           onClose={() => setPayMethodTarget(null)}
           payoutName={payMethodTarget?.name || ""}
           payoutAmount={payMethodTarget?.amount || 0}
-          walletBalance={MOCK_WALLET_SUMMARY.balance}
+          walletBalance={walletBalance}
           onSelectWallet={handlePayViaWallet}
           onSelectStripe={handlePayViaStripe}
+        />
+
+        {/* Wallet Modals */}
+        <AddFundsModal
+          isOpen={addFundsOpen}
+          onClose={() => setAddFundsOpen(false)}
+          onSubmit={handleAddFunds}
+        />
+        <WithdrawModal
+          isOpen={withdrawOpen}
+          onClose={() => setWithdrawOpen(false)}
+          onSubmit={handleWithdraw}
+          walletBalance={walletBalance}
         />
 
         {/* Shared Selection Toolbar */}

@@ -1,25 +1,28 @@
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
-import { TOTAL_PROFILE_STEPS } from "./config";
 
 interface ProfileOnboardingFooterProps {
   currentStep: number;
+  totalSteps: number;
   loading: boolean;
   isStepValid: boolean;
   onBack: () => void;
   onNext: () => void;
   onSkip?: () => void;
+  lastStepLabel?: string;
 }
 
 export function ProfileOnboardingFooter({
   currentStep,
+  totalSteps,
   loading,
   isStepValid,
   onBack,
   onNext,
   onSkip,
+  lastStepLabel = "Complete",
 }: ProfileOnboardingFooterProps) {
-  const isLastStep = currentStep === TOTAL_PROFILE_STEPS;
+  const isLastStep = currentStep === totalSteps;
 
   return (
     <div className="flex items-center justify-between px-6 py-4 border-t border-[#E4E7EB]">
@@ -37,7 +40,7 @@ export function ProfileOnboardingFooter({
       )}
 
       <div className="flex items-center gap-3">
-        {isLastStep && onSkip && (
+        {onSkip && (
           <button
             type="button"
             onClick={onSkip}
@@ -51,12 +54,12 @@ export function ProfileOnboardingFooter({
           onClick={onNext}
           disabled={loading || !isStepValid}
           size="sm"
-          className="min-w-[100px] rounded-lg bg-gray-900 text-white hover:bg-gray-800 text-sm font-medium"
+          className="min-w-[120px] rounded-lg bg-gray-900 text-white hover:bg-gray-800 text-sm font-medium"
         >
           {loading ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : isLastStep ? (
-            "Complete"
+            lastStepLabel
           ) : (
             "Continue"
           )}

@@ -3,8 +3,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { RealtimeChannel } from "@supabase/supabase-js";
-import { DEFAULT_AVAILABILITY } from "@/components/profile-onboarding/config";
-
 interface DayAvailability {
   enabled: boolean;
   start: string;
@@ -23,6 +21,16 @@ interface PresenceState {
   isOnline: (userId: string) => boolean;
   getUserPresence: (userId: string) => UserPresenceInfo | undefined;
 }
+
+const DEFAULT_AVAILABILITY: Record<string, DayAvailability> = {
+  monday: { enabled: true, start: "09:00", end: "17:00" },
+  tuesday: { enabled: true, start: "09:00", end: "17:00" },
+  wednesday: { enabled: true, start: "09:00", end: "17:00" },
+  thursday: { enabled: true, start: "09:00", end: "17:00" },
+  friday: { enabled: true, start: "09:00", end: "17:00" },
+  saturday: { enabled: false, start: "09:00", end: "17:00" },
+  sunday: { enabled: false, start: "09:00", end: "17:00" },
+};
 
 export function usePresence(projectId: string, userId: string): PresenceState {
   const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set());

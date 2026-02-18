@@ -1,5 +1,4 @@
 import { CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
 import { TOTAL_STEPS } from "./config";
 
 interface OnboardingHeaderProps {
@@ -27,17 +26,15 @@ export function OnboardingHeader({
           </p>
         </div>
         {isFirstProject && (
-          <div className="flex items-center gap-2 px-3 py-1.5 bg-blue-50 rounded-full">
-            <span className="text-xs font-medium text-[#2463EB]">
-              Step {currentStep} of {TOTAL_STEPS}
-            </span>
-          </div>
+          <span className="text-xs text-gray-400">
+            {currentStep}/{TOTAL_STEPS}
+          </span>
         )}
       </div>
       {isFirstProject && (
-        <div className="w-full h-1.5 bg-gray-200 rounded-full overflow-hidden">
+        <div className="w-full h-1 bg-gray-100 rounded-full overflow-hidden">
           <div
-            className="h-full bg-[#2463EB] rounded-full transition-all duration-300"
+            className="h-full bg-gray-900 rounded-full transition-all duration-300"
             style={{ width: `${progress}%` }}
           />
         </div>

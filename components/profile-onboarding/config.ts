@@ -1,6 +1,60 @@
 import type { DayAvailability } from "./types";
 
-export const TOTAL_PROFILE_STEPS = 3;
+export const DIRECT_SIGNUP_STEPS = 9; // 2 profile + 7 project
+export const INVITED_USER_STEPS = 3;
+
+export const ROLE_OPTIONS = [
+  {
+    id: "creator",
+    label: "Creator",
+    description: "I create content and manage my own brand",
+  },
+  {
+    id: "agency",
+    label: "Agency",
+    description: "I manage content for multiple clients",
+  },
+  {
+    id: "brand",
+    label: "Brand",
+    description: "I manage content for my company or brand",
+  },
+  {
+    id: "manager",
+    label: "Manager",
+    description: "I manage a team of creators or editors",
+  },
+] as const;
+
+export const TEAM_SIZE_OPTIONS = [
+  { id: "solo", label: "Solo", description: "Just me" },
+  { id: "small", label: "2-5", description: "Small team" },
+  { id: "medium", label: "6-15", description: "Growing team" },
+  { id: "large", label: "15+", description: "Large team" },
+] as const;
+
+export const USE_CASE_OPTIONS = [
+  {
+    id: "payments",
+    label: "Payments",
+    description: "Track and manage creator payments",
+  },
+  {
+    id: "workflow",
+    label: "Workflow",
+    description: "Organize content production workflows",
+  },
+  {
+    id: "collaboration",
+    label: "Collaboration",
+    description: "Collaborate with team members and clients",
+  },
+  {
+    id: "all",
+    label: "All of the above",
+    description: "I need the full platform",
+  },
+] as const;
 
 export const DAYS_OF_WEEK = [
   { key: "monday", label: "Monday", short: "Mon" },
