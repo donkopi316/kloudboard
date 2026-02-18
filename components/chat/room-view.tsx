@@ -648,7 +648,6 @@ export function RoomView({
             teamMembers={teamMembers}
             projectId={projectId}
             userId={userId}
-            can={can}
           />
         </div>
       </div>

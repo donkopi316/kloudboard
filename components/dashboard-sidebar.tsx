@@ -289,6 +289,7 @@ export function DashboardSidebar({
   type NavIcon = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
   const allNavItems: Array<
     | { divider: true }
+    | { sectionLabel: string }
     | {
       icon: NavIcon;
       label: string;
@@ -334,7 +335,7 @@ export function DashboardSidebar({
   const navItems = allNavItems;
 
   const hasAccess = (item: (typeof allNavItems)[number]): boolean => {
-    if ("divider" in item) return true;
+    if ("divider" in item || "sectionLabel" in item) return true;
     if (!("permissionKey" in item) || item.permissionKey == null) return true;
     if (item.permissionKey === "page_drive") {
       return can("page_drive") && (can("drive_view_files") || can("drive_upload_files"));
@@ -540,6 +541,13 @@ export function DashboardSidebar({
             {navItems.map((item, index) => {
               if ('divider' in item) {
                 return <div key={`divider-${index}`} className="h-3" />;
+              }
+              if ('sectionLabel' in item) {
+                return (
+                  <div key={`section-${index}`} className="pt-2 pb-1 px-3 text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+                    {item.sectionLabel}
+                  </div>
+                );
               }
               if ('action' in item && item.action === 'search') {
                 return (

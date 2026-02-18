@@ -232,6 +232,7 @@ function BoardPageContent() {
         />
         <PageContent className="px-0 py-0">
           <BoardDashboard
+            projectId={projectId ?? ""}
             boards={boards}
             onSelectBoard={setBoard}
             onCreateBoard={handleCreateBoard}
@@ -431,11 +432,10 @@ function BoardPageContent() {
           open={detailModalOpen}
           onOpenChange={setDetailModalOpen}
           videoId={selectedVideoId}
-          projectId={projectId}
+          projectId={projectId ?? ""}
           onSuccess={handleSuccess}
           previewMode={previewMode}
           previewVariant={previewVariant}
-          can={(permission) => can(permission as PermissionKey)}
         />
       )}
 
