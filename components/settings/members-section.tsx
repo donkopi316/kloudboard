@@ -35,11 +35,16 @@ import { TemplateManagementDialog } from "@/components/team/template-management-
 import { PermissionEditor } from "@/components/permissions/permission-editor";
 import { RoleTier, Permissions, PermissionKey, PartialPermissions } from "@/lib/permissions";
 import { getDefaultPermissions, sanitizeEconomyPermissions } from "@/lib/permissions/defaults";
+import { fromDbPermissions } from "@/lib/permissions/legacy-compat";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { format, addDays, startOfDay, getDay } from "date-fns";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
+
+function isLegacyPermissions(obj: Record<string, unknown>): boolean {
+  return "can_view_videos" in obj || "can_view_dashboard" in obj;
+}
 
 const getBackendBase = () => {
   const rawBase =
@@ -429,9 +434,16 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
 
     const savedPermissions = (member as any).permissions;
     // Guest permissions are fixed: only chat send + delete own. Always use defaults for Guest.
-    let perms = tier === 'guest'
-      ? getDefaultPermissions('guest')
-      : (savedPermissions && Object.keys(savedPermissions).length > 0 ? savedPermissions : getDefaultPermissions(tier));
+    let perms: Partial<Permissions>;
+    if (tier === 'guest') {
+      perms = getDefaultPermissions('guest');
+    } else if (savedPermissions && Object.keys(savedPermissions).length > 0) {
+      perms = isLegacyPermissions(savedPermissions as Record<string, unknown>)
+        ? fromDbPermissions(savedPermissions as Parameters<typeof fromDbPermissions>[0])
+        : (savedPermissions as Partial<Permissions>);
+    } else {
+      perms = getDefaultPermissions(tier);
+    }
     // Freelancer/guest must not have Economy access; ensure all economy keys are false (fixes stale true values in project_members.permissions).
     if (tier === 'freelancer' || tier === 'guest') {
       perms = sanitizeEconomyPermissions({ ...perms, page_economy: false }) as Partial<Permissions>;

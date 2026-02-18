@@ -1030,7 +1030,11 @@ function DashboardContent() {
 export default function DashboardPage() {
   const pathname = usePathname();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
+  const [showOnboardingSuccess, setShowOnboardingSuccess] = useState(
+    () => searchParams.get("onboardingComplete") === "1"
+  );
   const { can, loading: permissionsLoading } = useProjectPermissions(currentProjectId);
 
   useEffect(() => {
@@ -1043,9 +1047,19 @@ export default function DashboardPage() {
     return () => window.removeEventListener("projectChange", onProjectChange);
   }, []);
 
+  // Clear onboardingComplete from URL after landing; signal sidebar to show "Bank Information Connected"
+  useEffect(() => {
+    if (pathname === "/dashboard" && searchParams.get("onboardingComplete") === "1") {
+      try {
+        sessionStorage.setItem("sidebar_show_bank_connected", "1");
+      } catch {}
+      router.replace("/dashboard", { scroll: false });
+    }
+  }, [pathname, searchParams, router]);
+
   // When user has no access to dashboard, show error page (same URL)
   if (pathname === "/dashboard" && currentProjectId && !permissionsLoading && !can("page_dashboard")) {
-    return <PageAccessDenied />;
+    return <PageAccessDenied showOnboardingSuccess={showOnboardingSuccess} />;
   }
 
   // /dashboard → show HomeView (stats + chart + Inbox). Other routes use their own pages.

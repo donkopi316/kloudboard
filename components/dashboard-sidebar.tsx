@@ -18,6 +18,7 @@ import {
   ChevronDown,
   Plus,
   Check,
+  CheckCircle,
   Home,
   Search,
   MessagesSquare,
@@ -140,8 +141,18 @@ export function DashboardSidebar({
     useState<NotificationPreferences | null>(null);
   const previousCatchUpCount = useRef<number | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
+  const [showBankConnected, setShowBankConnected] = useState(false);
 
   const pathname = usePathname();
+
+  // Show "Bank Information Connected" at top when user has completed onboarding (persists across refresh)
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem("sidebar_show_bank_connected") === "1") {
+        setShowBankConnected(true);
+      }
+    } catch { }
+  }, []);
   const router = useRouter();
   const supabase = createClient();
   const { user } = useAuth();
@@ -411,6 +422,15 @@ export function DashboardSidebar({
       <div
         className="flex flex-col h-full bg-[#f4f4f6] group/sidebar"
       >
+        {/* Bank Information Connected — shown after onboarding redirect */}
+        {showBankConnected && (
+          <div className="mx-3 mt-2 mb-1 flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 dark:border-green-900/50 dark:bg-green-950/30 px-3 py-2">
+            <CheckCircle className="h-4 w-4 shrink-0 text-green-600 dark:text-green-400" />
+            <span className="text-xs font-medium text-green-800 dark:text-green-200">
+              Bank Information Connected
+            </span>
+          </div>
+        )}
         {/* Project Selector */}
         <div className="px-3 pt-2 pb-1">
           {projects.length === 0 ? (

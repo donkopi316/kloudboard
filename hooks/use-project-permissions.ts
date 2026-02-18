@@ -11,6 +11,7 @@ import {
   UsePermissionsResult,
   getDefaultPermissions,
 } from "@/lib/permissions";
+import { fromDbPermissions } from "@/lib/permissions/legacy-compat";
 import { useAuth } from "@/contexts/auth-context";
 
 const CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes
@@ -20,6 +21,17 @@ const permissionsCache = new Map<
 >();
 function cacheKey(projectId: string, userId: string) {
   return `${projectId}:${userId}`;
+}
+
+function isLegacyFormat(obj: Record<string, unknown>): boolean {
+  return "can_view_videos" in obj || "can_view_dashboard" in obj;
+}
+
+function toResolvedPerms(raw: Record<string, unknown>): Partial<Permissions> {
+  if (isLegacyFormat(raw)) {
+    return fromDbPermissions(raw as Parameters<typeof fromDbPermissions>[0]);
+  }
+  return raw as Partial<Permissions>;
 }
 
 export interface UseProjectPermissionsResult {
@@ -97,16 +109,19 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
         })(),
       ]);
 
-      const { data, error: permError } = rpcResult;
+      const { data: rpcData, error: permError } = rpcResult;
       const { data: memberData, error: memberError } = memberResult;
 
-      if (permError) {
-        console.error("Error fetching permissions:", permError);
+      // When RPC fails (e.g., user not in project, RLS blocks), use project_members and API as fallbacks
+      if (permError && !memberData && !apiResult) {
+        const msg = permError?.message ?? permError?.code ?? "Unknown";
+        console.warn("Permissions RPC failed, no fallback data:", msg);
         setError("Failed to fetch permissions");
         setLoading(false);
         return;
       }
 
+      const data = permError ? null : rpcData;
       if (data && data.length > 0) {
         setPermissions(data[0]);
       } else {
@@ -114,15 +129,16 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
       }
 
       const apiPermissions = apiResult?.permissions;
+      const memberPerms = memberData?.permissions;
       const hasApiPerms = apiPermissions != null && typeof apiPermissions === "object" && Object.keys(apiPermissions).length > 0;
-      const hasMemberPerms = !memberError && memberData && memberData.permissions != null && typeof memberData.permissions === "object" && Object.keys(memberData.permissions as object).length > 0;
+      const hasMemberPerms = !memberError && memberData && memberPerms != null && typeof memberPerms === "object" && Object.keys(memberPerms).length > 0;
 
       let resolvedJsonb: Partial<Permissions> | null;
       if (hasApiPerms) {
-        resolvedJsonb = apiPermissions as Partial<Permissions>;
+        resolvedJsonb = toResolvedPerms(apiPermissions as Record<string, unknown>);
         setJsonbPermissions(resolvedJsonb);
       } else if (hasMemberPerms) {
-        resolvedJsonb = memberData!.permissions as Partial<Permissions>;
+        resolvedJsonb = toResolvedPerms(memberPerms as Record<string, unknown>);
         setJsonbPermissions(resolvedJsonb);
       } else {
         const tierFromMember = memberData?.role_tier as RoleTier | undefined;
@@ -140,7 +156,10 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
 
       setLoading(false);
     } catch (err) {
-      console.error("Error in fetchPermissions:", err);
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!msg.includes("Failed to fetch") && !msg.includes("NetworkError")) {
+        console.error("Error in fetchPermissions:", msg);
+      }
       setError("An error occurred");
       setLoading(false);
     }

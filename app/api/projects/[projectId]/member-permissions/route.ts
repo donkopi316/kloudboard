@@ -1,6 +1,8 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 
+export const dynamic = "force-dynamic";
+
 interface RouteContext {
   params: Promise<{ projectId: string }>;
 }
@@ -43,7 +45,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
       .maybeSingle();
 
     if (projectError || !project) {
-      return NextResponse.json({ error: "Project not found" }, { status: 404 });
+      // Return 200 with no permissions so UI (e.g. after invite redirect) doesn't break on 404
+      return NextResponse.json({ isOwner: false, permissions: null });
     }
 
     const isOwner = project.user_id === user.id;
