@@ -152,11 +152,17 @@ tokenCall.interceptors.request.use(
       req.method &&
       ["post", "put", "patch", "delete"].includes(req.method.toLowerCase())
     ) {
-      const requestKey = generateRequestKey(req);
-      if (pendingRequests.has(requestKey)) {
-        return Promise.reject(new axios.CanceledError("Duplicate request"));
+      const url = (req.url || "").split("?")[0];
+      const skipDedup =
+        url.includes("/users/profile-onboarding") ||
+        url.includes("/onboarding/answers");
+      if (!skipDedup) {
+        const requestKey = generateRequestKey(req);
+        if (pendingRequests.has(requestKey)) {
+          return Promise.reject(new axios.CanceledError("Duplicate request"));
+        }
+        pendingRequests.set(requestKey, true);
       }
-      pendingRequests.set(requestKey, true);
     }
 
     return req;

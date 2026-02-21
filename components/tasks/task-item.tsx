@@ -9,6 +9,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { format } from "date-fns";
 import type { TaskListMember } from "./task-list";
+import { memberDisplayName } from "./task-list";
 
 function formatDeadline(date: string) {
   const d = new Date(date + "T00:00:00");
@@ -45,10 +46,11 @@ export function TaskItem({ task, onToggle, onDelete, onEdit, members = [], curre
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Resolve assignee display info (for view mode)
+  const assigneeMember = task.assigned_to ? members.find((m) => m.user_id === task.assigned_to) : null;
   const assigneeName = task.assigned_to
     ? task.assigned_to === currentUserId
       ? "Me"
-      : task.assigned_to_name || members.find((m) => m.user_id === task.assigned_to)?.full_name || null
+      : task.assigned_to_name || (assigneeMember ? memberDisplayName(assigneeMember) : null)
     : null;
   const assigneeAvatar = task.assigned_to
     ? task.assigned_to_avatar || members.find((m) => m.user_id === task.assigned_to)?.avatar_url || null
@@ -83,7 +85,7 @@ export function TaskItem({ task, onToggle, onDelete, onEdit, members = [], curre
       title: editTitle.trim(),
       deadline: editDeadline ? format(editDeadline, "yyyy-MM-dd") : null,
       assigned_to: editAssignee?.user_id || null,
-      assigned_to_name: editAssignee?.full_name || null,
+      assigned_to_name: editAssignee ? memberDisplayName(editAssignee) : null,
       assigned_to_avatar: editAssignee?.avatar_url || null,
     });
     setEditing(false);
@@ -98,7 +100,7 @@ export function TaskItem({ task, onToggle, onDelete, onEdit, members = [], curre
   const sortedMembers = [...members].sort((a, b) => {
     if (a.user_id === currentUserId) return -1;
     if (b.user_id === currentUserId) return 1;
-    return (a.full_name || "").localeCompare(b.full_name || "");
+    return memberDisplayName(a).localeCompare(memberDisplayName(b));
   });
 
   if (editing) {
@@ -128,8 +130,8 @@ export function TaskItem({ task, onToggle, onDelete, onEdit, members = [], curre
             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-gray-100">
               <AvatarImage
                 src={editAssignee.avatar_url}
-                alt={editAssignee.full_name || "Assignee"}
-                fallbackText={editAssignee.full_name || undefined}
+                alt={memberDisplayName(editAssignee)}
+                fallbackText={editAssignee.full_name || editAssignee.email?.split("@")[0] || undefined}
                 size="xs"
                 className="h-4 w-4 text-[8px]"
               />
@@ -201,12 +203,12 @@ export function TaskItem({ task, onToggle, onDelete, onEdit, members = [], curre
                     >
                       <AvatarImage
                         src={member.avatar_url}
-                        alt={member.full_name || "Member"}
-                        fallbackText={member.full_name || undefined}
+                        alt={memberDisplayName(member)}
+                        fallbackText={member.full_name || member.email?.split("@")[0] || undefined}
                         size="xs"
                         className="h-5 w-5 text-[9px]"
                       />
-                      <span className="truncate">{isMe ? "Me" : member.full_name || "Unknown"}</span>
+                      <span className="truncate">{isMe ? "Me" : memberDisplayName(member)}</span>
                       {isMe && <span className="ml-auto text-[10px] text-gray-400">you</span>}
                     </button>
                   );

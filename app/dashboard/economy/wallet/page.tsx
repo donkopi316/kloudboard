@@ -132,14 +132,14 @@ export default function WalletPage() {
           {/* Balance Hero + Stats */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 flex-shrink-0">
             {/* Balance Hero */}
-            <div className="bg-gray-900 rounded-xl p-6 shadow-sm text-white">
+            <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-2">Available Balance</p>
-                  <p className="text-3xl font-bold">{formatCurrency(summary.balance)}</p>
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Available Balance</p>
+                  <p className="text-3xl font-bold text-foreground">{formatCurrency(summary.balance)}</p>
                 </div>
-                <div className="h-9 w-9 rounded-full bg-white/10 flex items-center justify-center">
-                  <Wallet size={16} className="text-white" />
+                <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
+                  <Wallet size={16} className="text-gray-700" />
                 </div>
               </div>
             </div>

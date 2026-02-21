@@ -164,6 +164,7 @@ import { format, isToday, isYesterday, formatDistanceToNow } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
+import { apiFetch } from "@/lib/api-client";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🎉", "🤔", "👏", "🔥", "✅"];
 
@@ -220,7 +221,7 @@ async function fetchChannelAttachments(
     return cached.promise;
   }
 
-  const fetchPromise = fetch(
+  const fetchPromise = apiFetch(
     `/api/projects/${projectId}/chat/channels/${channelId}/attachments`,
   )
     .then((res) => res.json())
@@ -728,7 +729,7 @@ export function MessageList({
 
     const fetchPinnedMessages = async () => {
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           `/api/projects/${projectId}/chat/channels/${channelId}/pins`,
         );
         if (response.ok) {
@@ -781,7 +782,7 @@ export function MessageList({
     const fetchBulkReactions = async () => {
       try {
         const messageIds = messages.map((m) => m.id).join(",");
-        const response = await fetch(
+        const response = await apiFetch(
           `/api/projects/${projectId}/chat/channels/${channelId}/messages/bulk-metadata?message_ids=${messageIds}`,
         );
         if (response.ok) {
@@ -816,7 +817,7 @@ export function MessageList({
 
     const fetchPins = async () => {
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           `/api/projects/${projectId}/chat/channels/${channelId}/pins`,
         );
         if (response.ok) {
@@ -1057,7 +1058,7 @@ function MessageItem({
       }
 
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/reactions`,
         );
         if (response.ok) {
@@ -1113,7 +1114,7 @@ function MessageItem({
 
     try {
       if (existingReaction) {
-        const res = await fetch(
+        const res = await apiFetch(
           `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/reactions?emoji=${encodeURIComponent(emoji)}`,
           { method: "DELETE" },
         );
@@ -1127,7 +1128,7 @@ function MessageItem({
           });
         }
       } else {
-        const res = await fetch(
+        const res = await apiFetch(
           `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/reactions`,
           {
             method: "POST",
@@ -1161,7 +1162,7 @@ function MessageItem({
     setPinLoading(true);
     try {
       if (isPinned) {
-        const res = await fetch(
+        const res = await apiFetch(
           `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/pin`,
           { method: "DELETE" },
         );
@@ -1176,7 +1177,7 @@ function MessageItem({
           description: "The message has been unpinned from this channel",
         });
       } else {
-        const res = await fetch(
+        const res = await apiFetch(
           `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/pin`,
           { method: "POST" },
         );

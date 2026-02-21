@@ -1,9 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef, useMemo } from "react";
-import { Inbox, Bell } from "lucide-react";
+import { Inbox, Bell, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { createClient } from "@/lib/supabase/client";
 import { Notification } from "@/lib/types/notification.types";
@@ -20,6 +19,65 @@ import { useAuth } from "@/contexts/auth-context";
 
 type InboxTab = "inbox" | "whats-new";
 
+const WHATS_NEW_STORAGE_KEY = "global-inbox-whats-new-read";
+
+export type WhatsNewItem = {
+    id: string;
+    title: string;
+    description: string;
+    publishedAt: string;
+    imageUrl?: string;
+};
+
+/** What's new items are always shown; read state is local only and never removes items. */
+const WHATS_NEW_ITEMS: WhatsNewItem[] = [
+    {
+        id: "dashboard-preview",
+        title: "Your dashboard",
+        description: "Overview of your dashboard with analytics, inbox, and platform performance.",
+        publishedAt: new Date().toISOString(),
+        imageUrl: "/og-image.png",
+    },
+    // {
+    //     id: "cross-project-ref",
+    //     title: "Cross-project referencing is here",
+    //     description: "Reuse code, components, and features across projects in your workspace.",
+    //     publishedAt: new Date(Date.now() - 15 * 60 * 60 * 1000).toISOString(),
+    // },
+    {
+        id: "slack-connector",
+        title: "Update Kloudboard to the latest version",
+        description: "update to the latest version to get the best experience.",
+        publishedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
+        imageUrl: "/dashboard.png",
+    },
+    {
+        id: "latest-update",
+        title: "Latest product update",
+        description: "Take a look at all the latest improvements and new features.",
+        publishedAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
+    },
+];
+
+function getWhatsNewReadIds(userId: string | undefined): Set<string> {
+    if (typeof window === "undefined" || !userId) return new Set();
+    try {
+        const raw = localStorage.getItem(`${WHATS_NEW_STORAGE_KEY}-${userId}`);
+        if (!raw) return new Set();
+        const arr = JSON.parse(raw) as string[];
+        return new Set(Array.isArray(arr) ? arr : []);
+    } catch {
+        return new Set();
+    }
+}
+
+function persistWhatsNewReadIds(userId: string | undefined, ids: Set<string>) {
+    if (typeof window === "undefined" || !userId) return;
+    try {
+        localStorage.setItem(`${WHATS_NEW_STORAGE_KEY}-${userId}`, JSON.stringify([...ids]));
+    } catch { }
+}
+
 export function GlobalInbox() {
     const [notifications, setNotifications] = useState<Notification[]>([]);
     const [unreadCount, setUnreadCount] = useState(0);
@@ -27,8 +85,15 @@ export function GlobalInbox() {
     const [loading, setLoading] = useState(true);
     const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
     const [activeTab, setActiveTab] = useState<InboxTab>("inbox");
+    const [whatsNewReadIds, setWhatsNewReadIds] = useState<Set<string>>(() => new Set());
     const supabase = createClient();
     const { user } = useAuth();
+
+    const userId = user?.id ?? (user as { user?: { id?: string } })?.user?.id;
+
+    useEffect(() => {
+        setWhatsNewReadIds(getWhatsNewReadIds(userId));
+    }, [userId]);
 
     const fetchPreferences = async () => {
         try {
@@ -42,8 +107,6 @@ export function GlobalInbox() {
             }
         } catch { }
     };
-
-    const userId = user?.id ?? (user as { user?: { id?: string } })?.user?.id;
 
     const fetchNotifications = async () => {
         try {
@@ -152,6 +215,15 @@ export function GlobalInbox() {
         } catch { }
     };
 
+    const markWhatsNewAsRead = (id: string) => {
+        setWhatsNewReadIds((prev) => {
+            const next = new Set(prev);
+            next.add(id);
+            persistWhatsNewReadIds(userId, next);
+            return next;
+        });
+    };
+
     // Only show notifications the user has enabled in their preferences
     const visibleNotifications = useMemo(
         () =>
@@ -161,6 +233,10 @@ export function GlobalInbox() {
         [notifications, preferences]
     );
     const visibleUnreadCount = visibleNotifications.filter((n) => !n.read).length;
+    const visibleUnreadNotifications = useMemo(
+        () => visibleNotifications.filter((n) => !n.read),
+        [visibleNotifications]
+    );
 
     return (
         <Popover open={isOpen} onOpenChange={setIsOpen}>
@@ -201,55 +277,61 @@ export function GlobalInbox() {
                     </button>
                 </div>
 
-                <ScrollArea className="h-[400px]">
+                <div className="h-[400px] overflow-y-auto overflow-x-hidden scrollbar-thin">
                     {activeTab === "inbox" ? (
                         <>
-                            <div className="flex items-center justify-between px-4 py-2">
+                            <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
                                 {visibleUnreadCount > 0 && (
-                                    <button
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
                                         onClick={markAllAsRead}
-                                        className="text-[11px] text-gray-400 hover:text-gray-600 transition-colors"
+                                        className="h-8 gap-1.5 text-xs text-gray-600 hover:text-gray-900 hover:bg-gray-100"
                                     >
-                                        Mark all read
-                                    </button>
+                                        <Check className="h-3.5 w-3.5" />
+                                        Mark all as read
+                                    </Button>
                                 )}
                             </div>
-                            {visibleNotifications.length === 0 ? (
+                            {visibleUnreadNotifications.length === 0 ? (
                                 <div className="flex flex-col items-center justify-center py-16 px-6 text-center">
                                     <div className="h-10 w-10 rounded-full bg-gray-50 flex items-center justify-center mb-3">
                                         <Bell className="h-5 w-5 text-gray-300" />
                                     </div>
                                     <p className="text-sm font-medium text-gray-400">No notifications yet</p>
-                                    <p className="text-xs text-gray-300 mt-1">We&apos;ll let you know when something arrives</p>
+                                    <p className="text-xs text-gray-300 mt-1">You&apos;re all caught up!</p>
                                 </div>
                             ) : (
                                 <div>
-                                    {visibleNotifications.map((notification) => (
+                                    {visibleUnreadNotifications.map((notification) => (
                                         <div
                                             key={notification.id}
+                                            role="button"
+                                            tabIndex={0}
                                             className={cn(
-                                                "px-4 py-3 hover:bg-gray-50/80 transition-colors cursor-pointer",
-                                                !notification.read && "bg-blue-50/30"
+                                                "flex items-start gap-3 px-4 py-3 transition-colors cursor-pointer bg-white hover:bg-gray-100"
                                             )}
-                                            onClick={() => !notification.read && markAsRead(notification.id)}
+                                            onClick={() => markAsRead(notification.id)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === "Enter" || e.key === " ") {
+                                                    e.preventDefault();
+                                                    markAsRead(notification.id);
+                                                }
+                                            }}
                                         >
-                                            <div className="flex gap-3">
-                                                <div className="flex-1 min-w-0">
-                                                    <div className="flex items-center gap-2">
-                                                        <p className={cn("text-[13px] text-gray-900 truncate", !notification.read && "font-medium")}>
-                                                            {notification.title}
-                                                        </p>
-                                                        {!notification.read && (
-                                                            <div className="h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0" />
-                                                        )}
-                                                    </div>
-                                                    <p className="text-xs text-gray-500 mt-0.5 line-clamp-2 leading-relaxed">
-                                                        {notification.message}
-                                                    </p>
-                                                    <p className="text-[10px] text-gray-300 mt-1.5">
-                                                        {formatDistanceToNow(new Date(notification.created_at), { addSuffix: true })}
-                                                    </p>
-                                                </div>
+                                            <div className="w-2 shrink-0 pt-[5px] flex justify-center">
+                                                <div className="h-2 w-2 rounded-full bg-[#2563EB]" aria-hidden />
+                                            </div>
+                                            <div className="flex-1 min-w-0">
+                                                <p className="text-[13px] text-gray-900 truncate font-medium">
+                                                    {notification.title}
+                                                </p>
+                                                <p className="text-xs text-gray-500 mt-0.5 line-clamp-2 leading-relaxed">
+                                                    {notification.message}
+                                                </p>
+                                                <p className="text-[10px] text-gray-300 mt-1.5">
+                                                    {formatDistanceToNow(new Date(notification.created_at), { addSuffix: true })}
+                                                </p>
                                             </div>
                                         </div>
                                     ))}
@@ -257,12 +339,63 @@ export function GlobalInbox() {
                             )}
                         </>
                     ) : (
-                        <div className="flex flex-col items-center justify-center py-16 px-6 text-center">
-                            <p className="text-sm font-medium text-gray-400">No updates yet</p>
-                            <p className="text-xs text-gray-300 mt-1">Check back later for the latest news</p>
+                        <div>
+                            {WHATS_NEW_ITEMS.map((item, index) => {
+                                const isRead = whatsNewReadIds.has(item.id);
+                                const isTopmost = index === 0;
+                                return (
+                                    <div
+                                        key={item.id}
+                                        role="button"
+                                        tabIndex={0}
+                                        className="flex items-start gap-3 px-4 py-3 transition-colors cursor-pointer hover:bg-gray-100"
+                                        onClick={() => markWhatsNewAsRead(item.id)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === "Enter" || e.key === " ") {
+                                                e.preventDefault();
+                                                markWhatsNewAsRead(item.id);
+                                            }
+                                        }}
+                                    >
+                                        <div className="w-2 shrink-0 pt-[5px] flex justify-center">
+                                            {!isRead && (
+                                                <div className="h-2 w-2 rounded-full bg-[#2563EB]" aria-hidden />
+                                            )}
+                                        </div>
+                                        <div className={cn("flex-1 min-w-0", !isTopmost && item.imageUrl && "flex gap-3 items-start")}>
+                                            <div className="min-w-0 flex-1">
+                                                {!isRead && <span className="sr-only">Unread. </span>}
+                                                <p className={cn("text-[15px] text-gray-900 truncate", !isRead && "font-medium")}>
+                                                    {item.title}
+                                                </p>
+                                                <p className="text-xs text-gray-500 mt-0.5 line-clamp-2 leading-relaxed">
+                                                    {item.description}
+                                                </p>
+                                                <p className="text-[10px] text-gray-300 mt-1.5">
+                                                    {formatDistanceToNow(new Date(item.publishedAt), { addSuffix: true })}
+                                                </p>
+                                            </div>
+                                            {isTopmost && item.imageUrl && (
+                                                <img
+                                                    src={item.imageUrl}
+                                                    alt=""
+                                                    className="w-full rounded-md border border-gray-100 object-cover max-h-56 mt-2"
+                                                />
+                                            )}
+                                            {!isTopmost && item.imageUrl && (
+                                                <img
+                                                    src={item.imageUrl}
+                                                    alt=""
+                                                    className="w-24 h-16 shrink-0 rounded-md border border-gray-100 object-cover"
+                                                />
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })}
                         </div>
                     )}
-                </ScrollArea>
+                </div>
             </PopoverContent>
         </Popover>
     );

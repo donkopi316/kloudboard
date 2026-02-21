@@ -22,7 +22,7 @@ export function OnboardingChecklistWidget({
     allComplete,
     dismissed,
     dismiss,
-  } = useOnboardingChecklist(isOwner);
+  } = useOnboardingChecklist(isOwner, projectId || undefined);
   const router = useRouter();
   const confettiFiredRef = useRef(false);
 

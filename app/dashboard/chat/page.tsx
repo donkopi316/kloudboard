@@ -18,6 +18,7 @@ import { PageAccessDenied } from "@/components/page-access-denied";
 import { Lock, MessageSquare, FolderPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/auth-context";
+import { getCurrentUserId } from "@/lib/utils";
 
 interface TeamMember {
   id: string;
@@ -243,10 +244,8 @@ export default function ChatPage() {
     );
   }
 
-  const userId = authUser.id;
-  if (!userId) {
-    return <ChatSkeleton />;
-  }
+  if (!authUser) return <ChatSkeleton />;
+  const userId = getCurrentUserId(authUser);
 
   return (
     <PageLayout>

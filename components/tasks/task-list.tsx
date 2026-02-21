@@ -14,7 +14,12 @@ export interface TaskListMember {
   id: string;
   user_id: string;
   full_name: string | null;
+  email?: string | null;
   avatar_url: string | null;
+}
+
+export function memberDisplayName(m: TaskListMember): string {
+  return m.full_name || (m.email ? m.email.split("@")[0] : null) || "Unknown";
 }
 
 interface AddTaskInputProps {
@@ -35,7 +40,7 @@ function AddTaskInput({ onAdd, members, currentUserId }: AddTaskInputProps) {
     onAdd(
       inputValue.trim(),
       deadline ? format(deadline, "yyyy-MM-dd") : undefined,
-      assignee ? { id: assignee.user_id, name: assignee.full_name || "Unknown", avatar: assignee.avatar_url } : undefined,
+      assignee ? { id: assignee.user_id, name: memberDisplayName(assignee), avatar: assignee.avatar_url } : undefined,
     );
     setInputValue("");
     setDeadline(undefined);
@@ -50,7 +55,7 @@ function AddTaskInput({ onAdd, members, currentUserId }: AddTaskInputProps) {
   const sortedMembers = [...members].sort((a, b) => {
     if (a.user_id === currentUserId) return -1;
     if (b.user_id === currentUserId) return 1;
-    return (a.full_name || "").localeCompare(b.full_name || "");
+    return memberDisplayName(a).localeCompare(memberDisplayName(b));
   });
 
   return (
@@ -84,8 +89,8 @@ function AddTaskInput({ onAdd, members, currentUserId }: AddTaskInputProps) {
           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-gray-100">
             <AvatarImage
               src={assignee.avatar_url}
-              alt={assignee.full_name || "Assignee"}
-              fallbackText={assignee.full_name || undefined}
+              alt={memberDisplayName(assignee)}
+              fallbackText={assignee.full_name || assignee.email?.split("@")[0] || undefined}
               size="xs"
               className="h-4 w-4 text-[8px]"
             />
@@ -161,12 +166,12 @@ function AddTaskInput({ onAdd, members, currentUserId }: AddTaskInputProps) {
                   >
                     <AvatarImage
                       src={member.avatar_url}
-                      alt={member.full_name || "Member"}
-                      fallbackText={member.full_name || undefined}
+                      alt={memberDisplayName(member)}
+                      fallbackText={member.full_name || member.email?.split("@")[0] || undefined}
                       size="xs"
                       className="h-5 w-5 text-[9px]"
                     />
-                    <span className="truncate">{isMe ? "Me" : member.full_name || "Unknown"}</span>
+                    <span className="truncate">{isMe ? "Me" : memberDisplayName(member)}</span>
                     {isMe && (
                       <span className="ml-auto text-[10px] text-gray-400">you</span>
                     )}

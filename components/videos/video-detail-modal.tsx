@@ -229,6 +229,7 @@ export function VideoDetailModal({
   };
 
   const handleVideoUpdated = () => {
+    setActivityRefreshKey((k) => k + 1);
     if (onSuccess) {
       onSuccess();
     }
@@ -610,6 +611,7 @@ export function VideoDetailModal({
 
   const [showStatusDropdown, setShowStatusDropdown] = useState(false);
   const [activeRightTab, setActiveRightTab] = useState<"activity" | "chat">("activity");
+  const [activityRefreshKey, setActivityRefreshKey] = useState(0);
   const statusDropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -959,6 +961,7 @@ export function VideoDetailModal({
                       videoTitle={video.title}
                       initialAttachments={video.attachments}
                       previewMode={previewMode}
+                      onChange={handleVideoUpdated}
                     />
                   </div>
                 </div>
@@ -1000,6 +1003,7 @@ export function VideoDetailModal({
                       videoId={videoId || ""}
                       onChange={handleVideoUpdated}
                       mode={activeRightTab}
+                      activityRefreshKey={activityRefreshKey}
                     />
                   </div>
 

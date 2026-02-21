@@ -52,6 +52,7 @@ export function VideoMetadataSection({
   const [isChecklistPopoverOpen, setIsChecklistPopoverOpen] = useState(false);
   const [isCreatingChecklist, setIsCreatingChecklist] = useState(false);
   const [isUpdatingDueDate, setIsUpdatingDueDate] = useState(false);
+  const [memberActionUserId, setMemberActionUserId] = useState<string | null>(null);
   const { toast } = useToast();
 
   const isLoading = labels === null || assignedLabels === null || assignees === null || teamMembers === null;
@@ -230,6 +231,7 @@ export function VideoMetadataSection({
   };
 
   const handleAddAssignee = async (userId: string) => {
+    setMemberActionUserId(userId);
     try {
       const headers: HeadersInit = { "Content-Type": "application/json" };
       const supabase = createClient();
@@ -332,10 +334,13 @@ export function VideoMetadataSection({
         description: "Could not add member. Try again.",
         variant: "destructive"
       });
+    } finally {
+      setMemberActionUserId(null);
     }
   };
 
   const handleRemoveAssignee = async (userId: string) => {
+    setMemberActionUserId(userId);
     try {
       const headers: HeadersInit = {};
       const supabase = createClient();
@@ -397,6 +402,8 @@ export function VideoMetadataSection({
         description: "Could not remove member. Try again.",
         variant: "destructive"
       });
+    } finally {
+      setMemberActionUserId(null);
     }
   };
 
@@ -773,15 +780,18 @@ export function VideoMetadataSection({
               <div className="space-y-1 max-h-64 overflow-y-auto">
                 {(Array.isArray(teamMembers) ? teamMembers : []).map((member) => {
                   const isAssigned = (Array.isArray(assignees) ? assignees : []).some((a) => a.user_id === member.user_id);
+                  const isLoading = memberActionUserId === member.user_id;
                   return (
                     <div
                       key={member.id ?? member.user_id}
-                      className="flex items-center justify-between p-2.5 rounded-xl hover:bg-gray-50 cursor-pointer transition-colors border border-transparent hover:border-gray-200"
-                      onClick={() =>
+                      className="flex items-center justify-between p-2.5 rounded-xl hover:bg-gray-50 transition-colors border border-transparent hover:border-gray-200"
+                      style={{ cursor: isLoading ? "wait" : "pointer" }}
+                      onClick={() => {
+                        if (isLoading) return;
                         isAssigned
                           ? handleRemoveAssignee(member.user_id)
-                          : handleAddAssignee(member.user_id)
-                      }
+                          : handleAddAssignee(member.user_id);
+                      }}
                     >
                       <div className="flex items-center gap-2">
                         <Avatar className="h-7 w-7 border border-border">
@@ -793,11 +803,13 @@ export function VideoMetadataSection({
                           {member.full_name || member.email || "Unknown"}
                         </span>
                       </div>
-                      {isAssigned && (
+                      {isLoading ? (
+                        <Loader2 className="h-4 w-4 animate-spin text-gray-400 shrink-0" />
+                      ) : isAssigned ? (
                         <div className="h-4 w-4 rounded-sm bg-primary flex items-center justify-center">
                           <X className="h-3 w-3 text-primary-foreground" />
                         </div>
-                      )}
+                      ) : null}
                     </div>
                   );
                 })}
@@ -816,6 +828,7 @@ export function VideoMetadataSection({
               {assignees.map((assignee) => {
                 const teamMember = (Array.isArray(teamMembers) ? teamMembers : []).find(m => m.user_id === assignee.user_id);
                 const displayName = teamMember?.full_name || teamMember?.email || "Unknown";
+                const isRemoving = memberActionUserId === assignee.user_id;
 
                 return (
                   <Tooltip key={assignee.id}>
@@ -830,10 +843,15 @@ export function VideoMetadataSection({
                           />
                         </div>
                         <button
-                          onClick={() => handleRemoveAssignee(assignee.user_id)}
-                          className="absolute -top-1 -right-1 h-3.5 w-3.5 rounded-full bg-gray-900 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                          onClick={() => !isRemoving && handleRemoveAssignee(assignee.user_id)}
+                          disabled={isRemoving}
+                          className="absolute -top-1 -right-1 h-3.5 w-3.5 rounded-full bg-gray-900 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity disabled:opacity-100 disabled:cursor-wait"
                         >
-                          <X className="h-2 w-2" />
+                          {isRemoving ? (
+                            <Loader2 className="h-2 w-2 animate-spin" />
+                          ) : (
+                            <X className="h-2 w-2" />
+                          )}
                         </button>
                       </div>
                     </TooltipTrigger>

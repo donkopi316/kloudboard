@@ -13,13 +13,15 @@ import { TaskList, TaskListMember } from "@/components/tasks/task-list";
 import { useTasks } from "@/hooks/use-tasks";
 import { useAuth } from "@/hooks/use-auth";
 import { useProject } from "@/hooks/use-project";
+import { getCurrentUserId } from "@/lib/utils";
 import { apiFetch } from "@/lib/api-client";
 
 export default function TasksView() {
   const { user } = useAuth();
   const { projectId, loading: projectLoading } = useProject();
-  const currentUserId = (user as any)?.id ?? (user as any)?.user?.id ?? "mock-user-1";
-  const { activeTasks, completedTasks, addTask, toggleTask, deleteTask, editTask } = useTasks(currentUserId);
+  const { activeTasks, completedTasks, addTask, toggleTask, deleteTask, editTask, currentUserId } = useTasks(
+    getCurrentUserId(user)
+  );
   const [members, setMembers] = useState<TaskListMember[]>([]);
 
   useEffect(() => {
@@ -35,6 +37,7 @@ export default function TasksView() {
             id: m.id,
             user_id: m.user_id,
             full_name: m.full_name || null,
+            email: m.email || null,
             avatar_url: m.avatar_url || null,
           })),
         );

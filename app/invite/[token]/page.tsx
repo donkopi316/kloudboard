@@ -50,6 +50,7 @@ export default function InvitationPage({ params }: PageProps) {
   // When returning from Dots bank flow we redirect to /invite/[token]?step=3 — open modal at step 3
   const returnStep = searchParams.get("step");
   const initialOnboardingStep = returnStep === "3" ? 3 : undefined;
+  const returnFromBank = searchParams.get("return_from_bank") === "1";
 
   // Drop ?step=3 from URL after applying it so a refresh doesn't force step 3 again
   useEffect(() => {
@@ -73,6 +74,27 @@ export default function InvitationPage({ params }: PageProps) {
       if (justSignedUp && user) localStorage.removeItem("justSignedUp");
 
       if (!inv || inv.status !== "pending") return;
+
+      // After Dots bank flow we redirect with ?return_from_bank=1 — accept and show "Invitation Accepted!" instead of modal
+      if (returnFromBank && user) {
+        try {
+          const response = await apiFetch(`/api/invitations/${inviteToken}/accept`, { method: "POST" });
+          const data = await response.json().catch(() => ({}));
+          if (cancelled) return;
+          if (response.ok) {
+            setStatus("accepted");
+            if (data.project?.id) localStorage.setItem("selectedProjectId", data.project.id);
+            router.replace(`/invite/${inviteToken}`, { scroll: false });
+            setTimeout(() => router.push("/dashboard"), 2000);
+          } else {
+            setStatus("error");
+            setErrorMessage(data.error || data.message || "Failed to accept invitation");
+          }
+        } catch {
+          if (!cancelled) setStatus("error");
+        }
+        return;
+      }
 
       const isFreelancer = inv.roleTier === "freelancer";
       if (user && isFreelancer) {
@@ -107,7 +129,7 @@ export default function InvitationPage({ params }: PageProps) {
     return () => {
       cancelled = true;
     };
-  }, [params, auth?.user]);
+  }, [params, auth?.user, returnFromBank]);
 
   async function loadInvitation(inviteToken: string): Promise<typeof invitation> {
     try {
@@ -299,6 +321,8 @@ export default function InvitationPage({ params }: PageProps) {
     );
   }
 
+  const showInviteCard = !(showOnboarding && freelancerStatus);
+
   return (
     <div className="flex items-center justify-center min-h-screen p-4">
       {showOnboarding && freelancerStatus && (
@@ -315,51 +339,39 @@ export default function InvitationPage({ params }: PageProps) {
           onAcceptInvitation={handleAccept}
         />
       )}
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-100">
-            <Mail className="h-6 w-6 text-blue-600" />
-          </div>
-          <CardTitle>You've Been Invited!</CardTitle>
-          <CardDescription>
-            {invitation?.projectName
-              ? `You've been invited to join "${invitation.projectName}"`
-              : "You've been invited to join a project team"}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {!auth?.user && (
-            <div className="p-4 bg-muted rounded-lg">
-              <p className="text-sm text-center">
-                Please log in or sign up to accept this invitation
-              </p>
+      {showInviteCard && (
+        <Card className="w-full max-w-md">
+          <CardHeader className="text-center">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-100">
+              <Mail className="h-6 w-6 text-blue-600" />
             </div>
-          )}
-
-          {showOnboarding && (
-            <div className="p-4 bg-muted rounded-lg">
-              <p className="text-sm text-center">
-                Complete the steps in the dialog above to join the project.
-              </p>
-            </div>
-          )}
-
-          {!showOnboarding && (
-            <>
-              <div className="space-y-2 text-sm">
-                <div className="flex items-center gap-2 text-muted-foreground">
-                  <Shield className="h-4 w-4" />
-                  <span>This invitation grants you access to a project</span>
-                </div>
-                <div className="flex items-center gap-2 text-muted-foreground">
-                  <Clock className="h-4 w-4" />
-                  <span>Invitations expire after 7 days</span>
-                </div>
+            <CardTitle>You've Been Invited!</CardTitle>
+            <CardDescription>
+              {invitation?.projectName
+                ? `You've been invited to join "${invitation.projectName}"`
+                : "You've been invited to join a project team"}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {!auth?.user && (
+              <div className="p-4 bg-muted rounded-lg">
+                <p className="text-sm text-center">
+                  Please log in or sign up to accept this invitation
+                </p>
               </div>
-            </>
-          )}
-        </CardContent>
-        {!showOnboarding && (
+            )}
+
+            <div className="space-y-2 text-sm">
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <Shield className="h-4 w-4" />
+                <span>This invitation grants you access to a project</span>
+              </div>
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <Clock className="h-4 w-4" />
+                <span>Invitations expire after 7 days</span>
+              </div>
+            </div>
+          </CardContent>
           <CardFooter className="flex gap-2">
             <Button
               variant="outline"
@@ -391,8 +403,8 @@ export default function InvitationPage({ params }: PageProps) {
               )}
             </Button>
           </CardFooter>
-        )}
-      </Card>
+        </Card>
+      )}
     </div>
   );
 }

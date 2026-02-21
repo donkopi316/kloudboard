@@ -31,6 +31,7 @@ interface VideoAttachmentsTabProps {
   videoTitle?: string;
   initialAttachments?: VideoAttachment[];
   previewMode?: boolean;
+  onChange?: () => void;
 }
 
 function getFileExtension(url: string): string {
@@ -309,6 +310,7 @@ export function VideoAttachmentsTab({
   videoTitle,
   initialAttachments,
   previewMode = false,
+  onChange,
 }: VideoAttachmentsTabProps) {
   const [attachments, setAttachments] = useState<VideoAttachment[]>(initialAttachments || []);
   const [loading, setLoading] = useState(!initialAttachments && !previewMode);
@@ -365,6 +367,7 @@ export function VideoAttachmentsTab({
       );
       if (response.ok) {
         setAttachments(attachments.filter((a) => a.id !== attachmentId));
+        onChange?.();
         toast({
           title: "Success",
           description: "Attachment deleted",
@@ -418,6 +421,7 @@ export function VideoAttachmentsTab({
       if (response.ok) {
         const newAttachment = await response.json();
         setAttachments([...attachments, newAttachment]);
+        onChange?.();
         toast({
           title: "Success",
           description: "Attachment uploaded",

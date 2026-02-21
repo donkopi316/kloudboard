@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import type { ProfileStepProps } from "../types";
 import type { PayoutMethod, PayoutDetails } from "../types";
 
-const PAYOUT_METHODS: {
+const ALL_PAYOUT_METHODS: {
   id: PayoutMethod;
   label: string;
   icon: React.ElementType;
@@ -17,9 +17,17 @@ const PAYOUT_METHODS: {
   { id: "cashapp", label: "Cash App", icon: DollarSign },
 ];
 
-export function BankDetailsStep({ formData, updateField }: ProfileStepProps) {
+/** Cash App whitelabel is US-only. Pass countryCode "US" to show it. */
+export function BankDetailsStep({
+  formData,
+  updateField,
+  countryCode,
+}: ProfileStepProps & { countryCode?: string }) {
   const selected = formData.payoutMethod;
   const details = formData.payoutDetails;
+  const payoutMethods = countryCode === "US"
+    ? ALL_PAYOUT_METHODS
+    : ALL_PAYOUT_METHODS.filter((m) => m.id !== "cashapp");
 
   const updateDetail = (key: keyof PayoutDetails, value: string) => {
     updateField("payoutDetails", { ...details, [key]: value });
@@ -42,7 +50,7 @@ export function BankDetailsStep({ formData, updateField }: ProfileStepProps) {
           Payout method
         </label>
         <div className="grid grid-cols-2 gap-2">
-          {PAYOUT_METHODS.map(({ id, label, icon: Icon }) => (
+          {payoutMethods.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"

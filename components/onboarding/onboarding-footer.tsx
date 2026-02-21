@@ -9,6 +9,8 @@ interface OnboardingFooterProps {
   isStepValid: boolean;
   onBack: () => void;
   onNext: () => void;
+  /** When set (e.g. 9 for profile+schedule+project), used for last-step detection */
+  totalSteps?: number;
 }
 
 export function OnboardingFooter({
@@ -18,8 +20,9 @@ export function OnboardingFooter({
   isStepValid,
   onBack,
   onNext,
+  totalSteps: totalStepsProp,
 }: OnboardingFooterProps) {
-  const totalSteps = isFirstProject ? TOTAL_STEPS : 1;
+  const totalSteps = totalStepsProp ?? (isFirstProject ? TOTAL_STEPS : 1);
   const isLastStep = currentStep === totalSteps || (currentStep === 1 && !isFirstProject);
 
   return (
