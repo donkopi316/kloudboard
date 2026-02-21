@@ -35,7 +35,8 @@ interface PayoutLinesTableProps {
 const statusConfig: Record<PayoutLineStatus, { label: string; color: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
   pending_approval: { label: "Pending", color: "bg-yellow-100 text-yellow-800", variant: "secondary" },
   approved_unpaid: { label: "Approved", color: "bg-blue-100 text-blue-800", variant: "default" },
-  link_sent: { label: "Pending", color: "bg-gray-100 text-gray-800", variant: "secondary" },
+  pending_payout: { label: "Processing", color: "bg-violet-100 text-violet-800", variant: "default" },
+  link_sent: { label: "Link sent", color: "bg-violet-100 text-violet-800", variant: "default" },
   denied: { label: "Denied", color: "bg-red-100 text-red-800", variant: "destructive" },
   paid: { label: "Paid", color: "bg-green-100 text-green-800", variant: "outline" },
 };

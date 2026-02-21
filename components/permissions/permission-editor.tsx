@@ -227,17 +227,15 @@ export function PermissionEditor({
 
   const togglePageAccess = (page: PageConfig, enabled: boolean) => {
     const updates: PartialPermissions = { [page.accessKey]: enabled };
-    if (!enabled) {
+
+    if (enabled) {
       page.permissions.forEach(item => {
-        if (!isLocked(item.key)) updates[item.key] = false;
-      });
-    } else {
-      // When turning page access back ON, enable all available granular permissions
-      // so the count (e.g. 4/4) displays correctly and the user has full access
-      page.permissions.forEach(item => {
-        if (!isLocked(item.key)) updates[item.key] = true;
+        if (!isLocked(item.key)) {
+          updates[item.key] = true;
+        }
       });
     }
+
     if (onBulkChange) {
       onBulkChange(updates);
     } else {
@@ -269,9 +267,7 @@ export function PermissionEditor({
       {PAGES.map(page => {
         const stats = getPageStats(page);
         const isExpanded = expandedPage === page.id;
-        const pageKeyAccess = permissions[page.accessKey] === true;
-        const anyGranularEnabled = page.permissions.some(p => permissions[p.key] === true);
-        const hasAccess = pageKeyAccess || anyGranularEnabled;
+        const hasAccess = permissions[page.accessKey] === true;
         const PageIcon = page.icon;
         const accessLocked = isLocked(page.accessKey);
 
@@ -336,7 +332,7 @@ export function PermissionEditor({
 
               {!accessLocked && stats.available > 0 && (
                 <span className="text-[11px] text-gray-400 font-medium tabular-nums">
-                  {stats.enabled}/{stats.available}
+                  {hasAccess ? stats.enabled : 0}/{stats.available}
                 </span>
               )}
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useState, useEffect, useCallback, useRef } from "react";
-import { Search, ChevronRight, Home } from "lucide-react";
+import { Search } from "lucide-react";
 import { DriveSidebar, DriveSection } from "@/components/drive/drive-sidebar";
 import { DriveContent } from "@/components/drive/drive-content";
 import { UploadModal } from "@/components/drive/upload-modal";
@@ -512,33 +512,61 @@ function DrivePageContent() {
     <PageLayout>
       <PageNavbar
         title={
-          <div className="flex items-center gap-4">
-            <span>Drive</span>
-            <div className="flex items-center gap-2">
-              <div className="w-28">
-                <Progress
-                  value={quota ? Math.min(100, quota.percentUsed) : 0}
-                  className={cn(
-                    "h-1.5 bg-gray-200",
-                    warningLevel === "blocked" && "[&>div]:bg-red-500",
-                    warningLevel === "critical" && "[&>div]:bg-amber-500",
-                    warningLevel === "warning" && "[&>div]:bg-yellow-500",
-                    warningLevel === "ok" && "[&>div]:bg-gray-400"
-                  )}
-                />
-              </div>
-              <span className="text-xs font-normal text-muted-foreground">
-                {quota ? `${formatBytes(quota.used)} / ${formatBytes(quota.limit)}` : "..."}
-              </span>
-              {warningLevel === "blocked" && (
+          <div className="flex items-center gap-1">
+            {activeSection === 'my-drive' && folderPath.length > 0 ? (
+              <>
                 <button
-                  onClick={() => setStorageBlockedOpen(true)}
-                  className="text-xs text-red-600 font-medium hover:underline"
+                  onClick={() => handleNavigateToFolder(-1)}
+                  className="text-gray-400 hover:text-gray-600 transition-colors"
                 >
-                  Full
+                  Drive
                 </button>
-              )}
+                {folderPath.map((folder, index) => (
+                  <span key={folder.id} className="flex items-center gap-1">
+                    <span className="text-gray-300 mx-0.5">/</span>
+                    {index === folderPath.length - 1 ? (
+                      <span>{folder.name}</span>
+                    ) : (
+                      <button
+                        onClick={() => handleNavigateToFolder(index)}
+                        className="text-gray-400 hover:text-gray-600 transition-colors"
+                      >
+                        {folder.name}
+                      </button>
+                    )}
+                  </span>
+                ))}
+              </>
+            ) : (
+              <span>Drive</span>
+            )}
+          </div>
+        }
+        actions={
+          <div className="flex items-center gap-2">
+            <div className="w-28">
+              <Progress
+                value={quota ? Math.min(100, quota.percentUsed) : 0}
+                className={cn(
+                  "h-1.5 bg-gray-200",
+                  warningLevel === "blocked" && "[&>div]:bg-red-500",
+                  warningLevel === "critical" && "[&>div]:bg-amber-500",
+                  warningLevel === "warning" && "[&>div]:bg-yellow-500",
+                  warningLevel === "ok" && "[&>div]:bg-gray-400"
+                )}
+              />
             </div>
+            <span className="text-xs font-normal text-muted-foreground whitespace-nowrap">
+              {quota ? `${formatBytes(quota.used)} / ${formatBytes(quota.limit)}` : "..."}
+            </span>
+            {warningLevel === "blocked" && (
+              <button
+                onClick={() => setStorageBlockedOpen(true)}
+                className="text-xs text-red-600 font-medium hover:underline"
+              >
+                Full
+              </button>
+            )}
           </div>
         }
       />
@@ -567,34 +595,7 @@ function DrivePageContent() {
               />
             )}
 
-            {/* Breadcrumb navigation */}
-            {activeSection === 'my-drive' && folderPath.length > 0 && (
-              <div className="flex items-center gap-1 px-5 py-3 border-b border-gray-200 bg-white">
-                <button
-                  onClick={() => handleNavigateToFolder(-1)}
-                  className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  <Home className="h-4 w-4" />
-                  <span>My Storage</span>
-                </button>
-                {folderPath.map((folder, index) => (
-                  <div key={folder.id} className="flex items-center gap-1">
-                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                    <button
-                      onClick={() => handleNavigateToFolder(index)}
-                      className={cn(
-                        "text-sm transition-colors",
-                        index === folderPath.length - 1
-                          ? "text-foreground font-medium"
-                          : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      {folder.name}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
+
 
             {debouncedSearch && (
               <div className="flex items-center gap-2 px-5 py-2 bg-gray-50 border-b border-[#E4E7EB]">

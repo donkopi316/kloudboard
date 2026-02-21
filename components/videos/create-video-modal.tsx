@@ -21,6 +21,7 @@ interface CreateVideoModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: string;
+  boardId?: string;
   initialStatus?: string;
   onSuccess: () => void;
 }
@@ -29,6 +30,7 @@ export function CreateVideoModal({
   open,
   onOpenChange,
   projectId,
+  boardId,
   initialStatus,
   onSuccess,
 }: CreateVideoModalProps) {
@@ -87,6 +89,7 @@ export function CreateVideoModal({
           template_id: templateId || undefined,
           due_date: dueDate ? new Date(dueDate.setHours(23, 59, 59)).toISOString() : undefined,
           status: initialStatus || undefined,
+          board_id: boardId || undefined,
         }),
       });
 

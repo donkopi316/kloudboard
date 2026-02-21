@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
+import { apiFetch } from "@/lib/api-client";
 import {
   CONTENT_FORMAT_OPTIONS,
   PLATFORM_OPTIONS,
@@ -51,7 +52,7 @@ export class OnboardingService {
       formData.otherToolText
     );
 
-    await fetch("/api/onboarding/answers", {
+    const res = await apiFetch("/api/onboarding/answers", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -65,6 +66,10 @@ export class OnboardingService {
         paymentMethods: paymentData,
       }),
     });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error((err as { message?: string }).message || "Failed to save onboarding answers");
+    }
   }
 
   private prepareFormatsData(selectedFormats: string[]) {

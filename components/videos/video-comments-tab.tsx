@@ -16,13 +16,15 @@ interface VideoCommentsTabProps {
   videoId: string;
   onChange?: () => void;
   mode?: "activity" | "chat";
+  /** When this value changes, activity list is refetched (e.g. after move, add attachment, etc.) */
+  activityRefreshKey?: number;
 }
 
 type ActivityItem =
   | { type: "comment"; data: VideoComment; date: Date }
   | { type: "log"; data: VideoActivityLog; date: Date };
 
-export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activity" }: VideoCommentsTabProps) {
+export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activity", activityRefreshKey }: VideoCommentsTabProps) {
   const [comments, setComments] = useState<VideoComment[]>([]);
   const [logs, setLogs] = useState<VideoActivityLog[]>([]);
   const [newComment, setNewComment] = useState("");
@@ -33,7 +35,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
 
   useEffect(() => {
     fetchData();
-  }, [projectId, videoId]);
+  }, [projectId, videoId, activityRefreshKey]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -166,35 +168,66 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
 
   const renderLogMessage = (log: VideoActivityLog) => {
     const { action_type, details } = log;
+    const d = details || {};
     switch (action_type) {
       case "update_status":
         return (
           <span>
-            moved this card from <span className="font-medium">{details.from}</span> to <span className="font-medium">{details.to}</span>
+            moved this card from <span className="font-medium">{d.from}</span> to <span className="font-medium">{d.to}</span>
+          </span>
+        );
+      case "add_attachment":
+        return (
+          <span>
+            attached <span className="font-medium text-gray-800">{d.name || "a file"}</span> to this card
+          </span>
+        );
+      case "add_member":
+        return (
+          <span>
+            added {d.member_name ? <span className="font-medium">{d.member_name}</span> : "a member"} to this card
+          </span>
+        );
+      case "remove_member":
+        return (
+          <span>
+            removed {d.member_name ? <span className="font-medium">{d.member_name}</span> : "a member"} from this card
+          </span>
+        );
+      case "add_label":
+        return (
+          <span>
+            added {d.label_name ? <><span className="font-medium">{d.label_name}</span> label</> : "a label"} to this card
+          </span>
+        );
+      case "remove_label":
+        return (
+          <span>
+            removed {d.label_name ? <><span className="font-medium">{d.label_name}</span> label</> : "a label"} from this card
           </span>
         );
       case "add_checklist_item":
         return (
           <span>
-            added <span className="italic">{details.title}</span> to checklist
+            added <span className="italic">{d.title}</span> to checklist
           </span>
         );
       case "complete_checklist_item":
         return (
           <span>
-            completed <span className="italic">{details.title}</span>
+            completed <span className="italic">{d.title}</span>
           </span>
         );
       case "incomplete_checklist_item":
         return (
           <span>
-            marked <span className="italic">{details.title}</span> incomplete
+            marked <span className="italic">{d.title}</span> incomplete
           </span>
         );
       case "delete_checklist_item":
         return (
           <span>
-            deleted <span className="italic">{details.title}</span> from checklist
+            deleted <span className="italic">{d.title}</span> from checklist
           </span>
         );
       case "update_description":
@@ -208,7 +241,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
       case "assign_checklist_item":
         return (
           <span>
-            assigned <span className="italic">{details.title}</span> to {details.assigned_to ? "someone" : "unassigned"}
+            assigned <span className="italic">{d.title}</span> to {d.assigned_to ? "someone" : "unassigned"}
           </span>
         );
       case "add_comment":
@@ -230,7 +263,14 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
     if (diffMins < 60) return `${diffMins}m ago`;
     if (diffHours < 24) return `${diffHours}h ago`;
     if (diffDays < 7) return `${diffDays}d ago`;
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    // Trello-style full date for older items (e.g. "Jan 30, 2026, 1:07 AM")
+    return date.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
   };
 
   // Activity mode - show all activity logs

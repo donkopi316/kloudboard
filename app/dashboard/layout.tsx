@@ -10,6 +10,8 @@ import { UploadProvider } from "@/contexts/upload-context";
 import { tokenCall } from "@/lib/axios";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
 import { ActiveChatChannelProvider } from "@/contexts/active-chat-channel-context";
+import { TasksProvider } from "@/contexts/tasks-context";
+import { getCurrentUserId } from "@/lib/utils";
 import { unlockAudioForPlayback } from "@/lib/notifications/notification-helpers";
 
 // Lazy-load non-critical UI to improve first load; behavior and props unchanged
@@ -20,6 +22,11 @@ const OnboardingModal = dynamic(
 
 const GlobalUploadPanel = dynamic(
   () => import("@/components/drive/global-upload-panel").then((m) => ({ default: m.GlobalUploadPanel })),
+  { ssr: false }
+);
+
+const OnboardingChecklistWidget = dynamic(
+  () => import("@/components/onboarding-checklist").then((m) => ({ default: m.OnboardingChecklistWidget })),
   { ssr: false }
 );
 
@@ -227,6 +234,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   return (
     <PresenceContext.Provider value={{ isOnline, getUserPresence }}>
       <UploadProvider>
+        <TasksProvider currentUserId={user ? getCurrentUserId(user) : undefined}>
         <ActiveChatChannelProvider>
           <BetaGate userEmail={user?.email}>
             <DashboardLayout
@@ -252,8 +260,19 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
 
           <SupportBubble />
 
+          {betaStatus === "allowed" && (
+            <OnboardingChecklistWidget
+              projectId={currentProjectId || ""}
+              isOwner={
+                isFirstProject ||
+                projects.length === 0 ||
+                !projects.some((p: { user_id?: string }) => p.user_id && user?.id && p.user_id !== user.id)
+              }
+            />
+          )}
           {betaStatus === "allowed" && <ChatInboxToastListener />}
         </ActiveChatChannelProvider>
+        </TasksProvider>
       </UploadProvider>
     </PresenceContext.Provider>
   );

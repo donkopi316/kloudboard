@@ -649,7 +649,17 @@ export default function EconomyPage() {
 
   return (
     <PageLayout>
-      <PageNavbar title="Economy" />
+      <PageNavbar
+        title="Economy"
+        actions={
+          <Link href="/dashboard/economy/wallet">
+            <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs border-[#E4E7EB]">
+              <Wallet className="h-3.5 w-3.5" />
+              Wallet
+            </Button>
+          </Link>
+        }
+      />
       <PageContent>
         <div className="flex flex-col min-h-full gap-6">
           {/* Main Grid: Stats + Chart + Sidebar */}

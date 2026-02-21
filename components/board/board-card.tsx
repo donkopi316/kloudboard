@@ -1,7 +1,7 @@
 "use client";
 
 import { Board } from "@/lib/types/video.types";
-import { ChevronRight, MoreHorizontal } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import type { BoardMember } from "./board-dashboard";
 
@@ -50,89 +50,90 @@ const AVATAR_COLORS = [
 
 export function BoardCard({ board, onSelect, onSettings, members = [] }: BoardCardProps) {
   const color = board.color || "#9ca3af";
-  const maxVisible = 4;
+  const maxVisible = 3;
   const visibleMembers = members.slice(0, maxVisible);
   const overflowCount = members.length - maxVisible;
 
   return (
     <button
       onClick={() => onSelect(board.id)}
-      className="text-left w-full rounded-xl border border-[#E4E7EB] hover:border-gray-300 hover:shadow-sm transition-all duration-150 px-4 py-3.5 group bg-white"
+      className="text-left w-full rounded-lg border border-[#E4E7EB] hover:border-gray-300 hover:shadow-md transition-all duration-150 group bg-white overflow-hidden"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-0.5">
-            <span
-              className="h-2.5 w-2.5 rounded-full shrink-0"
-              style={{ backgroundColor: color }}
-            />
-            <h3 className="text-sm font-medium text-gray-900 truncate">
+      <div className="flex">
+        {/* Color accent strip */}
+        <div
+          className="w-[3px] shrink-0 self-stretch rounded-l-lg"
+          style={{ backgroundColor: color }}
+        />
+
+        <div className="flex-1 min-w-0 px-3.5 py-3">
+          {/* Title row */}
+          <div className="flex items-center gap-2">
+            <h3 className="text-[13px] font-semibold text-gray-900 truncate flex-1 min-w-0">
               {board.name}
             </h3>
             {board.is_default && (
-              <span className="px-1.5 py-0.5 text-[10px] font-medium rounded-full bg-gray-100 text-gray-500 shrink-0 leading-none">
+              <span className="px-1.5 py-0.5 text-[10px] font-medium rounded bg-gray-100 text-gray-400 shrink-0 leading-none">
                 Default
               </span>
+            )}
+            {onSettings && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSettings(board.id);
+                }}
+                className="p-1 -mr-1 rounded-md text-gray-300 hover:text-gray-500 hover:bg-gray-100 opacity-0 group-hover:opacity-100 transition-all shrink-0"
+              >
+                <MoreHorizontal className="h-3.5 w-3.5" />
+              </button>
             )}
           </div>
 
           {board.description && (
-            <p className="text-xs text-gray-400 line-clamp-1 ml-[18px]">
+            <p className="text-xs text-gray-400 line-clamp-1 mt-0.5">
               {board.description}
             </p>
           )}
 
-          {/* Members */}
-          {members.length > 0 && (
-            <div className="flex items-center gap-2 mt-3 ml-[18px]">
+          {/* Bottom row: avatars + timestamp */}
+          <div className="flex items-center justify-between mt-3">
+            {members.length > 0 ? (
               <div className="flex -space-x-1.5">
                 {visibleMembers.map((member, i) => (
                   <Avatar
                     key={member.user_id}
-                    className="h-6 w-6 border-2 border-white"
+                    className="h-5.5 w-5.5 border-[1.5px] border-white"
+                    style={{ width: 22, height: 22 }}
                   >
                     {member.avatar_url && (
                       <AvatarImage src={member.avatar_url} />
                     )}
                     <AvatarFallback
-                      className={`text-[9px] font-medium ${AVATAR_COLORS[i % AVATAR_COLORS.length]}`}
+                      className={`text-[8px] font-medium ${AVATAR_COLORS[i % AVATAR_COLORS.length]}`}
                     >
                       {getInitials(member)}
                     </AvatarFallback>
                   </Avatar>
                 ))}
                 {overflowCount > 0 && (
-                  <div className="h-6 w-6 rounded-full border-2 border-white bg-gray-100 flex items-center justify-center">
-                    <span className="text-[9px] font-medium text-gray-500">
+                  <div
+                    className="rounded-full border-[1.5px] border-white bg-gray-100 flex items-center justify-center"
+                    style={{ width: 22, height: 22 }}
+                  >
+                    <span className="text-[8px] font-medium text-gray-500">
                       +{overflowCount}
                     </span>
                   </div>
                 )}
               </div>
-              <span className="text-[11px] text-gray-400">
-                {members.length} member{members.length !== 1 ? "s" : ""}
-              </span>
-            </div>
-          )}
-
-          <p className="text-[11px] text-gray-300 mt-2 ml-[18px]">
-            Updated {timeAgo(board.updated_at)}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-0.5 shrink-0 mt-0.5">
-          {onSettings && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onSettings(board.id);
-              }}
-              className="p-1 rounded-md text-gray-300 hover:text-gray-500 hover:bg-gray-100 opacity-0 group-hover:opacity-100 transition-all"
-            >
-              <MoreHorizontal className="h-3.5 w-3.5" />
-            </button>
-          )}
-          <ChevronRight className="h-4 w-4 text-gray-300 group-hover:text-gray-400 transition-colors" />
+            ) : (
+              <div />
+            )}
+            <span className="text-[11px] text-gray-300">
+              {timeAgo(board.updated_at)}
+            </span>
+          </div>
         </div>
       </div>
     </button>

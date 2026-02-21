@@ -78,7 +78,7 @@ export function VideoCompletionModal({
             full_name: member.full_name,
             avatar_url: member.avatar_url,
             default_rate: member.default_rate,
-            amount: 0, // bonus only; rate comes from default_rate
+            amount: member.default_rate,
             role: member.role,
           });
         }
@@ -116,15 +116,8 @@ export function VideoCompletionModal({
               const configRes = await apiFetch(`/api/projects/${projectId}/team/${m.id}/payout-config`);
               if (configRes.ok) {
                 const configData = await configRes.json();
-                // API returns { config: payout_config_row }; row has config (primary) and configs (array)
-                const row = configData.config;
-                const primaryConfig = row?.config;
-                const configsArray = row?.configs;
-                if (primaryConfig?.type === 'per_item' && primaryConfig?.amount > 0) {
-                  payoutRate = primaryConfig.amount;
-                } else if (configsArray && Array.isArray(configsArray)) {
-                  const perItemRule = configsArray.find((c: { type?: string; amount?: number }) => c.type === 'per_item' && (c.amount ?? 0) > 0);
-                  if (perItemRule) payoutRate = perItemRule.amount ?? payoutRate;
+                if (configData.config?.type === 'per_item' && configData.config?.amount > 0) {
+                  payoutRate = configData.config.amount;
                 }
               } else if (configRes.status === 404) {
                 // Endpoint doesn't exist yet - silently ignore
@@ -174,7 +167,7 @@ export function VideoCompletionModal({
         full_name: member.full_name,
         avatar_url: member.avatar_url,
         default_rate: member.default_rate,
-        amount: 0, // bonus only; rate comes from default_rate
+        amount: member.default_rate,
         role: member.role,
       });
     }
@@ -196,12 +189,10 @@ export function VideoCompletionModal({
     try {
       setSubmitting(true);
 
-      const contributors = Array.from(selectedContributors.values())
-        .filter(c => (c.default_rate ?? 0) + (c.amount ?? 0) > 0)
-        .map(c => ({
-          user_id: c.user_id,
-          amount: (c.default_rate ?? 0) + (c.amount ?? 0), // rate + bonus = total
-        }));
+      const contributors = Array.from(selectedContributors.values()).map(c => ({
+        user_id: c.user_id,
+        amount_override: c.amount !== c.default_rate ? c.amount : undefined,
+      }));
 
       const res = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/complete`, {
         method: "POST",
@@ -273,7 +264,7 @@ export function VideoCompletionModal({
           </div>
           <div className="flex-1 min-w-0">
             <h2 className="text-lg font-semibold text-gray-900">Complete Item</h2>
-            <p className="text-sm text-gray-500 truncate">{videoTitle}</p>
+            <p className="text-sm text-gray-500 line-clamp-2">{videoTitle}</p>
           </div>
         </div>
 
@@ -374,20 +365,24 @@ export function VideoCompletionModal({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center">
-          {selectedContributors.size > 0 ? (
-            <div className="flex flex-col">
-              <span className="text-sm text-gray-500">
-                Total: <span className="font-semibold text-gray-900">{formatCurrency(totalPayout)}</span>
-              </span>
-              <span className="text-[10px] text-gray-400">
-                {formatCurrency(totalRate)} rate + {formatCurrency(totalBonus)} bonus
-              </span>
-            </div>
-          ) : (
-            <span className="text-xs text-gray-400">No contributors selected</span>
-          )}
-          <div className="ml-auto flex items-center gap-2">
+        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex flex-wrap items-center gap-2">
+          <div className="flex-1 min-w-0">
+            {selectedContributors.size > 0 ? (
+              <div className="flex flex-col">
+                <span className="text-sm text-gray-500">
+                  Total: <span className="font-semibold text-gray-900">{formatCurrency(totalPayout)}</span>
+                </span>
+                {totalBonus > 0 && (
+                  <span className="text-[10px] text-gray-400">
+                    {formatCurrency(totalRate)} rate + {formatCurrency(totalBonus)} bonus
+                  </span>
+                )}
+              </div>
+            ) : (
+              <span className="text-xs text-gray-400">No contributors selected</span>
+            )}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
             <Button
               type="button"
               variant="ghost"

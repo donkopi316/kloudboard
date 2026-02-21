@@ -376,7 +376,58 @@ export function PlatformAnalyticsChart({
           </div>
 
           <div className="flex items-center gap-2">
-            <Popover open={showDatePicker} onOpenChange={setShowDatePicker}>
+            {showDatePicker ? (
+              <Popover open={showDatePicker} onOpenChange={setShowDatePicker}>
+                <PopoverTrigger asChild>
+                  <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-gray-100 hover:bg-gray-200 transition-colors">
+                    <CalendarIcon size={12} className="text-muted-foreground" />
+                    {getTimePeriodLabel()}
+                    <ChevronDown size={12} />
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="end" sideOffset={8}>
+                  <div className="p-3">
+                    <Calendar
+                      mode="range"
+                      selected={customRange}
+                      onSelect={(range) => {
+                        setCustomRange(range);
+                        if (range?.from && range?.to) {
+                          setTimePeriod("custom");
+                          setShowDatePicker(false);
+                        }
+                      }}
+                      numberOfMonths={2}
+                      disabled={{ after: new Date() }}
+                    />
+                    <div className="flex items-center justify-between pt-3 border-t mt-2">
+                      <p className="text-xs text-gray-500">
+                        {customRange?.from ? format(customRange.from, "MMM d, yyyy") : "Start date"} — {customRange?.to ? format(customRange.to, "MMM d, yyyy") : "End date"}
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-xs"
+                          onClick={() => { setCustomRange(undefined); setShowDatePicker(false); }}
+                        >
+                          Cancel
+                        </Button>
+                        {customRange?.from && customRange?.to && (
+                          <Button
+                            size="sm"
+                            className="text-xs"
+                            onClick={() => { setTimePeriod("custom"); setShowDatePicker(false); }}
+                          >
+                            Apply
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </PopoverContent>
+              </Popover>
+            ) : (
               <DropdownMenu>
                 <DropdownMenuTrigger className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-gray-100 hover:bg-gray-200 transition-colors">
                   <CalendarIcon size={12} className="text-muted-foreground" />
@@ -387,7 +438,7 @@ export function PlatformAnalyticsChart({
                   {recentPeriods.map((period) => (
                     <DropdownMenuItem
                       key={period}
-                      onClick={() => { setTimePeriod(period); setShowDatePicker(false); }}
+                      onClick={() => setTimePeriod(period)}
                       className={cn("text-sm", timePeriod === period && "bg-gray-100 font-medium")}
                     >
                       {TIME_PERIOD_CONFIG[period].label}
@@ -397,7 +448,7 @@ export function PlatformAnalyticsChart({
                   {monthPeriods.map((period) => (
                     <DropdownMenuItem
                       key={period}
-                      onClick={() => { setTimePeriod(period); setShowDatePicker(false); }}
+                      onClick={() => setTimePeriod(period)}
                       className={cn("text-sm", timePeriod === period && "bg-gray-100 font-medium")}
                     >
                       {TIME_PERIOD_CONFIG[period].label}
@@ -407,55 +458,23 @@ export function PlatformAnalyticsChart({
                   {otherPeriods.map((period) => (
                     <DropdownMenuItem
                       key={period}
-                      onClick={() => { setTimePeriod(period); setShowDatePicker(false); }}
+                      onClick={() => setTimePeriod(period)}
                       className={cn("text-sm", timePeriod === period && "bg-gray-100 font-medium")}
                     >
                       {TIME_PERIOD_CONFIG[period].label}
                     </DropdownMenuItem>
                   ))}
                   <DropdownMenuSeparator />
-                  <PopoverTrigger asChild>
-                    <DropdownMenuItem
-                      onSelect={(e) => { e.preventDefault(); setShowDatePicker(true); }}
-                      className={cn("text-sm", timePeriod === "custom" && "bg-gray-100 font-medium")}
-                    >
-                      <CalendarIcon size={14} className="mr-2" />
-                      Custom range...
-                    </DropdownMenuItem>
-                  </PopoverTrigger>
+                  <DropdownMenuItem
+                    onSelect={() => setShowDatePicker(true)}
+                    className={cn("text-sm", timePeriod === "custom" && "bg-gray-100 font-medium")}
+                  >
+                    <CalendarIcon size={14} className="mr-2" />
+                    Custom range...
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-              <PopoverContent className="w-auto p-0" align="end" sideOffset={8}>
-                <div className="p-3">
-                  <Calendar
-                    mode="range"
-                    selected={customRange}
-                    onSelect={(range) => {
-                      setCustomRange(range);
-                      if (range?.from && range?.to) {
-                        setTimePeriod("custom");
-                        setShowDatePicker(false);
-                      }
-                    }}
-                    numberOfMonths={2}
-                    disabled={{ after: new Date() }}
-                  />
-                  <div className="flex items-center justify-between pt-3 border-t mt-2">
-                    <p className="text-xs text-gray-500">
-                      {customRange?.from ? format(customRange.from, "MMM d, yyyy") : "Start date"} — {customRange?.to ? format(customRange.to, "MMM d, yyyy") : "End date"}
-                    </p>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="text-xs"
-                      onClick={() => { setCustomRange(undefined); setShowDatePicker(false); }}
-                    >
-                      Clear
-                    </Button>
-                  </div>
-                </div>
-              </PopoverContent>
-            </Popover>
+            )}
 
             <div className="flex items-center bg-gray-100 rounded-lg p-0.5">
               <button

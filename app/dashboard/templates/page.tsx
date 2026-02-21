@@ -235,7 +235,7 @@ export default function TemplatesPage() {
               </div>
               <h2 className="text-lg font-semibold text-gray-900 mb-2">No templates yet</h2>
               <p className="text-sm text-gray-500 mb-6">
-                {can("templates_create") 
+                {can("templates_create")
                   ? "Create your first template to streamline your workflow."
                   : "No templates have been created yet."}
               </p>

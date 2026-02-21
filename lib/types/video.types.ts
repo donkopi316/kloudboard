@@ -6,6 +6,7 @@ export interface Board {
   color?: string;
   is_default?: boolean;
   order_index: number;
+  created_by?: string;
   created_at: string;
   updated_at: string;
 }
@@ -48,6 +49,7 @@ export interface TemplateChecklistItem {
 export interface Video {
   id: string;
   project_id: string;
+  board_id?: string;
   template_id?: string;
   title: string;
   description?: string;
@@ -132,6 +134,7 @@ export interface CreateVideoRequest {
   template_id?: string;
   status?: string;
   due_date?: string;
+  board_id?: string;
 }
 
 export interface UpdateVideoRequest {

@@ -864,39 +864,67 @@ export default function ProjectDrivePage() {
     <PageLayout>
       <PageNavbar
         title={
-          <div className="flex items-center gap-4">
-            <span>Drive</span>
-            {quota && (
-              <StorageDetailsPopover
-                quota={quota}
-                teamCounts={teamCounts}
-                warningLevel={warningLevel}
-                onUpgrade={() =>
-                  router.push(
-                    `/dashboard/projects/${projectId}/settings?tab=billing`
-                  )
-                }
-              >
-                <div className="flex items-center gap-2 cursor-pointer">
-                  <div className="w-28">
-                    <Progress
-                      value={Math.min(100, quota.percentUsed)}
-                      className={cn(
-                        "h-1.5 bg-gray-200",
-                        warningLevel === "blocked" && "[&>div]:bg-red-500",
-                        warningLevel === "critical" && "[&>div]:bg-amber-500",
-                        warningLevel === "warning" && "[&>div]:bg-yellow-500",
-                        warningLevel === "ok" && "[&>div]:bg-gray-400"
-                      )}
-                    />
-                  </div>
-                  <span className="text-xs font-normal text-muted-foreground">
-                    {formatBytes(quota.used)} / {formatBytes(quota.limit)}
+          <div className="flex items-center gap-1">
+            {activeSection === 'my-drive' && folderPath.length > 0 ? (
+              <>
+                <button
+                  onClick={() => handleNavigateToFolder(-1)}
+                  className="text-gray-400 hover:text-gray-600 transition-colors"
+                >
+                  Drive
+                </button>
+                {folderPath.map((folder, index) => (
+                  <span key={folder.id} className="flex items-center gap-1">
+                    <span className="text-gray-300 mx-0.5">/</span>
+                    {index === folderPath.length - 1 ? (
+                      <span>{folder.name}</span>
+                    ) : (
+                      <button
+                        onClick={() => handleNavigateToFolder(index)}
+                        className="text-gray-400 hover:text-gray-600 transition-colors"
+                      >
+                        {folder.name}
+                      </button>
+                    )}
                   </span>
-                </div>
-              </StorageDetailsPopover>
+                ))}
+              </>
+            ) : (
+              <span>Drive</span>
             )}
           </div>
+        }
+        actions={
+          quota ? (
+            <StorageDetailsPopover
+              quota={quota}
+              teamCounts={teamCounts}
+              warningLevel={warningLevel}
+              onUpgrade={() =>
+                router.push(
+                  `/dashboard/projects/${projectId}/settings?tab=billing`
+                )
+              }
+            >
+              <div className="flex items-center gap-2 cursor-pointer">
+                <div className="w-28">
+                  <Progress
+                    value={Math.min(100, quota.percentUsed)}
+                    className={cn(
+                      "h-1.5 bg-gray-200",
+                      warningLevel === "blocked" && "[&>div]:bg-red-500",
+                      warningLevel === "critical" && "[&>div]:bg-amber-500",
+                      warningLevel === "warning" && "[&>div]:bg-yellow-500",
+                      warningLevel === "ok" && "[&>div]:bg-gray-400"
+                    )}
+                  />
+                </div>
+                <span className="text-xs font-normal text-muted-foreground whitespace-nowrap">
+                  {formatBytes(quota.used)} / {formatBytes(quota.limit)}
+                </span>
+              </div>
+            </StorageDetailsPopover>
+          ) : undefined
         }
       />
 

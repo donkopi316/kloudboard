@@ -3,11 +3,17 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { RealtimeChannel } from "@supabase/supabase-js";
+interface DayAvailability {
+  enabled: boolean;
+  start: string;
+  end: string;
+}
 
 interface UserPresenceInfo {
   user_id: string;
   timezone?: string;
   online_at?: string;
+  availability?: Record<string, DayAvailability>;
 }
 
 interface PresenceState {
@@ -15,6 +21,16 @@ interface PresenceState {
   isOnline: (userId: string) => boolean;
   getUserPresence: (userId: string) => UserPresenceInfo | undefined;
 }
+
+const DEFAULT_AVAILABILITY: Record<string, DayAvailability> = {
+  monday: { enabled: true, start: "09:00", end: "17:00" },
+  tuesday: { enabled: true, start: "09:00", end: "17:00" },
+  wednesday: { enabled: true, start: "09:00", end: "17:00" },
+  thursday: { enabled: true, start: "09:00", end: "17:00" },
+  friday: { enabled: true, start: "09:00", end: "17:00" },
+  saturday: { enabled: false, start: "09:00", end: "17:00" },
+  sunday: { enabled: false, start: "09:00", end: "17:00" },
+};
 
 export function usePresence(projectId: string, userId: string): PresenceState {
   const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set());
@@ -41,7 +57,7 @@ export function usePresence(projectId: string, userId: string): PresenceState {
       const presenceMap = new Map<string, UserPresenceInfo>();
 
       Object.keys(state).forEach((key) => {
-        const presences = state[key] as Array<{ user_id?: string; timezone?: string; online_at?: string }>;
+        const presences = state[key] as Array<{ user_id?: string; timezone?: string; online_at?: string; availability?: Record<string, DayAvailability> }>;
         presences.forEach((presence) => {
           if (presence.user_id) {
             users.add(presence.user_id);
@@ -49,6 +65,7 @@ export function usePresence(projectId: string, userId: string): PresenceState {
               user_id: presence.user_id,
               timezone: presence.timezone,
               online_at: presence.online_at,
+              availability: presence.availability,
             });
           }
         });
@@ -70,12 +87,13 @@ export function usePresence(projectId: string, userId: string): PresenceState {
       });
       setUserPresenceMap((prev) => {
         const next = new Map(prev);
-        (newPresences as Array<{ user_id?: string; timezone?: string; online_at?: string }>).forEach((presence) => {
+        (newPresences as Array<{ user_id?: string; timezone?: string; online_at?: string; availability?: Record<string, DayAvailability> }>).forEach((presence) => {
           if (presence.user_id) {
             next.set(presence.user_id, {
               user_id: presence.user_id,
               timezone: presence.timezone,
               online_at: presence.online_at,
+              availability: presence.availability,
             });
           }
         });
@@ -103,6 +121,7 @@ export function usePresence(projectId: string, userId: string): PresenceState {
           user_id: userId,
           online_at: new Date().toISOString(),
           timezone: userTimezone,
+          availability: DEFAULT_AVAILABILITY,
         });
       }
     });
@@ -123,6 +142,7 @@ export function usePresence(projectId: string, userId: string): PresenceState {
           user_id: userId,
           online_at: new Date().toISOString(),
           timezone: userTimezone,
+          availability: DEFAULT_AVAILABILITY,
         });
       }
     };

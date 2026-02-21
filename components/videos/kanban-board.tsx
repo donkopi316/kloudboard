@@ -358,7 +358,6 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       const columnNumber = stages.length + 1;
       const columnName = `Column ${columnNumber}`;
 
-      // Stages are project-level (no board-scoped endpoint in backend)
       const res = await apiFetch(`/api/projects/${projectId}/stages`, {
         method: "POST",
         credentials: "include",
@@ -369,6 +368,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         body: JSON.stringify({
           name: columnName,
           color: "#6B7280",
+          ...(boardId ? { board_id: boardId } : {}),
         }),
       });
 
@@ -533,7 +533,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   }));
 
   const canMoveVideos = can("board_move_video");
-  
+
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
@@ -559,22 +559,41 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       setLoading(true);
       setError(null);
 
-      const useInitialStages = initialStages && initialStages.length > 0;
-      if (!useInitialStages) {
-        const stagesRes = await apiFetch(`/api/projects/${projectId}/stages`);
-        if (stagesRes.status === 404) {
-          setStages([]);
-        } else if (stagesRes.ok) {
-          const stagesData = await stagesRes.json();
-          const fetchedStages = stagesData.stages || [];
-          setStages(fetchedStages);
-        } else {
-          const stagesData = await stagesRes.json().catch(() => ({}));
-          setStages([]);
-        }
+      const supabase = createClient();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      const token = session?.access_token;
+
+      const stagesUrl = boardId
+        ? `/api/projects/${projectId}/stages?board_id=${boardId}`
+        : `/api/projects/${projectId}/stages`;
+      const stagesRes = await fetch(stagesUrl, {
+        credentials: "include",
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          'Content-Type': 'application/json',
+        },
+      });
+      if (stagesRes.status === 404) {
+        setStages([]);
+      } else if (stagesRes.ok) {
+        const stagesData = await stagesRes.json();
+        const fetchedStages = stagesData.stages || [];
+        setStages(fetchedStages);
+      } else {
+        const stagesData = await stagesRes.json().catch(() => ({}));
+        setStages([]);
       }
 
-      const videosRes = await apiFetch(`/api/projects/${projectId}/videos`);
+      // Videos are project-level (backend has no board-scoped videos)
+      const videosRes = await fetch(`/api/projects/${projectId}/videos`, {
+        credentials: "include",
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          'Content-Type': 'application/json',
+        },
+      });
       if (videosRes.status === 404) {
         setVideos([]);
         setArchivedVideos([]);
@@ -915,7 +934,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
             />
           </div>
         ) : (
-          <div className="inline-flex min-h-full pb-4">
+          <div className="inline-flex min-h-full pb-4 -ml-3">
             <DndContext
               sensors={sensors}
               collisionDetection={pointerWithin}

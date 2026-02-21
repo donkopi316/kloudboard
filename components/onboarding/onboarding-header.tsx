@@ -1,43 +1,54 @@
 import { CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
 import { TOTAL_STEPS } from "./config";
 
 interface OnboardingHeaderProps {
   isFirstProject: boolean;
   currentStep: number;
+  /** When set (e.g. 9 for profile+schedule+project), used for progress and step counter */
+  totalSteps?: number;
+  /** Override title (e.g. "Set up your profile" for steps 1–2) */
+  title?: string;
+  /** Override subtitle */
+  subtitle?: string;
 }
 
 export function OnboardingHeader({
   isFirstProject,
   currentStep,
+  totalSteps: totalStepsProp,
+  title: titleProp,
+  subtitle: subtitleProp,
 }: OnboardingHeaderProps) {
-  const progress = (currentStep / TOTAL_STEPS) * 100;
+  const totalSteps = totalStepsProp ?? (isFirstProject ? TOTAL_STEPS : 1);
+  const progress = (currentStep / totalSteps) * 100;
+  const title =
+    titleProp ??
+    (isFirstProject ? "Create Your First Project" : "Create New Project");
+  const subtitle =
+    subtitleProp ??
+    (isFirstProject
+      ? "Let's get started with setting up your workspace"
+      : "Add a new project to your workspace");
 
   return (
     <CardHeader className="space-y-6 pb-8">
       <div className="flex items-start justify-between">
         <div className="space-y-1">
           <CardTitle className="text-2xl font-bold tracking-tight text-gray-900">
-            {isFirstProject ? "Create Your First Project" : "Create New Project"}
+            {title}
           </CardTitle>
-          <p className="text-sm text-gray-500">
-            {isFirstProject
-              ? "Let's get started with setting up your workspace"
-              : "Add a new project to your workspace"}
-          </p>
+          <p className="text-sm text-gray-500">{subtitle}</p>
         </div>
         {isFirstProject && (
-          <div className="flex items-center gap-2 px-3 py-1.5 bg-blue-50 rounded-full">
-            <span className="text-xs font-medium text-[#2463EB]">
-              Step {currentStep} of {TOTAL_STEPS}
-            </span>
-          </div>
+          <span className="text-xs text-gray-400">
+            {currentStep}/{totalSteps}
+          </span>
         )}
       </div>
       {isFirstProject && (
-        <div className="w-full h-1.5 bg-gray-200 rounded-full overflow-hidden">
+        <div className="w-full h-1 bg-gray-100 rounded-full overflow-hidden">
           <div
-            className="h-full bg-[#2463EB] rounded-full transition-all duration-300"
+            className="h-full bg-gray-900 rounded-full transition-all duration-300"
             style={{ width: `${progress}%` }}
           />
         </div>

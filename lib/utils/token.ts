@@ -33,7 +33,7 @@ function setTokenCookie(token: string): void {
       "; path=/; max-age=" +
       maxAge +
       "; samesite=lax";
-  } catch {}
+  } catch { }
 }
 
 function clearTokenCookie(): void {
@@ -41,7 +41,7 @@ function clearTokenCookie(): void {
   try {
     document.cookie =
       TOKEN_COOKIE_NAME + "=; path=/; max-age=0; samesite=lax";
-  } catch {}
+  } catch { }
 }
 
 const getAccessToken = (): string | null => {
@@ -50,7 +50,7 @@ const getAccessToken = (): string | null => {
     try {
       const t = storage.getItem("accessToken");
       if (t) return t;
-    } catch {}
+    } catch { }
   }
   return getTokenFromCookie();
 };
@@ -60,7 +60,7 @@ const setAccessToken = (token: string): void => {
   if (storage) {
     try {
       storage.setItem("accessToken", token);
-    } catch {}
+    } catch { }
   }
   setTokenCookie(token);
 };
@@ -70,7 +70,7 @@ const clearAccessToken = (): void => {
   if (storage) {
     try {
       storage.removeItem("accessToken");
-    } catch {}
+    } catch { }
   }
   clearTokenCookie();
 };

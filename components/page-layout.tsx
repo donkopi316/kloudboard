@@ -49,7 +49,7 @@ export function PageNavbar({
 }: PageNavbarProps) {
   return (
     <header
-      className={`flex-shrink-0 h-10 px-8 bg-white flex items-center border-b border-[#E4E7EB] ${className}`}
+      className={`flex-shrink-0 pt-1.5 pb-3 px-8 bg-white flex items-center border-b border-[#E4E7EB] ${className}`}
     >
       <div className="flex items-center justify-between gap-6 w-full">
         <div className="flex items-center gap-4 min-w-0">
@@ -96,7 +96,7 @@ export function PageContent({
   const overflowClass = scrollable ? "overflow-auto" : "overflow-hidden";
 
   return (
-    <div className={cn("flex-1 px-8 py-6", overflowClass, className)}>
+    <div className={cn("flex-1 px-8 pt-4 pb-6", overflowClass, className)}>
       {children}
     </div>
   );
@@ -131,7 +131,7 @@ export function PageContentNoScroll({
   className = "",
 }: PageContentProps) {
   return (
-    <div className={`flex-1 px-8 pt-4 pb-8 overflow-hidden ${className}`}>
+    <div className={`flex-1 px-8 pt-2 pb-6 overflow-hidden ${className}`}>
       <div className="w-full h-full">{children}</div>
     </div>
   );

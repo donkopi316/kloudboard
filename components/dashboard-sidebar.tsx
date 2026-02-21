@@ -27,6 +27,8 @@ import {
   LineChart,
   SlidersHorizontal,
   MessageCircle,
+  Sparkles,
+  Workflow,
   Lock,
 } from "lucide-react";
 import { BoardIcon } from "@/components/icons/board-icon";
@@ -287,6 +289,7 @@ export function DashboardSidebar({
   type NavIcon = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
   const allNavItems: Array<
     | { divider: true }
+    | { sectionLabel: string }
     | {
       icon: NavIcon;
       label: string;
@@ -322,13 +325,17 @@ export function DashboardSidebar({
       },
       { icon: LineChart, label: "Economy", path: "/dashboard/economy", permissionKey: "page_economy", tabKey: "economy" },
       { icon: SlidersHorizontal, label: "Settings", path: "/dashboard/settings", permissionKey: "page_settings", tabKey: "settings" },
+      { sectionLabel: "Coming soon" },
+      { icon: Sparkles, label: "AI Playground", action: "ai-coming-soon" as const },
+      { icon: Workflow, label: "Automations", action: "ai-coming-soon" as const },
+
     ];
 
   // Show all items; when a project is selected and permissions are loaded, mark items without access as inactive
   const navItems = allNavItems;
 
   const hasAccess = (item: (typeof allNavItems)[number]): boolean => {
-    if ("divider" in item) return true;
+    if ("divider" in item || "sectionLabel" in item) return true;
     if (!("permissionKey" in item) || item.permissionKey == null) return true;
     if (item.permissionKey === "page_drive") {
       return can("page_drive") && (can("drive_view_files") || can("drive_upload_files"));
@@ -535,6 +542,13 @@ export function DashboardSidebar({
               if ('divider' in item) {
                 return <div key={`divider-${index}`} className="h-3" />;
               }
+              if ('sectionLabel' in item) {
+                return (
+                  <div key={`section-${index}`} className="pt-2 pb-1 px-3 text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+                    {item.sectionLabel}
+                  </div>
+                );
+              }
               if ('action' in item && item.action === 'search') {
                 return (
                   <button
@@ -550,6 +564,22 @@ export function DashboardSidebar({
                       </span>
                     )}
                   </button>
+                );
+              }
+              if ('action' in item && item.action === 'ai-coming-soon') {
+                const Icon = item.icon;
+                return (
+                  <div
+                    key={item.label}
+                    className="w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] text-muted-foreground/60 cursor-default"
+                    title="Coming soon"
+                  >
+                    <Icon size={18} strokeWidth={1.25} className="shrink-0 opacity-50" />
+                    <span className="flex-1 truncate">{item.label}</span>
+                    <span className="shrink-0 text-[10px] font-semibold text-[#2563EB] bg-[#2563EB]/10 px-2 py-0.5 rounded-md">
+                      Soon
+                    </span>
+                  </div>
                 );
               }
               const inactive = Boolean(isItemInactive && "permissionKey" in item && item.permissionKey != null && !hasAccess(item));

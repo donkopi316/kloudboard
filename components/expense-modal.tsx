@@ -68,8 +68,9 @@ const expenseFormSchema = z.object({
   notes: z.string(),
   reference_link: z.string(),
   is_recurring: z.boolean(),
-  recurring_interval: z.enum(["weekly", "monthly", "yearly"]),
+  recurring_interval: z.enum(["weekly", "monthly", "yearly", "custom"]),
   recurring_start_date: z.string(),
+  custom_days: z.string().optional(),
 });
 
 type ExpenseFormData = z.infer<typeof expenseFormSchema>;
@@ -140,6 +141,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
   const isRecurring = form.watch("is_recurring");
   const watchedDate = form.watch("date");
   const watchedInterval = form.watch("recurring_interval");
+  const watchedCustomDays = form.watch("custom_days");
 
   useEffect(() => {
     if (isOpen) {
@@ -158,8 +160,9 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
           notes: expense.notes || "",
           reference_link: expense.reference_link || "",
           is_recurring: expense.is_recurring,
-          recurring_interval: (expense.recurring_interval as "weekly" | "monthly" | "yearly") || "monthly",
+          recurring_interval: expense.recurring_interval?.startsWith('custom_') ? 'custom' : (expense.recurring_interval as "weekly" | "monthly" | "yearly") || "monthly",
           recurring_start_date: expense.recurring_start_date || new Date().toISOString().split("T")[0],
+          custom_days: expense.recurring_interval?.startsWith('custom_') ? expense.recurring_interval.replace('custom_', '') : '',
         });
       } else {
         form.reset({
@@ -174,6 +177,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
           is_recurring: false,
           recurring_interval: "monthly",
           recurring_start_date: new Date().toISOString().split("T")[0],
+          custom_days: "",
         });
       }
     }
@@ -181,23 +185,28 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
 
   useEffect(() => {
     if (isRecurring && watchedDate && watchedInterval) {
-      const baseDate = new Date(watchedDate);
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
+      const baseDate = new Date(watchedDate + 'T00:00:00');
+      const nextDate = new Date(baseDate);
 
-      let nextDate = new Date(baseDate);
-
-      while (nextDate <= today) {
-        switch (watchedInterval) {
-          case 'weekly':
-            nextDate.setDate(nextDate.getDate() + 7);
-            break;
-          case 'monthly':
-            nextDate.setMonth(nextDate.getMonth() + 1);
-            break;
-          case 'yearly':
-            nextDate.setFullYear(nextDate.getFullYear() + 1);
-            break;
+      switch (watchedInterval) {
+        case 'weekly':
+          nextDate.setDate(nextDate.getDate() + 7);
+          break;
+        case 'monthly':
+          nextDate.setMonth(nextDate.getMonth() + 1);
+          break;
+        case 'yearly':
+          nextDate.setFullYear(nextDate.getFullYear() + 1);
+          break;
+        case 'custom': {
+          const days = parseInt(watchedCustomDays || '0', 10);
+          if (days > 0) {
+            nextDate.setDate(nextDate.getDate() + days);
+          } else {
+            setNextPaymentDate('');
+            return;
+          }
+          break;
         }
       }
 
@@ -205,7 +214,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
       setNextPaymentDate(formattedDate);
       form.setValue('recurring_start_date', watchedDate);
     }
-  }, [isRecurring, watchedDate, watchedInterval, form]);
+  }, [isRecurring, watchedDate, watchedInterval, watchedCustomDays, form]);
 
   const loadCategories = async () => {
     const { data } = await supabase
@@ -439,7 +448,9 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
         notes: formData.notes || null,
         reference_link: formData.reference_link || null,
         is_recurring: formData.is_recurring,
-        recurring_interval: formData.is_recurring ? formData.recurring_interval : null,
+        recurring_interval: formData.is_recurring
+          ? (formData.recurring_interval === 'custom' ? `custom_${formData.custom_days || '0'}` : formData.recurring_interval)
+          : null,
         recurring_start_date: formData.is_recurring ? formData.recurring_start_date : null,
       };
 
@@ -717,81 +728,103 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
             />
 
             {/* Recurring */}
-            <Controller
-              name="is_recurring"
-              control={form.control}
-              render={({ field }) => (
-                <Field orientation="horizontal" className="py-1">
-                  <Checkbox
-                    id={field.name}
-                    checked={field.value}
-                    onCheckedChange={field.onChange}
-                  />
-                  <FieldLabel htmlFor={field.name} className="cursor-pointer text-sm font-normal">
-                    Recurring expense
-                  </FieldLabel>
-                </Field>
-              )}
-            />
+            <div className="rounded-lg border border-[#E4E7EB] px-4 py-3">
+              <Controller
+                name="is_recurring"
+                control={form.control}
+                render={({ field }) => (
+                  <label htmlFor={field.name} className="flex items-center justify-between cursor-pointer">
+                    <div>
+                      <p className="text-sm font-medium text-gray-900">Recurring expense</p>
+                      <p className="text-xs text-gray-500">Automatically repeats on a schedule</p>
+                    </div>
+                    <Checkbox
+                      id={field.name}
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </label>
+                )}
+              />
 
-            {isRecurring && (
-              <div className="grid grid-cols-2 gap-3 pl-6 pb-2">
-                <Controller
-                  name="recurring_interval"
-                  control={form.control}
-                  render={({ field, fieldState }) => (
-                    <Field data-invalid={fieldState.invalid}>
-                      <FieldLabel htmlFor={field.name} className="text-xs text-muted-foreground">
-                        Frequency
-                      </FieldLabel>
-                      <Select
-                        name={field.name}
-                        value={field.value}
-                        onValueChange={field.onChange}
-                      >
-                        <SelectTrigger id={field.name}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="weekly">Weekly</SelectItem>
-                          <SelectItem value="monthly">Monthly</SelectItem>
-                          <SelectItem value="yearly">Yearly</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </Field>
+              {isRecurring && (
+                <div className="mt-3 pt-3 border-t border-[#E4E7EB] space-y-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <Controller
+                      name="recurring_interval"
+                      control={form.control}
+                      render={({ field, fieldState }) => (
+                        <Field data-invalid={fieldState.invalid}>
+                          <FieldLabel htmlFor={field.name} className="text-xs text-muted-foreground">
+                            Frequency
+                          </FieldLabel>
+                          <Select
+                            name={field.name}
+                            value={field.value}
+                            onValueChange={field.onChange}
+                          >
+                            <SelectTrigger id={field.name}>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="weekly">Weekly</SelectItem>
+                              <SelectItem value="monthly">Monthly</SelectItem>
+                              <SelectItem value="yearly">Yearly</SelectItem>
+                              <SelectItem value="custom">Custom</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </Field>
+                      )}
+                    />
+
+                    {watchedInterval === 'custom' ? (
+                      <Controller
+                        name="custom_days"
+                        control={form.control}
+                        render={({ field }) => (
+                          <Field>
+                            <FieldLabel htmlFor={field.name} className="text-xs text-muted-foreground">
+                              Every X days
+                            </FieldLabel>
+                            <Input
+                              {...field}
+                              id={field.name}
+                              type="number"
+                              min="1"
+                              placeholder="e.g. 14"
+                            />
+                          </Field>
+                        )}
+                      />
+                    ) : (
+                      <Field>
+                        <FieldLabel className="text-xs text-muted-foreground">Next Payment</FieldLabel>
+                        <Input
+                          type="text"
+                          value={nextPaymentDate ? new Date(nextPaymentDate + 'T00:00:00').toLocaleDateString('en-US', {
+                            month: 'short',
+                            day: 'numeric',
+                            year: 'numeric'
+                          }) : '—'}
+                          disabled
+                          className="bg-muted text-muted-foreground"
+                        />
+                      </Field>
+                    )}
+                  </div>
+
+                  {watchedInterval === 'custom' && nextPaymentDate && (
+                    <p className="text-xs text-muted-foreground">
+                      Next payment: {new Date(nextPaymentDate + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                    </p>
                   )}
-                />
-
-                <Field>
-                  <FieldLabel className="text-xs text-muted-foreground">Next Payment</FieldLabel>
-                  <Input
-                    type="text"
-                    value={nextPaymentDate ? new Date(nextPaymentDate).toLocaleDateString('en-US', {
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric'
-                    }) : '—'}
-                    disabled
-                    className="bg-muted text-muted-foreground"
-                  />
-                </Field>
-              </div>
-            )}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Footer */}
-          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center gap-4">
-            <div className="flex items-center gap-4 text-xs text-gray-500">
-              <span className="flex items-center gap-1.5">
-                <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">Tab</kbd>
-                <span>Navigate</span>
-              </span>
-              <span className="flex items-center gap-1.5">
-                <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">↵</kbd>
-                <span>Submit</span>
-              </span>
-            </div>
-            <div className="ml-auto flex items-center gap-2">
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
               <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={loading}>
                 Cancel
               </Button>
@@ -804,7 +837,6 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {expense ? "Save" : "Add"}
               </Button>
-            </div>
           </div>
         </form>
       </DialogContent>

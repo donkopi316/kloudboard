@@ -8,13 +8,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Circle, Check, X, MessageSquare, ChevronDown, Plus, Users, MoreHorizontal, Trash2, CheckCircle2, Loader2 } from "lucide-react";
+import { Circle, Check, X, MessageSquare, ChevronDown, Plus, Users, MoreHorizontal, Trash2, CheckCircle2, Loader2, Pencil } from "lucide-react";
 import { VideoWithDetails, VideoChecklistItem, VideoFinancial, KanbanStage } from "@/lib/types/video.types";
 import { VideoCommentsTab } from "./video-comments-tab";
 import { VideoAttachmentsTab } from "./video-attachments-tab";
 import { VideoMetadataSection } from "./video-metadata-section";
 import { VideoCompletionModal } from "./video-completion-modal";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 
 interface VideoDetailModalProps {
   open: boolean;
@@ -24,7 +25,6 @@ interface VideoDetailModalProps {
   onSuccess: () => void;
   previewMode?: boolean;
   previewVariant?: 1 | 2 | 3; // 1: minimal, 2: with checklist, 3: full (checklist + attachments)
-  can?: (permission: string) => boolean;
 }
 
 // Mock data for preview mode - Variant 1: Minimal (no checklist, no attachments)
@@ -140,7 +140,6 @@ export function VideoDetailModal({
   onSuccess,
   previewMode = false,
   previewVariant = 3,
-  can = () => true,
 }: VideoDetailModalProps) {
   const [video, setVideo] = useState<VideoWithDetails | null>(null);
   const [stages, setStages] = useState<KanbanStage[]>([]);
@@ -158,6 +157,9 @@ export function VideoDetailModal({
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showCompletionModal, setShowCompletionModal] = useState(false);
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [editingTitleValue, setEditingTitleValue] = useState("");
+  const titleInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -196,7 +198,38 @@ export function VideoDetailModal({
     }
   };
 
+  useEffect(() => {
+    if (isEditingTitle && titleInputRef.current) {
+      titleInputRef.current.focus();
+      titleInputRef.current.select();
+    }
+  }, [isEditingTitle]);
+
+  const handleTitleSave = async () => {
+    const trimmed = editingTitleValue.trim();
+    if (!trimmed || !video || trimmed === video.title) {
+      setIsEditingTitle(false);
+      return;
+    }
+    try {
+      const response = await apiFetch(`/api/projects/${projectId}/videos/${video.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: trimmed }),
+      });
+      if (response.ok) {
+        setVideo((prev) => prev ? { ...prev, title: trimmed } : null);
+        handleVideoUpdated();
+        toast({ title: "Title updated" });
+      }
+    } catch (error) {
+      toast({ title: "Failed to update title", variant: "destructive" });
+    }
+    setIsEditingTitle(false);
+  };
+
   const handleVideoUpdated = () => {
+    setActivityRefreshKey((k) => k + 1);
     if (onSuccess) {
       onSuccess();
     }
@@ -578,6 +611,7 @@ export function VideoDetailModal({
 
   const [showStatusDropdown, setShowStatusDropdown] = useState(false);
   const [activeRightTab, setActiveRightTab] = useState<"activity" | "chat">("activity");
+  const [activityRefreshKey, setActivityRefreshKey] = useState(0);
   const statusDropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -604,7 +638,7 @@ export function VideoDetailModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[880px] max-h-[85vh] overflow-hidden p-0 gap-0 border-gray-200 rounded-xl shadow-xl">
+      <DialogContent className="sm:max-w-[880px] max-h-[85vh] overflow-hidden p-0 gap-0 border-gray-200 rounded-xl shadow-xl [&>button.absolute]:hidden">
         <DialogHeader className="sr-only">
           <DialogTitle>{video?.title || "Loading item..."}</DialogTitle>
           <DialogDescription>Video detail modal</DialogDescription>
@@ -620,18 +654,18 @@ export function VideoDetailModal({
           <div className="flex flex-col max-h-[85vh]">
             {/* Header */}
             <div className="px-6 pt-5 pb-4 border-b border-gray-100">
-              {/* Status pill and Title on same line */}
               <div className="flex items-center gap-3">
+                {/* Status pill */}
                 <div className="relative flex-shrink-0" ref={statusDropdownRef}>
                   <button
-                    onClick={() => can("board_move_video") && setShowStatusDropdown(!showStatusDropdown)}
-                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-gray-200 bg-white shadow-sm transition-all ${can("board_move_video") ? "hover:bg-gray-50 cursor-pointer" : "cursor-default"}`}
+                    onClick={() => setShowStatusDropdown(!showStatusDropdown)}
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-gray-200 bg-white hover:bg-gray-50 shadow-sm transition-all"
                   >
                     <span className="text-[12px] font-medium text-gray-700">{video.status}</span>
-                    {can("board_move_video") && <ChevronDown className="h-3.5 w-3.5 text-gray-400" />}
+                    <ChevronDown className="h-3.5 w-3.5 text-gray-400" />
                   </button>
 
-                  {showStatusDropdown && stages.length > 0 && can("board_move_video") && (
+                  {showStatusDropdown && stages.length > 0 && (
                     <div className="absolute top-10 left-0 z-50 bg-white border border-gray-200 rounded-lg shadow-xl py-1.5 min-w-[180px]">
                       {stages.map((stage) => (
                         <button
@@ -651,38 +685,114 @@ export function VideoDetailModal({
                 </div>
 
                 {/* Title */}
-                <h1 className="text-[20px] font-semibold text-gray-900 leading-tight truncate">{video.title}</h1>
-
-                {/* Actions Menu */}
-                {!previewMode && (
-                  <div className="ml-auto flex-shrink-0">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors">
-                          <MoreHorizontal className="h-4 w-4 text-gray-500" />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-48">
-                        <DropdownMenuItem onClick={() => setShowCompletionModal(true)}>
-                          <CheckCircle2 className="h-4 w-4 mr-2" />
-                          Mark as complete
-                        </DropdownMenuItem>
-                        {can("board_delete_video") && (
-                          <>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              onClick={() => setShowDeleteConfirm(true)}
-                              className="text-red-600 focus:text-red-600 focus:bg-red-50"
-                            >
-                              <Trash2 className="h-4 w-4 mr-2" />
-                              Delete
-                            </DropdownMenuItem>
-                          </>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                {isEditingTitle ? (
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <input
+                      ref={titleInputRef}
+                      value={editingTitleValue}
+                      onChange={(e) => setEditingTitleValue(e.target.value)}
+                      onBlur={(e) => {
+                        const related = e.relatedTarget as HTMLElement | null;
+                        if (related?.dataset.titleCancel) {
+                          setEditingTitleValue(video.title);
+                          setIsEditingTitle(false);
+                          return;
+                        }
+                        handleTitleSave();
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          (e.target as HTMLInputElement).blur();
+                        }
+                        if (e.key === "Escape") {
+                          setEditingTitleValue(video.title);
+                          setIsEditingTitle(false);
+                        }
+                      }}
+                      className="w-[360px] max-w-full text-[20px] font-semibold text-gray-900 leading-tight bg-blue-50/60 border-2 border-blue-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none rounded-lg px-2.5 py-1 shadow-sm"
+                      placeholder="Enter title..."
+                    />
+                    <button
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={handleTitleSave}
+                      className="p-1.5 rounded-lg text-green-600 hover:bg-green-50 transition-colors flex-shrink-0"
+                    >
+                      <Check className="h-4 w-4" strokeWidth={2.5} />
+                    </button>
+                    <button
+                      data-title-cancel
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setEditingTitleValue(video.title);
+                        setIsEditingTitle(false);
+                      }}
+                      className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors flex-shrink-0"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <div
+                    className="inline-flex items-center gap-1.5 group/title rounded-lg px-2.5 py-1 cursor-text hover:bg-gray-100 transition-colors min-w-0 max-w-[420px]"
+                    onClick={() => {
+                      if (!previewMode) {
+                        setEditingTitleValue(video.title);
+                        setIsEditingTitle(true);
+                      }
+                    }}
+                  >
+                    <h1 className="text-[20px] font-semibold text-gray-900 leading-tight truncate min-w-0">
+                      {video.title}
+                    </h1>
+                    {!previewMode && (
+                      <Pencil className="h-3.5 w-3.5 text-gray-300 group-hover/title:text-gray-500 opacity-0 group-hover/title:opacity-100 transition-all flex-shrink-0" />
+                    )}
                   </div>
                 )}
+
+                {/* Actions */}
+                <div className="flex items-center gap-1 flex-shrink-0">
+                  {!previewMode && (
+                    <>
+                      <button
+                        onClick={() => setShowCompletionModal(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium text-gray-600 hover:bg-green-50 hover:text-green-700 transition-colors"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Complete
+                      </button>
+                      <div className="w-px h-4 bg-gray-200 mx-0.5" />
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors">
+                            <MoreHorizontal className="h-4 w-4" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-48">
+                          <DropdownMenuItem onClick={() => setShowCompletionModal(true)}>
+                            <CheckCircle2 className="h-4 w-4 mr-2" />
+                            Mark as complete
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onClick={() => setShowDeleteConfirm(true)}
+                            className="text-red-600 focus:text-red-600 focus:bg-red-50"
+                          >
+                            <Trash2 className="h-4 w-4 mr-2" />
+                            Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </>
+                  )}
+                  <button
+                    onClick={() => onOpenChange(false)}
+                    className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -696,7 +806,6 @@ export function VideoDetailModal({
                     <VideoMetadataSection
                       projectId={projectId}
                       videoId={video.id}
-                      videoTitle={video.title}
                       dueDate={video.due_date}
                       currentStatus={video.status}
                       onUpdate={handleVideoUpdated}
@@ -734,8 +843,8 @@ export function VideoDetailModal({
                           </div>
                         ) : (
                           <div
-                            className={`text-[13px] text-gray-700 leading-relaxed px-2 py-1 -mx-2 rounded-md transition-colors ${can("board_edit_video") ? "cursor-text hover:bg-white" : ""}`}
-                            onClick={() => can("board_edit_video") && setIsEditingDescription(true)}
+                            className="text-[13px] text-gray-700 leading-relaxed px-2 py-1 -mx-2 rounded-md cursor-text hover:bg-white transition-colors"
+                            onClick={() => setIsEditingDescription(true)}
                           >
                             {video.description ? (
                               <span>{video.description}</span>
@@ -796,7 +905,7 @@ export function VideoDetailModal({
                                 >
                                   {item.title}
                                 </span>
-                                {!previewMode && can("board_edit_video") && (
+                                {!previewMode && (
                                   <button
                                     onClick={() => handleDeleteChecklistItem(item.id)}
                                     className="p-1 text-gray-300 hover:text-gray-500 opacity-0 group-hover:opacity-100 transition-opacity"
@@ -814,7 +923,7 @@ export function VideoDetailModal({
                           </div>
                         )}
 
-                        {!previewMode && can("board_edit_video") && (
+                        {!previewMode && (
                           <div className="flex items-center gap-2 p-3 bg-white border-t border-gray-100">
                             <Input
                               placeholder="Add a task..."
@@ -852,6 +961,7 @@ export function VideoDetailModal({
                       videoTitle={video.title}
                       initialAttachments={video.attachments}
                       previewMode={previewMode}
+                      onChange={handleVideoUpdated}
                     />
                   </div>
                 </div>
@@ -893,6 +1003,7 @@ export function VideoDetailModal({
                       videoId={videoId || ""}
                       onChange={handleVideoUpdated}
                       mode={activeRightTab}
+                      activityRefreshKey={activityRefreshKey}
                     />
                   </div>
 

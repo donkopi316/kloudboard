@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { ChatChannelWithMembers } from "@/lib/types/chat.types";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Plus, Hash, Search, Users, Inbox, Star, Clock, Globe, Circle } from "lucide-react";
+import { Plus, Hash, Search, Users, Inbox, Star, Clock, Globe, Circle, Mail, Briefcase } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -19,10 +19,17 @@ interface TeamMember {
   avatar_url?: string | null;
 }
 
+interface DayAvailability {
+  enabled: boolean;
+  start: string;
+  end: string;
+}
+
 interface UserPresenceInfo {
   user_id: string;
   timezone?: string;
   online_at?: string;
+  availability?: Record<string, DayAvailability>;
 }
 
 interface RoomSidebarProps {
@@ -31,6 +38,7 @@ interface RoomSidebarProps {
   onChannelSelect: (channelId: string) => void;
   onCreateChannel: () => void;
   onStartDM: () => void;
+  onCreateDM?: (userId: string) => void;
   onOpenInbox: () => void;
   userId: string;
   teamMembers: TeamMember[];
@@ -48,6 +56,7 @@ export function RoomSidebar({
   onChannelSelect,
   onCreateChannel,
   onStartDM,
+  onCreateDM,
   onOpenInbox,
   userId,
   teamMembers,
@@ -236,6 +245,8 @@ export function RoomSidebar({
                             onClick={() => {
                               if (existingChannel) {
                                 onChannelSelect(existingChannel.id);
+                              } else if (onCreateDM) {
+                                onCreateDM(member.user_id);
                               } else {
                                 onStartDM();
                               }
@@ -553,13 +564,18 @@ function UserAvailabilityCard({ member, memberName, online, getUserPresence }: U
           </span>
         </div>
 
-        {/* Timezone & local time */}
-        {presence?.timezone && (
+        {member.email && (
           <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-            <Globe size={12} className="flex-shrink-0 text-muted-foreground/50" />
-            <span>{formatTimezone(presence.timezone)}</span>
+            <Mail size={12} className="flex-shrink-0 text-muted-foreground/50" />
+            <span className="truncate">{member.email}</span>
           </div>
         )}
+
+        {/* Timezone & local time */}
+        <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+          <Globe size={12} className="flex-shrink-0 text-muted-foreground/50" />
+          <span>{presence?.timezone ? formatTimezone(presence.timezone) : "No timezone set"}</span>
+        </div>
 
         {presence?.timezone && currentTime && (
           <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
@@ -574,6 +590,71 @@ function UserAvailabilityCard({ member, memberName, online, getUserPresence }: U
             <span>Last seen {formatLastSeen(presence.online_at)}</span>
           </div>
         )}
+      </div>
+
+      {/* Working hours */}
+      <AvailabilitySummary availability={presence?.availability} />
+    </div>
+  );
+}
+
+const AVAILABILITY_DAYS = [
+  { key: "monday", label: "Mon" },
+  { key: "tuesday", label: "Tue" },
+  { key: "wednesday", label: "Wed" },
+  { key: "thursday", label: "Thu" },
+  { key: "friday", label: "Fri" },
+  { key: "saturday", label: "Sat" },
+  { key: "sunday", label: "Sun" },
+];
+
+const DEFAULT_AVAILABILITY: Record<string, DayAvailability> = {
+  monday: { enabled: true, start: "09:00", end: "17:00" },
+  tuesday: { enabled: true, start: "09:00", end: "17:00" },
+  wednesday: { enabled: true, start: "09:00", end: "17:00" },
+  thursday: { enabled: true, start: "09:00", end: "17:00" },
+  friday: { enabled: true, start: "09:00", end: "17:00" },
+  saturday: { enabled: false, start: "09:00", end: "17:00" },
+  sunday: { enabled: false, start: "09:00", end: "17:00" },
+};
+
+function formatTime12(time: string): string {
+  const [h, m] = time.split(":").map(Number);
+  const hour12 = h % 12 || 12;
+  const ampm = h < 12 ? "a" : "p";
+  return m === 0 ? `${hour12}${ampm}` : `${hour12}:${String(m).padStart(2, "0")}${ampm}`;
+}
+
+function AvailabilitySummary({ availability }: { availability?: Record<string, DayAvailability> }) {
+  const data = availability || DEFAULT_AVAILABILITY;
+
+  return (
+    <div className="mt-3 pt-3 border-t border-gray-100">
+      <div className="flex items-center gap-1.5 mb-2">
+        <Briefcase size={11} className="text-muted-foreground/40" />
+        <p className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide">Working hours</p>
+      </div>
+      <div className="space-y-0.5">
+        {AVAILABILITY_DAYS.map(({ key, label }) => {
+          const day = data[key];
+          const enabled = day?.enabled;
+          return (
+            <div
+              key={key}
+              className={cn(
+                "flex items-center justify-between py-0.5 text-[12px]",
+                enabled ? "text-gray-600" : "text-gray-300",
+              )}
+            >
+              <span className="w-8 font-medium">{label}</span>
+              <span>
+                {enabled
+                  ? `${formatTime12(day.start)} – ${formatTime12(day.end)}`
+                  : "Off"}
+              </span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

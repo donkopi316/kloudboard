@@ -60,7 +60,7 @@ export const PLATFORM_CONFIGS: Record<SocialPlatform, PlatformConfig> = {
     color: 'text-red-600',
     bgColor: 'bg-red-50',
     borderColor: 'border-red-200',
-    description: 'Connect your YouTube channel to track views, subscribers, and ad revenue',
+    description: 'Connect your YouTube to track views, subscribers, and revenue',
     metrics: ['subscribers', 'views', 'watch_hours', 'videos', 'revenue'],
     hasRevenue: true,
   },

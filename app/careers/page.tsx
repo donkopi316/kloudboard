@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 
 const AREAS = [
+  { id: "frontend", label: "Frontend Developer (UI/UX)" },
   { id: "engineering", label: "Engineering / Product" },
   { id: "design", label: "Design" },
   { id: "marketing", label: "Marketing & Growth" },
@@ -234,7 +235,7 @@ export default function CareersPage() {
               >
                 <span className="font-light italic">Join the</span>
                 {" "}
-                <span className="font-semibold">Kloudboard team.</span>
+                <span className="font-semibold">kloudboard team.</span>
               </h1>
 
               <p
