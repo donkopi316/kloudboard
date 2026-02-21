@@ -5,8 +5,6 @@ import type { ProfileOnboardingFormData } from "./types";
 
 export class ProfileOnboardingService {
   async uploadAvatar(file: File): Promise<string | null> {
-    const supabase = createClient();
-
     const compressedBlob = await compressImage(file);
     const compressedFile = new File([compressedBlob], file.name, {
       type: "image/jpeg",
@@ -15,39 +13,17 @@ export class ProfileOnboardingService {
     const formData = new FormData();
     formData.append("file", compressedFile);
 
-    const {
-      data: { session },
-      error: sessionError,
-    } = await supabase.auth.getSession();
-
-    if (sessionError || !session?.access_token) {
-      throw new Error("No authentication token available. Please log in again.");
-    }
-
-    const backendUrl =
-      process.env.NEXT_PUBLIC_BACKEND_URL ||
-      process.env.NEXT_PUBLIC_BASE_URL ||
-      "";
-    let normalizedBackendUrl = backendUrl.replace(/\/$/, "");
-    if (normalizedBackendUrl.endsWith("/api")) {
-      normalizedBackendUrl = normalizedBackendUrl.replace(/\/api$/, "");
-    }
-
-    const url = `${normalizedBackendUrl}/api/uploads/avatar`;
-
-    const response = await fetch(url, {
+    const response = await fetch("/api/upload-avatar", {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${session.access_token}`,
-      },
       body: formData,
+      credentials: "include",
     });
 
     if (!response.ok) {
       let errorMessage = "Upload failed";
       try {
         const error = await response.json();
-        errorMessage = error.message || error.error || errorMessage;
+        errorMessage = error.error || error.message || errorMessage;
       } catch {
         errorMessage = response.statusText || errorMessage;
       }
@@ -55,7 +31,7 @@ export class ProfileOnboardingService {
     }
 
     const data = await response.json();
-    return data.url || data.avatar_url || data.data?.url || null;
+    return data.avatar_url || data.url || null;
   }
 
   async updateName(fullName: string): Promise<void> {

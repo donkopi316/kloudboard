@@ -47,6 +47,7 @@ export function ProfileStep({ formData, updateField }: ProfileStepProps) {
           />
         </div>
         <p className="text-xs text-gray-400">Click to upload photo</p>
+        <p className="text-xs text-gray-500">Square image, at least 200×200px. Max 5MB.</p>
       </div>
 
       <div className="space-y-1.5">

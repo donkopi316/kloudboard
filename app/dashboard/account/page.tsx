@@ -108,14 +108,26 @@ export default function AccountPage() {
     }
   }, [auth, router, supabase]);
 
+  const ALLOWED_AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+  const MAX_AVATAR_SIZE = 5 * 1024 * 1024; // 5MB
+
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith("image/")) {
+    if (!ALLOWED_AVATAR_TYPES.includes(file.type)) {
       toast({
         title: "Invalid file type",
-        description: "Please upload an image file",
+        description: "Please upload a JPEG, PNG, or WebP image.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (file.size > MAX_AVATAR_SIZE) {
+      toast({
+        title: "File too large",
+        description: "Maximum file size is 5MB.",
         variant: "destructive",
       });
       return;
@@ -131,65 +143,28 @@ export default function AccountPage() {
       const formData = new FormData();
       formData.append("file", compressedFile);
 
-      const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
-
-      if (userError || !currentUser) {
-        toast({
-          title: "Authentication error",
-          description: "Please log in again to upload your avatar",
-          variant: "destructive",
-        });
-        setUploading(false);
-        return;
-      }
-
-      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-
-      if (sessionError || !session?.access_token) {
-        toast({
-          title: "Authentication error",
-          description: "No authentication token available. Please log in again.",
-          variant: "destructive",
-        });
-        setUploading(false);
-        return;
-      }
-
-      const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL || '';
-      let normalizedBackendUrl = backendUrl.replace(/\/$/, '');
-
-      if (normalizedBackendUrl.endsWith('/api')) {
-        normalizedBackendUrl = normalizedBackendUrl.replace(/\/api$/, '');
-      }
-
-      const url = `${normalizedBackendUrl}/api/uploads/avatar`;
-
-      const response = await fetch(url, {
+      const response = await fetch("/api/upload-avatar", {
         method: "POST",
-        headers: {
-          'Authorization': `Bearer ${session.access_token}`,
-        },
         body: formData,
+        credentials: "include",
       });
 
       if (!response.ok) {
         let errorMessage = "Upload failed";
         try {
           const error = await response.json();
-          errorMessage = error.message || error.error || errorMessage;
-
+          errorMessage = error.error || error.message || errorMessage;
           if (response.status === 401) {
             errorMessage = "Authentication expired. Please refresh the page and try again.";
           }
-        } catch (e) {
+        } catch {
           errorMessage = response.statusText || errorMessage;
         }
         throw new Error(errorMessage);
       }
 
       const data = await response.json();
-      const avatar_url = data.url || data.avatar_url || data.data?.url;
-      setAvatarUrl(avatar_url);
+      setAvatarUrl(data.avatar_url || data.url);
 
       toast({
         title: "Success",
@@ -207,27 +182,16 @@ export default function AccountPage() {
   };
 
   const handleRemoveAvatar = async () => {
-    if (!auth?.user?.id) {
-      toast({
-        title: "Error",
-        description: "Please log in to remove your avatar",
-        variant: "destructive",
-      });
-      return;
-    }
-
     setUploading(true);
     try {
-      const { error } = await supabase
-        .from('users')
-        .update({
-          avatar_url: null,
-          avatar_manually_set: false
-        })
-        .eq('id', auth.user.id);
+      const response = await fetch("/api/upload-avatar", {
+        method: "DELETE",
+        credentials: "include",
+      });
 
-      if (error) {
-        throw new Error(error.message || "Failed to remove avatar");
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || err.message || "Failed to remove avatar");
       }
 
       setAvatarUrl(null);

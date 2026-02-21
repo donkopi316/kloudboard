@@ -19,10 +19,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { LINKABLE_COUNTRY_CODES, getPhonePlaceholder, formatPhoneInput, getForeignTaxIdPlaceholder, formatForeignTaxId } from "@/lib/linkable-countries";
-import { Loader2, Camera, CreditCard, Users, Landmark, Mail, Phone, DollarSign } from "lucide-react";
+import { Loader2, Camera, CreditCard, Users, Landmark, Mail, Phone, DollarSign, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { createClient } from "@/lib/supabase/client";
-import { apiFetch, getBackendUrl } from "@/lib/api-client";
+import { apiFetch } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { AvatarImage } from "@/components/ui/avatar-image";
 import { AvailabilityStep } from "@/components/profile-onboarding/steps/availability-step";
@@ -156,30 +156,36 @@ export function FreelancerOnboardingModal({
     }
   }, [fullName, step1Valid, supabase.auth, toast]);
 
+  const ALLOWED_AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+  const MAX_AVATAR_SIZE = 5 * 1024 * 1024; // 5MB
+
   const handleAvatarUpload = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
-      if (!file || !file.type.startsWith("image/")) {
-        toast({ title: "Invalid file", description: "Please choose an image file.", variant: "destructive" });
+      if (!file) return;
+      if (!ALLOWED_AVATAR_TYPES.includes(file.type)) {
+        toast({ title: "Invalid file type", description: "Please upload a JPEG, PNG, or WebP image.", variant: "destructive" });
+        return;
+      }
+      if (file.size > MAX_AVATAR_SIZE) {
+        toast({ title: "File too large", description: "Maximum file size is 5MB.", variant: "destructive" });
         return;
       }
       setUploadingAvatar(true);
       try {
         const formData = new FormData();
         formData.append("file", file);
-        const session = (await supabase.auth.getSession()).data.session;
-        if (!session?.access_token) throw new Error("Not authenticated");
-        const res = await fetch(`${getBackendUrl()}/api/uploads/avatar`, {
+        const res = await fetch("/api/upload-avatar", {
           method: "POST",
-          headers: { Authorization: `Bearer ${session.access_token}` },
           body: formData,
+          credentials: "include",
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
-          throw new Error(err.message || err.error || "Upload failed");
+          throw new Error(err.error || err.message || "Upload failed");
         }
         const data = await res.json();
-        setAvatarUrl(data.url || data.avatar_url || data.data?.url);
+        setAvatarUrl(data.avatar_url || data.url);
         toast({ title: "Photo updated", description: "Profile picture saved." });
       } catch (e: unknown) {
         toast({
@@ -191,8 +197,29 @@ export function FreelancerOnboardingModal({
         setUploadingAvatar(false);
       }
     },
-    [supabase.auth, toast]
+    [toast]
   );
+
+  const handleRemoveAvatar = useCallback(async () => {
+    setUploadingAvatar(true);
+    try {
+      const res = await fetch("/api/upload-avatar", { method: "DELETE", credentials: "include" });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to remove photo");
+      }
+      setAvatarUrl(null);
+      toast({ title: "Photo removed", description: "Profile picture cleared." });
+    } catch (e: unknown) {
+      toast({
+        title: "Failed to remove",
+        description: e instanceof Error ? e.message : "Could not remove photo",
+        variant: "destructive",
+      });
+    } finally {
+      setUploadingAvatar(false);
+    }
+  }, [toast]);
 
   const handleRecipientSubmit = useCallback(async () => {
     setBankError(null);
@@ -641,32 +668,50 @@ export function FreelancerOnboardingModal({
             {/* Step 1: Profile — photo + full name merged (like first picture) */}
             <TabsContent value="1" className="mt-0 space-y-6">
               <div className="flex flex-col items-center gap-4">
-                <div className="relative group cursor-pointer" onClick={() => document.getElementById("freelancer-avatar-input")?.click()}>
-                  <AvatarImage
-                    src={avatarUrl}
-                    alt={fullName || "You"}
-                    fallbackText={fullName || "?"}
-                    size="xl"
-                    className="h-20 w-20 text-xl"
-                  />
-                  {uploadingAvatar && (
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-full">
-                      <Loader2 className="h-6 w-6 animate-spin text-white" />
+                <div className="relative">
+                  <div
+                    className="relative group cursor-pointer"
+                    onClick={() => !uploadingAvatar && document.getElementById("freelancer-avatar-input")?.click()}
+                  >
+                    <AvatarImage
+                      src={avatarUrl}
+                      alt={fullName || "You"}
+                      fallbackText={fullName || "?"}
+                      size="xl"
+                      className="h-20 w-20 text-xl"
+                    />
+                    {uploadingAvatar && (
+                      <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-full">
+                        <Loader2 className="h-6 w-6 animate-spin text-white" />
+                      </div>
+                    )}
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/40 rounded-full opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                      <Camera className="h-5 w-5 text-white" />
                     </div>
-                  )}
-                  <div className="absolute inset-0 flex items-center justify-center bg-black/40 rounded-full opacity-0 group-hover:opacity-100 transition-opacity">
-                    <Camera className="h-5 w-5 text-white" />
                   </div>
+                  {avatarUrl && !uploadingAvatar && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleRemoveAvatar();
+                      }}
+                      className="absolute -top-1 -right-1 h-6 w-6 rounded-full bg-white border border-gray-200 shadow-sm flex items-center justify-center hover:bg-red-50 hover:border-red-200 transition-colors"
+                    >
+                      <X className="h-3.5 w-3.5 text-gray-500 hover:text-red-500" />
+                    </button>
+                  )}
                   <input
                     id="freelancer-avatar-input"
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
                     className="hidden"
                     onChange={handleAvatarUpload}
                     disabled={uploadingAvatar}
                   />
                 </div>
                 <p className="text-xs text-gray-400">Click to upload photo</p>
+                <p className="text-xs text-gray-500">Square image, at least 200×200px. Max 5MB.</p>
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="freelancer-fullname" className="text-xs font-medium text-gray-500">
