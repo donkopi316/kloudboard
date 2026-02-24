@@ -148,6 +148,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
       loadCategories();
       loadPaymentSources();
       loadProjectMembers();
+      setNextPaymentManuallyEdited(false);
 
       if (expense) {
         form.reset({
@@ -183,38 +184,43 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
     }
   }, [isOpen, expense, form]);
 
-  useEffect(() => {
-    if (isRecurring && watchedDate && watchedInterval) {
-      const baseDate = new Date(watchedDate + 'T00:00:00');
-      const nextDate = new Date(baseDate);
+  const [nextPaymentManuallyEdited, setNextPaymentManuallyEdited] = useState(false);
 
-      switch (watchedInterval) {
-        case 'weekly':
-          nextDate.setDate(nextDate.getDate() + 7);
-          break;
-        case 'monthly':
-          nextDate.setMonth(nextDate.getMonth() + 1);
-          break;
-        case 'yearly':
-          nextDate.setFullYear(nextDate.getFullYear() + 1);
-          break;
-        case 'custom': {
-          const days = parseInt(watchedCustomDays || '0', 10);
-          if (days > 0) {
-            nextDate.setDate(nextDate.getDate() + days);
-          } else {
-            setNextPaymentDate('');
-            return;
-          }
-          break;
+  const calculateNextPaymentDate = (date: string, interval: string, customDays?: string): string => {
+    const baseDate = new Date(date + 'T00:00:00');
+    const nextDate = new Date(baseDate);
+
+    switch (interval) {
+      case 'weekly':
+        nextDate.setDate(nextDate.getDate() + 7);
+        break;
+      case 'monthly':
+        nextDate.setMonth(nextDate.getMonth() + 1);
+        break;
+      case 'yearly':
+        nextDate.setFullYear(nextDate.getFullYear() + 1);
+        break;
+      case 'custom': {
+        const days = parseInt(customDays || '0', 10);
+        if (days > 0) {
+          nextDate.setDate(nextDate.getDate() + days);
+        } else {
+          return '';
         }
+        break;
       }
+    }
 
-      const formattedDate = nextDate.toISOString().split('T')[0];
+    return nextDate.toISOString().split('T')[0];
+  };
+
+  useEffect(() => {
+    if (isRecurring && watchedDate && watchedInterval && !nextPaymentManuallyEdited) {
+      const formattedDate = calculateNextPaymentDate(watchedDate, watchedInterval, watchedCustomDays);
       setNextPaymentDate(formattedDate);
       form.setValue('recurring_start_date', watchedDate);
     }
-  }, [isRecurring, watchedDate, watchedInterval, watchedCustomDays, form]);
+  }, [isRecurring, watchedDate, watchedInterval, watchedCustomDays, form, nextPaymentManuallyEdited]);
 
   const loadCategories = async () => {
     const { data } = await supabase
@@ -661,7 +667,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
                       value={field.value ?? []}
                       onValueChange={field.onChange}
                       onCreate={async () => null}
-                      placeholder={memberOptions.length ? "Select team members..." : "No team members found"}
+                      placeholder={memberOptions.length ? "Select members..." : "No members found"}
                       searchPlaceholder="Search team members..."
                       createText="Cannot create team members"
                       disabled={memberOptions.length === 0}
@@ -798,16 +804,29 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
                       />
                     ) : (
                       <Field>
-                        <FieldLabel className="text-xs text-muted-foreground">Next Payment</FieldLabel>
+                        <div className="flex items-center justify-between">
+                          <FieldLabel className="text-xs text-muted-foreground">Next Payment</FieldLabel>
+                          {nextPaymentManuallyEdited && (
+                            <button
+                              type="button"
+                              className="text-[10px] text-primary hover:underline"
+                              onClick={() => {
+                                setNextPaymentManuallyEdited(false);
+                                const calc = calculateNextPaymentDate(watchedDate, watchedInterval, watchedCustomDays);
+                                setNextPaymentDate(calc);
+                              }}
+                            >
+                              Reset
+                            </button>
+                          )}
+                        </div>
                         <Input
-                          type="text"
-                          value={nextPaymentDate ? new Date(nextPaymentDate + 'T00:00:00').toLocaleDateString('en-US', {
-                            month: 'short',
-                            day: 'numeric',
-                            year: 'numeric'
-                          }) : '—'}
-                          disabled
-                          className="bg-muted text-muted-foreground"
+                          type="date"
+                          value={nextPaymentDate}
+                          onChange={(e) => {
+                            setNextPaymentDate(e.target.value);
+                            setNextPaymentManuallyEdited(true);
+                          }}
                         />
                       </Field>
                     )}

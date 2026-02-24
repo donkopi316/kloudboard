@@ -124,7 +124,6 @@ export function DriveToolbar({
                         New Folder
                       </DropdownMenuItem>
                     )}
-                    {(onCreateFolder && onCreateDocument) && <DropdownMenuSeparator />}
                     {onCreateDocument && (
                       <DropdownMenuItem onClick={onCreateDocument}>
                         <FileText className="h-4 w-4 mr-2 text-blue-500" />

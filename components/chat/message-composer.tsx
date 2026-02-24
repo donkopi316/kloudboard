@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, useRef, KeyboardEvent, useEffect, ChangeEvent } from "react";
+import React, { useState, useRef, useCallback, KeyboardEvent, useEffect, ChangeEvent } from "react";
 import dynamic from "next/dynamic";
+import { SuggestionMode, Categories, EmojiStyle } from "emoji-picker-react";
 import { ChatChannelWithMembers } from "@/lib/types/chat.types";
+import type { ChannelPermissionKey } from "@/lib/permissions/chat-channel-permissions";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -38,10 +40,107 @@ import {
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 
-const EmojiPicker = dynamic(
+const EmojiPickerBase = dynamic(
   () => import("emoji-picker-react"),
   { ssr: false, loading: () => <div className="w-[320px] h-[400px] flex items-center justify-center">Loading...</div> }
 );
+
+const EMOJI_PICKER_CATEGORIES = [
+  { category: Categories.SUGGESTED, name: "Frequently Used" },
+  { category: Categories.SMILEYS_PEOPLE, name: "Smileys & People" },
+  { category: Categories.ANIMALS_NATURE, name: "Animals & Nature" },
+  { category: Categories.FOOD_DRINK, name: "Food & Drink" },
+  { category: Categories.TRAVEL_PLACES, name: "Travel & Places" },
+  { category: Categories.ACTIVITIES, name: "Activities" },
+  { category: Categories.OBJECTS, name: "Objects" },
+  { category: Categories.SYMBOLS, name: "Symbols" },
+  { category: Categories.FLAGS, name: "Flags" },
+];
+
+const EMOJI_PICKER_STYLE = {
+  "--epr-emoji-size": "26px",
+  "--epr-emoji-padding": "4px",
+  "--epr-category-navigation-button-size": "28px",
+  "--epr-header-padding": "10px 12px",
+  "--epr-category-label-height": "34px",
+  "--epr-search-input-height": "38px",
+} as React.CSSProperties;
+
+function ChatEmojiPicker({ onEmojiClick }: { onEmojiClick: (emoji: string) => void }) {
+  const wrapperRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+
+    let cleanup: (() => void) | undefined;
+
+    const setup = () => {
+      const nav = wrapper.querySelector(".epr-category-nav");
+      if (!nav || nav.querySelector(".epr-search-tab-btn")) return;
+
+      const btn = document.createElement("button");
+      btn.className = "epr-search-tab-btn";
+      btn.type = "button";
+      btn.setAttribute("aria-label", "Search emoji");
+      btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`;
+
+      btn.addEventListener("click", () => {
+        const isOpen = wrapper.classList.toggle("emoji-search-open");
+        btn.classList.toggle("active", isOpen);
+        if (isOpen) {
+          nav.querySelectorAll(".epr-cat-btn").forEach((b) => b.classList.remove("epr-active"));
+          setTimeout(() => {
+            const input = wrapper.querySelector<HTMLInputElement>(".epr-search-container input");
+            if (input) input.focus();
+          }, 60);
+        }
+      });
+
+      nav.insertBefore(btn, nav.firstChild);
+
+      // Start with search tab active by default
+      wrapper.classList.add("emoji-search-open");
+      btn.classList.add("active");
+      nav.querySelectorAll(".epr-cat-btn").forEach((b) => b.classList.remove("epr-active"));
+
+      const catBtns = nav.querySelectorAll(".epr-cat-btn");
+      const closeSearch = () => {
+        wrapper.classList.remove("emoji-search-open");
+        btn.classList.remove("active");
+      };
+      catBtns.forEach((b) => b.addEventListener("click", closeSearch));
+
+      cleanup = () => {
+        catBtns.forEach((b) => b.removeEventListener("click", closeSearch));
+      };
+    };
+
+    const timer = setTimeout(setup, 80);
+    return () => {
+      clearTimeout(timer);
+      cleanup?.();
+    };
+  }, []);
+
+  return (
+    <div ref={wrapperRef}>
+      <EmojiPickerBase
+        onEmojiClick={(emojiData) => onEmojiClick(emojiData.emoji)}
+        width={380}
+        height={420}
+        searchPlaceHolder="Search all emoji"
+        previewConfig={{ showPreview: false }}
+        emojiStyle={EmojiStyle.NATIVE}
+        skinTonesDisabled={true}
+        suggestedEmojisMode={SuggestionMode.RECENT}
+        autoFocusSearch={false}
+        categories={EMOJI_PICKER_CATEGORIES}
+        style={EMOJI_PICKER_STYLE}
+      />
+    </div>
+  );
+}
 
 interface TeamMember {
   id: string;
@@ -58,6 +157,7 @@ interface MessageComposerProps {
   teamMembers?: TeamMember[];
   projectId: string;
   userId: string;
+  channelCan?: (key: ChannelPermissionKey) => boolean;
 }
 
 export function MessageComposer({
@@ -68,6 +168,7 @@ export function MessageComposer({
   teamMembers = [],
   projectId,
   userId,
+  channelCan = () => true,
 }: MessageComposerProps) {
   const [message, setMessage] = useState("");
   const [isFocused, setIsFocused] = useState(false);
@@ -83,6 +184,13 @@ export function MessageComposer({
 
   const MAX_FILES = 10;
   const { toast } = useToast();
+
+  const channelName = channel.type === 'dm'
+    ? 'this conversation'
+    : `#${channel.name}`;
+
+  const canSend = channelCan('chat_send_messages');
+  const canAttach = channelCan('chat_send_attachments');
 
   const handleSend = async () => {
     const hasMessage = message.trim();
@@ -343,6 +451,57 @@ export function MessageComposer({
     }
   };
 
+  const handlePaste = useCallback((e: React.ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+
+    const imageFiles: File[] = [];
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type.startsWith("image/")) {
+        const file = items[i].getAsFile();
+        if (file) imageFiles.push(file);
+      }
+    }
+
+    if (imageFiles.length === 0) return;
+
+    e.preventDefault();
+
+    if (!canAttach) return;
+
+    const totalFiles = pendingFiles.length + imageFiles.length;
+    if (totalFiles > MAX_FILES) {
+      toast({
+        title: "Too many files",
+        description: `Maximum ${MAX_FILES} files allowed at once`,
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const maxSize = 10 * 1024 * 1024;
+    const validFiles: File[] = [];
+    const newPreviews: string[] = [];
+
+    for (const file of imageFiles) {
+      if (file.size > maxSize) {
+        toast({
+          title: "File too large",
+          description: `${file.name} exceeds 10MB limit`,
+          variant: "destructive",
+        });
+        continue;
+      }
+      validFiles.push(file);
+      newPreviews.push(URL.createObjectURL(file));
+    }
+
+    if (validFiles.length > 0) {
+      setPendingFiles(prev => [...prev, ...validFiles]);
+      setFilePreviews(prev => [...prev, ...newPreviews]);
+    }
+  }, [pendingFiles, canAttach, toast]);
+
   const filteredMembers = teamMembers.filter(member => {
     if (member.user_id === userId) return false;
 
@@ -372,9 +531,17 @@ export function MessageComposer({
     }, 0);
   };
 
-  const channelName = channel.type === 'dm'
-    ? 'this conversation'
-    : `#${channel.name}`;
+  if (!canSend) {
+    return (
+      <div className="px-4 pb-4 pt-2">
+        <div className="rounded-xl border border-[#E4E7EB] bg-gray-50 px-4 py-3 text-center">
+          <p className="text-[13px] text-gray-400">
+            You don&apos;t have permission to send messages in this channel
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="px-4 pb-4 pt-2">
@@ -387,6 +554,7 @@ export function MessageComposer({
           value={message}
           onChange={handleTextareaChange}
           onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           placeholder={`Message ${channelName}`}
@@ -516,13 +684,7 @@ export function MessageComposer({
                   <TooltipContent>Emoji</TooltipContent>
                 </Tooltip>
                 <PopoverContent className="w-full p-0 border-0" align="start" sideOffset={8}>
-                  <EmojiPicker
-                    onEmojiClick={handleEmojiSelect}
-                    width={320}
-                    height={400}
-                    searchPlaceHolder="Search emoji..."
-                    previewConfig={{ showPreview: false }}
-                  />
+                  <ChatEmojiPicker onEmojiClick={(emoji) => handleEmojiSelect({ emoji } as any)} />
                 </PopoverContent>
               </Popover>
 
@@ -578,24 +740,26 @@ export function MessageComposer({
                 </PopoverContent>
               </Popover>
 
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7"
-                    onClick={handleFileAttach}
-                    disabled={uploading}
-                  >
-                    {uploading ? (
-                      <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                    ) : (
-                      <Paperclip className="h-3.5 w-3.5" />
-                    )}
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Attach file</TooltipContent>
-              </Tooltip>
+              {canAttach && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      onClick={handleFileAttach}
+                      disabled={uploading}
+                    >
+                      {uploading ? (
+                        <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                      ) : (
+                        <Paperclip className="h-3.5 w-3.5" />
+                      )}
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Attach file</TooltipContent>
+                </Tooltip>
+              )}
 
               <input
                 ref={fileInputRef}

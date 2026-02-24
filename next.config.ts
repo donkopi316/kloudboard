@@ -1,12 +1,17 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  turbopack: {
-    root: __dirname,
-  },
   experimental: {
     serverActions: {
       bodySizeLimit: "100mb",
+    },
+    turbopackFileSystemCacheForDev: false,
+  },
+  // Force Turbopack to use the CJS bundle for recharts (its ESM barrel export
+  // is not parsed correctly by Turbopack, resulting in "module has no exports").
+  turbopack: {
+    resolveAlias: {
+      recharts: "recharts/lib/index.js",
     },
   },
   // Prevent trailing slash redirects that break Stripe webhooks

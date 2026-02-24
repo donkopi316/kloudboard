@@ -1,0 +1,29 @@
+# Kloudboard
+
+> The all-in-one workspace for content creators, agencies, and video production teams.
+
+Kloudboard replaces the need for Trello, Slack, Google Drive, and PayPal by unifying project management, team collaboration, file storage, financial tracking, and analytics into a single platform purpose-built for content production workflows.
+
+## Docs
+
+- [Full Documentation for LLMs](https://kloudboard.com/llms-full.txt): Comprehensive product documentation covering all features, concepts, and capabilities.
+
+## Features
+
+- **Kanban Boards**: Multi-board project management with customizable stages, drag-and-drop cards, labels, checklists, assignments, and due dates.
+- **Team Chat**: Real-time messaging with channels, direct messages, threading, file sharing, and @mentions.
+- **Calendar**: Event scheduling with month/week/day views, deadline tracking from cards, and Google Calendar sync.
+- **Drive**: File storage with folder organization, file previews, collaborative reviews with annotations, and document sharing.
+- **Economy**: Full financial management — income tracking, expense logging, contractor payouts, freelancer wallets, and receipt generation.
+- **Templates**: Reusable checklist templates and board templates with public sharing and affiliate links.
+- **Memory**: Content knowledge base for style guides, brand voice, audience insights, and content patterns.
+- **Tasks**: Task creation, assignment, and tracking across the team.
+- **Analytics**: Social media analytics for YouTube, Instagram, TikTok, Facebook, and Twitter.
+- **AI Playground**: AI-powered content tools (coming soon).
+- **Automations**: Workflow automation (coming soon).
+
+## Links
+
+- [Website](https://kloudboard.com)
+- [Dashboard](https://kloudboard.com/dashboard)
+- [Discord Community](https://discord.gg/XZh4aYH4D7)

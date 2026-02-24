@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import {
   Dialog,
   DialogContent,
@@ -117,7 +117,7 @@ function SortableStageRow({
     <div
       ref={setNodeRef}
       style={style}
-      className="flex items-center gap-2 h-9 px-2 rounded-lg hover:bg-gray-50 group transition-colors"
+      className="flex items-center gap-2 h-7 px-2 rounded-md hover:bg-gray-50 group transition-colors"
     >
       <button
         {...attributes}
@@ -212,12 +212,13 @@ export function EditBoardModal({
   const [newColumnName, setNewColumnName] = useState("");
   const [addingColumn, setAddingColumn] = useState(false);
   const [showNewColumn, setShowNewColumn] = useState(false);
-  const [boardMemberIds, setBoardMemberIds] = useState<Set<string>>(new Set());
+  const [selectedMemberIds, setSelectedMemberIds] = useState<Set<string>>(new Set());
+  const [originalMemberIds, setOriginalMemberIds] = useState<Set<string>>(new Set());
   const [loadingMembers, setLoadingMembers] = useState(false);
-  const [togglingMember, setTogglingMember] = useState<string | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
   const newColumnInputRef = useRef<HTMLInputElement>(null);
   const editInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
@@ -225,6 +226,15 @@ export function EditBoardModal({
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
   );
+
+  const setsEqual = (a: Set<string>, b: Set<string>) =>
+    a.size === b.size && [...a].every((id) => b.has(id));
+
+  const boardDirty =
+    name.trim() !== board.name ||
+    (description.trim() || "") !== (board.description || "");
+  const membersDirty = !setsEqual(selectedMemberIds, originalMemberIds);
+  const hasUnsavedChanges = boardDirty || membersDirty;
 
   useEffect(() => {
     setName(board.name);
@@ -256,7 +266,7 @@ export function EditBoardModal({
       const res = await apiFetch(`/api/projects/${projectId}/stages?board_id=${board.id}`);
       if (res.ok) {
         const data = await res.json();
-        setStages(data.stages || []);
+        setStages((data.stages || []).sort((a: KanbanStage, b: KanbanStage) => a.order_index - b.order_index));
       }
     } catch {
       // silent
@@ -274,8 +284,9 @@ export function EditBoardModal({
       );
       if (res.ok) {
         const data = await res.json();
-        const ids = (data.members || []).map((m: { user_id: string }) => m.user_id);
-        setBoardMemberIds(new Set(ids));
+        const ids = new Set((data.members || []).map((m: { user_id: string }) => m.user_id));
+        setOriginalMemberIds(ids);
+        setSelectedMemberIds(new Set(ids));
       }
     } catch {
       // silent — members section will show all unchecked
@@ -284,93 +295,106 @@ export function EditBoardModal({
     }
   };
 
-  const toggleBoardMember = async (userId: string, grant: boolean) => {
-    setTogglingMember(userId);
-    try {
-      if (grant) {
-        const res = await apiFetch(
-          `/api/projects/${projectId}/boards/${board.id}/members`,
-          {
-            method: "POST",
-            body: JSON.stringify({ user_id: userId }),
-          }
-        );
-        if (res.ok) {
-          setBoardMemberIds((prev) => new Set([...prev, userId]));
-        } else {
-          const err = await res.json().catch(() => ({}));
-          toast({
-            title: "Error",
-            description: err.error || "Failed to add member",
-            variant: "destructive",
-          });
-        }
+  const toggleMember = (userId: string, checked: boolean) => {
+    setSelectedMemberIds((prev) => {
+      const next = new Set(prev);
+      if (checked) {
+        next.add(userId);
       } else {
-        const res = await apiFetch(
-          `/api/projects/${projectId}/boards/${board.id}/members/${userId}`,
-          { method: "DELETE" }
-        );
-        if (res.ok) {
-          setBoardMemberIds((prev) => {
-            const next = new Set(prev);
-            next.delete(userId);
-            return next;
-          });
-        } else {
-          const err = await res.json().catch(() => ({}));
-          toast({
-            title: "Error",
-            description: err.error || "Failed to remove member",
-            variant: "destructive",
-          });
-        }
+        next.delete(userId);
       }
-    } catch {
-      toast({
-        title: "Error",
-        description: "Failed to update member access",
-        variant: "destructive",
-      });
-    } finally {
-      setTogglingMember(null);
-    }
+      return next;
+    });
   };
 
-  // Board details
-  const handleSaveBoard = async () => {
+  // Save all changes (board details + members)
+  const handleSave = async () => {
     if (!name.trim()) return;
     setSaving(true);
     try {
-      const res = await apiFetch(
-        `/api/projects/${projectId}/boards/${board.id}`,
-        {
-          method: "PATCH",
-          body: JSON.stringify({
-            name: name.trim(),
-            description: description.trim() || null,
-          }),
+      // Save board details if changed
+      if (boardDirty) {
+        const res = await apiFetch(
+          `/api/projects/${projectId}/boards/${board.id}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              name: name.trim(),
+              description: description.trim() || null,
+            }),
+          }
+        );
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          toast({
+            title: "Error",
+            description: err.error || "Failed to update board",
+            variant: "destructive",
+          });
+          return;
         }
-      );
-      if (res.ok) {
-        toast({ title: "Board updated" });
-        onSuccess();
-      } else {
-        const err = await res.json().catch(() => ({}));
-        toast({
-          title: "Error",
-          description: err.error || "Failed to update board",
-          variant: "destructive",
-        });
       }
+
+      // Save member changes if changed
+      if (membersDirty) {
+        const toAdd = [...selectedMemberIds].filter((id) => !originalMemberIds.has(id));
+        const toRemove = [...originalMemberIds].filter((id) => !selectedMemberIds.has(id));
+
+        const results = await Promise.allSettled([
+          ...toAdd.map((userId) =>
+            apiFetch(`/api/projects/${projectId}/boards/${board.id}/members`, {
+              method: "POST",
+              body: JSON.stringify({ user_id: userId }),
+            })
+          ),
+          ...toRemove.map((userId) =>
+            apiFetch(`/api/projects/${projectId}/boards/${board.id}/members/${userId}`, {
+              method: "DELETE",
+            })
+          ),
+        ]);
+
+        const failed = results.filter((r) => r.status === "rejected");
+        if (failed.length > 0) {
+          toast({
+            title: "Error",
+            description: `Failed to update ${failed.length} member(s)`,
+            variant: "destructive",
+          });
+          return;
+        }
+
+        setOriginalMemberIds(new Set(selectedMemberIds));
+      }
+
+      toast({ title: "Board updated" });
+      onSuccess();
+      onOpenChange(false);
     } catch {
       toast({
         title: "Error",
-        description: "Failed to update board",
+        description: "Failed to save changes",
         variant: "destructive",
       });
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleClose = useCallback(() => {
+    if (hasUnsavedChanges) {
+      setDiscardConfirmOpen(true);
+    } else {
+      onOpenChange(false);
+    }
+  }, [hasUnsavedChanges, onOpenChange]);
+
+  const handleDiscard = () => {
+    setName(board.name);
+    setDescription(board.description || "");
+    setSelectedMemberIds(new Set(originalMemberIds));
+    setDiscardConfirmOpen(false);
+    onOpenChange(false);
   };
 
   // Columns — add
@@ -510,10 +534,6 @@ export function EditBoardModal({
     }
   };
 
-  const boardDirty =
-    name.trim() !== board.name ||
-    (description.trim() || "") !== (board.description || "");
-
   const handleDeleteBoard = async () => {
     setDeleting(true);
     try {
@@ -547,7 +567,7 @@ export function EditBoardModal({
 
   return (
     <>
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(v) => { if (!v) handleClose(); else onOpenChange(true); }}>
       <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
         <DialogTitle className="sr-only">Edit Board</DialogTitle>
         <DialogDescription className="sr-only">
@@ -591,21 +611,6 @@ export function EditBoardModal({
                 className="min-h-[60px] resize-none text-sm"
               />
             </div>
-            {boardDirty && (
-              <div className="flex justify-end">
-                <Button
-                  size="sm"
-                  className="h-7 text-xs bg-gray-900 text-white hover:bg-gray-800"
-                  onClick={handleSaveBoard}
-                  disabled={saving || !name.trim()}
-                >
-                  {saving && (
-                    <Loader2 className="mr-1.5 h-3 w-3 animate-spin" />
-                  )}
-                  Save
-                </Button>
-              </div>
-            )}
           </div>
 
           {/* Columns section */}
@@ -634,9 +639,9 @@ export function EditBoardModal({
               {loadingStages ? (
                 <div className="space-y-1">
                   {[...Array(3)].map((_, i) => (
-                    <div key={i} className="flex items-center gap-2 h-9 px-2">
+                    <div key={i} className="flex items-center gap-2 h-7 px-2">
                       <Skeleton className="h-3 w-3 rounded shrink-0" />
-                      <Skeleton className="h-4 flex-1 rounded" />
+                      <Skeleton className="h-3.5 flex-1 rounded" />
                     </div>
                   ))}
                 </div>
@@ -677,7 +682,7 @@ export function EditBoardModal({
 
               {/* Inline add column */}
               {showNewColumn && (
-                <div className="flex items-center gap-2 h-9 px-2 rounded-lg bg-gray-50">
+                <div className="flex items-center gap-2 h-7 px-2 rounded-md bg-gray-50">
                   <div className="h-3 w-3 shrink-0" />
                   <Input
                     ref={newColumnInputRef}
@@ -727,7 +732,7 @@ export function EditBoardModal({
                   Members
                 </span>
                 <span className="text-[10px] text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded-full tabular-nums">
-                  {boardMemberIds.size}
+                  {selectedMemberIds.size}
                 </span>
               </div>
               <Users className="h-3.5 w-3.5 text-gray-400" />
@@ -753,17 +758,14 @@ export function EditBoardModal({
                 </p>
               ) : (
                 members.map((member, i) => {
-                  const hasAccess = boardMemberIds.has(member.user_id);
-                  const isToggling = togglingMember === member.user_id;
+                  const isSelected = selectedMemberIds.has(member.user_id);
                   return (
                     <div
                       key={member.user_id}
                       className="flex items-center gap-3 h-10 px-2 rounded-lg hover:bg-gray-50 transition-colors"
                     >
                       <Avatar className="h-7 w-7 shrink-0">
-                        {member.avatar_url && (
-                          <AvatarImage src={member.avatar_url} />
-                        )}
+                        <AvatarImage src={member.avatar_url || undefined} />
                         <AvatarFallback
                           className={`text-[10px] font-medium ${AVATAR_COLORS[i % AVATAR_COLORS.length]}`}
                         >
@@ -780,49 +782,68 @@ export function EditBoardModal({
                           </p>
                         )}
                       </div>
-                      {isToggling ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-gray-400 shrink-0" />
-                      ) : (
-                        <Switch
-                          checked={hasAccess}
-                          onCheckedChange={(checked) =>
-                            toggleBoardMember(member.user_id, checked)
-                          }
-                          className="shrink-0"
-                        />
-                      )}
+                      <Switch
+                        checked={isSelected}
+                        onCheckedChange={(checked) =>
+                          toggleMember(member.user_id, checked)
+                        }
+                        className="shrink-0"
+                      />
                     </div>
                   );
                 })
               )}
             </div>
           </div>
+
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-between">
-          {onDelete ? (
-            <button
-              type="button"
-              onClick={() => setDeleteConfirmOpen(true)}
-              className="flex items-center gap-1.5 text-xs text-red-500 hover:text-red-600 font-medium px-2 py-1.5 rounded-md hover:bg-red-50 transition-colors"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Delete board
-            </button>
-          ) : (
-            <div />
+        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center gap-2">
+          {hasUnsavedChanges && (
+            <span className="text-[11px] text-amber-600 font-medium">
+              Unsaved changes
+            </span>
           )}
-          <Button
-            size="sm"
-            onClick={() => onOpenChange(false)}
-            className="text-xs bg-gray-900 text-white hover:bg-gray-800"
-          >
-            Done
-          </Button>
+          <div className="ml-auto flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleClose}
+              className="text-xs"
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              onClick={handleSave}
+              disabled={!hasUnsavedChanges || saving || !name.trim()}
+              className="text-xs bg-gray-900 text-white hover:bg-gray-800"
+            >
+              {saving && <Loader2 className="mr-1.5 h-3 w-3 animate-spin" />}
+              Save
+            </Button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>
+
+    <AlertDialog open={discardConfirmOpen} onOpenChange={setDiscardConfirmOpen}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+          <AlertDialogDescription>
+            You have unsaved changes to this board. Are you sure you want to discard them?
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Keep editing</AlertDialogCancel>
+          <Button variant="destructive" onClick={handleDiscard} className="rounded-xl">
+            Discard
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
 
     <AlertDialog
       open={deleteConfirmOpen}

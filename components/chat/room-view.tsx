@@ -26,6 +26,8 @@ import {
 } from "@/lib/notifications/browser-notifications";
 import { normalCall } from "@/lib/axios";
 import type { NotificationPreferences } from "@/lib/types/notification-preferences.types";
+import { useChannelPermissions } from "@/hooks/use-channel-permissions";
+import type { ChannelPermissionKey } from "@/lib/permissions/chat-channel-permissions";
 
 interface TeamMember {
   id: string;
@@ -83,6 +85,19 @@ export function RoomView({
   const supabase = createClient();
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { addTask } = useTasks(userId);
+
+  const globalCanForChannel = useCallback(
+    (key: ChannelPermissionKey) => can(key),
+    [can]
+  );
+
+  const { channelCan } = useChannelPermissions({
+    channelId: channel?.id ?? null,
+    projectId,
+    userId,
+    isOwner,
+    globalCan: globalCanForChannel,
+  });
 
   const handleCardClick = useCallback(async (cardNumber: number) => {
     try {
@@ -151,6 +166,7 @@ export function RoomView({
           user_name: member?.full_name || member?.email?.split('@')[0] || "Unknown User",
           user_email: member?.email,
           user_role: member?.role,
+          user_avatar_url: member?.avatar_url || undefined,
         };
       });
 
@@ -193,6 +209,27 @@ export function RoomView({
       setLoading(false);
     }
   }, [channel, supabase, teamMembers, userId, toast]);
+
+  // Re-enrich messages when teamMembers updates (fixes "Unknown User" race condition)
+  useEffect(() => {
+    if (teamMembers.length === 0 || messages.length === 0) return;
+    const hasUnknown = messages.some(m => m.user_name === "Unknown User");
+    if (!hasUnknown) return;
+    setMessages(prev =>
+      prev.map(msg => {
+        if (msg.user_name !== "Unknown User") return msg;
+        const member = teamMembers.find(tm => tm.user_id === msg.user_id);
+        if (!member) return msg;
+        return {
+          ...msg,
+          user_name: member.full_name || member.email?.split("@")[0] || "Unknown User",
+          user_email: member.email,
+          user_role: member.role,
+          user_avatar_url: member.avatar_url || undefined,
+        };
+      })
+    );
+  }, [teamMembers]);
 
   useEffect(() => {
     const loadPreferences = async () => {
@@ -256,6 +293,7 @@ export function RoomView({
             user_name: member?.full_name || member?.email?.split('@')[0] || "Unknown User",
             user_email: member?.email,
             user_role: member?.role,
+            user_avatar_url: member?.avatar_url || undefined,
           };
 
           // If this is our message, replace the matching optimistic message to avoid duplicate
@@ -586,7 +624,7 @@ export function RoomView({
 
   if (!channel) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-gray-50">
+      <div className="flex-1 flex items-center justify-center bg-white">
         <div className="text-center text-muted-foreground max-w-md px-6">
           <div className="h-24 w-24 bg-muted/30 rounded-full flex items-center justify-center mx-auto mb-6 ring-1 ring-border/50">
             <MessageCircle className="h-10 w-10 opacity-50" />
@@ -601,7 +639,7 @@ export function RoomView({
   }
 
   return (
-    <div className="flex-1 min-h-0 flex bg-gray-50 overflow-hidden">
+    <div className="flex-1 min-h-0 flex bg-white overflow-hidden">
       <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
         <div className="flex-shrink-0">
           <RoomHeader
@@ -612,6 +650,8 @@ export function RoomView({
             isOnline={isOnline}
             getUserPresence={getUserPresence}
             onChannelUpdated={onChannelUpdated}
+            projectId={projectId}
+            globalCan={can}
           />
         </div>
 
@@ -630,6 +670,8 @@ export function RoomView({
             messagesEndRef={messagesEndRef}
             isOnline={isOnline}
             getUserPresence={getUserPresence}
+            channelCan={channelCan}
+            channelName={channel.name}
           />
         </div>
 
@@ -648,6 +690,7 @@ export function RoomView({
             teamMembers={teamMembers}
             projectId={projectId}
             userId={userId}
+            channelCan={channelCan}
           />
         </div>
       </div>

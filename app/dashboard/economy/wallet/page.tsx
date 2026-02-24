@@ -1,57 +1,15 @@
 "use client";
 
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo } from "react";
 import Link from "next/link";
-import { Plus, ArrowDownRight, ArrowUpRight, Wallet, Search, Banknote, TrendingDown, TrendingUp, Landmark, ChevronDown, ChevronRight, User, RefreshCw } from "lucide-react";
+import { Plus, ArrowDownRight, ArrowUpRight, Wallet, Search, Banknote, TrendingDown, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
-import { Checkbox } from "@/components/ui/checkbox";
-import { AddFundsModal, type AddFundsFormData, type FundingSource } from "@/components/economy/add-funds-modal";
+import { AddFundsModal, type AddFundsFormData } from "@/components/economy/add-funds-modal";
 import { WithdrawModal, type WithdrawFormData } from "@/components/economy/withdraw-modal";
-import { LinkAppAchModal } from "@/components/economy/link-app-ach-modal";
-import { MOCK_WALLET_TRANSACTIONS, computeAvailableWalletSummary } from "@/lib/mock-data/wallet";
-import type { WalletTransaction, WalletTransactionType, WalletSummary } from "@/lib/types/wallet.types";
-import { apiFetch } from "@/lib/api-client";
-
-type ApiTransaction = { id: string; type: "deposit" | "withdrawal" | "payout"; amount: number; description: string; date: string; status?: string };
-
-function mergeAndSortTransactions(
-  apiTransactions: ApiTransaction[],
-  mockPayouts: WalletTransaction[],
-): WalletTransaction[] {
-  const fromApi: WalletTransaction[] = apiTransactions.map((t) => ({
-    id: t.id,
-    type: t.type,
-    amount: t.amount,
-    description: t.description,
-    date: t.date,
-    balance_after: 0,
-    status: t.status,
-  }));
-  const combined = [...fromApi, ...mockPayouts];
-  combined.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  let running = 0;
-  for (const tx of combined) {
-    if (tx.type === "deposit") running += tx.amount;
-    else running -= tx.amount;
-    tx.balance_after = running;
-  }
-  combined.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  return combined;
-}
-
-function recomputeBalances(list: WalletTransaction[]): WalletTransaction[] {
-  const sorted = [...list].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  let running = 0;
-  for (const tx of sorted) {
-    if (tx.type === "deposit") running += tx.amount;
-    else running -= tx.amount;
-    tx.balance_after = running;
-  }
-  sorted.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  return sorted;
-}
+import { computeWalletSummary } from "@/lib/mock-data/wallet";
+import type { WalletTransaction, WalletTransactionType } from "@/lib/types/wallet.types";
 
 function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-US", {
@@ -76,196 +34,15 @@ const TYPE_CONFIG: Record<WalletTransactionType, { label: string; color: string;
   payout: { label: "Payout", color: "text-blue-700", dotColor: "bg-blue-400", sign: "-" },
 };
 
-/** Display Dots status as-is in the status column (same values as dots.dev first figure). */
-function getStatusDisplay(status: string | undefined): { label: string; className: string } {
-  const raw = typeof status === "string" ? status : "";
-  const s = raw.toLowerCase();
-  const label = raw || "—";
-  if (s === "pending") return { label, className: "bg-amber-100 text-amber-800 border border-amber-200" };
-  if (s === "completed" || s === "succeeded" || s === "done") return { label, className: "bg-emerald-100 text-emerald-800 border border-emerald-200" };
-  if (s === "failed" || s === "cancelled" || s === "canceled") return { label: raw || "canceled", className: "bg-gray-100 text-gray-700 border border-gray-200" };
-  return { label, className: "bg-gray-50 text-gray-500 border border-gray-200" };
-}
-
-const MOCK_PAYOUTS_ONLY = MOCK_WALLET_TRANSACTIONS.filter((t) => t.type === "payout");
-
-const initialTransactions = [...MOCK_WALLET_TRANSACTIONS].sort(
-  (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-);
-
 export default function WalletPage() {
   const { toast } = useToast();
-  const [transactions, setTransactions] = useState<WalletTransaction[]>(initialTransactions);
-  const [transactionsLoaded, setTransactionsLoaded] = useState(false);
+  const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
   const [addFundsOpen, setAddFundsOpen] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
-  const [linkAppAchOpen, setLinkAppAchOpen] = useState(false);
-  const [fundingSources, setFundingSources] = useState<FundingSource[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<"all" | WalletTransactionType>("all");
-  const [adminTransfersOpen, setAdminTransfersOpen] = useState(false);
-  const [adminTransfers, setAdminTransfers] = useState<
-    Array<{
-      id: string;
-      dots_transfer_id: string | null;
-      type: "deposit" | "withdrawal";
-      amount_cents: number;
-      method?: string;
-      status: string;
-      created_at: string;
-      user_email: string | null;
-      user_name: string | null;
-    }>
-  >([]);
-  const [adminTransfersLoading, setAdminTransfersLoading] = useState(false);
-  const [removedPayoutIds, setRemovedPayoutIds] = useState<Set<string>>(() => new Set());
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
-  const [deletingSelected, setDeletingSelected] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [completingDepositId, setCompletingDepositId] = useState<string | null>(null);
 
-  const loadAdminTransfers = useCallback(async () => {
-    setAdminTransfersLoading(true);
-    try {
-      const res = await apiFetch("/api/wallet/admin/transfers");
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.message ?? "Failed to load");
-      const deposits = (json.deposits ?? []).map((d: { id: string; dots_transfer_id: string | null; amount_cents: number; method: string; status: string; created_at: string; user_email: string | null; user_name: string | null }) => ({
-        ...d,
-        type: "deposit" as const,
-      }));
-      const withdrawals = (json.withdrawals ?? []).map((w: { id: string; dots_transfer_id: string | null; amount_cents: number; status: string; created_at: string; user_email: string | null; user_name: string | null }) => ({
-        ...w,
-        type: "withdrawal" as const,
-      }));
-      const combined = [...deposits, ...withdrawals].sort(
-        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-      );
-      setAdminTransfers(combined);
-    } catch {
-      setAdminTransfers([]);
-    } finally {
-      setAdminTransfersLoading(false);
-    }
-  }, []);
-
-  const loadFundingSources = useCallback(async () => {
-    try {
-      const res = await apiFetch("/api/wallet/funding-sources");
-      const json = await res.json().catch(() => ({}));
-      if (res.ok && Array.isArray(json.funding_sources)) {
-        setFundingSources(
-          json.funding_sources.map((s: { id: string; type: string; display_name: string | null; last4: string | null }) => ({
-            id: s.id,
-            type: s.type,
-            display_name: s.display_name,
-            last4: s.last4,
-          }))
-        );
-      }
-    } catch {
-      setFundingSources([]);
-    }
-  }, []);
-
-  const loadTransactions = useCallback(async () => {
-    try {
-      // Sync transfer status from Dots first so balance and "pending" reflect completed states
-      const cacheBust = `?t=${Date.now()}`;
-      try {
-        await apiFetch(`/api/wallet/sync-status${cacheBust}`, { cache: "no-store" }).then((r) => r.json().catch(() => ({})));
-      } catch {
-        // Continue to load even if sync fails (e.g. Dots unavailable)
-      }
-      const res = await apiFetch(`/api/wallet/transactions${cacheBust}`, { cache: "no-store" });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.message ?? json.error ?? "Failed to load");
-      const list = json.transactions ?? [];
-      const apiList: ApiTransaction[] = list.map(
-        (t: { id: string; type: string; amount: number; description: string; date: string; status?: string }) => ({
-          id: t.id,
-          type: (t.type === "withdrawal" ? "withdrawal" : t.type === "payout" ? "payout" : "deposit") as ApiTransaction["type"],
-          amount: t.amount,
-          description: t.description,
-          date: t.date,
-          status: t.status,
-        })
-      );
-      const merged = mergeAndSortTransactions(apiList, []);
-      setTransactions(merged);
-    } catch {
-      const mockFiltered = MOCK_WALLET_TRANSACTIONS.filter((t) => t.type === "payout" && !removedPayoutIds.has(t.id));
-      const rest = MOCK_WALLET_TRANSACTIONS.filter((t) => t.type !== "payout");
-      const fallback = [...rest, ...mockFiltered].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-      setTransactions(fallback);
-    } finally {
-      setTransactionsLoaded(true);
-      setRefreshing(false);
-    }
-  }, [removedPayoutIds]);
-
-  const handleRefresh = useCallback(() => {
-    setRefreshing(true);
-    setTransactionsLoaded(false);
-    loadTransactions();
-  }, [loadTransactions]);
-
-  const markDepositComplete = useCallback(
-    async (depositId: string) => {
-      setCompletingDepositId(depositId);
-      // Optimistic update: show status as completed immediately
-      setTransactions((prev) =>
-        prev.map((tx) =>
-          tx.id === depositId && tx.type === "deposit"
-            ? { ...tx, status: "completed" }
-            : tx
-        )
-      );
-      try {
-        const res = await apiFetch(`/api/wallet/deposits/${depositId}/complete`, { method: "PATCH" });
-        const json = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(json.message ?? "Failed to mark as completed");
-        toast({ title: "Deposit marked as completed", description: "Status has been updated." });
-        await loadTransactions();
-      } catch (e) {
-        const message = e instanceof Error ? e.message : "Failed to mark as completed";
-        toast({ title: message, variant: "destructive" });
-        await loadTransactions();
-      } finally {
-        setCompletingDepositId(null);
-      }
-    },
-    [loadTransactions, toast]
-  );
-
-  useEffect(() => {
-    loadTransactions();
-  }, [loadTransactions]);
-
-  // Poll for latest status from Dots so STATUS column stays in sync with first picture (dots.dev)
-  useEffect(() => {
-    const intervalMs = 30 * 1000;
-    const id = setInterval(() => {
-      if (typeof document !== "undefined" && document.visibilityState === "visible") {
-        loadTransactions();
-      }
-    }, intervalMs);
-    return () => clearInterval(id);
-  }, [loadTransactions]);
-
-  useEffect(() => {
-    if (addFundsOpen) loadFundingSources();
-  }, [addFundsOpen, loadFundingSources]);
-
-  useEffect(() => {
-    if (adminTransfersOpen && adminTransfers.length === 0 && !adminTransfersLoading) loadAdminTransfers();
-  }, [adminTransfersOpen, adminTransfers.length, adminTransfersLoading, loadAdminTransfers]);
-
-  // Always show current balance (no peak) so it matches backend pay-from-wallet checks
-  const summary = useMemo(
-    () => computeAvailableWalletSummary(transactions),
-    [transactions]
-  );
+  const summary = useMemo(() => computeWalletSummary(transactions), [transactions]);
 
   const filteredTransactions = useMemo(() => {
     let result = transactions;
@@ -283,198 +60,35 @@ export default function WalletPage() {
     return result;
   }, [transactions, typeFilter, searchQuery]);
 
-  const selectedCount = selectedIds.size;
-  const selectedTotal = useMemo(() => {
-    return transactions
-      .filter((t) => selectedIds.has(t.id))
-      .reduce((sum, t) => sum + Math.abs(t.amount), 0);
-  }, [transactions, selectedIds]);
-
-  const headerCheckboxChecked =
-    filteredTransactions.length > 0
-      ? selectedCount === filteredTransactions.length
-        ? true
-        : selectedCount > 0
-          ? ("indeterminate" as const)
-          : false
-      : false;
-
-  const toggleSelection = useCallback((id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }, []);
-
-  const selectAllFiltered = useCallback(() => {
-    setSelectedIds(new Set(filteredTransactions.map((t) => t.id)));
-  }, [filteredTransactions]);
-
-  const clearSelection = useCallback(() => {
-    setSelectedIds(new Set());
-  }, []);
-
-  const handleDeleteSelected = useCallback(async () => {
-    if (selectedIds.size === 0) return;
-    const toDelete = transactions.filter((t) => selectedIds.has(t.id));
-    const deposits = toDelete.filter((t) => t.type === "deposit");
-    const withdrawals = toDelete.filter((t) => t.type === "withdrawal");
-    const payouts = toDelete.filter((t) => t.type === "payout");
-
-    // Optimistic update: remove selected items from the list immediately so the UI feels instant
-    setTransactions((prev) => recomputeBalances(prev.filter((t) => !selectedIds.has(t.id))));
-    setSelectedIds(new Set());
-    if (payouts.length > 0) {
-      setRemovedPayoutIds((prev) => {
-        const next = new Set(prev);
-        payouts.forEach((t) => next.add(t.id));
-        return next;
-      });
-    }
-
-    const totalDeleted = deposits.length + withdrawals.length + payouts.length;
-    toast({
-      title: "Deleted",
-      description: `${totalDeleted} transaction${totalDeleted === 1 ? "" : "s"} removed from your wallet.`,
-    });
-
-    // Run API deletes in the background (no blocking)
-    if (deposits.length === 0 && withdrawals.length === 0) return;
-
-    setDeletingSelected(true);
-    const errors: string[] = [];
-    await Promise.all(
-      deposits.map(async (t) => {
-        const res = await apiFetch(`/api/wallet/deposits/${t.id}`, { method: "DELETE" });
-        if (!res.ok) {
-          const json = await res.json().catch(() => ({}));
-          errors.push(json.message ?? json.error ?? "Deposit");
-        }
-      })
-    );
-    await Promise.all(
-      withdrawals.map(async (t) => {
-        const res = await apiFetch(`/api/wallet/withdrawals/${t.id}`, { method: "DELETE" });
-        if (!res.ok) {
-          const json = await res.json().catch(() => ({}));
-          errors.push(json.message ?? json.error ?? "Withdrawal");
-        }
-      })
-    );
-    setDeletingSelected(false);
-
-    if (errors.length > 0) {
-      toast({
-        title: "Some deletions failed",
-        description: errors.slice(0, 2).join(", ") + (errors.length > 2 ? "…" : ""),
-        variant: "destructive",
-      });
-      await loadTransactions();
-    }
-  }, [selectedIds, transactions, loadTransactions, toast]);
-
-  const handleAddFunds = async (data: AddFundsFormData) => {
+  const handleAddFunds = (data: AddFundsFormData) => {
     const amount = Number(data.amount);
     const methodLabel = data.method === "bank_transfer" ? "Bank Transfer" : "Card";
-    try {
-      const res = await apiFetch("/api/wallet/deposit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          amount,
-          method: data.method,
-          note: data.note || undefined,
-        }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(json.message ?? json.error ?? "Deposit failed");
-      }
-
-      const status = json.transaction?.status as string | undefined;
-      const tx = json.transaction;
-      if (tx?.id != null && typeof tx.amount === "number" && tx.created_at) {
-        const methodLabelShort = data.method === "bank_transfer" ? "Bank Transfer" : "Card";
-        const description = tx.note
-          ? `${tx.note} (${methodLabelShort})`
-          : `Deposit via ${methodLabelShort}`;
-        const newTx: WalletTransaction = {
-          id: tx.id,
-          type: "deposit",
-          amount: tx.amount,
-          description,
-          date: tx.created_at,
-          balance_after: 0,
-        };
-        setTransactions((prev) => recomputeBalances([newTx, ...prev]));
-      }
-      if (status && status.toLowerCase() === "pending") {
-        toast({
-          title: "Deposit pending",
-          description: `${formatCurrency(amount)} deposit via ${methodLabel} is being processed.`,
-        });
-      } else {
-        toast({
-          title: "Funds added",
-          description: `${formatCurrency(amount)} deposited to wallet`,
-        });
-      }
-      setAddFundsOpen(false);
-      loadTransactions();
-    } catch (e) {
-      const message = e instanceof Error ? e.message : "Deposit failed";
-      const needsAppAch = typeof message === "string" && message.includes("No payment method registered");
-      if (needsAppAch) {
-        setAddFundsOpen(false);
-        setLinkAppAchOpen(true);
-        toast({
-          title: "Link app bank account first",
-          description: "Your app needs a bank account linked to receive deposits. Complete the form to fix this.",
-          variant: "destructive",
-        });
-        return;
-      }
-      toast({ title: "Deposit failed", description: message, variant: "destructive" });
-      throw e;
-    }
+    const newTx: WalletTransaction = {
+      id: `wt-${Date.now()}`,
+      type: "deposit",
+      amount,
+      description: data.note ? `${data.note} (${methodLabel})` : `Deposit via ${methodLabel}`,
+      date: new Date().toISOString(),
+      balance_after: summary.balance + amount,
+    };
+    setTransactions((prev) => [newTx, ...prev]);
+    toast({ title: "Funds added", description: `${formatCurrency(amount)} deposited to wallet` });
+    setAddFundsOpen(false);
   };
 
-  const handleWithdraw = async (data: WithdrawFormData) => {
+  const handleWithdraw = (data: WithdrawFormData) => {
     const amount = Number(data.amount);
-    try {
-      const res = await apiFetch("/api/wallet/withdraw", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          amount,
-          note: data.note || undefined,
-        }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(json.message ?? json.error ?? "Withdrawal failed");
-      }
-      const tx = json.transaction;
-      if (tx?.id != null && typeof tx.amount === "number" && tx.date) {
-        const newTx: WalletTransaction = {
-          id: tx.id,
-          type: "withdrawal",
-          amount: tx.amount,
-          description: tx.description ?? "Withdrawal to bank account",
-          date: tx.date,
-          balance_after: 0,
-        };
-        setTransactions((prev) => recomputeBalances([newTx, ...prev]));
-      }
-      toast({ title: "Withdrawal initiated", description: `${formatCurrency(amount)} withdrawn from wallet` });
-      setWithdrawOpen(false);
-      loadTransactions();
-    } catch (e) {
-      const message = e instanceof Error ? e.message : "Withdrawal failed";
-      toast({ title: "Withdrawal failed", description: message, variant: "destructive" });
-    }
+    const newTx: WalletTransaction = {
+      id: `wt-${Date.now()}`,
+      type: "withdrawal",
+      amount,
+      description: data.note || "Withdrawal to bank account",
+      date: new Date().toISOString(),
+      balance_after: summary.balance - amount,
+    };
+    setTransactions((prev) => [newTx, ...prev]);
+    toast({ title: "Withdrawal initiated", description: `${formatCurrency(amount)} withdrawn from wallet` });
+    setWithdrawOpen(false);
   };
 
   return (
@@ -491,16 +105,6 @@ export default function WalletPage() {
         }
         actions={
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 gap-1.5 text-xs border-[#E4E7EB] shadow-sm"
-              onClick={handleRefresh}
-              disabled={refreshing}
-            >
-              <RefreshCw className={refreshing ? "h-3 w-3 animate-spin" : "h-3 w-3"} />
-              Refresh
-            </Button>
             <Button
               variant="outline"
               size="sm"
@@ -530,12 +134,7 @@ export default function WalletPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Available Balance</p>
-                  <p className="text-3xl font-bold text-foreground">
-                    {formatCurrency(summary.balance)}
-                    <span className="text-lg font-medium text-muted-foreground ml-1">
-                      ({formatCurrency(summary.balance_pending ?? 0)} pending)
-                    </span>
-                  </p>
+                  <p className="text-3xl font-bold text-foreground">{formatCurrency(summary.balance)}</p>
                 </div>
                 <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
                   <Wallet size={16} className="text-gray-700" />
@@ -583,27 +182,6 @@ export default function WalletPage() {
             </div>
           </div>
 
-          {/* Receive deposits – link app bank account */}
-          <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-4 shrink-0 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="h-9 w-9 rounded-full bg-amber-100 flex items-center justify-center shrink-0">
-                <Landmark className="h-4 w-4 text-amber-700" />
-              </div>
-              <div>
-                <p className="text-sm font-medium text-amber-900">Receive bank transfer deposits</p>
-                <p className="text-xs text-amber-700">Link your app&apos;s bank account so deposits can be credited to your wallet.</p>
-              </div>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              className="border-amber-300 text-amber-800 hover:bg-amber-100 shrink-0"
-              onClick={() => setLinkAppAchOpen(true)}
-            >
-              Link app bank account
-            </Button>
-          </div>
-
           {/* Transaction History */}
           <div className="bg-white rounded-xl border border-[#E4E7EB] overflow-hidden flex flex-col flex-1 min-h-0">
             {/* Filters */}
@@ -643,51 +221,13 @@ export default function WalletPage() {
               </div>
             </div>
 
-            {/* Selection bar: X selected - $total  Delete selected */}
-            {selectedCount > 0 && (
-              <div className="flex items-center justify-between gap-3 px-5 py-2.5 border-b border-[#E4E7EB] bg-gray-50 flex-shrink-0">
-                <span className="text-sm text-gray-700">
-                  {selectedCount} selected — {formatCurrency(selectedTotal)}
-                </span>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    className="text-sm text-red-600 hover:text-red-700 hover:underline font-medium disabled:opacity-50 disabled:pointer-events-none"
-                    disabled={deletingSelected}
-                    onClick={handleDeleteSelected}
-                  >
-                    {deletingSelected ? (
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="animate-spin inline-block h-3 w-3 border-2 border-red-600 border-t-transparent rounded-full" />
-                        Deleting…
-                      </span>
-                    ) : (
-                      "Delete selected"
-                    )}
-                  </button>
-                </div>
-              </div>
-            )}
-
             {/* Table Header */}
-            <div className="grid grid-cols-[auto_auto_1fr_auto_auto_auto_auto_auto] items-center gap-4 px-5 py-2.5 border-b border-[#E4E7EB] bg-gray-50/50 flex-shrink-0">
-              <div className="w-8 flex justify-center">
-                <Checkbox
-                  aria-label="Select all"
-                  checked={headerCheckboxChecked}
-                  onCheckedChange={(checked) => {
-                    if (checked === true) selectAllFiltered();
-                    else clearSelection();
-                  }}
-                />
-              </div>
+            <div className="grid grid-cols-[auto_1fr_auto_auto_auto] items-center gap-4 px-5 py-2.5 border-b border-[#E4E7EB] bg-gray-50/50 flex-shrink-0">
               <div className="w-20 text-[11px] font-medium text-gray-400 uppercase tracking-wider">Type</div>
               <div className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Description</div>
               <div className="w-24 text-[11px] font-medium text-gray-400 uppercase tracking-wider text-right">Amount</div>
               <div className="w-24 text-[11px] font-medium text-gray-400 uppercase tracking-wider text-right">Date</div>
               <div className="w-24 text-[11px] font-medium text-gray-400 uppercase tracking-wider text-right">Balance</div>
-              <div className="w-24 text-[11px] font-medium text-gray-400 uppercase tracking-wider">Status</div>
-              <div className="w-28 text-[11px] font-medium text-gray-400 uppercase tracking-wider">Mark As</div>
             </div>
 
             {/* Rows */}
@@ -704,22 +244,11 @@ export default function WalletPage() {
                 <div>
                   {filteredTransactions.map((tx) => {
                     const config = TYPE_CONFIG[tx.type];
-                    const statusDisplay = getStatusDisplay(tx.status);
-                    const isPendingDeposit = tx.type === "deposit" && (tx.status?.toLowerCase() === "pending");
-                    const isCompleting = completingDepositId === tx.id;
                     return (
                       <div
                         key={tx.id}
-                        className="grid grid-cols-[auto_auto_1fr_auto_auto_auto_auto_auto] items-center gap-4 px-5 py-3 hover:bg-gray-50/50 transition-colors border-b border-gray-50 last:border-b-0"
+                        className="grid grid-cols-[auto_1fr_auto_auto_auto] items-center gap-4 px-5 py-3 hover:bg-gray-50/50 transition-colors border-b border-gray-50 last:border-b-0"
                       >
-                        <div className="w-8 flex justify-center">
-                          <Checkbox
-                            aria-label={`Select ${config.label} ${formatCurrency(tx.amount)}`}
-                            checked={selectedIds.has(tx.id)}
-                            onCheckedChange={() => toggleSelection(tx.id)}
-                            disabled={deletingSelected}
-                          />
-                        </div>
                         {/* Type badge */}
                         <div className="w-20">
                           <span className="inline-flex items-center gap-1.5 text-[11px] font-medium">
@@ -750,27 +279,6 @@ export default function WalletPage() {
                         <p className="w-24 text-[12px] text-gray-500 font-medium text-right tabular-nums">
                           {formatCurrency(tx.balance_after)}
                         </p>
-
-                        {/* Status */}
-                        <div className="w-24">
-                          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${statusDisplay.className}`}>
-                            {statusDisplay.label}
-                          </span>
-                        </div>
-
-                        {/* Mark As: Complete button for pending deposits */}
-                        <div className="w-28">
-                          {isPendingDeposit ? (
-                            <button
-                              type="button"
-                              onClick={() => markDepositComplete(tx.id)}
-                              disabled={isCompleting}
-                              className="text-[11px] font-medium text-emerald-600 hover:text-emerald-700 hover:underline disabled:opacity-50 disabled:pointer-events-none"
-                            >
-                              {isCompleting ? "Updating…" : "Complete"}
-                            </button>
-                          ) : null}
-                        </div>
                       </div>
                     );
                   })}
@@ -780,100 +288,17 @@ export default function WalletPage() {
           </div>
         </div>
 
-        {/* Dots transfer lookup: who initiated each transfer (for cross-reference with dots.dev dashboard) */}
-        <div className="bg-white rounded-xl border border-[#E4E7EB] overflow-hidden flex flex-col">
-          <button
-            type="button"
-            onClick={() => setAdminTransfersOpen((o) => !o)}
-            className="flex items-center gap-2 px-5 py-3 border-b border-[#E4E7EB] hover:bg-gray-50/50 text-left w-full"
-          >
-            {adminTransfersOpen ? (
-              <ChevronDown className="h-4 w-4 text-gray-500 shrink-0" />
-            ) : (
-              <ChevronRight className="h-4 w-4 text-gray-500 shrink-0" />
-            )}
-            <User className="h-4 w-4 text-gray-500 shrink-0" />
-            <span className="text-sm font-medium text-gray-900">Who initiated each transfer (Dots dashboard lookup)</span>
-          </button>
-          {adminTransfersOpen && (
-            <div className="p-4">
-              {adminTransfersLoading ? (
-                <p className="text-sm text-gray-500">Loading…</p>
-              ) : adminTransfers.length === 0 ? (
-                <p className="text-sm text-gray-500">No transfers to show.</p>
-              ) : (
-                <div className="overflow-x-auto -mx-2">
-                  <table className="w-full text-left border-collapse min-w-[520px]">
-                    <thead>
-                      <tr className="border-b border-gray-200">
-                        <th className="py-2 px-2 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Dots transfer ID</th>
-                        <th className="py-2 px-2 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Type</th>
-                        <th className="py-2 px-2 text-[11px] font-medium text-gray-500 uppercase tracking-wider text-right">Amount</th>
-                        <th className="py-2 px-2 text-[11px] font-medium text-gray-500 uppercase tracking-wider">User</th>
-                        <th className="py-2 px-2 text-[11px] font-medium text-gray-500 uppercase tracking-wider text-right">Date</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {adminTransfers.map((t) => (
-                        <tr key={`${t.type}-${t.id}`} className="border-b border-gray-50 last:border-b-0">
-                          <td className="py-2 px-2 text-xs font-mono text-gray-600 truncate max-w-[180px]" title={t.dots_transfer_id ?? t.id}>
-                            {t.dots_transfer_id || "—"}
-                          </td>
-                          <td className="py-2 px-2">
-                            <span className={`text-xs font-medium ${t.type === "deposit" ? "text-emerald-700" : "text-red-600"}`}>
-                              {t.type === "deposit" ? "Deposit" : "Withdrawal"}
-                            </span>
-                          </td>
-                          <td className="py-2 px-2 text-xs font-medium tabular-nums text-right">
-                            {t.type === "deposit" ? "+" : "-"}
-                            {formatCurrency(t.amount_cents / 100)}
-                          </td>
-                          <td className="py-2 px-2 text-xs text-gray-700">
-                            {t.user_name || t.user_email || "—"}
-                          </td>
-                          <td className="py-2 px-2 text-xs text-gray-500 text-right tabular-nums">
-                            {formatDate(t.created_at)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
         {/* Modals */}
         <AddFundsModal
           isOpen={addFundsOpen}
           onClose={() => setAddFundsOpen(false)}
           onSubmit={handleAddFunds}
-          fundingSources={fundingSources}
-          onRefreshFundingSources={loadFundingSources}
-          onRemoveFundingSource={async (id) => {
-            const res = await apiFetch(`/api/wallet/funding-sources/${id}`, { method: "DELETE" });
-            if (!res.ok) {
-              const json = await res.json().catch(() => ({}));
-              throw new Error(json.message ?? json.error ?? "Failed to remove payment method");
-            }
-            await loadFundingSources();
-            toast({ title: "Payment method removed", description: "It has been removed from your wallet." });
-          }}
-          onOpenLinkAppAch={() => {
-            setAddFundsOpen(false);
-            setLinkAppAchOpen(true);
-          }}
         />
         <WithdrawModal
           isOpen={withdrawOpen}
           onClose={() => setWithdrawOpen(false)}
           onSubmit={handleWithdraw}
           walletBalance={summary.balance}
-        />
-        <LinkAppAchModal
-          isOpen={linkAppAchOpen}
-          onClose={() => setLinkAppAchOpen(false)}
         />
       </PageContent>
     </PageLayout>

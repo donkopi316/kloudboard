@@ -69,34 +69,6 @@ interface Category {
   color: string;
 }
 
-const MOCK_EXPENSE_CATEGORIES: Category[] = [
-  { id: "ec-1", name: "Software", type: "expense", color: "#EF4444" },
-  { id: "ec-2", name: "Equipment", type: "expense", color: "#F97316" },
-  { id: "ec-3", name: "Marketing", type: "expense", color: "#EC4899" },
-  { id: "ec-4", name: "Office", type: "expense", color: "#6366F1" },
-  { id: "ec-5", name: "Travel", type: "expense", color: "#14B8A6" },
-];
-
-const MOCK_EXPENSES: Expense[] = [
-  { id: "e-1", name: "Adobe Creative Cloud", amount: 55, date: "2026-02-01", category_id: "ec-1", is_recurring: true, recurring_interval: "monthly", payment_source: "Credit Card", project_id: "mock" },
-  { id: "e-2", name: "Google Ads Campaign", amount: 450, date: "2026-01-28", category_id: "ec-3", is_recurring: false, payment_source: "Bank Transfer", notes: "Q1 brand awareness push", project_id: "mock" },
-  { id: "e-3", name: "New Camera Lens - Sony 24-70mm", amount: 1200, date: "2026-01-20", category_id: "ec-2", is_recurring: false, payment_source: "Credit Card", notes: "Upgrade for studio shoots", project_id: "mock" },
-  { id: "e-4", name: "Notion Workspace", amount: 15, date: "2026-01-15", category_id: "ec-1", is_recurring: true, recurring_interval: "monthly", payment_source: "Credit Card", project_id: "mock" },
-  { id: "e-5", name: "Adobe Creative Cloud", amount: 55, date: "2026-01-01", category_id: "ec-1", is_recurring: true, recurring_interval: "monthly", payment_source: "Credit Card", project_id: "mock" },
-  { id: "e-6", name: "Office Rent", amount: 800, date: "2025-12-28", category_id: "ec-4", is_recurring: true, recurring_interval: "monthly", payment_source: "Bank Transfer", project_id: "mock" },
-  { id: "e-7", name: "Facebook Ads - Holiday Campaign", amount: 320, date: "2025-12-18", category_id: "ec-3", is_recurring: false, payment_source: "Credit Card", project_id: "mock" },
-  { id: "e-8", name: "Rode Microphone Upgrade", amount: 350, date: "2025-12-10", category_id: "ec-2", is_recurring: false, payment_source: "Credit Card", project_id: "mock" },
-  { id: "e-9", name: "Adobe Creative Cloud", amount: 55, date: "2025-12-01", category_id: "ec-1", is_recurring: true, recurring_interval: "monthly", payment_source: "Credit Card", project_id: "mock" },
-  { id: "e-10", name: "Office Rent", amount: 800, date: "2025-11-28", category_id: "ec-4", is_recurring: true, recurring_interval: "monthly", payment_source: "Bank Transfer", project_id: "mock" },
-  { id: "e-11", name: "Lighting Kit - Aputure 300d", amount: 280, date: "2025-11-15", category_id: "ec-2", is_recurring: false, payment_source: "Credit Card", project_id: "mock" },
-  { id: "e-12", name: "Instagram Promotion", amount: 200, date: "2025-10-22", category_id: "ec-3", is_recurring: false, payment_source: "Credit Card", project_id: "mock" },
-  { id: "e-13", name: "Flight to LA - Client Meeting", amount: 420, date: "2025-10-15", category_id: "ec-5", is_recurring: false, payment_source: "Credit Card", notes: "Meeting with Acme Co", project_id: "mock" },
-  { id: "e-14", name: "Office Rent", amount: 800, date: "2025-10-28", category_id: "ec-4", is_recurring: true, recurring_interval: "monthly", payment_source: "Bank Transfer", project_id: "mock" },
-  { id: "e-15", name: "Figma Pro", amount: 12, date: "2025-10-01", category_id: "ec-1", is_recurring: true, recurring_interval: "monthly", payment_source: "Credit Card", project_id: "mock" },
-  { id: "e-16", name: "Adobe Creative Cloud", amount: 55, date: "2025-10-01", category_id: "ec-1", is_recurring: true, recurring_interval: "monthly", payment_source: "Credit Card", project_id: "mock" },
-  { id: "e-17", name: "Hotel - LA Trip", amount: 380, date: "2025-10-16", category_id: "ec-5", is_recurring: false, payment_source: "Credit Card", project_id: "mock" },
-  { id: "e-18", name: "Tripod - DJI RS3", amount: 550, date: "2025-09-20", category_id: "ec-2", is_recurring: false, payment_source: "Credit Card", project_id: "mock" },
-];
 
 function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amount);
@@ -162,8 +134,8 @@ export default function ExpensesPage() {
       return;
     }
 
-    setExpenses(expenseRes.data?.length ? expenseRes.data : MOCK_EXPENSES);
-    setCategories(catRes.data?.length ? catRes.data : MOCK_EXPENSE_CATEGORIES);
+    setExpenses(expenseRes.data || []);
+    setCategories(catRes.data || []);
   }, [supabase, toast]);
 
   useEffect(() => {
@@ -420,18 +392,6 @@ export default function ExpensesPage() {
             <>
               {/* Filters */}
               <div className="flex items-center gap-2 flex-wrap flex-shrink-0">
-                {/* Search */}
-                <div className="relative">
-                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={filterSearch}
-                    onChange={(e) => setFilterSearch(e.target.value)}
-                    placeholder="Search..."
-                    className="h-8 w-40 pl-8 pr-3 rounded-lg text-xs bg-gray-100 text-gray-600 border-0 placeholder:text-gray-400 hover:bg-gray-200 transition-colors focus:outline-none focus:ring-2 focus:ring-gray-900/10"
-                  />
-                </div>
-
                 {/* Year filter */}
                 <div className="relative">
                   <select
@@ -586,8 +546,22 @@ export default function ExpensesPage() {
                 </div>
               ) : (
                 <div className="bg-white rounded-xl border border-[#E4E7EB] overflow-hidden flex flex-col flex-1 min-h-0">
-                  {/* Table Header */}
-                  <div className="grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-2.5 border-b border-[#E4E7EB] bg-gray-50/50 flex-shrink-0">
+                  {/* Search bar */}
+                  <div className="px-5 py-2.5 border-b border-[#E4E7EB] flex-shrink-0">
+                    <div className="relative">
+                      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={filterSearch}
+                        onChange={(e) => setFilterSearch(e.target.value)}
+                        placeholder="Search expenses..."
+                        className="h-8 w-full max-w-[240px] pl-8 pr-3 rounded-lg text-xs bg-gray-50 text-gray-600 border border-[#E4E7EB] placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-900/10 focus:bg-white"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Column headers */}
+                  <div className="grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-2 border-b border-[#E4E7EB] bg-gray-50/50 flex-shrink-0">
                     <div className="w-5">
                       <Checkbox
                         checked={getCheckState(flatItemIds)}
@@ -601,25 +575,14 @@ export default function ExpensesPage() {
                     <div className="w-8" />
                   </div>
 
-                  {/* Month Groups */}
+                  {/* Rows */}
                   <div className="flex-1 min-h-0 overflow-y-auto">
-                  {groupedByMonth.map((group) => {
-                    const groupIds = group.items.map((i) => i.id);
+                  {groupedByMonth.map((group, groupIndex) => {
                     return (
                       <div key={group.key}>
-                        {/* Month sub-header */}
-                        <div className="grid grid-cols-[auto_1fr_auto] items-center gap-4 px-5 py-2 bg-gray-50/30 border-b border-gray-100">
-                          <div className="w-5">
-                            <Checkbox
-                              checked={getCheckState(groupIds)}
-                              onCheckedChange={() => toggleGroup(groupIds)}
-                            />
-                          </div>
-                          <h3 className="text-xs font-semibold text-gray-900">{group.label}</h3>
-                          <span className="text-xs font-medium text-gray-500 tabular-nums">{formatCurrency(group.total)}</span>
+                        <div className={`px-5 pb-1 ${groupIndex > 0 ? "pt-3" : "pt-2"}`}>
+                          <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">{group.label}</span>
                         </div>
-
-                        {/* Rows */}
                         {group.items.map((item) => {
                           const category = categories.find(c => c.id === item.category_id);
                           const selected = isSelected(item.id);

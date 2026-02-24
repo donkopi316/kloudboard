@@ -49,7 +49,7 @@ export function PageNavbar({
 }: PageNavbarProps) {
   return (
     <header
-      className={`flex-shrink-0 pt-1.5 pb-3 px-8 bg-white flex items-center border-b border-[#E4E7EB] ${className}`}
+      className={`flex-shrink-0 py-2 px-8 bg-white flex items-center border-b border-[#E4E7EB] ${className}`}
     >
       <div className="flex items-center justify-between gap-6 w-full">
         <div className="flex items-center gap-4 min-w-0">

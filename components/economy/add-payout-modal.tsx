@@ -22,6 +22,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { apiFetch } from "@/lib/api-client";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { getUserInitials } from "@/lib/utils/user";
 
 interface ProjectMember {
   user_id: string;
@@ -51,9 +53,10 @@ interface AddPayoutModalProps {
   onClose: () => void;
   onSubmit: (data: PayoutFormData) => void | Promise<void>;
   projectId: string;
+  currentUserId?: string;
 }
 
-export function AddPayoutModal({ isOpen, onClose, onSubmit, projectId }: AddPayoutModalProps) {
+export function AddPayoutModal({ isOpen, onClose, onSubmit, projectId, currentUserId }: AddPayoutModalProps) {
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -73,7 +76,7 @@ export function AddPayoutModal({ isOpen, onClose, onSubmit, projectId }: AddPayo
         if (response.ok) {
           const data = await response.json();
           const raw = (data?.data?.members ?? data?.members ?? data ?? []) as ProjectMember[];
-          setMembers(Array.isArray(raw) ? raw.filter(m => !!m.user_id && !!m.email) : []);
+          setMembers(Array.isArray(raw) ? raw.filter(m => !!m.user_id && !!m.email && m.user_id !== currentUserId) : []);
         }
       } catch (error) {
         console.error("Error loading project members:", error);
@@ -151,9 +154,12 @@ export function AddPayoutModal({ isOpen, onClose, onSubmit, projectId }: AddPayo
                           members.map((member) => (
                             <SelectItem key={member.user_id} value={member.user_id}>
                               <div className="flex items-center gap-2">
-                                <div className="h-5 w-5 rounded-full bg-gray-100 flex items-center justify-center text-[9px] font-medium text-gray-600 shrink-0">
-                                  {(member.full_name || member.email).substring(0, 2).toUpperCase()}
-                                </div>
+                                <Avatar className="h-5 w-5 shrink-0">
+                                  <AvatarImage src={member.avatar_url || undefined} />
+                                  <AvatarFallback className="text-[9px] font-medium bg-gray-100 text-gray-600">
+                                    {getUserInitials(member.full_name || member.email)}
+                                  </AvatarFallback>
+                                </Avatar>
                                 <span>{member.full_name || member.email}</span>
                                 {member.full_name && (
                                   <span className="text-muted-foreground text-xs">{member.email}</span>

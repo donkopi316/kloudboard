@@ -288,6 +288,7 @@ export function ChatLayout({
               <SheetTitle>Chat Navigation</SheetTitle>
             </VisuallyHidden>
             <RoomSidebar
+              projectId={projectId}
               channels={channels}
               selectedChannelId={selectedChannelId}
               onChannelSelect={handleMobileChannelSelect}
@@ -310,6 +311,7 @@ export function ChatLayout({
 
       <div className="hidden md:block">
         <RoomSidebar
+          projectId={projectId}
           channels={channels}
           selectedChannelId={selectedChannelId}
           onChannelSelect={handleChannelSelect}

@@ -33,12 +33,12 @@ interface PayoutLinesTableProps {
 }
 
 const statusConfig: Record<PayoutLineStatus, { label: string; color: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
-  pending_approval: { label: "Pending", color: "bg-yellow-100 text-yellow-800", variant: "secondary" },
-  approved_unpaid: { label: "Approved", color: "bg-blue-100 text-blue-800", variant: "default" },
-  pending_payout: { label: "Processing", color: "bg-violet-100 text-violet-800", variant: "default" },
-  link_sent: { label: "Link sent", color: "bg-violet-100 text-violet-800", variant: "default" },
-  denied: { label: "Denied", color: "bg-red-100 text-red-800", variant: "destructive" },
-  paid: { label: "Paid", color: "bg-green-100 text-green-800", variant: "outline" },
+  pending_approval: { label: "Pending", color: "bg-gray-100 text-gray-700", variant: "secondary" },
+  approved_unpaid: { label: "Approved", color: "bg-blue-50 text-blue-700", variant: "default" },
+  pending_payout: { label: "Processing", color: "bg-blue-50 text-blue-700", variant: "default" },
+  link_sent: { label: "Link sent", color: "bg-blue-50 text-blue-700", variant: "default" },
+  denied: { label: "Denied", color: "bg-gray-100 text-gray-500", variant: "secondary" },
+  paid: { label: "Paid", color: "bg-gray-900 text-white", variant: "default" },
 };
 
 export function PayoutLinesTable({
@@ -194,10 +194,10 @@ export function PayoutLinesTable({
                   <div className="flex items-center justify-end gap-2">
                     {line.needs_rate && (
                       <span title="No rate set">
-                        <AlertCircle className="h-4 w-4 text-orange-500" />
+                        <AlertCircle className="h-4 w-4 text-blue-500" />
                       </span>
                     )}
-                    <span className={`font-medium ${line.needs_rate ? "text-orange-600" : ""}`}>
+                    <span className={`font-medium ${line.needs_rate ? "text-blue-600" : ""}`}>
                       {formatCurrency(line.amount, line.currency)}
                     </span>
                   </div>
@@ -238,11 +238,11 @@ export function PayoutLinesTable({
                         { }
                         {viewType === "approvals" && canApprove && (
                           <>
-                            <DropdownMenuItem onClick={() => onApprove([line.id])} className="text-green-600">
+                            <DropdownMenuItem onClick={() => onApprove([line.id])}>
                               <Check className="h-4 w-4 mr-2" />
                               Approve
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleDenyOpen(line)} className="text-red-600">
+                            <DropdownMenuItem onClick={() => handleDenyOpen(line)} className="text-gray-500">
                               <X className="h-4 w-4 mr-2" />
                               Decline
                             </DropdownMenuItem>
@@ -252,11 +252,11 @@ export function PayoutLinesTable({
                         { }
                         {viewType === "payout_queue" && canPayout && (
                           <>
-                            <DropdownMenuItem onClick={() => onPayout([line.id])} className="text-green-600">
+                            <DropdownMenuItem onClick={() => onPayout([line.id])}>
                               <DollarSign className="h-4 w-4 mr-2" />
                               Pay
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleDenyOpen(line)} className="text-red-600">
+                            <DropdownMenuItem onClick={() => handleDenyOpen(line)} className="text-gray-500">
                               <X className="h-4 w-4 mr-2" />
                               Decline
                             </DropdownMenuItem>
@@ -424,7 +424,7 @@ export function PayoutLinesTable({
               {viewingLine.denial_reason && (
                 <div className="pt-4 border-t">
                   <p className="text-sm text-muted-foreground">Decline Reason</p>
-                  <p className="text-sm mt-1 text-red-600">{viewingLine.denial_reason}</p>
+                  <p className="text-sm mt-1 text-gray-600">{viewingLine.denial_reason}</p>
                 </div>
               )}
 

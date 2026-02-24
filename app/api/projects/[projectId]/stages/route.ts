@@ -42,8 +42,10 @@ async function verifyProjectAccess(
   projectId: string,
   userId: string
 ) {
-  // Use service client so RLS cannot block valid project members (e.g. freelancers)
+  // Use service client to bypass RLS — the user is already authenticated at this point.
+  // Cookie-based client can fail when RLS on the projects table restricts reads to owners only.
   const service = createServiceClient();
+
   const { data: project } = await service
     .from("projects")
     .select("user_id")

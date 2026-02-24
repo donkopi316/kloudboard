@@ -54,6 +54,12 @@ export function EconomyDashboardSection({
   timeFilter,
   onTimeFilterChange,
 }: EconomyDashboardSectionProps) {
+  const isFutureDate = (date: string) => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return new Date(date) > today;
+  };
+
   const filteredIncome = useMemo(() => {
     const { start, end } = getDateRange(timeFilter);
     return income.filter(
@@ -69,11 +75,11 @@ export function EconomyDashboardSection({
   }, [expenses, timeFilter]);
 
   const totalIncome = useMemo(
-    () => filteredIncome.reduce((s, i) => s + i.amount, 0),
+    () => filteredIncome.filter(i => !isFutureDate(i.date)).reduce((s, i) => s + i.amount, 0),
     [filteredIncome],
   );
   const totalExpenses = useMemo(
-    () => filteredExpenses.reduce((s, e) => s + e.amount, 0),
+    () => filteredExpenses.filter(e => !isFutureDate(e.date)).reduce((s, e) => s + e.amount, 0),
     [filteredExpenses],
   );
   const netProfit = totalIncome - totalExpenses;
@@ -121,20 +127,12 @@ export function EconomyDashboardSection({
               value={formatCurrency(totalIncome)}
               icon={TrendingUp}
               gradient="from-emerald-500/10 to-green-500/10"
-              trend={{
-                value: 12.5,
-                isPositive: true,
-              }}
             />
             <StatCard
               label="Total Expenses"
               value={formatCurrency(totalExpenses)}
               icon={TrendingDown}
               gradient="from-orange-500/10 to-red-500/10"
-              trend={{
-                value: 8.2,
-                isPositive: false,
-              }}
             />
             <StatCard
               label="Net Profit"
@@ -148,20 +146,12 @@ export function EconomyDashboardSection({
               valueClassName={
                 netProfit < 0 ? "text-red-600" : "text-emerald-600"
               }
-              trend={{
-                value: netProfit >= 0 ? 15.3 : 5.7,
-                isPositive: netProfit >= 0,
-              }}
             />
             <StatCard
               label="Pending Payouts"
               value={formatCurrency(pendingPayouts)}
               icon={Clock}
               gradient="from-purple-500/10 to-violet-500/10"
-              trend={{
-                value: 3.1,
-                isPositive: false,
-              }}
             />
           </StatGrid>
         </div>
@@ -178,11 +168,11 @@ export function EconomyDashboardSection({
               </h2>
             </div>
             <p style={{ color: "#707f93" }}>
-              Monthly financial overview (last 12 months)
+              Monthly financial overview
             </p>
           </div>
           <div className="p-8 bg-gradient-to-br from-gray-50/30 to-white">
-            <EconomyChart income={income} expenses={expenses} />
+            <EconomyChart income={filteredIncome} expenses={filteredExpenses} timeFilter={timeFilter} />
           </div>
         </div>
       </div>
