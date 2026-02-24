@@ -41,6 +41,8 @@ interface RoomHeaderProps {
   isOnline?: (userId: string) => boolean;
   getUserPresence?: (userId: string) => UserPresenceInfo | undefined;
   onChannelUpdated?: () => void;
+  projectId?: string;
+  globalCan?: (key: string) => boolean;
 }
 
 export function RoomHeader({
@@ -51,6 +53,8 @@ export function RoomHeader({
   isOnline = () => false,
   getUserPresence = () => undefined,
   onChannelUpdated,
+  projectId = '',
+  globalCan = () => true,
 }: RoomHeaderProps) {
   const [infoModalOpen, setInfoModalOpen] = useState(false);
   const [starred, setStarred] = useState(false);
@@ -262,9 +266,11 @@ export function RoomHeader({
         teamMembers={teamMembers}
         userId={userId}
         isOwner={isOwner}
+        projectId={projectId}
         onChannelUpdated={onChannelUpdated}
         isOnline={isOnline}
         getUserPresence={getUserPresence}
+        globalCan={globalCan}
       />
     </div>
   );

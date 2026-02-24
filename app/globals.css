@@ -1002,175 +1002,38 @@
   animation: sidebar-item-fade-out 0.25s ease-out forwards;
 }
 
-/* Popover slide animation with top-to-bottom fade */
-@keyframes popover-slide-in {
-  0% {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes popover-item-fade-in {
-  0% {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes popover-slide-out {
-  0% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-}
-
-@keyframes popover-item-fade-out {
-  0% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-}
-
-.popover-slide-content[data-state="open"] {
-  animation: popover-slide-in 0.3s ease-out forwards !important;
-  opacity: 0;
-}
-
-/* Staggered fade-in for PopoverContent children (top to bottom) */
-.popover-slide-content[data-state="open"] > * {
-  opacity: 0;
-  animation: popover-item-fade-in 0.25s ease-out forwards;
-}
-
-.popover-slide-content[data-state="open"] > *:nth-child(1) {
-  animation-delay: 0.05s;
-}
-
-.popover-slide-content[data-state="open"] > *:nth-child(2) {
-  animation-delay: 0.1s;
-}
-
-.popover-slide-content[data-state="open"] > *:nth-child(3) {
-  animation-delay: 0.15s;
-}
-
-.popover-slide-content[data-state="open"] > *:nth-child(4) {
-  animation-delay: 0.2s;
-}
-
-.popover-slide-content[data-state="open"] > *:nth-child(n+5) {
-  animation-delay: 0.25s;
-}
-
-/* Popover closing animation */
+/* Popover - no animation, instant open/close */
+.popover-slide-content[data-state="open"],
 .popover-slide-content[data-state="closed"],
 .popover-slide-content-closing {
-  animation: popover-slide-out 0.3s ease-out forwards !important;
+  animation: none !important;
+  opacity: 1;
 }
 
+.popover-slide-content[data-state="open"] > *,
 .popover-slide-content[data-state="closed"] > *,
 .popover-slide-content-closing > * {
-  animation: popover-item-fade-out 0.25s ease-out forwards;
+  animation: none !important;
+  opacity: 1;
 }
 
-/* DropdownMenu slide animation with top-to-bottom fade */
-@keyframes dropdown-slide-in {
-  0% {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
+/* DropdownMenu - no animation, instant open/close */
+.dropdown-slide-content[data-state="open"],
+.dropdown-slide-content[data-state="closed"] {
+  animation: none !important;
+  opacity: 1;
 }
 
-@keyframes dropdown-item-fade-in {
-  0% {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.dropdown-slide-content[data-state="open"] {
-  animation: dropdown-slide-in 0.3s ease-out forwards !important;
-  opacity: 0;
-}
-
-/* Staggered fade-in for DropdownMenuContent items (top to bottom) */
 .dropdown-slide-content[data-state="open"] [role="menuitem"],
 .dropdown-slide-content[data-state="open"] [role="menuitemcheckbox"],
 .dropdown-slide-content[data-state="open"] [role="menuitemradio"],
-.dropdown-slide-content[data-state="open"] [role="separator"] {
-  opacity: 0;
-  animation: dropdown-item-fade-in 0.25s ease-out forwards;
-}
-
-.dropdown-slide-content[data-state="open"] [role="menuitem"]:nth-child(1),
-.dropdown-slide-content[data-state="open"] [role="menuitemcheckbox"]:nth-child(1),
-.dropdown-slide-content[data-state="open"] [role="menuitemradio"]:nth-child(1),
-.dropdown-slide-content[data-state="open"] [role="separator"]:nth-child(1) {
-  animation-delay: 0.05s;
-}
-
-.dropdown-slide-content[data-state="open"] [role="menuitem"]:nth-child(2),
-.dropdown-slide-content[data-state="open"] [role="menuitemcheckbox"]:nth-child(2),
-.dropdown-slide-content[data-state="open"] [role="menuitemradio"]:nth-child(2),
-.dropdown-slide-content[data-state="open"] [role="separator"]:nth-child(2) {
-  animation-delay: 0.1s;
-}
-
-.dropdown-slide-content[data-state="open"] [role="menuitem"]:nth-child(3),
-.dropdown-slide-content[data-state="open"] [role="menuitemcheckbox"]:nth-child(3),
-.dropdown-slide-content[data-state="open"] [role="menuitemradio"]:nth-child(3),
-.dropdown-slide-content[data-state="open"] [role="separator"]:nth-child(3) {
-  animation-delay: 0.15s;
-}
-
-.dropdown-slide-content[data-state="open"] [role="menuitem"]:nth-child(4),
-.dropdown-slide-content[data-state="open"] [role="menuitemcheckbox"]:nth-child(4),
-.dropdown-slide-content[data-state="open"] [role="menuitemradio"]:nth-child(4),
-.dropdown-slide-content[data-state="open"] [role="separator"]:nth-child(4) {
-  animation-delay: 0.2s;
-}
-
-.dropdown-slide-content[data-state="open"] [role="menuitem"]:nth-child(n+5),
-.dropdown-slide-content[data-state="open"] [role="menuitemcheckbox"]:nth-child(n+5),
-.dropdown-slide-content[data-state="open"] [role="menuitemradio"]:nth-child(n+5),
-.dropdown-slide-content[data-state="open"] [role="separator"]:nth-child(n+5) {
-  animation-delay: 0.25s;
-}
-
-/* DropdownMenu closing animation - disabled (only opening animation) */
-.dropdown-slide-content[data-state="closed"] {
-  animation: none !important;
-}
-
+.dropdown-slide-content[data-state="open"] [role="separator"],
 .dropdown-slide-content[data-state="closed"] [role="menuitem"],
 .dropdown-slide-content[data-state="closed"] [role="menuitemcheckbox"],
 .dropdown-slide-content[data-state="closed"] [role="menuitemradio"],
 .dropdown-slide-content[data-state="closed"] [role="separator"] {
   animation: none !important;
+  opacity: 1;
 }
 
 /* Mobile sidebar slide animation with left-to-right transparency gradient */
@@ -1235,104 +1098,156 @@
   animation: none !important;
 }
 
-/* SelectContent slide animation with top-to-bottom fade */
-@keyframes slide-in-fade-top {
-  0% {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes slide-out-fade-top {
-  0% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-}
-
-@keyframes fade-in-stagger {
-  0% {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* Override default animations and apply custom slide-in */
+/* SelectContent - no animation, instant open/close */
 .project-select-dropdown[data-state="open"],
 [data-radix-select-content][data-state="open"],
-div[data-state="open"][role="listbox"] {
-  animation: slide-in-fade-top 0.3s ease-out forwards !important;
-  opacity: 0;
-}
-
-/* Apply slide-out animation when closing */
+div[data-state="open"][role="listbox"],
 .project-select-dropdown[data-state="closed"],
 .project-select-dropdown-closing,
 [data-radix-select-content][data-state="closed"],
 [data-radix-select-content].project-select-dropdown-closing,
 div[data-state="closed"][role="listbox"],
 div[role="listbox"].project-select-dropdown-closing {
-  animation: slide-out-fade-top 0.3s ease-out forwards !important;
+  animation: none !important;
+  opacity: 1;
 }
 
-/* Staggered fade-in for all SelectItems (top to bottom) */
 .project-select-dropdown[data-state="open"] [role="option"],
 [data-radix-select-content][data-state="open"] [role="option"],
 div[data-state="open"][role="listbox"] [role="option"] {
-  opacity: 0;
-  animation: fade-in-stagger 0.25s ease-out forwards;
-}
-
-.project-select-dropdown[data-state="open"] [role="option"]:nth-child(1),
-[data-radix-select-content][data-state="open"] [role="option"]:nth-child(1),
-div[data-state="open"][role="listbox"] [role="option"]:nth-child(1) {
-  animation-delay: 0.05s;
-}
-
-.project-select-dropdown[data-state="open"] [role="option"]:nth-child(2),
-[data-radix-select-content][data-state="open"] [role="option"]:nth-child(2),
-div[data-state="open"][role="listbox"] [role="option"]:nth-child(2) {
-  animation-delay: 0.1s;
-}
-
-.project-select-dropdown[data-state="open"] [role="option"]:nth-child(3),
-[data-radix-select-content][data-state="open"] [role="option"]:nth-child(3),
-div[data-state="open"][role="listbox"] [role="option"]:nth-child(3) {
-  animation-delay: 0.15s;
-}
-
-.project-select-dropdown[data-state="open"] [role="option"]:nth-child(4),
-[data-radix-select-content][data-state="open"] [role="option"]:nth-child(4),
-div[data-state="open"][role="listbox"] [role="option"]:nth-child(4) {
-  animation-delay: 0.2s;
-}
-
-.project-select-dropdown[data-state="open"] [role="option"]:nth-child(5),
-[data-radix-select-content][data-state="open"] [role="option"]:nth-child(5),
-div[data-state="open"][role="listbox"] [role="option"]:nth-child(5) {
-  animation-delay: 0.25s;
-}
-
-.project-select-dropdown[data-state="open"] [role="option"]:nth-child(n+6),
-[data-radix-select-content][data-state="open"] [role="option"]:nth-child(n+6),
-div[data-state="open"][role="listbox"] [role="option"]:nth-child(n+6) {
-  animation-delay: 0.3s;
+  animation: none !important;
+  opacity: 1;
 }
 
 /* Dialog/Modal - ensure smooth animation timing */
 [role="dialog"] {
   --tw-enter-opacity: 0;
   --tw-exit-opacity: 0;
+}
+
+/* ===== Emoji Picker Overrides (Slack-like) ===== */
+
+/* 1. Flip header: category tabs on top, search below */
+.EmojiPickerReact .epr-header {
+  display: flex !important;
+  flex-direction: column-reverse !important;
+}
+
+/* 2. Category nav: bottom border, room for search btn on left */
+.EmojiPickerReact .epr-category-nav {
+  border-bottom: 1px solid #E4E7EB !important;
+}
+
+/* 3. Hide the "Suggested" clock tab (Frequently Used shows in grid, not as tab) */
+.EmojiPickerReact .epr-cat-btn.epr-icn-suggested {
+  display: none !important;
+}
+
+/* 4. Remove the focus circle around tab icons */
+.EmojiPickerReact .epr-cat-btn:focus::before,
+.EmojiPickerReact .epr-cat-btn:focus-visible::before {
+  display: none !important;
+}
+
+/* 4. Active tab: black icons, no blue */
+.EmojiPickerReact .epr-cat-btn {
+  opacity: 0.45 !important;
+  position: relative !important;
+  filter: grayscale(1) !important;
+}
+.EmojiPickerReact .epr-cat-btn:hover {
+  opacity: 0.8 !important;
+}
+.EmojiPickerReact .epr-cat-btn.epr-active {
+  opacity: 1 !important;
+}
+.EmojiPickerReact .epr-cat-btn.epr-active::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: 2px;
+  right: 2px;
+  height: 2px;
+  background: #1e293b;
+  border-radius: 1px;
+}
+
+/* 5. Hide search bar by default, show when search tab is active */
+.EmojiPickerReact .epr-search-container {
+  max-height: 0 !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+.emoji-search-open .EmojiPickerReact .epr-search-container {
+  max-height: 54px !important;
+  overflow: visible !important;
+  opacity: 1 !important;
+  padding: 8px 12px !important;
+  margin-left: -4px !important;
+}
+
+/* 6. Search tab button (injected via JS) */
+.epr-search-tab-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  opacity: 0.45;
+  position: relative;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+}
+.epr-search-tab-btn svg {
+  width: 20px;
+  height: 20px;
+}
+.epr-search-tab-btn:hover {
+  opacity: 0.8;
+}
+.epr-search-tab-btn.active {
+  opacity: 1;
+}
+.epr-search-tab-btn.active::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: 2px;
+  right: 2px;
+  height: 2px;
+  background: #1e293b;
+  border-radius: 1px;
+}
+
+/* Category section labels — bold, dark like Slack */
+.EmojiPickerReact .epr-emoji-category-label {
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  height: 34px !important;
+  color: #1e293b !important;
+  text-transform: none !important;
+}
+
+/* Search input */
+.EmojiPickerReact .epr-search-container input {
+  height: 38px !important;
+  font-size: 14px !important;
+  border-radius: 8px !important;
+  border-color: #E4E7EB !important;
+  outline-color: #94a3b8 !important;
+  caret-color: #1e293b !important;
+  padding-left: 32px !important;
+}
+.EmojiPickerReact .epr-search-container .epr-icn-search {
+  left: 10px !important;
+}
+.EmojiPickerReact .epr-search-container input:focus {
+  border-color: #94a3b8 !important;
+  box-shadow: none !important;
 }

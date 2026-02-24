@@ -1,3 +1,5 @@
+import type { ChannelMemberPermissionRow } from "@/lib/permissions/chat-channel-permissions";
+
 export type ChannelType = 'general' | 'channel' | 'dm';
 
 export interface ChatChannel {
@@ -9,6 +11,7 @@ export interface ChatChannel {
   created_by: string;
   created_at: string;
   updated_at: string;
+  default_permissions?: Record<string, boolean> | null;
 }
 
 export interface ChannelMember {
@@ -37,6 +40,7 @@ export interface ChatChannelWithMembers extends ChatChannel {
   members: ChannelMemberWithUser[];
   unread_count?: number;
   last_message?: ChannelMessageWithUser;
+  member_permissions?: ChannelMemberPermissionRow[];
 }
 
 export interface ChannelMemberWithUser extends ChannelMember {

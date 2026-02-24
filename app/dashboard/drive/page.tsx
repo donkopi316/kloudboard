@@ -30,37 +30,6 @@ import { StorageLimitBanner, StorageBlockedModal } from "@/components/storage";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
 
-// Mock data for preview mode with parent_id relationships
-const MOCK_FILES: DriveFile[] = [
-  // Root level folders
-  { id: "1", name: "Project Assets", type: "folder", mimeType: "folder", modifiedAt: new Date(), size: 0, parent_id: null },
-  { id: "2", name: "Brand Guidelines", type: "folder", mimeType: "folder", modifiedAt: new Date(), size: 0, parent_id: null },
-  // Root level files (shown in All Uploads)
-  { id: "3", name: "hero-image.png", type: "file", mimeType: "image/png", modifiedAt: new Date(), size: 1024000, url: "https://picsum.photos/1920/1080", parent_id: null },
-  { id: "4", name: "product-demo.mp4", type: "file", mimeType: "video/mp4", modifiedAt: new Date(), size: 52428800, parent_id: null },
-  { id: "5", name: "logo.svg", type: "file", mimeType: "image/svg+xml", modifiedAt: new Date(), size: 8192, starred: true, parent_id: null },
-  // Files inside "Project Assets" folder (id: 1)
-  { id: "6", name: "presentation.pdf", type: "file", mimeType: "application/pdf", modifiedAt: new Date(), size: 2048000, parent_id: "1" },
-  { id: "7", name: "wireframes.png", type: "file", mimeType: "image/png", modifiedAt: new Date(), size: 512000, url: "https://picsum.photos/1280/720", parent_id: "1" },
-  { id: "10", name: "Design Drafts", type: "folder", mimeType: "folder", modifiedAt: new Date(), size: 0, parent_id: "1" },
-  // Files inside "Brand Guidelines" folder (id: 2)
-  { id: "8", name: "colors.pdf", type: "file", mimeType: "application/pdf", modifiedAt: new Date(), size: 128000, parent_id: "2" },
-  { id: "9", name: "typography.pdf", type: "file", mimeType: "application/pdf", modifiedAt: new Date(), size: 256000, parent_id: "2" },
-  // Trashed files
-  { id: "11", name: "notes.txt", type: "file", mimeType: "text/plain", modifiedAt: new Date(), size: 1024, trashed: true, parent_id: null },
-  { id: "12", name: "old-draft.docx", type: "file", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", modifiedAt: new Date(), size: 35000, trashed: true, parent_id: null },
-];
-
-const MOCK_REVIEW_FILE: DriveFile = {
-  id: "preview-review",
-  name: "hero-wireframe.png",
-  type: "file",
-  mimeType: "image/png",
-  mime_type: "image/png",
-  modifiedAt: new Date(),
-  size: 1024000,
-  url: "https://picsum.photos/1920/1080",
-};
 
 function DrivePageContent() {
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
@@ -99,7 +68,7 @@ function DrivePageContent() {
   // Show review viewer in preview mode
   useEffect(() => {
     if (previewMode && previewReview) {
-      setReviewFile(MOCK_REVIEW_FILE);
+      setReviewFile(null);
     }
   }, [previewMode, previewReview]);
 
@@ -170,7 +139,7 @@ function DrivePageContent() {
   const fetchFiles = useCallback(async () => {
     // In preview mode, use mock data
     if (previewMode) {
-      setFiles(MOCK_FILES);
+      setFiles([]);
       setLoading(false);
       return;
     }
@@ -249,7 +218,7 @@ function DrivePageContent() {
 
   useEffect(() => {
     if (previewMode) {
-      setFiles(MOCK_FILES);
+      setFiles([]);
       setLoading(false);
       return;
     }
@@ -576,8 +545,6 @@ function DrivePageContent() {
           <DriveSidebar
             activeSection={activeSection}
             onSectionChange={handleSectionChange}
-            onUpload={() => setUploadModalOpen(true)}
-            onCreateFolder={() => setCreateFolderModalOpen(true)}
             recentFiles={recentFiles}
             onOpenRecentFile={handleOpenRecentFile}
           />

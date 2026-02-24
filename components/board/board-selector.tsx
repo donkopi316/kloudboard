@@ -1,6 +1,7 @@
 "use client";
 
-import { Check, Plus, Pencil, FileText, ChevronDown, MoreHorizontal } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Check, Plus, Pencil, FileText, ChevronDown, MoreHorizontal, Copy, BookmarkPlus, Trash2 } from "lucide-react";
 import { BoardIcon } from "@/components/icons/board-icon";
 import {
   DropdownMenu,
@@ -10,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Board } from "@/lib/types/video.types";
+import { cn } from "@/lib/utils";
 
 interface BoardSelectorProps {
   boards: Board[];
@@ -18,7 +20,12 @@ interface BoardSelectorProps {
   onCreateBoard: () => void;
   onEditBoard?: () => void;
   onManageTemplates?: () => void;
+  onDuplicateBoard?: () => void;
+  onSaveAsTemplate?: () => void;
+  onDeleteBoard?: () => void;
   loading?: boolean;
+  showTemplateHint?: boolean;
+  onTemplateHintDismissed?: () => void;
 }
 
 export function BoardSelector({
@@ -28,8 +35,29 @@ export function BoardSelector({
   onCreateBoard,
   onEditBoard,
   onManageTemplates,
+  onDuplicateBoard,
+  onSaveAsTemplate,
+  onDeleteBoard,
   loading = false,
+  showTemplateHint = false,
+  onTemplateHintDismissed,
 }: BoardSelectorProps) {
+  const [hintVisible, setHintVisible] = useState(false);
+
+  useEffect(() => {
+    if (showTemplateHint) {
+      // Small delay so the page renders first
+      const timer = setTimeout(() => setHintVisible(true), 400);
+      return () => clearTimeout(timer);
+    } else {
+      setHintVisible(false);
+    }
+  }, [showTemplateHint]);
+
+  const dismissHint = () => {
+    setHintVisible(false);
+    onTemplateHintDismissed?.();
+  };
   const selectedBoard = boards.find((b) => b.id === selectedBoardId);
   const displayName = selectedBoard?.name || "Select board";
 
@@ -83,7 +111,6 @@ export function BoardSelector({
               );
             })
           )}
-          <DropdownMenuSeparator />
           <DropdownMenuItem onClick={onCreateBoard} className="gap-2.5 py-2 text-gray-500">
             <div className="h-5 w-5 rounded bg-gray-100 flex items-center justify-center flex-shrink-0">
               <Plus className="h-3 w-3 text-gray-400" />
@@ -94,17 +121,21 @@ export function BoardSelector({
       </DropdownMenu>
 
       {/* Settings menu */}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            className="p-1 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
-            disabled={loading}
-          >
-            <MoreHorizontal className="h-4 w-4" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-44 shadow-sm border-[#E4E7EB]">
-          {onEditBoard && selectedBoard && (
+      <div className="relative">
+        <DropdownMenu onOpenChange={(open) => { if (open && hintVisible) dismissHint(); }}>
+          <DropdownMenuTrigger asChild>
+            <button
+              className={cn(
+                "p-1 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors",
+                hintVisible && "ring-2 ring-gray-900 ring-offset-2 text-gray-600"
+              )}
+              disabled={loading}
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-48 shadow-sm border-[#E4E7EB]">
+            {onEditBoard && selectedBoard && (
             <DropdownMenuItem onClick={onEditBoard}>
               <Pencil size={16} strokeWidth={1.5} className="mr-2 opacity-60" />
               Edit board
@@ -116,8 +147,44 @@ export function BoardSelector({
               Templates
             </DropdownMenuItem>
           )}
+          {onDuplicateBoard && selectedBoard && (
+            <DropdownMenuItem onClick={onDuplicateBoard}>
+              <Copy size={16} strokeWidth={1.5} className="mr-2 opacity-60" />
+              Duplicate board
+            </DropdownMenuItem>
+          )}
+          {onSaveAsTemplate && selectedBoard && (
+            <DropdownMenuItem onClick={onSaveAsTemplate}>
+              <BookmarkPlus size={16} strokeWidth={1.5} className="mr-2 opacity-60" />
+              Save as template
+            </DropdownMenuItem>
+          )}
+          {onDeleteBoard && selectedBoard && (
+            <DropdownMenuItem
+              onClick={onDeleteBoard}
+              className="text-red-600 focus:text-red-600"
+            >
+              <Trash2 size={16} strokeWidth={1.5} className="mr-2 opacity-60" />
+              Delete board
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
+
+        {/* Template hint tooltip */}
+        {hintVisible && (
+          <div
+            className="absolute top-full left-1/2 -translate-x-1/2 mt-2.5 z-50 animate-in fade-in slide-in-from-top-1 duration-300"
+            onClick={dismissHint}
+          >
+            <div className="relative bg-gray-900 text-white text-xs font-medium px-3 py-2 rounded-lg shadow-lg whitespace-nowrap cursor-pointer">
+              {/* Arrow */}
+              <div className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-gray-900 rotate-45" />
+              Click here, then &quot;Save as template&quot;
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

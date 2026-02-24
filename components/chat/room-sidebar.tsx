@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { ChatChannelWithMembers } from "@/lib/types/chat.types";
+import { createClient } from "@/lib/supabase/client";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Plus, Hash, Search, Users, Inbox, Star, Clock, Globe, Circle, Mail, Briefcase } from "lucide-react";
+import { Plus, Hash, Search, Users, Inbox, Star, Clock, Globe, Circle, Mail, Briefcase, Loader2, MessageSquare } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -32,7 +33,16 @@ interface UserPresenceInfo {
   availability?: Record<string, DayAvailability>;
 }
 
+interface MessageSearchResult {
+  id: string;
+  channel_id: string;
+  user_id: string;
+  content: string;
+  created_at: string;
+}
+
 interface RoomSidebarProps {
+  projectId: string;
   channels: ChatChannelWithMembers[];
   selectedChannelId: string | null;
   onChannelSelect: (channelId: string) => void;
@@ -51,6 +61,7 @@ interface RoomSidebarProps {
 }
 
 export function RoomSidebar({
+  projectId,
   channels,
   selectedChannelId,
   onChannelSelect,
@@ -68,8 +79,55 @@ export function RoomSidebar({
   can = () => true,
 }: RoomSidebarProps) {
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<MessageSearchResult[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const supabaseRef = useRef(createClient());
+
+  // Debounced message search
+  useEffect(() => {
+    const query = searchQuery.trim();
+    if (!query) {
+      setSearchResults([]);
+      setSearchLoading(false);
+      return;
+    }
+
+    setSearchLoading(true);
+    const channelIds = channels.map(c => c.id);
+    if (channelIds.length === 0) {
+      setSearchResults([]);
+      setSearchLoading(false);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      try {
+        const { data, error } = await supabaseRef.current
+          .from("channel_messages")
+          .select("id, channel_id, user_id, content, created_at")
+          .ilike("content", `%${query}%`)
+          .eq("is_deleted", false)
+          .in("channel_id", channelIds)
+          .order("created_at", { ascending: false })
+          .limit(20);
+
+        if (error) throw error;
+        setSearchResults(data || []);
+      } catch (err) {
+        console.error("Message search error:", err);
+        setSearchResults([]);
+      } finally {
+        setSearchLoading(false);
+      }
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [searchQuery, channels]);
+
+  const isSearching = searchQuery.trim().length > 0;
 
   const filteredChannels = channels.filter(channel => {
+    if (!isSearching) return true;
     const channelName = channel.type === 'dm'
       ? getDMChannelName(channel, userId, teamMembers)
       : channel.name || '';
@@ -116,7 +174,7 @@ export function RoomSidebar({
         </div>
 
         {/* Catch-up / Inbox */}
-        <div className="px-3 pb-1">
+        <div className={cn("px-3 pb-1", isSearching && "hidden")}>
           <button
             type="button"
             onClick={onOpenInbox}
@@ -151,6 +209,86 @@ export function RoomSidebar({
                   </div>
                 ))}
               </div>
+            ) : isSearching ? (
+              <>
+                {/* Matching channels */}
+                {filteredChannels.length > 0 && (
+                  <div className="mb-3">
+                    <div className="flex items-center gap-1.5 px-2 py-1.5">
+                      <Hash className="h-3 w-3 text-muted-foreground/40" />
+                      <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide">Channels</span>
+                    </div>
+                    <div className="space-y-px">
+                      {filteredChannels.map(channel => (
+                        <ChannelConversationItem
+                          key={channel.id}
+                          channel={channel}
+                          isSelected={!isInboxOpen && channel.id === selectedChannelId}
+                          onClick={() => onChannelSelect(channel.id)}
+                          userId={userId}
+                          teamMembers={teamMembers}
+                          isOnline={isOnline}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Message search results */}
+                <div>
+                  <div className="flex items-center gap-1.5 px-2 py-1.5">
+                    <MessageSquare className="h-3 w-3 text-muted-foreground/40" />
+                    <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide">Messages</span>
+                  </div>
+                  {searchLoading ? (
+                    <div className="flex items-center justify-center py-6">
+                      <Loader2 className="h-4 w-4 animate-spin text-muted-foreground/40" />
+                    </div>
+                  ) : searchResults.length > 0 ? (
+                    <div className="space-y-px">
+                      {searchResults.map(result => {
+                        const channel = channels.find(c => c.id === result.channel_id);
+                        const channelName = channel
+                          ? channel.type === 'dm'
+                            ? getDMChannelName(channel, userId, teamMembers)
+                            : channel.name || 'Unknown'
+                          : 'Unknown';
+                        const sender = teamMembers.find(m => m.user_id === result.user_id);
+                        const senderName = sender?.full_name || sender?.email?.split('@')[0] || 'Unknown';
+
+                        return (
+                          <button
+                            key={result.id}
+                            type="button"
+                            onClick={() => onChannelSelect(result.channel_id)}
+                            className="w-full flex items-start gap-3 py-2 px-2 rounded-lg text-left cursor-pointer transition-all duration-150 hover:bg-gray-50"
+                          >
+                            <MessageSquare size={14} className="flex-shrink-0 text-gray-400 mt-0.5" />
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[12px] text-muted-foreground/60 truncate">
+                                  {senderName} in <span className="font-medium text-muted-foreground">{channelName}</span>
+                                </span>
+                                <span className="text-[11px] text-muted-foreground/40 flex-shrink-0">
+                                  {formatTime(result.created_at)}
+                                </span>
+                              </div>
+                              <p className="text-[13px] text-foreground truncate mt-0.5">
+                                {highlightMatch(result.content, searchQuery)}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center justify-center py-8 text-center">
+                      <Search className="h-5 w-5 text-muted-foreground/20 mb-2" />
+                      <p className="text-[13px] text-muted-foreground/40">No messages found</p>
+                    </div>
+                  )}
+                </div>
+              </>
             ) : (
               <>
                 {/* Starred Channels */}
@@ -657,6 +795,32 @@ function AvailabilitySummary({ availability }: { availability?: Record<string, D
         })}
       </div>
     </div>
+  );
+}
+
+function highlightMatch(content: string, query: string): React.ReactNode {
+  const trimmed = query.trim();
+  if (!trimmed) return content;
+
+  const idx = content.toLowerCase().indexOf(trimmed.toLowerCase());
+  if (idx === -1) return content.length > 100 ? content.slice(0, 100) + "..." : content;
+
+  // Show a window around the match
+  const matchStart = idx;
+  const matchEnd = idx + trimmed.length;
+  const windowStart = Math.max(0, matchStart - 30);
+  const windowEnd = Math.min(content.length, matchEnd + 50);
+
+  const before = (windowStart > 0 ? "..." : "") + content.slice(windowStart, matchStart);
+  const match = content.slice(matchStart, matchEnd);
+  const after = content.slice(matchEnd, windowEnd) + (windowEnd < content.length ? "..." : "");
+
+  return (
+    <>
+      {before}
+      <span className="bg-yellow-100 text-yellow-900 rounded-sm px-0.5">{match}</span>
+      {after}
+    </>
   );
 }
 

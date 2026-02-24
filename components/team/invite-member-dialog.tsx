@@ -21,9 +21,19 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { UserPlus, Loader2, Save, Users, UserCheck, User } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { PermissionEditor } from "@/components/permissions";
+import { PermissionEditor, DEFAULT_CHANNEL_PERMS } from "@/components/permissions";
 import { createClient } from "@/lib/supabase/client";
 import {
   PermissionKey,
@@ -69,6 +79,9 @@ export function InviteMemberDialog({
   const [permissions, setPermissions] = useState<Partial<Permissions>>(() =>
     getDefaultPermissions('freelancer')
   );
+  const [channels, setChannels] = useState<{ id: string; name: string; type: string }[]>([]);
+  const [channelPermissions, setChannelPermissions] = useState<Record<string, Record<string, boolean>>>({});
+  const [showUnsavedWarning, setShowUnsavedWarning] = useState(false);
   const { toast } = useToast();
   const supabase = createClient();
 
@@ -131,11 +144,37 @@ export function InviteMemberDialog({
     }
   }, [projectId, getAuthHeaders]);
 
+  const loadChannels = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from("chat_channels")
+        .select("id, name, type")
+        .eq("project_id", projectId)
+        .in("type", ["general", "channel"])
+        .order("created_at");
+
+      if (error) {
+        console.error("Error loading channels:", error);
+        return;
+      }
+
+      const channelList = data || [];
+      setChannels(channelList);
+      // Default: all channels enabled with default perms
+      const defaultPerms: Record<string, Record<string, boolean>> = {};
+      channelList.forEach(ch => { defaultPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS }; });
+      setChannelPermissions(defaultPerms);
+    } catch (error) {
+      console.error("Error loading channels:", error);
+    }
+  }, [supabase, projectId]);
+
   useEffect(() => {
     if (open && projectId) {
       loadTemplates();
+      loadChannels();
     }
-  }, [open, projectId, loadTemplates]);
+  }, [open, projectId, loadTemplates, loadChannels]);
 
   useEffect(() => {
     setPermissions(getDefaultPermissions(userType));
@@ -148,8 +187,23 @@ export function InviteMemberDialog({
       setUserType(template.role_tier);
       const newPerms = fromDbPermissions(template.permissions);
       setPermissions(newPerms);
+
+      // Load channel_permissions from template if present
+      if (template.permissions?.channel_permissions) {
+        const templatePerms = template.permissions.channel_permissions as Record<string, Record<string, boolean>>;
+        // Merge with current channels: use template values for known channels, default perms for new ones
+        const merged: Record<string, Record<string, boolean>> = {};
+        channels.forEach(ch => {
+          if (templatePerms[ch.id]) {
+            merged[ch.id] = { ...DEFAULT_CHANNEL_PERMS, ...templatePerms[ch.id] };
+          } else {
+            merged[ch.id] = { ...DEFAULT_CHANNEL_PERMS };
+          }
+        });
+        setChannelPermissions(merged);
+      }
     }
-  }, [templates]);
+  }, [templates, channels]);
 
   const handlePermissionChange = useCallback((key: PermissionKey, value: boolean) => {
     setPermissions(prev => ({ ...prev, [key]: value }));
@@ -158,6 +212,35 @@ export function InviteMemberDialog({
   const handleBulkPermissionChange = useCallback((updates: Partial<Permissions>) => {
     setPermissions(prev => ({ ...prev, ...updates }));
   }, []);
+
+  const handleChannelToggle = useCallback((channelId: string, enabled: boolean) => {
+    setChannelPermissions(prev => {
+      if (enabled) {
+        return { ...prev, [channelId]: { ...DEFAULT_CHANNEL_PERMS } };
+      } else {
+        const next = { ...prev };
+        delete next[channelId];
+        return next;
+      }
+    });
+  }, []);
+
+  const handleChannelPermChange = useCallback((channelId: string, permKey: string, value: boolean) => {
+    setChannelPermissions(prev => ({
+      ...prev,
+      [channelId]: { ...prev[channelId], [permKey]: value },
+    }));
+  }, []);
+
+  const handleBulkChannelToggle = useCallback((enabled: boolean) => {
+    if (enabled) {
+      const allPerms: Record<string, Record<string, boolean>> = {};
+      channels.forEach(ch => { allPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS }; });
+      setChannelPermissions(allPerms);
+    } else {
+      setChannelPermissions({});
+    }
+  }, [channels]);
 
   const handleSaveAsTemplate = useCallback(async () => {
     if (!templateName.trim()) {
@@ -178,7 +261,7 @@ export function InviteMemberDialog({
         body: JSON.stringify({
           role: templateName,
           role_tier: userType,
-          permissions: dbPermissions,
+          permissions: { ...dbPermissions, channel_permissions: channelPermissions },
         }),
       });
 
@@ -236,6 +319,7 @@ export function InviteMemberDialog({
           email,
           user_type: userType,
           permissions: dbPermissions,
+          channel_permissions: channelPermissions,
         }),
       });
 
@@ -265,6 +349,10 @@ export function InviteMemberDialog({
         setSelectedTemplate("");
         setSaveAsTemplate(false);
         setTemplateName("");
+        // Reset channel permissions to all enabled with defaults
+        const resetPerms: Record<string, Record<string, boolean>> = {};
+        channels.forEach(ch => { resetPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS }; });
+        setChannelPermissions(resetPerms);
         setOpen(false);
         onInviteSent();
       } else {
@@ -285,10 +373,51 @@ export function InviteMemberDialog({
     }
   }, [email, permissions, userType, projectId, toast, setOpen, onInviteSent]);
 
+  const defaultPermsForType = getDefaultPermissions(userType);
+  const hasUnsavedChanges =
+    email.trim() !== "" ||
+    selectedTemplate !== "" ||
+    saveAsTemplate ||
+    templateName.trim() !== "" ||
+    userType !== 'freelancer' ||
+    JSON.stringify(permissions) !== JSON.stringify(defaultPermsForType) ||
+    Object.keys(channelPermissions).length !== channels.length ||
+    Object.values(channelPermissions).some(
+      cp => JSON.stringify(cp) !== JSON.stringify(DEFAULT_CHANNEL_PERMS)
+    );
+
+  function handleCloseDialog() {
+    if (hasUnsavedChanges) {
+      setShowUnsavedWarning(true);
+    } else {
+      setOpen(false);
+    }
+  }
+
+  function handleDiscardChanges() {
+    setShowUnsavedWarning(false);
+    setEmail("");
+    setUserType('freelancer');
+    setPermissions(getDefaultPermissions('freelancer'));
+    setSelectedTemplate("");
+    setSaveAsTemplate(false);
+    setTemplateName("");
+    const resetPerms: Record<string, Record<string, boolean>> = {};
+    channels.forEach(ch => { resetPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS }; });
+    setChannelPermissions(resetPerms);
+    setOpen(false);
+  }
+
   const isGuest = userType === 'guest';
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(newOpen) => {
+      if (!newOpen) {
+        handleCloseDialog();
+      } else {
+        setOpen(true);
+      }
+    }}>
       {!isControlled && (
         <DialogTrigger asChild>
           <Button variant="dark" size="sm" className="gap-2">
@@ -415,6 +544,11 @@ export function InviteMemberDialog({
                 onChange={handlePermissionChange}
                 onBulkChange={handleBulkPermissionChange}
                 disabled={loading}
+                channels={channels}
+                channelPermissions={channelPermissions}
+                onChannelToggle={handleChannelToggle}
+                onChannelPermChange={handleChannelPermChange}
+                onBulkChannelToggle={handleBulkChannelToggle}
               />
             )}
 
@@ -459,22 +593,51 @@ export function InviteMemberDialog({
 
         {/* Footer */}
 
-        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
-          <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)} disabled={loading}>
-            Cancel
-          </Button>
-          <Button type="button" variant="dark" size="sm" onClick={handleInvite} disabled={loading}>
-            {loading ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Sending...
-              </>
-            ) : (
-              "Send Invitation"
-            )}
-          </Button>
+        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-between shrink-0">
+          {hasUnsavedChanges ? (
+            <p className="text-xs text-amber-600 font-medium">Unsaved changes</p>
+          ) : (
+            <div />
+          )}
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="ghost" size="sm" onClick={handleCloseDialog} disabled={loading}>
+              Cancel
+            </Button>
+            <Button type="button" variant="dark" size="sm" onClick={handleInvite} disabled={loading}>
+              {loading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Sending...
+                </>
+              ) : (
+                "Send Invitation"
+              )}
+            </Button>
+          </div>
         </div>
       </DialogContent>
+
+      <AlertDialog open={showUnsavedWarning} onOpenChange={setShowUnsavedWarning}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>You have unsaved changes</AlertDialogTitle>
+            <AlertDialogDescription>
+              Your changes will be lost if you don&apos;t save them.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setShowUnsavedWarning(false)}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDiscardChanges}
+              className="bg-red-50 text-red-600 border border-red-200 hover:bg-red-100"
+            >
+              Discard
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Dialog>
   );
 }

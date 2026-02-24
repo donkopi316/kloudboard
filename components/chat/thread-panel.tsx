@@ -5,11 +5,9 @@ import { createClient } from "@/lib/supabase/client";
 import { ChannelMessageWithUser } from "@/lib/types/chat.types";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { X, MessageSquare } from "lucide-react";
+import { X } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { format } from "date-fns";
-import { Separator } from "@/components/ui/separator";
-import { Textarea } from "@/components/ui/textarea";
 
 interface TeamMember {
   id: string;
@@ -17,6 +15,7 @@ interface TeamMember {
   email?: string;
   role?: string;
   full_name?: string;
+  avatar_url?: string | null;
 }
 
 interface ThreadPanelProps {
@@ -66,6 +65,7 @@ export function ThreadPanel({
             user_name: member?.full_name || member?.email?.split('@')[0] || "Unknown User",
             user_email: member?.email,
             user_role: member?.role,
+            user_avatar_url: member?.avatar_url || undefined,
           };
           setReplies(prev => [...prev, enrichedReply]);
         }
@@ -98,6 +98,7 @@ export function ThreadPanel({
           user_name: member?.full_name || member?.email?.split('@')[0] || "Unknown User",
           user_email: member?.email,
           user_role: member?.role,
+          user_avatar_url: member?.avatar_url || undefined,
         };
       });
 
@@ -142,135 +143,144 @@ export function ThreadPanel({
 
   const parentAuthor = teamMembers.find(tm => tm.user_id === parentMessage.user_id);
 
+  const replyCount = replies.length;
+
   return (
-    <div className="w-96 border-l border-border bg-background flex flex-col h-full">
-      {}
-      <div className="p-4 border-b border-border flex items-center justify-between flex-shrink-0">
-        <div className="flex items-center gap-2">
-          <MessageSquare className="h-5 w-5" />
-          <h3 className="font-semibold">Thread</h3>
-        </div>
+    <div className="w-96 border-l border-[#E4E7EB] bg-white flex flex-col h-full">
+      {/* Header */}
+      <div className="px-4 h-12 border-b border-[#E4E7EB] flex items-center justify-between flex-shrink-0">
+        <h3 className="font-semibold text-sm">Thread</h3>
         <Button
           variant="ghost"
           size="icon"
+          className="h-7 w-7 text-gray-400 hover:text-gray-600"
           onClick={onClose}
         >
           <X className="h-4 w-4" />
         </Button>
       </div>
 
-      {}
-      <div className="p-4 border-b border-border bg-accent/50 flex-shrink-0">
-        <div className="flex gap-3">
-          <Avatar className="h-10 w-10 flex-shrink-0">
-            <AvatarImage src={parentMessage.user_avatar_url} />
-            <AvatarFallback>
-              {getInitials(parentMessage.user_name || parentAuthor?.full_name || "?")}
-            </AvatarFallback>
-          </Avatar>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-baseline gap-2 mb-1">
-              <span className="font-semibold text-sm">
-                {parentMessage.user_name || parentAuthor?.full_name || "Unknown"}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {format(new Date(parentMessage.created_at), "h:mm a")}
-              </span>
+      {/* Scrollable content: parent message + replies */}
+      <ScrollArea className="flex-1">
+        {/* Parent message */}
+        <div className="px-4 pt-4 pb-3">
+          <div className="flex gap-3">
+            <Avatar className="h-9 w-9 flex-shrink-0">
+              <AvatarImage src={parentMessage.user_avatar_url} />
+              <AvatarFallback className="text-xs">
+                {getInitials(parentMessage.user_name || parentAuthor?.full_name || "?")}
+              </AvatarFallback>
+            </Avatar>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-baseline gap-2 mb-0.5">
+                <span className="font-semibold text-sm text-gray-900">
+                  {parentMessage.user_name || parentAuthor?.full_name || "Unknown"}
+                </span>
+                <span className="text-xs text-gray-500">
+                  {format(new Date(parentMessage.created_at), "h:mm a")}
+                </span>
+              </div>
+              <p className="text-sm text-gray-800 leading-relaxed break-words">
+                {parentMessage.content}
+              </p>
             </div>
-            <p className="text-sm break-words">
-              {parentMessage.content}
-            </p>
           </div>
         </div>
-      </div>
 
-      {}
-      <ScrollArea className="flex-1 p-4">
-        {loading ? (
-          <div className="text-center text-muted-foreground text-sm">
-            Loading replies...
-          </div>
-        ) : replies.length === 0 ? (
-          <div className="text-center text-muted-foreground text-sm py-8">
-            <MessageSquare className="h-12 w-12 mx-auto mb-2 opacity-30" />
-            <p>No replies yet</p>
-            <p className="text-xs mt-1">Be the first to reply!</p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {replies.map((reply) => {
-              const replyAuthor = teamMembers.find(tm => tm.user_id === reply.user_id);
-              const reviewMatch = reply.content.match(/^🔍 REVIEW_NOTIFICATION:(.+)$/);
-              
-              if (reviewMatch) {
-                const fileId = reviewMatch[1];
-                return (
-                  <div key={reply.id} className="flex gap-3">
-                    <img 
-                      src="/logo.png" 
-                      alt="Kloudie" 
-                      className="h-8 w-8 rounded-full flex-shrink-0"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-baseline gap-2 mb-1">
-                        <span className="font-semibold text-sm">Kloudie</span>
-                        <span className="text-xs text-muted-foreground">
-                          {format(new Date(reply.created_at), "h:mm a")}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 p-3 bg-primary/5 rounded-lg border border-primary/20">
-                        <div className="flex-1">
-                          <p className="text-sm font-medium">
-                            New Review from {reply.user_name || replyAuthor?.full_name || "a team member"}
-                          </p>
-                          <a 
-                            href={`/dashboard/projects/${projectId}/drive?file=${fileId}&review=true`}
-                            className="text-sm text-primary hover:underline"
-                          >
-                            View review →
-                          </a>
+        {/* Reply count divider */}
+        <div className="flex items-center mx-4 my-1">
+          <div className="flex-1 h-px bg-[#E4E7EB]" />
+          <span className="mx-3 text-xs font-medium text-gray-500">
+            {loading
+              ? "Loading..."
+              : replyCount === 0
+                ? "No replies yet"
+                : `${replyCount} ${replyCount === 1 ? "reply" : "replies"}`}
+          </span>
+          <div className="flex-1 h-px bg-[#E4E7EB]" />
+        </div>
+
+        {/* Replies */}
+        <div className="px-4 pb-4">
+          {!loading && replies.length === 0 && (
+            <div className="text-center text-gray-400 text-sm py-6">
+              <p>Be the first to reply</p>
+            </div>
+          )}
+          {replies.length > 0 && (
+            <div className="space-y-3 pt-2">
+              {replies.map((reply) => {
+                const replyAuthor = teamMembers.find(tm => tm.user_id === reply.user_id);
+                const reviewMatch = reply.content.match(/^🔍 REVIEW_NOTIFICATION:(.+)$/);
+
+                if (reviewMatch) {
+                  const fileId = reviewMatch[1];
+                  return (
+                    <div key={reply.id} className="flex gap-3">
+                      <img
+                        src="/logo.png"
+                        alt="Kloudie"
+                        className="h-8 w-8 rounded-full flex-shrink-0"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-baseline gap-2 mb-0.5">
+                          <span className="font-semibold text-sm text-gray-900">Kloudie</span>
+                          <span className="text-xs text-gray-500">
+                            {format(new Date(reply.created_at), "h:mm a")}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 p-3 bg-primary/5 rounded-lg border border-primary/20">
+                          <div className="flex-1">
+                            <p className="text-sm font-medium">
+                              New Review from {reply.user_name || replyAuthor?.full_name || "a team member"}
+                            </p>
+                            <a
+                              href={`/dashboard/projects/${projectId}/drive?file=${fileId}&review=true`}
+                              className="text-sm text-primary hover:underline"
+                            >
+                              View review →
+                            </a>
+                          </div>
                         </div>
                       </div>
                     </div>
+                  );
+                }
+
+                return (
+                  <div key={reply.id} className="flex gap-3">
+                    <Avatar className="h-8 w-8 flex-shrink-0">
+                      <AvatarImage src={reply.user_avatar_url} />
+                      <AvatarFallback className="text-xs">
+                        {getInitials(reply.user_name || replyAuthor?.full_name || "?")}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-baseline gap-2 mb-0.5">
+                        <span className="font-semibold text-sm text-gray-900">
+                          {reply.user_name || replyAuthor?.full_name || "Unknown"}
+                        </span>
+                        <span className="text-xs text-gray-500">
+                          {format(new Date(reply.created_at), "h:mm a")}
+                        </span>
+                      </div>
+                      <p className="text-sm text-gray-800 leading-relaxed break-words">
+                        {reply.content}
+                      </p>
+                    </div>
                   </div>
                 );
-              }
-              
-              return (
-                <div key={reply.id} className="flex gap-3">
-                  <Avatar className="h-8 w-8 flex-shrink-0">
-                    <AvatarImage src={reply.user_avatar_url} />
-                    <AvatarFallback className="text-xs">
-                      {getInitials(reply.user_name || replyAuthor?.full_name || "?")}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-baseline gap-2 mb-1">
-                      <span className="font-semibold text-sm">
-                        {reply.user_name || replyAuthor?.full_name || "Unknown"}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {format(new Date(reply.created_at), "h:mm a")}
-                      </span>
-                    </div>
-                    <p className="text-sm break-words">
-                      {reply.content}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+              })}
+            </div>
+          )}
+        </div>
       </ScrollArea>
 
-      <Separator />
-
-      {}
-      <div className="p-4 flex-shrink-0">
-        <div className="flex gap-2">
-          <Textarea
-            placeholder="Reply to thread..."
+      {/* Reply composer */}
+      <div className="flex-shrink-0 border-t border-[#E4E7EB] p-3">
+        <div className="rounded-lg border border-[#E4E7EB] bg-white focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary transition-shadow overflow-hidden">
+          <textarea
+            placeholder="Reply..."
             value={replyContent}
             onChange={(e) => setReplyContent(e.target.value)}
             onKeyDown={(e) => {
@@ -279,18 +289,24 @@ export function ThreadPanel({
                 handleSendReply();
               }
             }}
-            className="min-h-[80px] resize-none"
+            className="w-full px-3 py-2.5 text-sm resize-none focus:outline-none bg-transparent min-h-[72px] max-h-[140px] placeholder:text-gray-400"
             disabled={sending}
+            rows={2}
           />
-        </div>
-        <div className="mt-2 flex justify-end">
-          <Button
-            size="sm"
-            onClick={handleSendReply}
-            disabled={!replyContent.trim() || sending}
-          >
-            {sending ? "Sending..." : "Send"}
-          </Button>
+          <div className="flex items-center justify-between px-2 py-1.5 border-t border-[#E4E7EB]">
+            <span className="text-[11px] text-gray-400">
+              <kbd className="px-1 py-0.5 rounded bg-gray-50 border border-[#E4E7EB] font-mono text-[10px]">↵</kbd>
+              {" "}to send
+            </span>
+            <Button
+              size="sm"
+              className="h-7 px-3 text-xs"
+              onClick={handleSendReply}
+              disabled={!replyContent.trim() || sending}
+            >
+              {sending ? "Sending..." : "Send"}
+            </Button>
+          </div>
         </div>
       </div>
     </div>

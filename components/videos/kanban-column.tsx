@@ -169,7 +169,7 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
             </span>
           </div>
           {/* Cards - rendered with reduced opacity */}
-          <div className="flex-1 space-y-1.5 opacity-50">
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 opacity-50">
             {videos.map((video) => (
               <SortableVideoCard
                 key={video.id}
@@ -310,7 +310,7 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
 
       {/* Cards container */}
       <div
-        className="flex-1 space-y-1.5 rounded-lg"
+        className="flex-1 min-h-0 overflow-y-auto space-y-1.5 rounded-lg"
       >
         {videos.map((video) => (
           <SortableVideoCard
@@ -341,7 +341,7 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
         <button
           type="button"
           onClick={() => onAddItem(stage.name)}
-          className="mt-2 w-full py-2 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-200/70 flex items-center justify-center gap-1.5 transition-colors"
+          className="mt-2 w-full py-2 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-200/70 flex items-center justify-center gap-1.5 transition-colors flex-shrink-0"
         >
           <Plus className="h-3.5 w-3.5" strokeWidth={2} />
           <span className="text-[12px] font-medium">Add item</span>

@@ -95,11 +95,11 @@ export function EarningsChart({ payoutLines }: EarningsChartProps) {
         </div>
         <div className="flex items-center gap-6">
           <div className="flex items-center gap-2">
-            <span className="h-3 w-3 rounded-full bg-emerald-500" />
+            <span className="h-3 w-3 rounded-full bg-[#2563EB]" />
             <span className="text-sm text-muted-foreground">Earned</span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="h-3 w-3 rounded-full bg-amber-400" />
+            <span className="h-3 w-3 rounded-full bg-gray-300" />
             <span className="text-sm text-muted-foreground">Pending</span>
           </div>
         </div>
@@ -113,12 +113,12 @@ export function EarningsChart({ payoutLines }: EarningsChartProps) {
             >
               <defs>
                 <linearGradient id="earnedGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#10b981" stopOpacity={0.15} />
-                  <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                  <stop offset="5%" stopColor="#2563EB" stopOpacity={0.12} />
+                  <stop offset="95%" stopColor="#2563EB" stopOpacity={0} />
                 </linearGradient>
                 <linearGradient id="pendingGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.15} />
-                  <stop offset="95%" stopColor="#f59e0b" stopOpacity={0} />
+                  <stop offset="5%" stopColor="#9CA3AF" stopOpacity={0.1} />
+                  <stop offset="95%" stopColor="#9CA3AF" stopOpacity={0} />
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="#f4f4f5" vertical={false} />
@@ -141,7 +141,7 @@ export function EarningsChart({ payoutLines }: EarningsChartProps) {
                 type="monotone"
                 dataKey="earned"
                 name="Earned"
-                stroke="#10b981"
+                stroke="#2563EB"
                 fill="url(#earnedGradient)"
                 strokeWidth={2}
               />
@@ -149,7 +149,7 @@ export function EarningsChart({ payoutLines }: EarningsChartProps) {
                 type="monotone"
                 dataKey="pending"
                 name="Pending"
-                stroke="#f59e0b"
+                stroke="#9CA3AF"
                 fill="url(#pendingGradient)"
                 strokeWidth={2}
                 strokeDasharray="5 5"

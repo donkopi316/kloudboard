@@ -1,7 +1,5 @@
 "use client";
 
-export const dynamic = "force-dynamic";
-
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -15,11 +13,11 @@ import {
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import type { PermissionKey } from "@/lib/permissions/types";
 import { PageAccessDenied } from "@/components/page-access-denied";
-import { Lock, MessageSquare, FolderPlus } from "lucide-react";
+import { MessageSquare, FolderPlus, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/auth-context";
 import { getCurrentUserId } from "@/lib/utils";
-import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
+import { apiFetch } from "@/lib/api-client";
 
 interface TeamMember {
   id: string;
@@ -48,85 +46,8 @@ export default function ChatPage() {
 
   const noChatAccess = !permLoading && !can("page_chat");
 
-  useEffect(() => {
-    if (!noChatAccess) return;
-    const target = getFirstAccessibleDashboardRoute(
-      can as (key: PermissionKey) => boolean,
-      projectId || null,
-    );
-    if (target) {
-      router.replace(target);
-    }
-  }, [noChatAccess, can, projectId, router]);
-
-  const loadData = useCallback(async () => {
-    if (!authUser?.id) {
-      if (!authLoading) {
-        router.push("/login");
-      }
-      return;
-    }
-
-
-    const savedProjectId = localStorage.getItem("selectedProjectId");
-
-    if (!savedProjectId) {
-      setLoading(false);
-      return;
-    }
-
-    setProjectId(savedProjectId);
-
-    const { data: project } = await supabase
-      .from("projects")
-      .select("*")
-      .eq("id", savedProjectId)
-      .single();
-
-      if (project && authUser?.id) {
-      const isProjectOwner = project.user_id === authUser.id;
-      setIsOwner(isProjectOwner);
-
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabaseClient = createClient();
-      const { data: { session } } = await supabaseClient.auth.getSession();
-      const token = session?.access_token;
-      
-      const membersResponse = await fetch(
-        `${baseUrl}/projects/${savedProjectId}/team-with-names`,
-        {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            'Content-Type': 'application/json',
-          },
-        }
-      );
-
-      if (!membersResponse.ok) {
-        setLoading(false);
-        return;
-      }
-
-      const { members: membersWithNames } = await membersResponse.json();
-      setTeamMembers(membersWithNames || []);
-    }
-
-    setLoading(false);
-  }, [authUser, router, supabase]);
-
-  useEffect(() => {
-    if (!authLoading) {
-      if (authUser?.id) {
-        loadData();
-      } else if (!authUser) {
-        router.push("/login");
-      }
-    }
-  }, [authUser, authLoading, loadData, router]);
-
   const loadProjectData = useCallback(async (projectIdToLoad: string) => {
-    if (!authUser?.id) return;
+    if (!authUser?.id || !projectIdToLoad) return;
 
     const { data: project } = await supabase
       .from("projects")
@@ -134,38 +55,116 @@ export default function ChatPage() {
       .eq("id", projectIdToLoad)
       .single();
 
-    if (project && authUser?.id) {
-      const isProjectOwner = project.user_id === authUser.id;
-      setIsOwner(isProjectOwner);
+    if (project) {
+      setIsOwner(project.user_id === authUser.id);
 
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabaseClient = createClient();
-      const { data: { session } } = await supabaseClient.auth.getSession();
-      const token = session?.access_token;
-      
-      const membersResponse = await fetch(
-        `${baseUrl}/projects/${projectIdToLoad}/team-with-names`,
-        {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            'Content-Type': 'application/json',
-          },
+      try {
+        const membersResponse = await apiFetch(
+          `/api/projects/${projectIdToLoad}/team`
+        );
+
+        let mapped: TeamMember[] = [];
+        if (membersResponse.ok) {
+          const data = await membersResponse.json();
+          mapped = (data.members || []).map((m: any) => ({
+            id: m.id,
+            user_id: m.user_id || m.id,
+            email: m.email ?? "",
+            full_name: m.full_name || m.name || null,
+            avatar_url: m.avatar_url || null,
+            role: m.role || null,
+            is_owner: m.is_owner || false,
+          }));
         }
-      );
-      if (membersResponse.ok) {
-        const { members: membersWithNames } = await membersResponse.json();
-        setTeamMembers(membersWithNames || []);
+
+        // If backend returned few/no members, supplement from project_members table
+        if (mapped.length === 0) {
+          try {
+            const { data: dbMembers } = await supabase
+              .from("project_members")
+              .select("id, user_id, role, email, full_name, avatar_url")
+              .eq("project_id", projectIdToLoad);
+            if (dbMembers && dbMembers.length > 0) {
+              mapped = dbMembers.map((m: any) => ({
+                id: m.id,
+                user_id: m.user_id,
+                email: m.email ?? "",
+                full_name: m.full_name || null,
+                avatar_url: m.avatar_url || null,
+                role: m.role || null,
+                is_owner: false,
+              }));
+            }
+          } catch {
+            // project_members query failed — non-critical
+          }
+        }
+
+        // Ensure project owner is in the team members list
+        const ownerInList = mapped.some(
+          (m: TeamMember) => m.user_id === project.user_id
+        );
+        if (!ownerInList) {
+          // Try multiple tables to find owner profile
+          let ownerData: { id: string; full_name?: string; avatar_url?: string; email?: string } | null = null;
+          for (const table of ["users", "profiles"]) {
+            try {
+              const { data } = await supabase
+                .from(table)
+                .select("id, full_name, avatar_url, email")
+                .eq("id", project.user_id)
+                .single();
+              if (data?.full_name || data?.email) {
+                ownerData = data;
+                break;
+              }
+            } catch {
+              // Table might not exist or be inaccessible
+            }
+          }
+          if (ownerData) {
+            mapped.unshift({
+              id: ownerData.id,
+              user_id: ownerData.id,
+              email: ownerData.email ?? "",
+              full_name: ownerData.full_name || null,
+              avatar_url: ownerData.avatar_url || null,
+              role: "Owner",
+              is_owner: true,
+            });
+          }
+        }
+
+        setTeamMembers(mapped);
+      } catch {
+        // Team members fetch failed — non-critical
       }
     }
   }, [authUser, supabase]);
+
+  useEffect(() => {
+    if (authLoading) return;
+
+    if (!authUser?.id) {
+      router.push("/login");
+      return;
+    }
+
+    const savedProjectId = localStorage.getItem("selectedProjectId");
+    if (!savedProjectId) {
+      setLoading(false);
+      return;
+    }
+
+    setProjectId(savedProjectId);
+    loadProjectData(savedProjectId).finally(() => setLoading(false));
+  }, [authUser, authLoading, loadProjectData, router]);
 
   useEffect(() => {
     const handleProjectChange = (event: Event) => {
       const customEvent = event as CustomEvent<string>;
       const newProjectId = customEvent.detail;
       setProjectId(newProjectId);
-
       loadProjectData(newProjectId);
     };
 
@@ -174,20 +173,6 @@ export default function ChatPage() {
       window.removeEventListener("projectChange", handleProjectChange);
     };
   }, [loadProjectData]);
-
-
-  if (!projectId && !loading) {
-    return (
-      <div className="h-full w-full flex items-center justify-center">
-        <div className="text-center">
-          <h2 className="text-2xl font-bold mb-2">No Project Selected</h2>
-          <p className="text-muted-foreground">
-            Please select a project from the dropdown to access RocketChat
-          </p>
-        </div>
-      </div>
-    );
-  }
 
   if (authLoading || loading || permLoading) {
     return <ChatSkeleton />;
@@ -240,7 +225,7 @@ export default function ChatPage() {
       <PageContentFullHeight>
         <ChatLayout
           projectId={projectId}
-          userId={userId}
+          userId={authUser!.id}
           isOwner={isOwner}
           teamMembers={teamMembers}
           can={(permission) => can(permission as PermissionKey)}

@@ -191,6 +191,8 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
         <UploadProvider>
           <DashboardLayout
             userEmail=""
+            userName=""
+            userAvatarUrl=""
             projects={[]}
             currentProjectId=""
           >
@@ -239,6 +241,8 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
           <BetaGate userEmail={user?.email}>
             <DashboardLayout
               userEmail={user?.email || ""}
+              userName={user?.user_metadata?.full_name || ""}
+              userAvatarUrl={user?.user_metadata?.avatar_url || ""}
               projects={projects}
               currentProjectId={currentProjectId}
             >

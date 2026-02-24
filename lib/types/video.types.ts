@@ -1,3 +1,5 @@
+export type BoardVisibility = 'private' | 'workspace' | 'shared' | 'marketplace';
+
 export interface Board {
   id: string;
   project_id: string;
@@ -7,6 +9,13 @@ export interface Board {
   is_default?: boolean;
   order_index: number;
   created_by?: string;
+  visibility?: BoardVisibility;
+  share_url?: string;
+  affiliate_code?: string;
+  slug?: string;
+  use_count?: number;
+  creator_name?: string;
+  creator_avatar_url?: string;
   created_at: string;
   updated_at: string;
 }
@@ -81,6 +90,8 @@ export interface VideoChecklistItem {
   assigned_to?: string;
   due_date?: string;
   order_index: number;
+  is_header?: boolean;
+  stage_name?: string;
   created_at: string;
   updated_at: string;
 }
@@ -264,5 +275,6 @@ export interface VideoActivityLog {
     id: string;
     email: string;
     full_name?: string;
+    avatar_url?: string;
   };
 }

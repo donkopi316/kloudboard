@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useImperativeHandle, forwardRef } from "react";
+import { useState, useEffect, useImperativeHandle, forwardRef, useRef } from "react";
 
 import { apiFetch } from "@/lib/api-client";
 import {
@@ -212,6 +212,8 @@ interface KanbanBoardProps {
   refreshTrigger?: number;
   /** When provided, board uses these stages and only fetches videos (avoids duplicate stages request). */
   initialStages?: KanbanStage[];
+  /** When provided in preview mode, uses these videos instead of mock data or fetching. */
+  initialVideos?: Video[];
   onCreateVideo: (status?: string) => void;
   onEditVideo: (videoId: string) => void;
   onManageStages?: () => void;
@@ -224,105 +226,13 @@ export interface KanbanBoardHandle {
   startCreatingColumn: () => void;
 }
 
-// Mock data for preview mode
-const MOCK_STAGES: KanbanStage[] = [
-  { id: "1", project_id: "mock", board_id: "mock-board", name: "Todo", color: "#6B7280", order_index: 0, created_at: "", updated_at: "" },
-  { id: "2", project_id: "mock", board_id: "mock-board", name: "In Progress", color: "#3B82F6", order_index: 1, created_at: "", updated_at: "" },
-  { id: "3", project_id: "mock", board_id: "mock-board", name: "Review", color: "#8B5CF6", order_index: 2, created_at: "", updated_at: "" },
-];
-
-const MOCK_VIDEOS: Video[] = [
-  {
-    id: "KLO-26",
-    title: "(1) FINALIZE ALL PAGES",
-    parent_name: "",
-    status: "Todo",
-    created_at: "2025-01-23T10:00:00Z",
-    due_date: "2025-02-02T10:00:00Z",
-    template: { id: "t1", name: "Beta Launch (Phase 1)", color: "#6366F1" },
-    checklist_stats: { total: 8, completed: 0 },
-    financial_summary: { income: 0, expenses: 0, net: 0 },
-    assignees: [{ id: "a1", user: { id: "u1", email: "dk@example.com", full_name: "DK" } }],
-  },
-  {
-    id: "KLO-37",
-    title: "Assets page",
-    parent_name: "(1) FINALIZE ALL PAGES",
-    status: "Todo",
-    created_at: "2025-01-23T10:00:00Z",
-    due_date: "2025-01-29T10:00:00Z",
-    template: { id: "t1", name: "Beta Launch (Phase 1)", color: "#6366F1" },
-    checklist_stats: { total: 0, completed: 0 },
-    financial_summary: { income: 0, expenses: 0, net: 0 },
-    assignees: [{ id: "a1", user: { id: "u1", email: "dk@example.com", full_name: "DK" } }],
-    attachments: [
-      { id: "att1", file_url: "https://picsum.photos/seed/assets/400/300", file_type: "image" },
-      { id: "att2", file_url: "https://picsum.photos/seed/design/400/300", file_type: "image" },
-    ],
-  },
-  {
-    id: "KLO-42",
-    title: "Calendar page",
-    parent_name: "(1) FINALIZE ALL PAGES",
-    status: "Todo",
-    created_at: "2025-01-23T10:00:00Z",
-    due_date: "2025-01-30T10:00:00Z",
-    template: { id: "t1", name: "Beta Launch (Phase 1)", color: "#6366F1" },
-    checklist_stats: { total: 0, completed: 0 },
-    financial_summary: { income: 0, expenses: 0, net: 0 },
-    assignees: [{ id: "a1", user: { id: "u1", email: "dk@example.com", full_name: "DK" } }],
-  },
-  {
-    id: "KLO-44",
-    title: "Update UI similar to Linear",
-    parent_name: "",
-    status: "In Progress",
-    created_at: "2025-01-23T10:00:00Z",
-    due_date: "2025-01-24T10:00:00Z",
-    template: { id: "t1", name: "Beta Launch (Phase 1)", color: "#6366F1" },
-    checklist_stats: { total: 0, completed: 0 },
-    financial_summary: { income: 0, expenses: 0, net: 0 },
-    assignees: [{ id: "a1", user: { id: "u1", email: "dk@example.com", full_name: "DK" } }],
-    attachments: [
-      { id: "att3", file_url: "https://picsum.photos/seed/linear/400/300", file_type: "image" },
-    ],
-  },
-  {
-    id: "KLO-36",
-    title: "Chat page",
-    parent_name: "(1) FINALIZE ALL PAGES",
-    status: "In Progress",
-    created_at: "2025-01-23T10:00:00Z",
-    due_date: "2025-01-25T10:00:00Z",
-    template: { id: "t1", name: "Beta Launch (Phase 1)", color: "#6366F1" },
-    checklist_stats: { total: 0, completed: 0 },
-    financial_summary: { income: 0, expenses: 0, net: 0 },
-    assignees: [{ id: "a1", user: { id: "u1", email: "dk@example.com", full_name: "DK" } }],
-  },
-  {
-    id: "KLO-41",
-    title: "Board page",
-    parent_name: "(1) FINALIZE ALL PAGES",
-    status: "Review",
-    created_at: "2025-01-23T10:00:00Z",
-    due_date: "2025-01-27T10:00:00Z",
-    template: { id: "t1", name: "Beta Launch (Phase 1)", color: "#6366F1" },
-    checklist_stats: { total: 0, completed: 0 },
-    financial_summary: { income: 0, expenses: 0, net: 0 },
-    assignees: [{ id: "a1", user: { id: "u1", email: "dk@example.com", full_name: "DK" } }],
-    attachments: [
-      { id: "att4", file_url: "https://picsum.photos/seed/board/400/300", file_type: "image" },
-      { id: "att5", file_url: "https://picsum.photos/seed/kanban/400/300", file_type: "image" },
-      { id: "att6", file_url: "https://picsum.photos/seed/workflow/400/300", file_type: "image" },
-    ],
-  },
-];
 
 export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(function KanbanBoard({
   projectId,
   boardId,
   refreshTrigger,
   initialStages,
+  initialVideos,
   onCreateVideo,
   onEditVideo,
   onManageStages,
@@ -330,8 +240,10 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   previewMode = false,
   can = () => true,
 }, ref) {
-  const [stages, setStages] = useState<KanbanStage[]>(initialStages?.length ? initialStages : (previewMode ? MOCK_STAGES : []));
-  const [videos, setVideos] = useState<Video[]>(previewMode ? MOCK_VIDEOS : []);
+  const [stages, setStages] = useState<KanbanStage[]>(initialStages?.length ? initialStages : []);
+  const stagesRef = useRef(stages);
+  stagesRef.current = stages;
+  const [videos, setVideos] = useState<Video[]>(previewMode ? (initialVideos || []) : []);
   const [archivedVideos, setArchivedVideos] = useState<Video[]>([]);
   const [activeVideo, setActiveVideo] = useState<Video | null>(null);
   const [activeStage, setActiveStage] = useState<KanbanStage | null>(null);
@@ -761,21 +673,12 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     // Column drag end — persist new order
     if (activeId.startsWith("column::")) {
       if (!previewMode) {
-        // Persist updated order_index for each stage
+        const currentStages = stagesRef.current;
         try {
-          const supabase = createClient();
-          const { data: { session } } = await supabase.auth.getSession();
-          const token = session?.access_token;
-
           await Promise.all(
-            stages.map((stage, index) =>
+            currentStages.map((stage, index) =>
               apiFetch(`/api/projects/${projectId}/stages/${stage.id}`, {
                 method: "PATCH",
-                credentials: "include",
-                headers: {
-                  "Content-Type": "application/json",
-                  ...(token ? { Authorization: `Bearer ${token}` } : {}),
-                },
                 body: JSON.stringify({ order_index: index }),
               })
             )
@@ -924,7 +827,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   return (
     <div className="flex flex-col h-full w-full overflow-hidden">
       { }
-      <div className="flex-1 w-full min-w-0 overflow-x-auto overflow-y-auto">
+      <div className="flex-1 w-full min-w-0 overflow-x-auto overflow-y-hidden">
         {stages.length === 0 ? (
           <div className="h-full w-full flex items-start justify-center pt-24">
             <BoardSetupWizard
@@ -934,7 +837,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
             />
           </div>
         ) : (
-          <div className="inline-flex min-h-full pb-4 -ml-3">
+          <div className="inline-flex h-full pb-4 -ml-3">
             <DndContext
               sensors={sensors}
               collisionDetection={pointerWithin}

@@ -7,6 +7,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 interface DashboardLayoutProps {
   children: ReactNode;
   userEmail: string;
+  userName?: string;
+  userAvatarUrl?: string;
   projects?: Array<{ id: string; name: string }>;
   currentProjectId?: string;
 }
@@ -14,6 +16,8 @@ interface DashboardLayoutProps {
 export function DashboardLayout({
   children,
   userEmail,
+  userName,
+  userAvatarUrl,
   projects = [],
   currentProjectId,
 }: DashboardLayoutProps) {
@@ -25,6 +29,8 @@ export function DashboardLayout({
           projects={projects}
           currentProjectId={currentProjectId}
           userEmail={userEmail}
+          userName={userName}
+          userAvatarUrl={userAvatarUrl}
         />
 
         { }

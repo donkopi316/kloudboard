@@ -39,13 +39,18 @@ export function convertLegacyPermissions(legacy: LegacyPermissions): Permissions
     page_dashboard: legacy.can_view_dashboard,
     page_board: legacy.can_view_videos,
     page_economy: legacy.can_view_economy || legacy.can_view_expenses || legacy.can_view_income,
+    page_wallet: legacy.can_view_wallet,
     page_chat: legacy.can_view_chat,
     page_team: legacy.can_view_team,
     page_settings: legacy.can_view_settings,
 
+    dashboard_view_stats: legacy.can_view_dashboard,
     dashboard_view_analytics: legacy.can_view_dashboard,
+    dashboard_view_inbox: legacy.can_view_dashboard,
+    dashboard_view_platforms: legacy.can_view_dashboard,
     dashboard_view_revenue: legacy.can_view_dashboard && (legacy.can_view_income || legacy.can_view_expenses),
-    dashboard_view_performance: legacy.can_view_dashboard,
+    dashboard_manage_channels: legacy.can_view_dashboard,
+    dashboard_refresh_stats: legacy.can_view_dashboard,
 
     board_view_all_videos: legacy.can_view_videos && (tier === 'admin' || tier === 'owner'),
     board_view_assigned_only: legacy.can_view_videos,
@@ -162,6 +167,11 @@ export function createPermissionHelpers(
 
     const permKey = pagePermissionMap[page.toLowerCase()];
     if (!permKey) return true;
+
+    // Economy page is accessible with either admin economy or personal wallet permission
+    if (permKey === 'page_economy') {
+      return can('page_economy') || can('page_wallet');
+    }
 
     return can(permKey);
   };

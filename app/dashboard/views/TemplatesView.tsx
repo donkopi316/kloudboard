@@ -8,8 +8,16 @@ import { apiFetch } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, Plus, Edit2, Trash2, List } from "lucide-react";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import { Loader2, Plus, Pencil, Trash2, FileText } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { CreateTemplateModal } from "@/components/templates/create-template-modal";
 import { useAuth } from "@/contexts/auth-context";
@@ -171,10 +179,10 @@ export default function TemplatesPage() {
   if (!projectId && !loading) {
     return (
       <div className="flex-1 flex items-center justify-center p-8">
-        <div className="text-center">
-          <h2 className="text-2xl font-bold mb-2">No Project Selected</h2>
-          <p className="text-muted-foreground">
-            Please select a project from the dropdown to manage templates
+        <div className="text-center space-y-2">
+          <h2 className="text-2xl font-semibold tracking-tight">No Project Selected</h2>
+          <p className="text-sm text-muted-foreground">
+            Select a project from the dropdown to manage templates.
           </p>
         </div>
       </div>
@@ -182,100 +190,80 @@ export default function TemplatesPage() {
   }
 
   return (
-    <div className="flex-1 p-8 bg-gray-50/50 min-h-full">
-      <div className="w-full space-y-8">
+    <div className="flex-1 p-8 min-h-full">
+      <div className="max-w-4xl mx-auto space-y-6">
+        {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold text-[#1F2937]">Templates</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">Templates</h1>
+            <p className="text-sm text-muted-foreground mt-1">
+              Reusable checklists for your video workflow.
+            </p>
           </div>
-          <Button
-            onClick={() => setCreateModalOpen(true)}
-            className="h-[36px] px-4 bg-[#2463eb] text-white font-medium !rounded-[5px] shadow-none hover:bg-[#1e52d4] hover:shadow-none active:scale-[0.98]"
-          >
-            <Plus className="h-4 w-4 mr-2" />
+          <Button variant="dark" onClick={() => setCreateModalOpen(true)}>
+            <Plus className="h-4 w-4" />
             New Template
           </Button>
         </div>
 
+        <Separator />
+
+        {/* Content */}
         {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <Loader2 className="h-8 w-8 animate-spin text-[#2563eb]" />
+          <div className="flex items-center justify-center py-16">
+            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
           </div>
+        ) : templates.length === 0 ? (
+          <Card>
+            <CardContent className="flex flex-col items-center justify-center py-16">
+              <FileText className="h-10 w-10 text-muted-foreground mb-4" />
+              <h3 className="text-lg font-semibold">No templates yet</h3>
+              <p className="text-sm text-muted-foreground text-center mt-1 mb-6">
+                Create your first template to streamline your workflow.
+              </p>
+              <Button variant="dark" onClick={() => setCreateModalOpen(true)}>
+                <Plus className="h-4 w-4" />
+                Create Template
+              </Button>
+            </CardContent>
+          </Card>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {templates.length === 0 ? (
-              <Card className="col-span-full bg-white border border-[#E5E7EB] shadow-sm rounded-lg">
-                <CardContent className="flex flex-col items-center justify-center p-12">
-                  <List className="h-12 w-12 text-[#6B7280] mb-4" />
-                  <h3 className="text-lg font-semibold mb-2 text-[#374151]">No templates yet</h3>
-                  <p className="text-sm text-[#6B7280] text-center mb-4">
-                    Create your first template to streamline your workflow
-                  </p>
-                  <Button
-                    onClick={() => setCreateModalOpen(true)}
-                    className="h-[36px] px-4 bg-[#2463eb] text-white font-medium !rounded-[5px] shadow-none hover:bg-[#1e52d4] hover:shadow-none active:scale-[0.98]"
-                  >
-                    <Plus className="h-4 w-4 mr-2" />
-                    Create Template
-                  </Button>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {templates.map((template) => (
+              <Card key={template.id}>
+                <CardHeader>
+                  <CardTitle>{template.name}</CardTitle>
+                  {template.description && (
+                    <CardDescription>{template.description}</CardDescription>
+                  )}
+                </CardHeader>
+                <CardContent>
+                  <div className="flex items-center justify-between text-sm text-muted-foreground">
+                    <span>{template.checklist_items?.length || 0} checklist items</span>
+                    <span>Used {template.use_count || 0} times</span>
+                  </div>
                 </CardContent>
+                <CardFooter className="gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => setEditingTemplate(template)}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Edit
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => handleDeleteTemplate(template)}
+                    className="text-muted-foreground hover:text-destructive shrink-0"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </CardFooter>
               </Card>
-            ) : (
-              templates.map((template) => (
-                <Card key={template.id} className="hover:shadow-lg transition-shadow">
-                  <CardHeader>
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        <CardTitle className="text-lg">{template.name}</CardTitle>
-                        {template.description && (
-                          <CardDescription className="mt-1">
-                            {template.description}
-                          </CardDescription>
-                        )}
-                      </div>
-                      {template.color && (
-                        <div
-                          className="w-4 h-4 rounded-full shrink-0 ml-2"
-                          style={{ backgroundColor: template.color }}
-                        />
-                      )}
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between text-sm">
-                        <span className="text-muted-foreground">
-                          {template.checklist_items?.length || 0} checklist items
-                        </span>
-                        <span className="text-muted-foreground">
-                          Used {template.use_count || 0} times
-                        </span>
-                      </div>
-                      <div className="flex gap-2 pt-2">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="flex-1"
-                          onClick={() => setEditingTemplate(template)}
-                        >
-                          <Edit2 className="h-4 w-4 mr-2" />
-                          Edit
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleDeleteTemplate(template)}
-                          className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                        >
-                          <Trash2 className="h-4 w-4 mr-2" />
-                          Delete
-                        </Button>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))
-            )}
+            ))}
           </div>
         )}
       </div>
