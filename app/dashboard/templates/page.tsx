@@ -18,6 +18,8 @@ import { useAuth } from "@/contexts/auth-context";
 import { useBoard } from "@/hooks/use-board";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { PageAccessDenied } from "@/components/page-access-denied";
+import type { PermissionKey } from "@/lib/permissions/types";
+import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
 
 export default function TemplatesPage() {
   const [projectId, setProjectId] = useState<string>("");
@@ -139,8 +141,23 @@ export default function TemplatesPage() {
     return null;
   }
 
-  if (projectId && !permissionsLoading && !can("page_templates")) {
-    return <PageAccessDenied />;
+  const noTemplatesAccess = Boolean(
+    projectId && !permissionsLoading && !can("page_templates"),
+  );
+
+  useEffect(() => {
+    if (!noTemplatesAccess) return;
+    const target = getFirstAccessibleDashboardRoute(
+      can as (key: PermissionKey) => boolean,
+      projectId || null,
+    );
+    if (target) {
+      router.replace(target);
+    }
+  }, [noTemplatesAccess, can, projectId, router]);
+
+  if (noTemplatesAccess) {
+    return null;
   }
 
   if (!projectId && !loading) {

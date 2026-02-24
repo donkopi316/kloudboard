@@ -3,6 +3,7 @@
 export const dynamic = "force-dynamic";
 
 import { useEffect, useRef, useState } from "react";
+import nextDynamic from "next/dynamic";
 
 import { apiFetch, getBackendUrl } from "@/lib/api-client";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -12,7 +13,14 @@ import { Loader2, CheckCircle, XCircle, Mail, Clock, Shield } from "lucide-react
 import { useToast } from "@/hooks/use-toast";
 import Link from "next/link";
 import { useAuth } from "@/contexts/auth-context";
-import { FreelancerOnboardingModal } from "@/components/onboarding/freelancer/freelancer-onboarding-modal";
+
+const FreelancerOnboardingModal = nextDynamic(
+  () =>
+    import("@/components/onboarding/freelancer/freelancer-onboarding-modal").then((m) => ({
+      default: m.FreelancerOnboardingModal,
+    })),
+  { ssr: false, loading: () => <div className="min-h-[400px] flex items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div> }
+);
 
 interface PageProps {
   params: Promise<{ token: string }>;
@@ -23,6 +31,11 @@ interface FreelancerStatus {
   steps: { name: boolean; avatar: boolean; bankDetails: boolean };
   invitationToken?: string;
 }
+
+const DEFAULT_FREELANCER_STATUS: FreelancerStatus = {
+  needsOnboarding: true,
+  steps: { name: false, avatar: false, bankDetails: false },
+};
 
 export default function InvitationPage({ params }: PageProps) {
   const [token, setToken] = useState<string>("");
@@ -40,6 +53,8 @@ export default function InvitationPage({ params }: PageProps) {
   const [errorMessage, setErrorMessage] = useState("");
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [freelancerStatus, setFreelancerStatus] = useState<FreelancerStatus | null>(null);
+  const [acceptCooldownRemaining, setAcceptCooldownRemaining] = useState(0);
+  const [autoAcceptFreelancer, setAutoAcceptFreelancer] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
@@ -98,26 +113,18 @@ export default function InvitationPage({ params }: PageProps) {
 
       const isFreelancer = inv.roleTier === "freelancer";
       if (user && isFreelancer) {
-        try {
-          const res = await apiFetch(
-            `/api/onboarding/freelancer-status?token=${encodeURIComponent(inviteToken)}`
-          );
-          const data = await res.json().catch(() => ({}));
-          if (cancelled) return;
-          if (res.ok && data.needsOnboarding) {
-            if (acceptTriggeredFromCardRef.current) return;
-            setFreelancerStatus(data);
-            setShowOnboarding(true);
-            return;
-          }
-          if (res.ok && !data.needsOnboarding && justSignedUp) {
-            handleAccept();
-            return;
-          }
-        } catch {
-          if (cancelled) return;
-          setFreelancerStatus(null);
-        }
+        apiFetch(`/api/onboarding/freelancer-status?token=${encodeURIComponent(inviteToken)}`)
+          .then((res) => res.json().catch(() => ({})))
+          .then((data) => {
+            if (cancelled) return;
+            if (data?.needsOnboarding !== undefined) setFreelancerStatus(data);
+            if (data && !data.needsOnboarding && justSignedUp) {
+              setAutoAcceptFreelancer(true);
+            }
+          })
+          .catch(() => {
+            if (!cancelled) setFreelancerStatus(null);
+          });
       }
 
       if (user && justSignedUp && !isFreelancer) {
@@ -130,6 +137,30 @@ export default function InvitationPage({ params }: PageProps) {
       cancelled = true;
     };
   }, [params, auth?.user, returnFromBank]);
+
+  // 5-second cooldown for freelancer invites before Accept can be pressed
+  useEffect(() => {
+    if (!invitation || invitation.roleTier !== "freelancer") return;
+    setAcceptCooldownRemaining(5);
+    const t = setInterval(() => {
+      setAcceptCooldownRemaining((n) => (n <= 1 ? 0 : n - 1));
+    }, 1000);
+    return () => clearInterval(t);
+  }, [invitation]);
+
+  // Auto-accept for just-signed-up freelancers who don't need onboarding
+  useEffect(() => {
+    if (!autoAcceptFreelancer) return;
+    setAutoAcceptFreelancer(false);
+    handleAccept();
+  }, [autoAcceptFreelancer]);
+
+  // Preload freelancer onboarding modal when invite is for freelancer so it opens fast after Accept
+  useEffect(() => {
+    if (invitation?.roleTier === "freelancer") {
+      import("@/components/onboarding/freelancer/freelancer-onboarding-modal");
+    }
+  }, [invitation?.roleTier]);
 
   async function loadInvitation(inviteToken: string): Promise<typeof invitation> {
     try {
@@ -168,6 +199,11 @@ export default function InvitationPage({ params }: PageProps) {
         description: "Please sign up or log in to accept this invitation",
       });
       router.push(`/login?message=Please sign up or log in to accept the invitation`);
+      return;
+    }
+
+    if (invitation?.roleTier === "freelancer" && freelancerStatus?.needsOnboarding !== false) {
+      setShowOnboarding(true);
       return;
     }
 
@@ -321,16 +357,16 @@ export default function InvitationPage({ params }: PageProps) {
     );
   }
 
-  const showInviteCard = !(showOnboarding && freelancerStatus);
+  const showInviteCard = !(showOnboarding && invitation?.roleTier === "freelancer");
 
   return (
     <div className="flex items-center justify-center min-h-screen p-4">
-      {showOnboarding && freelancerStatus && (
+      {showOnboarding && invitation?.roleTier === "freelancer" && (
         <FreelancerOnboardingModal
           open={showOnboarding}
           token={token}
           projectName={invitation?.projectName}
-          initialStatus={freelancerStatus}
+          initialStatus={freelancerStatus ?? DEFAULT_FREELANCER_STATUS}
           initialStep={initialOnboardingStep}
           onComplete={() => {
             onboardingJustCompletedRef.current = true;
@@ -371,6 +407,11 @@ export default function InvitationPage({ params }: PageProps) {
                 <span>Invitations expire after 7 days</span>
               </div>
             </div>
+            {invitation?.roleTier === "freelancer" && (
+              <p className="text-sm font-medium text-red-600 text-center">
+                Please wait {acceptCooldownRemaining > 0 ? `${acceptCooldownRemaining} second${acceptCooldownRemaining === 1 ? "" : "s"} ` : ""}before pressing the Accept Invitation button.
+              </p>
+            )}
           </CardContent>
           <CardFooter className="flex gap-2">
             <Button
@@ -389,15 +430,18 @@ export default function InvitationPage({ params }: PageProps) {
               )}
             </Button>
             <Button
+              variant="dark"
               className="flex-1"
               onClick={handleAccept}
-              disabled={accepting || declining}
+              disabled={accepting || declining || acceptCooldownRemaining > 0}
             >
               {accepting ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   Accepting...
                 </>
+              ) : acceptCooldownRemaining > 0 ? (
+                `Accept Invitation (${acceptCooldownRemaining}s)`
               ) : (
                 "Accept Invitation"
               )}

@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { X, Plus, Loader2 } from "lucide-react";
+import { X, Plus, Loader2, Wallet } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import Link from "next/link";
 import {
@@ -38,6 +38,8 @@ import {
 } from "@/components/ui/dialog";
 import { createClient } from "@/lib/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Label } from "@/components/ui/label";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -191,9 +193,11 @@ export default function PayoutsPage() {
   const [confirmAction, setConfirmAction] = useState<{
     title: string;
     description: string;
-    action: () => void | Promise<void>;
+    action: (paymentMethod?: "wallet" | "dots") => void | Promise<void>;
     variant: "default" | "destructive";
+    isPayment?: boolean;
   } | null>(null);
+  const [confirmPaymentMethod, setConfirmPaymentMethod] = useState<"wallet" | "dots">("dots");
   const [denyTarget, setDenyTarget] = useState<{ id: string; name: string; amount: number } | null>(null);
   const [denyReason, setDenyReason] = useState("");
   const [selectedPayout, setSelectedPayout] = useState<PayoutEntry | null>(null);
@@ -284,7 +288,7 @@ export default function PayoutsPage() {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
             "Content-Type": "application/json",
           },
-          body: JSON.stringify(body ?? { payout_line_ids: payoutLineIds }),
+          body: JSON.stringify({ payout_line_ids: payoutLineIds, ...(body ?? {}) }),
         }
       );
       if (!res.ok) {
@@ -389,16 +393,18 @@ export default function PayoutsPage() {
   };
 
   const requestPay = (id: string, name: string, amount: number) => {
+    setConfirmPaymentMethod("dots");
     if (currentProjectId) {
       setConfirmAction({
         title: "Confirm payment",
-        description: `Pay ${formatCurrency(amount)} to ${name}? This will initiate the transfer via Dots.`,
+        description: `Pay ${formatCurrency(amount)} to ${name}? This will initiate the transfer.`,
         variant: "default",
-        action: async () => {
+        isPayment: true,
+        action: async (paymentMethod) => {
           setPayingPayoutId(id);
           setActionLoading(true);
           try {
-            const ok = await apiCall("payout-lines/payout", [id]);
+            const ok = await apiCall("payout-lines/payout", [id], { payment_method: paymentMethod ?? "dots" });
             if (ok) {
               await loadPayoutsFromApi();
               toast({ title: "Link sent", description: `${name}'s payout link was sent; it will show as Paid once claimed.` });
@@ -414,6 +420,7 @@ export default function PayoutsPage() {
         title: "Confirm payment",
         description: `Pay ${formatCurrency(amount)} to ${name}? This will initiate the transfer.`,
         variant: "default",
+        isPayment: true,
         action: () => updateStatus(id, "paid", `Paid ${name}`),
       });
     }
@@ -454,17 +461,19 @@ export default function PayoutsPage() {
   };
 
   const requestPayAll = () => {
+    setConfirmPaymentMethod("dots");
     const total = readyToPay.reduce((s, p) => s + p.amount, 0);
     if (currentProjectId) {
       const ids = readyToPay.map(p => p.id);
       setConfirmAction({
         title: "Pay all",
-        description: `Pay ${readyToPay.length} payouts totaling ${formatCurrency(total)}? This will initiate all transfers via Dots.`,
+        description: `Pay ${readyToPay.length} payouts totaling ${formatCurrency(total)}? This will initiate all transfers.`,
         variant: "default",
-        action: async () => {
+        isPayment: true,
+        action: async (paymentMethod) => {
           setActionLoading(true);
           try {
-            const ok = await apiCall("payout-lines/payout", ids);
+            const ok = await apiCall("payout-lines/payout", ids, { payment_method: paymentMethod ?? "dots" });
             if (ok) {
               await loadPayoutsFromApi();
               toast({ title: `Paid ${readyToPay.length} payouts` });
@@ -479,7 +488,8 @@ export default function PayoutsPage() {
         title: "Pay all",
         description: `Pay ${readyToPay.length} payouts totaling ${formatCurrency(total)}? This will initiate all transfers.`,
         variant: "default",
-        action: () => {
+        isPayment: true,
+        action: (paymentMethod) => {
           setPayouts(prev => prev.map(p => p.status === "approved_unpaid" ? { ...p, status: "paid" } : p));
           toast({ title: `Paid ${readyToPay.length} payouts` });
         },
@@ -649,6 +659,7 @@ export default function PayoutsPage() {
   };
 
   const requestBulkPay = () => {
+    setConfirmPaymentMethod("dots");
     const items = selectedItems.filter(p => p.status === "approved_unpaid");
     if (items.length === 0) return;
     const total = items.reduce((s, p) => s + p.amount, 0);
@@ -656,12 +667,13 @@ export default function PayoutsPage() {
     if (currentProjectId) {
       setConfirmAction({
         title: "Pay selected payouts",
-        description: `Pay ${items.length} payout${items.length > 1 ? "s" : ""} totaling ${formatCurrency(total)}? This will initiate all transfers via Dots.`,
+        description: `Pay ${items.length} payout${items.length > 1 ? "s" : ""} totaling ${formatCurrency(total)}? This will initiate all transfers.`,
         variant: "default",
-        action: async () => {
+        isPayment: true,
+        action: async (paymentMethod) => {
           setActionLoading(true);
           try {
-            const ok = await apiCall("payout-lines/payout", ids);
+            const ok = await apiCall("payout-lines/payout", ids, { payment_method: paymentMethod ?? "dots" });
             if (ok) {
               await loadPayoutsFromApi();
               toast({ title: "Link sent", description: `${items.length} payout link(s) sent; they will show as Paid once claimed.` });
@@ -677,7 +689,8 @@ export default function PayoutsPage() {
         title: "Pay selected payouts",
         description: `Pay ${items.length} payout${items.length > 1 ? "s" : ""} totaling ${formatCurrency(total)}? This will initiate all transfers.`,
         variant: "default",
-        action: () => {
+        isPayment: true,
+        action: (paymentMethod) => {
           const idSet = new Set(ids);
           setPayouts(prev => prev.map(p => idSet.has(p.id) ? { ...p, status: "paid" } : p));
           toast({ title: `Paid ${items.length} payout${items.length > 1 ? "s" : ""}` });
@@ -1182,6 +1195,32 @@ export default function PayoutsPage() {
               <AlertDialogTitle>{confirmAction?.title}</AlertDialogTitle>
               <AlertDialogDescription>{confirmAction?.description}</AlertDialogDescription>
             </AlertDialogHeader>
+            {confirmAction?.isPayment && (
+              <div className="py-2">
+                <Label className="text-sm font-medium text-gray-700">Payment method</Label>
+                <RadioGroup
+                  value={confirmPaymentMethod}
+                  onValueChange={(v) => setConfirmPaymentMethod(v as "wallet" | "dots")}
+                  className="grid grid-cols-2 gap-3 pt-2"
+                >
+                  <Label
+                    htmlFor="payment-wallet"
+                    className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-3 cursor-pointer hover:bg-gray-50 has-[:checked]:border-gray-900 has-[:checked]:ring-1 has-[:checked]:ring-gray-900"
+                  >
+                    <RadioGroupItem value="wallet" id="payment-wallet" />
+                    <Wallet className="h-4 w-4 text-gray-600" />
+                    <span>Wallet</span>
+                  </Label>
+                  <Label
+                    htmlFor="payment-dots"
+                    className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-3 cursor-pointer hover:bg-gray-50 has-[:checked]:border-gray-900 has-[:checked]:ring-1 has-[:checked]:ring-gray-900"
+                  >
+                    <RadioGroupItem value="dots" id="payment-dots" />
+                    <span>Bank transfer</span>
+                  </Label>
+                </RadioGroup>
+              </div>
+            )}
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
               <AlertDialogAction
@@ -1190,7 +1229,7 @@ export default function PayoutsPage() {
                 disabled={actionLoading}
                 onClick={async (e) => {
                   e.preventDefault();
-                  await confirmAction?.action();
+                  await confirmAction?.action(confirmAction?.isPayment ? confirmPaymentMethod : undefined);
                   setConfirmAction(null);
                 }}
               >

@@ -6,6 +6,7 @@ import {
   clearAccessToken,
   getAccessToken,
   setAccessToken,
+  getUserIdFromToken,
 } from "@/lib/utils/token";
 import { tokenCall } from "@/lib/axios";
 import { createClient } from "@/lib/supabase/client";
@@ -36,6 +37,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const logout = () => {
+    try {
+      const supabase = createClient();
+      if (supabase) void supabase.auth.signOut();
+    } catch (_) { }
     clearAccessToken();
     setUser(null);
     // Don't redirect to login on invite page — allow unauthenticated users to view the invite
@@ -110,15 +115,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Retry once after refreshing session (avoids logout on refresh when token expired)
       try {
+        const currentToken = getAccessToken();
+        const currentUserId = currentToken ? getUserIdFromToken(currentToken) : null;
         const supabase = createClient();
         const { data: refreshData, error: refreshError } =
           await supabase.auth.refreshSession();
         if (!refreshError && refreshData?.session?.access_token) {
-          setAccessToken(refreshData.session.access_token);
-          const { data: retryData } = await tokenCall("/auth/get-me");
-          if (retryData?.success && retryData?.data?.user) {
-            setUser(retryData.data.user);
-            return;
+          const newUserId = getUserIdFromToken(refreshData.session.access_token);
+          if (!currentUserId || currentUserId === newUserId) {
+            setAccessToken(refreshData.session.access_token);
+            const { data: retryData } = await tokenCall("/auth/get-me");
+            if (retryData?.success && retryData?.data?.user) {
+              setUser(retryData.data.user);
+              return;
+            }
           }
         }
       } catch (_) { }

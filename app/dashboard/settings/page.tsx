@@ -16,6 +16,8 @@ import { BillingSection } from "@/components/settings/billing-section";
 import { PageLayout, PageNavbar, PageContentFullHeight } from "@/components/page-layout";
 import { PageAccessDenied } from "@/components/page-access-denied";
 import { useAuth } from "@/contexts/auth-context";
+import type { PermissionKey } from "@/lib/permissions/types";
+import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
 
 function SettingsPageContent() {
   const [currentProject, setCurrentProject] = useState<any>(null);
@@ -71,8 +73,23 @@ function SettingsPageContent() {
     return null;
   }
 
-  if (currentProject && !permissionsLoading && !can("page_settings")) {
-    return <PageAccessDenied />;
+  const noSettingsAccess = Boolean(
+    currentProject && !permissionsLoading && !can("page_settings"),
+  );
+
+  useEffect(() => {
+    if (!noSettingsAccess) return;
+    const target = getFirstAccessibleDashboardRoute(
+      can as (key: PermissionKey) => boolean,
+      currentProject?.id ?? null,
+    );
+    if (target) {
+      router.replace(target);
+    }
+  }, [noSettingsAccess, can, currentProject, router]);
+
+  if (noSettingsAccess) {
+    return null;
   }
 
   const renderSection = () => {

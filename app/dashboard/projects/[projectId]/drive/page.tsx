@@ -40,6 +40,8 @@ import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api-client";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { PageAccessDenied } from "@/components/page-access-denied";
+import type { PermissionKey } from "@/lib/permissions/types";
+import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
 
 export default function ProjectDrivePage() {
   const params = useParams();
@@ -856,8 +858,21 @@ export default function ProjectDrivePage() {
     }
   })();
 
-  if (!permissionsLoading && !canAccessDrive) {
-    return <PageAccessDenied />;
+  const noDriveAccess = Boolean(!permissionsLoading && !canAccessDrive);
+
+  useEffect(() => {
+    if (!noDriveAccess) return;
+    const target = getFirstAccessibleDashboardRoute(
+      can as (key: PermissionKey) => boolean,
+      projectId,
+    );
+    if (target) {
+      router.replace(target);
+    }
+  }, [noDriveAccess, can, projectId, router]);
+
+  if (noDriveAccess) {
+    return null;
   }
 
   return (

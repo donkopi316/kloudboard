@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState, useRef, useCallback } from "react";
 import dynamic from "next/dynamic";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Plus, FolderPlus, Trello, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { useBoard } from "@/hooks/use-board";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import type { PermissionKey } from "@/lib/permissions/types";
 import { PageAccessDenied } from "@/components/page-access-denied";
+import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
 
 const KanbanBoard = dynamic(
   () => import("@/components/videos/kanban-board").then((m) => ({ default: m.KanbanBoard })),
@@ -70,6 +71,7 @@ function BoardPageContent() {
   const kanbanRef = useRef<KanbanBoardHandle>(null);
   const router = useRouter();
   const searchParams = useSearchParams();
+  const pathname = usePathname();
   const supabase = createClient();
 
   const loading = authLoading || projectLoading || boardLoading;
@@ -188,8 +190,21 @@ function BoardPageContent() {
     );
   }
 
-  if (projectId && !permissionsLoading && !can("page_board")) {
-    return <PageAccessDenied />;
+  const noBoardAccess = Boolean(projectId && !permissionsLoading && !can("page_board"));
+
+  useEffect(() => {
+    if (!noBoardAccess) return;
+    const target = getFirstAccessibleDashboardRoute(
+      can as (key: PermissionKey) => boolean,
+      projectId || null,
+    );
+    if (target && target !== pathname) {
+      router.replace(target);
+    }
+  }, [noBoardAccess, can, projectId, pathname, router]);
+
+  if (noBoardAccess) {
+    return null;
   }
 
   if (showDashboard && !loading) {

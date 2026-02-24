@@ -19,6 +19,7 @@ import { Lock, MessageSquare, FolderPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/auth-context";
 import { getCurrentUserId } from "@/lib/utils";
+import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
 
 interface TeamMember {
   id: string;
@@ -43,8 +44,20 @@ export default function ChatPage() {
   const router = useRouter();
   const supabase = createClient();
   const { user: authUser, loading: authLoading } = useAuth();
-
   const { can, loading: permLoading } = useProjectPermissions(projectId);
+
+  const noChatAccess = !permLoading && !can("page_chat");
+
+  useEffect(() => {
+    if (!noChatAccess) return;
+    const target = getFirstAccessibleDashboardRoute(
+      can as (key: PermissionKey) => boolean,
+      projectId || null,
+    );
+    if (target) {
+      router.replace(target);
+    }
+  }, [noChatAccess, can, projectId, router]);
 
   const loadData = useCallback(async () => {
     if (!authUser?.id) {
@@ -179,9 +192,8 @@ export default function ChatPage() {
   if (authLoading || loading || permLoading) {
     return <ChatSkeleton />;
   }
-
-  if (!can("page_chat")) {
-    return <PageAccessDenied />;
+  if (noChatAccess) {
+    return null;
   }
 
   if (!projectId) {
@@ -212,31 +224,6 @@ export default function ChatPage() {
                 <FolderPlus className="h-5 w-5" />
                 Create Your First Project
               </Button>
-            </div>
-          </div>
-        </PageContentFullHeight>
-      </PageLayout>
-    );
-  }
-
-  if (!can("page_chat")) {
-    return (
-      <PageLayout>
-        <PageNavbar title="Chat" />
-        <PageContentFullHeight>
-          <div
-            className="h-full flex items-center justify-center"
-            style={{ paddingBottom: "10vh" }}
-          >
-            <div className="text-center max-w-md">
-              <div className="mx-auto w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
-                <Lock className="h-8 w-8 text-muted-foreground" />
-              </div>
-              <h2 className="text-xl font-semibold mb-2">Access Restricted</h2>
-              <p className="text-muted-foreground">
-                You don't have permission to access the chat. Contact your
-                project owner to request access.
-              </p>
             </div>
           </div>
         </PageContentFullHeight>

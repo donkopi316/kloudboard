@@ -403,6 +403,12 @@ function CalendarPageContent() {
     if (!currentProjectId) return;
 
     try {
+      // Sync from Google first so meetings deleted there are removed here
+      try {
+        await apiFetch("/api/meetings/sync-from-google", { method: "POST" });
+      } catch {
+        // Ignore sync errors; still load meetings
+      }
       const {
         data: { session },
       } = await supabase.auth.getSession();

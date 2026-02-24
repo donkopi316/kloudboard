@@ -28,7 +28,6 @@ import {
   PageToolbar,
   PageContent,
 } from "@/components/page-layout";
-import { PageAccessDenied } from "@/components/page-access-denied";
 import {
   StatsCardsSkeleton,
   PlatformsTableSkeleton,
@@ -46,6 +45,7 @@ import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth-context";
 import { apiFetch } from "@/lib/api-client";
+import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
 
 function DashboardContent() {
   const { user, loading: authLoading } = useAuth();
@@ -1079,9 +1079,22 @@ export default function DashboardPage() {
     }
   }, [pathname, searchParams, router]);
 
-  // When user has no access to dashboard, show error page (same URL)
-  if (pathname === "/dashboard" && currentProjectId && !permissionsLoading && !can("page_dashboard")) {
-    return <PageAccessDenied showOnboardingSuccess={showOnboardingSuccess} />;
+  // When user has no access to dashboard, redirect to first accessible page (e.g. Chat)
+  const noDashboardAccess =
+    pathname === "/dashboard" &&
+    currentProjectId &&
+    !permissionsLoading &&
+    !can("page_dashboard");
+  useEffect(() => {
+    if (!noDashboardAccess) return;
+    const target = getFirstAccessibleDashboardRoute(can, currentProjectId);
+    if (target && target !== pathname) {
+      router.replace(target);
+    }
+  }, [noDashboardAccess, can, currentProjectId, pathname, router]);
+
+  if (noDashboardAccess) {
+    return null;
   }
 
   // /dashboard → show HomeView (stats + chart + Inbox). Other routes use their own pages.

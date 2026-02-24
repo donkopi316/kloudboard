@@ -245,7 +245,7 @@ export default function AccountPage() {
         if (normalizedBackendUrl.endsWith("/api")) {
           normalizedBackendUrl = normalizedBackendUrl.replace(/\/api$/, "");
         }
-        await fetch(`${normalizedBackendUrl}/api/auth/update-profile`, {
+        const profileRes = await fetch(`${normalizedBackendUrl}/api/auth/update-profile`, {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
@@ -253,6 +253,10 @@ export default function AccountPage() {
           },
           body: JSON.stringify({ full_name: fullName }),
         });
+        if (!profileRes.ok) {
+          const errText = await profileRes.text().catch(() => "Sync failed");
+          throw new Error(errText || "Failed to sync name to payouts");
+        }
       }
 
       setOriginalName(fullName);

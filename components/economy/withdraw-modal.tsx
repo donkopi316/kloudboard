@@ -27,7 +27,7 @@ export type WithdrawFormData = z.infer<typeof formSchema>;
 interface WithdrawModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: WithdrawFormData) => void;
+  onSubmit: (data: WithdrawFormData) => void | Promise<void>;
   walletBalance: number;
 }
 
@@ -48,12 +48,12 @@ export function WithdrawModal({ isOpen, onClose, onSubmit, walletBalance }: With
 
   const loading = form.formState.isSubmitting;
 
-  const handleSubmit = (data: WithdrawFormData) => {
+  const handleSubmit = async (data: WithdrawFormData) => {
     if (Number(data.amount) > walletBalance) {
       form.setError("amount", { message: "Exceeds available balance" });
       return;
     }
-    onSubmit(data);
+    await onSubmit(data);
     form.reset();
   };
 

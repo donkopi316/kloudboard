@@ -331,9 +331,6 @@ export function DashboardSidebar({
 
     ];
 
-  // Show all items; when a project is selected and permissions are loaded, mark items without access as inactive
-  const navItems = allNavItems;
-
   const hasAccess = (item: (typeof allNavItems)[number]): boolean => {
     if ("divider" in item || "sectionLabel" in item) return true;
     if (!("permissionKey" in item) || item.permissionKey == null) return true;
@@ -343,7 +340,13 @@ export function DashboardSidebar({
     return can(item.permissionKey);
   };
 
-  const isItemInactive = currentProjectId && !permissionsLoading;
+  // Only show items the user has access to; hide disabled (no-access) items entirely
+  const navItems = allNavItems.filter((item) => {
+    if ("divider" in item || "sectionLabel" in item) return true;
+    if (!("permissionKey" in item) || item.permissionKey == null) return true;
+    if (!currentProjectId || permissionsLoading) return false;
+    return hasAccess(item);
+  });
 
   // Nav Item Component
   const NavItem = ({
@@ -582,7 +585,11 @@ export function DashboardSidebar({
                   </div>
                 );
               }
-              const inactive = Boolean(isItemInactive && "permissionKey" in item && item.permissionKey != null && !hasAccess(item));
+              const hasPermissionKey = "permissionKey" in item && item.permissionKey != null;
+              const inactive = Boolean(
+                hasPermissionKey &&
+                (!currentProjectId || permissionsLoading || !hasAccess(item))
+              );
               return (
                 <NavItem
                   key={item.path}

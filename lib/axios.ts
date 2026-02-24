@@ -3,6 +3,7 @@ import {
   getAccessToken,
   setAccessToken,
   removeAccessToken,
+  getUserIdFromToken,
 } from "./utils/token";
 import { createClient } from "@/lib/supabase/client";
 
@@ -138,8 +139,16 @@ tokenCall.interceptors.request.use(
           error,
         } = await supabase.auth.getSession();
         if (session?.access_token && !error && session.access_token !== token) {
-          token = session.access_token;
-          setAccessToken(token);
+          const currentUserId = getUserIdFromToken(token);
+          const sessionUserId = getUserIdFromToken(session.access_token);
+          // Only overwrite with Supabase session when it's the same user (e.g. token refresh)
+          if (currentUserId && sessionUserId && currentUserId === sessionUserId) {
+            token = session.access_token;
+            setAccessToken(token);
+          } else if (sessionUserId && currentUserId && sessionUserId !== currentUserId) {
+            // Stale Supabase session for a different user — clear it to prevent wrong-account login
+            void supabase.auth.signOut();
+          }
         }
       } catch (_) { }
     }
@@ -190,14 +199,19 @@ tokenCall.interceptors.response.use(
 
     if (isGetMe && isUnauthorizedOrBadRequest && !error.config._retry) {
       try {
+        const currentToken = getAccessToken();
+        const currentUserId = currentToken ? getUserIdFromToken(currentToken) : null;
         const supabase = createClient();
         const { data, error: refreshError } =
           await supabase.auth.refreshSession();
         if (!refreshError && data?.session?.access_token) {
-          setAccessToken(data.session.access_token);
-          error.config._retry = true;
-          error.config.headers.Authorization = `Bearer ${data.session.access_token}`;
-          return tokenCall.request(error.config);
+          const newUserId = getUserIdFromToken(data.session.access_token);
+          if (!currentUserId || currentUserId === newUserId) {
+            setAccessToken(data.session.access_token);
+            error.config._retry = true;
+            error.config.headers.Authorization = `Bearer ${data.session.access_token}`;
+            return tokenCall.request(error.config);
+          }
         }
       } catch (refreshErr) {
         console.warn("[Axios tokenCall] Session refresh failed:", refreshErr);
@@ -274,8 +288,14 @@ normalCall.interceptors.request.use(
           error,
         } = await supabase.auth.getSession();
         if (session?.access_token && !error && session.access_token !== token) {
-          token = session.access_token;
-          setAccessToken(token);
+          const currentUserId = getUserIdFromToken(token);
+          const sessionUserId = getUserIdFromToken(session.access_token);
+          if (currentUserId && sessionUserId && currentUserId === sessionUserId) {
+            token = session.access_token;
+            setAccessToken(token);
+          } else if (sessionUserId && currentUserId && sessionUserId !== currentUserId) {
+            void supabase.auth.signOut();
+          }
         }
       } catch (error) { }
     }
@@ -318,6 +338,8 @@ normalCall.interceptors.response.use(
       }
 
       try {
+        const currentToken = getAccessToken();
+        const currentUserId = currentToken ? getUserIdFromToken(currentToken) : null;
         const supabase = createClient();
         const {
           data: { session },
@@ -325,9 +347,13 @@ normalCall.interceptors.response.use(
         } = await supabase.auth.getSession();
 
         if (session?.access_token && !sessionError) {
-          setAccessToken(session.access_token);
-
+          const sessionUserId = getUserIdFromToken(session.access_token);
+          const sameUser = !currentUserId || currentUserId === sessionUserId;
+          if (sameUser) {
+            setAccessToken(session.access_token);
+          }
           if (
+            sameUser &&
             error.config &&
             error.config.method?.toLowerCase() === "get" &&
             !error.config._retry

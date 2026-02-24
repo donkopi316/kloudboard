@@ -39,11 +39,12 @@ async function getAuthUser(request: NextRequest, supabase: Awaited<ReturnType<ty
 }
 
 async function verifyProjectAccess(
-  supabase: Awaited<ReturnType<typeof createClient>>,
   projectId: string,
   userId: string
 ) {
-  const { data: project } = await supabase
+  // Use service client so RLS cannot block valid project members (e.g. freelancers)
+  const service = createServiceClient();
+  const { data: project } = await service
     .from("projects")
     .select("user_id")
     .eq("id", projectId)
@@ -57,7 +58,7 @@ async function verifyProjectAccess(
     !!project.user_id &&
     !!userId &&
     String(project.user_id).toLowerCase().trim() === String(userId).toLowerCase().trim();
-  const { data: membership } = await supabase
+  const { data: membership } = await service
     .from("project_members")
     .select("id")
     .eq("project_id", projectId)
@@ -85,7 +86,7 @@ export async function GET(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const access = await verifyProjectAccess(supabase, projectId, user.id);
+    const access = await verifyProjectAccess(projectId, user.id);
     if (access.error) return access.error;
 
     const serviceClient = createServiceClient();
@@ -164,7 +165,7 @@ export async function POST(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const access = await verifyProjectAccess(supabase, projectId, user.id);
+    const access = await verifyProjectAccess(projectId, user.id);
     if (access.error) return access.error;
 
     const body = await request.json().catch(() => ({}));

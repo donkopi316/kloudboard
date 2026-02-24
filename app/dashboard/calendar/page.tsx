@@ -23,6 +23,8 @@ import { useAuth } from "@/contexts/auth-context";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { apiFetch } from "@/lib/api-client";
 import { PageAccessDenied } from "@/components/page-access-denied";
+import type { PermissionKey } from "@/lib/permissions/types";
+import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
 interface DeadlineEvent {
   id: string;
   title: string;
@@ -505,6 +507,15 @@ function CalendarPageContent() {
 
   const fetchMeetings = async () => {
     try {
+      // Sync from Google first so meetings deleted there are removed here
+      try {
+        await apiFetch("/api/meetings/sync-from-google", {
+          method: "POST",
+          credentials: "include",
+        });
+      } catch {
+        // Ignore sync errors; still load meetings
+      }
       const response = await apiFetch(
         `/api/meetings?projectId=${currentProjectId}`,
         { credentials: "include" },
@@ -886,8 +897,23 @@ function CalendarPageContent() {
     setEventDialogOpen(true);
   };
 
-  if (currentProjectId && !permissionsLoading && !can("page_calendar")) {
-    return <PageAccessDenied />;
+  const noCalendarAccess = Boolean(
+    currentProjectId && !permissionsLoading && !can("page_calendar"),
+  );
+
+  useEffect(() => {
+    if (!noCalendarAccess) return;
+    const target = getFirstAccessibleDashboardRoute(
+      can as (key: PermissionKey) => boolean,
+      currentProjectId,
+    );
+    if (target) {
+      router.replace(target);
+    }
+  }, [noCalendarAccess, can, currentProjectId, router]);
+
+  if (noCalendarAccess) {
+    return null;
   }
 
   return (

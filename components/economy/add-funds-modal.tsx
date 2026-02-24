@@ -1,9 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { Loader2, Wallet } from "lucide-react";
+import { Loader2, Wallet, Plus, Landmark, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, FieldLabel, FieldError } from "@/components/ui/field";
@@ -13,6 +14,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import { AddCardModal } from "./add-card-modal";
 
 const formSchema = z.object({
   amount: z
@@ -27,22 +29,39 @@ const formSchema = z.object({
 
 export type AddFundsFormData = z.infer<typeof formSchema>;
 
+export interface FundingSource {
+  id: string;
+  type: string;
+  display_name: string | null;
+  last4: string | null;
+}
+
 interface AddFundsModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: AddFundsFormData) => void;
+  onSubmit: (data: AddFundsFormData) => void | Promise<void>;
+  fundingSources?: FundingSource[];
+  onRefreshFundingSources?: () => void;
+  /** Remove a funding source (card or bank) by id. Called after successful delete; caller should refresh list. */
+  onRemoveFundingSource?: (id: string) => Promise<void>;
+  /** Opens the "Link app bank account" flow (for bank transfer). When set, bank transfer uses app's single linked account. */
+  onOpenLinkAppAch?: () => void;
 }
 
-export function AddFundsModal({ isOpen, onClose, onSubmit }: AddFundsModalProps) {
+export function AddFundsModal({ isOpen, onClose, onSubmit, fundingSources = [], onRefreshFundingSources, onRemoveFundingSource, onOpenLinkAppAch }: AddFundsModalProps) {
+  const [addCardOpen, setAddCardOpen] = useState(false);
+  const [removingId, setRemovingId] = useState<string | null>(null);
   const form = useForm<AddFundsFormData>({
     resolver: zodResolver(formSchema),
     defaultValues: { amount: "", method: "bank_transfer", note: "" },
   });
 
+  const method = form.watch("method");
+  const cardSources = fundingSources.filter((s) => s.type === "card");
   const loading = form.formState.isSubmitting;
 
-  const handleSubmit = (data: AddFundsFormData) => {
-    onSubmit(data);
+  const handleSubmit = async (data: AddFundsFormData) => {
+    await onSubmit(data);
     form.reset();
   };
 
@@ -134,6 +153,80 @@ export function AddFundsModal({ isOpen, onClose, onSubmit }: AddFundsModalProps)
               )}
             />
 
+            {/* Payment method: app bank (bank transfer) or cards */}
+            <Field>
+              <FieldLabel className="text-xs text-muted-foreground">Payment method</FieldLabel>
+              {method === "bank_transfer" ? (
+                <div className="space-y-3">
+                  <div className="rounded-lg border border-[#E4E7EB] bg-gray-50/50 px-3 py-3 flex items-start gap-3">
+                    <div className="h-8 w-8 rounded-full bg-amber-100 flex items-center justify-center shrink-0">
+                      <Landmark className="h-4 w-4 text-amber-700" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-gray-900">App bank account</p>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        Bank transfer uses your app&apos;s linked bank account. Deposits are sent from that account into your wallet.
+                      </p>
+                    </div>
+                  </div>
+                  {onOpenLinkAppAch && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="w-full border-[#E4E7EB] text-gray-600 hover:bg-gray-50"
+                      onClick={() => onOpenLinkAppAch()}
+                    >
+                      <Landmark className="h-3.5 w-3.5 mr-1.5" />
+                      Link app bank account
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {cardSources.length > 0 && (
+                    <div className="rounded-lg border border-[#E4E7EB] divide-y divide-[#E4E7EB]">
+                      {cardSources.map((s) => (
+                        <div key={s.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm text-gray-700">
+                          <span className="min-w-0 truncate">{s.display_name || `Card ••••${s.last4 || "****"}`}</span>
+                          {onRemoveFundingSource && (
+                            <button
+                              type="button"
+                              aria-label={`Remove ${s.display_name || "card"}`}
+                              className="shrink-0 p-1 rounded text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50"
+                              disabled={removingId === s.id}
+                              onClick={async () => {
+                                setRemovingId(s.id);
+                                try {
+                                  await onRemoveFundingSource(s.id);
+                                  // Parent typically refreshes list and shows toast
+                                  onRefreshFundingSources?.();
+                                } finally {
+                                  setRemovingId(null);
+                                }
+                              }}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="w-full border-dashed border-[#E4E7EB] text-gray-600 hover:bg-gray-50"
+                    onClick={() => setAddCardOpen(true)}
+                  >
+                    <Plus className="h-3.5 w-3.5 mr-1.5" />
+                    Add new card
+                  </Button>
+                </div>
+              )}
+            </Field>
+
             <Controller
               name="note"
               control={form.control}
@@ -160,6 +253,11 @@ export function AddFundsModal({ isOpen, onClose, onSubmit }: AddFundsModalProps)
           </div>
         </form>
       </DialogContent>
+      <AddCardModal
+        isOpen={addCardOpen}
+        onClose={() => setAddCardOpen(false)}
+        onSuccess={() => onRefreshFundingSources?.()}
+      />
     </Dialog>
   );
 }

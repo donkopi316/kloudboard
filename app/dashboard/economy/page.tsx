@@ -59,7 +59,11 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Label } from "@/components/ui/label";
 import { toPng } from "html-to-image";
+import type { PermissionKey } from "@/lib/permissions/types";
+import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
 
 interface Income {
   id: string;
@@ -130,8 +134,10 @@ export default function EconomyPage() {
   const [confirmAction, setConfirmAction] = useState<{
     title: string;
     description: string;
-    action: () => void | Promise<void>;
+    action: (paymentMethod?: "wallet" | "dots") => void | Promise<void>;
+    isPayment?: boolean;
   } | null>(null);
+  const [confirmPaymentMethod, setConfirmPaymentMethod] = useState<"wallet" | "dots">("dots");
   const [confirmActionLoading, setConfirmActionLoading] = useState(false);
   const [denyTarget, setDenyTarget] = useState<{ id: string; name: string; amount: number } | null>(null);
   const [denyLoading, setDenyLoading] = useState(false);
@@ -366,7 +372,8 @@ export default function EconomyPage() {
   const payoutApiCall = useCallback(
     async (
       endpoint: "payout-lines/approve" | "payout-lines/payout",
-      payoutLineIds: string[]
+      payoutLineIds: string[],
+      extraBody?: Record<string, unknown>
     ): Promise<boolean> => {
       if (!currentProjectId) return false;
       const { data: { session } } = await supabase.auth.getSession();
@@ -379,7 +386,7 @@ export default function EconomyPage() {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ payout_line_ids: payoutLineIds }),
+          body: JSON.stringify({ payout_line_ids: payoutLineIds, ...(extraBody ?? {}) }),
         }
       );
       if (!res.ok) {
@@ -466,14 +473,16 @@ export default function EconomyPage() {
   };
 
   const requestPay = (payout: PayoutEntry) => {
+    setConfirmPaymentMethod("dots");
     setConfirmAction({
       title: "Confirm payment",
       description: `Pay ${formatCurrency(payout.amount)} to ${payout.freelancer_name}? This will initiate the transfer.`,
-      action: async () => {
+      isPayment: true,
+      action: async (paymentMethod) => {
         setPayingPayoutId(payout.id);
         setConfirmActionLoading(true);
         try {
-          const ok = await payoutApiCall("payout-lines/payout", [payout.id]);
+          const ok = await payoutApiCall("payout-lines/payout", [payout.id], { payment_method: paymentMethod ?? "dots" });
           if (ok) {
             setPayouts((prev) =>
               prev.map((p) => (p.id === payout.id ? { ...p, status: "link_sent" as const } : p))
@@ -643,8 +652,23 @@ export default function EconomyPage() {
     );
   }
 
-  if (currentProjectId && !permissionsLoading && !can("page_economy")) {
-    return <PageAccessDenied />;
+  const noEconomyAccess = Boolean(
+    currentProjectId && !permissionsLoading && !can("page_economy"),
+  );
+
+  useEffect(() => {
+    if (!noEconomyAccess) return;
+    const target = getFirstAccessibleDashboardRoute(
+      can as (key: PermissionKey) => boolean,
+      currentProjectId,
+    );
+    if (target) {
+      router.replace(target);
+    }
+  }, [noEconomyAccess, can, currentProjectId, router]);
+
+  if (noEconomyAccess) {
+    return null;
   }
 
   return (
@@ -1312,6 +1336,32 @@ export default function EconomyPage() {
               <AlertDialogTitle>{confirmAction?.title}</AlertDialogTitle>
               <AlertDialogDescription>{confirmAction?.description}</AlertDialogDescription>
             </AlertDialogHeader>
+            {confirmAction?.isPayment && (
+              <div className="py-2">
+                <Label className="text-sm font-medium text-gray-700">Payment method</Label>
+                <RadioGroup
+                  value={confirmPaymentMethod}
+                  onValueChange={(v) => setConfirmPaymentMethod(v as "wallet" | "dots")}
+                  className="grid grid-cols-2 gap-3 pt-2"
+                >
+                  <Label
+                    htmlFor="economy-payment-wallet"
+                    className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-3 cursor-pointer hover:bg-gray-50 has-[:checked]:border-gray-900 has-[:checked]:ring-1 has-[:checked]:ring-gray-900"
+                  >
+                    <RadioGroupItem value="wallet" id="economy-payment-wallet" />
+                    <Wallet className="h-4 w-4 text-gray-600" />
+                    <span>Wallet</span>
+                  </Label>
+                  <Label
+                    htmlFor="economy-payment-dots"
+                    className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-3 cursor-pointer hover:bg-gray-50 has-[:checked]:border-gray-900 has-[:checked]:ring-1 has-[:checked]:ring-gray-900"
+                  >
+                    <RadioGroupItem value="dots" id="economy-payment-dots" />
+                    <span>Bank transfer</span>
+                  </Label>
+                </RadioGroup>
+              </div>
+            )}
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
               <AlertDialogAction
@@ -1320,7 +1370,7 @@ export default function EconomyPage() {
                 onClick={async () => {
                   const action = confirmAction?.action;
                   if (!action) return;
-                  await Promise.resolve(action());
+                  await Promise.resolve(action(confirmAction?.isPayment ? confirmPaymentMethod : undefined));
                   setConfirmAction(null);
                 }}
               >

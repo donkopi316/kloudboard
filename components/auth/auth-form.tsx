@@ -298,6 +298,7 @@ export function AuthForm() {
     setExistingUserEmail(null);
 
     try {
+      await supabase.auth.signOut();
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {

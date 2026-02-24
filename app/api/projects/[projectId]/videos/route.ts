@@ -38,7 +38,9 @@ async function ensureAuthAndProjectAccess(
     user = cookieUser;
   }
 
-  const { data: project } = await supabase
+  // Use service client so RLS cannot block valid project members (e.g. freelancers)
+  const service = createServiceClient();
+  const { data: project } = await service
     .from("projects")
     .select("user_id")
     .eq("id", projectId)
@@ -52,7 +54,7 @@ async function ensureAuthAndProjectAccess(
     !!project.user_id &&
     !!user.id &&
     String(project.user_id).toLowerCase().trim() === String(user.id).toLowerCase().trim();
-  const { data: membership } = await supabase
+  const { data: membership } = await service
     .from("project_members")
     .select("id")
     .eq("project_id", projectId)

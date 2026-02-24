@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { ChatChannelWithMembers } from "@/lib/types/chat.types";
 import { createClient } from "@/lib/supabase/client";
+import { apiFetch } from "@/lib/api-client";
 import {
   Dialog,
   DialogContent,
@@ -100,6 +101,14 @@ export function ChannelInfoModal({
     setLocalMemberIds(channel.members?.map((m: any) => m.user_id) || []);
   }, [channel.members]);
 
+  // Sync edit state from channel when prop updates (e.g. after parent refetches).
+  // Do not include isEditingDescription in deps: when we save, we set it to false
+  // and the effect would overwrite editDescription with stale channel.description.
+  useEffect(() => {
+    if (!isEditing) setEditName(channel.name || "");
+    if (!isEditingDescription) setEditDescription(channel.description || "");
+  }, [channel.id, channel.name, channel.description, isEditing]);
+
   const channelMembers = localMemberIds.map(memberId => {
     const channelMember = channel.members?.find((m: any) => m.user_id === memberId);
     const teamMember = teamMembers.find(tm => tm.user_id === memberId);
@@ -127,12 +136,18 @@ export function ChannelInfoModal({
 
     setSaving(true);
     try {
-      const { error } = await supabase
-        .from("chat_channels")
-        .update({ name: editName.trim() })
-        .eq("id", channel.id);
-
-      if (error) throw error;
+      const res = await apiFetch(
+        `/api/projects/${channel.project_id}/chat/channels/${channel.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: editName.trim() }),
+        }
+      );
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to rename channel");
+      }
 
       toast({ title: "Channel renamed", description: `Channel is now "${editName.trim()}"` });
       setIsEditing(false);
@@ -153,12 +168,20 @@ export function ChannelInfoModal({
 
     setSaving(true);
     try {
-      const { error } = await supabase
-        .from("chat_channels")
-        .update({ description: editDescription.trim() || null })
-        .eq("id", channel.id);
-
-      if (error) throw error;
+      const res = await apiFetch(
+        `/api/projects/${channel.project_id}/chat/channels/${channel.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            description: editDescription.trim() || null,
+          }),
+        }
+      );
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to update description");
+      }
 
       toast({ title: "Description updated" });
       setIsEditingDescription(false);
@@ -381,7 +404,7 @@ export function ChannelInfoModal({
                     </div>
                   ) : (
                     <p className="text-[13px] text-gray-500">
-                      {channel.description || "No description"}
+                      {editDescription || "No description"}
                     </p>
                   )}
                 </div>

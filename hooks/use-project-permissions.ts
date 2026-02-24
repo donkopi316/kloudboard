@@ -10,6 +10,7 @@ import {
   LegacyPermissions,
   UsePermissionsResult,
   getDefaultPermissions,
+  sanitizeEconomyPermissions,
 } from "@/lib/permissions";
 import { fromDbPermissions } from "@/lib/permissions/legacy-compat";
 import { useAuth } from "@/contexts/auth-context";
@@ -133,21 +134,25 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
       const hasApiPerms = apiPermissions != null && typeof apiPermissions === "object" && Object.keys(apiPermissions).length > 0;
       const hasMemberPerms = !memberError && memberData && memberPerms != null && typeof memberPerms === "object" && Object.keys(memberPerms).length > 0;
 
+      const tierFromMember = memberData?.role_tier as RoleTier | undefined;
+      const tierFromRpc = data?.[0] != null ? (data[0] as { role_tier?: string }).role_tier : undefined;
+      const effectiveTier = (tierFromMember ?? tierFromRpc ?? "freelancer") as RoleTier;
+
       let resolvedJsonb: Partial<Permissions> | null;
       if (hasApiPerms) {
         resolvedJsonb = toResolvedPerms(apiPermissions as Record<string, unknown>);
-        setJsonbPermissions(resolvedJsonb);
       } else if (hasMemberPerms) {
         resolvedJsonb = toResolvedPerms(memberPerms as Record<string, unknown>);
-        setJsonbPermissions(resolvedJsonb);
       } else {
-        const tierFromMember = memberData?.role_tier as RoleTier | undefined;
-        const tierFromRpc = data?.[0] != null ? (data[0] as { role_tier?: string }).role_tier : undefined;
-        const tier = (tierFromMember ?? tierFromRpc ?? "freelancer") as RoleTier;
-        resolvedJsonb = tier !== "owner" ? (getDefaultPermissions(tier) as Partial<Permissions>) : null;
-        setJsonbPermissions(resolvedJsonb);
+        resolvedJsonb = effectiveTier !== "owner" ? (getDefaultPermissions(effectiveTier) as Partial<Permissions>) : null;
       }
 
+      // Freelancer/guest must never have Economy access; sanitize so stale DB values don't grant it
+      if ((effectiveTier === "freelancer" || effectiveTier === "guest") && resolvedJsonb != null) {
+        resolvedJsonb = sanitizeEconomyPermissions(resolvedJsonb);
+      }
+
+      setJsonbPermissions(resolvedJsonb);
       permissionsCache.set(key, {
         permissions: data?.[0] ?? null,
         jsonbPermissions: resolvedJsonb,
