@@ -332,6 +332,7 @@ export function ChatLayout({
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <InboxView
             projectId={projectId}
+            teamMembers={teamMembers.map((m) => ({ user_id: m.user_id, full_name: m.full_name, email: m.email }))}
             onOpenMessage={handleInboxMessageOpen}
             onInboxRead={loadChannels}
           />

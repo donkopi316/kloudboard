@@ -64,6 +64,8 @@ function transformBackendItems(
   });
 }
 
+const REALTIME_DEBOUNCE_MS = 800;
+
 export function InboxView({ projectId, teamMembers = [], onOpenMessage, onInboxRead }: InboxViewProps) {
   const [unreadItems, setUnreadItems] = useState<InboxItem[]>([]);
   const [allItems, setAllItems] = useState<InboxItem[]>([]);
@@ -72,13 +74,17 @@ export function InboxView({ projectId, teamMembers = [], onOpenMessage, onInboxR
   const supabase = createClient();
   const previousUnreadCount = useRef<number | null>(null);
 
-  const fetchInbox = useCallback(async (playSound = false) => {
+  const teamMembersRef = useRef(teamMembers);
+  teamMembersRef.current = teamMembers;
+
+  const fetchInbox = useCallback(async (_playSound = false) => {
+    const members = teamMembersRef.current;
     try {
       const unreadRes = await apiFetch(`/api/projects/${projectId}/chat/inbox?status=unread`);
       if (unreadRes.ok) {
         const unreadData = await unreadRes.json();
         const rawUnread = unreadData.items ?? unreadData.inbox ?? [];
-        const newUnreadItems = transformBackendItems(rawUnread, teamMembers);
+        const newUnreadItems = transformBackendItems(rawUnread, members);
 
         previousUnreadCount.current = newUnreadItems.length;
         setUnreadItems(newUnreadItems);
@@ -88,23 +94,31 @@ export function InboxView({ projectId, teamMembers = [], onOpenMessage, onInboxR
       if (allRes.ok) {
         const allData = await allRes.json();
         const rawAll = allData.items ?? allData.inbox ?? [];
-        setAllItems(transformBackendItems(rawAll, teamMembers));
+        setAllItems(transformBackendItems(rawAll, members));
       }
     } catch (error) {
       console.error("Error fetching inbox:", error);
     }
-  }, [projectId, teamMembers]);
+  }, [projectId]);
+
+  const fetchInboxRef = useRef(fetchInbox);
+  fetchInboxRef.current = fetchInbox;
+  const onInboxReadRef = useRef(onInboxRead);
+  onInboxReadRef.current = onInboxRead;
 
   useEffect(() => {
-    const initialFetch = async () => {
+    let cancelled = false;
+    const run = async () => {
       setLoading(true);
-      await fetchInbox(false);
-      setLoading(false);
+      await fetchInboxRef.current(false);
+      if (!cancelled) setLoading(false);
     };
-    initialFetch();
-  }, [fetchInbox]);
+    run();
+    return () => { cancelled = true; };
+  }, [projectId]);
 
   useEffect(() => {
+    let lastFetchAt = 0;
     const channel = supabase
       .channel(`inbox_realtime_${projectId}`)
       .on(
@@ -114,10 +128,12 @@ export function InboxView({ projectId, teamMembers = [], onOpenMessage, onInboxR
           schema: "public",
           table: "chat_inbox",
         },
-        (payload) => {
-          console.log('📬 New inbox item received via realtime:', payload);
-          fetchInbox(true);
-          if (onInboxRead) onInboxRead();
+        () => {
+          const now = Date.now();
+          if (now - lastFetchAt < REALTIME_DEBOUNCE_MS) return;
+          lastFetchAt = now;
+          fetchInboxRef.current(true);
+          onInboxReadRef.current?.();
         }
       )
       .subscribe((status) => {
@@ -127,7 +143,7 @@ export function InboxView({ projectId, teamMembers = [], onOpenMessage, onInboxR
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [projectId, supabase, fetchInbox, onInboxRead]);
+  }, [projectId, supabase]);
 
   const handleMarkAllAsRead = async () => {
     if (unreadItems.length === 0) return;
