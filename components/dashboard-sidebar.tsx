@@ -281,7 +281,7 @@ export function DashboardSidebar({
     localStorage.setItem("selectedProjectId", projectId);
     window.dispatchEvent(new CustomEvent("projectChange", { detail: projectId }));
     setProjectDropdownOpen(false);
-    router.refresh();
+    // Avoid router.refresh() on project switch — it refetches the route and makes the screen feel slow
   };
 
   // Navigation items with optional permission key (no key = always visible, e.g. Search)

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
 import { Checkbox } from "@/components/ui/checkbox";
-import { AddFundsModal, type AddFundsFormData, type FundingSource } from "@/components/economy/add-funds-modal";
+import { AddFundsModal, type AddFundsFormData, type FundingSource, type CardDepositTransaction } from "@/components/economy/add-funds-modal";
 import { WithdrawModal, type WithdrawFormData } from "@/components/economy/withdraw-modal";
 import { LinkAppAchModal } from "@/components/economy/link-app-ach-modal";
 import { MOCK_WALLET_TRANSACTIONS, computeAvailableWalletSummary } from "@/lib/mock-data/wallet";
@@ -122,7 +122,7 @@ export default function WalletPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [deletingSelected, setDeletingSelected] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [completingDepositId, setCompletingDepositId] = useState<string | null>(null);
+  const [appBankConnected, setAppBankConnected] = useState<boolean | null>(null);
 
   const loadAdminTransfers = useCallback(async () => {
     setAdminTransfersLoading(true);
@@ -168,15 +168,23 @@ export default function WalletPage() {
     }
   }, []);
 
+  const loadAppBankStatus = useCallback(async () => {
+    try {
+      const res = await apiFetch("/api/wallet/app-ach-account/status", { cache: "no-store" });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && typeof json.connected === "boolean") {
+        setAppBankConnected(json.connected);
+      } else {
+        setAppBankConnected(null);
+      }
+    } catch {
+      setAppBankConnected(null);
+    }
+  }, []);
+
   const loadTransactions = useCallback(async () => {
     try {
-      // Sync transfer status from Dots first so balance and "pending" reflect completed states
       const cacheBust = `?t=${Date.now()}`;
-      try {
-        await apiFetch(`/api/wallet/sync-status${cacheBust}`, { cache: "no-store" }).then((r) => r.json().catch(() => ({})));
-      } catch {
-        // Continue to load even if sync fails (e.g. Dots unavailable)
-      }
       const res = await apiFetch(`/api/wallet/transactions${cacheBust}`, { cache: "no-store" });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.message ?? json.error ?? "Failed to load");
@@ -210,34 +218,6 @@ export default function WalletPage() {
     loadTransactions();
   }, [loadTransactions]);
 
-  const markDepositComplete = useCallback(
-    async (depositId: string) => {
-      setCompletingDepositId(depositId);
-      // Optimistic update: show status as completed immediately
-      setTransactions((prev) =>
-        prev.map((tx) =>
-          tx.id === depositId && tx.type === "deposit"
-            ? { ...tx, status: "completed" }
-            : tx
-        )
-      );
-      try {
-        const res = await apiFetch(`/api/wallet/deposits/${depositId}/complete`, { method: "PATCH" });
-        const json = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(json.message ?? "Failed to mark as completed");
-        toast({ title: "Deposit marked as completed", description: "Status has been updated." });
-        await loadTransactions();
-      } catch (e) {
-        const message = e instanceof Error ? e.message : "Failed to mark as completed";
-        toast({ title: message, variant: "destructive" });
-        await loadTransactions();
-      } finally {
-        setCompletingDepositId(null);
-      }
-    },
-    [loadTransactions, toast]
-  );
-
   useEffect(() => {
     loadTransactions();
   }, [loadTransactions]);
@@ -256,6 +236,10 @@ export default function WalletPage() {
   useEffect(() => {
     if (addFundsOpen) loadFundingSources();
   }, [addFundsOpen, loadFundingSources]);
+
+  useEffect(() => {
+    loadAppBankStatus();
+  }, [loadAppBankStatus]);
 
   useEffect(() => {
     if (adminTransfersOpen && adminTransfers.length === 0 && !adminTransfersLoading) loadAdminTransfers();
@@ -421,12 +405,17 @@ export default function WalletPage() {
           description: `${formatCurrency(amount)} deposited to wallet`,
         });
       }
+
+      // After any successful deposit, always re-sync bank status from the backend
+      // so the UI reflects the real Dots configuration (no optimistic overrides).
+      await loadAppBankStatus();
       setAddFundsOpen(false);
       loadTransactions();
     } catch (e) {
       const message = e instanceof Error ? e.message : "Deposit failed";
       const needsAppAch = typeof message === "string" && message.includes("No payment method registered");
       if (needsAppAch) {
+        setAppBankConnected(false);
         setAddFundsOpen(false);
         setLinkAppAchOpen(true);
         toast({
@@ -583,25 +572,55 @@ export default function WalletPage() {
             </div>
           </div>
 
-          {/* Receive deposits – link app bank account */}
-          <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-4 shrink-0 flex items-center justify-between gap-4">
+          {/* Receive deposits – app bank account status */}
+          <div
+            className={`rounded-xl p-4 shrink-0 flex items-center justify-between gap-4 ${
+              appBankConnected
+                ? "bg-emerald-50 border border-emerald-200"
+                : "bg-amber-50/80 border border-amber-200"
+            }`}
+          >
             <div className="flex items-center gap-3">
-              <div className="h-9 w-9 rounded-full bg-amber-100 flex items-center justify-center shrink-0">
-                <Landmark className="h-4 w-4 text-amber-700" />
+              <div
+                className={`h-9 w-9 rounded-full flex items-center justify-center shrink-0 ${
+                  appBankConnected ? "bg-emerald-100" : "bg-amber-100"
+                }`}
+              >
+                <Landmark
+                  className={`h-4 w-4 ${
+                    appBankConnected ? "text-emerald-700" : "text-amber-700"
+                  }`}
+                />
               </div>
               <div>
-                <p className="text-sm font-medium text-amber-900">Receive bank transfer deposits</p>
-                <p className="text-xs text-amber-700">Link your app&apos;s bank account so deposits can be credited to your wallet.</p>
+                <p
+                  className={`text-sm font-medium ${
+                    appBankConnected ? "text-emerald-900" : "text-amber-900"
+                  }`}
+                >
+                  Receive bank transfer deposits
+                </p>
+                {appBankConnected ? (
+                  <p className="text-xs font-semibold text-emerald-700">
+                    Connected successfully
+                  </p>
+                ) : (
+                  <p className="text-xs text-amber-700">
+                    Link your app&apos;s bank account so deposits can be credited to your wallet.
+                  </p>
+                )}
               </div>
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              className="border-amber-300 text-amber-800 hover:bg-amber-100 shrink-0"
-              onClick={() => setLinkAppAchOpen(true)}
-            >
-              Link app bank account
-            </Button>
+            {!appBankConnected && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-amber-300 text-amber-800 hover:bg-amber-100 shrink-0"
+                onClick={() => setLinkAppAchOpen(true)}
+              >
+                Link app bank account
+              </Button>
+            )}
           </div>
 
           {/* Transaction History */}
@@ -670,7 +689,7 @@ export default function WalletPage() {
             )}
 
             {/* Table Header */}
-            <div className="grid grid-cols-[auto_auto_1fr_auto_auto_auto_auto_auto] items-center gap-4 px-5 py-2.5 border-b border-[#E4E7EB] bg-gray-50/50 flex-shrink-0">
+            <div className="grid grid-cols-[auto_auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-2.5 border-b border-[#E4E7EB] bg-gray-50/50 flex-shrink-0">
               <div className="w-8 flex justify-center">
                 <Checkbox
                   aria-label="Select all"
@@ -687,7 +706,6 @@ export default function WalletPage() {
               <div className="w-24 text-[11px] font-medium text-gray-400 uppercase tracking-wider text-right">Date</div>
               <div className="w-24 text-[11px] font-medium text-gray-400 uppercase tracking-wider text-right">Balance</div>
               <div className="w-24 text-[11px] font-medium text-gray-400 uppercase tracking-wider">Status</div>
-              <div className="w-28 text-[11px] font-medium text-gray-400 uppercase tracking-wider">Mark As</div>
             </div>
 
             {/* Rows */}
@@ -705,12 +723,10 @@ export default function WalletPage() {
                   {filteredTransactions.map((tx) => {
                     const config = TYPE_CONFIG[tx.type];
                     const statusDisplay = getStatusDisplay(tx.status);
-                    const isPendingDeposit = tx.type === "deposit" && (tx.status?.toLowerCase() === "pending");
-                    const isCompleting = completingDepositId === tx.id;
                     return (
                       <div
                         key={tx.id}
-                        className="grid grid-cols-[auto_auto_1fr_auto_auto_auto_auto_auto] items-center gap-4 px-5 py-3 hover:bg-gray-50/50 transition-colors border-b border-gray-50 last:border-b-0"
+                        className="grid grid-cols-[auto_auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-3 hover:bg-gray-50/50 transition-colors border-b border-gray-50 last:border-b-0"
                       >
                         <div className="w-8 flex justify-center">
                           <Checkbox
@@ -756,20 +772,6 @@ export default function WalletPage() {
                           <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${statusDisplay.className}`}>
                             {statusDisplay.label}
                           </span>
-                        </div>
-
-                        {/* Mark As: Complete button for pending deposits */}
-                        <div className="w-28">
-                          {isPendingDeposit ? (
-                            <button
-                              type="button"
-                              onClick={() => markDepositComplete(tx.id)}
-                              disabled={isCompleting}
-                              className="text-[11px] font-medium text-emerald-600 hover:text-emerald-700 hover:underline disabled:opacity-50 disabled:pointer-events-none"
-                            >
-                              {isCompleting ? "Updating…" : "Complete"}
-                            </button>
-                          ) : null}
                         </div>
                       </div>
                     );
@@ -849,6 +851,25 @@ export default function WalletPage() {
           isOpen={addFundsOpen}
           onClose={() => setAddFundsOpen(false)}
           onSubmit={handleAddFunds}
+          onCardDepositSuccess={(transaction: CardDepositTransaction) => {
+            if (transaction?.id != null && typeof transaction.amount === "number" && transaction.created_at) {
+              const newTx: WalletTransaction = {
+                id: transaction.id,
+                type: "deposit",
+                amount: transaction.amount,
+                description: transaction.note
+                  ? `${transaction.note} (Card)`
+                  : "Deposit via Card",
+                date: transaction.created_at,
+                balance_after: 0,
+                status: transaction.status,
+              };
+              setTransactions((prev) => recomputeBalances([newTx, ...prev]));
+            }
+            toast({ title: "Funds added", description: `${formatCurrency(transaction?.amount ?? 0)} deposited to wallet` });
+            setAddFundsOpen(false);
+            loadTransactions();
+          }}
           fundingSources={fundingSources}
           onRefreshFundingSources={loadFundingSources}
           onRemoveFundingSource={async (id) => {
@@ -864,6 +885,7 @@ export default function WalletPage() {
             setAddFundsOpen(false);
             setLinkAppAchOpen(true);
           }}
+          appBankConnected={appBankConnected}
         />
         <WithdrawModal
           isOpen={withdrawOpen}
@@ -874,6 +896,12 @@ export default function WalletPage() {
         <LinkAppAchModal
           isOpen={linkAppAchOpen}
           onClose={() => setLinkAppAchOpen(false)}
+          onSuccess={() => {
+            // Show connected immediately so the user sees "Connected successfully"
+            // in the Add Funds modal and the banner. We do not refetch status here
+            // so we don't overwrite with false (e.g. if Dots GET is delayed).
+            setAppBankConnected(true);
+          }}
         />
       </PageContent>
     </PageLayout>

@@ -310,6 +310,8 @@ export default function DashboardPage() {
   const [kanbanVideos, setKanbanVideos] = useState<KanbanVideo[]>([]);
   const [completedVideos, setCompletedVideos] = useState<KanbanVideo[]>([]);
   const [kanbanLoading, setKanbanLoading] = useState(false);
+  // Per-project cache so switching back to a project (e.g. Mapaji) shows data instantly
+  const kanbanCacheRef = useRef<Record<string, { stages: KanbanStage[]; videos: KanbanVideo[]; completedVideos: KanbanVideo[] }>>({});
   const [deadlineReminderNotifications, setDeadlineReminderNotifications] = useState<
     Array<{ id: string; read?: boolean; title: string; message: string; link?: string; metadata?: { video_id?: string }; created_at: string }>
   >([]);
