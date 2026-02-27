@@ -65,6 +65,7 @@ function CalendarPageContent() {
   const [eventDialogOpen, setEventDialogOpen] = useState(false);
   const [detailsDialogOpen, setDetailsDialogOpen] = useState(false);
   const [eventDetailDialogOpen, setEventDetailDialogOpen] = useState(false);
+  const [eventDetailPosition, setEventDetailPosition] = useState<{ x: number; y: number } | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(
     null,
   );
@@ -749,18 +750,17 @@ function CalendarPageContent() {
   const handleDayClick = (date: Date) => {
     setSelectedDate(date);
     setCurrentDate(date);
-
-    if (view === "month") {
+    setSelectedEndDate(null);
+    setEventToEdit(undefined);
+    if (canCreateCalendarEvents) {
+      setEventDialogOpen(true);
+    } else {
       setDetailsDialogOpen(true);
     }
   };
 
-  const handleEventClick = (event: any) => {
-    if (event.type === "deadline") {
-      router.push(`/dashboard/board?video=${event.id}`);
-      return;
-    }
-
+  const handleEventClick = (event: any, pos?: { x: number; y: number }) => {
+    setEventDetailPosition(pos || null);
     setSelectedEvent(event);
     setEventDetailDialogOpen(true);
   };
@@ -769,14 +769,23 @@ function CalendarPageContent() {
     setSelectedDate(date);
     setSelectedEndDate(null);
     setEventToEdit(undefined);
-    setEventDialogOpen(true);
+    if (canCreateCalendarEvents) {
+      setEventDialogOpen(true);
+    } else {
+      setDetailsDialogOpen(true);
+    }
   };
 
   const handleRangeSelect = (start: Date, end: Date) => {
     setSelectedDate(start);
     setSelectedEndDate(end);
     setEventToEdit(undefined);
-    setEventDialogOpen(true);
+    if (canCreateCalendarEvents) {
+      setEventDialogOpen(true);
+    } else {
+      setSelectedEndDate(null);
+      setDetailsDialogOpen(true);
+    }
   };
 
   const handleEditEvent = (event: any) => {
@@ -923,6 +932,7 @@ function CalendarPageContent() {
         {view === "month" && (
           <MonthView
             onDayClick={handleDayClick}
+            onEventClick={handleEventClick}
             onNewEvent={() => setEventDialogOpen(true)}
             showNewEventButton={canCreateCalendarEvents}
           />
@@ -955,7 +965,9 @@ function CalendarPageContent() {
           setEventDialogOpen(open);
           if (!open) {
             setEventToEdit(undefined);
-            setSelectedDate(null);
+            if (!detailsDialogOpen) {
+              setSelectedDate(null);
+            }
             setSelectedEndDate(null);
             if ((window as any).__weekViewClearDrag) {
               (window as any).__weekViewClearDrag();
@@ -984,6 +996,7 @@ function CalendarPageContent() {
         }}
         onEditEvent={handleEditEvent}
         onDeleteEvent={handleDeleteEvent}
+        onEventClick={handleEventClick}
         canAddEvent={canCreateCalendarEvents}
         canEditEvents={canEditCalendarEvents}
         canDeleteEvents={canDeleteCalendarEvents}
@@ -993,6 +1006,7 @@ function CalendarPageContent() {
         open={eventDetailDialogOpen}
         onOpenChange={setEventDetailDialogOpen}
         event={selectedEvent}
+        position={eventDetailPosition}
         onEdit={handleEditSelectedEvent}
         onDelete={handleDeleteSelectedEvent}
         canEdit={canEditCalendarEvents}

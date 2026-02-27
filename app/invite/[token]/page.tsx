@@ -188,6 +188,7 @@ export default function InvitationPage({ params }: PageProps) {
     }
   }
 
+  /** Accept invitation when user is on the invite card (may open onboarding for freelancers). */
   async function handleAccept() {
     acceptTriggeredFromCardRef.current = true;
     const user = auth?.user;
@@ -207,6 +208,11 @@ export default function InvitationPage({ params }: PageProps) {
       return;
     }
 
+    await performAccept();
+  }
+
+  /** Accept invitation (API call + success state + redirect). Used from card or after onboarding. */
+  async function performAccept() {
     setAccepting(true);
     try {
       const response = await apiFetch(`/api/invitations/${token}/accept`, {
@@ -217,6 +223,7 @@ export default function InvitationPage({ params }: PageProps) {
 
       if (response.ok) {
         setStatus("accepted");
+        setShowOnboarding(false);
         toast({
           title: "Invitation accepted",
           description: "You've been added to the project team",
@@ -248,6 +255,11 @@ export default function InvitationPage({ params }: PageProps) {
     } finally {
       setAccepting(false);
     }
+  }
+
+  /** Called when user clicks "Join project" in the onboarding modal. Accepts then shows "Invitation Accepted!" screen. */
+  async function handleAcceptFromOnboarding() {
+    await performAccept();
   }
 
   async function handleDecline() {
@@ -372,7 +384,7 @@ export default function InvitationPage({ params }: PageProps) {
             onboardingJustCompletedRef.current = true;
             setShowOnboarding(false);
           }}
-          onAcceptInvitation={handleAccept}
+          onAcceptInvitation={handleAcceptFromOnboarding}
         />
       )}
       {showInviteCard && (

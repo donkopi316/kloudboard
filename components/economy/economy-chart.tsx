@@ -13,6 +13,7 @@ import {
   Bar,
 } from "recharts";
 import { BarChart3, LineChart } from "lucide-react";
+import { type TimeFilter } from "./time-filter-select";
 
 interface ChartDataPoint {
   date: string;
@@ -39,6 +40,7 @@ interface EconomyChartProps {
   chartType?: "area" | "bar";
   onChartTypeChange?: (type: "area" | "bar") => void;
   headerAction?: ReactNode;
+  timeFilter?: TimeFilter;
 }
 
 export function EconomyChart({
@@ -47,13 +49,25 @@ export function EconomyChart({
   chartType = "area",
   onChartTypeChange,
   headerAction,
+  timeFilter,
 }: EconomyChartProps) {
   const chartData = useMemo(() => {
     const monthlyData: Record<string, { income: number; expenses: number }> =
       {};
 
     const now = new Date();
-    for (let i = 11; i >= 0; i--) {
+
+    // Determine how many months to show based on timeFilter
+    let monthCount = 12;
+    if (timeFilter === "this_month" || timeFilter === "last_month") {
+      monthCount = 1;
+    } else if (timeFilter === "this_quarter") {
+      monthCount = 3;
+    } else if (timeFilter === "this_year") {
+      monthCount = now.getMonth() + 1;
+    }
+
+    for (let i = monthCount - 1; i >= 0; i--) {
       const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
       monthlyData[key] = { income: 0, expenses: 0 };
@@ -88,7 +102,7 @@ export function EconomyChart({
         net: data.income - data.expenses,
       };
     });
-  }, [income, expenses]);
+  }, [income, expenses, timeFilter]);
 
   const formatCurrency = (value: number) => {
     if (value >= 1000) {
@@ -124,7 +138,7 @@ export function EconomyChart({
           </div>
           <div>
             <h3 className="text-base font-semibold">Financial Overview</h3>
-            <p className="text-xs text-muted-foreground">Last 12 months</p>
+            <p className="text-xs text-muted-foreground">Financial Overview</p>
           </div>
         </div>
         <div className="flex items-center gap-2">

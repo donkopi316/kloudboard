@@ -1,11 +1,21 @@
 "use client";
 
-import { Suspense, useEffect, useState, useRef, useCallback } from "react";
+import { Suspense, useEffect, useState, useRef } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
-import { Plus, FolderPlus, Trello, Upload } from "lucide-react";
+import Link from "next/link";
+import { Plus, FolderPlus, Trello, Upload, Loader2, BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+} from "@/components/ui/alert-dialog";
 import type { KanbanBoardHandle } from "@/components/videos/kanban-board";
 import { KanbanSkeleton } from "@/components/skeletons/kanban-skeleton";
 import { PageLayout, PageNavbar, PageContent, PageContentNoScroll } from "@/components/page-layout";
@@ -17,6 +27,8 @@ import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import type { PermissionKey } from "@/lib/permissions/types";
 import { PageAccessDenied } from "@/components/page-access-denied";
 import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
+import { useToast } from "@/hooks/use-toast";
+import { apiFetch } from "@/lib/api-client";
 
 const KanbanBoard = dynamic(
   () => import("@/components/videos/kanban-board").then((m) => ({ default: m.KanbanBoard })),
@@ -48,6 +60,16 @@ const ImportBoardModal = dynamic(
   { ssr: false }
 );
 
+const DuplicateBoardModal = dynamic(
+  () => import("@/components/board/duplicate-board-modal").then((m) => ({ default: m.DuplicateBoardModal })),
+  { ssr: false }
+);
+
+const SaveAsTemplateModal = dynamic(
+  () => import("@/components/board/save-as-template-modal").then((m) => ({ default: m.SaveAsTemplateModal })),
+  { ssr: false }
+);
+
 const BoardDashboard = dynamic(
   () => import("@/components/board/board-dashboard").then((m) => ({ default: m.BoardDashboard })),
   { ssr: false, loading: () => <div className="h-full min-h-[400px] flex items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div> }
@@ -56,7 +78,8 @@ const BoardDashboard = dynamic(
 function BoardPageContent() {
   const { user, loading: authLoading } = useAuth();
   const { projectId, loading: projectLoading } = useProject();
-  const { can, loading: permissionsLoading } = useProjectPermissions(projectId || null);
+  const { can, isOwner, tier, loading: permissionsLoading } = useProjectPermissions(projectId || null);
+  const canManageBoardStructure = isOwner || tier === "admin";
   const { boardId, setBoard, boards, currentBoard, loading: boardLoading, refreshBoards, showDashboard, clearBoard } = useBoard(projectId);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [createModalStatus, setCreateModalStatus] = useState<string | undefined>();
@@ -64,15 +87,21 @@ function BoardPageContent() {
   const [editBoardModalOpen, setEditBoardModalOpen] = useState(false);
   const [dashboardEditBoard, setDashboardEditBoard] = useState<string | null>(null);
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [duplicateModalOpen, setDuplicateModalOpen] = useState(false);
+  const [saveAsTemplateModalOpen, setSaveAsTemplateModalOpen] = useState(false);
+  const [templateHint, setTemplateHint] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deleting, setDeleting] = useState(false);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [projectMembers, setProjectMembers] = useState<{ user_id: string; email: string; full_name?: string; avatar_url?: string }[]>([]);
   const kanbanRef = useRef<KanbanBoardHandle>(null);
+  const { toast } = useToast();
   const router = useRouter();
   const searchParams = useSearchParams();
   const pathname = usePathname();
-  const supabase = createClient();
 
   const loading = authLoading || projectLoading || boardLoading;
 
@@ -83,42 +112,44 @@ function BoardPageContent() {
   useEffect(() => {
     if (!projectId) return;
     async function fetchMembers() {
-      const { data: membersData } = await supabase
-        .from("project_members")
-        .select("user_id")
-        .eq("project_id", projectId);
-      const userIds = (membersData || []).map((m) => m.user_id).filter(Boolean);
-      if (userIds.length === 0) {
-        setProjectMembers([]);
-        return;
+      try {
+        const res = await apiFetch(`/api/projects/${projectId}/team`);
+        if (res.ok) {
+          const data = await res.json();
+          const members = (data.members || []).map((m: any) => ({
+            user_id: m.user_id || m.id,
+            email: m.email ?? "",
+            full_name: m.full_name || m.name,
+            avatar_url: m.avatar_url,
+          }));
+          setProjectMembers(members);
+        }
+      } catch {
+        // silent
       }
-      const { data: usersData } = await supabase
-        .from("users")
-        .select("id, email, full_name, avatar_url")
-        .in("id", userIds);
-      const userMap = new Map((usersData || []).map((u) => [u.id, u]));
-      const normalized = (membersData || []).map((m) => {
-        const u = userMap.get(m.user_id);
-        return {
-          user_id: m.user_id,
-          email: u?.email ?? "",
-          full_name: u?.full_name,
-          avatar_url: u?.avatar_url,
-        };
-      });
-      setProjectMembers(normalized);
     }
     fetchMembers();
-  }, [projectId, supabase]);
+  }, [projectId]);
 
   useEffect(() => {
     const videoId = searchParams.get("video");
+    const boardParam = searchParams.get("board");
     if (videoId && projectId) {
+      if (boardParam) {
+        setBoard(boardParam);
+      }
       setSelectedVideoId(videoId);
       setDetailModalOpen(true);
       router.replace("/dashboard/board", { scroll: false });
     }
-  }, [searchParams, projectId, router]);
+  }, [searchParams, projectId, router, setBoard]);
+
+  useEffect(() => {
+    if (searchParams.get("hint") === "save-template") {
+      setTemplateHint(true);
+      router.replace("/dashboard/board", { scroll: false });
+    }
+  }, [searchParams, router]);
 
   // Check for preview mode - supports ?preview=true or ?preview=1|2|3 for variants
   const previewParam = searchParams.get("preview");
@@ -146,14 +177,54 @@ function BoardPageContent() {
   };
   const dashboardEditBoardObj = boards.find((b) => b.id === dashboardEditBoard) || null;
 
-  const handleDeleteBoard = (boardId: string) => {
+  const handleDeleteBoard = (deletedBoardId: string) => {
     refreshBoards();
     clearBoard();
     localStorage.removeItem(`selectedBoardId_${projectId}`);
   };
+  const handleOpenDeleteConfirm = () => {
+    setDeleteConfirmText("");
+    setDeleteConfirmOpen(true);
+  };
+  const handleConfirmDeleteBoard = async () => {
+    if (!currentBoard) return;
+    setDeleting(true);
+    try {
+      const res = await apiFetch(
+        `/api/projects/${projectId}/boards/${currentBoard.id}`,
+        { method: "DELETE" }
+      );
+      if (res.ok) {
+        toast({ title: "Board deleted" });
+        setDeleteConfirmOpen(false);
+        handleDeleteBoard(currentBoard.id);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast({
+          title: "Error",
+          description: err.error || "Failed to delete board",
+          variant: "destructive",
+        });
+      }
+    } catch {
+      toast({
+        title: "Error",
+        description: "Failed to delete board",
+        variant: "destructive",
+      });
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const handleImportBoard = () => setImportModalOpen(true);
   const handleImportSuccess = (newBoardId: string) => {
+    refreshBoards();
+    setBoard(newBoardId);
+  };
+  const handleDuplicateBoard = () => setDuplicateModalOpen(true);
+  const handleSaveAsTemplate = () => setSaveAsTemplateModalOpen(true);
+  const handleDuplicateSuccess = (newBoardId: string) => {
     refreshBoards();
     setBoard(newBoardId);
   };
@@ -215,7 +286,7 @@ function BoardPageContent() {
           actions={
             <>
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 className="h-7 gap-1.5 text-xs"
                 onClick={handleImportBoard}
@@ -265,7 +336,11 @@ function BoardPageContent() {
           <EditBoardModal
             open={!!dashboardEditBoard}
             onOpenChange={(open) => {
-              if (!open) setDashboardEditBoard(null);
+              if (!open) {
+                setDashboardEditBoard(null);
+                refreshBoards();
+                setRefreshKey(prev => prev + 1);
+              }
             }}
             projectId={projectId}
             board={dashboardEditBoardObj}
@@ -297,24 +372,39 @@ function BoardPageContent() {
               boards={boards}
               selectedBoardId={boardId}
               onSelectBoard={setBoard}
-              onCreateBoard={handleCreateBoard}
-              onEditBoard={handleEditBoard}
-              onManageTemplates={handleManageTemplates}
+              onCreateBoard={canManageBoardStructure ? handleCreateBoard : undefined}
+              onEditBoard={canManageBoardStructure ? handleEditBoard : undefined}
+              onManageTemplates={can("page_templates" as PermissionKey) ? handleManageTemplates : undefined}
+              onDuplicateBoard={canManageBoardStructure ? handleDuplicateBoard : undefined}
+              onSaveAsTemplate={canManageBoardStructure ? handleSaveAsTemplate : undefined}
+              onDeleteBoard={canManageBoardStructure ? handleOpenDeleteConfirm : undefined}
               loading={boardLoading}
+              showTemplateHint={templateHint}
+              onTemplateHintDismissed={() => setTemplateHint(false)}
             />
           </div>
         }
         actions={
-          can("board_create_video") ? (
-            <Button
-              size="sm"
-              className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
-              onClick={() => handleCreateVideo()}
-            >
-              <Plus className="h-3 w-3" />
-              New Item
-            </Button>
-          ) : undefined
+          <>
+            {canManageBoardStructure && (
+            <Link href="/dashboard/board/tracking">
+              <Button variant="ghost" size="sm" className="h-7 gap-1.5 text-xs">
+                <BarChart3 className="h-3 w-3" />
+                Tracking
+              </Button>
+            </Link>
+            )}
+            {can("board_create_video") && (
+              <Button
+                size="sm"
+                className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
+                onClick={() => handleCreateVideo()}
+              >
+                <Plus className="h-3 w-3" />
+                New Item
+              </Button>
+            )}
+          </>
         }
       />
 
@@ -357,6 +447,7 @@ function BoardPageContent() {
           onSuccess={handleSuccess}
           previewMode={previewMode}
           previewVariant={previewVariant}
+          can={(permission) => can(permission as PermissionKey)}
         />
       )}
 
@@ -370,7 +461,13 @@ function BoardPageContent() {
       {currentBoard && (
         <EditBoardModal
           open={editBoardModalOpen}
-          onOpenChange={setEditBoardModalOpen}
+          onOpenChange={(open) => {
+            setEditBoardModalOpen(open);
+            if (!open) {
+              refreshBoards();
+              setRefreshKey(prev => prev + 1);
+            }
+          }}
           projectId={projectId}
           board={currentBoard}
           onSuccess={() => {
@@ -390,6 +487,71 @@ function BoardPageContent() {
         currentBoardId={boardId}
         onSuccess={handleImportSuccess}
       />
+
+      {currentBoard && (
+        <DuplicateBoardModal
+          open={duplicateModalOpen}
+          onOpenChange={setDuplicateModalOpen}
+          projectId={projectId}
+          board={currentBoard}
+          onSuccess={handleDuplicateSuccess}
+        />
+      )}
+
+      {currentBoard && (
+        <SaveAsTemplateModal
+          open={saveAsTemplateModalOpen}
+          onOpenChange={setSaveAsTemplateModalOpen}
+          projectId={projectId}
+          board={currentBoard}
+          onSuccess={() => { }}
+          members={projectMembers}
+        />
+      )}
+
+      <AlertDialog
+        open={deleteConfirmOpen}
+        onOpenChange={(open) => {
+          setDeleteConfirmOpen(open);
+          if (!open) setDeleteConfirmText("");
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this board?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete <strong>{currentBoard?.name}</strong> and all
+              its columns. Cards will be unlinked but not deleted. This cannot be
+              undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-gray-500">
+              Type &quot;{currentBoard?.name}&quot; to confirm
+            </label>
+            <Input
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              placeholder={currentBoard?.name}
+              className="h-9 text-sm"
+              autoFocus
+            />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting} className="border-0 shadow-none">
+              Cancel
+            </AlertDialogCancel>
+            <Button
+              onClick={handleConfirmDeleteBoard}
+              disabled={deleteConfirmText !== currentBoard?.name || deleting}
+              className="rounded-xl bg-red-600 text-white hover:bg-red-700"
+            >
+              {deleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Delete board
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </PageLayout>
   );
 }

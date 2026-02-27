@@ -1,4 +1,108 @@
 "use client";
+import dynamic from "next/dynamic";
+import { SuggestionMode, Categories, EmojiStyle } from "emoji-picker-react";
+const EmojiPickerBase = dynamic(() => import("emoji-picker-react"), { ssr: false });
+
+const EMOJI_PICKER_CATEGORIES = [
+  { category: Categories.SUGGESTED, name: "Frequently Used" },
+  { category: Categories.SMILEYS_PEOPLE, name: "Smileys & People" },
+  { category: Categories.ANIMALS_NATURE, name: "Animals & Nature" },
+  { category: Categories.FOOD_DRINK, name: "Food & Drink" },
+  { category: Categories.TRAVEL_PLACES, name: "Travel & Places" },
+  { category: Categories.ACTIVITIES, name: "Activities" },
+  { category: Categories.OBJECTS, name: "Objects" },
+  { category: Categories.SYMBOLS, name: "Symbols" },
+  { category: Categories.FLAGS, name: "Flags" },
+];
+
+const EMOJI_PICKER_STYLE = {
+  "--epr-emoji-size": "26px",
+  "--epr-emoji-padding": "4px",
+  "--epr-category-navigation-button-size": "28px",
+  "--epr-header-padding": "10px 12px",
+  "--epr-category-label-height": "34px",
+  "--epr-search-input-height": "38px",
+} as React.CSSProperties;
+
+function ChatEmojiPicker({ onEmojiClick }: { onEmojiClick: (emoji: string) => void }) {
+  const wrapperRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+
+    let cleanup: (() => void) | undefined;
+
+    const setup = () => {
+      const nav = wrapper.querySelector(".epr-category-nav");
+      if (!nav || nav.querySelector(".epr-search-tab-btn")) return;
+
+      // Create search tab button
+      const btn = document.createElement("button");
+      btn.className = "epr-search-tab-btn";
+      btn.type = "button";
+      btn.setAttribute("aria-label", "Search emoji");
+      btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`;
+
+      // Toggle search on click
+      btn.addEventListener("click", () => {
+        const isOpen = wrapper.classList.toggle("emoji-search-open");
+        btn.classList.toggle("active", isOpen);
+        // Deactivate category tabs when search opens
+        if (isOpen) {
+          nav.querySelectorAll(".epr-cat-btn").forEach((b) => b.classList.remove("epr-active"));
+          setTimeout(() => {
+            const input = wrapper.querySelector<HTMLInputElement>(".epr-search-container input");
+            if (input) input.focus();
+          }, 60);
+        }
+      });
+
+      nav.insertBefore(btn, nav.firstChild);
+
+      // Start with search tab active by default
+      wrapper.classList.add("emoji-search-open");
+      btn.classList.add("active");
+      nav.querySelectorAll(".epr-cat-btn").forEach((b) => b.classList.remove("epr-active"));
+
+      // Close search when any category tab is clicked
+      const catBtns = nav.querySelectorAll(".epr-cat-btn");
+      const closeSearch = () => {
+        wrapper.classList.remove("emoji-search-open");
+        btn.classList.remove("active");
+      };
+      catBtns.forEach((b) => b.addEventListener("click", closeSearch));
+
+      cleanup = () => {
+        catBtns.forEach((b) => b.removeEventListener("click", closeSearch));
+      };
+    };
+
+    const timer = setTimeout(setup, 80);
+    return () => {
+      clearTimeout(timer);
+      cleanup?.();
+    };
+  }, []);
+
+  return (
+    <div ref={wrapperRef}>
+      <EmojiPickerBase
+        onEmojiClick={(emojiData) => onEmojiClick(emojiData.emoji)}
+        width={380}
+        height={420}
+        searchPlaceHolder="Search all emoji"
+        previewConfig={{ showPreview: false }}
+        emojiStyle={EmojiStyle.NATIVE}
+        skinTonesDisabled={true}
+        suggestedEmojisMode={SuggestionMode.RECENT}
+        autoFocusSearch={false}
+        categories={EMOJI_PICKER_CATEGORIES}
+        style={EMOJI_PICKER_STYLE}
+      />
+    </div>
+  );
+}
 // Utility: Should show date divider between messages
 function shouldShowDateDivider(
   current: ChannelMessageWithUser,
@@ -27,13 +131,18 @@ function isMessageSequential(
 
 // Utility: Date divider component
 function DateDivider({ date }: { date: Date }) {
-  let label = format(date, "MMMM d, yyyy");
-  if (isToday(date)) label = "Today";
-  else if (isYesterday(date)) label = "Yesterday";
+  let label: string;
+  if (isToday(date)) {
+    label = "Today";
+  } else if (isYesterday(date)) {
+    label = "Yesterday";
+  } else {
+    label = format(date, "EEEE, MMMM do");
+  }
   return (
-    <div className="flex items-center my-6">
+    <div className="flex items-center my-4 -mx-5">
       <div className="flex-1 h-px bg-gray-200" />
-      <span className="mx-3 text-[11px] font-medium text-gray-400 uppercase tracking-wide bg-background px-2 py-0.5 rounded">
+      <span className="mx-3 text-[11px] font-medium text-gray-500 uppercase tracking-wide bg-white border border-gray-200 px-3 py-0.5 rounded-full shadow-sm">
         {label}
       </span>
       <div className="flex-1 h-px bg-gray-200" />
@@ -49,65 +158,8 @@ function getInitials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-const MSG_AVAILABILITY_DAYS = [
-  { key: "monday", label: "Mon" },
-  { key: "tuesday", label: "Tue" },
-  { key: "wednesday", label: "Wed" },
-  { key: "thursday", label: "Thu" },
-  { key: "friday", label: "Fri" },
-  { key: "saturday", label: "Sat" },
-  { key: "sunday", label: "Sun" },
-];
 
-const MSG_DEFAULT_AVAILABILITY: Record<string, DayAvailability> = {
-  monday: { enabled: true, start: "09:00", end: "17:00" },
-  tuesday: { enabled: true, start: "09:00", end: "17:00" },
-  wednesday: { enabled: true, start: "09:00", end: "17:00" },
-  thursday: { enabled: true, start: "09:00", end: "17:00" },
-  friday: { enabled: true, start: "09:00", end: "17:00" },
-  saturday: { enabled: false, start: "09:00", end: "17:00" },
-  sunday: { enabled: false, start: "09:00", end: "17:00" },
-};
-
-function formatTime12Short(time: string): string {
-  const [h, m] = time.split(":").map(Number);
-  const hour12 = h % 12 || 12;
-  const ampm = h < 12 ? "a" : "p";
-  return m === 0 ? `${hour12}${ampm}` : `${hour12}:${String(m).padStart(2, "0")}${ampm}`;
-}
-
-function MessageAvailabilitySummary({ availability }: { availability?: Record<string, DayAvailability> }) {
-  const data = availability || MSG_DEFAULT_AVAILABILITY;
-
-  return (
-    <div className="mt-3 pt-3 border-t border-gray-100">
-      <p className="text-[10px] font-medium text-gray-400 uppercase tracking-wide mb-1.5">Working hours</p>
-      <div className="space-y-0.5">
-        {MSG_AVAILABILITY_DAYS.map(({ key, label }) => {
-          const day = data[key];
-          const enabled = day?.enabled;
-          return (
-            <div
-              key={key}
-              className={`flex items-center justify-between py-0.5 text-[11px] ${
-                enabled ? "text-gray-500" : "text-gray-300"
-              }`}
-            >
-              <span className="w-7 font-medium">{label}</span>
-              <span>
-                {enabled
-                  ? `${formatTime12Short(day.start)} – ${formatTime12Short(day.end)}`
-                  : "Off"}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-import { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { ChannelMessageWithUser } from "@/lib/types/chat.types";
 import { ReactionGroup } from "@/lib/types/reactions.types";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -118,6 +170,7 @@ import {
   Edit2,
   Trash2,
   Reply,
+  MessageSquareText,
   Smile,
   Copy,
   Pin,
@@ -131,10 +184,10 @@ import {
   LayoutGrid,
   CheckCircle2,
   ListTodo,
+  Clock,
   Mail,
-  MessageSquare,
-  Globe,
-  Circle,
+  Hash,
+  ChevronRight,
 } from "lucide-react";
 import { SaveToDriveModal } from "@/components/drive/save-to-drive-modal";
 import { AddToBoardModal } from "@/components/chat/add-to-board-modal";
@@ -166,7 +219,6 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
 
-const QUICK_REACTIONS = ["👍", "❤️", "😂", "🎉", "🤔", "👏", "🔥", "✅"];
 
 function CardReference({
   cardNumber,
@@ -416,7 +468,7 @@ function MessageContent({
   const formattedContent = parseMarkdown(content, projectId, onCardClick);
 
   return (
-    <div className="text-sm leading-relaxed wrap-break-word">
+    <div className="text-[15px] leading-[1.46] wrap-break-word">
       {formattedContent}
     </div>
   );
@@ -551,8 +603,66 @@ interface TeamMember {
   id: string;
   user_id: string;
   email?: string;
-  role?: string;
-  full_name?: string;
+  role?: string | null;
+  full_name?: string | null;
+}
+
+const PROFILE_AVAILABILITY_DAYS = [
+  { key: "monday", label: "Mon" },
+  { key: "tuesday", label: "Tue" },
+  { key: "wednesday", label: "Wed" },
+  { key: "thursday", label: "Thu" },
+  { key: "friday", label: "Fri" },
+  { key: "saturday", label: "Sat" },
+  { key: "sunday", label: "Sun" },
+];
+
+const PROFILE_DEFAULT_AVAILABILITY: Record<string, DayAvailability> = {
+  monday: { enabled: true, start: "09:00", end: "17:00" },
+  tuesday: { enabled: true, start: "09:00", end: "17:00" },
+  wednesday: { enabled: true, start: "09:00", end: "17:00" },
+  thursday: { enabled: true, start: "09:00", end: "17:00" },
+  friday: { enabled: true, start: "09:00", end: "17:00" },
+  saturday: { enabled: false, start: "09:00", end: "17:00" },
+  sunday: { enabled: false, start: "09:00", end: "17:00" },
+};
+
+function formatTime12Short(time: string): string {
+  const [h, m] = time.split(":").map(Number);
+  const hour12 = h % 12 || 12;
+  const ampm = h < 12 ? "a" : "p";
+  return m === 0 ? `${hour12}${ampm}` : `${hour12}:${String(m).padStart(2, "0")}${ampm}`;
+}
+
+function ProfileAvailabilitySummary({ availability }: { availability?: Record<string, DayAvailability> }) {
+  const data = availability || PROFILE_DEFAULT_AVAILABILITY;
+
+  return (
+    <div className="mt-3 pt-3 border-t border-[#E4E7EB]">
+      <p className="text-[10px] font-medium text-gray-400 uppercase tracking-wide mb-1.5">Working hours</p>
+      <div className="space-y-0.5">
+        {PROFILE_AVAILABILITY_DAYS.map(({ key, label }) => {
+          const day = data[key];
+          const enabled = day?.enabled;
+          return (
+            <div
+              key={key}
+              className={`flex items-center justify-between py-0.5 text-[11px] ${
+                enabled ? "text-gray-500" : "text-gray-300"
+              }`}
+            >
+              <span className="w-7 font-medium">{label}</span>
+              <span>
+                {enabled
+                  ? `${formatTime12Short(day.start)} – ${formatTime12Short(day.end)}`
+                  : "Off"}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 function UserProfilePopover({
@@ -562,6 +672,7 @@ function UserProfilePopover({
   userAvatarUrl,
   teamMembers,
   children,
+  currentUserId,
   isOnline = () => false,
   getUserPresence = () => undefined,
 }: {
@@ -571,6 +682,7 @@ function UserProfilePopover({
   userAvatarUrl?: string;
   teamMembers: TeamMember[];
   children: React.ReactNode;
+  currentUserId?: string;
   isOnline?: (userId: string) => boolean;
   getUserPresence?: (userId: string) => UserPresenceInfo | undefined;
 }) {
@@ -580,58 +692,78 @@ function UserProfilePopover({
   const role = member?.role || userRole;
   const online = isOnline(userId);
   const presence = getUserPresence(userId);
+  const isYou = currentUserId === userId;
 
-  const formatTimezone = (tz: string) => {
-    const parts = tz.split("/");
-    return parts[parts.length - 1].replace(/_/g, " ");
+  const getLocalTime = (tz?: string) => {
+    if (!tz) return null;
+    try {
+      return new Date().toLocaleTimeString("en-US", {
+        timeZone: tz,
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      });
+    } catch {
+      return null;
+    }
   };
+
+  const localTime = getLocalTime(presence?.timezone);
 
   return (
     <Popover>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent className="w-64 p-0" align="start" sideOffset={8}>
+      <PopoverContent className="w-72 p-0 overflow-hidden" align="start" sideOffset={8}>
+        {/* Role banner */}
+        {role && (
+          <div className="px-4 py-2 bg-gray-50 border-b border-[#E4E7EB]">
+            <span className="text-xs font-medium text-gray-500">{role}</span>
+          </div>
+        )}
+
         <div className="p-4">
+          {/* Avatar + name */}
           <div className="flex items-center gap-3">
             <div className="relative flex-shrink-0">
-              <Avatar className="h-12 w-12">
-                <AvatarImage src={userAvatarUrl} />
-                <AvatarFallback className="text-sm">{getInitials(displayName)}</AvatarFallback>
+              <Avatar className="h-14 w-14 rounded-lg">
+                <AvatarImage src={userAvatarUrl} className="rounded-lg" />
+                <AvatarFallback className="text-sm rounded-lg">{getInitials(displayName)}</AvatarFallback>
               </Avatar>
               <span className={cn(
-                "absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white",
+                "absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-white",
                 online ? "bg-emerald-500" : "bg-gray-300"
               )} />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="font-semibold text-sm truncate">{displayName}</p>
-              {role && (
-                <Badge variant="secondary" className="text-[10px] h-4 mt-0.5">
-                  {role}
-                </Badge>
+              <p className="font-bold text-[15px] text-gray-900 truncate">
+                {displayName}{isYou && <span className="font-normal text-gray-500"> (you)</span>}
+              </p>
+              {online ? (
+                <span className="text-xs text-emerald-600">Active</span>
+              ) : (
+                <span className="text-xs text-gray-400">Away</span>
               )}
             </div>
           </div>
-          <div className="mt-3 space-y-1.5">
-            <div className="flex items-center gap-2 text-xs text-gray-500">
-              <Circle size={8} className={cn("flex-shrink-0", online ? "fill-emerald-500 text-emerald-500" : "fill-gray-300 text-gray-300")} />
-              <span className={online ? "text-emerald-600" : "text-gray-500"}>
-                {online ? "Online" : "Offline"}
-              </span>
-            </div>
+
+          {/* Details */}
+          <div className="mt-3 pt-3 border-t border-[#E4E7EB] space-y-2">
+            {localTime && (
+              <div className="flex items-center gap-2 text-xs text-gray-500">
+                <Clock className="h-3.5 w-3.5 text-gray-400 flex-shrink-0" />
+                <span>{localTime} local time</span>
+              </div>
+            )}
             {email && (
               <div className="flex items-center gap-2 text-xs text-gray-500">
                 <Mail className="h-3.5 w-3.5 text-gray-400 flex-shrink-0" />
                 <span className="truncate">{email}</span>
               </div>
             )}
-            <div className="flex items-center gap-2 text-xs text-gray-500">
-              <Globe className="h-3.5 w-3.5 text-gray-400 flex-shrink-0" />
-              <span>{presence?.timezone ? formatTimezone(presence.timezone) : "No timezone set"}</span>
-            </div>
           </div>
 
           {/* Working hours */}
-          <MessageAvailabilitySummary availability={presence?.availability} />
+          <ProfileAvailabilitySummary availability={presence?.availability} />
         </div>
       </PopoverContent>
     </Popover>
@@ -681,6 +813,8 @@ interface MessageListProps {
   messagesEndRef?: React.RefObject<HTMLDivElement | null>;
   isOnline?: (userId: string) => boolean;
   getUserPresence?: (userId: string) => UserPresenceInfo | undefined;
+  channelCan?: (key: string) => boolean;
+  channelName?: string;
 }
 
 export function MessageList({
@@ -697,6 +831,8 @@ export function MessageList({
   messagesEndRef,
   isOnline = () => false,
   getUserPresence = () => undefined,
+  channelCan = () => true,
+  channelName,
 }: MessageListProps) {
   const [bulkReactions, setBulkReactions] = useState<
     Record<string, ReactionGroup[]>
@@ -761,8 +897,23 @@ export function MessageList({
     );
     if (attachmentMessages.length === 0) return;
 
+    // Build URL map from inline attachments on each message
+    const inlineUrls: Record<string, string> = {};
+    for (const msg of attachmentMessages) {
+      if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {
+        inlineUrls[msg.id] = msg.attachments[0];
+      }
+    }
+
+    if (Object.keys(inlineUrls).length === attachmentMessages.length) {
+      // All attachment messages have inline URLs, no need for extra fetch
+      setAttachmentUrls((prev) => ({ ...prev, ...inlineUrls }));
+      return;
+    }
+
+    // Fallback: fetch from backend endpoint for any missing URLs
     fetchChannelAttachments(projectId, channelId).then((urls) => {
-      setAttachmentUrls(urls);
+      setAttachmentUrls((prev) => ({ ...prev, ...inlineUrls, ...urls }));
     });
   }, [messages, projectId, channelId]);
 
@@ -842,11 +993,11 @@ export function MessageList({
 
   if (loading) {
     return (
-      <ScrollArea className="h-full px-6 py-4">
+      <ScrollArea className="h-full px-5 py-2">
         <div className="space-y-6">
           {[...Array(5)].map((_, i) => (
             <div key={i} className="flex gap-3">
-              <Skeleton className="h-10 w-10 rounded-full shrink-0" />
+              <Skeleton className="h-10 w-10 rounded-lg shrink-0" />
               <div className="flex-1 space-y-2">
                 <Skeleton className="h-4 w-32" />
                 <Skeleton className="h-20 w-full" />
@@ -860,17 +1011,37 @@ export function MessageList({
 
   if (messages.length === 0) {
     return (
-      <div className="h-full flex items-center justify-center text-muted-foreground">
-        <div className="text-center">
-          <p className="text-lg font-medium">No messages yet</p>
-          <p className="text-sm">Be the first to send a message!</p>
+      <div className="h-full flex items-center justify-center">
+        <div className="text-center px-5">
+          <div className="h-9 w-9 rounded-lg bg-gray-100 flex items-center justify-center mx-auto mb-2">
+            <Hash className="h-4.5 w-4.5 text-gray-500" />
+          </div>
+          <h3 className="text-base font-bold text-gray-900">
+            {channelName ? `Welcome to #${channelName}` : "No messages yet"}
+          </h3>
+          <p className="text-[13px] text-gray-500 mt-0.5">
+            {channelName
+              ? `This is the start of the #${channelName} channel. Send a message to get the conversation going.`
+              : "Be the first to send a message!"}
+          </p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="px-6 py-4 space-y-1">
+    <div className="px-5 py-2">
+      {/* Channel welcome */}
+      {channelName && (
+        <div className="px-0 pt-4 pb-3">
+          <div className="h-9 w-9 rounded-lg bg-gray-100 flex items-center justify-center mb-2">
+            <Hash className="h-4.5 w-4.5 text-gray-500" />
+          </div>
+          <h2 className="text-base font-bold text-gray-900">Welcome to #{channelName}</h2>
+          <p className="text-[13px] text-gray-500 mt-0.5">This is the start of the #{channelName} channel.</p>
+        </div>
+      )}
+
       {pinnedMessages.length > 0 && (
         <div className="mb-4">
           <button
@@ -947,6 +1118,7 @@ export function MessageList({
               threadInfo={bulkThreads[message.id]}
               isOnline={isOnline}
               getUserPresence={getUserPresence}
+              channelCan={channelCan}
             />
           </div>
         );
@@ -979,6 +1151,7 @@ interface MessageItemProps {
   };
   isOnline?: (userId: string) => boolean;
   getUserPresence?: (userId: string) => UserPresenceInfo | undefined;
+  channelCan?: (key: string) => boolean;
 }
 
 function MessageItem({
@@ -1000,6 +1173,7 @@ function MessageItem({
   threadInfo,
   isOnline = () => false,
   getUserPresence = () => undefined,
+  channelCan = () => true,
 }: MessageItemProps) {
   const [isHovered, setIsHovered] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -1265,13 +1439,13 @@ function MessageItem({
     <div
       className={cn(
         "group relative -mx-2 px-2 rounded-md transition-colors",
-        isSequential ? "py-0.5" : "pt-3 pb-1 mt-1",
-        isMentioned ? "bg-yellow-50/60 border-l-2 border-yellow-400" : "hover:bg-black/[0.04]",
+        isSequential ? "py-px" : "pt-1 pb-0.5 mt-0.5",
+        isMentioned ? "bg-yellow-50/60 border-l-2 border-yellow-400" : "hover:bg-gray-100/80",
       )}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      <div className="flex gap-3">
+      <div className="flex items-start gap-3">
         {!isSequential ? (
           <UserProfilePopover
             userId={message.user_id}
@@ -1279,13 +1453,14 @@ function MessageItem({
             userRole={userRole}
             userAvatarUrl={message.user_avatar_url}
             teamMembers={teamMembers}
+            currentUserId={userId}
             isOnline={isOnline}
             getUserPresence={getUserPresence}
           >
-            <button className="relative shrink-0 rounded-full hover:ring-2 hover:ring-gray-200 transition-all cursor-pointer">
-              <Avatar className="h-10 w-10">
-                <AvatarImage src={message.user_avatar_url} />
-                <AvatarFallback>{getInitials(userName)}</AvatarFallback>
+            <button className="relative shrink-0 rounded-lg hover:ring-2 hover:ring-gray-200 transition-all cursor-pointer">
+              <Avatar className="h-10 w-10 rounded-lg">
+                <AvatarImage src={message.user_avatar_url} className="rounded-lg" />
+                <AvatarFallback className="rounded-lg">{getInitials(userName)}</AvatarFallback>
               </Avatar>
               <span className={cn(
                 "absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white",
@@ -1308,15 +1483,18 @@ function MessageItem({
 
         <div className="flex-1 min-w-0">
           {!isSequential && (
-            <div className="flex items-baseline gap-2 mb-1">
+            <div className="flex items-baseline gap-1.5 mb-0.5">
               <UserProfilePopover
                 userId={message.user_id}
                 userName={userName}
                 userRole={userRole}
                 userAvatarUrl={message.user_avatar_url}
                 teamMembers={teamMembers}
+                currentUserId={userId}
+                isOnline={isOnline}
+                getUserPresence={getUserPresence}
               >
-                <button className="font-semibold text-sm hover:underline cursor-pointer">
+                <button className="font-bold text-[15px] text-gray-900 hover:underline cursor-pointer">
                   {userName}
                 </button>
               </UserProfilePopover>
@@ -1386,7 +1564,7 @@ function MessageItem({
                 userName={message.user_name}
               />
               {reactions.length > 0 && (
-                <div className="flex flex-wrap gap-1 mt-2">
+                <div className="flex flex-wrap gap-1.5 mt-1.5">
                   {reactions.map((reaction) => (
                     <TooltipProvider key={reaction.emoji}>
                       <Tooltip>
@@ -1394,7 +1572,7 @@ function MessageItem({
                           <button
                             onClick={() => handleAddReaction(reaction.emoji)}
                             className={cn(
-                              "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-sm border transition-colors",
+                              "inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-sm border transition-colors",
                               reaction.hasReacted
                                 ? "bg-primary/10 border-primary/30 text-primary"
                                 : "bg-muted/50 border-border hover:bg-muted",
@@ -1420,120 +1598,162 @@ function MessageItem({
                         <SmilePlus className="h-3 w-3 text-muted-foreground" />
                       </button>
                     </PopoverTrigger>
-                    <PopoverContent className="w-auto p-2" align="start">
-                      <div className="grid grid-cols-4 gap-1">
-                        {QUICK_REACTIONS.map((emoji) => (
-                          <button
-                            key={emoji}
-                            onClick={() => handleAddReaction(emoji)}
-                            className="p-2 text-xl hover:bg-accent rounded transition-colors"
-                          >
-                            {emoji}
-                          </button>
-                        ))}
-                      </div>
+                    <PopoverContent className="w-full p-0 border-0" align="start" sideOffset={4}>
+                      <ChatEmojiPicker onEmojiClick={handleAddReaction} />
                     </PopoverContent>
                   </Popover>
                 </div>
               )}
 
-              {threadInfo && threadInfo.reply_count > 0 && (
-                <button
-                  onClick={() => onReplyInThread?.(message)}
-                  className="flex items-center gap-2 mt-1 text-sm text-primary hover:bg-primary/5 rounded-md px-1.5 py-0.5 -ml-1.5 transition-colors"
-                >
-                  <Reply className="h-3.5 w-3.5" />
-                  <span className="font-medium">
-                    {threadInfo.reply_count}{" "}
-                    {threadInfo.reply_count === 1 ? "reply" : "replies"}
-                  </span>
-                  {threadInfo.last_replier_name && (
-                    <span className="text-muted-foreground">
-                      from {threadInfo.last_replier_name}
+              {threadInfo && threadInfo.reply_count > 0 && (() => {
+                const lastReplier = threadInfo.last_replier_name
+                  ? teamMembers.find(m =>
+                      m.full_name === threadInfo.last_replier_name ||
+                      m.email?.split('@')[0] === threadInfo.last_replier_name
+                    )
+                  : undefined;
+                const posterMember = teamMembers.find(m => m.user_id === message.user_id);
+
+                // Deduplicate: show poster avatar + last replier avatar (if different)
+                const avatars: { name: string; url?: string }[] = [];
+                if (posterMember) {
+                  avatars.push({
+                    name: posterMember.full_name || posterMember.email?.split('@')[0] || '?',
+                    url: (posterMember as any).avatar_url,
+                  });
+                }
+                if (lastReplier && lastReplier.user_id !== message.user_id) {
+                  avatars.push({
+                    name: lastReplier.full_name || lastReplier.email?.split('@')[0] || '?',
+                    url: (lastReplier as any).avatar_url,
+                  });
+                }
+
+                return (
+                  <button
+                    onClick={() => onReplyInThread?.(message)}
+                    className="flex items-center gap-2 mt-1 group/thread hover:bg-white rounded-lg px-2 py-1 -ml-2 border border-transparent hover:border-gray-200 hover:shadow-sm transition-all cursor-pointer w-fit max-w-full"
+                  >
+                    {avatars.length > 0 && (
+                      <div className="flex -space-x-1.5 shrink-0">
+                        {avatars.map((a, i) => (
+                          <Avatar key={i} className="h-6 w-6 border-2 border-white">
+                            <AvatarImage src={a.url} />
+                            <AvatarFallback className="text-[9px]">{getInitials(a.name)}</AvatarFallback>
+                          </Avatar>
+                        ))}
+                      </div>
+                    )}
+                    <span className="text-[13px] font-semibold text-blue-600 group-hover/thread:underline whitespace-nowrap">
+                      {threadInfo.reply_count === 1 ? "1 reply" : `${threadInfo.reply_count} replies`}
                     </span>
-                  )}
-                  {threadInfo.last_reply_at && (
-                    <span className="text-muted-foreground">
-                      ·{" "}
-                      {formatDistanceToNow(new Date(threadInfo.last_reply_at), {
-                        addSuffix: true,
-                      })}
+                    <span className="text-[12px] text-muted-foreground whitespace-nowrap hidden group-hover/thread:inline">
+                      View thread
                     </span>
-                  )}
-                </button>
-              )}
+                    {threadInfo.last_reply_at && (
+                      <span className="text-[12px] text-muted-foreground whitespace-nowrap">
+                        {formatDistanceToNow(new Date(threadInfo.last_reply_at), {
+                          addSuffix: false,
+                        })}
+                      </span>
+                    )}
+                    <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/40 opacity-0 group-hover/thread:opacity-100 shrink-0 transition-opacity" />
+                  </button>
+                );
+              })()}
             </>
           )}
         </div>
 
         <div
           className={cn(
-            "absolute top-0 right-2 bg-white border border-[#E4E7EB] rounded-lg shadow-sm flex p-0.5 gap-0.5 transition-all duration-100",
+            "absolute top-0 right-2 bg-white border border-[#E4E7EB] rounded-lg shadow-md flex items-center p-0.5 gap-0 transition-all duration-100",
             isHovered && !isEditing
               ? "opacity-100 scale-100"
               : "opacity-0 scale-95 pointer-events-none",
           )}
           style={{ transform: "translateY(-50%)" }}
         >
+          {/* Quick reaction emojis */}
+          <TooltipProvider delayDuration={200}>
+            {([["👍", "Completed"], ["👀", "Checking now"], ["🙌", "Well done"]] as const).map(([emoji, label]) => (
+              <Tooltip key={emoji}>
+                <TooltipTrigger asChild>
+                  <button
+                    onClick={() => handleAddReaction(emoji)}
+                    className="h-7 w-7 flex items-center justify-center rounded hover:bg-gray-100 transition-colors text-base"
+                  >
+                    {emoji}
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="text-xs">{label}</TooltipContent>
+              </Tooltip>
+            ))}
+          </TooltipProvider>
+
+          {/* Full emoji picker */}
           <Popover
             open={reactionPickerOpen}
             onOpenChange={setReactionPickerOpen}
           >
-            <PopoverTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7"
-                title="Add reaction"
-              >
-                <Smile className="h-4 w-4" />
-              </Button>
-            </PopoverTrigger>
+            <TooltipProvider delayDuration={200}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 text-gray-800"
+                    >
+                      <Smile className="h-4 w-4" />
+                    </Button>
+                  </PopoverTrigger>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="text-xs">Find another reaction</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
             <PopoverContent
-              className="w-auto p-2"
+              className="w-full p-0 border-0"
               align="center"
               sideOffset={4}
             >
-              <div className="grid grid-cols-4 gap-1">
-                {QUICK_REACTIONS.map((emoji) => (
-                  <button
-                    key={emoji}
-                    onClick={() => handleAddReaction(emoji)}
-                    className="p-2 text-xl hover:bg-accent rounded transition-colors"
-                  >
-                    {emoji}
-                  </button>
-                ))}
-              </div>
+              <ChatEmojiPicker onEmojiClick={handleAddReaction} />
             </PopoverContent>
           </Popover>
 
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7"
-            title="Reply in thread"
-            onClick={() => onReplyInThread?.(message)}
-          >
-            <Reply className="h-4 w-4" />
-          </Button>
+          {/* Reply in thread */}
+          {channelCan('chat_start_threads') && (
+            <TooltipProvider delayDuration={200}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7 text-gray-800"
+                    onClick={() => onReplyInThread?.(message)}
+                  >
+                    <MessageSquareText className="h-4 w-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="text-xs">Reply in thread</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          )}
 
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7"
-            title="Create task"
-            onClick={() => onCreateTask?.(message)}
-          >
-            <ListTodo className="h-4 w-4" />
-          </Button>
-
+          {/* More actions */}
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="h-7 w-7">
-                <MoreVertical className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
+            <TooltipProvider delayDuration={200}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon" className="h-7 w-7 text-gray-800">
+                      <MoreVertical className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="text-xs">More actions</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
             <DropdownMenuContent align="end" className="w-52">
               <DropdownMenuLabel>Actions</DropdownMenuLabel>
               <DropdownMenuGroup>
@@ -1543,13 +1763,15 @@ function MessageItem({
                   <Copy className="h-4 w-4 mr-2 text-gray-400" />
                   Copy text
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={handlePinMessage}
-                  disabled={pinLoading}
-                >
-                  <Pin className="h-4 w-4 mr-2 text-gray-400" />
-                  {isPinned ? "Unpin message" : "Pin message"}
-                </DropdownMenuItem>
+                {channelCan('chat_pin_messages') && (
+                  <DropdownMenuItem
+                    onClick={handlePinMessage}
+                    disabled={pinLoading}
+                  >
+                    <Pin className="h-4 w-4 mr-2 text-gray-400" />
+                    {isPinned ? "Unpin message" : "Pin message"}
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem
                   onClick={() => onCreateTask?.(message)}
                 >
@@ -1606,21 +1828,25 @@ function MessageItem({
                   </DropdownMenuGroup>
                 </>
               )}
-              {isOwnMessage && (
+              {(isOwnMessage || channelCan('chat_delete_any_message')) && (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuGroup>
-                    <DropdownMenuItem onClick={() => setIsEditing(true)}>
-                      <Edit2 className="h-4 w-4 mr-2 text-gray-400" />
-                      Edit message
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => onDelete(message.id)}
-                      className="text-red-600 focus:text-red-600 focus:bg-red-50"
-                    >
-                      <Trash2 className="h-4 w-4 mr-2" />
-                      Delete message
-                    </DropdownMenuItem>
+                    {isOwnMessage && (
+                      <DropdownMenuItem onClick={() => setIsEditing(true)}>
+                        <Edit2 className="h-4 w-4 mr-2 text-gray-400" />
+                        Edit message
+                      </DropdownMenuItem>
+                    )}
+                    {(isOwnMessage ? channelCan('chat_delete_own_messages') : channelCan('chat_delete_any_message')) && (
+                      <DropdownMenuItem
+                        onClick={() => onDelete(message.id)}
+                        className="text-red-600 focus:text-red-600 focus:bg-red-50"
+                      >
+                        <Trash2 className="h-4 w-4 mr-2" />
+                        Delete message
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuGroup>
                 </>
               )}

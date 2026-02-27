@@ -63,12 +63,18 @@ export function fromDbPermissions(
     page_dashboard: legacy.can_view_dashboard ?? base.page_dashboard,
     page_board: legacy.can_view_videos ?? base.page_board,
     page_economy: legacy.can_view_economy ?? base.page_economy,
+    page_wallet: legacy.can_view_wallet ?? base.page_wallet,
     page_chat: legacy.can_view_chat ?? base.page_chat,
     page_team: legacy.can_view_team ?? base.page_team,
     page_settings: legacy.can_view_settings ?? base.page_settings,
 
+    dashboard_view_stats: legacy.can_view_dashboard ?? base.dashboard_view_stats,
     dashboard_view_analytics: legacy.can_view_dashboard ?? base.dashboard_view_analytics,
+    dashboard_view_inbox: legacy.can_view_dashboard ?? base.dashboard_view_inbox,
+    dashboard_view_platforms: legacy.can_view_dashboard ?? base.dashboard_view_platforms,
     dashboard_view_revenue: (legacy.can_view_income || legacy.can_view_expenses) ?? base.dashboard_view_revenue,
+    dashboard_manage_channels: legacy.can_view_dashboard ?? base.dashboard_manage_channels,
+    dashboard_refresh_stats: legacy.can_view_dashboard ?? base.dashboard_refresh_stats,
 
     board_view_all_videos: (legacy.can_view_videos && tier === 'admin') ?? base.board_view_all_videos,
     board_view_assigned_only: legacy.can_view_videos ?? base.board_view_assigned_only,
@@ -104,7 +110,7 @@ export function getDefaultLegacyPermissions(tier: RoleTier): LegacyDbPermissions
     role_tier: tier === 'owner' ? 'admin' : tier as 'admin' | 'freelancer' | 'guest',
     is_protected: false,
     is_template: true,
-    can_view_dashboard: isAdmin,
+    can_view_dashboard: isAdmin || isFreelancer,
     can_view_expenses: isAdmin,
     can_view_income: isAdmin,
     can_view_chat: true, // Guest has chat access (send/delete own via new permissions)
@@ -133,7 +139,6 @@ export function validateTierRestrictions(
 
   if (tier === 'freelancer') {
     const restrictedKeys: (keyof LegacyDbPermissions)[] = [
-      'can_view_dashboard',
       'can_view_expenses',
       'can_view_income',
       'can_view_team',
@@ -175,7 +180,6 @@ export function enforceTierCeiling(
   const restricted = { ...perms };
 
   if (tier === 'freelancer') {
-    restricted.can_view_dashboard = false;
     restricted.can_view_expenses = false;
     restricted.can_view_income = false;
     restricted.can_view_team = false;

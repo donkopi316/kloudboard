@@ -4,6 +4,7 @@ export const OWNER_DEFAULTS: Permissions = {
   page_dashboard: true,
   page_board: true,
   page_economy: true,
+  page_wallet: true,
   page_chat: true,
   page_team: true,
   page_settings: true,
@@ -12,10 +13,14 @@ export const OWNER_DEFAULTS: Permissions = {
   page_templates: true,
   page_memory: true,
 
+  dashboard_view_stats: true,
   dashboard_view_analytics: true,
+  dashboard_view_inbox: true,
+  dashboard_view_platforms: true,
   dashboard_view_revenue: true,
-  dashboard_view_performance: true,
   dashboard_export_reports: true,
+  dashboard_manage_channels: true,
+  dashboard_refresh_stats: true,
 
   board_view_all_videos: true,
   board_view_assigned_only: true,
@@ -52,6 +57,15 @@ export const OWNER_DEFAULTS: Permissions = {
   economy_set_rates: true,
   economy_export_data: true,
   economy_view_upcoming: true,
+  economy_view_chart: true,
+  economy_view_subscriptions: true,
+  economy_view_activity: true,
+  economy_share_analytics: true,
+  economy_add_payout: true,
+  wallet_view_stats: true,
+  wallet_view_chart: true,
+  wallet_view_tasks: true,
+  wallet_view_history: true,
 
   chat_send_messages: true,
   chat_delete_own_messages: true,
@@ -92,6 +106,9 @@ export const OWNER_DEFAULTS: Permissions = {
   calendar_edit_events: true,
   calendar_delete_events: true,
   calendar_manage_publishing: true,
+  calendar_view_subscriptions: true,
+  calendar_view_expenses: true,
+  calendar_view_deadlines: true,
 
   drive_view_files: true,
   drive_upload_files: true,
@@ -118,6 +135,7 @@ export const ADMIN_DEFAULTS: Permissions = {
   page_dashboard: true,
   page_board: true,
   page_economy: true,
+  page_wallet: true,
   page_chat: true,
   page_team: true,
   page_settings: true,
@@ -126,10 +144,14 @@ export const ADMIN_DEFAULTS: Permissions = {
   page_templates: true,
   page_memory: true,
 
+  dashboard_view_stats: true,
   dashboard_view_analytics: true,
+  dashboard_view_inbox: true,
+  dashboard_view_platforms: true,
   dashboard_view_revenue: true,
-  dashboard_view_performance: true,
   dashboard_export_reports: true,
+  dashboard_manage_channels: true,
+  dashboard_refresh_stats: true,
 
   board_view_all_videos: true,
   board_view_assigned_only: true,
@@ -166,6 +188,15 @@ export const ADMIN_DEFAULTS: Permissions = {
   economy_set_rates: true,
   economy_export_data: true,
   economy_view_upcoming: true,
+  economy_view_chart: true,
+  economy_view_subscriptions: true,
+  economy_view_activity: true,
+  economy_share_analytics: true,
+  economy_add_payout: true,
+  wallet_view_stats: true,
+  wallet_view_chart: true,
+  wallet_view_tasks: true,
+  wallet_view_history: true,
 
   chat_send_messages: true,
   chat_delete_own_messages: true,
@@ -206,6 +237,9 @@ export const ADMIN_DEFAULTS: Permissions = {
   calendar_edit_events: true,
   calendar_delete_events: true,
   calendar_manage_publishing: true,
+  calendar_view_subscriptions: true,
+  calendar_view_expenses: true,
+  calendar_view_deadlines: true,
 
   drive_view_files: true,
   drive_upload_files: true,
@@ -229,9 +263,10 @@ export const ADMIN_DEFAULTS: Permissions = {
 
 
 export const FREELANCER_DEFAULTS: Permissions = {
-  page_dashboard: false,
+  page_dashboard: true,
   page_board: true,
-  page_economy: true,
+  page_economy: false,
+  page_wallet: true,
   page_chat: true,
   page_team: false,
   page_settings: false,
@@ -240,10 +275,14 @@ export const FREELANCER_DEFAULTS: Permissions = {
   page_templates: true,
   page_memory: false,
 
+  dashboard_view_stats: true,
   dashboard_view_analytics: false,
+  dashboard_view_inbox: true,
+  dashboard_view_platforms: true,
   dashboard_view_revenue: false,
-  dashboard_view_performance: false,
   dashboard_export_reports: false,
+  dashboard_manage_channels: false,
+  dashboard_refresh_stats: true,
 
   board_view_all_videos: false,
   board_view_assigned_only: true,
@@ -280,6 +319,15 @@ export const FREELANCER_DEFAULTS: Permissions = {
   economy_set_rates: false,
   economy_export_data: false,
   economy_view_upcoming: false,
+  economy_view_chart: false,
+  economy_view_subscriptions: false,
+  economy_view_activity: false,
+  economy_share_analytics: false,
+  economy_add_payout: false,
+  wallet_view_stats: true,
+  wallet_view_chart: true,
+  wallet_view_tasks: true,
+  wallet_view_history: true,
 
   chat_send_messages: true,
   chat_delete_own_messages: true,
@@ -320,6 +368,9 @@ export const FREELANCER_DEFAULTS: Permissions = {
   calendar_edit_events: false,
   calendar_delete_events: false,
   calendar_manage_publishing: false,
+  calendar_view_subscriptions: false,
+  calendar_view_expenses: false,
+  calendar_view_deadlines: true,
 
   drive_view_files: true,
   drive_upload_files: true,
@@ -346,6 +397,7 @@ export const GUEST_DEFAULTS: Permissions = {
   page_dashboard: false,
   page_board: false,
   page_economy: false,
+  page_wallet: false,
   page_chat: true,
   page_team: false,
   page_settings: false,
@@ -354,10 +406,14 @@ export const GUEST_DEFAULTS: Permissions = {
   page_templates: false,
   page_memory: false,
 
+  dashboard_view_stats: false,
   dashboard_view_analytics: false,
+  dashboard_view_inbox: false,
+  dashboard_view_platforms: false,
   dashboard_view_revenue: false,
-  dashboard_view_performance: false,
   dashboard_export_reports: false,
+  dashboard_manage_channels: false,
+  dashboard_refresh_stats: false,
 
   board_view_all_videos: false,
   board_view_assigned_only: false,
@@ -394,6 +450,15 @@ export const GUEST_DEFAULTS: Permissions = {
   economy_set_rates: false,
   economy_export_data: false,
   economy_view_upcoming: false,
+  economy_view_chart: false,
+  economy_view_subscriptions: false,
+  economy_view_activity: false,
+  economy_share_analytics: false,
+  economy_add_payout: false,
+  wallet_view_stats: false,
+  wallet_view_chart: false,
+  wallet_view_tasks: false,
+  wallet_view_history: false,
 
   chat_send_messages: true,
   chat_delete_own_messages: true,
@@ -434,6 +499,9 @@ export const GUEST_DEFAULTS: Permissions = {
   calendar_edit_events: false,
   calendar_delete_events: false,
   calendar_manage_publishing: false,
+  calendar_view_subscriptions: false,
+  calendar_view_expenses: false,
+  calendar_view_deadlines: false,
 
   drive_view_files: false,
   drive_upload_files: false,
@@ -491,7 +559,7 @@ export function mergeWithDefaults(
   return { ...defaults, ...partial };
 }
 
-/** All permission keys that control Economy access. When page_economy is false, these must all be false in DB. */
+/** Economy admin permission keys. When page_economy is false, these must all be false in DB. */
 export const ECONOMY_PERMISSION_KEYS: (keyof Permissions)[] = [
   'page_economy',
   'economy_view_overview',
@@ -505,23 +573,41 @@ export const ECONOMY_PERMISSION_KEYS: (keyof Permissions)[] = [
   'economy_approve_payouts',
   'economy_reject_payouts',
   'economy_execute_payouts',
-  'economy_view_wallet',
-  'economy_request_payout',
   'economy_view_team_earnings',
   'economy_set_rates',
   'economy_export_data',
   'economy_view_upcoming',
+  'economy_view_chart',
+  'economy_view_subscriptions',
+  'economy_view_activity',
+  'economy_share_analytics',
+  'economy_add_payout',
+];
+
+/** Wallet permission keys. When page_wallet is false, these must all be false in DB. */
+export const WALLET_PERMISSION_KEYS: (keyof Permissions)[] = [
+  'page_wallet',
+  'economy_view_wallet',
+  'economy_request_payout',
+  'wallet_view_stats',
+  'wallet_view_chart',
+  'wallet_view_tasks',
+  'wallet_view_history',
 ];
 
 /**
- * Ensures that when Economy is disabled (page_economy not true), all economy-related
- * permissions are explicitly false in the returned object so project_members.permissions
- * in Supabase never has stray true values for Economy.
+ * Ensures that when Economy is disabled (page_economy not true), all economy admin
+ * permissions are explicitly false. Wallet permissions are handled separately.
  */
 export function sanitizeEconomyPermissions(perms: Partial<Permissions>): Partial<Permissions> {
   const out = { ...perms };
   if (out.page_economy !== true) {
     for (const key of ECONOMY_PERMISSION_KEYS) {
+      (out as Record<string, boolean>)[key] = false;
+    }
+  }
+  if (out.page_wallet !== true) {
+    for (const key of WALLET_PERMISSION_KEYS) {
       (out as Record<string, boolean>)[key] = false;
     }
   }

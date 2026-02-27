@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, UserPlus, Crown, Trash2, Mail, Clock, Shield } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -15,6 +15,7 @@ import { ProjectMember, ProjectInvitation } from "@/lib/types/team.types";
 import { InviteMemberDialog } from "@/components/team/invite-member-dialog";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { useAuth } from "@/contexts/auth-context";
+import { getDisplayName, getUserInitials } from "@/lib/utils/user";
 export default function TeamPage() {
   const [currentProjectId, setCurrentProjectId] = useState<string>("");
   const [members, setMembers] = useState<ProjectMember[]>([]);
@@ -188,8 +189,8 @@ export default function TeamPage() {
     }
   }
 
-  function getInitials(email: string) {
-    return email.substring(0, 2).toUpperCase();
+  function getInitials(member: { full_name?: string | null; email?: string }) {
+    return getUserInitials(getDisplayName(member));
   }
 
   function formatDate(dateString: string) {
@@ -292,13 +293,14 @@ export default function TeamPage() {
                   >
                     <div className="flex items-center gap-4 flex-1">
                       <Avatar className="h-12 w-12">
+                        <AvatarImage src={member.avatar_url || undefined} />
                         <AvatarFallback className="text-lg font-semibold">
-                          {getInitials(member.email || "")}
+                          {getInitials(member)}
                         </AvatarFallback>
                       </Avatar>
                       <div className="flex-1">
                         <div className="flex items-center gap-2 mb-1">
-                          <p className="font-medium text-base">{member.email || "No email"}</p>
+                          <p className="font-medium text-base">{getDisplayName(member)}</p>
                           {member.is_owner && (
                             <Badge variant="default" className="flex items-center gap-1 rounded-full">
                               <Crown className="h-3 w-3" />
@@ -307,6 +309,12 @@ export default function TeamPage() {
                           )}
                         </div>
                         <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                          {member.full_name && member.email && (
+                            <>
+                              <span>{member.email}</span>
+                              <span>•</span>
+                            </>
+                          )}
                           <Badge variant="outline" className="capitalize rounded-full">
                             {member.user_type || 'team_member'}
                           </Badge>
@@ -363,7 +371,7 @@ export default function TeamPage() {
                     <div className="flex items-center gap-4">
                       <Avatar className="h-10 w-10">
                         <AvatarFallback>
-                          {getInitials(invitation.email)}
+                          {getUserInitials(invitation.email)}
                         </AvatarFallback>
                       </Avatar>
                       <div>

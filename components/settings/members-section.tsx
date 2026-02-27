@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
@@ -32,12 +32,13 @@ import { useToast } from "@/hooks/use-toast";
 import { ProjectMember, ProjectInvitation } from "@/lib/types/team.types";
 import { InviteMemberDialog } from "@/components/team/invite-member-dialog";
 import { TemplateManagementDialog } from "@/components/team/template-management-dialog";
-import { PermissionEditor } from "@/components/permissions/permission-editor";
+import { PermissionEditor, DEFAULT_CHANNEL_PERMS } from "@/components/permissions/permission-editor";
 import { RoleTier, Permissions, PermissionKey, PartialPermissions } from "@/lib/permissions";
 import { getDefaultPermissions, sanitizeEconomyPermissions } from "@/lib/permissions/defaults";
 import { fromDbPermissions } from "@/lib/permissions/legacy-compat";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { getDisplayName, getUserInitials } from "@/lib/utils/user";
 import { format, addDays, startOfDay, getDay } from "date-fns";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
@@ -269,14 +270,27 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
   const [originalPayoutRules, setOriginalPayoutRules] = useState<PayoutRule[]>([]);
   const [originalPermissions, setOriginalPermissions] = useState<Partial<Permissions>>({});
 
+  // Channel permissions
+  const [channels, setChannels] = useState<{ id: string; name: string; type: string }[]>([]);
+  const [channelPermissions, setChannelPermissions] = useState<Record<string, Record<string, boolean>>>({});
+  const [originalChannelPermissions, setOriginalChannelPermissions] = useState<Record<string, Record<string, boolean>>>({});
+
   // Roles management
   const [showRolesDialog, setShowRolesDialog] = useState(false);
   const [roleTemplates, setRoleTemplates] = useState<any[]>([]);
   const [rolesLoading, setRolesLoading] = useState(false);
   const [deletingRoleId, setDeletingRoleId] = useState<string | null>(null);
 
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+
   const { toast } = useToast();
   const supabase = createClient();
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => {
+      if (data.user) setCurrentUserId(data.user.id);
+    });
+  }, [supabase]);
 
   const getAuthHeaders = useCallback(async () => {
     try {
@@ -308,6 +322,28 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
     }
   }, [supabase]);
 
+  const loadChannels = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from("chat_channels")
+        .select("id, name, type")
+        .eq("project_id", projectId)
+        .in("type", ["general", "channel"])
+        .order("created_at");
+
+      if (error) {
+        console.error("Error loading channels:", error);
+        return [];
+      }
+      const channelList = data || [];
+      setChannels(channelList);
+      return channelList;
+    } catch (error) {
+      console.error("Error loading channels:", error);
+      return [];
+    }
+  }, [supabase, projectId]);
+
   const permissionsChanged = () => {
     const currentKeys = Object.keys(memberPermissions) as PermissionKey[];
     const originalKeys = Object.keys(originalPermissions) as PermissionKey[];
@@ -324,7 +360,8 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
   const hasUnsavedChanges = editingMember && (
     memberTier !== originalTier ||
     JSON.stringify(payoutRules) !== JSON.stringify(originalPayoutRules) ||
-    permissionsChanged()
+    permissionsChanged() ||
+    JSON.stringify(channelPermissions) !== JSON.stringify(originalChannelPermissions)
   );
 
   const loadTeamData = useCallback(async () => {
@@ -444,14 +481,31 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
     } else {
       perms = getDefaultPermissions(tier);
     }
-    // Freelancer/guest must not have Economy access; ensure all economy keys are false (fixes stale true values in project_members.permissions).
-    if (tier === 'freelancer' || tier === 'guest') {
-      perms = sanitizeEconomyPermissions({ ...perms, page_economy: false }) as Partial<Permissions>;
-    } else {
-      perms = sanitizeEconomyPermissions(perms) as Partial<Permissions>;
-    }
+    // Sanitize economy/wallet permissions: zeros out child permissions when their page gate is off.
+    perms = sanitizeEconomyPermissions(perms) as Partial<Permissions>;
     setMemberPermissions(perms);
     setOriginalPermissions(perms);
+
+    // Load channels and channel permissions
+    const channelList = await loadChannels();
+    const savedChannelPerms = (member as any).permissions?.channel_permissions as Record<string, Record<string, boolean>> | undefined;
+    if (savedChannelPerms && channelList.length > 0) {
+      const merged: Record<string, Record<string, boolean>> = {};
+      channelList.forEach(ch => {
+        if (savedChannelPerms[ch.id]) {
+          merged[ch.id] = { ...DEFAULT_CHANNEL_PERMS, ...savedChannelPerms[ch.id] };
+        } else {
+          merged[ch.id] = { ...DEFAULT_CHANNEL_PERMS };
+        }
+      });
+      setChannelPermissions(merged);
+      setOriginalChannelPermissions(merged);
+    } else if (channelList.length > 0) {
+      const defaultPerms: Record<string, Record<string, boolean>> = {};
+      channelList.forEach(ch => { defaultPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS }; });
+      setChannelPermissions(defaultPerms);
+      setOriginalChannelPermissions(defaultPerms);
+    }
 
     try {
       const headers = await getAuthHeaders();
@@ -576,6 +630,35 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
     setMemberPermissions(prev => ({ ...prev, ...updates }));
   }
 
+  function handleChannelToggle(channelId: string, enabled: boolean) {
+    setChannelPermissions(prev => {
+      if (enabled) {
+        return { ...prev, [channelId]: { ...DEFAULT_CHANNEL_PERMS } };
+      } else {
+        const next = { ...prev };
+        delete next[channelId];
+        return next;
+      }
+    });
+  }
+
+  function handleChannelPermChange(channelId: string, permKey: string, value: boolean) {
+    setChannelPermissions(prev => ({
+      ...prev,
+      [channelId]: { ...prev[channelId], [permKey]: value },
+    }));
+  }
+
+  function handleBulkChannelToggle(enabled: boolean) {
+    if (enabled) {
+      const allPerms: Record<string, Record<string, boolean>> = {};
+      channels.forEach(ch => { allPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS }; });
+      setChannelPermissions(allPerms);
+    } else {
+      setChannelPermissions({});
+    }
+  }
+
   async function handleSaveMember() {
     if (!editingMember) return;
 
@@ -596,7 +679,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
         credentials: "include",
         body: JSON.stringify({
           role_tier: memberTier,
-          permissions: permissionsToSave,
+          permissions: { ...permissionsToSave, channel_permissions: channelPermissions },
         }),
       });
 
@@ -728,8 +811,8 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
     }
   }
 
-  function getInitials(email: string) {
-    return email.substring(0, 2).toUpperCase();
+  function getInitials(member: { full_name?: string | null; email?: string }) {
+    return getUserInitials(getDisplayName(member));
   }
 
   function formatDate(dateString: string) {
@@ -808,13 +891,13 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
           <div className="flex items-center gap-2">
             {isOwner && (
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 onClick={() => {
                   setShowRolesDialog(true);
                   loadRoleTemplates();
                 }}
-                className="gap-1.5"
+                className="gap-1.5 text-gray-500 hover:text-gray-700"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" />
                 Permission Templates
@@ -838,35 +921,38 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
           </div>
         ) : (
           <div className="border border-gray-200 rounded-xl overflow-hidden">
-            {members.map((member, index) => (
+            {members.map((member, index) => {
+              const memberIsOwner = member.is_owner || (isOwner && member.user_id === currentUserId);
+              return (
               <div
                 key={member.id}
                 className={`flex items-center justify-between py-3.5 px-4 transition-all ${index < members.length - 1 ? 'border-b border-gray-100' : ''
-                  } ${member.is_owner ? '' : 'hover:bg-gray-50 cursor-pointer transition-colors'}`}
-                onClick={() => !member.is_owner && isOwner && openEditDialog(member)}
+                  } ${memberIsOwner ? '' : 'hover:bg-gray-50 cursor-pointer transition-colors'}`}
+                onClick={() => !memberIsOwner && isOwner && openEditDialog(member)}
               >
                 <div className="flex items-center gap-3 flex-1">
                   <Avatar className="h-9 w-9">
+                    <AvatarImage src={member.avatar_url || undefined} />
                     <AvatarFallback className="text-sm bg-primary/10 text-primary">
-                      {getInitials(member.email || "")}
+                      {getInitials(member)}
                     </AvatarFallback>
                   </Avatar>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <p className="text-sm font-medium truncate">{member.email || "No email"}</p>
-                      {member.is_owner && (
+                      <p className="text-sm font-medium truncate">{getDisplayName(member)}</p>
+                      {memberIsOwner && (
                         <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium uppercase tracking-wide bg-blue-50 text-blue-600">
                           Owner
                         </span>
                       )}
                     </div>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      {getTierLabel(member.role_tier || 'freelancer')} · Joined {formatDate(member.joined_at)}
+                      {member.full_name && member.email ? `${member.email} · ` : ''}{memberIsOwner ? 'Owner' : getTierLabel(member.role_tier || 'freelancer')}{(member.joined_at || member.created_at) ? ` · Joined ${formatDate(member.joined_at || member.created_at)}` : ''}
                     </p>
                   </div>
                 </div>
 
-                {isOwner && !member.is_owner && (
+                {isOwner && !memberIsOwner && (
                   <div className="flex items-center gap-1">
                     <Button
                       variant="ghost"
@@ -888,7 +974,8 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                   </div>
                 )}
               </div>
-            ))}
+            );
+            })}
           </div>
         )}
       </div>
@@ -952,12 +1039,13 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
           {/* Header */}
           <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB] shrink-0">
             <Avatar className="h-9 w-9">
+              <AvatarImage src={editingMember?.avatar_url || undefined} />
               <AvatarFallback className="text-sm bg-gray-100 text-gray-700">
-                {getInitials(editingMember?.email || "")}
+                {editingMember ? getInitials(editingMember) : "?"}
               </AvatarFallback>
             </Avatar>
             <div className="flex-1">
-              <h2 className="text-lg font-semibold text-gray-900">{editingMember?.email}</h2>
+              <h2 className="text-lg font-semibold text-gray-900">{editingMember ? getDisplayName(editingMember) : ""}</h2>
               <p className="text-sm text-gray-500">
                 Joined {editingMember?.joined_at ? formatDate(editingMember.joined_at) : ""}
               </p>
@@ -1036,6 +1124,11 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                   tier={memberTier}
                   onChange={handlePermissionChange}
                   onBulkChange={handleBulkPermissionChange}
+                  channels={channels}
+                  channelPermissions={channelPermissions}
+                  onChannelToggle={handleChannelToggle}
+                  onChannelPermChange={handleChannelPermChange}
+                  onBulkChannelToggle={handleBulkChannelToggle}
                 />
               </TabsContent>
 

@@ -191,7 +191,7 @@ export function VideoCompletionModal({
 
       const contributors = Array.from(selectedContributors.values()).map(c => ({
         user_id: c.user_id,
-        amount_override: c.amount !== c.default_rate ? c.amount : undefined,
+        amount: c.amount,
       }));
 
       const res = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/complete`, {

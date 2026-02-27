@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { format, addHours, startOfDay, isSameDay, parseISO, differenceInMinutes, isToday, addMinutes, isBefore } from "date-fns";
 import { useCalendar, CalendarEvent } from "../calendar-context";
 import { ChevronLeft, ChevronRight, Plus, Bell, SlidersHorizontal, Check } from "lucide-react";
@@ -17,7 +16,7 @@ import {
 import { ClientOnly } from "@/components/ui/client-only";
 
 interface DayViewProps {
-    onEventClick: (event: CalendarEvent) => void;
+    onEventClick: (event: CalendarEvent, position?: { x: number; y: number }) => void;
     onTimeSlotClick: (date: Date) => void;
     onRangeSelect?: (start: Date, end: Date) => void;
     onClearDragState?: () => void;
@@ -26,7 +25,6 @@ interface DayViewProps {
 }
 
 export function DayView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearDragState, onNewEvent, showNewEventButton = true }: DayViewProps) {
-    const router = useRouter();
     const { currentDate, events, filters, setFilters, view, setView, navigatePrevious, navigateNext, navigateToday } = useCalendar();
     const [dragStart, setDragStart] = useState<{ hour: number, minute: number } | null>(null);
     const [dragEnd, setDragEnd] = useState<{ hour: number, minute: number } | null>(null);
@@ -282,7 +280,7 @@ export function DayView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearD
                                                     key={item.uniqueKey || item.id}
                                                     onClick={(e) => {
                                                         e.stopPropagation();
-                                                        onEventClick(item);
+                                                        onEventClick(item, { x: e.clientX, y: e.clientY });
                                                     }}
                                                     className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-md text-xs font-medium text-gray-700 cursor-pointer hover:bg-gray-100 transition-colors"
                                                 >
@@ -305,7 +303,7 @@ export function DayView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearD
                                             {getSubscriptionsForDay().map((sub) => (
                                                 <div
                                                     key={sub.uniqueKey || sub.id}
-                                                    onClick={() => router.push('/dashboard/economy?tab=subscriptions')}
+                                                    onClick={(e) => onEventClick(sub, { x: e.clientX, y: e.clientY })}
                                                     className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-md text-xs font-medium text-gray-700 cursor-pointer hover:bg-gray-100 transition-colors"
                                                 >
                                                     <span className="truncate max-w-[120px]">{sub.title}</span>
@@ -448,7 +446,7 @@ export function DayView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearD
                                         key={event.uniqueKey || event.id}
                                         onClick={(e) => {
                                             e.stopPropagation();
-                                            onEventClick(event);
+                                            onEventClick(event, { x: e.clientX, y: e.clientY });
                                         }}
                                         className={className}
                                         style={style}

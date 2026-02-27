@@ -8,7 +8,6 @@ import {
   Plus,
   Video,
   Bell,
-  Calendar as CalendarIcon,
   Edit2,
   Trash2,
   Loader2,
@@ -42,6 +41,7 @@ interface DayDetailsDialogProps {
   onAddEvent: () => void;
   onEditEvent: (event: Event) => void;
   onDeleteEvent: (eventId: string) => void;
+  onEventClick?: (event: Event, position?: { x: number; y: number }) => void;
   canAddEvent?: boolean;
   canEditEvents?: boolean;
   canDeleteEvents?: boolean;
@@ -51,23 +51,17 @@ const EVENT_TYPE_CONFIG = {
   deadline: {
     label: "Deadline",
     icon: Clock,
-    bgColor: "bg-amber-50",
-    textColor: "text-amber-700",
-    borderColor: "border-amber-100",
+    dotColor: "bg-amber-400",
   },
   meeting: {
     label: "Meeting",
     icon: Users,
-    bgColor: "bg-emerald-50",
-    textColor: "text-emerald-700",
-    borderColor: "border-emerald-100",
+    dotColor: "bg-emerald-400",
   },
   reminder: {
     label: "Event",
     icon: Bell,
-    bgColor: "bg-gray-100",
-    textColor: "text-gray-700",
-    borderColor: "border-gray-200",
+    dotColor: "bg-blue-400",
   },
 } as const;
 
@@ -91,6 +85,7 @@ export function DayDetailsDialog({
   onAddEvent,
   onEditEvent,
   onDeleteEvent,
+  onEventClick,
   canAddEvent = true,
   canEditEvents = true,
   canDeleteEvents = true,
@@ -146,39 +141,47 @@ export function DayDetailsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px] p-0 overflow-hidden bg-white rounded-2xl border border-gray-100">
-        <header className="px-6 pt-6 pb-4 border-b border-gray-100">
-          <p className="text-[13px] text-gray-500 font-medium mb-1">
+      <DialogContent className="sm:max-w-[400px] p-0 overflow-hidden bg-white rounded-2xl border border-[#E4E7EB]">
+        <div className="px-5 pt-5 pb-3">
+          <p className="text-[11px] uppercase tracking-wider text-gray-400 font-medium">
             {format(date, "EEEE")}
           </p>
-          <DialogTitle className="text-xl font-semibold text-gray-900">
+          <DialogTitle className="text-base font-semibold text-gray-900 mt-0.5">
             {format(date, "MMMM d, yyyy")}
           </DialogTitle>
-        </header>
+        </div>
 
-        <div className="p-6 pt-4 space-y-4">
+        <div className="px-5 pb-5">
           {events.length === 0 ? (
             <EmptyState onAddEvent={onAddEvent} canAddEvent={canAddEvent} />
           ) : (
-            <EventList
-              events={events}
-              deletingId={deletingId}
-              onEdit={onEditEvent}
-              onDelete={handleDelete}
-              canEdit={canEditEvents}
-              canDelete={canDeleteEvents}
-            />
-          )}
+            <>
+              <div className="space-y-1 max-h-[360px] overflow-y-auto">
+                {events.map((event) => (
+                  <EventRow
+                    key={event.uniqueKey || event.id}
+                    event={event}
+                    isDeleting={deletingId === event.uniqueKey}
+                    onEdit={onEditEvent}
+                    onDelete={handleDelete}
+                    onClick={onEventClick}
+                    canEdit={canEditEvents}
+                    canDelete={canDeleteEvents}
+                  />
+                ))}
+              </div>
 
-          {events.length > 0 && canAddEvent && (
-            <Button
-              onClick={onAddEvent}
-              variant="outline"
-              className="w-full rounded-xl border-dashed border-gray-200 hover:border-gray-300 hover:bg-gray-50/50 text-gray-600"
-            >
-              <Plus className="mr-2 h-4 w-4" />
-              Add Event
-            </Button>
+              {canAddEvent && (
+                <Button
+                  onClick={onAddEvent}
+                  size="sm"
+                  className="w-full mt-3 rounded-lg bg-gray-900 text-white hover:bg-gray-800 text-[13px] h-9"
+                >
+                  <Plus className="mr-1.5 h-3.5 w-3.5" />
+                  Add event
+                </Button>
+              )}
+            </>
           )}
         </div>
       </DialogContent>
@@ -188,244 +191,124 @@ export function DayDetailsDialog({
 
 function EmptyState({ onAddEvent, canAddEvent = true }: { onAddEvent: () => void; canAddEvent?: boolean }) {
   return (
-    <div className="text-center py-12">
-      <div className="w-14 h-14 mx-auto mb-4 bg-gray-100 rounded-2xl flex items-center justify-center">
-        <CalendarIcon className="h-6 w-6 text-gray-400" />
-      </div>
-      <p className="text-gray-500 text-[13px] mb-4">No events scheduled</p>
+    <div className="text-center py-8">
+      <p className="text-gray-400 text-[13px] mb-4">No events on this day</p>
       {canAddEvent && (
         <Button
           onClick={onAddEvent}
           size="sm"
-          className="rounded-xl bg-gray-900 text-white hover:bg-gray-800"
+          className="rounded-lg bg-gray-900 text-white hover:bg-gray-800 text-[13px] h-8 px-3"
         >
-          <Plus className="mr-2 h-4 w-4" />
-          Add Event
+          <Plus className="mr-1.5 h-3.5 w-3.5" />
+          Add event
         </Button>
       )}
     </div>
   );
 }
 
-interface EventListProps {
-  events: Event[];
-  deletingId: string | null;
-  onEdit: (event: Event) => void;
-  onDelete: (eventId: string, eventType: string) => void;
-  canEdit?: boolean;
-  canDelete?: boolean;
-}
-
-function EventList({ events, deletingId, onEdit, onDelete, canEdit = true, canDelete = true }: EventListProps) {
-  return (
-    <div className="space-y-2 max-h-[400px] overflow-y-auto pr-1">
-      {events.map((event) => (
-        <EventCard
-          key={event.uniqueKey || event.id}
-          event={event}
-          isDeleting={deletingId === event.uniqueKey}
-          onEdit={onEdit}
-          onDelete={onDelete}
-          canEdit={canEdit}
-          canDelete={canDelete}
-        />
-      ))}
-    </div>
-  );
-}
-
-interface EventCardProps {
+interface EventRowProps {
   event: Event;
   isDeleting: boolean;
   onEdit: (event: Event) => void;
   onDelete: (eventId: string, eventType: string) => void;
+  onClick?: (event: Event, position?: { x: number; y: number }) => void;
   canEdit?: boolean;
   canDelete?: boolean;
 }
 
-function EventCard({ event, isDeleting, onEdit, onDelete, canEdit = true, canDelete = true }: EventCardProps) {
+function EventRow({ event, isDeleting, onEdit, onDelete, onClick, canEdit = true, canDelete = true }: EventRowProps) {
   const config = EVENT_TYPE_CONFIG[event.type];
-  const IconComponent = config.icon;
   const showActions = event.type === "reminder" && (canEdit || canDelete);
 
+  const timeStr = getTimeString(event);
+
   return (
-    <div className="p-4 rounded-xl border border-gray-100 bg-gray-50/50 hover:bg-gray-50 transition-all duration-200 group relative">
-      <div className="flex items-center justify-between mb-3">
-        <EventBadge
-          event={event}
-          config={config}
-          IconComponent={IconComponent}
-        />
-        {showActions && (
-          <EventActions
-            event={event}
-            isDeleting={isDeleting}
-            onEdit={onEdit}
-            onDelete={onDelete}
-            canEdit={canEdit}
-            canDelete={canDelete}
-          />
+    <div
+      className="flex items-start gap-3 px-2.5 py-2.5 rounded-lg hover:bg-gray-50 transition-colors group cursor-pointer"
+      onClick={(e) => onClick?.(event, { x: e.clientX, y: e.clientY })}
+    >
+      <div className={`w-2 h-2 rounded-full mt-[5px] shrink-0 ${event.color ? "" : config.dotColor}`} style={event.color ? { backgroundColor: event.color } : undefined} />
+      <div className="flex-1 min-w-0">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-medium text-gray-900 truncate">
+              {event.title}
+            </p>
+            <div className="flex items-center gap-2 mt-0.5">
+              <span className="text-[11px] text-gray-400 font-medium">{config.label}</span>
+              {timeStr && (
+                <>
+                  <span className="text-gray-300">·</span>
+                  <span className="text-[11px] text-gray-400">{timeStr}</span>
+                </>
+              )}
+            </div>
+          </div>
+          {showActions && (
+            <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+              {canEdit && (
+                <button
+                  type="button"
+                  className="h-6 w-6 flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-md transition-colors"
+                  onClick={(e) => { e.stopPropagation(); onEdit(event); }}
+                >
+                  <Edit2 className="h-3 w-3" />
+                </button>
+              )}
+              {canDelete && (
+                <button
+                  type="button"
+                  className="h-6 w-6 flex items-center justify-center text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors"
+                  onClick={(e) => { e.stopPropagation(); onDelete(event.uniqueKey, event.type); }}
+                  disabled={isDeleting}
+                >
+                  {isDeleting ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-3 w-3" />
+                  )}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        {event.description && (
+          <p className="text-[12px] text-gray-400 mt-1 line-clamp-1" style={{ overflowWrap: "anywhere" }}>
+            {event.description}
+          </p>
+        )}
+        {event.type === "meeting" && event.meet_link && (
+          <a
+            href={event.meet_link}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 px-2 py-0.5 rounded mt-1.5 transition-colors"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Video className="h-3 w-3" />
+            Join Meeting
+          </a>
+        )}
+        {event.type === "deadline" && event.status && (
+          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-600 mt-1.5">
+            {event.status}
+          </span>
         )}
       </div>
-
-      <h3 className="text-[15px] font-medium text-gray-900 mb-2">
-        {event.title}
-      </h3>
-
-      <EventDetails event={event} />
     </div>
   );
 }
 
-interface EventBadgeProps {
-  event: Event;
-  config: (typeof EVENT_TYPE_CONFIG)[keyof typeof EVENT_TYPE_CONFIG];
-  IconComponent: React.ComponentType<{ className?: string }>;
-}
-
-function EventBadge({ event, config, IconComponent }: EventBadgeProps) {
-  const customStyle = event.color
-    ? {
-      backgroundColor: `${event.color}15`,
-      color: event.color,
-      borderColor: `${event.color}30`,
-    }
-    : {};
-
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium ${config.bgColor} ${config.textColor} border ${config.borderColor}`}
-      style={event.type === "reminder" ? customStyle : undefined}
-    >
-      <IconComponent className="h-3 w-3" />
-      {config.label}
-    </span>
-  );
-}
-
-interface EventActionsProps {
-  event: Event;
-  isDeleting: boolean;
-  onEdit: (event: Event) => void;
-  onDelete: (eventId: string, eventType: string) => void;
-  canEdit?: boolean;
-  canDelete?: boolean;
-}
-
-function EventActions({
-  event,
-  isDeleting,
-  onEdit,
-  onDelete,
-  canEdit = true,
-  canDelete = true,
-}: EventActionsProps) {
-  return (
-    <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-      {canEdit && (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg"
-          onClick={() => onEdit(event)}
-          aria-label="Edit event"
-        >
-          <Edit2 className="h-3.5 w-3.5" />
-        </Button>
-      )}
-      {canDelete && (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg"
-          onClick={() => onDelete(event.uniqueKey, event.type)}
-          disabled={isDeleting}
-          aria-label="Delete event"
-        >
-          {isDeleting ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Trash2 className="h-3.5 w-3.5" />
-          )}
-        </Button>
-      )}
-    </div>
-  );
-}
-
-function EventDetails({ event }: { event: Event }) {
-  return (
-    <div className="space-y-2">
-      {event.type === "meeting" && <MeetingDetails event={event} />}
-      {event.type === "reminder" && <ReminderDetails event={event} />}
-      {event.type === "deadline" && <VideoDetails event={event} />}
-    </div>
-  );
-}
-
-function MeetingDetails({ event }: { event: Event }) {
-  if (!event.start_time || !event.end_time) return null;
-
-  return (
-    <>
-      <div className="flex items-center gap-2 text-[13px] text-gray-500">
-        <Clock className="h-3.5 w-3.5 text-gray-400" />
-        <span>
-          {format(parseISO(event.start_time), "h:mm a")} -{" "}
-          {format(parseISO(event.end_time), "h:mm a")}
-        </span>
-      </div>
-      {event.meet_link && (
-        <a
-          href={event.meet_link}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 px-3 py-2 text-[13px] font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors"
-        >
-          <Video className="h-4 w-4" />
-          Join Meeting
-        </a>
-      )}
-    </>
-  );
-}
-
-function ReminderDetails({ event }: { event: Event }) {
-  if (!event.event_date) return null;
-
-  return (
-    <>
-      <div className="flex items-center gap-2 text-[13px] text-gray-500">
-        <Clock className="h-3.5 w-3.5 text-gray-400" />
-        <span>
-          {event.all_day
-            ? "All day"
-            : format(parseISO(event.event_date), "h:mm a")}
-        </span>
-      </div>
-      {event.description && (
-        <p className="text-[13px] text-gray-600 bg-gray-100/50 px-3 py-2 rounded-xl leading-relaxed">
-          {event.description}
-        </p>
-      )}
-    </>
-  );
-}
-
-function VideoDetails({ event }: { event: Event }) {
-  if (!event.due_date) return null;
-
-  return (
-    <>
-      <div className="flex items-center gap-2 text-[13px] text-gray-500">
-        <Clock className="h-3.5 w-3.5 text-gray-400" />
-        <span>Due: {format(parseISO(event.due_date), "h:mm a")}</span>
-      </div>
-      {event.status && (
-        <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-medium bg-gray-100 text-gray-600">
-          {event.status}
-        </span>
-      )}
-    </>
-  );
+function getTimeString(event: Event): string | null {
+  if (event.type === "meeting" && event.start_time && event.end_time) {
+    return `${format(parseISO(event.start_time), "h:mm a")} – ${format(parseISO(event.end_time), "h:mm a")}`;
+  }
+  if (event.type === "reminder" && event.event_date) {
+    return event.all_day ? "All day" : format(parseISO(event.event_date), "h:mm a");
+  }
+  if (event.type === "deadline" && event.due_date) {
+    return `Due ${format(parseISO(event.due_date), "h:mm a")}`;
+  }
+  return null;
 }

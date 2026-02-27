@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { format, startOfWeek, endOfWeek, eachDayOfInterval, addHours, startOfDay, isSameDay, parseISO, addMinutes, differenceInMinutes, isBefore, isToday } from "date-fns";
 import { useCalendar, CalendarEvent } from "../calendar-context";
 import { ChevronLeft, ChevronRight, Plus, SlidersHorizontal, Check } from "lucide-react";
@@ -17,7 +16,7 @@ import {
 import { ClientOnly } from "@/components/ui/client-only";
 
 interface WeekViewProps {
-    onEventClick: (event: CalendarEvent) => void;
+    onEventClick: (event: CalendarEvent, position?: { x: number; y: number }) => void;
     onTimeSlotClick: (date: Date) => void;
     onRangeSelect?: (start: Date, end: Date) => void;
     onClearDragState?: () => void;
@@ -26,7 +25,6 @@ interface WeekViewProps {
 }
 
 export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClearDragState, onNewEvent, showNewEventButton = true }: WeekViewProps) {
-    const router = useRouter();
     const { currentDate, events, filters, setFilters, view, setView, navigatePrevious, navigateNext, navigateToday } = useCalendar();
     const [dragStart, setDragStart] = useState<{ day: Date, hour: number, minute: number } | null>(null);
     const [dragEnd, setDragEnd] = useState<{ day: Date, hour: number, minute: number } | null>(null);
@@ -168,7 +166,7 @@ export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClear
                 key={event.uniqueKey || event.id}
                 onClick={(e) => {
                     e.stopPropagation();
-                    onEventClick(event);
+                    onEventClick(event, { x: e.clientX, y: e.clientY });
                 }}
                 className={className}
                 style={style}
@@ -386,7 +384,7 @@ export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClear
                                                     key={item.uniqueKey || item.id}
                                                     onClick={(e) => {
                                                         e.stopPropagation();
-                                                        onEventClick(item);
+                                                        onEventClick(item, { x: e.clientX, y: e.clientY });
                                                     }}
                                                     className="px-2 py-1 bg-gray-50 border border-gray-200 rounded text-[10px] font-medium text-gray-700 truncate cursor-pointer hover:bg-gray-100 transition-colors"
                                                 >
@@ -421,7 +419,7 @@ export function WeekView({ onEventClick, onTimeSlotClick, onRangeSelect, onClear
                                                     key={sub.uniqueKey || sub.id}
                                                     onClick={(e) => {
                                                         e.stopPropagation();
-                                                        router.push('/dashboard/economy?tab=subscriptions');
+                                                        onEventClick(sub, { x: e.clientX, y: e.clientY });
                                                     }}
                                                     className="flex items-center gap-1.5 px-2 py-1 bg-gray-50 border border-gray-200 rounded text-[10px] font-medium text-gray-700 truncate cursor-pointer hover:bg-gray-100 transition-colors"
                                                 >

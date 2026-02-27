@@ -2,8 +2,9 @@
 
 import { useEffect, useState, createContext, useContext, useRef } from "react";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import { DashboardLayout } from "@/components/dashboard-layout";
+import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { BetaGate } from "@/components/auth/beta-gate";
 import { usePresence } from "@/hooks/use-presence";
 import { UploadProvider } from "@/contexts/upload-context";
@@ -90,7 +91,28 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     "loading" | "allowed" | "blocked"
   >("loading");
   const router = useRouter();
+  const pathname = usePathname();
   const isLoadingRef = useRef(false);
+  const { tier, loading: permissionsLoading } = useProjectPermissions(currentProjectId || null);
+
+  // Freelancers: show the dashboard home (My Cards, Inbox, etc.) as the first page when they enter the app.
+  // Do not redirect when they explicitly navigate to allowed pages (e.g. My Earnings at /dashboard/economy).
+  useEffect(() => {
+    if (authLoading || permissionsLoading || !currentProjectId) return;
+    if (tier !== "freelancer") return;
+    if (!pathname.startsWith("/dashboard")) return;
+    if (typeof window === "undefined") return;
+    const key = "freelancer_landing_done";
+    if (pathname === "/dashboard") {
+      sessionStorage.setItem(key, "1");
+      return;
+    }
+    // Allow freelancers to stay on My Earnings and other explicit nav targets
+    if (pathname === "/dashboard/economy") return;
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "1");
+    router.replace("/dashboard");
+  }, [authLoading, permissionsLoading, currentProjectId, tier, pathname, router]);
 
   useEffect(() => {
     async function loadData() {
@@ -145,6 +167,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
 
             setCurrentProjectId(initialProjectId);
             localStorage.setItem("selectedProjectId", initialProjectId);
+            window.dispatchEvent(new CustomEvent("projectChange", { detail: initialProjectId }));
           }
         }
 
@@ -191,6 +214,8 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
         <UploadProvider>
           <DashboardLayout
             userEmail=""
+            userName=""
+            userAvatarUrl=""
             projects={[]}
             currentProjectId=""
           >
@@ -239,6 +264,8 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
           <BetaGate userEmail={user?.email}>
             <DashboardLayout
               userEmail={user?.email || ""}
+              userName={user?.user_metadata?.full_name || ""}
+              userAvatarUrl={user?.user_metadata?.avatar_url || ""}
               projects={projects}
               currentProjectId={currentProjectId}
             >

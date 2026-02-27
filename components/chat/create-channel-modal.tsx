@@ -116,7 +116,7 @@ export function CreateChannelModal({
             >
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={loading || !name.trim()}>
+            <Button type="submit" size="sm" disabled={loading || !name.trim()} className="bg-gray-900 text-white hover:bg-gray-800">
               {loading && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
               Create
             </Button>

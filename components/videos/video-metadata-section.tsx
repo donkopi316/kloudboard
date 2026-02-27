@@ -30,6 +30,8 @@ interface VideoMetadataSectionProps {
   /** Current video status (e.g. "todo") so new checklist items appear in the current stage. */
   currentStatus?: string;
   onUpdate: () => void;
+  /** Permission check; when not provided, all sections are shown. */
+  can?: (permission: string) => boolean;
 }
 
 export function VideoMetadataSection({
@@ -39,6 +41,7 @@ export function VideoMetadataSection({
   dueDate,
   currentStatus,
   onUpdate,
+  can = () => true,
 }: VideoMetadataSectionProps) {
   const [labels, setLabels] = useState<VideoLabel[] | null>(null);
   const [assignedLabels, setAssignedLabels] = useState<any[] | null>(null);
@@ -563,7 +566,7 @@ export function VideoMetadataSection({
           </PopoverContent>
         </Popover>
 
-        { }
+        {can("board_set_deadlines") && (
         <Popover>
           <PopoverTrigger asChild>
             <Button
@@ -706,6 +709,7 @@ export function VideoMetadataSection({
             </div>
           </PopoverContent>
         </Popover>
+        )}
 
         { }
         <Popover open={isChecklistPopoverOpen} onOpenChange={setIsChecklistPopoverOpen}>
@@ -763,7 +767,7 @@ export function VideoMetadataSection({
           </PopoverContent>
         </Popover>
 
-        { }
+        {can("board_assign_members") && (
         <Popover>
           <PopoverTrigger asChild>
             <Button variant="outline" size="sm" className="h-8 border-[#E4E7EB] bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-300 rounded-lg">
@@ -817,10 +821,10 @@ export function VideoMetadataSection({
             </div>
           </PopoverContent>
         </Popover>
+        )}
       </div>
 
-      { }
-      {Array.isArray(assignees) && assignees.length > 0 && (
+      {can("board_assign_members") && Array.isArray(assignees) && assignees.length > 0 && (
         <div className="mb-4">
           <h4 className="text-sm font-semibold mb-2">Members</h4>
           <TooltipProvider delayDuration={200}>

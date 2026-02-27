@@ -25,112 +25,12 @@ interface VideoDetailModalProps {
   onSuccess: () => void;
   previewMode?: boolean;
   previewVariant?: 1 | 2 | 3; // 1: minimal, 2: with checklist, 3: full (checklist + attachments)
+  /** When provided, renders an "Open in Board" button in the header. */
+  onOpenInBoard?: () => void;
+  /** Permission check; when not provided, all actions are allowed (e.g. preview). */
+  can?: (permission: string) => boolean;
 }
 
-// Mock data for preview mode - Variant 1: Minimal (no checklist, no attachments)
-const MOCK_VIDEO_MINIMAL: VideoWithDetails = {
-  id: "preview-1",
-  project_id: "mock",
-  title: "Update brand colors",
-  description: "Review and update the primary and secondary brand colors across all marketing materials.",
-  status: "Todo",
-  due_date: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
-  created_at: new Date().toISOString(),
-  updated_at: new Date().toISOString(),
-  custom_fields: {},
-  is_archived: false,
-  checklist_items: [],
-  financials: [],
-  attachments: [],
-  labels: [
-    { id: "l1", video_id: "preview-1", label_id: "lb1", created_at: "", label: { id: "lb1", name: "Branding", color: "#8B5CF6", project_id: "mock", created_at: "" } },
-  ],
-  assignees: [
-    { id: "as1", video_id: "preview-1", user_id: "u1", assigned_at: "", user: { id: "u1", email: "sarah@example.com", full_name: "Sarah Miller" } },
-  ],
-};
-
-// Mock data for preview mode - Variant 2: With checklist (no attachments)
-const MOCK_VIDEO_CHECKLIST: VideoWithDetails = {
-  id: "preview-2",
-  project_id: "mock",
-  title: "Implement user authentication",
-  description: "Set up secure user authentication flow with email/password and social login options.",
-  status: "In Progress",
-  due_date: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString(),
-  created_at: new Date().toISOString(),
-  updated_at: new Date().toISOString(),
-  custom_fields: {},
-  is_archived: false,
-  checklist_items: [
-    { id: "c1", video_id: "preview-2", title: "Set up authentication provider", is_completed: true, order_index: 0, created_at: "", updated_at: "", stage_name: "In Progress" } as any,
-    { id: "c2", video_id: "preview-2", title: "Create login form component", is_completed: true, order_index: 1, created_at: "", updated_at: "", stage_name: "In Progress" } as any,
-    { id: "c3", video_id: "preview-2", title: "Add password reset flow", is_completed: false, order_index: 2, created_at: "", updated_at: "", stage_name: "In Progress" } as any,
-    { id: "c4", video_id: "preview-2", title: "Implement social login", is_completed: false, order_index: 3, created_at: "", updated_at: "", stage_name: "In Progress" } as any,
-    { id: "c5", video_id: "preview-2", title: "Add session management", is_completed: false, order_index: 4, created_at: "", updated_at: "", stage_name: "In Progress" } as any,
-  ],
-  financials: [],
-  attachments: [],
-  labels: [
-    { id: "l1", video_id: "preview-2", label_id: "lb1", created_at: "", label: { id: "lb1", name: "Backend", color: "#10B981", project_id: "mock", created_at: "" } },
-    { id: "l2", video_id: "preview-2", label_id: "lb2", created_at: "", label: { id: "lb2", name: "Security", color: "#EF4444", project_id: "mock", created_at: "" } },
-  ],
-  assignees: [
-    { id: "as1", video_id: "preview-2", user_id: "u2", assigned_at: "", user: { id: "u2", email: "james@example.com", full_name: "James Wilson" } },
-  ],
-};
-
-// Mock data for preview mode - Variant 3: Full (with checklist and attachments)
-const MOCK_VIDEO_FULL: VideoWithDetails = {
-  id: "preview-3",
-  project_id: "mock",
-  title: "Design homepage hero section",
-  description: "Create a compelling hero section with clear value proposition, animated elements, and strong call-to-action buttons.",
-  status: "In Progress",
-  due_date: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-  created_at: new Date().toISOString(),
-  updated_at: new Date().toISOString(),
-  custom_fields: {},
-  is_archived: false,
-  checklist_items: [
-    { id: "c1", video_id: "preview-3", title: "Research competitor designs", is_completed: true, order_index: 0, created_at: "", updated_at: "", stage_name: "In Progress" } as any,
-    { id: "c2", video_id: "preview-3", title: "Create wireframes", is_completed: true, order_index: 1, created_at: "", updated_at: "", stage_name: "In Progress" } as any,
-    { id: "c3", video_id: "preview-3", title: "Design high-fidelity mockup", is_completed: false, order_index: 2, created_at: "", updated_at: "", stage_name: "In Progress" } as any,
-    { id: "c4", video_id: "preview-3", title: "Get feedback from team", is_completed: false, order_index: 3, created_at: "", updated_at: "", stage_name: "In Progress" } as any,
-  ],
-  financials: [],
-  attachments: [
-    { id: "a1", video_id: "preview-3", name: "hero-wireframe.png", file_url: "https://images.unsplash.com/photo-1561070791-2526d30994b5?w=400&h=300&fit=crop", file_type: "image", created_at: new Date().toISOString(), uploaded_by: "u1", is_cover: false },
-    { id: "a2", video_id: "preview-3", name: "brand-guidelines.pdf", file_url: "#", file_type: "document", created_at: new Date().toISOString(), uploaded_by: "u1", is_cover: false },
-  ],
-  labels: [
-    { id: "l1", video_id: "preview-3", label_id: "lb1", created_at: "", label: { id: "lb1", name: "Design", color: "#8B5CF6", project_id: "mock", created_at: "" } },
-    { id: "l2", video_id: "preview-3", label_id: "lb2", created_at: "", label: { id: "lb2", name: "High Priority", color: "#EF4444", project_id: "mock", created_at: "" } },
-  ],
-  assignees: [
-    { id: "as1", video_id: "preview-3", user_id: "u1", assigned_at: "", user: { id: "u1", email: "alex@example.com", full_name: "Alex Chen" } },
-  ],
-};
-
-// Helper to get mock video by variant
-const getMockVideo = (variant: number): VideoWithDetails => {
-  switch (variant) {
-    case 1:
-      return MOCK_VIDEO_MINIMAL;
-    case 2:
-      return MOCK_VIDEO_CHECKLIST;
-    case 3:
-    default:
-      return MOCK_VIDEO_FULL;
-  }
-};
-
-const MOCK_STAGES: KanbanStage[] = [
-  { id: "1", project_id: "mock", board_id: "mock-board", name: "Todo", color: "#6B7280", order_index: 0, created_at: "", updated_at: "" },
-  { id: "2", project_id: "mock", board_id: "mock-board", name: "In Progress", color: "#3B82F6", order_index: 1, created_at: "", updated_at: "" },
-  { id: "3", project_id: "mock", board_id: "mock-board", name: "Review", color: "#8B5CF6", order_index: 2, created_at: "", updated_at: "" },
-  { id: "4", project_id: "mock", board_id: "mock-board", name: "Done", color: "#10B981", order_index: 3, created_at: "", updated_at: "" },
-];
 
 export function VideoDetailModal({
   open,
@@ -140,10 +40,12 @@ export function VideoDetailModal({
   onSuccess,
   previewMode = false,
   previewVariant = 3,
+  onOpenInBoard,
+  can = () => true,
 }: VideoDetailModalProps) {
   const [video, setVideo] = useState<VideoWithDetails | null>(null);
   const [stages, setStages] = useState<KanbanStage[]>([]);
-  const [newChecklistItem, setNewChecklistItem] = useState("");
+  const [newChecklistItem, setNewChecklistItem] = useState<Record<string, string>>({});
   const [isEditingDescription, setIsEditingDescription] = useState(false);
   const [description, setDescription] = useState("");
   const [newFinancial, setNewFinancial] = useState({
@@ -156,6 +58,8 @@ export function VideoDetailModal({
   const [teamMembers, setTeamMembers] = useState<any[]>([]);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [pendingChecklistDelete, setPendingChecklistDelete] = useState<{ header: VideoChecklistItem | null; items: VideoChecklistItem[] } | null>(null);
+  const [isDeletingChecklist, setIsDeletingChecklist] = useState(false);
   const [showCompletionModal, setShowCompletionModal] = useState(false);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [editingTitleValue, setEditingTitleValue] = useState("");
@@ -165,16 +69,10 @@ export function VideoDetailModal({
   useEffect(() => {
     if (open && videoId) {
       if (previewMode) {
-        // Use mock data in preview mode based on variant
-        const mockVideo = getMockVideo(previewVariant);
-        setVideo(mockVideo);
-        setDescription(mockVideo.description || "");
-        setStages(MOCK_STAGES);
-        setTeamMembers([
-          { user_id: "u1", email: "alex@example.com", full_name: "Alex Chen" },
-          { user_id: "u2", email: "sarah@example.com", full_name: "Sarah Miller" },
-          { user_id: "u3", email: "james@example.com", full_name: "James Wilson" },
-        ]);
+        // Preview mode - no data to show
+        setVideo(null);
+        setStages([]);
+        setTeamMembers([]);
       } else {
         fetchVideo();
         fetchStages();
@@ -379,8 +277,9 @@ export function VideoDetailModal({
     }
   };
 
-  const handleAddChecklistItem = async () => {
-    if (!video || !newChecklistItem.trim()) return;
+  const handleAddChecklistItem = async (headerId: string) => {
+    const itemText = newChecklistItem[headerId]?.trim();
+    if (!video || !itemText) return;
 
     try {
       const response = await apiFetch(
@@ -388,13 +287,16 @@ export function VideoDetailModal({
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ title: newChecklistItem.trim() }),
+          body: JSON.stringify({
+            title: itemText,
+            stage_name: video.status || "default",
+          }),
           credentials: "include",
         }
       );
 
       if (response.ok) {
-        setNewChecklistItem("");
+        setNewChecklistItem((prev) => ({ ...prev, [headerId]: "" }));
         handleVideoUpdated();
       }
     } catch (error) {
@@ -416,6 +318,34 @@ export function VideoDetailModal({
       }
     } catch (error) {
       console.error("Error deleting checklist item:", error);
+    }
+  };
+
+  const handleDeleteChecklist = (header: VideoChecklistItem | null, items: VideoChecklistItem[]) => {
+    setPendingChecklistDelete({ header, items });
+  };
+
+  const confirmDeleteChecklist = async () => {
+    if (!video || !pendingChecklistDelete) return;
+
+    try {
+      setIsDeletingChecklist(true);
+      const { header, items } = pendingChecklistDelete;
+      const allIds = [...items.map((i) => i.id), ...(header ? [header.id] : [])];
+      for (const id of allIds) {
+        await apiFetch(
+          `/api/projects/${projectId}/videos/${video.id}/checklist/${id}`,
+          { method: "DELETE", credentials: "include" }
+        );
+      }
+      setPendingChecklistDelete(null);
+      handleVideoUpdated();
+      toast({ title: "Checklist deleted" });
+    } catch (error) {
+      console.error("Error deleting checklist:", error);
+      toast({ title: "Failed to delete checklist", variant: "destructive" });
+    } finally {
+      setIsDeletingChecklist(false);
     }
   };
 
@@ -606,8 +536,9 @@ export function VideoDetailModal({
 
   const financialSummary = video ? calculateFinancialSummary() : { income: 0, expenses: 0, net: 0 };
   const currentStageItems = video?.checklist_items?.filter((i: any) => i.stage_name === video.status) || [];
-  const completedItems = currentStageItems.filter((i) => i.is_completed).length;
-  const totalItems = currentStageItems.length;
+  const currentStageTaskItems = currentStageItems.filter((i: any) => !i.is_header);
+  const completedItems = currentStageTaskItems.filter((i) => i.is_completed).length;
+  const totalItems = currentStageTaskItems.length;
 
   const [showStatusDropdown, setShowStatusDropdown] = useState(false);
   const [activeRightTab, setActiveRightTab] = useState<"activity" | "chat">("activity");
@@ -631,7 +562,7 @@ export function VideoDetailModal({
     setShowStatusDropdown(false);
   };
 
-  const hasChecklist = totalItems > 0;
+  const hasChecklist = currentStageItems.length > 0;
   const hasAttachments = video?.attachments && video.attachments.length > 0;
 
   const currentStage = stages.find((s) => s.name === video?.status);
@@ -645,10 +576,70 @@ export function VideoDetailModal({
         </DialogHeader>
 
         {!video ? (
-          <div className="p-8 space-y-4">
-            <div className="h-5 w-20 bg-gray-100 rounded-full animate-pulse" />
-            <div className="h-8 w-3/4 bg-gray-100 rounded animate-pulse" />
-            <div className="h-24 w-full bg-gray-50 rounded-lg animate-pulse mt-6" />
+          <div className="flex flex-col max-h-[85vh]">
+            {/* Header skeleton */}
+            <div className="px-6 pt-5 pb-4 border-b border-gray-100">
+              <div className="flex items-center gap-3">
+                <div className="h-8 w-24 bg-gray-100 rounded-full animate-pulse" />
+                <div className="h-7 w-48 bg-gray-100 rounded-lg animate-pulse" />
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto">
+              <div className="flex">
+                {/* Left column skeleton */}
+                <div className="flex-1 p-6 space-y-6">
+                  {/* Properties card */}
+                  <div className="bg-gray-50/80 rounded-xl border border-gray-100 p-4 space-y-3">
+                    <div className="flex gap-2">
+                      {[1, 2, 3, 4].map((i) => (
+                        <div key={i} className="h-8 w-20 bg-gray-200/60 rounded-md animate-pulse" />
+                      ))}
+                    </div>
+                    <div className="h-4 w-32 bg-gray-200/60 rounded animate-pulse" />
+                    <div className="h-4 w-20 bg-gray-200/60 rounded animate-pulse" />
+                  </div>
+                  {/* Checklist skeleton */}
+                  <div>
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="h-3 w-20 bg-gray-200/60 rounded animate-pulse" />
+                      <div className="flex items-center gap-2">
+                        <div className="w-24 h-1.5 bg-gray-200 rounded-full animate-pulse" />
+                        <div className="h-3 w-8 bg-gray-200/60 rounded animate-pulse" />
+                      </div>
+                    </div>
+                    <div className="bg-gray-50/80 rounded-xl border border-gray-100 overflow-hidden">
+                      {[1, 2, 3].map((i) => (
+                        <div key={i} className="flex items-center gap-3 py-2.5 px-3 border-b border-gray-100 last:border-0">
+                          <div className="w-[18px] h-[18px] rounded border-2 border-gray-200 animate-pulse" />
+                          <div className="h-3.5 bg-gray-200/60 rounded animate-pulse" style={{ width: `${50 + i * 15}%` }} />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  {/* Attachments skeleton */}
+                  <div>
+                    <div className="h-3 w-24 bg-gray-200/60 rounded animate-pulse mb-3" />
+                    <div className="h-28 bg-gray-50/80 rounded-xl border border-gray-100 border-dashed animate-pulse" />
+                  </div>
+                </div>
+                {/* Right column skeleton */}
+                <div className="w-[340px] border-l border-gray-100 bg-gray-50/50 flex-shrink-0 p-5 space-y-4">
+                  <div className="flex gap-1 bg-gray-100 rounded-lg p-1">
+                    <div className="flex-1 h-7 bg-white rounded-md animate-pulse" />
+                    <div className="flex-1 h-7 bg-transparent rounded-md" />
+                  </div>
+                  {[1, 2, 3].map((i) => (
+                    <div key={i} className="flex gap-2.5">
+                      <div className="h-6 w-6 rounded-full bg-gray-200/60 animate-pulse flex-shrink-0" />
+                      <div className="flex-1 space-y-1.5">
+                        <div className="h-3 w-3/4 bg-gray-200/60 rounded animate-pulse" />
+                        <div className="h-2.5 w-1/4 bg-gray-200/60 rounded animate-pulse" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
         ) : (
           <div className="flex flex-col max-h-[85vh]">
@@ -659,10 +650,16 @@ export function VideoDetailModal({
                 <div className="relative flex-shrink-0" ref={statusDropdownRef}>
                   <button
                     onClick={() => setShowStatusDropdown(!showStatusDropdown)}
-                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-gray-200 bg-white hover:bg-gray-50 shadow-sm transition-all"
+                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border shadow-sm transition-all ${video.completed_at
+                        ? "border-green-200 bg-green-50 hover:bg-green-100"
+                        : "border-gray-200 bg-white hover:bg-gray-50"
+                      }`}
                   >
-                    <span className="text-[12px] font-medium text-gray-700">{video.status}</span>
-                    <ChevronDown className="h-3.5 w-3.5 text-gray-400" />
+                    {video.completed_at && (
+                      <CheckCircle2 className="h-3.5 w-3.5 text-green-600 fill-green-100" />
+                    )}
+                    <span className={`text-[12px] font-medium ${video.completed_at ? "text-green-700" : "text-gray-700"}`}>{video.status}</span>
+                    <ChevronDown className={`h-3.5 w-3.5 ${video.completed_at ? "text-green-400" : "text-gray-400"}`} />
                   </button>
 
                   {showStatusDropdown && stages.length > 0 && (
@@ -752,17 +749,17 @@ export function VideoDetailModal({
                 )}
 
                 {/* Actions */}
-                <div className="flex items-center gap-1 flex-shrink-0">
+                <div className="flex items-center gap-1 flex-shrink-0 ml-auto">
+                  {onOpenInBoard && (
+                    <button
+                      onClick={() => onOpenInBoard()}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 transition-colors"
+                    >
+                      Open in Board &rarr;
+                    </button>
+                  )}
                   {!previewMode && (
                     <>
-                      <button
-                        onClick={() => setShowCompletionModal(true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium text-gray-600 hover:bg-green-50 hover:text-green-700 transition-colors"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        Complete
-                      </button>
-                      <div className="w-px h-4 bg-gray-200 mx-0.5" />
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <button className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors">
@@ -770,11 +767,16 @@ export function VideoDetailModal({
                           </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-48">
-                          <DropdownMenuItem onClick={() => setShowCompletionModal(true)}>
-                            <CheckCircle2 className="h-4 w-4 mr-2" />
-                            Mark as complete
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
+                          {!video?.completed_at && can("board_complete_video") && (
+                            <>
+                              <DropdownMenuItem onClick={() => setShowCompletionModal(true)}>
+                                <CheckCircle2 className="h-4 w-4 mr-2" />
+                                Mark as complete
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                            </>
+                          )}
+                          {can("board_delete_video") && (
                           <DropdownMenuItem
                             onClick={() => setShowDeleteConfirm(true)}
                             className="text-red-600 focus:text-red-600 focus:bg-red-50"
@@ -782,6 +784,7 @@ export function VideoDetailModal({
                             <Trash2 className="h-4 w-4 mr-2" />
                             Delete
                           </DropdownMenuItem>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </>
@@ -809,6 +812,7 @@ export function VideoDetailModal({
                       dueDate={video.due_date}
                       currentStatus={video.status}
                       onUpdate={handleVideoUpdated}
+                      can={can}
                     />
 
                     {/* Description row */}
@@ -857,98 +861,143 @@ export function VideoDetailModal({
                     </div>
                   </div>
 
-                  {/* Checklist */}
-                  {hasChecklist && (
-                    <div>
-                      <div className="flex items-center justify-between mb-3">
-                        <h3 className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
-                          Checklist
-                        </h3>
-                        <div className="flex items-center gap-2">
-                          <div className="w-24 bg-gray-200 rounded-full h-1.5">
-                            <div
-                              className="bg-blue-500 h-1.5 rounded-full transition-all duration-300"
-                              style={{ width: `${totalItems > 0 ? (completedItems / totalItems) * 100 : 0}%` }}
-                            />
-                          </div>
-                          <span className="text-[11px] text-gray-500 font-medium tabular-nums">
-                            {completedItems}/{totalItems}
-                          </span>
-                        </div>
-                      </div>
+                  {/* Checklists */}
+                  {hasChecklist && (() => {
+                    // Group items by header: items between two headers belong to the preceding header
+                    const groups: { header: VideoChecklistItem | null; items: VideoChecklistItem[] }[] = [];
+                    let currentGroup: { header: VideoChecklistItem | null; items: VideoChecklistItem[] } = { header: null, items: [] };
 
-                      <div className="bg-gray-50/80 rounded-xl border border-gray-100 overflow-hidden">
-                        <div className="divide-y divide-gray-100">
-                          {video.checklist_items
-                            ?.filter((item: any) => item.stage_name === video.status)
-                            .map((item) => (
-                              <div
-                                key={item.id}
-                                className="flex items-center gap-3 py-2.5 px-3 hover:bg-white group transition-colors"
-                              >
-                                <button
-                                  onClick={() => handleToggleChecklistItem(item)}
-                                  className="flex-shrink-0"
-                                >
-                                  <div className={`w-[18px] h-[18px] rounded flex items-center justify-center transition-all ${item.is_completed
-                                    ? 'bg-blue-500'
-                                    : 'border-2 border-gray-300 hover:border-blue-400'
-                                    }`}>
-                                    {item.is_completed && (
-                                      <Check className="h-3 w-3 text-white stroke-[3]" />
-                                    )}
+                    for (const item of currentStageItems) {
+                      if ((item as any).is_header) {
+                        if (currentGroup.header || currentGroup.items.length > 0) {
+                          groups.push(currentGroup);
+                        }
+                        currentGroup = { header: item, items: [] };
+                      } else {
+                        currentGroup.items.push(item);
+                      }
+                    }
+                    if (currentGroup.header || currentGroup.items.length > 0) {
+                      groups.push(currentGroup);
+                    }
+
+                    return (
+                      <div className="space-y-5">
+                        {groups.map((group) => {
+                          const headerId = group.header?.id || "default";
+                          const groupTitle = group.header?.title || "Checklist";
+                          const groupCompleted = group.items.filter((i) => i.is_completed).length;
+                          const groupTotal = group.items.length;
+
+                          return (
+                            <div key={headerId}>
+                              <div className="flex items-center justify-between mb-3 group/header">
+                                <h3 className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
+                                  {groupTitle}
+                                </h3>
+                                <div className="flex items-center gap-2">
+                                  {groupTotal > 0 && (
+                                    <>
+                                      <div className="w-24 bg-gray-200 rounded-full h-1.5">
+                                        <div
+                                          className="bg-blue-500 h-1.5 rounded-full transition-all duration-300"
+                                          style={{ width: `${(groupCompleted / groupTotal) * 100}%` }}
+                                        />
+                                      </div>
+                                      <span className="text-[11px] text-gray-500 font-medium tabular-nums">
+                                        {groupCompleted}/{groupTotal}
+                                      </span>
+                                    </>
+                                  )}
+                                  {!previewMode && (
+                                    <button
+                                      onClick={() => handleDeleteChecklist(group.header, group.items)}
+                                      className="p-1 rounded-md text-gray-300 hover:text-red-500 hover:bg-red-50 opacity-0 group-hover/header:opacity-100 transition-all"
+                                      title="Delete checklist"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="bg-gray-50/80 rounded-xl border border-gray-100 overflow-hidden">
+                                <div className="divide-y divide-gray-100">
+                                  {group.items.map((item) => (
+                                    <div
+                                      key={item.id}
+                                      className="flex items-center gap-3 py-2.5 px-3 hover:bg-white group/item transition-colors"
+                                    >
+                                      <button
+                                        onClick={() => handleToggleChecklistItem(item)}
+                                        className="flex-shrink-0"
+                                      >
+                                        <div className={`w-[18px] h-[18px] rounded flex items-center justify-center transition-all ${item.is_completed
+                                          ? 'bg-blue-500'
+                                          : 'border-2 border-gray-300 hover:border-blue-400'
+                                          }`}>
+                                          {item.is_completed && (
+                                            <Check className="h-3 w-3 text-white stroke-[3]" />
+                                          )}
+                                        </div>
+                                      </button>
+                                      <span
+                                        className={`text-[13px] flex-1 ${item.is_completed ? "line-through text-gray-400" : "text-gray-700"
+                                          }`}
+                                      >
+                                        {item.title}
+                                      </span>
+                                      {!previewMode && (
+                                        <button
+                                          onClick={() => handleDeleteChecklistItem(item.id)}
+                                          className="p-1.5 rounded-md text-gray-300 hover:text-red-500 hover:bg-red-50 opacity-0 group-hover/item:opacity-100 transition-all"
+                                          title="Remove task"
+                                        >
+                                          <Trash2 className="h-3.5 w-3.5" />
+                                        </button>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+
+                                {group.items.length === 0 && (
+                                  <div className="text-center py-6">
+                                    <p className="text-[12px] text-gray-400">No tasks yet</p>
                                   </div>
-                                </button>
-                                <span
-                                  className={`text-[13px] flex-1 ${item.is_completed ? "line-through text-gray-400" : "text-gray-700"
-                                    }`}
-                                >
-                                  {item.title}
-                                </span>
+                                )}
+
                                 {!previewMode && (
-                                  <button
-                                    onClick={() => handleDeleteChecklistItem(item.id)}
-                                    className="p-1 text-gray-300 hover:text-gray-500 opacity-0 group-hover:opacity-100 transition-opacity"
-                                  >
-                                    <X className="h-3.5 w-3.5" />
-                                  </button>
+                                  <div className="flex items-center gap-2 p-3 bg-white border-t border-gray-100">
+                                    <Input
+                                      placeholder="Add a task..."
+                                      value={newChecklistItem[headerId] || ""}
+                                      onChange={(e) =>
+                                        setNewChecklistItem((prev) => ({ ...prev, [headerId]: e.target.value }))
+                                      }
+                                      onKeyDown={(e) => {
+                                        if (e.key === "Enter") {
+                                          handleAddChecklistItem(headerId);
+                                        }
+                                      }}
+                                      className="h-8 text-[13px] bg-gray-50 border-gray-200 placeholder:text-gray-400 focus:bg-white flex-1"
+                                    />
+                                    <Button
+                                      onClick={() => handleAddChecklistItem(headerId)}
+                                      disabled={!newChecklistItem[headerId]?.trim()}
+                                      size="sm"
+                                      className="h-8 px-3 bg-gray-900 hover:bg-gray-800 text-white disabled:bg-gray-200 disabled:text-gray-400"
+                                    >
+                                      <Plus className="h-3.5 w-3.5" />
+                                    </Button>
+                                  </div>
                                 )}
                               </div>
-                            ))}
-                        </div>
-
-                        {video.checklist_items?.filter((item: any) => item.stage_name === video.status).length === 0 && (
-                          <div className="text-center py-6">
-                            <p className="text-[12px] text-gray-400">No tasks for this stage</p>
-                          </div>
-                        )}
-
-                        {!previewMode && (
-                          <div className="flex items-center gap-2 p-3 bg-white border-t border-gray-100">
-                            <Input
-                              placeholder="Add a task..."
-                              value={newChecklistItem}
-                              onChange={(e) => setNewChecklistItem(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                  handleAddChecklistItem();
-                                }
-                              }}
-                              className="h-8 text-[13px] bg-gray-50 border-gray-200 placeholder:text-gray-400 focus:bg-white flex-1"
-                            />
-                            <Button
-                              onClick={handleAddChecklistItem}
-                              disabled={!newChecklistItem.trim()}
-                              size="sm"
-                              className="h-8 px-3 bg-gray-900 hover:bg-gray-800 text-white disabled:bg-gray-200 disabled:text-gray-400"
-                            >
-                              <Plus className="h-3.5 w-3.5" />
-                            </Button>
-                          </div>
-                        )}
+                            </div>
+                          );
+                        })}
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   {/* Attachments */}
                   <div>
@@ -1004,6 +1053,7 @@ export function VideoDetailModal({
                       onChange={handleVideoUpdated}
                       mode={activeRightTab}
                       activityRefreshKey={activityRefreshKey}
+                      teamMembers={teamMembers}
                     />
                   </div>
 
@@ -1060,11 +1110,46 @@ export function VideoDetailModal({
             </Button>
             <Button
               size="sm"
-              variant="destructive"
+              className="bg-red-600 text-white hover:bg-red-700 shadow-sm"
               onClick={handleDeleteVideo}
               disabled={isDeleting}
             >
               {isDeleting && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              Delete
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Checklist Confirmation */}
+      <Dialog open={!!pendingChecklistDelete} onOpenChange={(open) => { if (!open) setPendingChecklistDelete(null); }}>
+        <DialogContent className="sm:max-w-[400px] p-0 gap-0 border-gray-200 rounded-xl shadow-xl">
+          <DialogHeader className="px-5 pt-5 pb-0">
+            <DialogTitle className="text-base font-semibold text-gray-900">Delete checklist</DialogTitle>
+            <DialogDescription className="text-sm text-gray-500 mt-1">
+              Are you sure you want to delete &apos;{pendingChecklistDelete?.header?.title || "Checklist"}&apos;
+              {(pendingChecklistDelete?.items.length ?? 0) > 0
+                ? ` and its ${pendingChecklistDelete?.items.length} task${pendingChecklistDelete?.items.length === 1 ? "" : "s"}`
+                : ""}
+              ? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="px-5 py-4 flex justify-end gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setPendingChecklistDelete(null)}
+              disabled={isDeletingChecklist}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              className="bg-red-600 text-white hover:bg-red-700 shadow-sm"
+              onClick={confirmDeleteChecklist}
+              disabled={isDeletingChecklist}
+            >
+              {isDeletingChecklist && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
               Delete
             </Button>
           </div>

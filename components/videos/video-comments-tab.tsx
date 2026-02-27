@@ -6,10 +6,24 @@ import { apiFetch } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { AvatarImage } from "@/components/ui/avatar-image";
 import { useToast } from "@/hooks/use-toast";
 import { User } from "lucide-react";
 import { VideoComment, VideoActivityLog } from "@/lib/types/video.types";
 import { cn } from "@/lib/utils";
+
+interface TeamMember {
+  user_id: string;
+  email?: string;
+  full_name?: string | null;
+  avatar_url?: string | null;
+  user?: {
+    id?: string;
+    email?: string;
+    full_name?: string;
+    avatar_url?: string;
+  };
+}
 
 interface VideoCommentsTabProps {
   projectId: string;
@@ -18,13 +32,14 @@ interface VideoCommentsTabProps {
   mode?: "activity" | "chat";
   /** When this value changes, activity list is refetched (e.g. after move, add attachment, etc.) */
   activityRefreshKey?: number;
+  teamMembers?: TeamMember[];
 }
 
 type ActivityItem =
   | { type: "comment"; data: VideoComment; date: Date }
   | { type: "log"; data: VideoActivityLog; date: Date };
 
-export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activity", activityRefreshKey }: VideoCommentsTabProps) {
+export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activity", activityRefreshKey, teamMembers = [] }: VideoCommentsTabProps) {
   const [comments, setComments] = useState<VideoComment[]>([]);
   const [logs, setLogs] = useState<VideoActivityLog[]>([]);
   const [newComment, setNewComment] = useState("");
@@ -166,6 +181,20 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
     setNewComment("");
   };
 
+  // Resolve user info by merging log.user with teamMembers data
+  const resolveUser = (userId: string, logUser?: { id: string; email?: string; full_name?: string; avatar_url?: string }) => {
+    const member = teamMembers.find((m) => m.user_id === userId);
+    const memberAvatar = member?.avatar_url || member?.user?.avatar_url;
+    const memberName = member?.full_name || member?.user?.full_name;
+    const memberEmail = member?.email || member?.user?.email;
+    return {
+      id: userId,
+      email: logUser?.email || memberEmail || undefined,
+      full_name: logUser?.full_name || memberName || undefined,
+      avatar_url: logUser?.avatar_url || memberAvatar || undefined,
+    };
+  };
+
   const renderLogMessage = (log: VideoActivityLog) => {
     const { action_type, details } = log;
     const d = details || {};
@@ -299,17 +328,19 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
           </p>
         ) : (
           activityItems.map((log) => {
-            const user = log.user;
-            const userName = user?.full_name || user?.email || "Unknown";
-            const userInitials = (userName[0] || "U").toUpperCase();
+            const user = resolveUser(log.user_id, log.user);
+            const userName = user.full_name || user.email || "Unknown";
 
             return (
               <div key={log.id} className="flex gap-2.5">
-                <Avatar className="h-6 w-6 mt-0.5 flex-shrink-0">
-                  <AvatarFallback className="text-[9px] font-medium bg-gray-100 text-gray-500">
-                    {userInitials}
-                  </AvatarFallback>
-                </Avatar>
+                <div className="mt-0.5 flex-shrink-0">
+                  <AvatarImage
+                    src={user.avatar_url}
+                    alt={userName}
+                    fallbackText={userName}
+                    size="xs"
+                  />
+                </div>
                 <div className="flex-1 min-w-0">
                   <div className="text-[12px] text-gray-600 leading-relaxed">
                     <span className="font-medium text-gray-800">{userName}</span>

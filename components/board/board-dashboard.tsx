@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Upload, LayoutGrid } from "lucide-react";
+import { Plus, Upload, LayoutGrid, CheckCircle, PlusCircle } from "lucide-react";
+import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { Board } from "@/lib/types/video.types";
 import { BoardCard } from "./board-card";
+import { useBoardTracking } from "@/hooks/use-board-tracking";
 import { apiFetch } from "@/lib/api-client";
 
 export interface BoardMember {
@@ -35,6 +37,7 @@ export function BoardDashboard({
 }: BoardDashboardProps) {
   // Per-board member IDs: { boardId -> Set<userId> }
   const [boardMemberMap, setBoardMemberMap] = useState<Record<string, Set<string>>>({});
+  const { stats, recentActivity } = useBoardTracking(projectId, boards);
 
   useEffect(() => {
     if (!projectId || boards.length === 0) return;
@@ -135,6 +138,7 @@ export function BoardDashboard({
                 onSelect={onSelectBoard}
                 onSettings={onEditBoard}
                 members={getBoardMembers(board)}
+                stats={stats.find(s => s.boardId === board.id)}
               />
             </div>
           ))}
@@ -149,6 +153,53 @@ export function BoardDashboard({
               <span className="text-[13px] font-medium">New board</span>
             </div>
           </button>
+        </div>
+      )}
+
+      {/* Recent activity feed */}
+      {boards.length > 0 && (
+        <div className="space-y-3">
+          <h2 className="text-sm font-medium text-gray-900">Recent activity</h2>
+          {recentActivity.length === 0 ? (
+            <div className="rounded-lg border border-[#E4E7EB] bg-white flex items-center justify-center h-24 text-sm text-gray-400">
+              No recent activity
+            </div>
+          ) : (
+            <div className="rounded-lg border border-[#E4E7EB] bg-white divide-y divide-[#E4E7EB]">
+              {recentActivity.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-start gap-3 px-4 py-2.5"
+                >
+                  {item.type === "completed" ? (
+                    <div className="mt-0.5 h-6 w-6 rounded-full bg-green-50 flex items-center justify-center shrink-0">
+                      <CheckCircle className="h-3.5 w-3.5 text-green-600" />
+                    </div>
+                  ) : (
+                    <div className="mt-0.5 h-6 w-6 rounded-full bg-blue-50 flex items-center justify-center shrink-0">
+                      <PlusCircle className="h-3.5 w-3.5 text-blue-600" />
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[13px] text-gray-900 truncate">{item.title}</p>
+                    <p className="text-[11px] text-gray-400 mt-0.5 flex items-center gap-1.5">
+                      <span>{item.type === "completed" ? "Completed" : "Created"}</span>
+                      <span>·</span>
+                      <span className="inline-flex items-center gap-1">
+                        <span
+                          className="h-2 w-2 rounded-full inline-block"
+                          style={{ backgroundColor: item.boardColor }}
+                        />
+                        {item.boardName}
+                      </span>
+                      <span>·</span>
+                      <span>{formatDistanceToNow(new Date(item.date), { addSuffix: true })}</span>
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

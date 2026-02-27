@@ -70,34 +70,6 @@ interface Category {
   color: string;
 }
 
-const MOCK_INCOME_CATEGORIES: Category[] = [
-  { id: "ic-1", name: "Client Work", type: "income", color: "#10B981" },
-  { id: "ic-2", name: "YouTube Revenue", type: "income", color: "#3B82F6" },
-  { id: "ic-3", name: "Sponsorships", type: "income", color: "#8B5CF6" },
-  { id: "ic-4", name: "Consulting", type: "income", color: "#F59E0B" },
-  { id: "ic-5", name: "Affiliate", type: "income", color: "#EC4899" },
-];
-
-const MOCK_INCOME: Income[] = [
-  { id: "i-1", name: "Brand Deal - TechCorp", amount: 5000, date: "2026-02-10", category_id: "ic-3", is_recurring: false, client_name: "TechCorp Inc", income_type: "sponsorship", payment_source: "Wire Transfer", project_id: "mock" },
-  { id: "i-2", name: "YouTube AdSense - February", amount: 2340, date: "2026-02-01", category_id: "ic-2", is_recurring: true, recurring_interval: "monthly", income_type: "ad_revenue", payment_source: "Google Payout", project_id: "mock" },
-  { id: "i-3", name: "Client Project - Acme Co", amount: 3200, date: "2026-01-28", category_id: "ic-1", is_recurring: false, client_name: "Acme Co", payment_source: "Invoice", notes: "Full video production package", project_id: "mock" },
-  { id: "i-4", name: "Consulting Session - Strategy", amount: 800, date: "2026-01-15", category_id: "ic-4", is_recurring: false, client_name: "Freelancer Pro", payment_source: "PayPal", project_id: "mock" },
-  { id: "i-5", name: "YouTube AdSense - January", amount: 1980, date: "2026-01-01", category_id: "ic-2", is_recurring: true, recurring_interval: "monthly", income_type: "ad_revenue", payment_source: "Google Payout", project_id: "mock" },
-  { id: "i-6", name: "Brand Deal - FitBrand", amount: 3500, date: "2025-12-20", category_id: "ic-3", is_recurring: false, client_name: "FitBrand", payment_source: "Wire Transfer", project_id: "mock" },
-  { id: "i-7", name: "Client Project - StartupXYZ", amount: 4500, date: "2025-12-15", category_id: "ic-1", is_recurring: false, client_name: "StartupXYZ", payment_source: "Invoice", project_id: "mock" },
-  { id: "i-8", name: "YouTube AdSense - December", amount: 2100, date: "2025-12-01", category_id: "ic-2", is_recurring: true, recurring_interval: "monthly", income_type: "ad_revenue", payment_source: "Google Payout", project_id: "mock" },
-  { id: "i-9", name: "Affiliate Commission - Amazon", amount: 340, date: "2025-11-25", category_id: "ic-5", is_recurring: false, payment_source: "Amazon Payout", project_id: "mock" },
-  { id: "i-10", name: "Consulting Retainer - Monthly", amount: 1500, date: "2025-11-15", category_id: "ic-4", is_recurring: true, recurring_interval: "monthly", client_name: "MediaGroup", payment_source: "Invoice", project_id: "mock" },
-  { id: "i-11", name: "Brand Deal - GadgetPro", amount: 2800, date: "2025-11-10", category_id: "ic-3", is_recurring: false, client_name: "GadgetPro", payment_source: "Wire Transfer", project_id: "mock" },
-  { id: "i-12", name: "YouTube AdSense - November", amount: 1750, date: "2025-11-01", category_id: "ic-2", is_recurring: true, recurring_interval: "monthly", income_type: "ad_revenue", payment_source: "Google Payout", project_id: "mock" },
-  { id: "i-13", name: "Client Project - MediaHouse", amount: 6000, date: "2025-10-20", category_id: "ic-1", is_recurring: false, client_name: "MediaHouse", payment_source: "Invoice", notes: "3-video series", project_id: "mock" },
-  { id: "i-14", name: "YouTube AdSense - October", amount: 2050, date: "2025-10-01", category_id: "ic-2", is_recurring: true, recurring_interval: "monthly", income_type: "ad_revenue", payment_source: "Google Payout", project_id: "mock" },
-  { id: "i-15", name: "Consulting Session", amount: 600, date: "2025-09-25", category_id: "ic-4", is_recurring: false, client_name: "IndieCreator", payment_source: "PayPal", project_id: "mock" },
-  { id: "i-16", name: "Brand Deal - CloudNine", amount: 4200, date: "2025-09-12", category_id: "ic-3", is_recurring: false, client_name: "CloudNine", payment_source: "Wire Transfer", project_id: "mock" },
-  { id: "i-17", name: "Affiliate Commission - Skillshare", amount: 520, date: "2025-09-05", category_id: "ic-5", is_recurring: false, payment_source: "Skillshare Payout", project_id: "mock" },
-  { id: "i-18", name: "YouTube AdSense - September", amount: 1890, date: "2025-09-01", category_id: "ic-2", is_recurring: true, recurring_interval: "monthly", income_type: "ad_revenue", payment_source: "Google Payout", project_id: "mock" },
-];
 
 function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amount);
@@ -163,8 +135,8 @@ export default function IncomePage() {
       return;
     }
 
-    setIncome(incomeRes.data?.length ? incomeRes.data : MOCK_INCOME);
-    setCategories(catRes.data?.length ? catRes.data : MOCK_INCOME_CATEGORIES);
+    setIncome(incomeRes.data || []);
+    setCategories(catRes.data || []);
   }, [supabase, toast]);
 
   useEffect(() => {
@@ -422,18 +394,6 @@ export default function IncomePage() {
             <>
               {/* Filters */}
               <div className="flex items-center gap-2 flex-wrap flex-shrink-0">
-                {/* Search */}
-                <div className="relative">
-                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={filterSearch}
-                    onChange={(e) => setFilterSearch(e.target.value)}
-                    placeholder="Search..."
-                    className="h-8 w-40 pl-8 pr-3 rounded-lg text-xs bg-gray-100 text-gray-600 border-0 placeholder:text-gray-400 hover:bg-gray-200 transition-colors focus:outline-none focus:ring-2 focus:ring-gray-900/10"
-                  />
-                </div>
-
                 {/* Year filter */}
                 <div className="relative">
                   <select
@@ -588,8 +548,22 @@ export default function IncomePage() {
                 </div>
               ) : (
                 <div className="bg-white rounded-xl border border-[#E4E7EB] overflow-hidden flex flex-col flex-1 min-h-0">
-                  {/* Table Header */}
-                  <div className="grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-2.5 border-b border-[#E4E7EB] bg-gray-50/50 flex-shrink-0">
+                  {/* Search bar */}
+                  <div className="px-5 py-2.5 border-b border-[#E4E7EB] flex-shrink-0">
+                    <div className="relative">
+                      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={filterSearch}
+                        onChange={(e) => setFilterSearch(e.target.value)}
+                        placeholder="Search income..."
+                        className="h-8 w-full max-w-[240px] pl-8 pr-3 rounded-lg text-xs bg-gray-50 text-gray-600 border border-[#E4E7EB] placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-900/10 focus:bg-white"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Column headers */}
+                  <div className="grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-2 border-b border-[#E4E7EB] bg-gray-50/50 flex-shrink-0">
                     <div className="w-5">
                       <Checkbox
                         checked={getCheckState(flatItemIds)}
@@ -603,25 +577,14 @@ export default function IncomePage() {
                     <div className="w-8" />
                   </div>
 
-                  {/* Month Groups */}
+                  {/* Rows */}
                   <div className="flex-1 min-h-0 overflow-y-auto">
-                  {groupedByMonth.map((group) => {
-                    const groupIds = group.items.map((i) => i.id);
+                  {groupedByMonth.map((group, groupIndex) => {
                     return (
                       <div key={group.key}>
-                        {/* Month sub-header */}
-                        <div className="grid grid-cols-[auto_1fr_auto] items-center gap-4 px-5 py-2 bg-gray-50/30 border-b border-gray-100">
-                          <div className="w-5">
-                            <Checkbox
-                              checked={getCheckState(groupIds)}
-                              onCheckedChange={() => toggleGroup(groupIds)}
-                            />
-                          </div>
-                          <h3 className="text-xs font-semibold text-gray-900">{group.label}</h3>
-                          <span className="text-xs font-medium text-gray-500 tabular-nums">{formatCurrency(group.total)}</span>
+                        <div className={`px-5 pb-1 ${groupIndex > 0 ? "pt-3" : "pt-2"}`}>
+                          <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">{group.label}</span>
                         </div>
-
-                        {/* Rows */}
                         {group.items.map((item) => {
                           const category = categories.find(c => c.id === item.category_id);
                           const selected = isSelected(item.id);

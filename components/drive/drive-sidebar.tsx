@@ -1,9 +1,8 @@
 "use client";
 
-import { FolderTree, Clock, Users, Star, Trash2, Upload, Plus, File, FileText, FileImage, FileVideo, FileAudio } from "lucide-react";
+import { FolderTree, Clock, Users, Star, Trash2, Upload, File, FileText, FileImage, FileVideo, FileAudio } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Button } from "@/components/ui/button";
 import { DriveFile } from "@/lib/types/drive.types";
 
 export type DriveSection = 'my-drive' | 'kloudboard-uploads' | 'starred' | 'shared' | 'trash';
@@ -18,10 +17,10 @@ interface RecentFile {
 interface DriveSidebarProps {
   activeSection: DriveSection;
   onSectionChange: (section: DriveSection) => void;
-  onUpload?: () => void;
-  onCreateFolder?: () => void;
   recentFiles?: RecentFile[];
   onOpenRecentFile?: (fileId: string) => void;
+  onUpload?: () => void;
+  onCreateFolder?: () => void;
 }
 
 function getFileIcon(mimeType?: string) {
@@ -53,39 +52,17 @@ function formatRelativeTime(dateString: string): string {
 export function DriveSidebar({
   activeSection,
   onSectionChange,
-  onUpload,
-  onCreateFolder,
   recentFiles = [],
-  onOpenRecentFile
+  onOpenRecentFile,
+  // Optional actions; currently wired by parent for toolbar/new buttons.
+  // Kept optional so existing callers without these props continue to work.
+  onUpload: _onUpload,
+  onCreateFolder: _onCreateFolder,
 }: DriveSidebarProps) {
   return (
     <aside className="w-[340px] h-full flex-shrink-0 p-3 pr-0 bg-[#fbfbfb]">
       {/* Sidebar Card */}
       <div className="h-full min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        {/* Action Buttons */}
-        <div className="px-3 pb-3 flex items-center gap-2">
-          {activeSection === 'my-drive' && (
-            <Button
-              variant="outline"
-              onClick={onCreateFolder}
-              className="h-10 gap-2 flex-1"
-            >
-              <Plus size={16} />
-              New
-            </Button>
-          )}
-          {onUpload && (
-            <Button
-              variant="dark"
-              onClick={onUpload}
-              className="h-10 gap-2 flex-1"
-            >
-              <Upload size={16} />
-              Upload
-            </Button>
-          )}
-        </div>
-
         <ScrollArea className="flex-1 min-h-0">
           <div className="px-3 pb-4">
             {/* Main Storage Sections */}

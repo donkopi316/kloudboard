@@ -25,9 +25,18 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import {
   Hash, Users, Calendar, User, Crown,
-  UserPlus, UserMinus, Pencil, Check, X, Loader2, Globe, ChevronDown
+  UserPlus, UserMinus, Pencil, Check, X, Loader2, Globe, ChevronDown,
+  Lock, MoreHorizontal, Info,
 } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
@@ -38,14 +47,23 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  CHANNEL_PERMISSION_META,
+  ChannelPermissionKey,
+  ChannelMemberPermissions,
+  ChannelMemberPermissionRow,
+} from "@/lib/permissions/chat-channel-permissions";
+import { useChannelPermissions } from "@/hooks/use-channel-permissions";
+import { cn } from "@/lib/utils";
 
 interface TeamMember {
   id: string;
   user_id: string;
   email?: string;
-  role?: string;
+  role?: string | null;
   is_owner?: boolean;
-  full_name?: string;
+  full_name?: string | null;
+  avatar_url?: string | null;
 }
 
 interface UserPresenceInfo {
@@ -62,9 +80,11 @@ interface ChannelInfoModalProps {
   teamMembers: TeamMember[];
   userId: string;
   isOwner: boolean;
+  projectId: string;
   onChannelUpdated?: () => void;
   isOnline?: (userId: string) => boolean;
   getUserPresence?: (userId: string) => UserPresenceInfo | undefined;
+  globalCan?: (key: string) => boolean;
 }
 
 export function ChannelInfoModal({
@@ -74,11 +94,13 @@ export function ChannelInfoModal({
   teamMembers,
   userId,
   isOwner,
+  projectId,
   onChannelUpdated,
   isOnline = () => false,
   getUserPresence = () => undefined,
+  globalCan = () => true,
 }: ChannelInfoModalProps) {
-  const [activeTab, setActiveTab] = useState<"about" | "members">("about");
+  const [activeTab, setActiveTab] = useState<"about" | "members" | "permissions">("about");
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState(channel.name || "");
   const [isEditingDescription, setIsEditingDescription] = useState(false);
@@ -97,6 +119,22 @@ export function ChannelInfoModal({
   const isDM = channel.type === 'dm';
   const canManage = isOwner || channel.created_by === userId;
 
+  const {
+    memberOverrides,
+    channelDefaults,
+    loading: permissionsLoading,
+    refetch: refetchPermissions,
+    updateMemberPermission,
+    updateMemberPermissions,
+    updateChannelDefaults,
+  } = useChannelPermissions({
+    channelId: channel.id,
+    projectId,
+    userId,
+    isOwner,
+    globalCan: (key: ChannelPermissionKey) => globalCan(key),
+  });
+
   useEffect(() => {
     setLocalMemberIds(channel.members?.map((m: any) => m.user_id) || []);
   }, [channel.members]);
@@ -110,15 +148,16 @@ export function ChannelInfoModal({
   }, [channel.id, channel.name, channel.description, isEditing]);
 
   const channelMembers = localMemberIds.map(memberId => {
-    const channelMember = channel.members?.find((m: any) => m.user_id === memberId);
+    const channelMember = channel.members?.find((m: any) => m.user_id === memberId) as any;
     const teamMember = teamMembers.find(tm => tm.user_id === memberId);
     return {
       id: channelMember?.id || memberId,
       user_id: memberId,
-      full_name: teamMember?.full_name,
-      email: teamMember?.email,
-      role: teamMember?.role,
-      is_owner: teamMember?.is_owner,
+      full_name: teamMember?.full_name || channelMember?.user_name || undefined,
+      email: teamMember?.email || channelMember?.user_email || undefined,
+      avatar_url: teamMember?.avatar_url || channelMember?.avatar_url || undefined,
+      role: teamMember?.role || undefined,
+      is_owner: teamMember?.is_owner || false,
     };
   });
 
@@ -246,6 +285,21 @@ export function ChannelInfoModal({
         throw error;
       }
 
+      // Auto-provision default permissions for new member
+      if (channelDefaults && Object.keys(channelDefaults).length > 0) {
+        try {
+          await supabase
+            .from("channel_member_permissions")
+            .upsert({
+              channel_id: channel.id,
+              user_id: selectedMemberToInvite,
+              permissions: channelDefaults,
+            }, { onConflict: 'channel_id,user_id' });
+        } catch {
+          // Non-critical — permission table may not exist yet
+        }
+      }
+
       setLocalMemberIds(prev => [...prev, selectedMemberToInvite]);
 
       const invitedMember = teamMembers.find(tm => tm.user_id === selectedMemberToInvite);
@@ -255,6 +309,7 @@ export function ChannelInfoModal({
       });
       setSelectedMemberToInvite("");
       onChannelUpdated?.();
+      refetchPermissions();
     } catch (error) {
       console.error("Error inviting member:", error);
       toast({ title: "Error", description: "Failed to add member", variant: "destructive" });
@@ -340,7 +395,7 @@ export function ChannelInfoModal({
           </button>
           <button
             onClick={() => setActiveTab("members")}
-            className={`py-2.5 text-[13px] font-medium transition-colors border-b-2 -mb-px ${activeTab === "members"
+            className={`py-2.5 text-[13px] font-medium transition-colors border-b-2 -mb-px mr-6 ${activeTab === "members"
               ? "border-gray-900 text-gray-900"
               : "border-transparent text-gray-400 hover:text-gray-600"
               }`}
@@ -351,11 +406,32 @@ export function ChannelInfoModal({
               {channelMembers.length}
             </span>
           </button>
+          {canManage && !isDM && (
+            <button
+              onClick={() => setActiveTab("permissions")}
+              className={`py-2.5 text-[13px] font-medium transition-colors border-b-2 -mb-px ${activeTab === "permissions"
+                ? "border-gray-900 text-gray-900"
+                : "border-transparent text-gray-400 hover:text-gray-600"
+                }`}
+            >
+              Permissions
+            </button>
+          )}
         </div>
 
         {/* Body */}
         <div className="max-h-[380px] overflow-y-auto">
-          {activeTab === "about" ? (
+          {activeTab === "permissions" && canManage && !isDM ? (
+            <ChannelPermissionsTab
+              channelMembers={channelMembers}
+              memberOverrides={memberOverrides}
+              channelDefaults={channelDefaults}
+              loading={permissionsLoading}
+              globalCan={(key: ChannelPermissionKey) => globalCan(key)}
+              updateMemberPermission={updateMemberPermission}
+              updateMemberPermissions={updateMemberPermissions}
+            />
+          ) : activeTab === "about" ? (
             <div className="px-5 py-4 space-y-4">
               {/* Description */}
               {!isDM && (
@@ -518,6 +594,265 @@ export function ChannelInfoModal({
   );
 }
 
+/* ─── Permissions Tab ─────────────────────────────────────────── */
+
+interface ChannelPermissionsTabProps {
+  channelMembers: Array<{
+    id: string;
+    user_id: string;
+    full_name?: string;
+    email?: string;
+    avatar_url?: string | null;
+    role?: string;
+    is_owner?: boolean;
+  }>;
+  memberOverrides: ChannelMemberPermissionRow[];
+  channelDefaults: ChannelMemberPermissions | null;
+  loading: boolean;
+  globalCan: (key: ChannelPermissionKey) => boolean;
+  updateMemberPermission: (userId: string, key: ChannelPermissionKey, value: boolean) => Promise<void>;
+  updateMemberPermissions: (userId: string, permissions: ChannelMemberPermissions) => Promise<void>;
+}
+
+function ChannelPermissionsTab({
+  channelMembers,
+  memberOverrides,
+  channelDefaults,
+  loading,
+  globalCan,
+  updateMemberPermission,
+  updateMemberPermissions,
+}: ChannelPermissionsTabProps) {
+  if (loading) {
+    return (
+      <div className="px-5 py-8 flex items-center justify-center">
+        <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
+      </div>
+    );
+  }
+
+  return (
+    <MembersPermissionsSubTab
+      channelMembers={channelMembers}
+      memberOverrides={memberOverrides}
+      channelDefaults={channelDefaults}
+      globalCan={globalCan}
+      updateMemberPermission={updateMemberPermission}
+      updateMemberPermissions={updateMemberPermissions}
+    />
+  );
+}
+
+/* ─── Members Sub-Tab ─────────────────────────────────────────── */
+
+function MembersPermissionsSubTab({
+  channelMembers,
+  memberOverrides,
+  channelDefaults,
+  globalCan,
+  updateMemberPermission,
+  updateMemberPermissions,
+}: {
+  channelMembers: Array<{
+    id: string;
+    user_id: string;
+    full_name?: string;
+    email?: string;
+    avatar_url?: string | null;
+    role?: string;
+    is_owner?: boolean;
+  }>;
+  memberOverrides: ChannelMemberPermissionRow[];
+  channelDefaults: ChannelMemberPermissions | null;
+  globalCan: (key: ChannelPermissionKey) => boolean;
+  updateMemberPermission: (userId: string, key: ChannelPermissionKey, value: boolean) => Promise<void>;
+  updateMemberPermissions: (userId: string, permissions: ChannelMemberPermissions) => Promise<void>;
+}) {
+  // Default to first non-owner member, or first member
+  const firstNonOwner = channelMembers.find(m => !m.is_owner);
+  const [selectedUserId, setSelectedUserId] = useState<string>(
+    firstNonOwner?.user_id || channelMembers[0]?.user_id || ""
+  );
+
+  const selectedMember = channelMembers.find(m => m.user_id === selectedUserId);
+  const isMemberOwner = selectedMember?.is_owner;
+  const memberRow = memberOverrides.find(o => o.user_id === selectedUserId);
+
+  return (
+    <div>
+      {/* Horizontal member selector */}
+      <div className="px-5 py-2.5 border-b border-[#E4E7EB]">
+        <div className="flex items-center gap-1 overflow-x-auto scrollbar-thin">
+          {channelMembers.map((member) => {
+            const isSelected = member.user_id === selectedUserId;
+            const isOwner = member.is_owner;
+            const displayName = getMemberDisplayPill(member);
+
+            return (
+              <button
+                key={member.user_id}
+                type="button"
+                onClick={() => setSelectedUserId(member.user_id)}
+                className={cn(
+                  "flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap flex-shrink-0",
+                  isSelected
+                    ? "bg-gray-900 text-white"
+                    : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                )}
+              >
+                <Avatar className="h-4 w-4 flex-shrink-0">
+                  <AvatarImage src={member.avatar_url || undefined} />
+                  <AvatarFallback className={cn(
+                    "text-[7px] font-medium",
+                    isSelected ? "bg-gray-700 text-gray-300" : "bg-gray-200 text-gray-500"
+                  )}>
+                    {getInitials(getMemberName(member))}
+                  </AvatarFallback>
+                </Avatar>
+                <span className="truncate max-w-[80px]">
+                  {displayName}
+                </span>
+                {isOwner && (
+                  <Crown className={cn("h-2.5 w-2.5 flex-shrink-0", isSelected ? "text-amber-300" : "text-amber-500")} />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Permission list for selected member */}
+      <div className="px-5 py-2">
+        {isMemberOwner ? (
+          <div className="flex items-center gap-2.5 py-3 px-3 rounded-lg bg-emerald-50/60">
+            <Lock className="h-3.5 w-3.5 text-emerald-600 flex-shrink-0" />
+            <div>
+              <p className="text-[12px] font-medium text-emerald-800">Full access</p>
+              <p className="text-[10px] text-emerald-600/70">Owners always have all permissions.</p>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {CHANNEL_PERMISSION_GROUPS.map((group) => {
+              const memberPerms = memberRow?.permissions || {};
+              const allChecked = group.keys.every((key) => {
+                const hasExplicit = key in memberPerms;
+                return hasExplicit ? !!memberPerms[key] : (channelDefaults?.[key] ?? globalCan(key));
+              });
+              const noneChecked = group.keys.every((key) => {
+                const hasExplicit = key in memberPerms;
+                const currentValue = hasExplicit ? !!memberPerms[key] : (channelDefaults?.[key] ?? globalCan(key));
+                return !currentValue;
+              });
+
+              return (
+                <div key={group.label}>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">
+                      {group.label}
+                    </span>
+                    <div className="flex items-center gap-2 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const updates: ChannelMemberPermissions = { ...(memberRow?.permissions || {}) };
+                          for (const key of group.keys) {
+                            updates[key] = true;
+                          }
+                          updateMemberPermissions(selectedUserId, updates);
+                        }}
+                        className={cn(
+                          "hover:underline font-medium",
+                          allChecked ? "text-gray-300" : "text-gray-900"
+                        )}
+                        disabled={allChecked}
+                      >
+                        Select all
+                      </button>
+                      <span className="text-gray-200">|</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const updates: ChannelMemberPermissions = { ...(memberRow?.permissions || {}) };
+                          for (const key of group.keys) {
+                            updates[key] = false;
+                          }
+                          updateMemberPermissions(selectedUserId, updates);
+                        }}
+                        className={cn(
+                          "hover:underline",
+                          noneChecked ? "text-gray-300" : "text-gray-400 hover:text-gray-600"
+                        )}
+                        disabled={noneChecked}
+                      >
+                        Deselect all
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-gray-100 overflow-hidden bg-gray-50/30">
+                    <div className="grid grid-cols-2">
+                      {group.keys.map((key, idx) => {
+                        const meta = CHANNEL_PERMISSION_META[key];
+                        const hasExplicit = key in memberPerms;
+                        const currentValue = hasExplicit
+                          ? !!memberPerms[key]
+                          : (channelDefaults?.[key] ?? globalCan(key));
+                        const total = group.keys.length;
+                        const isLastRow = (total % 2 === 0)
+                          ? idx >= total - 2
+                          : idx >= total - 1;
+
+                        return (
+                          <label
+                            key={key}
+                            className={cn(
+                              "flex items-center gap-2.5 px-3 py-[9px] cursor-pointer transition-colors",
+                              !isLastRow && "border-b border-gray-100",
+                              idx % 2 === 0 && "border-r border-gray-100",
+                              "hover:bg-gray-50",
+                            )}
+                          >
+                            <Checkbox
+                              checked={currentValue}
+                              onCheckedChange={(checked) => {
+                                updateMemberPermission(selectedUserId, key, checked === true);
+                              }}
+                              className="h-3.5 w-3.5 shrink-0"
+                            />
+                            <span className={cn(
+                              "text-[12px] leading-tight flex-1",
+                              currentValue ? "text-gray-900" : "text-gray-400"
+                            )}>
+                              {meta.label}
+                            </span>
+                            {hasExplicit && (
+                              <span className="h-1.5 w-1.5 rounded-full bg-blue-400 shrink-0" />
+                            )}
+                            {meta.description && (
+                              <SimpleTooltip content={meta.description} side="top" delayDuration={300}>
+                                <span className="shrink-0 ml-auto" onClick={(e) => e.preventDefault()}>
+                                  <Info className="h-3 w-3 text-gray-300 hover:text-gray-500 transition-colors" />
+                                </span>
+                              </SimpleTooltip>
+                            )}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ─── Member Item (for Members tab) ───────────────────────────── */
+
 const MODAL_AVAILABILITY_DAYS = [
   { key: "monday", label: "Mon" },
   { key: "tuesday", label: "Tue" },
@@ -544,6 +879,34 @@ function modalFormatTime12(time: string): string {
   const ampm = h < 12 ? "a" : "p";
   return m === 0 ? `${hour12}${ampm}` : `${hour12}:${String(m).padStart(2, "0")}${ampm}`;
 }
+
+/** Format a member name as "FirstName L." for disambiguation in pills */
+function getMemberDisplayPill(member: { full_name?: string | null; email?: string | null; user_id: string }): string {
+  const name = getMemberName(member);
+  const parts = name.trim().split(" ");
+  if (parts.length >= 2) {
+    return `${parts[0]} ${parts[1][0]}.`;
+  }
+  return parts[0];
+}
+
+const CHANNEL_PERMISSION_GROUPS: { label: string; keys: ChannelPermissionKey[] }[] = [
+  {
+    label: "Messages",
+    keys: [
+      "chat_send_messages",
+      "chat_send_attachments",
+      "chat_start_threads",
+      "chat_delete_own_messages",
+      "chat_delete_any_message",
+      "chat_mention_everyone",
+    ],
+  },
+  {
+    label: "Channel Management",
+    keys: ["chat_pin_messages", "chat_manage_channels"],
+  },
+];
 
 function MemberItem({
   member,
@@ -575,22 +938,25 @@ function MemberItem({
 
   return (
     <div className="rounded-lg hover:bg-gray-50/80 transition-colors group">
-      <div className="flex items-center gap-3 px-2 py-2">
+      <div
+        className="flex items-center gap-3 px-2 py-2 cursor-pointer"
+        onClick={() => setExpanded(!expanded)}
+      >
         <div className="relative flex-shrink-0">
           <Avatar className="h-8 w-8">
-            <AvatarImage src={undefined} />
+            <AvatarImage src={member.avatar_url || undefined} />
             <AvatarFallback className="text-[11px] font-medium bg-gray-100 text-gray-500">
-              {getInitials(member.full_name || member.email)}
+              {getInitials(getMemberName(member))}
             </AvatarFallback>
           </Avatar>
-          <span className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white ${memberOnline ? "bg-emerald-500" : "bg-gray-300"
+          <span className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white ${memberOnline ? "bg-emerald-500" : "bg-gray-300"
             }`} />
         </div>
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5">
             <p className="text-[13px] font-medium text-gray-900 truncate">
-              {member.full_name || member.email?.split('@')[0] || "Unknown"}
+              {getMemberName(member)}
             </p>
             {member.is_owner && (
               <Crown className="h-3 w-3 text-amber-500 flex-shrink-0" />
@@ -599,27 +965,12 @@ function MemberItem({
               <span className="text-[11px] font-medium text-gray-400">You</span>
             )}
           </div>
-          <div className="flex items-center gap-2">
-            {member.email && (
-              <p className="text-[11px] text-gray-400 truncate">
-                {member.email}
-              </p>
-            )}
-            <span className="text-[11px] text-gray-300">&middot;</span>
-            <div className="flex items-center gap-1 text-[11px] text-gray-400 flex-shrink-0">
-              <Globe className="h-3 w-3" />
-              <span>{memberPresence?.timezone ? formatTz(memberPresence.timezone) : "No timezone"}</span>
-            </div>
-          </div>
+          {member.email && (
+            <p className="text-[11px] text-gray-400 truncate">
+              {member.email}
+            </p>
+          )}
         </div>
-
-        <button
-          type="button"
-          onClick={() => setExpanded(!expanded)}
-          className="h-6 w-6 flex items-center justify-center rounded-md text-gray-300 hover:text-gray-500 transition-colors flex-shrink-0"
-        >
-          <ChevronDown className={`h-3.5 w-3.5 transition-transform ${expanded ? "rotate-180" : ""}`} />
-        </button>
 
         {member.role && (
           <span className="h-6 px-2 rounded-md border border-[#E4E7EB] text-[11px] font-medium text-gray-500 flex items-center flex-shrink-0">
@@ -628,22 +979,44 @@ function MemberItem({
         )}
 
         {canManage && !isDM && member.user_id !== userId && !member.is_owner && (
-          <button
-            className="h-7 w-7 flex items-center justify-center rounded-md text-gray-400 opacity-0 group-hover:opacity-100 hover:text-red-500 hover:bg-red-50 transition-all flex-shrink-0"
-            onClick={onKick}
-            disabled={kickingMember === member.user_id}
-          >
-            {kickingMember === member.user_id ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <UserMinus className="h-3.5 w-3.5" />
-            )}
-          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                className="h-7 w-7 flex items-center justify-center rounded-md text-gray-400 opacity-0 group-hover:opacity-100 hover:text-gray-600 hover:bg-gray-100 transition-all flex-shrink-0"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {kickingMember === member.user_id ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <MoreHorizontal className="h-3.5 w-3.5" />
+                )}
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-[180px]">
+              <DropdownMenuItem
+                className="text-red-600 focus:text-red-600 focus:bg-red-50 gap-2 text-[13px]"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onKick();
+                }}
+                disabled={kickingMember === member.user_id}
+              >
+                <UserMinus className="h-3.5 w-3.5" />
+                Remove from channel
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
 
       {expanded && (
         <div className="px-2 pb-2 pl-[52px]">
+          {memberPresence?.timezone && (
+            <div className="flex items-center gap-1.5 text-[11px] text-gray-400 mb-2">
+              <Globe className="h-3 w-3" />
+              <span>{formatTz(memberPresence.timezone)}</span>
+            </div>
+          )}
           <p className="text-[10px] font-medium text-gray-400 uppercase tracking-wide mb-1">Working hours</p>
           <div className="space-y-0.5">
             {MODAL_AVAILABILITY_DAYS.map(({ key, label }) => {
@@ -671,9 +1044,17 @@ function MemberItem({
   );
 }
 
-function getInitials(name?: string): string {
+/** Derive a display name from whatever data is available */
+function getMemberName(member: { full_name?: string | null; email?: string | null; user_id: string }): string {
+  if (member.full_name) return member.full_name;
+  if (member.email) return member.email.split('@')[0];
+  // Last resort: show truncated user_id
+  return `User ${member.user_id.slice(0, 6)}`;
+}
+
+function getInitials(name?: string | null): string {
   if (!name) return "?";
-  const parts = name.split(" ");
+  const parts = name.trim().split(" ");
   if (parts.length >= 2) {
     return (parts[0][0] + parts[1][0]).toUpperCase();
   }

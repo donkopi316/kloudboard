@@ -14,6 +14,7 @@ import {
 } from "@/lib/permissions";
 import { fromDbPermissions } from "@/lib/permissions/legacy-compat";
 import { useAuth } from "@/contexts/auth-context";
+import { getAccessToken } from "@/lib/utils/token";
 
 const CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes
 const permissionsCache = new Map<
@@ -95,8 +96,11 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
           .maybeSingle(),
         (async () => {
           try {
+            // Use app token first (set by auth context); fallback to Supabase session so API receives a valid Bearer token
+            const appToken = getAccessToken();
             const { data: session } = await supabase.auth.getSession();
-            const token = session?.session?.access_token;
+            const sessionToken = session?.session?.access_token;
+            const token = appToken ?? sessionToken;
             const res = await fetch(`/api/projects/${projectId}/member-permissions`, {
               credentials: "include",
               headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -150,6 +154,18 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
       // Freelancer/guest must never have Economy access; sanitize so stale DB values don't grant it
       if ((effectiveTier === "freelancer" || effectiveTier === "guest") && resolvedJsonb != null) {
         resolvedJsonb = sanitizeEconomyPermissions(resolvedJsonb);
+      }
+
+      // Freelancers always get dashboard home access so they land on the freelancer dashboard, not chat
+      if (effectiveTier === "freelancer" && resolvedJsonb != null) {
+        resolvedJsonb = {
+          ...resolvedJsonb,
+          page_dashboard: true,
+          dashboard_view_stats: true,
+          dashboard_view_inbox: true,
+          dashboard_view_platforms: true,
+          dashboard_refresh_stats: true,
+        };
       }
 
       setJsonbPermissions(resolvedJsonb);
