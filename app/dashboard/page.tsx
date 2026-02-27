@@ -4,6 +4,8 @@ import { useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { DashboardTabs } from "@/components/dashboard/dashboard-tabs";
+import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
+import type { PermissionKey } from "@/lib/permissions/types";
 
 import {
   PageLayout,
@@ -46,8 +48,29 @@ export default function DashboardPage() {
     }
   }, [pathname, searchParams, router]);
 
-  // When user has no access to dashboard, show error page (same URL)
-  if (pathname === "/dashboard" && currentProjectId && !permissionsLoading && !can("page_dashboard")) {
+  // When user has no access to dashboard, redirect to first accessible sidebar page (e.g. Chat)
+  const noDashboardAccess =
+    pathname === "/dashboard" &&
+    Boolean(currentProjectId && !permissionsLoading && !can("page_dashboard"));
+
+  useEffect(() => {
+    if (!noDashboardAccess) return;
+    const target = getFirstAccessibleDashboardRoute(
+      can as (key: PermissionKey) => boolean,
+      currentProjectId,
+    );
+    if (target && target !== pathname) {
+      router.replace(target);
+    }
+  }, [noDashboardAccess, can, currentProjectId, pathname, router]);
+
+  if (noDashboardAccess) {
+    const fallbackRoute = getFirstAccessibleDashboardRoute(
+      can as (key: PermissionKey) => boolean,
+      currentProjectId,
+    );
+    // Redirecting to an allowed page; avoid flashing access denied
+    if (fallbackRoute && fallbackRoute !== pathname) return null;
     return <PageAccessDenied showOnboardingSuccess={showOnboardingSuccess} />;
   }
 

@@ -1,10 +1,10 @@
 "use client";
 
-import { Suspense, useEffect, useState, useRef, useCallback, useMemo } from "react";
+import { Suspense, useEffect, useState, useRef } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import Link from "next/link";
-import { Plus, FolderPlus, Trello, Upload, Inbox, AlertCircle, Clock, CheckSquare, Eye, MessageSquare, Bell, Loader2, BarChart3 } from "lucide-react";
+import { Plus, FolderPlus, Trello, Upload, Loader2, BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -24,14 +24,11 @@ import { useAuth } from "@/hooks/use-auth";
 import { useProject } from "@/hooks/use-project";
 import { useBoard } from "@/hooks/use-board";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
-import { useInboxItems } from "@/hooks/use-inbox-items";
 import type { PermissionKey } from "@/lib/permissions/types";
 import { PageAccessDenied } from "@/components/page-access-denied";
 import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ScrollArea } from "@/components/ui/scroll-area";
 
 const KanbanBoard = dynamic(
   () => import("@/components/videos/kanban-board").then((m) => ({ default: m.KanbanBoard })),
@@ -81,7 +78,8 @@ const BoardDashboard = dynamic(
 function BoardPageContent() {
   const { user, loading: authLoading } = useAuth();
   const { projectId, loading: projectLoading } = useProject();
-  const { can, loading: permissionsLoading } = useProjectPermissions(projectId || null);
+  const { can, isOwner, tier, loading: permissionsLoading } = useProjectPermissions(projectId || null);
+  const canManageBoardStructure = isOwner || tier === "admin";
   const { boardId, setBoard, boards, currentBoard, loading: boardLoading, refreshBoards, showDashboard, clearBoard } = useBoard(projectId);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [createModalStatus, setCreateModalStatus] = useState<string | undefined>();
@@ -98,21 +96,12 @@ function BoardPageContent() {
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [inboxOpen, setInboxOpen] = useState(false);
-  const [dismissedInboxIds, setDismissedInboxIds] = useState<Set<string>>(new Set());
   const [projectMembers, setProjectMembers] = useState<{ user_id: string; email: string; full_name?: string; avatar_url?: string }[]>([]);
   const kanbanRef = useRef<KanbanBoardHandle>(null);
   const { toast } = useToast();
   const router = useRouter();
   const searchParams = useSearchParams();
   const pathname = usePathname();
-
-  const { inboxItems, loading: inboxLoading } = useInboxItems(projectId ?? null, user?.id, refreshKey);
-
-  const visibleInboxItems = useMemo(
-    () => inboxItems.filter((item) => !dismissedInboxIds.has(item.id)),
-    [inboxItems, dismissedInboxIds]
-  );
 
   const loading = authLoading || projectLoading || boardLoading;
 
@@ -383,12 +372,12 @@ function BoardPageContent() {
               boards={boards}
               selectedBoardId={boardId}
               onSelectBoard={setBoard}
-              onCreateBoard={handleCreateBoard}
-              onEditBoard={handleEditBoard}
-              onManageTemplates={handleManageTemplates}
-              onDuplicateBoard={handleDuplicateBoard}
-              onSaveAsTemplate={handleSaveAsTemplate}
-              onDeleteBoard={handleOpenDeleteConfirm}
+              onCreateBoard={canManageBoardStructure ? handleCreateBoard : undefined}
+              onEditBoard={canManageBoardStructure ? handleEditBoard : undefined}
+              onManageTemplates={can("page_templates" as PermissionKey) ? handleManageTemplates : undefined}
+              onDuplicateBoard={canManageBoardStructure ? handleDuplicateBoard : undefined}
+              onSaveAsTemplate={canManageBoardStructure ? handleSaveAsTemplate : undefined}
+              onDeleteBoard={canManageBoardStructure ? handleOpenDeleteConfirm : undefined}
               loading={boardLoading}
               showTemplateHint={templateHint}
               onTemplateHintDismissed={() => setTemplateHint(false)}
@@ -397,12 +386,14 @@ function BoardPageContent() {
         }
         actions={
           <>
+            {canManageBoardStructure && (
             <Link href="/dashboard/board/tracking">
               <Button variant="ghost" size="sm" className="h-7 gap-1.5 text-xs">
                 <BarChart3 className="h-3 w-3" />
                 Tracking
               </Button>
             </Link>
+            )}
             {can("board_create_video") && (
               <Button
                 size="sm"
@@ -413,89 +404,8 @@ function BoardPageContent() {
                 New Item
               </Button>
             )}
-            <Popover open={inboxOpen} onOpenChange={setInboxOpen}>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="relative h-8 w-8 text-gray-500 hover:text-gray-700"
-                  aria-label={inboxOpen ? "Close inbox" : "Open inbox"}
-                >
-                  <Inbox className="h-4 w-4" />
-                  {visibleInboxItems.length > 0 && (
-                    <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#2563EB] ring-2 ring-white" />
-                  )}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent
-                className="w-[340px] p-0 z-50 rounded-xl shadow-lg border border-gray-200/80"
-                align="end"
-                sideOffset={8}
-              >
-                <div className="flex items-center justify-between px-4 py-3">
-                  <h4 className="font-semibold text-[13px] text-gray-900">Inbox</h4>
-                  {visibleInboxItems.length > 0 && (
-                    <span className="text-xs font-medium text-white bg-[#2563EB] px-1.5 py-0.5 rounded-full min-w-[20px] text-center">
-                      {visibleInboxItems.length}
-                    </span>
-                  )}
-                </div>
-                <ScrollArea className="h-[400px]">
-                  {inboxLoading ? (
-                    <div className="p-4 space-y-3">
-                      {[...Array(4)].map((_, i) => (
-                        <div key={i} className="h-12 bg-gray-100 rounded animate-pulse" />
-                      ))}
-                    </div>
-                  ) : visibleInboxItems.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-16 px-6 text-center">
-                      <div className="h-10 w-10 rounded-full bg-gray-50 flex items-center justify-center mb-3">
-                        <Bell className="h-5 w-5 text-gray-300" />
-                      </div>
-                      <p className="text-sm font-medium text-gray-400">No notifications yet</p>
-                      <p className="text-xs text-gray-300 mt-1">You're all caught up!</p>
-                    </div>
-                  ) : (
-                    <div>
-                      {visibleInboxItems.slice(0, 10).map((item) => (
-                        <div
-                          key={item.id}
-                          className="px-4 py-3 hover:bg-gray-50/80 transition-colors cursor-pointer"
-                          onClick={() => {
-                            setDismissedInboxIds((prev) => new Set(prev).add(item.id));
-                            setSelectedVideoId(item.videoId);
-                            setDetailModalOpen(true);
-                            setInboxOpen(false);
-                          }}
-                        >
-                          <div className="flex gap-3">
-                            <div className="mt-0.5 h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-blue-50">
-                              {item.type === "overdue" && <AlertCircle className="h-3.5 w-3.5 text-[#2563EB]" />}
-                              {item.type === "due_soon" && <Clock className="h-3.5 w-3.5 text-[#2563EB]" />}
-                              {item.type === "deadline_reminder" && <Clock className="h-3.5 w-3.5 text-[#2563EB]" />}
-                              {item.type === "incomplete_checklist" && <CheckSquare className="h-3.5 w-3.5 text-[#2563EB]" />}
-                              {item.type === "needs_review" && <Eye className="h-3.5 w-3.5 text-[#2563EB]" />}
-                              {item.type === "new_comment" && <MessageSquare className="h-3.5 w-3.5 text-[#2563EB]" />}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="text-[13px] text-gray-900 truncate font-medium">
-                                {item.title}
-                              </p>
-                              <p className="text-xs text-gray-500 mt-0.5 line-clamp-2 leading-relaxed">
-                                {item.subtitle}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </ScrollArea>
-              </PopoverContent>
-            </Popover>
           </>
         }
-        hideDefaultInbox
       />
 
       <PageContentNoScroll>
@@ -537,6 +447,7 @@ function BoardPageContent() {
           onSuccess={handleSuccess}
           previewMode={previewMode}
           previewVariant={previewVariant}
+          can={(permission) => can(permission as PermissionKey)}
         />
       )}
 
@@ -593,7 +504,7 @@ function BoardPageContent() {
           onOpenChange={setSaveAsTemplateModalOpen}
           projectId={projectId}
           board={currentBoard}
-          onSuccess={() => {}}
+          onSuccess={() => { }}
           members={projectMembers}
         />
       )}

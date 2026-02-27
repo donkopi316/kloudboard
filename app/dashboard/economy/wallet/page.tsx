@@ -89,9 +89,9 @@ function getStatusDisplay(status: string | undefined): { label: string; classNam
 
 const MOCK_PAYOUTS_ONLY = MOCK_WALLET_TRANSACTIONS.filter((t) => t.type === "payout");
 
-const initialTransactions = [...MOCK_WALLET_TRANSACTIONS].sort(
-  (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-);
+// Start with an empty transaction list; real data will be loaded from the backend
+// via /api/wallet/transactions. This avoids showing mock data on first render.
+const initialTransactions: WalletTransaction[] = [];
 
 export default function WalletPage() {
   const { toast } = useToast();
@@ -201,11 +201,11 @@ export default function WalletPage() {
       );
       const merged = mergeAndSortTransactions(apiList, []);
       setTransactions(merged);
-    } catch {
-      const mockFiltered = MOCK_WALLET_TRANSACTIONS.filter((t) => t.type === "payout" && !removedPayoutIds.has(t.id));
-      const rest = MOCK_WALLET_TRANSACTIONS.filter((t) => t.type !== "payout");
-      const fallback = [...rest, ...mockFiltered].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-      setTransactions(fallback);
+    } catch (e) {
+      // Do not fall back to mock data; instead, keep existing transactions
+      // and log the error so it can be inspected.
+      // eslint-disable-next-line no-console
+      console.error("[WalletPage] Error loading transactions:", e);
     } finally {
       setTransactionsLoaded(true);
       setRefreshing(false);
@@ -575,8 +575,8 @@ export default function WalletPage() {
           {/* Receive deposits – app bank account status */}
           <div
             className={`rounded-xl p-4 shrink-0 flex items-center justify-between gap-4 ${appBankConnected
-                ? "bg-emerald-50 border border-emerald-200"
-                : "bg-amber-50/80 border border-amber-200"
+              ? "bg-emerald-50 border border-emerald-200"
+              : "bg-amber-50/80 border border-amber-200"
               }`}
           >
             <div className="flex items-center gap-3">
@@ -647,8 +647,8 @@ export default function WalletPage() {
                     key={key}
                     onClick={() => setTypeFilter(key)}
                     className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${typeFilter === key
-                        ? "bg-white text-gray-900 shadow-sm"
-                        : "text-gray-400 hover:text-gray-600"
+                      ? "bg-white text-gray-900 shadow-sm"
+                      : "text-gray-400 hover:text-gray-600"
                       }`}
                   >
                     {label}

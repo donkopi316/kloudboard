@@ -146,7 +146,7 @@ interface TeamMember {
   id: string;
   user_id: string;
   email?: string;
-  full_name?: string;
+  full_name?: string | null;
 }
 
 interface MessageComposerProps {
@@ -197,7 +197,8 @@ export function MessageComposer({
     const hasFiles = pendingFiles.length > 0;
 
     if (!hasMessage && !hasFiles) return;
-    if (sending || uploading) return;
+    // Allow sending multiple messages quickly; only block while files are uploading.
+    if (uploading) return;
 
     if (hasFiles) {
       setUploading(true);
@@ -559,7 +560,6 @@ export function MessageComposer({
           onBlur={() => setIsFocused(false)}
           placeholder={`Message ${channelName}`}
           className="border-0 focus-visible:ring-0 bg-transparent px-3.5 py-3 min-h-[60px] max-h-[160px] resize-none shadow-none"
-          disabled={sending}
         />
 
         {/* Pending file previews */}
@@ -777,7 +777,7 @@ export function MessageComposer({
             </span>
             <Button
               onClick={handleSend}
-              disabled={(!message.trim() && pendingFiles.length === 0) || sending || uploading}
+              disabled={(!message.trim() && pendingFiles.length === 0) || uploading}
               size="sm"
               className="h-7 px-3"
             >

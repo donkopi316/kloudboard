@@ -99,7 +99,9 @@ function AddFundsFormBody(props: AddFundsModalProps) {
   const stripeReady = method !== "card" || (stripe && elements);
 
   const handleSubmit = async (data: AddFundsFormData) => {
-    if (data.method === "card" && onCardDepositSuccess && stripe && elements) {
+    // Always use the Stripe + backend flow for card deposits when Stripe is ready,
+    // regardless of whether onCardDepositSuccess is provided.
+    if (data.method === "card" && stripe && elements) {
       const amount = Number(data.amount);
       if (!(amount > 0)) return;
       try {
@@ -128,9 +130,18 @@ function AddFundsFormBody(props: AddFundsModalProps) {
         });
         const confirmJson = await confirmRes.json().catch(() => ({}));
         if (!confirmRes.ok) throw new Error(confirmJson.message ?? confirmJson.error ?? "Failed to record deposit");
-        const transaction = confirmJson.transaction as CardDepositTransaction;
-        if (transaction) onCardDepositSuccess(transaction);
+
+        const transaction = confirmJson.transaction as CardDepositTransaction | undefined;
+        if (transaction && onCardDepositSuccess) {
+          // Wallet page: delegate to parent so it can toast, close modal, and refresh.
+          onCardDepositSuccess(transaction);
+        } else if (!onCardDepositSuccess) {
+          // Payouts page (or other callers without onCardDepositSuccess):
+          // call onSubmit so the caller can update any local wallet state / toast.
+          await Promise.resolve(onSubmit(data));
+        }
         form.reset();
+        onClose();
       } catch (e) {
         const message = e instanceof Error ? e.message : "Card payment failed";
         form.setError("root", { message });
@@ -333,7 +344,7 @@ function AddFundsFormBody(props: AddFundsModalProps) {
                         <Input
                           placeholder="12345"
                           className="h-6 text-[13px]"
-                          // You can wire this up to billing_details.address.postal_code if needed.
+                        // You can wire this up to billing_details.address.postal_code if needed.
                         />
                       </div>
                     </div>
@@ -400,6 +411,7 @@ function AddFundsFormBody(props: AddFundsModalProps) {
               Link your bank account above to add funds via bank transfer.
             </p>
           )}
+          {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           <div className="flex items-center justify-end gap-2">
             <Button type="button" variant="outline" size="sm" className="border-[#E4E7EB] text-gray-600 hover:bg-gray-100" onClick={() => { form.reset(); onClose(); }}>
               Cancel
@@ -410,7 +422,6 @@ function AddFundsFormBody(props: AddFundsModalProps) {
               className="bg-gray-900 text-white hover:bg-gray-800"
               disabled={loading || (method === "bank_transfer" && !appBankConnected) || (method === "card" && !stripeReady)}
             >
-              {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Add Funds
             </Button>
           </div>

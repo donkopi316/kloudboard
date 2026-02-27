@@ -752,7 +752,11 @@ function CalendarPageContent() {
     setCurrentDate(date);
     setSelectedEndDate(null);
     setEventToEdit(undefined);
-    setEventDialogOpen(true);
+    if (canCreateCalendarEvents) {
+      setEventDialogOpen(true);
+    } else {
+      setDetailsDialogOpen(true);
+    }
   };
 
   const handleEventClick = (event: any, pos?: { x: number; y: number }) => {
@@ -765,14 +769,23 @@ function CalendarPageContent() {
     setSelectedDate(date);
     setSelectedEndDate(null);
     setEventToEdit(undefined);
-    setEventDialogOpen(true);
+    if (canCreateCalendarEvents) {
+      setEventDialogOpen(true);
+    } else {
+      setDetailsDialogOpen(true);
+    }
   };
 
   const handleRangeSelect = (start: Date, end: Date) => {
     setSelectedDate(start);
     setSelectedEndDate(end);
     setEventToEdit(undefined);
-    setEventDialogOpen(true);
+    if (canCreateCalendarEvents) {
+      setEventDialogOpen(true);
+    } else {
+      setSelectedEndDate(null);
+      setDetailsDialogOpen(true);
+    }
   };
 
   const handleEditEvent = (event: any) => {

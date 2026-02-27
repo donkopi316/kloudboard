@@ -12,6 +12,7 @@ import { EconomyAdminView } from "@/components/economy/economy-admin-view";
 import { EconomyFreelancerView } from "@/components/economy/economy-freelancer-view";
 import { EconomyViewToggle, type EconomyView } from "@/components/economy/economy-view-toggle";
 import { Loader2 } from "lucide-react";
+import { apiFetch } from "@/lib/api-client";
 
 export default function EconomyPage() {
   const [currentProjectId, setCurrentProjectId] = useState<string>("");
@@ -19,21 +20,25 @@ export default function EconomyPage() {
   const [activeView, setActiveView] = useState<EconomyView>("admin");
 
   const router = useRouter();
-  const { can, loading: permissionsLoading } = useProjectPermissions(currentProjectId);
+  const { can, loading: permissionsLoading, tier } = useProjectPermissions(currentProjectId);
   const { user: authUser } = useAuth();
 
+  // Align with sidebar: page is accessible with either Economy or My Earnings (page_wallet)
+  const canAccessPage = can("page_economy") || can("page_wallet");
   const hasAdminView = can("economy_view_overview");
-  const hasWalletView = can("economy_view_wallet");
+  const hasWalletView = can("economy_view_wallet") || (can("page_wallet") && !hasAdminView);
 
-  // Sync active view with available permissions
+  // Sync active view with available permissions. Freelancers always land on My Earnings.
   useEffect(() => {
     if (permissionsLoading) return;
     if (!hasAdminView && hasWalletView) {
       setActiveView("wallet");
     } else if (hasAdminView && !hasWalletView) {
       setActiveView("admin");
+    } else if (tier === "freelancer" && hasWalletView) {
+      setActiveView("wallet");
     }
-  }, [hasAdminView, hasWalletView, permissionsLoading]);
+  }, [hasAdminView, hasWalletView, permissionsLoading, tier]);
 
   useEffect(() => {
     if (!authUser) {
@@ -44,8 +49,34 @@ export default function EconomyPage() {
     const savedProjectId = localStorage.getItem("selectedProjectId");
     if (savedProjectId) {
       setCurrentProjectId(savedProjectId);
+      setLoading(false);
+      return;
     }
-    setLoading(false);
+
+    // No project in localStorage (e.g. first visit or race with layout): fetch projects and pick first so My Earnings can load
+    let cancelled = false;
+    apiFetch("/api/projects", { credentials: "include" })
+      .then((res) => {
+        if (cancelled || !res.ok) return res.json().catch(() => ({}));
+        return res.json();
+      })
+      .then((data) => {
+        if (cancelled) return;
+        const list = data?.data?.projects ?? data?.projects ?? [];
+        if (Array.isArray(list) && list.length > 0) {
+          const firstId = list[0].id;
+          setCurrentProjectId(firstId);
+          localStorage.setItem("selectedProjectId", firstId);
+          window.dispatchEvent(new CustomEvent("projectChange", { detail: firstId }));
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [authUser, router]);
 
   useEffect(() => {
@@ -86,7 +117,7 @@ export default function EconomyPage() {
     );
   }
 
-  if (!hasAdminView && !hasWalletView) {
+  if (!canAccessPage) {
     return (
       <PageLayout>
         <PageNavbar title="Economy" />
@@ -100,8 +131,9 @@ export default function EconomyPage() {
     );
   }
 
-  const showToggle = hasAdminView && hasWalletView;
-  const pageTitle = hasAdminView ? "Economy" : "My Earnings";
+  // Freelancers only see My Earnings (no Overview tab); admins with both see the toggle
+  const showToggle = hasAdminView && hasWalletView && tier !== "freelancer";
+  const pageTitle = tier === "freelancer" || !hasAdminView ? "My Earnings" : "Economy";
 
   return (
     <PageLayout>

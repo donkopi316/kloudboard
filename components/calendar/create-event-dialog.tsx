@@ -558,9 +558,13 @@ export function CreateEventDialog({
             });
 
             if (response.ok) {
+                const result = await response.json().catch(() => ({}));
+                const addedToGoogle = result.googleEventCreated === true;
                 toast({
                     title: "Meeting created!",
-                    description: "Meeting added to calendar",
+                    description: addedToGoogle
+                        ? "Meeting added to calendar"
+                        : "Meeting saved. Connect Google Calendar in settings to sync with calendar.google.com.",
                 });
                 notifyInbox("meeting_created", "Meeting scheduled", `"${title}" has been added to your calendar.`, projectId);
                 resetForm();
@@ -956,7 +960,7 @@ export function CreateEventDialog({
                                     </p>
                                     <p className="text-xs text-gray-500 mt-0.5">
                                         {isGoogleConnected
-                                            ? "Meeting will sync and generate a Google Meet link."
+                                            ? "Meeting will sync and generate a Google Meet link. Invitations (with link) are emailed to other attendees; you won’t get an email if you’re the only attendee."
                                             : "Connect to auto-sync and get Google Meet links."}
                                     </p>
                                     <button

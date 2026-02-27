@@ -26,6 +26,7 @@ import {
   ChevronDown,
   Search,
   Wallet,
+  Loader2,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import Link from "next/link";
@@ -56,6 +57,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { PayMethodModal } from "@/components/economy/pay-method-modal";
 import { computeWalletSummary } from "@/lib/mock-data/wallet";
+import { apiFetch } from "@/lib/api-client";
 import type { WalletTransaction } from "@/lib/types/wallet.types";
 import { AddFundsModal, type AddFundsFormData } from "@/components/economy/add-funds-modal";
 import { WithdrawModal, type WithdrawFormData } from "@/components/economy/withdraw-modal";
@@ -66,7 +68,6 @@ import {
   AlertDialogFooter,
   AlertDialogTitle,
   AlertDialogDescription,
-  AlertDialogAction,
   AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
 import {
@@ -82,10 +83,12 @@ import {
 } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import type { DateRange } from "react-day-picker";
+import { createClient } from "@/lib/supabase/client";
+import { getBackendUrl } from "@/lib/api-client";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-type PayoutStatus = "pending_approval" | "approved_unpaid" | "pending_payout" | "paid" | "denied";
+type PayoutStatus = "pending_approval" | "approved_unpaid" | "pending_payout" | "link_sent" | "paid" | "denied";
 
 interface PayoutEntry {
   id: string;
@@ -114,6 +117,7 @@ const STATUS_SORT_ORDER: Record<PayoutStatus, number> = {
   pending_approval: 0,
   approved_unpaid: 1,
   pending_payout: 2,
+  link_sent: 2,
   paid: 3,
   denied: 4,
 };
@@ -153,6 +157,14 @@ function StatusBadge({ status }: { status: PayoutStatus }) {
       </span>
     );
   }
+  if (status === "link_sent") {
+    return (
+      <span className="h-6 px-2.5 rounded-full bg-violet-50 border border-violet-100 text-[11px] font-medium text-violet-700 flex items-center gap-1.5">
+        <span className="h-1.5 w-1.5 rounded-full bg-violet-400" />
+        Link sent
+      </span>
+    );
+  }
   return (
     <span className="h-6 px-2.5 rounded-full bg-amber-50 border border-amber-100 text-[11px] font-medium text-amber-700 flex items-center gap-1.5">
       <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
@@ -179,9 +191,10 @@ export default function PayoutsPage() {
   const [confirmAction, setConfirmAction] = useState<{
     title: string;
     description: string;
-    action: () => void;
+    action: () => void | Promise<void>;
     variant: "default" | "destructive";
   } | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const [denyTarget, setDenyTarget] = useState<{ id: string; name: string; amount: number; context?: "deny" | "revoke" | "cancel" } | null>(null);
   const [denyReason, setDenyReason] = useState("");
   const [selectedPayout, setSelectedPayout] = useState<PayoutEntry | null>(null);
@@ -198,6 +211,40 @@ export default function PayoutsPage() {
     walletTransactions.filter(t => t.type === "deposit").slice(0, 3),
     [walletTransactions]
   );
+
+  // Load wallet balance and recent deposits from backend so they persist across refresh.
+  useEffect(() => {
+    const loadWallet = async () => {
+      try {
+        const cacheBust = `?t=${Date.now()}`;
+        const res = await apiFetch(`/api/wallet/transactions${cacheBust}`, { cache: "no-store" });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json.message ?? json.error ?? "Failed to load wallet transactions");
+        const list = Array.isArray(json.transactions) ? json.transactions : [];
+        const txs: WalletTransaction[] = list.map(
+          (t: { id: string; type: string; amount: number; description: string; date: string; status?: string }) => ({
+            id: t.id,
+            type: (t.type === "withdrawal" ? "withdrawal" : t.type === "payout" ? "payout" : "deposit") as WalletTransaction["type"],
+            amount: t.amount,
+            description: t.description,
+            date: t.date,
+            balance_after: 0,
+            status: t.status,
+          })
+        );
+        // Compute running balance and sort newest first.
+        const summary = computeWalletSummary(txs);
+        setWalletBalance(summary.balance);
+        setWalletTransactions(txs.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.error("[PayoutsPage] Failed to load wallet transactions:", e);
+        setWalletBalance(0);
+        setWalletTransactions([]);
+      }
+    };
+    loadWallet();
+  }, []);
 
   const handleAddFunds = (data: AddFundsFormData) => {
     const amount = Number(data.amount);
@@ -276,9 +323,64 @@ export default function PayoutsPage() {
       const customEvent = event as CustomEvent<string>;
       setCurrentProjectId(customEvent.detail);
     };
-    window.addEventListener("projectChange", handleProjectChange);
-    return () => window.removeEventListener("projectChange", handleProjectChange);
+    window.addEventListener("projectChanged", handleProjectChange);
+    return () => window.removeEventListener("projectChanged", handleProjectChange);
   }, [authUser, router]);
+
+  // Load payouts from backend for the current project (reusable so approve/deny can refetch)
+  const loadPayouts = useCallback(async () => {
+    if (!currentProjectId) return;
+    try {
+      const supabase = createClient();
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      if (!token) {
+        setPayouts([]);
+        return;
+      }
+
+      const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
+      const res = await fetch(
+        `${baseUrl}/projects/${currentProjectId}/economy/payout-lines?status=pending_approval,approved_unpaid,pending_payout,link_sent,paid,denied&limit=500`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+        },
+      );
+
+      if (!res.ok) {
+        console.error("Failed to load payout lines:", res.status, await res.text().catch(() => ""));
+        setPayouts([]);
+        return;
+      }
+
+      const data = await res.json().catch(() => ({}));
+      const raw = (data?.payout_lines ?? []) as any[];
+
+      const mapped: PayoutEntry[] = raw.map((l) => ({
+        id: l.id,
+        freelancer_name: l.freelancer_name || l.freelancer_email || "Unknown",
+        freelancer_email: l.freelancer_email || "",
+        video_title: l.video_title || "",
+        amount: Number(l.amount) || 0,
+        status: (l.status as PayoutStatus) ?? "pending_approval",
+        type: "task",
+        created_at: l.created_at,
+      }));
+
+      setPayouts(mapped);
+    } catch (err) {
+      console.error("Error loading payouts:", err);
+      setPayouts([]);
+    }
+  }, [currentProjectId]);
+
+  useEffect(() => {
+    loadPayouts();
+  }, [loadPayouts]);
 
   // ─── Unique members for filter ─────────────────────────────────────────────
 
@@ -297,7 +399,7 @@ export default function PayoutsPage() {
       case "needs_review":
         return payouts.filter(p => p.status === "pending_approval");
       case "ready":
-        return payouts.filter(p => p.status === "approved_unpaid" || p.status === "pending_payout");
+        return payouts.filter(p => p.status === "approved_unpaid" || p.status === "pending_payout" || p.status === "link_sent");
       case "history":
         return payouts.filter(p => p.status === "paid" || p.status === "denied");
       default:
@@ -309,14 +411,14 @@ export default function PayoutsPage() {
   const tabCounts = useMemo(() => ({
     all: payouts.length,
     needs_review: payouts.filter(p => p.status === "pending_approval").length,
-    ready: payouts.filter(p => p.status === "approved_unpaid" || p.status === "pending_payout").length,
+    ready: payouts.filter(p => p.status === "approved_unpaid" || p.status === "pending_payout" || p.status === "link_sent").length,
     history: payouts.filter(p => p.status === "paid" || p.status === "denied").length,
   }), [payouts]);
 
   // Status totals for summary cards
   const statusTotals = useMemo(() => ({
     pending: payouts.filter(p => p.status === "pending_approval").reduce((s, p) => s + p.amount, 0),
-    toPay: payouts.filter(p => p.status === "approved_unpaid" || p.status === "pending_payout").reduce((s, p) => s + p.amount, 0),
+    toPay: payouts.filter(p => p.status === "approved_unpaid" || p.status === "pending_payout" || p.status === "link_sent").reduce((s, p) => s + p.amount, 0),
     paid: payouts.filter(p => p.status === "paid").reduce((s, p) => s + p.amount, 0),
   }), [payouts]);
 
@@ -416,9 +518,15 @@ export default function PayoutsPage() {
 
   // ─── Actions ────────────────────────────────────────────────────────────────
 
-  const updateStatus = (id: string, newStatus: PayoutStatus, message: string, reason?: string) => {
+  const updateStatus = (
+    id: string,
+    newStatus: PayoutStatus,
+    message: string,
+    reason?: string,
+    toastDescription?: string,
+  ) => {
     setPayouts(prev => prev.map(p => p.id === id ? { ...p, status: newStatus, ...(reason ? { deny_reason: reason } : {}) } : p));
-    toast({ title: message });
+    toast({ title: message, ...(toastDescription ? { description: toastDescription } : {}) });
   };
 
   const requestApprove = (id: string, name: string, amount: number) => {
@@ -426,7 +534,41 @@ export default function PayoutsPage() {
       title: "Approve payout",
       description: `Approve ${formatCurrency(amount)} payout for ${name}? This will move it to the payment queue.`,
       variant: "default",
-      action: () => updateStatus(id, "approved_unpaid", `Approved ${name}'s payout`),
+      action: async () => {
+        const supabase = createClient();
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token;
+        if (!token) {
+          toast({ title: "Unable to approve payout", description: "You must be signed in to approve payouts.", variant: "destructive" });
+          return;
+        }
+        const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
+        const res = await fetch(
+          `${baseUrl}/projects/${currentProjectId}/economy/payout-lines/approve`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            credentials: "include",
+            body: JSON.stringify({ payout_line_ids: [id] }),
+          },
+        );
+        if (!res.ok) {
+          let description = "Failed to approve payout.";
+          try {
+            const errBody = await res.json();
+            description = errBody?.message ?? errBody?.error ?? description;
+          } catch {
+            // ignore
+          }
+          toast({ title: "Unable to approve payout", description, variant: "destructive" });
+          return;
+        }
+        toast({ title: "Approved", description: `Approved ${name}'s payout` });
+        await loadPayouts();
+      },
     });
   };
 
@@ -462,16 +604,93 @@ export default function PayoutsPage() {
     setPayMethodTarget({ id, name, amount });
   };
 
-  const handlePayViaWallet = () => {
-    if (!payMethodTarget) return;
-    updateStatus(payMethodTarget.id, "pending_payout", `Payment processing for ${payMethodTarget.name} via Wallet`);
-    setPayMethodTarget(null);
+  const handlePayViaWallet = async () => {
+    if (!payMethodTarget || !currentProjectId) return;
+    try {
+      const supabase = createClient();
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      if (!token) {
+        toast({ title: "Error", description: "Not signed in.", variant: "destructive" });
+        return;
+      }
+      const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
+      const res = await fetch(
+        `${baseUrl}/projects/${currentProjectId}/economy/payout-lines/payout`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+          body: JSON.stringify({
+            payout_line_ids: [payMethodTarget.id],
+            payment_method: "wallet",
+          }),
+        },
+      );
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message ?? err.error ?? "Failed to process payment");
+      }
+      updateStatus(
+        payMethodTarget.id,
+        "paid",
+        "Payment has been made successfully",
+        undefined,
+        `Paid ${formatCurrency(payMethodTarget.amount)} to ${payMethodTarget.name} via Wallet`,
+      );
+      setPayMethodTarget(null);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Payment failed";
+      toast({ title: "Payment failed", description: message, variant: "destructive" });
+    }
   };
 
-  const handlePayViaStripe = () => {
-    if (!payMethodTarget) return;
-    updateStatus(payMethodTarget.id, "pending_payout", `Payment processing for ${payMethodTarget.name} via Stripe`);
-    setPayMethodTarget(null);
+  const handlePayViaStripe = async () => {
+    if (!payMethodTarget || !currentProjectId) return;
+    try {
+      const supabase = createClient();
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      if (!token) {
+        toast({ title: "Error", description: "Not signed in.", variant: "destructive" });
+        return;
+      }
+      const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
+      const res = await fetch(
+        `${baseUrl}/projects/${currentProjectId}/economy/payout-lines/payout`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+          body: JSON.stringify({
+            payout_line_ids: [payMethodTarget.id],
+            payment_method: "dots",
+          }),
+        },
+      );
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message ?? err.error ?? "Failed to send payment link");
+      }
+      // Backend sets status to link_sent for dots; show as processing until paid via webhook
+      updateStatus(
+        payMethodTarget.id,
+        "link_sent",
+        "Payment link sent",
+        undefined,
+        `Payment link sent to ${payMethodTarget.name} via Bank transfer`,
+      );
+      setPayMethodTarget(null);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Failed to send payment link";
+      toast({ title: "Payment link failed", description: message, variant: "destructive" });
+    }
   };
 
   const requestConfirmPaid = (id: string, name: string, amount: number) => {
@@ -567,18 +786,49 @@ export default function PayoutsPage() {
     const items = selectedItems.filter(p => p.status === "pending_approval");
     if (items.length === 0) return;
     const total = items.reduce((s, p) => s + p.amount, 0);
+    const ids = items.map(p => p.id);
     setConfirmAction({
       title: "Approve selected payouts",
       description: `Approve ${items.length} payout${items.length > 1 ? "s" : ""} totaling ${formatCurrency(total)}?`,
       variant: "default",
-      action: () => {
-        const ids = new Set(items.map(p => p.id));
-        setPayouts(prev => prev.map(p => ids.has(p.id) ? { ...p, status: "approved_unpaid" as PayoutStatus } : p));
+      action: async () => {
+        const supabase = createClient();
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token;
+        if (!token) {
+          toast({ title: "Unable to approve payouts", description: "You must be signed in to approve payouts.", variant: "destructive" });
+          return;
+        }
+        const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
+        const res = await fetch(
+          `${baseUrl}/projects/${currentProjectId}/economy/payout-lines/approve`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            credentials: "include",
+            body: JSON.stringify({ payout_line_ids: ids }),
+          },
+        );
+        if (!res.ok) {
+          let description = "Failed to approve payouts.";
+          try {
+            const errBody = await res.json();
+            description = errBody?.message ?? errBody?.error ?? description;
+          } catch {
+            // ignore
+          }
+          toast({ title: "Unable to approve payouts", description, variant: "destructive" });
+          return;
+        }
         toast({ title: `Approved ${items.length} payout${items.length > 1 ? "s" : ""}` });
         clearSelection();
+        await loadPayouts();
       },
     });
-  }, [selectedItems, toast, clearSelection]);
+  }, [selectedItems, toast, clearSelection, currentProjectId, loadPayouts]);
 
   const requestBulkPay = useCallback(() => {
     const items = selectedItems.filter(p => p.status === "approved_unpaid");
@@ -697,6 +947,7 @@ export default function PayoutsPage() {
     { value: "pending_approval", label: "Pending" },
     { value: "approved_unpaid", label: "Ready" },
     { value: "pending_payout", label: "Processing" },
+    { value: "link_sent", label: "Link sent" },
     { value: "paid", label: "Paid" },
     { value: "denied", label: "Denied" },
   ];
@@ -845,8 +1096,8 @@ export default function PayoutsPage() {
                       key={range}
                       onClick={() => setChartRange(range)}
                       className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${chartRange === range
-                          ? "bg-white text-gray-900 shadow-sm"
-                          : "text-gray-400 hover:text-gray-600"
+                        ? "bg-white text-gray-900 shadow-sm"
+                        : "text-gray-400 hover:text-gray-600"
                         }`}
                     >
                       {range === "all" ? "All" : range.toUpperCase()}
@@ -982,8 +1233,8 @@ export default function PayoutsPage() {
                     key={key}
                     onClick={() => handleTabChange(key)}
                     className={`px-4 py-3 text-[13px] font-medium border-b-2 transition-colors -mb-px ${viewTab === key
-                        ? "border-gray-900 text-gray-900"
-                        : "border-transparent text-gray-400 hover:text-gray-600"
+                      ? "border-gray-900 text-gray-900"
+                      : "border-transparent text-gray-400 hover:text-gray-600"
                       }`}
                   >
                     {label}
@@ -1014,8 +1265,8 @@ export default function PayoutsPage() {
                 <Popover>
                   <PopoverTrigger asChild>
                     <button className={`flex items-center gap-1 h-8 px-3 rounded-lg text-xs font-medium transition-colors ${filterStatuses.size > 0
-                        ? "bg-gray-900 text-white"
-                        : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                      ? "bg-gray-900 text-white"
+                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
                       }`}>
                       Status
                       {filterStatuses.size > 0 ? (
@@ -1030,10 +1281,18 @@ export default function PayoutsPage() {
                   <PopoverContent align="end" className="w-52 p-2">
                     <div className="space-y-1">
                       {allStatuses.map(({ value, label }) => (
-                        <button
+                        <div
                           key={value}
+                          role="button"
+                          tabIndex={0}
                           onClick={() => toggleFilterStatus(value)}
-                          className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md text-sm hover:bg-gray-50 transition-colors"
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              toggleFilterStatus(value);
+                            }
+                          }}
+                          className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md text-sm hover:bg-gray-50 transition-colors cursor-pointer"
                         >
                           <Checkbox
                             checked={filterStatuses.has(value)}
@@ -1041,7 +1300,7 @@ export default function PayoutsPage() {
                             className="pointer-events-none"
                           />
                           <StatusBadge status={value} />
-                        </button>
+                        </div>
                       ))}
                     </div>
                   </PopoverContent>
@@ -1051,8 +1310,8 @@ export default function PayoutsPage() {
                 <Popover>
                   <PopoverTrigger asChild>
                     <button className={`flex items-center gap-1 h-8 px-3 rounded-lg text-xs font-medium transition-colors ${filterMembers.size > 0
-                        ? "bg-gray-900 text-white"
-                        : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                      ? "bg-gray-900 text-white"
+                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
                       }`}>
                       Member
                       {filterMembers.size > 0 ? (
@@ -1067,10 +1326,18 @@ export default function PayoutsPage() {
                   <PopoverContent align="end" className="w-56 p-2">
                     <div className="space-y-1">
                       {uniqueMembers.map((name) => (
-                        <button
+                        <div
                           key={name}
+                          role="button"
+                          tabIndex={0}
                           onClick={() => toggleFilterMember(name)}
-                          className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md text-sm hover:bg-gray-50 transition-colors"
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              toggleFilterMember(name);
+                            }
+                          }}
+                          className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md text-sm hover:bg-gray-50 transition-colors cursor-pointer"
                         >
                           <Checkbox
                             checked={filterMembers.has(name)}
@@ -1081,7 +1348,7 @@ export default function PayoutsPage() {
                             {name.split(" ").map(n => n[0]).join("")}
                           </div>
                           <span className="text-gray-700 truncate">{name}</span>
-                        </button>
+                        </div>
                       ))}
                     </div>
                   </PopoverContent>
@@ -1091,8 +1358,8 @@ export default function PayoutsPage() {
                 <Popover>
                   <PopoverTrigger asChild>
                     <button className={`flex items-center gap-1 h-8 px-3 rounded-lg text-xs font-medium transition-colors ${filterDateRange?.from
-                        ? "bg-gray-900 text-white"
-                        : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                      ? "bg-gray-900 text-white"
+                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
                       }`}>
                       {filterDateRange?.from
                         ? activePresetLabel || `${format(filterDateRange.from, "MMM d")}${filterDateRange.to ? ` – ${format(filterDateRange.to, "MMM d")}` : ""}`
@@ -1106,26 +1373,42 @@ export default function PayoutsPage() {
                       {/* Presets sidebar */}
                       <div className="w-[150px] border-r border-[#E4E7EB] p-2 flex flex-col gap-0.5">
                         {datePresets.map((preset) => (
-                          <button
+                          <div
                             key={preset.label}
+                            role="button"
+                            tabIndex={0}
                             onClick={() => setFilterDateRange({ from: preset.from, to: preset.to })}
-                            className={`px-2.5 py-1.5 rounded-md text-[12px] font-medium text-left transition-colors ${activePresetLabel === preset.label
-                                ? "bg-gray-900 text-white"
-                                : "text-gray-600 hover:bg-gray-100"
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                setFilterDateRange({ from: preset.from, to: preset.to });
+                              }
+                            }}
+                            className={`px-2.5 py-1.5 rounded-md text-[12px] font-medium text-left transition-colors cursor-pointer ${activePresetLabel === preset.label
+                              ? "bg-gray-900 text-white"
+                              : "text-gray-600 hover:bg-gray-100"
                               }`}
                           >
                             {preset.label}
-                          </button>
+                          </div>
                         ))}
                         {filterDateRange?.from && (
                           <>
                             <div className="h-px bg-[#E4E7EB] my-1" />
-                            <button
+                            <div
+                              role="button"
+                              tabIndex={0}
                               onClick={() => setFilterDateRange(undefined)}
-                              className="px-2.5 py-1.5 rounded-md text-[12px] font-medium text-red-500 hover:bg-red-50 transition-colors text-left"
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  setFilterDateRange(undefined);
+                                }
+                              }}
+                              className="px-2.5 py-1.5 rounded-md text-[12px] font-medium text-red-500 hover:bg-red-50 transition-colors text-left cursor-pointer"
                             >
                               Clear
-                            </button>
+                            </div>
                           </>
                         )}
                       </div>
@@ -1410,23 +1693,43 @@ export default function PayoutsPage() {
         />
 
         {/* Confirmation Dialog */}
-        <AlertDialog open={!!confirmAction} onOpenChange={(open) => !open && setConfirmAction(null)}>
+        <AlertDialog
+          open={!!confirmAction}
+          onOpenChange={(open) => {
+            if (!open) {
+              setConfirmAction(null);
+              setConfirming(false);
+            }
+          }}
+        >
           <AlertDialogContent onClose={() => setConfirmAction(null)}>
             <AlertDialogHeader>
               <AlertDialogTitle>{confirmAction?.title}</AlertDialogTitle>
               <AlertDialogDescription>{confirmAction?.description}</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction
+              <AlertDialogCancel disabled={confirming}>Cancel</AlertDialogCancel>
+              <Button
+                type="button"
                 className="bg-gray-900 hover:bg-gray-800 text-white"
-                onClick={() => {
-                  confirmAction?.action();
-                  setConfirmAction(null);
+                disabled={confirming}
+                onClick={async (e) => {
+                  e.preventDefault();
+                  if (!confirmAction) return;
+                  setConfirming(true);
+                  try {
+                    await Promise.resolve(confirmAction.action());
+                  } finally {
+                    setConfirmAction(null);
+                    setConfirming(false);
+                  }
                 }}
               >
+                {confirming && (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                )}
                 Confirm
-              </AlertDialogAction>
+              </Button>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
@@ -1536,8 +1839,8 @@ export default function PayoutsPage() {
                         key={tab}
                         onClick={() => setDetailTab(tab)}
                         className={`px-4 py-2.5 text-[13px] font-medium border-b-2 transition-colors -mb-px ${detailTab === tab
-                            ? "border-gray-900 text-gray-900"
-                            : "border-transparent text-gray-400 hover:text-gray-600"
+                          ? "border-gray-900 text-gray-900"
+                          : "border-transparent text-gray-400 hover:text-gray-600"
                           }`}
                       >
                         {tab === "details" ? "Details" : "History"}
@@ -1599,7 +1902,7 @@ export default function PayoutsPage() {
                 )}
 
                 {/* Footer */}
-                {(selectedPayout.status === "pending_approval" || selectedPayout.status === "approved_unpaid" || selectedPayout.status === "pending_payout") && (
+                {(selectedPayout.status === "pending_approval" || selectedPayout.status === "approved_unpaid" || selectedPayout.status === "pending_payout" || selectedPayout.status === "link_sent") && (
                   <div className="px-7 py-4 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2.5">
                     {selectedPayout.status === "pending_approval" && (
                       <>
@@ -1681,6 +1984,19 @@ export default function PayoutsPage() {
                           Confirm Paid
                         </Button>
                       </>
+                    )}
+                    {selectedPayout.status === "link_sent" && (
+                      <Button
+                        size="sm"
+                        className="bg-gray-900 text-white hover:bg-gray-800 shadow-none"
+                        onClick={() => {
+                          const p = selectedPayout;
+                          setSelectedPayout(null);
+                          requestConfirmPaid(p.id, p.freelancer_name, p.amount);
+                        }}
+                      >
+                        Confirm Paid
+                      </Button>
                     )}
                   </div>
                 )}

@@ -110,7 +110,7 @@ export function getDefaultLegacyPermissions(tier: RoleTier): LegacyDbPermissions
     role_tier: tier === 'owner' ? 'admin' : tier as 'admin' | 'freelancer' | 'guest',
     is_protected: false,
     is_template: true,
-    can_view_dashboard: isAdmin,
+    can_view_dashboard: isAdmin || isFreelancer,
     can_view_expenses: isAdmin,
     can_view_income: isAdmin,
     can_view_chat: true, // Guest has chat access (send/delete own via new permissions)
@@ -139,7 +139,6 @@ export function validateTierRestrictions(
 
   if (tier === 'freelancer') {
     const restrictedKeys: (keyof LegacyDbPermissions)[] = [
-      'can_view_dashboard',
       'can_view_expenses',
       'can_view_income',
       'can_view_team',
@@ -181,7 +180,6 @@ export function enforceTierCeiling(
   const restricted = { ...perms };
 
   if (tier === 'freelancer') {
-    restricted.can_view_dashboard = false;
     restricted.can_view_expenses = false;
     restricted.can_view_income = false;
     restricted.can_view_team = false;

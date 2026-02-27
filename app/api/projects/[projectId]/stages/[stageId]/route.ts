@@ -1,5 +1,6 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
+import { ensureProjectAccess, hasBoardPermission } from "@/lib/api-project-permissions";
 
 interface RouteContext {
   params: Promise<{
@@ -39,40 +40,6 @@ async function getAuthUser(request: NextRequest, supabase: Awaited<ReturnType<ty
   return user;
 }
 
-async function verifyProjectAccess(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  projectId: string,
-  userId: string
-) {
-  const { data: project } = await supabase
-    .from("projects")
-    .select("user_id")
-    .eq("id", projectId)
-    .single();
-
-  if (!project) {
-    return { error: NextResponse.json({ error: "Project not found" }, { status: 404 }) };
-  }
-
-  const isOwner =
-    !!project.user_id &&
-    !!userId &&
-    String(project.user_id).toLowerCase().trim() === String(userId).toLowerCase().trim();
-  const { data: membership } = await supabase
-    .from("project_members")
-    .select("id")
-    .eq("project_id", projectId)
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  const isMember = !!membership;
-
-  if (!isOwner && !isMember) {
-    return { error: NextResponse.json({ error: "Not a project member" }, { status: 403 }) };
-  }
-  return { error: null };
-}
-
 export async function PATCH(
   request: NextRequest,
   context: RouteContext
@@ -86,8 +53,14 @@ export async function PATCH(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const access = await verifyProjectAccess(supabase, projectId, user.id);
-    if (access.error) return access.error;
+    const accessResult = await ensureProjectAccess(projectId, user.id);
+    if ("error" in accessResult) return accessResult.error;
+    if (!hasBoardPermission(accessResult.ok, "board_manage_stages")) {
+      return NextResponse.json(
+        { error: "You do not have permission to manage board stages" },
+        { status: 403 }
+      );
+    }
 
     const body = await request.json().catch(() => ({}));
     const updates: Record<string, any> = {};
@@ -107,13 +80,12 @@ export async function PATCH(
     }
 
     const serviceClient = createServiceClient();
-    const { data: stage, error: updateError } = await serviceClient
+    const { data: rows, error: updateError } = await serviceClient
       .from("kanban_stages")
       .update(updates)
       .eq("id", stageId)
       .eq("project_id", projectId)
-      .select()
-      .single();
+      .select();
 
     if (updateError) {
       console.error("Error updating stage:", updateError);
@@ -123,12 +95,19 @@ export async function PATCH(
       );
     }
 
-    return NextResponse.json({ stage }, { status: 200 });
+    if (!rows?.length) {
+      return NextResponse.json(
+        { error: "Stage not found or not in this project" },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({ stage: rows[0] }, { status: 200 });
   } catch (error: any) {
     if (error?.code === "UND_ERR_CONNECT_TIMEOUT" ||
-        error?.cause?.code === "UND_ERR_CONNECT_TIMEOUT" ||
-        error?.message?.includes("timeout") ||
-        error?.message?.includes("fetch failed")) {
+      error?.cause?.code === "UND_ERR_CONNECT_TIMEOUT" ||
+      error?.message?.includes("timeout") ||
+      error?.message?.includes("fetch failed")) {
       console.error("[Stage PATCH] Supabase connection timeout:", error.message);
       return NextResponse.json({ error: "Authentication service unavailable" }, { status: 503 });
     }
@@ -150,8 +129,14 @@ export async function DELETE(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const access = await verifyProjectAccess(supabase, projectId, user.id);
-    if (access.error) return access.error;
+    const accessResult = await ensureProjectAccess(projectId, user.id);
+    if ("error" in accessResult) return accessResult.error;
+    if (!hasBoardPermission(accessResult.ok, "board_manage_stages")) {
+      return NextResponse.json(
+        { error: "You do not have permission to manage board stages" },
+        { status: 403 }
+      );
+    }
 
     const serviceClient = createServiceClient();
     const { error: deleteError } = await serviceClient
@@ -171,9 +156,9 @@ export async function DELETE(
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (error: any) {
     if (error?.code === "UND_ERR_CONNECT_TIMEOUT" ||
-        error?.cause?.code === "UND_ERR_CONNECT_TIMEOUT" ||
-        error?.message?.includes("timeout") ||
-        error?.message?.includes("fetch failed")) {
+      error?.cause?.code === "UND_ERR_CONNECT_TIMEOUT" ||
+      error?.message?.includes("timeout") ||
+      error?.message?.includes("fetch failed")) {
       console.error("[Stage DELETE] Supabase connection timeout:", error.message);
       return NextResponse.json({ error: "Authentication service unavailable" }, { status: 503 });
     }

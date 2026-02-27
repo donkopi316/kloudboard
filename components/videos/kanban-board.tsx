@@ -445,6 +445,9 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   }));
 
   const canMoveVideos = can("board_move_video");
+  const canManageStages = can("board_manage_stages");
+  const canCompleteVideo = can("board_complete_video");
+  const canCreateVideo = can("board_create_video");
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -491,7 +494,10 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         setStages([]);
       } else if (stagesRes.ok) {
         const stagesData = await stagesRes.json();
-        const fetchedStages = stagesData.stages || [];
+        const fetchedStages = (stagesData.stages || []).sort(
+          (a: { order_index?: number }, b: { order_index?: number }) =>
+            (a.order_index ?? 0) - (b.order_index ?? 0)
+        );
         setStages(fetchedStages);
       } else {
         const stagesData = await stagesRes.json().catch(() => ({}));
@@ -511,7 +517,12 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         setArchivedVideos([]);
       } else if (videosRes.ok) {
         const videosData = await videosRes.json();
-        const allVideos = videosData.videos || [];
+        const allVideos = (videosData.videos || []).sort(
+          (a: Video, b: Video) => {
+            if (a.status !== b.status) return a.status.localeCompare(b.status);
+            return (a.order_index ?? 0) - (b.order_index ?? 0);
+          }
+        );
         const isCompleted = (v: Video) =>
           v.is_archived ||
           v.is_completed ||
@@ -571,8 +582,8 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     const activeId = active.id as string;
     const overId = over.id as string;
 
-    // Column drag — reorder columns in real-time
-    if (activeId.startsWith("column::") && overId.startsWith("column::")) {
+    // Column drag — reorder columns in real-time (only if user can manage stages)
+    if (canManageStages && activeId.startsWith("column::") && overId.startsWith("column::")) {
       const activeStageId = activeId.replace("column::", "");
       const overStageId = overId.replace("column::", "");
       if (activeStageId !== overStageId) {
@@ -589,7 +600,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     // Ignore column drags over non-column targets
     if (activeId.startsWith("column::")) return;
 
-    if (overId === "__completion_zone__") {
+    if (overId === "__completion_zone__" && canCompleteVideo) {
       setIsOverCompletionZone(true);
       return;
     } else {
@@ -670,19 +681,32 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
 
     const activeId = active.id as string;
 
-    // Column drag end — persist new order
+    // Column drag end — persist new order (two-phase to avoid unique constraint on order_index)
     if (activeId.startsWith("column::")) {
-      if (!previewMode) {
+      if (canManageStages && !previewMode) {
         const currentStages = stagesRef.current;
         try {
-          await Promise.all(
-            currentStages.map((stage, index) =>
-              apiFetch(`/api/projects/${projectId}/stages/${stage.id}`, {
+          const offset = 10000;
+          for (let i = 0; i < currentStages.length; i++) {
+            const res = await apiFetch(
+              `/api/projects/${projectId}/stages/${currentStages[i].id}`,
+              {
+                method: "PATCH",
+                body: JSON.stringify({ order_index: offset + i }),
+              }
+            );
+            if (!res.ok) throw new Error("Stage update failed");
+          }
+          for (let index = 0; index < currentStages.length; index++) {
+            const res = await apiFetch(
+              `/api/projects/${projectId}/stages/${currentStages[index].id}`,
+              {
                 method: "PATCH",
                 body: JSON.stringify({ order_index: index }),
-              })
-            )
-          );
+              }
+            );
+            if (!res.ok) throw new Error("Stage update failed");
+          }
         } catch (error) {
           console.error("Error persisting column order:", error);
           fetchData(); // revert on failure
@@ -695,7 +719,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     const video = videos.find((v) => v.id === videoId);
 
     if (over.id === "__completion_zone__") {
-      if (video) {
+      if (video && canCompleteVideo) {
         if (video.is_completed) {
           toast({
             title: "Already completed",
@@ -726,9 +750,49 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
 
     if (!newStatus) return;
 
-    // Same column reorder - just keep the order from handleDragOver, no API call needed
-    if (video && video.status === newStatus) {
-      // The reorder was already applied in handleDragOver, just keep current state
+    // Same column reorder — persist new order (same principle as Edit Board column order: two-phase PATCH)
+    if (video && video.status === newStatus && !previewMode) {
+      const sameStatusVideos = videos.filter((v) => v.status === newStatus);
+      if (sameStatusVideos.length === 0) return;
+      const supabase = createClient();
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      const offset = 10000;
+      try {
+        for (let i = 0; i < sameStatusVideos.length; i++) {
+          const res = await apiFetch(
+            `/api/projects/${projectId}/videos/${sameStatusVideos[i].id}`,
+            {
+              method: "PATCH",
+              credentials: "include",
+              headers: {
+                "Content-Type": "application/json",
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+              },
+              body: JSON.stringify({ order_index: offset + i }),
+            }
+          );
+          if (!res.ok) throw new Error("Failed to update order");
+        }
+        for (let index = 0; index < sameStatusVideos.length; index++) {
+          const res = await apiFetch(
+            `/api/projects/${projectId}/videos/${sameStatusVideos[index].id}`,
+            {
+              method: "PATCH",
+              credentials: "include",
+              headers: {
+                "Content-Type": "application/json",
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+              },
+              body: JSON.stringify({ order_index: index }),
+            }
+          );
+          if (!res.ok) throw new Error("Failed to update order");
+        }
+      } catch (err) {
+        console.error("Error persisting card order:", err);
+        fetchData();
+      }
       return;
     }
 
@@ -869,11 +933,11 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                         videos={stageVideos}
                         allStages={stages.map(s => ({ id: s.id, name: s.name }))}
                         onVideoClick={onEditVideo}
-                        onAddItem={(stageName) => onCreateVideo(stageName)}
-                        onRename={(newName) => renameColumn(stage.id, newName)}
-                        onDelete={() => deleteColumn(stage.id, stage.name)}
+                        onAddItem={canCreateVideo ? (stageName) => onCreateVideo(stageName) : undefined}
+                        onRename={canManageStages ? (newName) => renameColumn(stage.id, newName) : undefined}
+                        onDelete={canManageStages ? () => deleteColumn(stage.id, stage.name) : undefined}
                         onVideoStatusChange={handleVideoStatusChange}
-                        onVideoComplete={(videoId) => {
+                        onVideoComplete={canCompleteVideo ? (videoId) => {
                           const video = videos.find(v => v.id === videoId);
                           if (video) {
                             if (video.is_completed) {
@@ -887,16 +951,18 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                             setVideoToComplete(video);
                             setCompletionModalOpen(true);
                           }
-                        }}
+                        } : undefined}
                         isDragging={isDragging && !activeStage}
                         activeVideo={activeVideo}
+                        canManageStages={canManageStages}
                       />
                     </SortableContext>
                   );
                 })}
               </SortableContext>
 
-              {/* Completed/Archive Section */}
+              {/* Completed/Archive Section - only show when user can complete videos */}
+              {canCompleteVideo && (
               <div
                 className={cn(
                   "flex flex-col flex-shrink-0 transition-all duration-300 ease-in-out rounded-xl",
@@ -986,12 +1052,14 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                   </div>
                 )}
               </div>
+              )}
 
-              { }
+              {canCompleteVideo && (
               <CompletionDropZone
                 isOver={isOverCompletionZone}
                 isDragging={isDragging && !activeStage}
               />
+              )}
 
               <DragOverlay
                 dropAnimation={{

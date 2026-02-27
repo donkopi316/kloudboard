@@ -206,6 +206,7 @@ export function EditBoardModal({
   const [description, setDescription] = useState(board.description || "");
   const [saving, setSaving] = useState(false);
   const [stages, setStages] = useState<KanbanStage[]>([]);
+  const [originalStages, setOriginalStages] = useState<KanbanStage[]>([]);
   const [loadingStages, setLoadingStages] = useState(false);
   const [editingStageId, setEditingStageId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
@@ -221,6 +222,7 @@ export function EditBoardModal({
   const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
   const newColumnInputRef = useRef<HTMLInputElement>(null);
   const editInputRef = useRef<HTMLInputElement>(null);
+  const hasLocalStagesReorderRef = useRef(false);
   const { toast } = useToast();
 
   const sensors = useSensors(
@@ -234,7 +236,10 @@ export function EditBoardModal({
     name.trim() !== board.name ||
     (description.trim() || "") !== (board.description || "");
   const membersDirty = !setsEqual(selectedMemberIds, originalMemberIds);
-  const hasUnsavedChanges = boardDirty || membersDirty;
+  const stagesOrderDirty =
+    stages.length === originalStages.length &&
+    stages.map((s) => s.id).join(",") !== originalStages.map((s) => s.id).join(",");
+  const hasUnsavedChanges = boardDirty || membersDirty || stagesOrderDirty;
 
   useEffect(() => {
     setName(board.name);
@@ -247,6 +252,10 @@ export function EditBoardModal({
       fetchBoardMembers();
     }
   }, [open, projectId]);
+
+  useEffect(() => {
+    if (!open) hasLocalStagesReorderRef.current = false;
+  }, [open]);
 
   useEffect(() => {
     if (showNewColumn) {
@@ -266,7 +275,11 @@ export function EditBoardModal({
       const res = await apiFetch(`/api/projects/${projectId}/stages?board_id=${board.id}`);
       if (res.ok) {
         const data = await res.json();
-        setStages((data.stages || []).sort((a: KanbanStage, b: KanbanStage) => a.order_index - b.order_index));
+        const sorted = (data.stages || []).sort((a: KanbanStage, b: KanbanStage) => a.order_index - b.order_index);
+        if (!hasLocalStagesReorderRef.current) {
+          setStages(sorted);
+          setOriginalStages(sorted);
+        }
       }
     } catch {
       // silent
@@ -284,9 +297,11 @@ export function EditBoardModal({
       );
       if (res.ok) {
         const data = await res.json();
-        const ids = new Set((data.members || []).map((m: { user_id: string }) => m.user_id));
+        const ids = new Set<string>(
+          (data.members || []).map((m: { user_id: string }) => m.user_id)
+        );
         setOriginalMemberIds(ids);
-        setSelectedMemberIds(new Set(ids));
+        setSelectedMemberIds(new Set<string>(ids));
       }
     } catch {
       // silent — members section will show all unchecked
@@ -329,6 +344,47 @@ export function EditBoardModal({
           toast({
             title: "Error",
             description: err.error || "Failed to update board",
+            variant: "destructive",
+          });
+          return;
+        }
+      }
+
+      // Save column order if changed. Two-phase update to avoid unique constraint
+      // on order_index: first move all to a temp range, then set final order.
+      if (stagesOrderDirty) {
+        try {
+          const offset = 10000;
+          for (let i = 0; i < stages.length; i++) {
+            const res = await apiFetch(
+              `/api/projects/${projectId}/stages/${stages[i].id}`,
+              {
+                method: "PATCH",
+                body: JSON.stringify({ order_index: offset + i }),
+              }
+            );
+            if (!res.ok) {
+              const err = await res.json().catch(() => ({}));
+              throw new Error(err.error || "Stage update failed");
+            }
+          }
+          for (let index = 0; index < stages.length; index++) {
+            const res = await apiFetch(
+              `/api/projects/${projectId}/stages/${stages[index].id}`,
+              {
+                method: "PATCH",
+                body: JSON.stringify({ order_index: index }),
+              }
+            );
+            if (!res.ok) {
+              const err = await res.json().catch(() => ({}));
+              throw new Error(err.error || "Stage update failed");
+            }
+          }
+        } catch (e) {
+          toast({
+            title: "Error",
+            description: e instanceof Error ? e.message : "Failed to reorder columns",
             variant: "destructive",
           });
           return;
@@ -393,6 +449,8 @@ export function EditBoardModal({
     setName(board.name);
     setDescription(board.description || "");
     setSelectedMemberIds(new Set(originalMemberIds));
+    setStages(originalStages);
+    hasLocalStagesReorderRef.current = false;
     setDiscardConfirmOpen(false);
     onOpenChange(false);
   };
@@ -414,6 +472,7 @@ export function EditBoardModal({
       if (res.ok) {
         setNewColumnName("");
         setShowNewColumn(false);
+        hasLocalStagesReorderRef.current = false;
         fetchStages();
         onSuccess();
       } else {
@@ -502,8 +561,8 @@ export function EditBoardModal({
     }
   };
 
-  // Columns — reorder
-  const handleDragEnd = async (event: DragEndEvent) => {
+  // Columns — reorder (local only; persisted on Save)
+  const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
 
@@ -512,26 +571,8 @@ export function EditBoardModal({
     if (oldIndex === -1 || newIndex === -1) return;
 
     const reordered = arrayMove(stages, oldIndex, newIndex);
+    hasLocalStagesReorderRef.current = true;
     setStages(reordered);
-
-    try {
-      await Promise.all(
-        reordered.map((stage, index) =>
-          apiFetch(`/api/projects/${projectId}/stages/${stage.id}`, {
-            method: "PATCH",
-            body: JSON.stringify({ order_index: index }),
-          })
-        )
-      );
-      onSuccess();
-    } catch {
-      toast({
-        title: "Error",
-        description: "Failed to reorder columns",
-        variant: "destructive",
-      });
-      fetchStages();
-    }
   };
 
   const handleDeleteBoard = async () => {

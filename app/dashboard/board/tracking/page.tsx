@@ -16,13 +16,18 @@ import { TrackingView } from "@/components/board-tracking/tracking-view";
 function TrackingPageContent() {
   const { user, loading: authLoading } = useAuth();
   const { projectId, loading: projectLoading } = useProject();
-  const { can, loading: permissionsLoading } = useProjectPermissions(projectId || null);
+  const { can, isOwner, tier, loading: permissionsLoading } = useProjectPermissions(projectId || null);
   const { boardId, setBoard, boards, currentBoard, loading: boardLoading } = useBoard(projectId);
+  const canAccessTracking = isOwner || tier === "admin";
 
   const loading = authLoading || projectLoading || boardLoading;
 
   if (!user && !authLoading) {
     return null;
+  }
+
+  if (projectId && !permissionsLoading && !canAccessTracking) {
+    return <PageAccessDenied />;
   }
 
   if (!projectId && !loading) {

@@ -19,6 +19,8 @@ interface DriveSidebarProps {
   onSectionChange: (section: DriveSection) => void;
   recentFiles?: RecentFile[];
   onOpenRecentFile?: (fileId: string) => void;
+  onUpload?: () => void;
+  onCreateFolder?: () => void;
 }
 
 function getFileIcon(mimeType?: string) {
@@ -51,7 +53,11 @@ export function DriveSidebar({
   activeSection,
   onSectionChange,
   recentFiles = [],
-  onOpenRecentFile
+  onOpenRecentFile,
+  // Optional actions; currently wired by parent for toolbar/new buttons.
+  // Kept optional so existing callers without these props continue to work.
+  onUpload: _onUpload,
+  onCreateFolder: _onCreateFolder,
 }: DriveSidebarProps) {
   return (
     <aside className="w-[340px] h-full flex-shrink-0 p-3 pr-0 bg-[#fbfbfb]">

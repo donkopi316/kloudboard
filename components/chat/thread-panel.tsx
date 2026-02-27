@@ -13,8 +13,8 @@ interface TeamMember {
   id: string;
   user_id: string;
   email?: string;
-  role?: string;
-  full_name?: string;
+  role?: string | null;
+  full_name?: string | null;
   avatar_url?: string | null;
 }
 
@@ -62,9 +62,10 @@ export function ThreadPanel({
           const member = teamMembers.find(tm => tm.user_id === newReply.user_id);
           const enrichedReply = {
             ...newReply,
-            user_name: member?.full_name || member?.email?.split('@')[0] || "Unknown User",
+            user_name:
+              member?.full_name || member?.email?.split("@")[0] || "Unknown User",
             user_email: member?.email,
-            user_role: member?.role,
+            user_role: member?.role || undefined,
             user_avatar_url: member?.avatar_url || undefined,
           };
           setReplies(prev => [...prev, enrichedReply]);

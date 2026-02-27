@@ -603,8 +603,8 @@ interface TeamMember {
   id: string;
   user_id: string;
   email?: string;
-  role?: string;
-  full_name?: string;
+  role?: string | null;
+  full_name?: string | null;
 }
 
 const PROFILE_AVAILABILITY_DAYS = [

@@ -263,7 +263,7 @@ export const ADMIN_DEFAULTS: Permissions = {
 
 
 export const FREELANCER_DEFAULTS: Permissions = {
-  page_dashboard: false,
+  page_dashboard: true,
   page_board: true,
   page_economy: false,
   page_wallet: true,
@@ -275,14 +275,14 @@ export const FREELANCER_DEFAULTS: Permissions = {
   page_templates: true,
   page_memory: false,
 
-  dashboard_view_stats: false,
+  dashboard_view_stats: true,
   dashboard_view_analytics: false,
-  dashboard_view_inbox: false,
-  dashboard_view_platforms: false,
+  dashboard_view_inbox: true,
+  dashboard_view_platforms: true,
   dashboard_view_revenue: false,
   dashboard_export_reports: false,
   dashboard_manage_channels: false,
-  dashboard_refresh_stats: false,
+  dashboard_refresh_stats: true,
 
   board_view_all_videos: false,
   board_view_assigned_only: true,

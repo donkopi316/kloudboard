@@ -34,7 +34,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
       }
     }
     if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      // When there is no authenticated Supabase user (e.g. local dev without Supabase auth wired up),
+      // fall back to "no permissions" instead of 401 so the frontend doesn't spam errors.
+      return NextResponse.json({ isOwner: false, permissions: null }, { status: 200 });
     }
 
     const service = createServiceClient();

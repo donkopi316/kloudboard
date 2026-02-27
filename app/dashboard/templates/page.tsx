@@ -36,6 +36,8 @@ import { TemplatesSkeleton } from "@/components/skeletons/templates-skeleton";
 import { useAuth } from "@/contexts/auth-context";
 import { useBoard } from "@/hooks/use-board";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
+import type { PermissionKey } from "@/lib/permissions/types";
 import { PageAccessDenied } from "@/components/page-access-denied";
 import { useBoardTemplates } from "@/hooks/use-board-templates";
 import { UseTemplateModal } from "@/components/board-templates/use-template-modal";

@@ -102,6 +102,9 @@ function CalendarPageContent() {
   const { can } = useProjectPermissions(currentProjectId);
   // Only fetch when Economy is accessible (sidebar) AND user has can_view_economy (backend check)
   const canViewEconomy = can("page_economy") && can("economy_view_overview");
+  const canCreateCalendarEvents = can("calendar_create_events");
+  const canEditCalendarEvents = can("calendar_edit_events");
+  const canDeleteCalendarEvents = can("calendar_delete_events");
   const notifiedStartKeysRef = useRef<Set<string>>(new Set());
   const supabase = createClient();
 
@@ -683,14 +686,23 @@ function CalendarPageContent() {
     setSelectedDate(date);
     setSelectedEndDate(null);
     setEventToEdit(undefined);
-    setEventDialogOpen(true);
+    if (canCreateCalendarEvents) {
+      setEventDialogOpen(true);
+    } else {
+      setDetailsDialogOpen(true);
+    }
   };
 
   const handleRangeSelect = (start: Date, end: Date) => {
     setSelectedDate(start);
     setSelectedEndDate(end);
     setEventToEdit(undefined);
-    setEventDialogOpen(true);
+    if (canCreateCalendarEvents) {
+      setEventDialogOpen(true);
+    } else {
+      setSelectedEndDate(null);
+      setDetailsDialogOpen(true);
+    }
   };
 
   const handleEditEvent = (event: any) => {
@@ -965,6 +977,9 @@ function CalendarPageContent() {
         }}
         onEditEvent={handleEditEvent}
         onDeleteEvent={handleDeleteEvent}
+        canAddEvent={canCreateCalendarEvents}
+        canEditEvents={canEditCalendarEvents}
+        canDeleteEvents={canDeleteCalendarEvents}
       />
 
       <EventDetailDialog
@@ -973,6 +988,8 @@ function CalendarPageContent() {
         event={selectedEvent}
         onEdit={handleEditSelectedEvent}
         onDelete={handleDeleteSelectedEvent}
+        canEdit={canEditCalendarEvents}
+        canDelete={canDeleteCalendarEvents}
       />
     </PageLayout>
   );

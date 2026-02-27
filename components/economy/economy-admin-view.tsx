@@ -46,12 +46,14 @@ import {
   AlertDialogFooter,
   AlertDialogTitle,
   AlertDialogDescription,
-  AlertDialogAction,
   AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
 import { toPng } from "html-to-image";
-import { apiFetch } from "@/lib/api-client";
+import { apiFetch, getBackendUrl } from "@/lib/api-client";
 import { SocialConnection, SocialChannelStats, SocialPlatform, PLATFORM_CONFIGS } from "@/lib/types/social.types";
+import { PayMethodModal } from "@/components/economy/pay-method-modal";
+import { computeWalletSummary } from "@/lib/mock-data/wallet";
+import type { WalletTransaction } from "@/lib/types/wallet.types";
 import { SiYoutube, SiInstagram, SiTiktok, SiFacebook, SiX } from "react-icons/si";
 import type { PermissionKey } from "@/lib/permissions/types";
 
@@ -136,11 +138,15 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
   const [confirmAction, setConfirmAction] = useState<{
     title: string;
     description: string;
-    action: () => void;
+    action: () => void | Promise<void>;
   } | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const [denyTarget, setDenyTarget] = useState<{ id: string; name: string; amount: number } | null>(null);
   const [denyReason, setDenyReason] = useState("");
   const [selectedPayoutIds, setSelectedPayoutIds] = useState<Set<string>>(new Set());
+  const [pendingPayouts, setPendingPayouts] = useState<PayoutEntry[]>([]);
+  const [payMethodTarget, setPayMethodTarget] = useState<{ id: string; name: string; amount: number } | null>(null);
+  const [walletBalance, setWalletBalance] = useState(0);
 
   // Refs for screenshot capture
   const captureRef = useRef<HTMLDivElement>(null);
@@ -246,11 +252,81 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
     }
   }, [supabase]);
 
+  const loadPendingPayouts = useCallback(
+    async () => {
+      if (!projectId) return;
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token;
+        if (!token) {
+          setPendingPayouts([]);
+          return;
+        }
+        const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
+        const res = await fetch(
+          `${baseUrl}/projects/${projectId}/economy/payout-lines?status=pending_approval,approved_unpaid,pending_payout,link_sent&limit=${maxPayoutItems}`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            credentials: "include",
+          },
+        );
+        if (!res.ok) {
+          setPendingPayouts([]);
+          return;
+        }
+        const data = await res.json();
+        setPendingPayouts(data.payout_lines || []);
+      } catch (err) {
+        console.error("Error loading pending payouts:", err);
+        setPendingPayouts([]);
+      }
+    },
+    [projectId, supabase, maxPayoutItems],
+  );
+
+  const loadWalletBalance = useCallback(async () => {
+    try {
+      const cacheBust = `?t=${Date.now()}`;
+      const res = await apiFetch(`/api/wallet/transactions${cacheBust}`, { cache: "no-store" });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setWalletBalance(0);
+        return;
+      }
+      const list = Array.isArray(json.transactions) ? json.transactions : [];
+      const txs: WalletTransaction[] = list.map(
+        (t: { id: string; type: string; amount: number; description: string; date: string; status?: string }) => ({
+          id: t.id,
+          type: (t.type === "withdrawal" ? "withdrawal" : t.type === "payout" ? "payout" : "deposit") as WalletTransaction["type"],
+          amount: t.amount,
+          description: t.description,
+          date: t.date,
+          balance_after: 0,
+          status: t.status,
+        })
+      );
+      const summary = computeWalletSummary(txs);
+      setWalletBalance(summary.balance);
+    } catch {
+      setWalletBalance(0);
+    }
+  }, []);
+
   useEffect(() => {
     if (projectId) {
-      loadData(projectId).then(() => setLoading(false));
+      loadData(projectId)
+        .then(() => Promise.all([loadPendingPayouts(), loadWalletBalance()]))
+        .finally(() => setLoading(false));
     }
-  }, [projectId, loadData]);
+  }, [projectId, loadData, loadPendingPayouts, loadWalletBalance]);
+
+  // Refresh wallet balance when opening Pay Method modal so Wallet option reflects current balance
+  useEffect(() => {
+    if (payMethodTarget) loadWalletBalance();
+  }, [payMethodTarget, loadWalletBalance]);
 
   // Calculate how many items fully fit in each card's content area
   useEffect(() => {
@@ -398,7 +474,60 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
     setConfirmAction({
       title: "Approve payout",
       description: `Approve ${formatCurrency(payout.amount)} payout for ${payout.freelancer_name}? This will move it to the payment queue.`,
-      action: () => toast({ title: "Approved", description: `${payout.freelancer_name}'s payout approved` }),
+      action: async () => {
+        try {
+          const { data: sessionResult } = await supabase.auth.getSession();
+          const token = sessionResult.session?.access_token;
+          if (!token) {
+            toast({
+              title: "Unable to approve payout",
+              description: "You must be signed in to approve payouts.",
+              variant: "destructive",
+            });
+            return;
+          }
+          const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
+          const res = await fetch(
+            `${baseUrl}/projects/${projectId}/economy/payout-lines/approve`,
+            {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": "application/json",
+              },
+              credentials: "include",
+              body: JSON.stringify({ payout_line_ids: [payout.id] }),
+            },
+          );
+          if (!res.ok) {
+            let description = "Failed to approve payout.";
+            try {
+              const errBody = await res.json();
+              description = errBody?.message || errBody?.error || description;
+            } catch {
+              // ignore
+            }
+            toast({
+              title: "Unable to approve payout",
+              description,
+              variant: "destructive",
+            });
+            return;
+          }
+          toast({
+            title: "Approved",
+            description: `${payout.freelancer_name}'s payout approved`,
+          });
+          await loadPendingPayouts();
+        } catch (err) {
+          console.error("Error approving payout:", err);
+          toast({
+            title: "Unable to approve payout",
+            description: "An unexpected error occurred while approving the payout.",
+            variant: "destructive",
+          });
+        }
+      },
     });
   };
 
@@ -407,16 +536,65 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
     setDenyReason("");
   };
 
-  const confirmDeny = () => {
+  const confirmDeny = async () => {
     if (!denyTarget || !denyReason.trim()) return;
-    toast({ title: "Denied", description: `${denyTarget.name}'s payout denied` });
-    setDenyTarget(null);
-    setDenyReason("");
+    try {
+      const { data: sessionResult } = await supabase.auth.getSession();
+      const token = sessionResult.session?.access_token;
+      if (!token) {
+        toast({
+          title: "Unable to deny payout",
+          description: "You must be signed in to deny payouts.",
+          variant: "destructive",
+        });
+        return;
+      }
+      const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
+      const res = await fetch(
+        `${baseUrl}/projects/${projectId}/economy/payout-lines/deny`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+          body: JSON.stringify({ payout_line_ids: [denyTarget.id] }),
+        },
+      );
+      if (!res.ok) {
+        let description = "Failed to deny payout.";
+        try {
+          const errBody = await res.json();
+          description = errBody?.message || errBody?.error || description;
+        } catch {
+          // ignore
+        }
+        toast({
+          title: "Unable to deny payout",
+          description,
+          variant: "destructive",
+        });
+        return;
+      }
+      toast({
+        title: "Denied",
+        description: `${denyTarget.name}'s payout denied`,
+      });
+      setDenyTarget(null);
+      setDenyReason("");
+      await loadPendingPayouts();
+    } catch (err) {
+      console.error("Error denying payout:", err);
+      toast({
+        title: "Unable to deny payout",
+        description: "An unexpected error occurred while denying the payout.",
+        variant: "destructive",
+      });
+    }
   };
 
   // Checkbox multi-select helpers
-  const pendingPayouts: PayoutEntry[] = [];
-
   const togglePayoutSelect = (id: string) => {
     setSelectedPayoutIds(prev => {
       const next = new Set(prev);
@@ -444,17 +622,201 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
     setConfirmAction({
       title: "Approve selected payouts",
       description: `Approve ${approvePayouts.length} payout${approvePayouts.length > 1 ? "s" : ""} totaling ${formatCurrency(total)}?`,
-      action: () => {
-        toast({ title: `Approved ${approvePayouts.length} payout${approvePayouts.length > 1 ? "s" : ""}` });
-        setSelectedPayoutIds(new Set());
+      action: async () => {
+        try {
+          const { data: sessionResult } = await supabase.auth.getSession();
+          const token = sessionResult.session?.access_token;
+          if (!token) {
+            toast({
+              title: "Unable to approve payouts",
+              description: "You must be signed in to approve payouts.",
+              variant: "destructive",
+            });
+            return;
+          }
+          const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
+          const res = await fetch(
+            `${baseUrl}/projects/${projectId}/economy/payout-lines/approve`,
+            {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": "application/json",
+              },
+              credentials: "include",
+              body: JSON.stringify({ payout_line_ids: approvePayouts.map(p => p.id) }),
+            },
+          );
+          if (!res.ok) {
+            let description = "Failed to approve payouts.";
+            try {
+              const errBody = await res.json();
+              description = errBody?.message || errBody?.error || description;
+            } catch {
+              // ignore
+            }
+            toast({
+              title: "Unable to approve payouts",
+              description,
+              variant: "destructive",
+            });
+            return;
+          }
+          toast({
+            title: "Approved",
+            description: `Approved ${approvePayouts.length} payout${approvePayouts.length > 1 ? "s" : ""}`,
+          });
+          setSelectedPayoutIds(new Set());
+          await loadPendingPayouts();
+        } catch (err) {
+          console.error("Error approving payouts:", err);
+          toast({
+            title: "Unable to approve payouts",
+            description: "An unexpected error occurred while approving payouts.",
+            variant: "destructive",
+          });
+        }
       },
     });
   };
 
+  const executePayout = async (payout: PayoutEntry, method: "wallet" | "dots") => {
+    try {
+      const { data: sessionResult } = await supabase.auth.getSession();
+      const token = sessionResult.session?.access_token;
+      if (!token) {
+        toast({
+          title: "Unable to pay out",
+          description: "You must be signed in to execute payouts.",
+          variant: "destructive",
+        });
+        return;
+      }
+      const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
+      const res = await fetch(
+        `${baseUrl}/projects/${projectId}/economy/payout-lines/payout`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+          body: JSON.stringify({ payout_line_ids: [payout.id], payment_method: method }),
+        },
+      );
+      let data: any = null;
+      if (!res.ok) {
+        let description = "Failed to start payout.";
+        try {
+          const errBody = await res.json();
+          description = errBody?.message || errBody?.error || description;
+        } catch {
+          // ignore
+        }
+        toast({
+          title: "Unable to pay out",
+          description,
+          variant: "destructive",
+        });
+        return;
+      } else {
+        try {
+          data = await res.json();
+        } catch {
+          data = null;
+        }
+      }
+
+      if (method === "dots") {
+        const url: string | undefined =
+          data?.payout_links?.[0]?.url || data?.url || undefined;
+        if (url && typeof window !== "undefined") {
+          window.open(url, "_blank", "noopener,noreferrer");
+        }
+      }
+
+      toast({
+        title: "Payout started",
+        description: `${formatCurrency(payout.amount)} payout for ${payout.freelancer_name} is being processed.`,
+      });
+      await loadPendingPayouts();
+    } catch (err) {
+      console.error("Error executing payout:", err);
+      toast({
+        title: "Unable to pay out",
+        description: "An unexpected error occurred while starting the payout.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handlePayNow = (payout: PayoutEntry) => {
+    setPayMethodTarget({ id: payout.id, name: payout.freelancer_name, amount: payout.amount });
+  };
+
   // Handlers
-  const handleAddPayout = (data: PayoutFormData) => {
-    toast({ title: "Payout added", description: `${formatCurrency(Number(data.amount))} payout for ${data.name}` });
-    setPayoutModalOpen(false);
+  const handleAddPayout = async (data: PayoutFormData) => {
+    try {
+      const { data: sessionResult } = await supabase.auth.getSession();
+      const token = sessionResult.session?.access_token;
+      if (!token) {
+        toast({
+          title: "Unable to add payout",
+          description: "You must be signed in to add a payout.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
+      const res = await fetch(
+        `${baseUrl}/projects/${projectId}/economy/payout-lines`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+          body: JSON.stringify({
+            freelancer_user_id: data.member_id,
+            amount: Number(data.amount),
+            reason: data.reason,
+          }),
+        },
+      );
+
+      if (!res.ok) {
+        let description = "Failed to create payout.";
+        try {
+          const errBody = await res.json();
+          description = errBody?.message || errBody?.error || description;
+        } catch {
+          // ignore JSON parse errors
+        }
+        toast({
+          title: "Unable to add payout",
+          description,
+          variant: "destructive",
+        });
+        return;
+      }
+
+      toast({
+        title: "Payout added",
+        description: `${formatCurrency(Number(data.amount))} payout for ${data.name}`,
+      });
+      setPayoutModalOpen(false);
+      await loadPendingPayouts();
+    } catch (err) {
+      console.error("Error adding payout:", err);
+      toast({
+        title: "Unable to add payout",
+        description: "An unexpected error occurred while creating the payout.",
+        variant: "destructive",
+      });
+    }
   };
 
   const handleDeleteIncome = async (id: string) => {
@@ -691,7 +1053,21 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                     </div>
                   ) : (
                     <div className="divide-y divide-gray-100">
-                      {pendingPayouts.map((payout) => (
+                      {pendingPayouts.map((payout) => {
+                        const status = (payout as any).status as string;
+                        const isPendingApproval = status === "pending_approval";
+                        const isReadyToPay = status === "approved_unpaid";
+                        const isAwaitingClaim = status === "pending_payout" || status === "link_sent";
+                        let badgeLabel = "Needs review";
+                        let badgeClass = "text-amber-700 bg-amber-100";
+                        if (isReadyToPay) {
+                          badgeLabel = "Ready to pay";
+                          badgeClass = "text-blue-700 bg-blue-100";
+                        } else if (isAwaitingClaim) {
+                          badgeLabel = "Pending";
+                          badgeClass = "text-violet-700 bg-violet-100";
+                        }
+                        return (
                         <div
                           key={payout.id}
                           className="px-4 py-2 hover:bg-gray-50/50 transition-colors cursor-pointer flex items-center gap-3"
@@ -704,33 +1080,52 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                             <p className="text-xs font-medium text-gray-900 truncate">{payout.freelancer_name}</p>
                             <div className="flex items-center gap-2 mt-0.5">
                               <span className="text-xs font-semibold text-gray-900 tabular-nums">{formatCurrency(payout.amount)}</span>
-                              <span className="text-[10px] font-medium text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">Needs review</span>
+                              <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${badgeClass}`}>{badgeLabel}</span>
                             </div>
                           </div>
-                          {can("economy_approve_payouts") && (
-                            <div className="flex items-center gap-1 flex-shrink-0">
+                          <div className="flex items-center gap-1 flex-shrink-0">
+                            {isPendingApproval && can("economy_approve_payouts") && (
+                              <>
+                                <button
+                                  className="h-6 px-2.5 rounded text-[11px] font-medium text-amber-700 bg-amber-100 hover:bg-amber-200 transition-colors"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    requestApprove(payout);
+                                  }}
+                                >
+                                  Approve
+                                </button>
+                                <button
+                                  className="h-6 px-2 rounded text-[11px] font-medium text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    requestDeny(payout);
+                                  }}
+                                >
+                                  Deny
+                                </button>
+                              </>
+                            )}
+                            {isReadyToPay && can("economy_execute_payouts") && (
                               <button
-                                className="h-6 px-2.5 rounded text-[11px] font-medium text-amber-700 bg-amber-100 hover:bg-amber-200 transition-colors"
+                                className="h-6 px-2.5 rounded text-[11px] font-medium text-white bg-gray-900 hover:bg-gray-800 transition-colors"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  requestApprove(payout);
+                                  handlePayNow(payout);
                                 }}
                               >
-                                Approve
+                                Pay Now
                               </button>
-                              <button
-                                className="h-6 px-2 rounded text-[11px] font-medium text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  requestDeny(payout);
-                                }}
-                              >
-                                Deny
-                              </button>
-                            </div>
-                          )}
+                            )}
+                            {isAwaitingClaim && (
+                              <span className="text-[11px] text-gray-400">
+                                Awaiting claim
+                              </span>
+                            )}
+                          </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -930,6 +1325,26 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
         expense={selectedExpense}
       />
 
+      <PayMethodModal
+        isOpen={!!payMethodTarget}
+        onClose={() => setPayMethodTarget(null)}
+        payoutName={payMethodTarget?.name || ""}
+        payoutAmount={payMethodTarget?.amount || 0}
+        walletBalance={walletBalance}
+        onSelectWallet={async () => {
+          if (!payMethodTarget) return;
+          const payout = pendingPayouts.find(p => p.id === payMethodTarget.id);
+          if (!payout) return;
+          await executePayout(payout, "wallet");
+        }}
+        onSelectStripe={async () => {
+          if (!payMethodTarget) return;
+          const payout = pendingPayouts.find(p => p.id === payMethodTarget.id);
+          if (!payout) return;
+          await executePayout(payout, "dots");
+        }}
+      />
+
       <AddPayoutModal
         isOpen={payoutModalOpen}
         onClose={() => setPayoutModalOpen(false)}
@@ -1096,23 +1511,43 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
       </Dialog>
 
       {/* Confirmation Dialog */}
-      <AlertDialog open={!!confirmAction} onOpenChange={(open) => !open && setConfirmAction(null)}>
+      <AlertDialog
+        open={!!confirmAction}
+        onOpenChange={(open) => {
+          if (!open) {
+            setConfirmAction(null);
+            setConfirming(false);
+          }
+        }}
+      >
         <AlertDialogContent onClose={() => setConfirmAction(null)}>
           <AlertDialogHeader>
             <AlertDialogTitle>{confirmAction?.title}</AlertDialogTitle>
             <AlertDialogDescription>{confirmAction?.description}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
+            <AlertDialogCancel disabled={confirming}>Cancel</AlertDialogCancel>
+            <Button
+              type="button"
               className="bg-gray-900 hover:bg-gray-800 text-white"
-              onClick={() => {
-                confirmAction?.action();
-                setConfirmAction(null);
+              disabled={confirming}
+              onClick={async (e) => {
+                e.preventDefault();
+                if (!confirmAction) return;
+                setConfirming(true);
+                try {
+                  await Promise.resolve(confirmAction.action());
+                } finally {
+                  setConfirmAction(null);
+                  setConfirming(false);
+                }
               }}
             >
+              {confirming && (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+              )}
               Confirm
-            </AlertDialogAction>
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

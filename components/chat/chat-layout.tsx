@@ -21,9 +21,9 @@ interface TeamMember {
   id: string;
   user_id: string;
   email?: string;
-  role?: string;
+  role?: string | null;
   is_owner?: boolean;
-  full_name?: string;
+  full_name?: string | null;
 }
 
 interface ChatLayoutProps {
@@ -62,46 +62,18 @@ export function ChatLayout({
 
   const loadChannels = useCallback(async () => {
     try {
-      // Try with members join first
-      let data: any[] | null = null;
-      let fetchError: any = null;
+      // Load channels without join first to avoid 400 when channel_members is missing or join fails.
+      const result = await supabase
+        .from("chat_channels")
+        .select("*")
+        .eq("project_id", projectId)
+        .order("created_at", { ascending: true });
 
-      try {
-        const result = await supabase
-          .from("chat_channels")
-          .select(`
-            *,
-            members:channel_members(
-              id,
-              user_id,
-              last_read_at,
-              joined_at,
-              is_starred
-            )
-          `)
-          .eq("project_id", projectId)
-          .order("created_at", { ascending: true });
-
-        data = result.data;
-        fetchError = result.error;
-      } catch (e) {
-        fetchError = e;
-      }
-
-      // If join fails (table doesn't exist), try without members
-      if (fetchError) {
-        const errMsg = fetchError?.message || "";
-        if (errMsg.includes("does not exist") || errMsg.includes("406") || fetchError?.code === "42P01") {
-          const result = await supabase
-            .from("chat_channels")
-            .select("*")
-            .eq("project_id", projectId)
-            .order("created_at", { ascending: true });
-          data = (result.data || []).map((c: any) => ({ ...c, members: [] }));
-          fetchError = result.error;
-        }
-      }
-
+      const data = (result.data || []).map((c: any) => ({
+        ...c,
+        members: c.members ?? [],
+      }));
+      const fetchError = result.error;
       if (fetchError) throw fetchError;
 
       // Try to get inbox data, but it's OK if table doesn't exist
@@ -334,7 +306,11 @@ export function ChatLayout({
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <InboxView
             projectId={projectId}
-            teamMembers={teamMembers.map((m) => ({ user_id: m.user_id, full_name: m.full_name, email: m.email }))}
+            teamMembers={teamMembers.map((m) => ({
+              user_id: m.user_id,
+              full_name: m.full_name || undefined,
+              email: m.email,
+            }))}
             onOpenMessage={handleInboxMessageOpen}
             onInboxRead={loadChannels}
           />

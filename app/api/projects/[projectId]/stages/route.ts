@@ -1,5 +1,6 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
+import { ensureProjectAccess, hasBoardPermission } from "@/lib/api-project-permissions";
 
 interface RouteContext {
   params: Promise<{
@@ -38,43 +39,6 @@ async function getAuthUser(request: NextRequest, supabase: Awaited<ReturnType<ty
   return user;
 }
 
-async function verifyProjectAccess(
-  projectId: string,
-  userId: string
-) {
-  // Use service client to bypass RLS — the user is already authenticated at this point.
-  // Cookie-based client can fail when RLS on the projects table restricts reads to owners only.
-  const service = createServiceClient();
-
-  const { data: project } = await service
-    .from("projects")
-    .select("user_id")
-    .eq("id", projectId)
-    .single();
-
-  if (!project) {
-    return { error: NextResponse.json({ error: "Project not found" }, { status: 404 }) };
-  }
-
-  const isOwner =
-    !!project.user_id &&
-    !!userId &&
-    String(project.user_id).toLowerCase().trim() === String(userId).toLowerCase().trim();
-  const { data: membership } = await service
-    .from("project_members")
-    .select("id")
-    .eq("project_id", projectId)
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  const isMember = !!membership;
-
-  if (!isOwner && !isMember) {
-    return { error: NextResponse.json({ error: "Not a project member" }, { status: 403 }) };
-  }
-  return { error: null };
-}
-
 export async function GET(
   request: NextRequest,
   context: RouteContext
@@ -88,8 +52,8 @@ export async function GET(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const access = await verifyProjectAccess(projectId, user.id);
-    if (access.error) return access.error;
+    const accessResult = await ensureProjectAccess(projectId, user.id);
+    if ("error" in accessResult) return accessResult.error;
 
     const serviceClient = createServiceClient();
     const boardId = request.nextUrl.searchParams.get("board_id");
@@ -167,8 +131,14 @@ export async function POST(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const access = await verifyProjectAccess(projectId, user.id);
-    if (access.error) return access.error;
+    const accessResult = await ensureProjectAccess(projectId, user.id);
+    if ("error" in accessResult) return accessResult.error;
+    if (!hasBoardPermission(accessResult.ok, "board_manage_stages")) {
+      return NextResponse.json(
+        { error: "You do not have permission to manage board stages" },
+        { status: 403 }
+      );
+    }
 
     const body = await request.json().catch(() => ({}));
     const name = typeof body.name === "string" ? body.name.trim() : null;

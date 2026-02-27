@@ -27,6 +27,8 @@ interface VideoDetailModalProps {
   previewVariant?: 1 | 2 | 3; // 1: minimal, 2: with checklist, 3: full (checklist + attachments)
   /** When provided, renders an "Open in Board" button in the header. */
   onOpenInBoard?: () => void;
+  /** Permission check; when not provided, all actions are allowed (e.g. preview). */
+  can?: (permission: string) => boolean;
 }
 
 
@@ -39,6 +41,7 @@ export function VideoDetailModal({
   previewMode = false,
   previewVariant = 3,
   onOpenInBoard,
+  can = () => true,
 }: VideoDetailModalProps) {
   const [video, setVideo] = useState<VideoWithDetails | null>(null);
   const [stages, setStages] = useState<KanbanStage[]>([]);
@@ -647,11 +650,10 @@ export function VideoDetailModal({
                 <div className="relative flex-shrink-0" ref={statusDropdownRef}>
                   <button
                     onClick={() => setShowStatusDropdown(!showStatusDropdown)}
-                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border shadow-sm transition-all ${
-                      video.completed_at
+                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border shadow-sm transition-all ${video.completed_at
                         ? "border-green-200 bg-green-50 hover:bg-green-100"
                         : "border-gray-200 bg-white hover:bg-gray-50"
-                    }`}
+                      }`}
                   >
                     {video.completed_at && (
                       <CheckCircle2 className="h-3.5 w-3.5 text-green-600 fill-green-100" />
@@ -765,7 +767,7 @@ export function VideoDetailModal({
                           </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-48">
-                          {!video?.completed_at && (
+                          {!video?.completed_at && can("board_complete_video") && (
                             <>
                               <DropdownMenuItem onClick={() => setShowCompletionModal(true)}>
                                 <CheckCircle2 className="h-4 w-4 mr-2" />
@@ -774,6 +776,7 @@ export function VideoDetailModal({
                               <DropdownMenuSeparator />
                             </>
                           )}
+                          {can("board_delete_video") && (
                           <DropdownMenuItem
                             onClick={() => setShowDeleteConfirm(true)}
                             className="text-red-600 focus:text-red-600 focus:bg-red-50"
@@ -781,6 +784,7 @@ export function VideoDetailModal({
                             <Trash2 className="h-4 w-4 mr-2" />
                             Delete
                           </DropdownMenuItem>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </>
@@ -808,6 +812,7 @@ export function VideoDetailModal({
                       dueDate={video.due_date}
                       currentStatus={video.status}
                       onUpdate={handleVideoUpdated}
+                      can={can}
                     />
 
                     {/* Description row */}

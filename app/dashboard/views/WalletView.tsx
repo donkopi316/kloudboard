@@ -25,7 +25,7 @@ export default function WalletPage() {
     wallet,
     walletPayoutLines,
     loading: dataLoading,
-  } = useEconomyData(currentProjectId, "this_month");
+  } = useEconomyData(currentProjectId, user?.id);
 
   useEffect(() => {
     const fetchData = async () => {

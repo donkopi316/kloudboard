@@ -109,11 +109,20 @@ export default function DashboardPage() {
   const INBOX_DISMISSED_STORAGE_KEY = "kloud-inbox-dismissed";
 
   const { user: authUser } = useAuth();
-  const { can, loading: permissionsLoading, isOwner } = useProjectPermissions(currentProjectId);
+  const { can, loading: permissionsLoading, isOwner, tier } = useProjectPermissions(currentProjectId);
 
-  // Debug: toggle between owner and freelancer view from the navbar
+  // Debug: toggle between owner and freelancer view from the navbar (dev only, owners/admins only)
   const [debugViewOverride, setDebugViewOverride] = useState<"owner" | "freelancer" | null>(null);
-  const hasAdminView = debugViewOverride === "owner" ? true : debugViewOverride === "freelancer" ? false : (isOwner || can("economy_view_overview"));
+  // Show only the freelancer dashboard (My Cards, Inbox, My Tasks, etc.) unless we know the user is owner/admin.
+  // When tier is unknown (null) or freelancer/guest, never show owner-only content (Platform Analytics, Connect platform, etc.).
+  const hasAdminView =
+    process.env.NODE_ENV === "development" && debugViewOverride === "owner"
+      ? true
+      : tier === "freelancer" || tier === "guest" || tier === null
+        ? false
+        : debugViewOverride === "freelancer"
+          ? false
+          : (isOwner || can("economy_view_overview"));
 
 
   const handleConnect = async (platform: SocialPlatform) => {
@@ -927,22 +936,25 @@ export default function DashboardPage() {
       <PageNavbar
         title="Dashboard"
         actions={
-          <div className="flex items-center gap-1 text-[11px]">
-            {(["owner", "freelancer"] as const).map((view) => (
-              <button
-                key={view}
-                onClick={() => setDebugViewOverride((prev) => (prev === view ? null : view))}
-                className={cn(
-                  "px-2 py-1 rounded-md font-medium capitalize transition-colors",
-                  debugViewOverride === view
-                    ? "bg-gray-900 text-white"
-                    : "text-gray-400 hover:text-gray-600 hover:bg-gray-100",
-                )}
-              >
-                {view}
-              </button>
-            ))}
-          </div>
+          process.env.NODE_ENV === "development" &&
+            (isOwner || tier === "owner" || tier === "admin") ? (
+            <div className="flex items-center gap-1 text-[11px]">
+              {(["owner", "freelancer"] as const).map((view) => (
+                <button
+                  key={view}
+                  onClick={() => setDebugViewOverride((prev) => (prev === view ? null : view))}
+                  className={cn(
+                    "px-2 py-1 rounded-md font-medium capitalize transition-colors",
+                    debugViewOverride === view
+                      ? "bg-gray-900 text-white"
+                      : "text-gray-400 hover:text-gray-600 hover:bg-gray-100",
+                  )}
+                >
+                  {view}
+                </button>
+              ))}
+            </div>
+          ) : undefined
         }
       />
       <PageContent>

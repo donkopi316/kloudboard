@@ -35,6 +35,7 @@ interface KanbanVideo {
   due_date?: string;
   created_at?: string;
   updated_at?: string;
+  completed_at?: string;
   priority?: string;
   checklist_stats?: { total: number; completed: number };
   comment_count?: number;
@@ -47,6 +48,11 @@ interface KanbanVideo {
     label_id: string;
     label?: { id: string; name: string; color: string } | null;
   }>;
+}
+
+/** Card is completed if backend flags say so or if it's in the "Completed" stage */
+function isCardCompleted(v: KanbanVideo): boolean {
+  return !!(v.is_completed || v.is_archived || v.status === "Completed");
 }
 
 interface InboxItem {
@@ -120,7 +126,7 @@ export function DashboardHomeView({
     return () => { cancelled = true; };
   }, [projectId]);
 
-  // Filter cards assigned to current user
+  // Filter cards assigned to current user (from active kanban list only; completed list is separate)
   const myCards = useMemo(() => {
     if (!userId) return kanbanVideos;
     return kanbanVideos.filter((v) =>
@@ -128,29 +134,55 @@ export function DashboardHomeView({
     );
   }, [kanbanVideos, userId]);
 
-  // Completed cards this month assigned to current user
+  // All assigned cards (active + completed) for accurate stats
+  const allMyCards = useMemo(() => {
+    const fromActive = myCards;
+    const fromCompleted = userId
+      ? completedVideos.filter((v) =>
+          v.assignees?.some((a) => a.user_id === userId),
+        )
+      : completedVideos;
+    const byId = new Map<string, KanbanVideo>();
+    fromActive.forEach((v) => byId.set(v.id, v));
+    fromCompleted.forEach((v) => byId.set(v.id, v));
+    return Array.from(byId.values());
+  }, [myCards, completedVideos, userId]);
+
+  // Active = not completed (by flag or by "Completed" stage)
+  const activeCardsCount = useMemo(
+    () => allMyCards.filter((v) => !isCardCompleted(v)).length,
+    [allMyCards],
+  );
+
+  // Overdue = only active cards past due_date (completed cards don't count as overdue)
+  const overdueCount = useMemo(() => {
+    const now = new Date();
+    return allMyCards.filter(
+      (v) =>
+        !isCardCompleted(v) &&
+        !!v.due_date &&
+        new Date(v.due_date) < now,
+    ).length;
+  }, [allMyCards]);
+
+  // Completed cards this month assigned to current user (for subtitle)
   const completedThisMonth = useMemo(() => {
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
     const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
 
-    const userCompleted = userId
-      ? completedVideos.filter((v) =>
-          v.assignees?.some((a) => a.user_id === userId),
-        )
-      : completedVideos;
-
-    return userCompleted.filter((v) => {
+    return allMyCards.filter((v) => {
+      if (!isCardCompleted(v)) return false;
       const d = new Date((v as any).completed_at || (v as any).updated_at);
       return d >= monthStart && d <= monthEnd;
     });
-  }, [completedVideos, userId]);
+  }, [allMyCards]);
 
-  // Overdue count: active assigned cards past due_date
-  const overdueCount = useMemo(() => {
-    const now = new Date();
-    return myCards.filter((v) => v.due_date && new Date(v.due_date) < now).length;
-  }, [myCards]);
+  // Total completed count (matches "Completed" stage / archived in My Cards)
+  const totalCompletedCount = useMemo(
+    () => allMyCards.filter(isCardCompleted).length,
+    [allMyCards],
+  );
 
   // Visible inbox items (not dismissed)
   const visibleInboxItems = useMemo(
@@ -160,14 +192,20 @@ export function DashboardHomeView({
 
   const [showCompleted, setShowCompleted] = useState(false);
 
-  // Upcoming deadlines (next 7 days)
+  // Upcoming deadlines (next 7 days) — only active cards
   const upcomingDeadlines = useMemo(() => {
     const now = new Date();
     const weekFromNow = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-    return myCards
-      .filter((v) => v.due_date && new Date(v.due_date) >= now && new Date(v.due_date) <= weekFromNow)
+    return allMyCards
+      .filter(
+        (v) =>
+          !isCardCompleted(v) &&
+          v.due_date &&
+          new Date(v.due_date) >= now &&
+          new Date(v.due_date) <= weekFromNow,
+      )
       .sort((a, b) => new Date(a.due_date!).getTime() - new Date(b.due_date!).getTime());
-  }, [myCards]);
+  }, [allMyCards]);
 
   // Active tasks count
   const activeTaskCount = useMemo(() => tasks.filter((t) => !t.completed).length, [tasks]);
@@ -183,7 +221,7 @@ export function DashboardHomeView({
               <LayoutGrid className="h-3.5 w-3.5 text-gray-400" />
               <span className="text-xs text-gray-500">Active Cards</span>
             </div>
-            <p className="text-2xl font-semibold text-gray-900">{kanbanLoading ? "–" : myCards.length}</p>
+            <p className="text-2xl font-semibold text-gray-900">{kanbanLoading ? "–" : activeCardsCount}</p>
           </div>
           <div className="bg-white rounded-xl border border-gray-200 px-4 py-3">
             <div className="flex items-center gap-2 mb-1">
@@ -199,8 +237,8 @@ export function DashboardHomeView({
               <CheckCircle2 className="h-3.5 w-3.5 text-gray-400" />
               <span className="text-xs text-gray-500">Completed</span>
             </div>
-            <p className="text-2xl font-semibold text-gray-900">{kanbanLoading ? "–" : completedThisMonth.length}</p>
-            <p className="text-[10px] text-gray-400">this month</p>
+            <p className="text-2xl font-semibold text-gray-900">{kanbanLoading ? "–" : totalCompletedCount}</p>
+            <p className="text-[10px] text-gray-400">{completedThisMonth.length} this month</p>
           </div>
           <div className="bg-white rounded-xl border border-gray-200 px-4 py-3">
             <div className="flex items-center gap-2 mb-1">

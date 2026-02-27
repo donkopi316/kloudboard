@@ -17,7 +17,7 @@ interface BoardSelectorProps {
   boards: Board[];
   selectedBoardId: string;
   onSelectBoard: (boardId: string) => void;
-  onCreateBoard: () => void;
+  onCreateBoard?: () => void;
   onEditBoard?: () => void;
   onManageTemplates?: () => void;
   onDuplicateBoard?: () => void;
@@ -111,12 +111,14 @@ export function BoardSelector({
               );
             })
           )}
+          {onCreateBoard && (
           <DropdownMenuItem onClick={onCreateBoard} className="gap-2.5 py-2 text-gray-500">
             <div className="h-5 w-5 rounded bg-gray-100 flex items-center justify-center flex-shrink-0">
               <Plus className="h-3 w-3 text-gray-400" />
             </div>
             <span className="text-[13px]">New board</span>
           </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
 

@@ -28,8 +28,110 @@ export function FreelancerEconomyDashboard({
   can,
 }: FreelancerEconomyDashboardProps) {
   const [timeFilter, setTimeFilter] = useState<TimeFilter>("this_month");
-  const pendingAmount = (wallet?.pending_approval || 0) + (wallet?.approved_awaiting_payout || 0);
   const currency = wallet?.currency || "USD";
+
+  // Fallback task earnings from completed videos (for chart when wallet payout lines are empty)
+  const fallbackTaskEarnings = useMemo(() => {
+    return completedVideos
+      .filter((v) => typeof (v as { payout_amount?: number }).payout_amount === "number" && (v as { payout_amount: number }).payout_amount > 0)
+      .map((v) => ({
+        completedAt: v.completed_at || v.updated_at,
+        amount: (v as { payout_amount: number }).payout_amount,
+        status: (v as { payout_status?: string }).payout_status,
+      }))
+      .filter((t) => t.completedAt);
+  }, [completedVideos]);
+
+  // Derive wallet stats from payout lines when available (so My Earnings matches payout statuses)
+  const effectiveWallet = useMemo((): FreelancerWalletSummary | null => {
+    const pendingApprovalFromLines = walletPayoutLines
+      .filter((l) => l.status === "pending_approval")
+      .reduce((s, l) => s + (l.amount || 0), 0);
+
+    const approvedAwaitingPayoutFromLines = walletPayoutLines
+      .filter(
+        (l) =>
+          l.status === "approved_unpaid" ||
+          l.status === "pending_payout" ||
+          l.status === "link_sent",
+      )
+      .reduce((s, l) => s + (l.amount || 0), 0);
+
+    const totalLifetimePaidFromLines = walletPayoutLines
+      .filter((l) => l.status === "paid")
+      .reduce((s, l) => s + (l.amount || 0), 0);
+
+    const now = new Date();
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    // Use paid_at for "earned this month" when available (payment date), else created_at.
+    // This ensures only actually paid amounts contribute to the "Earned This Month" stat.
+    const earnedThisMonthFromLines = walletPayoutLines
+      .filter((l) => {
+        if (l.status !== "paid") return false;
+        const dateStr = l.paid_at || l.completed_at || l.created_at;
+        return dateStr ? new Date(dateStr) >= startOfMonth : false;
+      })
+      .reduce((s, l) => s + (l.amount || 0), 0);
+
+    // When we have payout lines, always treat them as the source of truth for wallet stats.
+    if (walletPayoutLines.length > 0) {
+      return {
+        earned_this_month: earnedThisMonthFromLines,
+        pending_approval: pendingApprovalFromLines,
+        approved_awaiting_payout: approvedAwaitingPayoutFromLines,
+        paid_this_month: earnedThisMonthFromLines,
+        total_lifetime_paid: totalLifetimePaidFromLines,
+        currency,
+      };
+    }
+
+    // If there are no payout lines yet, derive stats from completed videos' payout status.
+    // This ensures pending amounts appear under Pending Approval without inflating earnings.
+    type VideoWithPayoutMeta = {
+      payout_amount?: number;
+      payout_status?: string;
+      completed_at?: string;
+      updated_at?: string;
+    };
+
+    const videosWithAmounts = (completedVideos as VideoWithPayoutMeta[]).filter(
+      (v) => typeof v.payout_amount === "number" && (v.payout_amount ?? 0) > 0,
+    );
+
+    const pendingFromVideos = videosWithAmounts
+      .filter((v) => v.payout_status === "pending_approval")
+      .reduce((s, v) => s + (v.payout_amount || 0), 0);
+
+    const awaitingFromVideos = videosWithAmounts
+      .filter(
+        (v) => v.payout_status === "pending_payout" || v.payout_status === "link_sent",
+      )
+      .reduce((s, v) => s + (v.payout_amount || 0), 0);
+
+    const totalPaidFromVideos = videosWithAmounts
+      .filter((v) => v.payout_status === "paid")
+      .reduce((s, v) => s + (v.payout_amount || 0), 0);
+
+    const paidThisMonthFromVideos = videosWithAmounts
+      .filter((v) => {
+        if (v.payout_status !== "paid") return false;
+        const dateStr = v.completed_at || v.updated_at;
+        return dateStr ? new Date(dateStr) >= startOfMonth : false;
+      })
+      .reduce((s, v) => s + (v.payout_amount || 0), 0);
+
+    return {
+      earned_this_month: paidThisMonthFromVideos,
+      pending_approval: pendingFromVideos,
+      approved_awaiting_payout: awaitingFromVideos,
+      paid_this_month: paidThisMonthFromVideos,
+      total_lifetime_paid: totalPaidFromVideos,
+      currency,
+    };
+  }, [walletPayoutLines, completedVideos, currency]);
+
+  const pendingAmount = (effectiveWallet?.pending_approval || 0) + (effectiveWallet?.approved_awaiting_payout || 0);
 
   const pendingLines = useMemo(
     () => walletPayoutLines.filter((l) => l.status === "pending_approval" || l.status === "approved_unpaid"),
@@ -50,21 +152,69 @@ export function FreelancerEconomyDashboard({
     });
   }, [completedVideos, timeFilter]);
 
-  // Match completed videos with their payout amounts
+  // Match completed videos with their payout amounts and review status
+  // (from wallet lines when available, with backend payout_amount as fallback)
   const tasksWithEarnings = useMemo(() => {
-    const linesByVideo = new Map<string, number>();
+    const metaByVideo = new Map<
+      string,
+      {
+        amount: number;
+        hasPendingApproval: boolean;
+        hasAwaitingClaim: boolean;
+        hasPaid: boolean;
+      }
+    >();
+
     walletPayoutLines.forEach((l) => {
       if (l.video_id) {
-        linesByVideo.set(l.video_id, (linesByVideo.get(l.video_id) || 0) + (l.amount || 0));
+        const current = metaByVideo.get(l.video_id) ?? {
+          amount: 0,
+          hasPendingApproval: false,
+          hasAwaitingClaim: false,
+          hasPaid: false,
+        };
+        const amount = (l.amount || 0) + current.amount;
+        const hasPendingApproval =
+          current.hasPendingApproval || l.status === "pending_approval";
+        const hasAwaitingClaim =
+          current.hasAwaitingClaim ||
+          l.status === "pending_payout" ||
+          l.status === "link_sent";
+        const hasPaid = current.hasPaid || l.status === "paid";
+        metaByVideo.set(l.video_id, {
+          amount,
+          hasPendingApproval,
+          hasAwaitingClaim,
+          hasPaid,
+        });
       }
     });
 
-    return filteredCompletedVideos.map((v) => ({
-      id: v.id,
-      title: v.title,
-      completedAt: v.completed_at || v.updated_at,
-      amount: linesByVideo.get(v.id) || 0,
-    }));
+    return filteredCompletedVideos.map((v) => {
+      const meta = metaByVideo.get(v.id);
+      const fromWallet = meta?.amount ?? 0;
+      const fromBackend = typeof (v as { payout_amount?: number }).payout_amount === 'number'
+        ? (v as { payout_amount: number }).payout_amount
+        : 0;
+      const amount = fromWallet > 0 ? fromWallet : fromBackend;
+      const payoutStatus = (v as { payout_status?: string }).payout_status;
+      const isAwaitingClaimStatus =
+        payoutStatus === "pending_payout" || payoutStatus === "link_sent";
+      const isPendingApproval =
+        payoutStatus === "pending_approval" ||
+        (!!meta && meta.hasPendingApproval && !meta.hasPaid);
+      const isAwaitingClaim =
+        isAwaitingClaimStatus ||
+        (!!meta && meta.hasAwaitingClaim && !meta.hasPaid && !isPendingApproval);
+      return {
+        id: v.id,
+        title: v.title,
+        completedAt: v.completed_at || v.updated_at,
+        amount,
+        isPendingApproval,
+        isAwaitingClaim,
+      };
+    });
   }, [filteredCompletedVideos, walletPayoutLines]);
 
   const periodTaskTotal = tasksWithEarnings.reduce((sum, t) => sum + t.amount, 0);
@@ -89,7 +239,7 @@ export function FreelancerEconomyDashboard({
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Earned This Month</p>
-                <p className="text-2xl font-bold text-foreground">{formatCurrency(wallet?.earned_this_month || 0, currency)}</p>
+                <p className="text-2xl font-bold text-foreground">{formatCurrency(effectiveWallet?.earned_this_month ?? 0, currency)}</p>
               </div>
               <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
                 <DollarSign size={16} className="text-muted-foreground" />
@@ -100,7 +250,7 @@ export function FreelancerEconomyDashboard({
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Pending Approval</p>
-                <p className="text-2xl font-bold text-foreground">{formatCurrency(wallet?.pending_approval || 0, currency)}</p>
+                <p className="text-2xl font-bold text-foreground">{formatCurrency(effectiveWallet?.pending_approval ?? 0, currency)}</p>
               </div>
               <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
                 <Clock size={16} className="text-muted-foreground" />
@@ -111,7 +261,7 @@ export function FreelancerEconomyDashboard({
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Awaiting Payout</p>
-                <p className="text-2xl font-bold text-foreground">{formatCurrency(wallet?.approved_awaiting_payout || 0, currency)}</p>
+                <p className="text-2xl font-bold text-foreground">{formatCurrency(effectiveWallet?.approved_awaiting_payout ?? 0, currency)}</p>
               </div>
               <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
                 <Wallet size={16} className="text-muted-foreground" />
@@ -122,7 +272,7 @@ export function FreelancerEconomyDashboard({
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Total Lifetime Paid</p>
-                <p className="text-2xl font-bold text-foreground">{formatCurrency(wallet?.total_lifetime_paid || 0, currency)}</p>
+                <p className="text-2xl font-bold text-foreground">{formatCurrency(effectiveWallet?.total_lifetime_paid ?? 0, currency)}</p>
               </div>
               <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
                 <Briefcase size={16} className="text-muted-foreground" />
@@ -133,7 +283,12 @@ export function FreelancerEconomyDashboard({
       )}
 
       {/* Earnings chart */}
-      {can("wallet_view_chart") && <EarningsChart payoutLines={walletPayoutLines} />}
+      {can("wallet_view_chart") && (
+        <EarningsChart
+          payoutLines={walletPayoutLines}
+          fallbackTaskEarnings={fallbackTaskEarnings}
+        />
+      )}
 
       {/* Tasks breakdown + Payment history — side by side */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 flex-1 min-h-0">
@@ -177,8 +332,18 @@ export function FreelancerEconomyDashboard({
                           })}
                         </p>
                       </div>
-                      <p className="text-sm font-medium text-gray-900">
+                      <p className="text-sm font-medium text-gray-900 flex items-center gap-1">
                         {task.amount > 0 ? formatCurrency(task.amount, currency) : "—"}
+                        {task.isPendingApproval && (
+                          <span className="text-xs font-semibold text-amber-600">
+                            (pending)
+                          </span>
+                        )}
+                        {!task.isPendingApproval && task.isAwaitingClaim && (
+                          <span className="text-xs font-semibold text-violet-700">
+                            (Awaiting claim)
+                          </span>
+                        )}
                       </p>
                     </div>
                   ))}
@@ -244,10 +409,10 @@ export function FreelancerEconomyDashboard({
                 <PayoutLinesTable
                   payoutLines={walletPayoutLines}
                   selectedIds={[]}
-                  onSelectChange={() => {}}
-                  onApprove={() => {}}
-                  onDeny={() => {}}
-                  onPayout={() => {}}
+                  onSelectChange={() => { }}
+                  onApprove={() => { }}
+                  onDeny={() => { }}
+                  onPayout={() => { }}
                   onViewVideo={onViewVideo}
                   showActions={false}
                   viewType="history"

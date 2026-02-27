@@ -319,7 +319,6 @@ export function InviteMemberDialog({
           email,
           user_type: userType,
           permissions: dbPermissions,
-          channel_permissions: channelPermissions,
         }),
       });
 

@@ -89,6 +89,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
         .select("*")
         .eq("project_id", projectId)
         .or(`board_id.eq.${boardId},board_id.is.null`)
+        .order("status")
+        .order("order_index", { ascending: true })
         .order("created_at", { ascending: false });
 
       if (result.error && result.error.message?.includes("board_id")) {
@@ -97,6 +99,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
           .from("videos")
           .select("*")
           .eq("project_id", projectId)
+          .order("status")
+          .order("order_index", { ascending: true })
           .order("created_at", { ascending: false });
         videos = fallback.data;
         error = fallback.error;
@@ -109,6 +113,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
         .from("videos")
         .select("*")
         .eq("project_id", projectId)
+        .order("status")
+        .order("order_index", { ascending: true })
         .order("created_at", { ascending: false });
       videos = result.data;
       error = result.error;
@@ -293,11 +299,26 @@ export async function POST(
       status = stages?.[0]?.name || null;
     }
 
+    const finalStatus = status || "add";
+    const { data: maxRow } = await serviceClient
+      .from("videos")
+      .select("order_index")
+      .eq("project_id", projectId)
+      .eq("status", finalStatus)
+      .order("order_index", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const nextOrderIndex =
+      maxRow?.order_index != null && typeof maxRow.order_index === "number"
+        ? maxRow.order_index + 1
+        : 0;
+
     const insertPayload: Record<string, unknown> = {
       project_id: projectId,
       title,
       description,
-      status: status || "add",
+      status: finalStatus,
+      order_index: nextOrderIndex,
     };
     if (template_id) insertPayload.template_id = template_id;
     if (due_date) insertPayload.due_date = due_date;
