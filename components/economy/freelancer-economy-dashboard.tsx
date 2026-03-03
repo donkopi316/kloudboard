@@ -1,8 +1,12 @@
-"use client";
+ "use client";
 
 import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { PayoutLinesTable } from "./payout-lines-table";
-import { EarningsChart } from "./earnings-chart";
+const EarningsChart = dynamic(
+  () => import("./earnings-chart").then((m) => m.EarningsChart),
+  { ssr: false },
+);
 import { TimeFilterSelect, getDateRange } from "./time-filter-select";
 import type { TimeFilter } from "./time-filter-select";
 import { FreelancerWalletSummary, PayoutLineWithDetails } from "@/lib/types/economy.types";

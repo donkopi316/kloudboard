@@ -1,5 +1,6 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
+import { ensureProjectAccess } from "@/lib/api-project-permissions";
 import {
   B2_BUCKETS,
   uploadToB2,
@@ -92,45 +93,20 @@ export async function GET(request: NextRequest, context: RouteContext) {
       }
     }
 
-    // Use service client for membership check so RLS does not block invited members
-    // (e.g. project_members row inserted by backend on invite accept).
+    // Use shared project access helper so membership checks are consistent.
+    const accessResult = await ensureProjectAccess(projectId, user.id);
+    if ("error" in accessResult) return accessResult.error;
+
+    const access = accessResult.ok;
     const serviceClient = createServiceClient();
 
-    const { data: membership } = await serviceClient
-      .from("project_members")
-      .select("id")
-      .eq("project_id", projectId)
-      .eq("user_id", user.id)
-      .maybeSingle();
-
-    const { data: project, error: projectError } = await serviceClient
-      .from("projects")
-      .select("user_id")
-      .eq("id", projectId)
-      .single();
-
-    if (projectError) {
-      console.error("Error checking project:", projectError);
-      return NextResponse.json({ error: "Project not found" }, { status: 404 });
-    }
-
-    const isOwner = project.user_id === user.id;
-    const isMember = !!membership;
-
-    if (!isOwner && !isMember) {
-      return NextResponse.json({ error: "Not a project member" }, { status: 403 });
-    }
-
-    if (!isOwner && membership) {
-      const { data: memberRow } = await serviceClient
-        .from("project_members")
-        .select("permissions")
-        .eq("project_id", projectId)
-        .eq("user_id", user.id)
-        .maybeSingle();
-      const perms = (memberRow?.permissions as Record<string, boolean> | null) ?? {};
-      if (perms.drive_view_files !== true) {
-        return NextResponse.json({ error: "You do not have permission to view drive files" }, { status: 403 });
+    if (!access.isOwner) {
+      const perms = access.permissions ?? {};
+      if ((perms as any).drive_view_files !== true) {
+        return NextResponse.json(
+          { error: "You do not have permission to view drive files" },
+          { status: 403 }
+        );
       }
     }
 
@@ -297,45 +273,20 @@ export async function POST(request: NextRequest, context: RouteContext) {
       user = cookieUser;
     }
 
-    // Use service client for membership check so RLS does not block invited members
-    // (e.g. project_members row inserted by backend on invite accept).
+    // Use shared project access helper and permissions instead of duplicating queries.
+    const accessResult = await ensureProjectAccess(projectId, user.id);
+    if ("error" in accessResult) return accessResult.error;
+
+    const access = accessResult.ok;
     const serviceClient = createServiceClient();
 
-    const { data: membership } = await serviceClient
-      .from("project_members")
-      .select("id")
-      .eq("project_id", projectId)
-      .eq("user_id", user.id)
-      .maybeSingle();
-
-    const { data: projectAccess, error: projectAccessError } = await serviceClient
-      .from("projects")
-      .select("user_id")
-      .eq("id", projectId)
-      .single();
-
-    if (projectAccessError) {
-      console.error("Error checking project:", projectAccessError);
-      return NextResponse.json({ error: "Project not found" }, { status: 404 });
-    }
-
-    const isOwner = projectAccess.user_id === user.id;
-    const isMember = !!membership;
-
-    if (!isOwner && !isMember) {
-      return NextResponse.json({ error: "Not a project member" }, { status: 403 });
-    }
-
-    if (!isOwner && membership) {
-      const { data: memberRow } = await serviceClient
-        .from("project_members")
-        .select("permissions")
-        .eq("project_id", projectId)
-        .eq("user_id", user.id)
-        .maybeSingle();
-      const perms = (memberRow?.permissions as Record<string, boolean> | null) ?? {};
-      if (perms.drive_upload_files !== true) {
-        return NextResponse.json({ error: "You do not have permission to upload files" }, { status: 403 });
+    if (!access.isOwner) {
+      const perms = access.permissions ?? {};
+      if ((perms as any).drive_upload_files !== true) {
+        return NextResponse.json(
+          { error: "You do not have permission to upload files" },
+          { status: 403 }
+        );
       }
     }
 

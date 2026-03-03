@@ -131,8 +131,9 @@ export default function EconomyPage() {
     );
   }
 
-  // Freelancers only see My Earnings (no Overview tab); admins with both see the toggle
-  const showToggle = hasAdminView && hasWalletView && tier !== "freelancer";
+  // Freelancers only see My Earnings (no Overview tab); admins with both see the toggle.
+  // Owners always see the admin Economy view only (no My Earnings toggle).
+  const showToggle = hasAdminView && hasWalletView && tier !== "freelancer" && tier !== "owner";
   const pageTitle = tier === "freelancer" || !hasAdminView ? "My Earnings" : "Economy";
 
   return (

@@ -963,102 +963,102 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
 
               {/* Completed/Archive Section - only show when user can complete videos */}
               {canCompleteVideo && (
-              <div
-                className={cn(
-                  "flex flex-col flex-shrink-0 transition-all duration-300 ease-in-out rounded-xl",
-                  showArchive
-                    ? "w-72 bg-gray-100/80 border border-gray-200"
-                    : "w-14 cursor-pointer bg-gray-100/60 hover:bg-gray-100 border border-gray-200 hover:border-gray-300 hover:shadow-sm"
-                )}
-                onClick={() => !showArchive && setShowArchive(true)}
-              >
-                {showArchive ? (
-                  <div className="p-3">
-                    <div className="flex items-center gap-2 mb-3">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setShowArchive(false);
-                        }}
-                        className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-                      >
-                        <ChevronRight className="h-4 w-4" />
-                      </button>
-                      <div className="h-6 w-6 rounded-lg bg-gray-100 flex items-center justify-center">
-                        <Check className="h-3.5 w-3.5 text-gray-500" />
+                <div
+                  className={cn(
+                    "flex flex-col flex-shrink-0 transition-all duration-300 ease-in-out rounded-xl",
+                    showArchive
+                      ? "w-72 bg-gray-100/80 border border-gray-200"
+                      : "w-14 cursor-pointer bg-gray-100/60 hover:bg-gray-100 border border-gray-200 hover:border-gray-300 hover:shadow-sm"
+                  )}
+                  onClick={() => !showArchive && setShowArchive(true)}
+                >
+                  {showArchive ? (
+                    <div className="p-3">
+                      <div className="flex items-center gap-2 mb-3">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setShowArchive(false);
+                          }}
+                          className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                        <div className="h-6 w-6 rounded-lg bg-gray-100 flex items-center justify-center">
+                          <Check className="h-3.5 w-3.5 text-gray-500" />
+                        </div>
+                        <span className="text-sm font-medium text-gray-700">
+                          Completed
+                        </span>
+                        {archivedVideos.length > 0 && (
+                          <span className="ml-auto text-xs font-medium text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">
+                            {archivedVideos.length}
+                          </span>
+                        )}
                       </div>
-                      <span className="text-sm font-medium text-gray-700">
-                        Completed
-                      </span>
+
+                      <div className="space-y-1.5 max-h-[calc(100vh-240px)] overflow-y-auto">
+                        {filteredArchivedVideos.length === 0 ? (
+                          <div className="flex flex-col items-center justify-center py-8 text-center">
+                            <div className="h-10 w-10 rounded-xl bg-gray-100 flex items-center justify-center mb-2">
+                              <Check className="h-5 w-5 text-gray-400" />
+                            </div>
+                            <span className="text-xs text-gray-400">
+                              {archiveSearch ? "No matches" : "No completed items"}
+                            </span>
+                          </div>
+                        ) : (
+                          filteredArchivedVideos.map((video) => (
+                            <CompletedVideoCard
+                              key={video.id}
+                              video={video}
+                              projectId={projectId}
+                              onClick={() => onEditVideo(video.id)}
+                            />
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="h-full flex flex-col items-center py-4 gap-3 group">
+                      {/* Expand indicator */}
+                      <div className="p-1.5 rounded-lg bg-gray-100 group-hover:bg-gray-200 transition-colors">
+                        <ChevronLeft className="h-4 w-4 text-gray-400 group-hover:text-gray-600 transition-colors" />
+                      </div>
+
+                      <div className="flex-1 flex flex-col items-center justify-center gap-3">
+                        {/* Icon */}
+                        <div className="h-8 w-8 rounded-xl bg-gray-100 group-hover:bg-gray-200 flex items-center justify-center transition-colors">
+                          <Check className="h-4 w-4 text-gray-500 group-hover:text-gray-600 transition-colors" />
+                        </div>
+
+                        {/* Label */}
+                        <span className="text-[11px] font-medium text-gray-400 group-hover:text-gray-600 [writing-mode:vertical-rl] rotate-180 tracking-wider uppercase transition-colors">
+                          Completed
+                        </span>
+                      </div>
+
+                      {/* Count badge */}
                       {archivedVideos.length > 0 && (
-                        <span className="ml-auto text-xs font-medium text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">
+                        <span className="text-[11px] font-medium text-gray-500 bg-gray-100 group-hover:bg-gray-200 px-2 py-1 rounded-full tabular-nums transition-colors">
                           {archivedVideos.length}
                         </span>
                       )}
-                    </div>
 
-                    <div className="space-y-1.5 max-h-[calc(100vh-240px)] overflow-y-auto">
-                      {filteredArchivedVideos.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center py-8 text-center">
-                          <div className="h-10 w-10 rounded-xl bg-gray-100 flex items-center justify-center mb-2">
-                            <Check className="h-5 w-5 text-gray-400" />
-                          </div>
-                          <span className="text-xs text-gray-400">
-                            {archiveSearch ? "No matches" : "No completed items"}
-                          </span>
-                        </div>
-                      ) : (
-                        filteredArchivedVideos.map((video) => (
-                          <CompletedVideoCard
-                            key={video.id}
-                            video={video}
-                            projectId={projectId}
-                            onClick={() => onEditVideo(video.id)}
-                          />
-                        ))
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="h-full flex flex-col items-center py-4 gap-3 group">
-                    {/* Expand indicator */}
-                    <div className="p-1.5 rounded-lg bg-gray-100 group-hover:bg-gray-200 transition-colors">
-                      <ChevronLeft className="h-4 w-4 text-gray-400 group-hover:text-gray-600 transition-colors" />
-                    </div>
-
-                    <div className="flex-1 flex flex-col items-center justify-center gap-3">
-                      {/* Icon */}
-                      <div className="h-8 w-8 rounded-xl bg-gray-100 group-hover:bg-gray-200 flex items-center justify-center transition-colors">
-                        <Check className="h-4 w-4 text-gray-500 group-hover:text-gray-600 transition-colors" />
-                      </div>
-
-                      {/* Label */}
-                      <span className="text-[11px] font-medium text-gray-400 group-hover:text-gray-600 [writing-mode:vertical-rl] rotate-180 tracking-wider uppercase transition-colors">
-                        Completed
+                      {/* Click hint */}
+                      <span className="text-[9px] text-gray-300 group-hover:text-gray-400 transition-colors">
+                        Click
                       </span>
                     </div>
-
-                    {/* Count badge */}
-                    {archivedVideos.length > 0 && (
-                      <span className="text-[11px] font-medium text-gray-500 bg-gray-100 group-hover:bg-gray-200 px-2 py-1 rounded-full tabular-nums transition-colors">
-                        {archivedVideos.length}
-                      </span>
-                    )}
-
-                    {/* Click hint */}
-                    <span className="text-[9px] text-gray-300 group-hover:text-gray-400 transition-colors">
-                      Click
-                    </span>
-                  </div>
-                )}
-              </div>
+                  )}
+                </div>
               )}
 
               {canCompleteVideo && (
-              <CompletionDropZone
-                isOver={isOverCompletionZone}
-                isDragging={isDragging && !activeStage}
-              />
+                <CompletionDropZone
+                  isOver={isOverCompletionZone}
+                  isDragging={isDragging && !activeStage}
+                />
               )}
 
               <DragOverlay

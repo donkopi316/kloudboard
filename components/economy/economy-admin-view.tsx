@@ -48,7 +48,6 @@ import {
   AlertDialogDescription,
   AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
-import { toPng } from "html-to-image";
 import { apiFetch, getBackendUrl } from "@/lib/api-client";
 import { SocialConnection, SocialChannelStats, SocialPlatform, PLATFORM_CONFIGS } from "@/lib/types/social.types";
 import { PayMethodModal } from "@/components/economy/pay-method-modal";
@@ -427,6 +426,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
 
       document.body.appendChild(container);
 
+      const { toPng } = await import("html-to-image");
       const dataUrl = await toPng(container, {
         quality: 1,
         pixelRatio: 2,

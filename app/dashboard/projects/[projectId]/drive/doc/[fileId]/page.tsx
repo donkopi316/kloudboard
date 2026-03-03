@@ -1,11 +1,18 @@
-"use client";
+ "use client";
 
 export const dynamic = "force-dynamic";
 
 import { useEffect, useState, useCallback, useRef } from "react";
+import nextDynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
 import { getSafeSession } from "@/lib/supabase/client";
-import { DocumentEditor } from "@/components/drive/document-editor";
+const DocumentEditor = nextDynamic(
+  () =>
+    import("@/components/drive/document-editor").then(
+      (m) => m.DocumentEditor,
+    ),
+  { ssr: false },
+);
 import { ShareDocumentModal } from "@/components/drive/share-document-modal";
 import { Loader2, Share2, MoreHorizontal, AlertCircle, FileDown, Trash2 } from "lucide-react";
 import Image from "next/image";

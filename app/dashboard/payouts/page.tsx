@@ -1,8 +1,9 @@
-"use client";
+ "use client";
 
 export const dynamic = "force-dynamic";
 
 import { useEffect, useState, useMemo, useCallback } from "react";
+import NextDynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,14 +35,11 @@ import { format, startOfMonth, endOfMonth, subMonths, subDays, startOfQuarter, s
 import { exportItemsToCSV } from "@/lib/economy/export-csv";
 import { generateReceiptPDF } from "@/lib/economy/generate-receipt-pdf";
 import { generateIndividualReceipts, generateIndividualReceiptsNoZip } from "@/lib/economy/generate-receipts-zip";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-} from "recharts";
+const PayoutsChart = NextDynamic(
+  () =>
+    import("@/components/economy/payouts-chart").then((m) => m.PayoutsChart),
+  { ssr: false },
+);
 import { useToast } from "@/hooks/use-toast";
 import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
 import { useAuth } from "@/contexts/auth-context";
@@ -61,6 +59,7 @@ import { apiFetch } from "@/lib/api-client";
 import type { WalletTransaction } from "@/lib/types/wallet.types";
 import { AddFundsModal, type AddFundsFormData } from "@/components/economy/add-funds-modal";
 import { WithdrawModal, type WithdrawFormData } from "@/components/economy/withdraw-modal";
+import { LinkAppAchModal } from "@/components/economy/link-app-ach-modal";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -206,6 +205,8 @@ export default function PayoutsPage() {
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [walletBalance, setWalletBalance] = useState(0);
   const [walletTransactions, setWalletTransactions] = useState<WalletTransaction[]>([]);
+  const [linkAppAchOpen, setLinkAppAchOpen] = useState(false);
+  const [appBankConnected, setAppBankConnected] = useState<boolean | null>(null);
 
   const recentDeposits = useMemo(() =>
     walletTransactions.filter(t => t.type === "deposit").slice(0, 3),
@@ -213,62 +214,138 @@ export default function PayoutsPage() {
   );
 
   // Load wallet balance and recent deposits from backend so they persist across refresh.
-  useEffect(() => {
-    const loadWallet = async () => {
-      try {
-        const cacheBust = `?t=${Date.now()}`;
-        const res = await apiFetch(`/api/wallet/transactions${cacheBust}`, { cache: "no-store" });
-        const json = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(json.message ?? json.error ?? "Failed to load wallet transactions");
-        const list = Array.isArray(json.transactions) ? json.transactions : [];
-        const txs: WalletTransaction[] = list.map(
-          (t: { id: string; type: string; amount: number; description: string; date: string; status?: string }) => ({
-            id: t.id,
-            type: (t.type === "withdrawal" ? "withdrawal" : t.type === "payout" ? "payout" : "deposit") as WalletTransaction["type"],
-            amount: t.amount,
-            description: t.description,
-            date: t.date,
-            balance_after: 0,
-            status: t.status,
-          })
-        );
-        // Compute running balance and sort newest first.
-        const summary = computeWalletSummary(txs);
-        setWalletBalance(summary.balance);
-        setWalletTransactions(txs.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
-      } catch (e) {
-        // eslint-disable-next-line no-console
-        console.error("[PayoutsPage] Failed to load wallet transactions:", e);
-        setWalletBalance(0);
-        setWalletTransactions([]);
-      }
-    };
-    loadWallet();
+  const loadWallet = useCallback(async () => {
+    try {
+      const cacheBust = `?t=${Date.now()}`;
+      const res = await apiFetch(`/api/wallet/transactions${cacheBust}`, { cache: "no-store" });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.message ?? json.error ?? "Failed to load wallet transactions");
+      const list = Array.isArray(json.transactions) ? json.transactions : [];
+      const txs: WalletTransaction[] = list.map(
+        (t: { id: string; type: string; amount: number; description: string; date: string; status?: string }) => ({
+          id: t.id,
+          type: (t.type === "withdrawal" ? "withdrawal" : t.type === "payout" ? "payout" : "deposit") as WalletTransaction["type"],
+          amount: t.amount,
+          description: t.description,
+          date: t.date,
+          balance_after: 0,
+          status: t.status,
+        })
+      );
+      // Compute running balance and sort newest first.
+      const summary = computeWalletSummary(txs);
+      setWalletBalance(summary.balance);
+      setWalletTransactions(txs.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.error("[PayoutsPage] Failed to load wallet transactions:", e);
+      setWalletBalance(0);
+      setWalletTransactions([]);
+    }
   }, []);
 
-  const handleAddFunds = (data: AddFundsFormData) => {
+  useEffect(() => {
+    loadWallet();
+  }, [loadWallet]);
+
+  const loadAppBankStatus = useCallback(async () => {
+    try {
+      const res = await apiFetch("/api/wallet/app-ach-account/status", { cache: "no-store" });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && typeof json.connected === "boolean") {
+        setAppBankConnected(json.connected);
+      } else {
+        setAppBankConnected(null);
+      }
+    } catch {
+      setAppBankConnected(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAppBankStatus();
+  }, [loadAppBankStatus]);
+
+  const handleAddFunds = async (data: AddFundsFormData) => {
     const amount = Number(data.amount);
-    const newBalance = walletBalance + amount;
     const methodLabel = data.method === "bank_transfer" ? "Bank Transfer" : "Card";
-    const newTx: WalletTransaction = {
-      id: `wt-${Date.now()}`,
-      type: "deposit",
-      amount,
-      description: data.note ? `${data.note} (${methodLabel})` : `Deposit via ${methodLabel}`,
-      date: new Date().toISOString(),
-      balance_after: newBalance,
-    };
-    setWalletTransactions(prev => [newTx, ...prev]);
-    setWalletBalance(newBalance);
-    toast({ title: "Funds added", description: `${formatCurrency(amount)} deposited to wallet` });
-    setAddFundsOpen(false);
+    try {
+      const res = await apiFetch("/api/wallet/deposit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount,
+          method: data.method,
+          note: data.note || undefined,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.message ?? json.error ?? "Deposit failed");
+      }
+
+      const status = json.transaction?.status as string | undefined;
+      if (status && status.toLowerCase() === "pending") {
+        toast({
+          title: "Deposit pending",
+          description: `${formatCurrency(amount)} deposit via ${methodLabel} is being processed.`,
+        });
+      } else {
+        toast({
+          title: "Funds added",
+          description: `${formatCurrency(amount)} deposited to wallet`,
+        });
+      }
+
+      await loadAppBankStatus();
+      setAddFundsOpen(false);
+      await loadWallet();
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Deposit failed";
+      const needsAppAch =
+        typeof message === "string" && message.includes("No payment method registered");
+      if (needsAppAch) {
+        setAppBankConnected(false);
+        setAddFundsOpen(false);
+        setLinkAppAchOpen(true);
+        toast({
+          title: "Link app bank account first",
+          description:
+            "Your app needs a bank account linked to receive deposits. Complete the form to fix this.",
+          variant: "destructive",
+        });
+        return;
+      }
+      toast({ title: "Deposit failed", description: message, variant: "destructive" });
+      throw e;
+    }
   };
 
-  const handleWithdraw = (data: WithdrawFormData) => {
+  const handleWithdraw = async (data: WithdrawFormData) => {
     const amount = Number(data.amount);
-    setWalletBalance(prev => prev - amount);
-    toast({ title: "Withdrawal initiated", description: `${formatCurrency(amount)} withdrawn from wallet` });
-    setWithdrawOpen(false);
+    try {
+      const res = await apiFetch("/api/wallet/withdraw", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount,
+          note: data.note || undefined,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.message ?? json.error ?? "Withdrawal failed");
+      }
+      toast({
+        title: "Withdrawal initiated",
+        description: `${formatCurrency(amount)} withdrawn from wallet`,
+      });
+      setWithdrawOpen(false);
+      await loadWallet();
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Withdrawal failed";
+      toast({ title: "Withdrawal failed", description: message, variant: "destructive" });
+    }
   };
 
   const freelancerHistory = useMemo(() => {
@@ -1106,40 +1183,7 @@ export default function PayoutsPage() {
                 </div>
               </div>
               <div className="flex-1 min-h-0">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartData} barCategoryGap="20%">
-                    <XAxis
-                      dataKey="month"
-                      axisLine={false}
-                      tickLine={false}
-                      tick={{ fontSize: 10, fill: "#9CA3AF" }}
-                      dy={8}
-                    />
-                    <YAxis
-                      axisLine={false}
-                      tickLine={false}
-                      tick={{ fontSize: 10, fill: "#9CA3AF" }}
-                      tickFormatter={(v: number) => `$${v}`}
-                      width={45}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: "#fff",
-                        border: "1px solid #E4E7EB",
-                        borderRadius: 12,
-                        fontSize: 12,
-                        boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
-                      }}
-                      formatter={(value: number | undefined, name?: string) => [
-                        formatCurrency(value ?? 0),
-                        name === "paid" ? "Paid" : "Pending",
-                      ]}
-                      cursor={{ fill: "rgba(0,0,0,0.03)" }}
-                    />
-                    <Bar dataKey="paid" stackId="a" fill="#3B82F6" radius={[0, 0, 0, 0]} />
-                    <Bar dataKey="pending" stackId="a" fill="#E5E7EB" radius={[3, 3, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
+                <PayoutsChart chartData={chartData} />
               </div>
             </div>
 
@@ -1671,12 +1715,25 @@ export default function PayoutsPage() {
           isOpen={addFundsOpen}
           onClose={() => setAddFundsOpen(false)}
           onSubmit={handleAddFunds}
+          onOpenLinkAppAch={() => {
+            setAddFundsOpen(false);
+            setLinkAppAchOpen(true);
+          }}
+          appBankConnected={appBankConnected}
         />
         <WithdrawModal
           isOpen={withdrawOpen}
           onClose={() => setWithdrawOpen(false)}
           onSubmit={handleWithdraw}
           walletBalance={walletBalance}
+        />
+
+        <LinkAppAchModal
+          isOpen={linkAppAchOpen}
+          onClose={() => setLinkAppAchOpen(false)}
+          onSuccess={() => {
+            setAppBankConnected(true);
+          }}
         />
 
         {/* Shared Selection Toolbar */}

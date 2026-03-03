@@ -138,6 +138,7 @@ export function DashboardSidebar({
   userName,
   userAvatarUrl,
 }: DashboardSidebarProps) {
+  const [hasMounted, setHasMounted] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [projectDropdownOpen, setProjectDropdownOpen] = useState(false);
   const [chatCatchUpCount, setChatCatchUpCount] = useState(0);
@@ -170,6 +171,10 @@ export function DashboardSidebar({
       setUserId(user.user.id);
     }
   }, [user]);
+
+  useEffect(() => {
+    setHasMounted(true);
+  }, []);
 
   useEffect(() => {
     setIsMac(navigator.platform.toUpperCase().indexOf('MAC') >= 0);
@@ -707,6 +712,10 @@ export function DashboardSidebar({
       </div>
     );
   };
+
+  if (!hasMounted) {
+    return null;
+  }
 
   return (
     <>

@@ -10,7 +10,7 @@ import { StartDMModal } from "./start-dm-modal";
 import { InboxView } from "./inbox-view";
 import { apiFetch } from "@/lib/api-client";
 import { useToast } from "@/hooks/use-toast";
-import { usePresenceContext } from "@/app/dashboard/layout";
+import { usePresenceContext } from "@/app/dashboard/layout-client";
 import { useActiveChatChannel } from "@/contexts/active-chat-channel-context";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";

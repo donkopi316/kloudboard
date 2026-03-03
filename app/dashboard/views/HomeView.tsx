@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
+import dynamic from "next/dynamic";
 
 import { apiFetch } from "@/lib/api-client";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -31,7 +32,13 @@ import {
   PageContent,
 } from "@/components/page-layout";
 import { ConnectSocialsModal } from "@/components/dashboard/connect-socials-modal";
-import { PlatformAnalyticsChart } from "@/components/dashboard/platform-analytics-chart";
+const PlatformAnalyticsChart = dynamic(
+  () =>
+    import("@/components/dashboard/platform-analytics-chart").then(
+      (m) => m.PlatformAnalyticsChart,
+    ),
+  { ssr: false },
+);
 import {
   SocialConnection,
   SocialChannelStats,
@@ -46,6 +53,8 @@ import { KanbanStage } from "@/lib/types/video.types";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { useAuth } from "@/contexts/auth-context";
 import { DashboardHomeView } from "@/components/dashboard/dashboard-home-view";
+import { useKanbanData, useInvalidateKanban } from "@/hooks/use-kanban-data";
+import { useSocialConnections } from "@/hooks/use-social-connections";
 
 interface KanbanVideo {
   id: string;
@@ -82,12 +91,6 @@ interface InboxItem {
 }
 
 export default function DashboardPage() {
-  const [loading, setLoading] = useState(true);
-  const [connections, setConnections] = useState<SocialConnection[]>([]);
-  const [stats, setStats] = useState<Record<string, SocialChannelStats>>({});
-  const [allHistoricalStats, setAllHistoricalStats] = useState<
-    SocialChannelStats[]
-  >([]);
   const [showConnectModal, setShowConnectModal] = useState(false);
   const [refreshingPlatform, setRefreshingPlatform] = useState<string | null>(
     null,
@@ -95,12 +98,6 @@ export default function DashboardPage() {
   const [refreshingAll, setRefreshingAll] = useState(false);
   const [initialFetchDone, setInitialFetchDone] = useState(false);
   const [currentProjectId, setCurrentProjectId] = useState<string>("");
-  const [kanbanStages, setKanbanStages] = useState<KanbanStage[]>([]);
-  const [kanbanVideos, setKanbanVideos] = useState<KanbanVideo[]>([]);
-  const [completedVideos, setCompletedVideos] = useState<KanbanVideo[]>([]);
-  const [kanbanLoading, setKanbanLoading] = useState(false);
-  // Per-project cache so switching back to a project (e.g. Mapaji) shows data instantly
-  const kanbanCacheRef = useRef<Record<string, { stages: KanbanStage[]; videos: KanbanVideo[]; completedVideos: KanbanVideo[] }>>({});
   const [deadlineReminderNotifications, setDeadlineReminderNotifications] = useState<
     Array<{ id: string; read?: boolean; title: string; message: string; link?: string; metadata?: { video_id?: string }; created_at: string }>
   >([]);
@@ -108,8 +105,23 @@ export default function DashboardPage() {
 
   const INBOX_DISMISSED_STORAGE_KEY = "kloud-inbox-dismissed";
 
-  const { user: authUser } = useAuth();
+  const { user: authUser, loading: authLoading } = useAuth();
   const { can, loading: permissionsLoading, isOwner, tier } = useProjectPermissions(currentProjectId);
+
+  const kanbanQuery = useKanbanData(currentProjectId);
+  const kanbanStages = kanbanQuery.data?.stages ?? [];
+  const kanbanVideos = (kanbanQuery.data?.videos ?? []) as KanbanVideo[];
+  const completedVideos = (kanbanQuery.data?.archivedVideos ?? []) as KanbanVideo[];
+  const kanbanLoading = kanbanQuery.isLoading;
+  const invalidateKanban = useInvalidateKanban();
+
+  const connectionsQuery = useSocialConnections({ enabled: !!authUser });
+  const connections = connectionsQuery.data?.connections ?? [];
+  const stats = connectionsQuery.data?.stats ?? {};
+  const allHistoricalStats = connectionsQuery.data?.allHistoricalStats ?? [];
+  const refetchConnections = connectionsQuery.refetch;
+
+  const loading = authLoading || (!!authUser && connectionsQuery.isLoading && !connectionsQuery.data);
 
   // Debug: toggle between owner and freelancer view from the navbar (dev only, owners/admins only)
   const [debugViewOverride, setDebugViewOverride] = useState<"owner" | "freelancer" | null>(null);
@@ -183,7 +195,7 @@ export default function DashboardPage() {
                 title: "Account connected!",
                 description: `Your ${event.data.platform} account has been connected.`,
               });
-              loadConnections();
+              refetchConnections();
             }
           }
         };
@@ -192,7 +204,7 @@ export default function DashboardPage() {
           if (popup.closed) {
             clearInterval(poll);
             window.removeEventListener("message", handleMessage);
-            loadConnections();
+            refetchConnections();
           }
         }, 300);
         return;
@@ -244,50 +256,6 @@ export default function DashboardPage() {
     twitter: "X (Twitter)",
   };
 
-  const loadConnections = useCallback(async () => {
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
-        setConnections([]);
-        return;
-      }
-      const response = await apiFetch("/api/social/connections", {
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      });
-      if (!response.ok) {
-        console.error("Error loading connections:", response.status);
-        setConnections([]);
-        return;
-      }
-      const connectionsData = (await response.json()) as SocialConnection[];
-      setConnections(Array.isArray(connectionsData) ? connectionsData : []);
-
-      if (connectionsData && connectionsData.length > 0) {
-        const connectionIds = connectionsData.map((c: SocialConnection) => c.id);
-        const { data: statsData } = await supabase
-          .from("social_channel_stats")
-          .select("*")
-          .in("connection_id", connectionIds)
-          .order("fetched_at", { ascending: false });
-
-        if (statsData) {
-          setAllHistoricalStats(statsData);
-
-          const latestStats: Record<string, SocialChannelStats> = {};
-          statsData.forEach((stat) => {
-            if (!latestStats[stat.connection_id]) {
-              latestStats[stat.connection_id] = stat;
-            }
-          });
-          setStats(latestStats);
-        }
-      }
-    } catch (err) {
-      console.error("Error loading connections:", err);
-      setConnections([]);
-    }
-  }, [supabase]);
-
   const fetchStatsForPlatform = useCallback(
     async (platform: SocialPlatform) => {
       try {
@@ -312,79 +280,26 @@ export default function DashboardPage() {
     [supabase],
   );
 
-  const loadKanbanData = useCallback(async (projectId: string) => {
-    if (!projectId) return;
-
-    setKanbanLoading(true);
-    try {
-      const [stagesRes, videosRes] = await Promise.all([
-        apiFetch(`/api/projects/${projectId}/stages`),
-        apiFetch(`/api/projects/${projectId}/videos`),
-      ]);
-
-      if (stagesRes.ok) {
-        const data = await stagesRes.json();
-        setKanbanStages(data.stages || []);
-      }
-
-      if (videosRes.ok) {
-        const data = await videosRes.json();
-        const allVideos = data.videos || [];
-        setKanbanVideos(allVideos.filter((v: KanbanVideo) => !v.is_archived && !v.is_completed));
-        setCompletedVideos(allVideos.filter((v: KanbanVideo) => v.is_archived || v.is_completed));
-      }
-    } catch (error) {
-      console.error("Error loading kanban data:", error);
-    } finally {
-      setKanbanLoading(false);
+  useEffect(() => {
+    if (authLoading) return;
+    if (!authUser) {
+      router.push("/login");
+      return;
     }
-  }, []);
+    const savedProjectId = localStorage.getItem("selectedProjectId");
+    if (savedProjectId) {
+      setCurrentProjectId(savedProjectId);
+    }
+  }, [authLoading, authUser, router]);
 
   useEffect(() => {
-    async function loadData() {
-      if (!authUser) {
-        router.push("/login");
-        return;
-      }
-
-      try {
-        const savedProjectId = localStorage.getItem("selectedProjectId");
-        if (savedProjectId) {
-          setCurrentProjectId(savedProjectId);
-        }
-
-        await Promise.all([
-          savedProjectId ? loadKanbanData(savedProjectId) : Promise.resolve(),
-          loadConnections(),
-        ]);
-      } catch (error: any) {
-        if (
-          error?.response?.status === 401 ||
-          error?.response?.status === 400
-        ) {
-          router.push("/login");
-          return;
-        }
-        console.error("Error loading dashboard data:", error);
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    loadData();
-
-    // Listen for project changes
     const handleProjectChange = (event: Event) => {
       const customEvent = event as CustomEvent<string>;
       setCurrentProjectId(customEvent.detail);
-      loadKanbanData(customEvent.detail);
     };
     window.addEventListener("projectChanged", handleProjectChange);
-
-    return () => {
-      window.removeEventListener("projectChanged", handleProjectChange);
-    };
-  }, [router, authUser, loadConnections, loadKanbanData]);
+    return () => window.removeEventListener("projectChanged", handleProjectChange);
+  }, []);
 
   // When we are the OAuth popup and received the redirect, notify opener and close
   useEffect(() => {
@@ -421,7 +336,7 @@ export default function DashboardPage() {
         title: "YouTube connected!",
         description: "Your YouTube channel has been successfully connected.",
       });
-      loadConnections().then(() => {
+      refetchConnections().then(() => {
         fetchStatsForPlatform("youtube");
       });
       router.replace("/dashboard", { scroll: false });
@@ -437,7 +352,7 @@ export default function DashboardPage() {
       router.replace("/dashboard", { scroll: false });
       return;
     }
-  }, [searchParams, loadConnections, fetchStatsForPlatform, router, toast]);
+  }, [searchParams, refetchConnections, fetchStatsForPlatform, router, toast]);
 
   // Handle X (Twitter) OAuth callback redirect (same flow as YouTube)
   useEffect(() => {
@@ -447,7 +362,7 @@ export default function DashboardPage() {
         title: "X (Twitter) connected!",
         description: "Your X (Twitter) account has been successfully connected.",
       });
-      loadConnections().then(() => {
+      refetchConnections().then(() => {
         fetchStatsForPlatform("twitter");
       });
       router.replace("/dashboard", { scroll: false });
@@ -463,7 +378,7 @@ export default function DashboardPage() {
       router.replace("/dashboard", { scroll: false });
       return;
     }
-  }, [searchParams, loadConnections, fetchStatsForPlatform, router, toast]);
+  }, [searchParams, refetchConnections, fetchStatsForPlatform, router, toast]);
 
   useEffect(() => {
     const connectedPlatform = searchParams.get(
@@ -498,7 +413,7 @@ export default function DashboardPage() {
 
       setRefreshingPlatform(connectedPlatform);
       fetchStatsForPlatform(connectedPlatform).then(async (success) => {
-        await loadConnections();
+        await refetchConnections();
         if (success) {
           toast({
             title: "Stats updated",
@@ -515,14 +430,14 @@ export default function DashboardPage() {
     loading,
     connections,
     fetchStatsForPlatform,
-    loadConnections,
+    refetchConnections,
     router,
   ]);
 
   // Refresh connections when Connect modal opens so Connect/Disconnect state is up to date
   useEffect(() => {
-    if (showConnectModal) loadConnections();
-  }, [showConnectModal, loadConnections]);
+    if (showConnectModal) refetchConnections();
+  }, [showConnectModal, refetchConnections]);
 
   const handleDisconnect = async (platform: SocialPlatform) => {
     const connection = connections.find((c) => c.platform === platform);
@@ -564,7 +479,7 @@ export default function DashboardPage() {
         description: `Your ${platform} account has been disconnected and all data has been deleted.`,
       });
 
-      await loadConnections();
+      await refetchConnections();
     } catch (error) {
       console.error("Error disconnecting:", error);
       toast({
@@ -623,7 +538,7 @@ export default function DashboardPage() {
         });
       }
 
-      await loadConnections();
+      await refetchConnections();
     } catch {
       toast({
         title: "Refresh failed",
@@ -674,7 +589,7 @@ export default function DashboardPage() {
         }),
       );
 
-      await loadConnections();
+      await refetchConnections();
 
       if (failed.length > 0) {
         toast({
@@ -937,24 +852,27 @@ export default function DashboardPage() {
         title="Dashboard"
         actions={
           process.env.NODE_ENV === "development" &&
-            (isOwner || tier === "owner" || tier === "admin") ? (
-            <div className="flex items-center gap-1 text-[11px]">
-              {(["owner", "freelancer"] as const).map((view) => (
-                <button
-                  key={view}
-                  onClick={() => setDebugViewOverride((prev) => (prev === view ? null : view))}
-                  className={cn(
-                    "px-2 py-1 rounded-md font-medium capitalize transition-colors",
-                    debugViewOverride === view
-                      ? "bg-gray-900 text-white"
-                      : "text-gray-400 hover:text-gray-600 hover:bg-gray-100",
-                  )}
-                >
-                  {view}
-                </button>
-              ))}
-            </div>
-          ) : undefined
+            !isOwner &&
+            tier === "admin"
+            ? (
+              <div className="flex items-center gap-1 text-[11px]">
+                {(["owner", "freelancer"] as const).map((view) => (
+                  <button
+                    key={view}
+                    onClick={() => setDebugViewOverride((prev) => (prev === view ? null : view))}
+                    className={cn(
+                      "px-2 py-1 rounded-md font-medium capitalize transition-colors",
+                      debugViewOverride === view
+                        ? "bg-gray-900 text-white"
+                        : "text-gray-400 hover:text-gray-600 hover:bg-gray-100",
+                    )}
+                  >
+                    {view}
+                  </button>
+                ))}
+              </div>
+            )
+            : undefined
         }
       />
       <PageContent>
@@ -967,7 +885,7 @@ export default function DashboardPage() {
           inboxItems={visibleInboxItems}
           onInboxItemClick={handleInboxItemClick}
           dismissedInboxIds={dismissedInboxIds}
-          onRefresh={() => loadKanbanData(currentProjectId)}
+          onRefresh={() => invalidateKanban(currentProjectId)}
         />
 
         {/* Owner/Admin only — social stats, analytics, platform performance */}

@@ -62,15 +62,16 @@ export async function GET(
     let stagesError: any = null;
 
     if (boardId) {
+      // Strict board scoping: only return stages that belong to this board.
       const result = await serviceClient
         .from("kanban_stages")
         .select("*")
         .eq("project_id", projectId)
-        .or(`board_id.eq.${boardId},board_id.is.null`)
+        .eq("board_id", boardId)
         .order("order_index", { ascending: true });
 
       if (result.error && result.error.message?.includes("board_id")) {
-        // board_id column doesn't exist yet — fall back to unfiltered
+        // board_id column doesn't exist yet — fall back to unscoped stages
         const fallback = await serviceClient
           .from("kanban_stages")
           .select("*")
@@ -147,13 +148,24 @@ export async function POST(
     }
 
     const color = typeof body.color === "string" ? body.color : "#6366f1";
+    const boardId =
+      typeof body.board_id === "string" && body.board_id.trim().length > 0
+        ? body.board_id.trim()
+        : null;
 
     const serviceClient = createServiceClient();
 
-    const { data: existingStages } = await serviceClient
+    // Compute next order_index scoped to project + board (when boardId is set)
+    let existingQuery = serviceClient
       .from("kanban_stages")
       .select("order_index")
-      .eq("project_id", projectId)
+      .eq("project_id", projectId);
+
+    if (boardId) {
+      existingQuery = existingQuery.eq("board_id", boardId);
+    }
+
+    const { data: existingStages } = await existingQuery
       .order("order_index", { ascending: false })
       .limit(1);
 
@@ -162,14 +174,20 @@ export async function POST(
         ? (existingStages[0].order_index ?? 0) + 1
         : 1;
 
+    const insertPayload: Record<string, unknown> = {
+      project_id: projectId,
+      name,
+      color,
+      order_index: nextOrderIndex,
+    };
+
+    if (boardId) {
+      insertPayload.board_id = boardId;
+    }
+
     const { data: stage, error: insertError } = await serviceClient
       .from("kanban_stages")
-      .insert({
-        project_id: projectId,
-        name,
-        color,
-        order_index: nextOrderIndex,
-      })
+      .insert(insertPayload)
       .select()
       .single();
 

@@ -31,24 +31,27 @@ export async function ensureProjectAccess(
   userId: string
 ): Promise<{ error: NextResponse } | { ok: ProjectAccess }> {
   const service = createServiceClient();
-  const { data: project, error: projectError } = await service
-    .from("projects")
-    .select("user_id")
-    .eq("id", projectId)
-    .maybeSingle();
+  const [projectResult, membershipResult] = await Promise.all([
+    service
+      .from("projects")
+      .select("user_id")
+      .eq("id", projectId)
+      .maybeSingle(),
+    service
+      .from("project_members")
+      .select("permissions")
+      .eq("project_id", projectId)
+      .eq("user_id", userId)
+      .maybeSingle(),
+  ]);
 
+  const { data: project, error: projectError } = projectResult;
   if (projectError || !project) {
     return { error: NextResponse.json({ error: "Project not found" }, { status: 404 }) };
   }
 
+  const { data: membership } = membershipResult;
   const isOwner = project.user_id === userId;
-  const { data: membership } = await service
-    .from("project_members")
-    .select("permissions")
-    .eq("project_id", projectId)
-    .eq("user_id", userId)
-    .maybeSingle();
-
   const isMember = !!membership;
   if (!isOwner && !isMember) {
     return { error: NextResponse.json({ error: "Not a project member" }, { status: 403 }) };

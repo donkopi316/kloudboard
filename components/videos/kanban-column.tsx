@@ -202,8 +202,8 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
     <div ref={setNodeRef} style={columnStyle} className="px-3 flex-shrink-0 self-stretch">
       <div
         className={`flex flex-col h-full w-[340px] rounded-xl px-2.5 py-2.5 transition-all duration-150 ${isOver && isDragging && !isDraggedFromThisColumn
-            ? "bg-gray-100 ring-2 ring-gray-300 ring-inset"
-            : "bg-gray-100/80"
+          ? "bg-gray-100 ring-2 ring-gray-300 ring-inset"
+          : "bg-gray-100/80"
           }`}
         onMouseEnter={() => setIsColumnHovered(true)}
         onMouseLeave={() => setIsColumnHovered(false)}

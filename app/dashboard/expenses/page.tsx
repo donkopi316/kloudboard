@@ -3,6 +3,7 @@
 export const dynamic = "force-dynamic";
 
 import { useEffect, useState, useMemo, useCallback } from "react";
+import NextDynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
@@ -36,15 +37,13 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-} from "recharts";
+const ExpensesChart = NextDynamic(
+  () =>
+    import("@/components/economy/expenses-chart").then(
+      (m) => m.ExpensesChart,
+    ),
+  { ssr: false },
+);
 
 interface Expense {
   id: string;
@@ -505,37 +504,7 @@ export default function ExpensesPage() {
 
                 {/* Chart */}
                 <div className="px-6 py-5">
-                  <ResponsiveContainer width="100%" height={180}>
-                    <BarChart data={monthlyData} barSize={32}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
-                      <XAxis
-                        dataKey="label"
-                        axisLine={false}
-                        tickLine={false}
-                        tick={{ fontSize: 11, fill: "#9ca3af" }}
-                      />
-                      <YAxis
-                        axisLine={false}
-                        tickLine={false}
-                        tick={{ fontSize: 11, fill: "#9ca3af" }}
-                        tickFormatter={(v) => v === 0 ? "0" : `$${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`}
-                        width={45}
-                      />
-                      <Tooltip
-                        cursor={{ fill: "rgba(0,0,0,0.03)" }}
-                        contentStyle={{
-                          backgroundColor: "#fff",
-                          border: "1px solid #e5e7eb",
-                          borderRadius: "10px",
-                          padding: "8px 12px",
-                          boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
-                          fontSize: "12px",
-                        }}
-                        formatter={(value: number | undefined) => [formatCurrency(value ?? 0), "Expenses"]}
-                      />
-                      <Bar dataKey="amount" fill="#93c5fd" radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
+                  <ExpensesChart data={monthlyData} />
                 </div>
               </div>
 
