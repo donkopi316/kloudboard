@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { ChatLayout } from "@/components/chat/chat-layout";
@@ -42,6 +42,7 @@ export default function ChatPage() {
   const { user: authUser, loading: authLoading } = useAuth();
 
   const { can, loading: permLoading } = useProjectPermissions(projectId);
+  const loadedProjectIdRef = useRef<string | null>(null);
 
   const loadData = useCallback(async () => {
     if (!authUser?.id) {
@@ -102,6 +103,9 @@ export default function ChatPage() {
   useEffect(() => {
     if (!authLoading) {
       if (authUser?.id) {
+        const savedProjectId = localStorage.getItem("selectedProjectId");
+        if (savedProjectId && loadedProjectIdRef.current === savedProjectId) return;
+        if (savedProjectId) loadedProjectIdRef.current = savedProjectId;
         loadData();
       } else if (!authUser) {
         router.push("/login");
@@ -148,8 +152,8 @@ export default function ChatPage() {
     const handleProjectChange = (event: Event) => {
       const customEvent = event as CustomEvent<string>;
       const newProjectId = customEvent.detail;
+      loadedProjectIdRef.current = newProjectId;
       setProjectId(newProjectId);
-
       loadProjectData(newProjectId);
     };
 

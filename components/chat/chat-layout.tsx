@@ -11,6 +11,11 @@ import { InboxView } from "./inbox-view";
 import { apiFetch } from "@/lib/api-client";
 import { useToast } from "@/hooks/use-toast";
 import { usePresenceContext } from "@/app/dashboard/layout-client";
+import {
+  getChannelsCacheKey,
+  getCachedChannels,
+  setCachedChannels,
+} from "@/lib/chat/cache";
 import { useActiveChatChannel } from "@/contexts/active-chat-channel-context";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
@@ -59,8 +64,18 @@ export function ChatLayout({
   const [unreadInboxCount, setUnreadInboxCount] = useState(0);
   const { toast } = useToast();
   const supabase = createClient();
+  const selectedChannelIdRef = useRef(selectedChannelId);
+  selectedChannelIdRef.current = selectedChannelId;
+  const loadChannelsInFlightRef = useRef(false);
+  const loadChannelsRefreshNeededRef = useRef(false);
+  const loadChannelsDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadChannels = useCallback(async () => {
+    if (loadChannelsInFlightRef.current) {
+      loadChannelsRefreshNeededRef.current = true;
+      return;
+    }
+    loadChannelsInFlightRef.current = true;
     try {
       // Load channels without join first to avoid 400 when channel_members is missing or join fails.
       const result = await supabase
@@ -107,9 +122,15 @@ export function ChatLayout({
         unread_count: unreadByChannel.get(channel.id) || 0,
       }));
 
+      const cacheKey = getChannelsCacheKey({ projectId, userId });
+      setCachedChannels(cacheKey, {
+        channels: channelsWithUnread,
+        unreadInboxCount: totalUnread,
+      });
+
       setChannels(channelsWithUnread);
 
-      if (!selectedChannelId && channelsWithUnread.length > 0) {
+      if (!selectedChannelIdRef.current && channelsWithUnread.length > 0) {
         setSelectedChannelId(channelsWithUnread[0].id);
       }
     } catch (error) {
@@ -120,13 +141,25 @@ export function ChatLayout({
         variant: "destructive",
       });
     } finally {
+      loadChannelsInFlightRef.current = false;
       setLoading(false);
+      if (loadChannelsRefreshNeededRef.current) {
+        loadChannelsRefreshNeededRef.current = false;
+        queueMicrotask(() => loadChannels());
+      }
     }
-  }, [projectId, userId, selectedChannelId, supabase, toast]);
+  }, [projectId, userId, supabase, toast]);
 
   useEffect(() => {
+    const cacheKey = getChannelsCacheKey({ projectId, userId });
+    const cached = getCachedChannels(cacheKey);
+    if (cached) {
+      setChannels(cached.channels);
+      setUnreadInboxCount(cached.unreadInboxCount);
+      setLoading(false);
+    }
     loadChannels();
-  }, [loadChannels]);
+  }, [loadChannels, projectId, userId]);
 
   useEffect(() => {
     if (selectedChannelId) {
@@ -140,6 +173,14 @@ export function ChatLayout({
   }, [selectedChannelId, setActiveChatChannelId]);
 
   useEffect(() => {
+    const debouncedLoadChannels = () => {
+      if (loadChannelsDebounceRef.current) clearTimeout(loadChannelsDebounceRef.current);
+      loadChannelsDebounceRef.current = setTimeout(() => {
+        loadChannelsDebounceRef.current = null;
+        loadChannels();
+      }, 300);
+    };
+
     const channelSubscription = supabase
       .channel(`rocketchat_channels_${projectId}`)
       .on(
@@ -150,9 +191,7 @@ export function ChatLayout({
           table: "chat_channels",
           filter: `project_id=eq.${projectId}`,
         },
-        () => {
-          loadChannels();
-        }
+        debouncedLoadChannels
       )
       .on(
         "postgres_changes",
@@ -162,13 +201,13 @@ export function ChatLayout({
           table: "chat_inbox",
           filter: `user_id=eq.${userId}`,
         },
-        () => {
-          loadChannels();
-        }
+        debouncedLoadChannels
       )
       .subscribe();
 
     return () => {
+      if (loadChannelsDebounceRef.current) clearTimeout(loadChannelsDebounceRef.current);
+      loadChannelsDebounceRef.current = null;
       channelSubscription.unsubscribe();
     };
   }, [projectId, userId, loadChannels, supabase]);

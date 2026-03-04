@@ -24,10 +24,15 @@ import {
   isDocumentHidden,
   showChatBrowserNotification,
 } from "@/lib/notifications/browser-notifications";
-import { normalCall } from "@/lib/axios";
 import type { NotificationPreferences } from "@/lib/types/notification-preferences.types";
+import { useNotificationPreferences } from "@/hooks/use-notification-preferences";
 import { useChannelPermissions } from "@/hooks/use-channel-permissions";
 import type { ChannelPermissionKey } from "@/lib/permissions/chat-channel-permissions";
+import {
+  getMessagesCacheKey,
+  getCachedMessages,
+  setCachedMessages,
+} from "@/lib/chat/cache";
 
 interface TeamMember {
   id: string;
@@ -77,14 +82,16 @@ export function RoomView({
   const typingTimeoutRef = useRef<Map<string, NodeJS.Timeout>>(new Map());
   const realtimeChannelRef = useRef<any>(null);
   const pendingOptimisticIdsRef = useRef<string[]>([]);
-  const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
+  const { data: preferences } = useNotificationPreferences(userId);
   const preferencesRef = useRef<NotificationPreferences | null>(null);
-  preferencesRef.current = preferences;
+  preferencesRef.current = preferences ?? null;
   const { toast } = useToast();
   const router = useRouter();
   const supabase = createClient();
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { addTask } = useTasks(userId);
+  const loadMessagesInFlightRef = useRef(false);
+  const loadMessagesRef = useRef<(() => Promise<void>) | null>(null);
 
   const globalCanForChannel = useCallback(
     (key: ChannelPermissionKey) => can(key),
@@ -132,20 +139,10 @@ export function RoomView({
     || teamMembers.find(m => m.user_id === userId)?.email?.split('@')[0]
     || 'Someone';
 
-  useEffect(() => {
-    if (!channel) {
-      setMessages([]);
-      pendingOptimisticIdsRef.current = [];
-      return;
-    }
-
-    pendingOptimisticIdsRef.current = [];
-    loadMessages();
-  }, [channel?.id]);
-
   const loadMessages = useCallback(async () => {
     if (!channel) return;
-
+    if (loadMessagesInFlightRef.current) return;
+    loadMessagesInFlightRef.current = true;
     setLoading(true);
     try {
       const { data, error } = await supabase
@@ -170,6 +167,12 @@ export function RoomView({
       });
 
       setMessages(enrichedMessages);
+
+      const cacheKey = getMessagesCacheKey({
+        projectId,
+        channelId: channel.id,
+      });
+      setCachedMessages(cacheKey, enrichedMessages);
 
       // Mark as read - these may fail if tables don't exist yet, that's OK
       try {
@@ -205,9 +208,32 @@ export function RoomView({
         variant: "destructive",
       });
     } finally {
+      loadMessagesInFlightRef.current = false;
       setLoading(false);
     }
   }, [channel, supabase, teamMembers, userId, toast]);
+
+  loadMessagesRef.current = loadMessages;
+
+  useEffect(() => {
+    if (!channel) {
+      setMessages([]);
+      pendingOptimisticIdsRef.current = [];
+      return;
+    }
+
+    pendingOptimisticIdsRef.current = [];
+    const cacheKey = getMessagesCacheKey({
+      projectId,
+      channelId: channel.id,
+    });
+    const cached = getCachedMessages(cacheKey);
+    if (cached) {
+      setMessages(cached);
+      setLoading(false);
+    }
+    loadMessagesRef.current?.();
+  }, [channel?.id, projectId]);
 
   // Re-enrich messages when teamMembers updates (names/avatars can arrive late or change).
   // IMPORTANT: only depend on teamMembers to avoid setState -> effect -> setState loops.
@@ -253,22 +279,6 @@ export function RoomView({
       })
     );
   }, [teamMembers]);
-
-  useEffect(() => {
-    const loadPreferences = async () => {
-      try {
-        const res = await normalCall.get("/notifications/preferences");
-        if (res.status === 200 && res.data?.preferences) {
-          setPreferences(res.data.preferences);
-        } else {
-          setPreferences(null);
-        }
-      } catch {
-        setPreferences(null);
-      }
-    };
-    loadPreferences();
-  }, []);
 
   useEffect(() => {
     if (!channel) return;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -18,6 +18,11 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/auth-context";
 import { getCurrentUserId } from "@/lib/utils";
 import { apiFetch } from "@/lib/api-client";
+import {
+  getChatProjectCacheKey,
+  getCachedChatProjectData,
+  setCachedChatProjectData,
+} from "@/lib/chat/cache";
 
 interface TeamMember {
   id: string;
@@ -62,6 +67,7 @@ export default function ChatPageClient({ initialProjectId }: ChatPageClientProps
   const supabase = createClient();
   const { user: authUser, loading: authLoading } = useAuth();
   const { can, loading: permLoading } = useProjectPermissions(projectId);
+  const loadedProjectIdRef = useRef<string | null>(null);
 
   const noChatAccess = !permLoading && !can("page_chat");
 
@@ -163,6 +169,12 @@ export default function ChatPageClient({ initialProjectId }: ChatPageClientProps
           }
 
           setTeamMembers(mapped);
+
+          const cacheKey = getChatProjectCacheKey(projectIdToLoad);
+          setCachedChatProjectData(cacheKey, {
+            isOwner: project.user_id === authUser.id,
+            teamMembers: mapped,
+          });
         } catch {
           // Team members fetch failed — non-critical
         }
@@ -186,7 +198,17 @@ export default function ChatPageClient({ initialProjectId }: ChatPageClientProps
       return;
     }
 
+    if (loadedProjectIdRef.current === savedProjectId) return;
+    loadedProjectIdRef.current = savedProjectId;
     setProjectId(savedProjectId);
+
+    const cacheKey = getChatProjectCacheKey(savedProjectId);
+    const cached = getCachedChatProjectData(cacheKey);
+    if (cached) {
+      setIsOwner(cached.isOwner);
+      setTeamMembers(cached.teamMembers);
+      setLoading(false);
+    }
     loadProjectData(savedProjectId).finally(() => setLoading(false));
   }, [authUser, authLoading, loadProjectData, router, initialProjectId]);
 
@@ -194,6 +216,7 @@ export default function ChatPageClient({ initialProjectId }: ChatPageClientProps
     const handleProjectChange = (event: Event) => {
       const customEvent = event as CustomEvent<string>;
       const newProjectId = customEvent.detail;
+      loadedProjectIdRef.current = newProjectId;
       setProjectId(newProjectId);
       loadProjectData(newProjectId);
     };
