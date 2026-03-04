@@ -1,46 +1,48 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
 import { OWNER_CHECKLIST_ITEMS, INVITED_CHECKLIST_ITEMS } from "./config";
 import type { ChecklistItem } from "./types";
 
 const DISMISSED_KEY = "onboarding_checklist_dismissed";
 
+async function fetchChecklist(projectId?: string): Promise<string[]> {
+  const supabase = createClient();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const token = session?.access_token;
+  const url = projectId
+    ? `/api/users/onboarding-checklist?projectId=${encodeURIComponent(projectId)}`
+    : "/api/users/onboarding-checklist";
+  const res = await fetch(url, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    credentials: "include",
+  });
+  if (!res.ok) return [];
+  const data = await res.json();
+  const completed = data?.completed_items || data?.data?.completed_items;
+  return Array.isArray(completed) ? completed : [];
+}
+
+export function useOnboardingChecklistQuery(projectId?: string) {
+  return useQuery<string[]>({
+    queryKey: ["onboardingChecklist", projectId ?? "none"],
+    queryFn: () => fetchChecklist(projectId),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
 export function useOnboardingChecklist(isOwner: boolean, projectId?: string) {
-  const [completedIds, setCompletedIds] = useState<string[]>([
-    "account_created",
-    "profile_setup",
-  ]);
+  const { data: completedFromServer } = useOnboardingChecklistQuery(projectId);
+  const completedIds =
+    completedFromServer && completedFromServer.length > 0
+      ? completedFromServer
+      : ["account_created", "profile_setup"];
   const [dismissed, setDismissed] = useState(() => {
     if (typeof window === "undefined") return false;
     return localStorage.getItem(DISMISSED_KEY) === "true";
   });
-
-  useEffect(() => {
-    async function fetchChecklist() {
-      try {
-        const supabase = createClient();
-        const { data: { session } } = await supabase.auth.getSession();
-        const token = session?.access_token;
-        const url = projectId
-          ? `/api/users/onboarding-checklist?projectId=${encodeURIComponent(projectId)}`
-          : "/api/users/onboarding-checklist";
-        const res = await fetch(url, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-          credentials: "include",
-        });
-        if (!res.ok) return;
-        const data = await res.json();
-        const completed = data?.completed_items || data?.data?.completed_items;
-        if (Array.isArray(completed)) {
-          setCompletedIds(completed);
-        }
-      } catch {
-        // Fall back to defaults
-      }
-    }
-
-    fetchChecklist();
-  }, [projectId]);
 
   const templateItems = isOwner ? OWNER_CHECKLIST_ITEMS : INVITED_CHECKLIST_ITEMS;
 

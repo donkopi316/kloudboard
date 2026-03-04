@@ -4,7 +4,10 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { DriveToolbar } from "@/components/drive/drive-toolbar";
-import { DriveSidebar, type DriveSection } from "@/components/drive/drive-sidebar";
+import {
+  DriveSidebar,
+  type DriveSection,
+} from "@/components/drive/drive-sidebar";
 import { DriveContent } from "@/components/drive/drive-content";
 import { UploadModal } from "@/components/drive/upload-modal";
 import { useProjectUploads } from "@/contexts/upload-context";
@@ -32,6 +35,7 @@ import { StorageLimitBanner, StorageBlockedModal } from "@/components/storage";
 import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api-client";
 import { useToast } from "@/hooks/use-toast";
+import { DriveUploadShell } from "@/components/drive/drive-upload-shell";
 
 export default function DrivePage() {
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
@@ -339,8 +343,9 @@ export default function DrivePage() {
   };
 
   return (
-    <PageLayout>
-      <PageNavbar
+    <DriveUploadShell>
+      <PageLayout>
+        <PageNavbar
         title="Drive"
         actions={
           <div className="relative w-80">
@@ -512,6 +517,7 @@ export default function DrivePage() {
           }}
         />
       )}
-    </PageLayout>
+      </PageLayout>
+    </DriveUploadShell>
   );
 }

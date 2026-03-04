@@ -118,8 +118,17 @@ export function SaveToDriveModal({
         );
 
         if (!response.ok) {
-          const error = await response.json();
-          throw new Error(error.error || "Failed to save file");
+          const status = response.status;
+          const error = await response.json().catch(() => ({}));
+          let message =
+            (error && (error.error || error.message)) || "Failed to save file";
+
+          if (status === 401 || message.toLowerCase().includes("invalid or expired token")) {
+            message =
+              "Your session has expired. Please refresh the page, sign in again, and then try saving to Drive.";
+          }
+
+          throw new Error(message);
         }
         
         const data = await response.json();
@@ -141,8 +150,17 @@ export function SaveToDriveModal({
         );
 
         if (!response.ok) {
-          const error = await response.json();
-          throw new Error(error.message || "Failed to save file");
+          const status = response.status;
+          const error = await response.json().catch(() => ({}));
+          let message =
+            (error && (error.error || error.message)) || "Failed to save file";
+
+          if (status === 401 || message.toLowerCase().includes("invalid or expired token")) {
+            message =
+              "Your session has expired. Please refresh the page, sign in again, and then try saving to Drive.";
+          }
+
+          throw new Error(message);
         }
         
         const data = await response.json();
@@ -181,20 +199,21 @@ export function SaveToDriveModal({
 
     return (
       <div key={folder.id}>
-        <button
-          onClick={() => {
-            setSelectedFolder(folder.id);
-            if (hasChildren) toggleFolder(folder.id);
-          }}
+        <div
           className={cn(
-            "w-full flex items-center gap-2 px-3 py-2 text-sm rounded-lg transition-colors",
+            "w-full flex items-center gap-2 px-3 py-2 text-sm rounded-lg transition-colors cursor-pointer",
             "hover:bg-muted/50",
             isSelected && "bg-primary/10 text-primary border border-primary/20"
           )}
           style={{ paddingLeft: `${12 + depth * 20}px` }}
+          onClick={() => {
+            setSelectedFolder(folder.id);
+            if (hasChildren) toggleFolder(folder.id);
+          }}
         >
           {hasChildren ? (
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 toggleFolder(folder.id);
@@ -212,7 +231,7 @@ export function SaveToDriveModal({
           )}
           <Folder className={cn("h-4 w-4", isSelected ? "text-primary" : "text-blue-500")} />
           <span className="truncate">{folder.name}</span>
-        </button>
+        </div>
         {hasChildren && isExpanded && (
           <div>
             {children.map((child) => renderFolder(child, depth + 1))}

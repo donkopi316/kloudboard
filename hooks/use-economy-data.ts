@@ -4,6 +4,11 @@ import { useState, useEffect, useCallback } from "react";
 import { tokenCall } from "@/lib/axios";
 import { apiFetch } from "@/lib/api-client";
 import { EconomyOverview, FreelancerWalletSummary, PayoutLineWithDetails } from "@/lib/types/economy.types";
+import {
+  getEconomyCacheKey,
+  getCachedEconomyData,
+  setCachedEconomyData,
+} from "@/lib/economy/cache";
 
 export type PayoutTab = "approvals" | "payout_queue" | "history";
 
@@ -49,10 +54,10 @@ interface UseEconomyDataReturn {
   loading: boolean;
   actionLoading: boolean;
 
-  loadIncome: () => Promise<void>;
-  loadExpenses: () => Promise<void>;
+  loadIncome: () => Promise<Income[]>;
+  loadExpenses: () => Promise<Expense[]>;
   loadPayoutLines: (tab: PayoutTab) => Promise<void>;
-  loadWalletPayoutLines: () => Promise<void>;
+  loadWalletPayoutLines: () => Promise<PayoutLineWithDetails[]>;
   deleteIncome: (id: string) => Promise<boolean>;
   deleteExpense: (id: string) => Promise<boolean>;
   approvePayouts: (ids: string[]) => Promise<boolean>;
@@ -74,32 +79,36 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
 
-  const loadIncome = useCallback(async () => {
-    if (!projectId) return;
+  const loadIncome = useCallback(async (): Promise<Income[]> => {
+    if (!projectId) return [];
     try {
       const { data } = await tokenCall.get(`/projects/${projectId}/economy/income`);
       const incomeData = data?.data?.income || data?.income || [];
       setIncome(incomeData);
+      return incomeData;
     } catch (error) {
       console.error('Error loading income:', error);
       setIncome([]);
+      return [];
     }
   }, [projectId]);
 
-  const loadExpenses = useCallback(async () => {
-    if (!projectId) return;
+  const loadExpenses = useCallback(async (): Promise<Expense[]> => {
+    if (!projectId) return [];
     try {
       const { data } = await tokenCall.get(`/projects/${projectId}/economy/expenses`);
       const expensesData = data?.data?.expenses || data?.expenses || [];
       setExpenses(expensesData);
+      return expensesData;
     } catch (error) {
       console.error('Error loading expenses:', error);
       setExpenses([]);
+      return [];
     }
   }, [projectId]);
 
-  const loadOverview = useCallback(async () => {
-    if (!projectId) return;
+  const loadOverview = useCallback(async (): Promise<{ overview?: EconomyOverview; wallet?: FreelancerWalletSummary }> => {
+    if (!projectId) return {};
     try {
       const url = `/api/projects/${projectId}/economy/overview`;
       const res = await apiFetch(url, { credentials: "include", cache: "no-store" });
@@ -114,31 +123,43 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
       })();
       console.log("[My Earnings] overview data:", { view_type: data?.view_type, hasWallet: !!data?.wallet, hasOverview: !!data?.overview });
       if (res.ok) {
-        if (data.view_type === "admin") setOverview(data.overview);
-        else setWallet(data.wallet);
+        if (data.view_type === "admin") {
+          setOverview(data.overview);
+          return { overview: data.overview };
+        }
+        setWallet(data.wallet);
+        return { wallet: data.wallet };
       }
+      return {};
     } catch (e) {
       console.error("Error loading overview:", e);
+      return {};
     }
   }, [projectId]);
 
-  const loadPayoutCounts = useCallback(async () => {
-    if (!projectId) return;
+  const loadPayoutCounts = useCallback(async (): Promise<{ pendingApprovalsCount: number; pendingPayoutsCount: number }> => {
+    if (!projectId) return { pendingApprovalsCount: 0, pendingPayoutsCount: 0 };
     try {
       const [approvalRes, payoutRes] = await Promise.all([
         apiFetch(`/api/projects/${projectId}/economy/payout-lines?status=pending_approval&limit=1`, { credentials: "include" }),
         apiFetch(`/api/projects/${projectId}/economy/payout-lines?status=approved_unpaid&limit=1`, { credentials: "include" }),
       ]);
+      let pendingApprovalsCount = 0;
+      let pendingPayoutsCount = 0;
       if (approvalRes.ok) {
         const data = await approvalRes.json();
-        setPendingApprovalsCount(data.total || data.payout_lines?.length || 0);
+        pendingApprovalsCount = data.total || data.payout_lines?.length || 0;
+        setPendingApprovalsCount(pendingApprovalsCount);
       }
       if (payoutRes.ok) {
         const data = await payoutRes.json();
-        setPendingPayoutsCount(data.total || data.payout_lines?.length || 0);
+        pendingPayoutsCount = data.total || data.payout_lines?.length || 0;
+        setPendingPayoutsCount(pendingPayoutsCount);
       }
+      return { pendingApprovalsCount, pendingPayoutsCount };
     } catch (e) {
       console.error("Error loading payout counts:", e);
+      return { pendingApprovalsCount: 0, pendingPayoutsCount: 0 };
     }
   }, [projectId]);
 
@@ -163,8 +184,8 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
     }
   }, [projectId]);
 
-  const loadWalletPayoutLines = useCallback(async () => {
-    if (!projectId || !userId) return;
+  const loadWalletPayoutLines = useCallback(async (): Promise<PayoutLineWithDetails[]> => {
+    if (!projectId || !userId) return [];
     try {
       const url = `/api/projects/${projectId}/economy/payout-lines?freelancer_user_id=${userId}&limit=100&_t=${Date.now()}`;
       const res = await apiFetch(url, { credentials: "include", cache: "no-store" });
@@ -181,13 +202,15 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
       const lines = Array.isArray(raw) ? raw : [];
       console.log("[My Earnings] payout-lines parsed:", { keys: data ? Object.keys(data) : [], rawIsArray: Array.isArray(raw), linesCount: lines.length, firstLine: lines[0] });
       setWalletPayoutLines(lines);
+      return lines;
     } catch (e) {
       console.error("Error loading wallet payout lines:", e);
+      return [];
     }
   }, [projectId, userId]);
 
-  const loadCompletedVideos = useCallback(async () => {
-    if (!projectId || !userId) return;
+  const loadCompletedVideos = useCallback(async (): Promise<any[]> => {
+    if (!projectId || !userId) return [];
     try {
       const url = `/api/projects/${projectId}/videos/completed?userId=${userId}&_t=${Date.now()}`;
       const res = await apiFetch(url, { credentials: "include", cache: "no-store" });
@@ -195,7 +218,7 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
       console.log("[My Earnings] completed videos:", { url: url.split("?")[0], ok: res.ok, status: res.status, bodyLength: text?.length });
       if (!res.ok) {
         setCompletedVideos([]);
-        return;
+        return [];
       }
       const data = (() => {
         try {
@@ -208,23 +231,60 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
       const videos = Array.isArray(raw) ? raw : [];
       console.log("[My Earnings] completed videos parsed:", { keys: data ? Object.keys(data) : [], rawIsArray: Array.isArray(raw), videosCount: videos.length, firstVideo: videos[0] });
       setCompletedVideos(videos);
+      return videos;
     } catch (e) {
       console.error("Error loading completed videos:", e);
       setCompletedVideos([]);
+      return [];
     }
   }, [projectId, userId]);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (background = false) => {
     if (!projectId) return;
     console.log("[My Earnings] refresh:", { projectId, userId, hasUserId: !!userId });
-    setLoading(true);
+    if (!background) setLoading(true);
+    const cacheKey = getEconomyCacheKey({
+      projectId,
+      view: userId ? "freelancer" : "admin",
+      userId,
+    });
     const isWalletOnly = Boolean(userId);
     if (isWalletOnly) {
-      await loadOverview();
-      await Promise.all([loadWalletPayoutLines(), loadCompletedVideos()]);
+      const [overviewResult, walletLines, videos] = await Promise.all([
+        loadOverview(),
+        loadWalletPayoutLines(),
+        loadCompletedVideos(),
+      ]);
+      setCachedEconomyData(cacheKey, {
+        overview: overviewResult?.overview ?? null,
+        wallet: overviewResult?.wallet ?? null,
+        income: [],
+        expenses: [],
+        payoutLines: [],
+        walletPayoutLines: walletLines,
+        completedVideos: videos,
+        pendingApprovalsCount: 0,
+        pendingPayoutsCount: 0,
+      });
     } else {
-      await Promise.all([loadOverview(), loadIncome(), loadExpenses(), loadPayoutCounts()]);
-      loadCompletedVideos().catch(() => { });
+      const [overviewResult, incomeData, expensesData, counts] = await Promise.all([
+        loadOverview(),
+        loadIncome(),
+        loadExpenses(),
+        loadPayoutCounts(),
+      ]);
+      loadCompletedVideos().catch(() => {});
+      setCachedEconomyData(cacheKey, {
+        overview: overviewResult?.overview ?? null,
+        wallet: overviewResult?.wallet ?? null,
+        income: incomeData,
+        expenses: expensesData,
+        payoutLines: [],
+        walletPayoutLines: [],
+        completedVideos: [],
+        pendingApprovalsCount: counts.pendingApprovalsCount,
+        pendingPayoutsCount: counts.pendingPayoutsCount,
+      });
     }
     setLoading(false);
   }, [loadOverview, loadIncome, loadExpenses, loadPayoutCounts, loadWalletPayoutLines, loadCompletedVideos, projectId, userId]);
@@ -308,10 +368,38 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
   }, [projectId, loadOverview, loadPayoutCounts]);
 
   useEffect(() => {
-    if (projectId) {
-      refresh();
+    if (!projectId) return;
+    const cacheKey = getEconomyCacheKey({
+      projectId,
+      view: userId ? "freelancer" : "admin",
+      userId,
+    });
+    const cached = getCachedEconomyData<{
+      income: Income[];
+      expenses: Expense[];
+      overview: EconomyOverview | null;
+      wallet: FreelancerWalletSummary | null;
+      payoutLines: PayoutLineWithDetails[];
+      walletPayoutLines: PayoutLineWithDetails[];
+      completedVideos: any[];
+      pendingApprovalsCount: number;
+      pendingPayoutsCount: number;
+    }>(cacheKey);
+    if (cached) {
+      setIncome(cached.income ?? []);
+      setExpenses(cached.expenses ?? []);
+      setOverview(cached.overview ?? null);
+      setWallet(cached.wallet ?? null);
+      setPayoutLines(cached.payoutLines ?? []);
+      setWalletPayoutLines(cached.walletPayoutLines ?? []);
+      setCompletedVideos(cached.completedVideos ?? []);
+      setPendingApprovalsCount(cached.pendingApprovalsCount ?? 0);
+      setPendingPayoutsCount(cached.pendingPayoutsCount ?? 0);
+      setLoading(false);
+      return;
     }
-  }, [projectId, refresh]);
+    refresh();
+  }, [projectId, userId, refresh]);
 
   return {
     income,

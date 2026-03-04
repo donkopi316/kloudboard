@@ -65,7 +65,7 @@ export async function GET(
       // Strict board scoping: only return stages that belong to this board.
       const result = await serviceClient
         .from("kanban_stages")
-        .select("*")
+        .select("id, project_id, board_id, name, color, order_index, created_at, updated_at")
         .eq("project_id", projectId)
         .eq("board_id", boardId)
         .order("order_index", { ascending: true });
@@ -74,7 +74,7 @@ export async function GET(
         // board_id column doesn't exist yet — fall back to unscoped stages
         const fallback = await serviceClient
           .from("kanban_stages")
-          .select("*")
+          .select("id, project_id, name, color, order_index, created_at, updated_at")
           .eq("project_id", projectId)
           .order("order_index", { ascending: true });
         stages = fallback.data;
@@ -86,7 +86,7 @@ export async function GET(
     } else {
       const result = await serviceClient
         .from("kanban_stages")
-        .select("*")
+        .select("id, project_id, board_id, name, color, order_index, created_at, updated_at")
         .eq("project_id", projectId)
         .order("order_index", { ascending: true });
       stages = result.data;

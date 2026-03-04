@@ -49,7 +49,6 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { playChatSound, toBool, hasAnyChatSoundEnabled } from "@/lib/notifications/notification-helpers";
-import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
 import { useAuth } from "@/contexts/auth-context";
 import { GlobalSearchModal, useGlobalSearch } from "@/components/global-search-modal";
 import { preloadDashboardView } from "@/components/dashboard/dashboard-tabs";
@@ -59,6 +58,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useToast } from "@/hooks/use-toast";
+import { useNotificationPreferences } from "@/hooks/use-notification-preferences";
 
 function FeedbackForm({ onClose }: { onClose: () => void }) {
   const [feedback, setFeedback] = useState("");
@@ -145,8 +145,6 @@ export function DashboardSidebar({
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [isMac, setIsMac] = useState(true);
   const { open: searchOpen, setOpen: setSearchOpen } = useGlobalSearch();
-  const [notificationPreferences, setNotificationPreferences] =
-    useState<NotificationPreferences | null>(null);
   const previousCatchUpCount = useRef<number | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [showBankConnected, setShowBankConnected] = useState(false);
@@ -165,6 +163,7 @@ export function DashboardSidebar({
   const supabase = createClient();
   const { user } = useAuth();
   const { can, loading: permissionsLoading } = useProjectPermissions(currentProjectId ?? null);
+  const { data: notificationPreferences } = useNotificationPreferences(userId);
 
   useEffect(() => {
     if (user?.user?.id) {
@@ -179,26 +178,6 @@ export function DashboardSidebar({
   useEffect(() => {
     setIsMac(navigator.platform.toUpperCase().indexOf('MAC') >= 0);
   }, []);
-
-  useEffect(() => {
-    if (!userId) return;
-
-    const loadPreferences = async () => {
-      try {
-        const response = await tokenCall.get("/notifications/preferences");
-        if (response.status === 200 && response.data) {
-          setNotificationPreferences(
-            response.data.preferences || response.data
-          );
-        } else {
-          setNotificationPreferences(null);
-        }
-      } catch (error: any) {
-        setNotificationPreferences(null);
-      }
-    };
-    loadPreferences();
-  }, [userId, supabase]);
 
   const fetchCatchUpCount = useCallback(async () => {
     if (!currentProjectId || !userId) return;
@@ -258,6 +237,23 @@ export function DashboardSidebar({
       supabase.removeChannel(channel);
     };
   }, [currentProjectId, userId, supabase, fetchCatchUpCount]);
+
+  // Eagerly prefetch the most common dashboard routes once on mount in the background
+  useEffect(() => {
+    if (!hasMounted) return;
+    // Prefetch key routes so first navigation feels instant
+    const routesToPrefetch = [
+      "/dashboard",
+      "/dashboard/chat",
+      "/dashboard/board",
+      "/dashboard/calendar",
+      "/dashboard/drive",
+      "/dashboard/economy",
+    ];
+    routesToPrefetch.forEach((path) => {
+      router.prefetch(path);
+    });
+  }, [hasMounted, router, currentProjectId]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -327,9 +323,7 @@ export function DashboardSidebar({
       {
         icon: FolderOpen,
         label: "Drive",
-        path: currentProjectId
-          ? `/dashboard/projects/${currentProjectId}/drive`
-          : "/dashboard/drive",
+        path: "/dashboard/drive",
         permissionKey: "page_drive",
         tabKey: "drive",
       },
@@ -411,9 +405,12 @@ export function DashboardSidebar({
       if (tabKey !== undefined) preloadDashboardView(tabKey);
     };
 
+    const isBoardPath = path === "/dashboard/board";
+
     return (
       <Link
         href={path}
+        prefetch={!isBoardPath}
         onClick={() => setMobileOpen(false)}
         onMouseEnter={prefetchRoute}
         onFocus={prefetchRoute}

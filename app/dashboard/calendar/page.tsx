@@ -52,6 +52,7 @@ interface Meeting {
 import { CalendarEvent } from "@/components/calendar/calendar-context";
 
 function CalendarPageContent() {
+  const perfStartRef = useRef<number | null>(null);
   const {
     currentDate,
     setCurrentDate,
@@ -117,6 +118,16 @@ function CalendarPageContent() {
     status?: string;
     meet_link?: string;
   };
+
+  // Dev-only performance logging for Calendar page
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development" || typeof performance === "undefined") {
+      return;
+    }
+    perfStartRef.current = performance.now();
+    // eslint-disable-next-line no-console
+    console.log("[Perf] CalendarPageContent mount");
+  }, []);
   const getEventsForDate = (date: Date): DayDetailsEvent[] => {
     return events
       .filter((event) => {
@@ -177,6 +188,22 @@ function CalendarPageContent() {
       setCheckingGoogleConnection(false);
     }
   }, [userId, supabase]);
+
+  // Log time until initial calendar data is ready (dev only)
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development" || typeof performance === "undefined") {
+      return;
+    }
+    if (!loading && !permissionsLoading && perfStartRef.current != null) {
+      const durationMs = performance.now() - perfStartRef.current;
+      // eslint-disable-next-line no-console
+      console.log(
+        "[Perf] CalendarPageContent first data ready:",
+        `${Math.round(durationMs)}ms`,
+      );
+      perfStartRef.current = null;
+    }
+  }, [loading, permissionsLoading]);
 
   useEffect(() => {
     if (userId) {
@@ -339,16 +366,18 @@ function CalendarPageContent() {
     }
     fetchMeetings();
     fetchCalendarEvents();
-    if (!permissionsLoading) {
-      if (canViewEconomy) {
-        fetchSubscriptions();
-        if (filters.expenses) fetchRecurringExpenses();
-      } else {
-        setSubscriptions([]);
-        setRecurringExpenses([]);
-      }
+  }, [currentProjectId, filters.videos]);
+
+  useEffect(() => {
+    if (!currentProjectId || permissionsLoading) return;
+
+    if (canViewEconomy) {
+      fetchEconomyData();
+    } else {
+      setSubscriptions([]);
+      setRecurringExpenses([]);
     }
-  }, [currentProjectId, filters.videos, filters.expenses, permissionsLoading, canViewEconomy]);
+  }, [currentProjectId, permissionsLoading, canViewEconomy, filters.expenses]);
 
   useEffect(() => {
     const onVisibilityChange = () => {
@@ -478,34 +507,6 @@ function CalendarPageContent() {
     }
   };
 
-  const fetchSubscriptions = async () => {
-    if (!currentProjectId || !canViewEconomy) return;
-
-    try {
-      const response = await apiFetch(
-        `/api/projects/${currentProjectId}/economy/expenses`,
-      );
-      if (response.ok) {
-        const { expenses } = await response.json();
-        const subscriptionExpenses = (expenses || [])
-          .filter((e: any) => e.is_recurring && e.category === "subscription")
-          .map((e: any) => ({
-            id: e.id,
-            name: e.name,
-            amount: e.amount,
-            date: e.recurring_start_date || e.date,
-            recurring_interval: e.recurring_interval,
-          }));
-        setSubscriptions(subscriptionExpenses);
-      } else if (response.status === 403) {
-        setSubscriptions([]);
-      }
-      // 403 = no economy permission; leave subscriptions empty (no error log)
-    } catch {
-      // Silently ignore; 403 is expected when user lacks economy permission
-    }
-  };
-
   const fetchMeetings = async () => {
     try {
       // Sync from Google first so meetings deleted there are removed here
@@ -562,7 +563,7 @@ function CalendarPageContent() {
     }
   };
 
-  const fetchRecurringExpenses = async () => {
+  const fetchEconomyData = async () => {
     if (!currentProjectId || !canViewEconomy) return;
 
     try {
@@ -570,9 +571,11 @@ function CalendarPageContent() {
       const now = new Date();
       now.setHours(0, 0, 0, 0);
 
-      const recurringResponse = await apiFetch(
-        `/api/projects/${currentProjectId}/economy/recurring-costs`,
-      );
+      const [recurringResponse, expensesResponse] = await Promise.all([
+        apiFetch(`/api/projects/${currentProjectId}/economy/recurring-costs`),
+        apiFetch(`/api/projects/${currentProjectId}/economy/expenses`),
+      ]);
+
       if (recurringResponse.ok) {
         const { costs } = await recurringResponse.json();
 
@@ -609,66 +612,84 @@ function CalendarPageContent() {
           }
         });
       }
-      // 403 = no economy permission; skip recurring costs
 
-      const expensesResponse = await apiFetch(
-        `/api/projects/${currentProjectId}/economy/expenses`,
-      );
       if (expensesResponse.ok) {
         const { expenses } = await expensesResponse.json();
+        const expenseList = expenses || [];
 
-        (expenses || []).forEach((expense: any) => {
-          if (!expense.date) return;
+        const subscriptionExpenses = expenseList
+          .filter((e: any) => e.is_recurring && e.category === "subscription")
+          .map((e: any) => ({
+            id: e.id,
+            name: e.name,
+            amount: e.amount,
+            date: e.recurring_start_date || e.date,
+            recurring_interval: e.recurring_interval,
+          }));
+        setSubscriptions(subscriptionExpenses);
 
-          const expenseStartDate = new Date(
-            expense.recurring_start_date || expense.date,
-          );
-          expenseStartDate.setHours(0, 0, 0, 0);
+        if (filters.expenses) {
+          expenseList.forEach((expense: any) => {
+            if (!expense.date) return;
 
-          if (expense.is_recurring && expense.recurring_interval) {
-            const dates = generateRecurringDatesFromStart(
-              expense.recurring_interval,
-              expenseStartDate,
-              now,
-              3,
+            const expenseStartDate = new Date(
+              expense.recurring_start_date || expense.date,
             );
+            expenseStartDate.setHours(0, 0, 0, 0);
 
-            dates.forEach((date, index) => {
-              expenseEvents.push({
-                id: `expense-recurring-${expense.id}-${index}`,
-                title: `🔄 ${expense.name}`,
-                description: `Recurring ${expense.recurring_interval}: $${expense.amount}`,
-                event_date: date.toISOString(),
-                all_day: true,
-                type: "expense",
-                color: "#8b5cf6",
-                uniqueKey: `expense-recurring-${expense.id}-${date.toISOString()}`,
-                amount: expense.amount,
-                frequency: expense.recurring_interval,
-              });
-            });
-          } else {
-            const expenseDate = new Date(expense.date);
-            expenseDate.setHours(0, 0, 0, 0);
+            if (expense.is_recurring && expense.recurring_interval) {
+              const dates = generateRecurringDatesFromStart(
+                expense.recurring_interval,
+                expenseStartDate,
+                now,
+                3,
+              );
 
-            if (expenseDate >= now) {
-              expenseEvents.push({
-                id: `expense-${expense.id}`,
-                title: `💰 ${expense.name}`,
-                description: `Expense: $${expense.amount}`,
-                event_date: expense.date,
-                all_day: true,
-                type: "expense",
-                color: "#ef4444",
-                uniqueKey: `expense-${expense.id}`,
-                amount: expense.amount,
+              dates.forEach((date, index) => {
+                expenseEvents.push({
+                  id: `expense-recurring-${expense.id}-${index}`,
+                  title: `🔄 ${expense.name}`,
+                  description: `Recurring ${expense.recurring_interval}: $${expense.amount}`,
+                  event_date: date.toISOString(),
+                  all_day: true,
+                  type: "expense",
+                  color: "#8b5cf6",
+                  uniqueKey: `expense-recurring-${expense.id}-${date.toISOString()}`,
+                  amount: expense.amount,
+                  frequency: expense.recurring_interval,
+                });
               });
+            } else {
+              const expenseDate = new Date(expense.date);
+              expenseDate.setHours(0, 0, 0, 0);
+
+              if (expenseDate >= now) {
+                expenseEvents.push({
+                  id: `expense-${expense.id}`,
+                  title: `💰 ${expense.name}`,
+                  description: `Expense: $${expense.amount}`,
+                  event_date: expense.date,
+                  all_day: true,
+                  type: "expense",
+                  color: "#ef4444",
+                  uniqueKey: `expense-${expense.id}`,
+                  amount: expense.amount,
+                });
+              }
             }
-          }
-        });
+          });
+        } else {
+          setRecurringExpenses([]);
+        }
+      } else if (expensesResponse.status === 403) {
+        setSubscriptions([]);
+        setRecurringExpenses([]);
+        return;
       }
 
-      setRecurringExpenses(expenseEvents);
+      if (filters.expenses) {
+        setRecurringExpenses(expenseEvents);
+      }
     } catch {
       // Silently ignore; 403 or network errors when user lacks economy permission
     }
@@ -743,7 +764,7 @@ function CalendarPageContent() {
       fetchDeadlines(),
       fetchMeetings(),
       fetchCalendarEvents(),
-      ...(canViewEconomy ? [fetchSubscriptions()] : []),
+      ...(canViewEconomy ? [fetchEconomyData()] : []),
     ]);
   };
 

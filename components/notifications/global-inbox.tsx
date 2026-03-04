@@ -16,6 +16,8 @@ import {
 } from "@/lib/notifications/notification-helpers";
 import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
 import { useAuth } from "@/contexts/auth-context";
+import { useNotificationPreferences } from "@/hooks/use-notification-preferences";
+import { useUserNotifications } from "@/hooks/use-user-notifications";
 
 type InboxTab = "inbox" | "whats-new";
 
@@ -91,49 +93,29 @@ export function GlobalInbox() {
 
     const userId = user?.id ?? (user as { user?: { id?: string } })?.user?.id;
 
+    const { data: sharedPreferences } = useNotificationPreferences(userId);
+    const {
+      notifications: userNotifications,
+      unreadCount: sharedUnreadCount,
+      loading: notificationsLoading,
+      updateFromNewNotification,
+      markAllAsReadInState,
+      markOneAsReadInState,
+    } = useUserNotifications(userId);
+
     useEffect(() => {
         setWhatsNewReadIds(getWhatsNewReadIds(userId));
     }, [userId]);
 
-    const fetchPreferences = async () => {
-        try {
-            const { data, error } = await supabase
-                .from('notification_preferences')
-                .select('*')
-                .single();
+    useEffect(() => {
+        setPreferences(sharedPreferences ?? null);
+    }, [sharedPreferences]);
 
-            if (!error && data) {
-                setPreferences(data);
-            }
-        } catch { }
-    };
-
-    const fetchNotifications = async () => {
-        try {
-            if (!userId) return;
-
-            const { data, error } = await supabase
-                .from('notifications')
-                .select('*')
-                .eq('user_id', userId)
-                .order('created_at', { ascending: false })
-                .limit(50);
-
-            if (error) throw error;
-
-            const filteredData = (data as Notification[]).filter(n =>
-                !['comment_mention', 'reply', 'thread', 'payment_request'].includes(n.type)
-            );
-
-            setNotifications(filteredData);
-            setUnreadCount(filteredData.filter(n => !n.read).length);
-        } catch {
-            setNotifications([]);
-            setUnreadCount(0);
-        } finally {
-            setLoading(false);
-        }
-    };
+    useEffect(() => {
+        setNotifications(userNotifications);
+        setUnreadCount(sharedUnreadCount);
+        setLoading(notificationsLoading);
+    }, [userNotifications, sharedUnreadCount, notificationsLoading]);
 
     const preferencesRef = useRef<NotificationPreferences | null>(null);
 
@@ -147,9 +129,6 @@ export function GlobalInbox() {
         const setupRealtime = async () => {
             if (!userId) return;
 
-            await fetchNotifications();
-            await fetchPreferences();
-
             channel = supabase
                 .channel('global-inbox')
                 .on(
@@ -161,9 +140,8 @@ export function GlobalInbox() {
                         filter: `user_id=eq.${userId}`
                     },
                     async (payload) => {
-                        await fetchNotifications();
-
                         const newNotification = payload.new as Notification;
+                        updateFromNewNotification(newNotification);
                         if (shouldPlayAudio(newNotification.type, preferencesRef.current)) {
                             const isChat = getNotificationCategory(newNotification.type) === 'chat';
                             console.log("[Sound] GlobalInbox: playing", { type: newNotification.type, isChat });
@@ -179,7 +157,7 @@ export function GlobalInbox() {
         return () => {
             if (channel) supabase.removeChannel(channel);
         };
-    }, [userId, supabase]);
+    }, [userId, supabase, updateFromNewNotification]);
 
     const markAsRead = async (id: string) => {
         try {
@@ -190,10 +168,7 @@ export function GlobalInbox() {
 
             if (error) throw error;
 
-            setNotifications(prev =>
-                prev.map(n => n.id === id ? { ...n, read: true } : n)
-            );
-            setUnreadCount(prev => Math.max(0, prev - 1));
+            markOneAsReadInState(id);
         } catch {
         }
     };
@@ -210,8 +185,7 @@ export function GlobalInbox() {
 
             if (error) throw error;
 
-            setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-            setUnreadCount(0);
+            markAllAsReadInState();
         } catch { }
     };
 

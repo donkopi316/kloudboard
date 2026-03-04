@@ -54,8 +54,8 @@ import { CSS } from "@dnd-kit/utilities";
 interface BoardMemberInfo {
   user_id: string;
   email: string;
-  full_name?: string;
-  avatar_url?: string;
+  full_name?: string | null;
+  avatar_url?: string | null;
 }
 
 interface EditBoardModalProps {

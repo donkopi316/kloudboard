@@ -72,7 +72,7 @@ const getFreshCachedToken = () => {
   return null;
 };
 
-const ensureAuthToken = async () => {
+export const ensureAuthToken = async () => {
   let token: string | null = getAccessToken();
 
   const cachedToken = getFreshCachedToken();
@@ -273,6 +273,34 @@ tokenCall.interceptors.response.use(
         }
       } catch (refreshErr) {
         console.warn("[Axios tokenCall] Session refresh failed:", refreshErr);
+      }
+    }
+
+    // For other authorized requests (e.g. /projects), try to recover from a stale token by
+    // syncing with the current Supabase session and retrying once.
+    if (!isGetMe && isUnauthorizedOrBadRequest && !error.config?._retry) {
+      try {
+        const currentToken = getAccessToken();
+        const currentUserId = currentToken ? getUserIdFromToken(currentToken) : null;
+        const supabase = createClient();
+        const {
+          data: { session },
+          error: sessionError,
+        } = await supabase.auth.getSession();
+
+        if (session?.access_token && !sessionError) {
+          const sessionUserId = getUserIdFromToken(session.access_token);
+          const sameUser = !currentUserId || currentUserId === sessionUserId;
+          if (sameUser && error.config) {
+            setAccessToken(session.access_token);
+            updateSessionCacheFromSession(session);
+            error.config._retry = true;
+            error.config.headers.Authorization = `Bearer ${session.access_token}`;
+            return tokenCall.request(error.config);
+          }
+        }
+      } catch (sessionErr) {
+        console.warn("[Axios tokenCall] Failed to resync token from session:", sessionErr);
       }
     }
 

@@ -29,6 +29,8 @@ import { PageAccessDenied } from "@/components/page-access-denied";
 import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
+import { useProjectTeam } from "@/hooks/use-project-team";
+import { useInvalidateKanban } from "@/hooks/use-kanban-data";
 
 const KanbanBoard = dynamic(
   () => import("@/components/videos/kanban-board").then((m) => ({ default: m.KanbanBoard })),
@@ -82,12 +84,8 @@ const BoardDashboard = dynamic(
   }
 );
 
-interface BoardPageClientProps {
-  initialStages?: any[] | null;
-  initialVideos?: any[] | null;
-}
-
-function BoardPageContent({ initialStages, initialVideos }: BoardPageClientProps) {
+function BoardPageContent() {
+  const perfStartRef = useRef<number | null>(null);
   const { user, loading: authLoading } = useAuth();
   const { projectId, loading: projectLoading } = useProject();
   const { can, isOwner, tier, loading: permissionsLoading } = useProjectPermissions(projectId || null);
@@ -108,46 +106,50 @@ function BoardPageContent({ initialStages, initialVideos }: BoardPageClientProps
   const [deleting, setDeleting] = useState(false);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
-  const [projectMembers, setProjectMembers] = useState<{
-    user_id: string;
-    email: string;
-    full_name?: string;
-    avatar_url?: string;
-  }[]>([]);
+  const projectTeamQuery = useProjectTeam(projectId);
+  const projectMembers =
+    projectTeamQuery.data ??
+    [];
   const kanbanRef = useRef<KanbanBoardHandle>(null);
   const { toast } = useToast();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const pathname = usePathname();
+  const invalidateKanban = useInvalidateKanban();
 
-  const loading = authLoading || projectLoading || boardLoading;
-
+  // Dev-only performance logging for Board page
   useEffect(() => {
-    setRefreshKey((prev) => prev + 1);
-  }, [projectId, boardId]);
-
-  useEffect(() => {
-    if (!projectId) return;
-    async function fetchMembers() {
-      try {
-        const res = await apiFetch(`/api/projects/${projectId}/team`);
-        if (res.ok) {
-          const data = await res.json();
-          const members = (data.members || []).map((m: any) => ({
-            user_id: m.user_id || m.id,
-            email: m.email ?? "",
-            full_name: m.full_name || m.name,
-            avatar_url: m.avatar_url,
-          }));
-          setProjectMembers(members);
-        }
-      } catch {
-        // silent
-      }
+    if (process.env.NODE_ENV !== "development" || typeof performance === "undefined") {
+      return;
     }
-    fetchMembers();
-  }, [projectId]);
+    perfStartRef.current = performance.now();
+    // eslint-disable-next-line no-console
+    console.log("[Perf] BoardPageContent mount");
+  }, []);
+
+  const loading =
+    authLoading ||
+    projectLoading ||
+    permissionsLoading ||
+    boardLoading ||
+    projectTeamQuery.isLoading;
+
+  // Log time until initial board data is ready (dev only)
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development" || typeof performance === "undefined") {
+      return;
+    }
+    if (!loading && perfStartRef.current != null) {
+      const durationMs = performance.now() - perfStartRef.current;
+      // eslint-disable-next-line no-console
+      console.log(
+        "[Perf] BoardPageContent first data ready:",
+        `${Math.round(durationMs)}ms`,
+      );
+      perfStartRef.current = null;
+    }
+  }, [loading]);
+
+  const pathname = usePathname();
 
   useEffect(() => {
     const videoId = searchParams.get("video");
@@ -182,7 +184,11 @@ function BoardPageContent({ initialStages, initialVideos }: BoardPageClientProps
     setDetailModalOpen(true);
   };
   const handleManageTemplates = () => router.push("/dashboard/templates");
-  const handleSuccess = () => setRefreshKey((prev) => prev + 1);
+  const handleSuccess = () => {
+    if (projectId) {
+      invalidateKanban(projectId);
+    }
+  };
   const handleCreateBoard = () => setCreateBoardModalOpen(true);
   const handleEditBoard = () => setEditBoardModalOpen(true);
   const handleBoardCreated = (newBoardId: string) => {
@@ -351,13 +357,13 @@ function BoardPageContent({ initialStages, initialVideos }: BoardPageClientProps
         />
 
         {dashboardEditBoardObj && (
-          <EditBoardModal
+            <EditBoardModal
             open={!!dashboardEditBoard}
             onOpenChange={(open) => {
               if (!open) {
                 setDashboardEditBoard(null);
-                refreshBoards();
-                setRefreshKey((prev) => prev + 1);
+              } else {
+                setDashboardEditBoard(dashboardEditBoardObj.id);
               }
             }}
             projectId={projectId}
@@ -433,12 +439,8 @@ function BoardPageContent({ initialStages, initialVideos }: BoardPageClientProps
           ) : (
             <KanbanBoard
               ref={kanbanRef}
-              key={refreshKey}
               projectId={projectId}
               boardId={boardId}
-              refreshTrigger={refreshKey}
-              initialStages={initialStages ?? undefined}
-              initialVideos={initialVideos ?? undefined}
               onCreateVideo={handleCreateVideo}
               onEditVideo={handleEditVideo}
               onManageChecklists={handleManageTemplates}
@@ -483,16 +485,11 @@ function BoardPageContent({ initialStages, initialVideos }: BoardPageClientProps
           open={editBoardModalOpen}
           onOpenChange={(open) => {
             setEditBoardModalOpen(open);
-            if (!open) {
-              refreshBoards();
-              setRefreshKey((prev) => prev + 1);
-            }
           }}
           projectId={projectId}
           board={currentBoard}
           onSuccess={() => {
             refreshBoards();
-            setRefreshKey((prev) => prev + 1);
           }}
           onDelete={handleDeleteBoard}
           members={projectMembers}
@@ -573,10 +570,10 @@ function BoardPageContent({ initialStages, initialVideos }: BoardPageClientProps
   );
 }
 
-export default function BoardPageClient(props: BoardPageClientProps) {
+export default function BoardPageClient() {
   return (
     <Suspense fallback={<KanbanSkeleton />}>
-      <BoardPageContent {...props} />
+      <BoardPageContent />
     </Suspense>
   );
 }

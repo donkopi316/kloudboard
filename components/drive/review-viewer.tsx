@@ -145,6 +145,12 @@ interface ReviewViewerProps {
     mimeType?: string;
     mime_type?: string;
     url?: string;
+    /**
+     * Optional original source URL to use when copying this file into Drive.
+     * For example, a raw B2 chat-attachment URL, while `url` may be a proxied
+     * API route used only for displaying the media in the browser.
+     */
+    sourceUrlForDrive?: string;
   };
   projectId: string;
   onClose: () => void;
@@ -289,6 +295,7 @@ export function ReviewViewer({
   }, [isImage, isVideo, file.id, file.url, projectId]);
 
   const displayUrl = file.url || resolvedMediaUrl;
+  const driveSourceUrl = file.sourceUrlForDrive || file.url || resolvedMediaUrl || undefined;
 
   const localComments = viewOnly ? comments.filter(c => c.id.startsWith("local-")) : [];
   const hasUnsavedChanges = annotations.length > 0 || newComment.trim().length > 0 || localComments.length > 0;
@@ -1075,6 +1082,15 @@ export function ReviewViewer({
   };
 
   const handleResolveComment = async (commentId: string) => {
+    // Local-only comments in view-only mode should not hit the API
+    const isLocalComment = commentId.startsWith("local-");
+    if (viewOnly || isLocalComment) {
+      setComments((prev) =>
+        prev.map((c) => (c.id === commentId ? { ...c, resolved: true } : c))
+      );
+      return;
+    }
+
     setComments((prev) =>
       prev.map((c) => (c.id === commentId ? { ...c, resolved: true } : c))
     );
@@ -1091,12 +1107,24 @@ export function ReviewViewer({
       setComments((prev) =>
         prev.map((c) => (c.id === commentId ? { ...c, resolved: false } : c))
       );
-      toast({ title: "Error", description: "Failed to resolve comment", variant: "destructive" });
+      toast({
+        title: "Error",
+        description: "Failed to resolve comment",
+        variant: "destructive",
+      });
     }
   };
 
   const handleDeleteComment = async (commentId: string) => {
     const prevComments = comments;
+
+    // Local-only comments in view-only mode should be removed client-side only
+    const isLocalComment = commentId.startsWith("local-");
+    if (viewOnly || isLocalComment) {
+      setComments((prev) => prev.filter((c) => c.id !== commentId));
+      return;
+    }
+
     setComments((prev) => prev.filter((c) => c.id !== commentId));
     try {
       const headers = await getAuthHeaders();
@@ -1109,7 +1137,11 @@ export function ReviewViewer({
     } catch (error) {
       console.error("Error deleting comment:", error);
       setComments(prevComments);
-      toast({ title: "Error", description: "Failed to delete comment", variant: "destructive" });
+      toast({
+        title: "Error",
+        description: "Failed to delete comment",
+        variant: "destructive",
+      });
     }
   };
 
@@ -1118,35 +1150,59 @@ export function ReviewViewer({
 
     setSubmittingReply(true);
     try {
-      const replyHeaders = await getAuthHeaders();
-      const response = await fetch(
-        `/api/projects/${projectId}/drive/files/${file.id}/reviews`,
-        {
-          method: "POST",
-          headers: replyHeaders,
-          body: JSON.stringify({
-            content: replyContent.trim(),
-            parent_id: parentId,
-          }),
-        }
-      );
+      // In view-only mode (or for local-only comments), store replies client-side only
+      const isLocalParent = parentId.startsWith("local-");
+      if (viewOnly || isLocalParent) {
+        const localReply: ReviewComment = {
+          id: `local-reply-${Date.now()}`,
+          content: replyContent.trim(),
+          resolved: false,
+          created_at: new Date().toISOString(),
+          parent_id: parentId,
+        };
 
-      if (!response.ok) throw new Error("Failed to add reply");
-
-      const data = await response.json();
-      const [enrichedReply] = await enrichCommentsWithUsers([data.review]);
-
-      setComments((prev) =>
-        prev.map((c) => {
-          if (c.id === parentId) {
-            return {
-              ...c,
-              replies: [...(c.replies || []), enrichedReply],
-            };
+        setComments((prev) =>
+          prev.map((c) => {
+            if (c.id === parentId) {
+              return {
+                ...c,
+                replies: [...(c.replies || []), localReply],
+              };
+            }
+            return c;
+          })
+        );
+      } else {
+        const replyHeaders = await getAuthHeaders();
+        const response = await fetch(
+          `/api/projects/${projectId}/drive/files/${file.id}/reviews`,
+          {
+            method: "POST",
+            headers: replyHeaders,
+            body: JSON.stringify({
+              content: replyContent.trim(),
+              parent_id: parentId,
+            }),
           }
-          return c;
-        })
-      );
+        );
+
+        if (!response.ok) throw new Error("Failed to add reply");
+
+        const data = await response.json();
+        const [enrichedReply] = await enrichCommentsWithUsers([data.review]);
+
+        setComments((prev) =>
+          prev.map((c) => {
+            if (c.id === parentId) {
+              return {
+                ...c,
+                replies: [...(c.replies || []), enrichedReply],
+              };
+            }
+            return c;
+          })
+        );
+      }
 
       setReplyContent("");
       setReplyingTo(null);
@@ -2530,7 +2586,7 @@ export function ReviewViewer({
           projectId={projectId}
           file={{
             name: file.name,
-            url: displayUrl ?? undefined,
+            url: driveSourceUrl,
             mimeType: fileMimeType,
           }}
           fileNamePrefix="Reviewed - "

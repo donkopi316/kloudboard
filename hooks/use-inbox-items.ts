@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useMemo } from "react";
 import { apiFetch } from "@/lib/api-client";
+import { useNotificationsApi } from "@/hooks/use-notifications-api";
 
 export interface InboxItem {
   id: string;
@@ -86,6 +87,8 @@ export function useInboxItems(
   >([]);
   const [loading, setLoading] = useState(true);
 
+  const notificationsQuery = useNotificationsApi(userId);
+
   useEffect(() => {
     if (!projectId && !userId) {
       setVideos([]);
@@ -97,10 +100,9 @@ export function useInboxItems(
     setLoading(true);
     (async () => {
       try {
-        const [videosRes, notifRes] = await Promise.all([
-          projectId ? apiFetch(`/api/projects/${projectId}/videos`) : Promise.resolve(null),
-          userId ? apiFetch("/api/notifications") : Promise.resolve(null),
-        ]);
+        const videosRes = projectId
+          ? await apiFetch(`/api/projects/${projectId}/videos?limit=500`)
+          : null;
 
         if (cancelled) return;
 
@@ -112,13 +114,17 @@ export function useInboxItems(
           setVideos([]);
         }
 
-        if (notifRes?.ok) {
-          const data = (await notifRes.json()) as { notifications?: Array<{ id: string; type: string; title: string; message: string; metadata?: { video_id?: string } }> };
-          const list = data?.notifications ?? [];
-          setDeadlineReminders(list.filter((n) => n.type === "deadline_reminder"));
-        } else {
-          setDeadlineReminders([]);
-        }
+        const notifs = notificationsQuery.data ?? [];
+        setDeadlineReminders(
+          notifs
+            .filter((n) => n.type === "deadline_reminder")
+            .map((n) => ({
+              id: n.id,
+              title: n.title,
+              message: n.message,
+              metadata: n.metadata as { video_id?: string } | undefined,
+            })),
+        );
       } catch {
         if (!cancelled) {
           setVideos([]);

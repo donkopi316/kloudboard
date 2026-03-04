@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, memo } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { KanbanStage } from "@/lib/types/video.types";
@@ -99,7 +99,7 @@ function GhostCard({ video }: { video: Video }) {
   );
 }
 
-export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick, onAddItem, onRename, onDelete, onVideoStatusChange, onVideoComplete, isDragging, activeVideo, canManageStages = true }: KanbanColumnProps) {
+function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, onAddItem, onRename, onDelete, onVideoStatusChange, onVideoComplete, isDragging, activeVideo, canManageStages = true }: KanbanColumnProps) {
   const {
     attributes,
     listeners,
@@ -384,3 +384,5 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
     </div>
   );
 }
+
+export const KanbanColumn = memo(KanbanColumnInner);

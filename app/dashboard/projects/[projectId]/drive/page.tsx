@@ -12,6 +12,7 @@ import { DriveSidebar, DriveSection } from "@/components/drive/drive-sidebar";
 import { MoveFileModal } from "@/components/drive/move-file-modal";
 import { UploadModal } from "@/components/drive/upload-modal";
 import { useProjectUploads } from "@/contexts/upload-context";
+import { DriveUploadShell } from "@/components/drive/drive-upload-shell";
 import { CreateFolderModal } from "@/components/drive/create-folder-modal";
 import { CreateDocumentModal } from "@/components/drive/create-document-modal";
 import { RenameModal } from "@/components/drive/rename-modal";
@@ -42,8 +43,15 @@ import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { PageAccessDenied } from "@/components/page-access-denied";
 import type { PermissionKey } from "@/lib/permissions/types";
 import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
+import {
+  getDriveCacheKey,
+  getCachedDriveFiles,
+  setCachedDriveFiles,
+} from "@/lib/drive/cache";
 
 export default function ProjectDrivePage() {
+  const perfStartRef = useRef<number | null>(null);
+
   const params = useParams();
   const searchParams = useSearchParams();
   const projectId = params.projectId as string;
@@ -103,10 +111,36 @@ export default function ProjectDrivePage() {
   } = useStorageQuota(projectId);
   const { recentFiles, addToRecent } = useDriveRecent(projectId);
 
+  // Dev-only performance logging for project Drive page
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development" || typeof performance === "undefined") {
+      return;
+    }
+    perfStartRef.current = performance.now();
+    // eslint-disable-next-line no-console
+    console.log("[Perf] ProjectDrivePage mount");
+  }, []);
+
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(searchQuery), 150);
     return () => clearTimeout(timer);
   }, [searchQuery]);
+
+  // Log time until initial drive list finishes loading (dev only)
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development" || typeof performance === "undefined") {
+      return;
+    }
+    if (!loading && perfStartRef.current != null) {
+      const durationMs = performance.now() - perfStartRef.current;
+      // eslint-disable-next-line no-console
+      console.log(
+        "[Perf] ProjectDrivePage first files ready:",
+        `${Math.round(durationMs)}ms`,
+      );
+      perfStartRef.current = null;
+    }
+  }, [loading]);
 
   useEffect(() => {
     list403Ref.current = false;
@@ -119,6 +153,13 @@ export default function ProjectDrivePage() {
       setLoadError("You do not have permission to view drive files.");
       return;
     }
+    const cacheKey = getDriveCacheKey({
+      projectId,
+      section: activeSection,
+      folderId: currentFolder,
+      search: debouncedSearch.trim() || "",
+    });
+
     try {
       if (showFullPageLoading) {
         setLoading(true);
@@ -183,6 +224,7 @@ export default function ProjectDrivePage() {
       if (response.status === 404) {
         setFiles([]);
         setLoading(false);
+        setCachedDriveFiles(cacheKey, []);
         return;
       }
 
@@ -193,6 +235,7 @@ export default function ProjectDrivePage() {
         const data = await response.json().catch(() => ({}));
         const msg = data?.error ?? "You do not have permission to view drive files.";
         setLoadError(msg);
+        setCachedDriveFiles(cacheKey, []);
         return;
       }
 
@@ -237,6 +280,7 @@ export default function ProjectDrivePage() {
         const msg = errorData?.error || errorData?.details || "Failed to fetch files";
         setLoadError(msg);
         setLoading(false);
+        setCachedDriveFiles(cacheKey, []);
         return;
       }
 
@@ -249,6 +293,7 @@ export default function ProjectDrivePage() {
       });
 
       setFiles(filesList);
+      setCachedDriveFiles(cacheKey, filesList);
 
       if (filesList.length > 0) {
         console.log('[Drive] Files list updated, total files:', filesList.length);
@@ -284,8 +329,19 @@ export default function ProjectDrivePage() {
     prevProjectIdRef.current = projectId;
     prevFolderRef.current = currentFolder;
     setLoadError(null);
+    const cacheKey = getDriveCacheKey({
+      projectId,
+      section: activeSection,
+      folderId: currentFolder,
+      search: debouncedSearch.trim() || "",
+    });
+    const cached = getCachedDriveFiles(cacheKey);
+    if (cached) {
+      setFiles(cached);
+      setLoading(false);
+    }
     fetchFiles(isProjectOrFolderChange);
-  }, [permissionsLoading, canViewFiles, fetchFiles, projectId, currentFolder, activeSection]);
+  }, [permissionsLoading, canViewFiles, fetchFiles, projectId, currentFolder, activeSection, debouncedSearch]);
 
   useEffect(() => {
     const fileId = searchParams.get("file");
@@ -876,8 +932,9 @@ export default function ProjectDrivePage() {
   }
 
   return (
-    <PageLayout>
-      <PageNavbar
+    <DriveUploadShell>
+      <PageLayout>
+        <PageNavbar
         title={
           <div className="flex items-center gap-1">
             {activeSection === 'my-drive' && folderPath.length > 0 ? (
@@ -1176,6 +1233,7 @@ export default function ProjectDrivePage() {
         folders={files.filter((f) => f.type === "folder")}
         onMove={handleMove}
       />
-    </PageLayout>
+      </PageLayout>
+    </DriveUploadShell>
   );
 }

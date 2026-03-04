@@ -2,8 +2,7 @@
  * Client-side API client. All requests go directly to the backend URL so that
  * no API request is handled by the Next.js server—the backend is the sole processor.
  */
-import { getSafeSession } from "@/lib/supabase/client";
-import { getAccessToken } from "@/lib/utils/token";
+import { ensureAuthToken } from "@/lib/axios";
 
 const BACKEND_BASE =
   process.env.NEXT_PUBLIC_BACKEND_URL ||
@@ -20,11 +19,7 @@ export function getBackendUrl(): string {
  * the token used by the auth context and other API calls (e.g. /auth/get-me).
  */
 export async function getAuthHeaders(): Promise<Record<string, string>> {
-  const session = await getSafeSession();
-  if (session?.access_token) {
-    return { Authorization: `Bearer ${session.access_token}` };
-  }
-  const token = getAccessToken();
+  const token = await ensureAuthToken();
   if (token) {
     return { Authorization: `Bearer ${token}` };
   }
@@ -53,6 +48,8 @@ function isNextApiPath(path: string): boolean {
 /**
  * Fetch from the backend directly (same path as before, e.g. /api/projects/...).
  * Paths for member-permissions and project stages go to this app's API routes instead.
+ * When NEXT_PUBLIC_API_TIMING is set to "1", logs basic timing information so
+ * you can see which endpoints are slow without opening browser DevTools.
  */
 export async function apiFetch(
   path: string,
@@ -83,9 +80,41 @@ export async function apiFetch(
   if (typeof window !== "undefined" && path.includes("/api/social/") && path.includes("twitter") && !headers.has("X-Callback-Base")) {
     headers.set("X-Callback-Base", getBackendUrl().replace(/localhost/g, "127.0.0.1"));
   }
-  return fetch(url, {
+
+  const timingEnabled =
+    process.env.NEXT_PUBLIC_API_TIMING === "1" ||
+    (typeof window !== "undefined" &&
+      (window as any).__KLOUD_API_TIMING__ === true);
+  const method = init?.method ?? "GET";
+  const start =
+    typeof performance !== "undefined" && performance.now
+      ? performance.now()
+      : Date.now();
+
+  const response = await fetch(url, {
     ...init,
     headers,
     credentials: useNextApi ? "include" : init?.credentials,
   });
+
+  if (timingEnabled) {
+    const end =
+      typeof performance !== "undefined" && performance.now
+        ? performance.now()
+        : Date.now();
+    const durationMs = end - start;
+    const sizeHeader = response.headers.get("content-length");
+    // eslint-disable-next-line no-console
+    console.debug("[apiFetch]", {
+      method,
+      url,
+      status: response.status,
+      durationMs: Number.isFinite(durationMs)
+        ? Number(durationMs.toFixed(1))
+        : durationMs,
+      bytes: sizeHeader ? Number(sizeHeader) || sizeHeader : undefined,
+    });
+  }
+
+  return response;
 }

@@ -57,20 +57,33 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
     const serviceClient = createServiceClient();
     const boardId = request.nextUrl.searchParams.get("board_id");
+    const limitParam = request.nextUrl.searchParams.get("limit");
+    const limit =
+      limitParam != null && !Number.isNaN(Number(limitParam))
+        ? Math.min(1000, Math.max(1, Number(limitParam)))
+        : null;
 
     let videos: any[] | null = null;
     let error: any = null;
 
     // Try with board_id filter first; fall back to unfiltered if column doesn't exist yet
     if (boardId) {
-      const result = await serviceClient
+      let query = serviceClient
         .from("videos")
-        .select("*")
+        .select(
+          "id, project_id, board_id, template_id, title, description, status, script_id, video_url, thumbnail_url, publish_date, custom_fields, order_index, due_date, is_archived, archived_at, completed_at, cover_image_url, created_at, updated_at",
+        )
         .eq("project_id", projectId)
         .or(`board_id.eq.${boardId},board_id.is.null`)
         .order("status")
         .order("order_index", { ascending: true })
         .order("created_at", { ascending: false });
+
+      if (limit) {
+        query = query.limit(limit);
+      }
+
+      const result = await query;
 
       if (result.error && result.error.message?.includes("board_id")) {
         // board_id column doesn't exist yet — fall back to unfiltered
@@ -88,13 +101,21 @@ export async function GET(request: NextRequest, context: RouteContext) {
         error = result.error;
       }
     } else {
-      const result = await serviceClient
+      let query = serviceClient
         .from("videos")
-        .select("*")
+        .select(
+          "id, project_id, board_id, template_id, title, description, status, script_id, video_url, thumbnail_url, publish_date, custom_fields, order_index, due_date, is_archived, archived_at, completed_at, cover_image_url, created_at, updated_at",
+        )
         .eq("project_id", projectId)
         .order("status")
         .order("order_index", { ascending: true })
         .order("created_at", { ascending: false });
+
+      if (limit) {
+        query = query.limit(limit);
+      }
+
+      const result = await query;
       videos = result.data;
       error = result.error;
     }

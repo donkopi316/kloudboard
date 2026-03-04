@@ -7,7 +7,6 @@ import { DashboardLayout } from "@/components/dashboard-layout";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { BetaGate } from "@/components/auth/beta-gate";
 import { usePresence } from "@/hooks/use-presence";
-import { UploadProvider } from "@/contexts/upload-context";
 import { tokenCall } from "@/lib/axios";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
 import { ActiveChatChannelProvider } from "@/contexts/active-chat-channel-context";
@@ -22,14 +21,6 @@ const OnboardingModal = dynamic(
   () =>
     import("@/components/onboarding-modal").then((m) => ({
       default: m.OnboardingModal,
-    })),
-  { ssr: false },
-);
-
-const GlobalUploadPanel = dynamic(
-  () =>
-    import("@/components/drive/global-upload-panel").then((m) => ({
-      default: m.GlobalUploadPanel,
     })),
   { ssr: false },
 );
@@ -256,19 +247,17 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
       <PresenceContext.Provider
         value={{ isOnline: () => false, getUserPresence: () => undefined }}
       >
-        <UploadProvider>
-          <DashboardLayout
-            userEmail=""
-            userName=""
-            userAvatarUrl=""
-            projects={[]}
-            currentProjectId=""
-          >
-            <div className="flex min-h-[60vh] items-center justify-center">
-              <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-            </div>
-          </DashboardLayout>
-        </UploadProvider>
+        <DashboardLayout
+          userEmail=""
+          userName=""
+          userAvatarUrl=""
+          projects={[]}
+          currentProjectId=""
+        >
+          <div className="flex min-h-[60vh] items-center justify-center">
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+          </div>
+        </DashboardLayout>
       </PresenceContext.Provider>
     );
   }
@@ -303,54 +292,50 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
 
   return (
     <PresenceContext.Provider value={{ isOnline, getUserPresence }}>
-      <UploadProvider>
-        <TasksProvider
-          currentUserId={user ? getCurrentUserId(user) : undefined}
-        >
-          <ActiveChatChannelProvider>
-            <BetaGate userEmail={user?.email}>
-              <DashboardLayout
-                userEmail={user?.email || ""}
-                userName={user?.user_metadata?.full_name || ""}
-                userAvatarUrl={user?.user_metadata?.avatar_url || ""}
-                projects={projects}
-                currentProjectId={currentProjectId}
-              >
-                {children}
-              </DashboardLayout>
+      <TasksProvider
+        currentUserId={user ? getCurrentUserId(user) : undefined}
+      >
+        <ActiveChatChannelProvider>
+          <BetaGate userEmail={user?.email}>
+            <DashboardLayout
+              userEmail={user?.email || ""}
+              userName={user?.user_metadata?.full_name || ""}
+              userAvatarUrl={user?.user_metadata?.avatar_url || ""}
+              projects={projects}
+              currentProjectId={currentProjectId}
+            >
+              {children}
+            </DashboardLayout>
 
-              {/* Onboarding */}
-              {betaStatus === "allowed" && (
-                <OnboardingModal
-                  open={showOnboarding}
-                  onClose={isFirstProject ? undefined : handleOnboardingClose}
-                  onComplete={handleOnboardingComplete}
-                  isFirstProject={isFirstProject}
-                />
-              )}
-            </BetaGate>
-
-            <GlobalUploadPanel />
-
-            <SupportBubble />
-
+            {/* Onboarding */}
             {betaStatus === "allowed" && (
-              <OnboardingChecklistWidget
-                projectId={currentProjectId || ""}
-                isOwner={
-                  isFirstProject ||
-                  projects.length === 0 ||
-                  !projects.some(
-                    (p: { user_id?: string }) =>
-                      p.user_id && user?.id && p.user_id !== user.id,
-                  )
-                }
+              <OnboardingModal
+                open={showOnboarding}
+                onClose={isFirstProject ? undefined : handleOnboardingClose}
+                onComplete={handleOnboardingComplete}
+                isFirstProject={isFirstProject}
               />
             )}
-            {betaStatus === "allowed" && <ChatInboxToastListener />}
-          </ActiveChatChannelProvider>
-        </TasksProvider>
-      </UploadProvider>
+          </BetaGate>
+
+          <SupportBubble />
+
+          {betaStatus === "allowed" && (
+            <OnboardingChecklistWidget
+              projectId={currentProjectId || ""}
+              isOwner={
+                isFirstProject ||
+                projects.length === 0 ||
+                !projects.some(
+                  (p: { user_id?: string }) =>
+                    p.user_id && user?.id && p.user_id !== user.id,
+                )
+              }
+            />
+          )}
+          {betaStatus === "allowed" && <ChatInboxToastListener />}
+        </ActiveChatChannelProvider>
+      </TasksProvider>
     </PresenceContext.Provider>
   );
 }

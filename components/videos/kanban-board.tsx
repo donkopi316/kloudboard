@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useImperativeHandle, forwardRef, useRef } from "react";
+import { useState, useEffect, useImperativeHandle, forwardRef, useRef, useMemo } from "react";
 
 import { apiFetch } from "@/lib/api-client";
 import {
@@ -47,6 +47,7 @@ import {
   Plus,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useKanbanData, useInvalidateKanban } from "@/hooks/use-kanban-data";
 import { KanbanSkeleton } from "@/components/skeletons/kanban-skeleton";
 import { BoardSetupWizard } from "@/components/board/board-setup-wizard";
 import { cn } from "@/lib/utils";
@@ -118,10 +119,10 @@ function CompletionDropZone({
 // Completion celebration
 function CelebrationBurst() {
   return (
-    <div className="fixed inset-0 z-[100] pointer-events-none flex items-center justify-center">
+    <div className="fixed inset-0 z-100 pointer-events-none flex items-center justify-center">
       {/* Backdrop pulse */}
       <div
-        className="absolute inset-0 bg-black/[0.03]"
+        className="absolute inset-0 bg-black/3"
         style={{ animation: "done-backdrop 2.4s ease-out forwards" }}
       />
 
@@ -247,9 +248,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   const [archivedVideos, setArchivedVideos] = useState<Video[]>([]);
   const [activeVideo, setActiveVideo] = useState<Video | null>(null);
   const [activeStage, setActiveStage] = useState<KanbanStage | null>(null);
-  const [loading, setLoading] = useState(previewMode ? false : true);
   const [error, setError] = useState<string | null>(null);
-  const [internalRefreshTrigger, setInternalRefreshTrigger] = useState(0);
   const [isOverCompletionZone, setIsOverCompletionZone] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [completionModalOpen, setCompletionModalOpen] = useState(false);
@@ -258,6 +257,24 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   const [archiveSearch, setArchiveSearch] = useState("");
   const [showCelebration, setShowCelebration] = useState(false);
   const { toast } = useToast();
+
+  const invalidateKanban = useInvalidateKanban();
+  const kanbanQuery = useKanbanData(projectId, {
+    enabled: !previewMode,
+    boardId,
+  });
+
+  // When not in preview mode, keep local stages/videos in sync with the shared kanban cache.
+  useEffect(() => {
+    if (previewMode) return;
+    const data = kanbanQuery.data;
+    if (!data) return;
+
+    setError(null);
+    setStages(data.stages);
+    setVideos(data.videos as unknown as Video[]);
+    setArchivedVideos(data.archivedVideos as unknown as Video[]);
+  }, [previewMode, kanbanQuery.data]);
 
   const createColumnInstantly = async () => {
     if (previewMode) return;
@@ -300,7 +317,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
           };
           setStages((prev) => [...prev, newStage].sort((a, b) => a.order_index - b.order_index));
         } else {
-          setInternalRefreshTrigger((prev) => prev + 1);
+          invalidateKanban(projectId);
         }
       } else {
         const error = await res.json();
@@ -344,11 +361,11 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
 
       if (!res.ok) {
         console.error("Error updating video status");
-        fetchData();
+        invalidateKanban(projectId);
       }
     } catch (error) {
       console.error("Error updating video status:", error);
-      fetchData();
+      invalidateKanban(projectId);
     }
   };
 
@@ -463,95 +480,20 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     }
   }, [initialStages]);
 
-  useEffect(() => {
-    if (!previewMode) {
-      fetchData();
-    }
-  }, [projectId, boardId, refreshTrigger, internalRefreshTrigger, previewMode, initialStages]);
-
-  const fetchData = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const supabase = createClient();
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      const stagesUrl = boardId
-        ? `/api/projects/${projectId}/stages?board_id=${boardId}`
-        : `/api/projects/${projectId}/stages`;
-      const stagesRes = await fetch(stagesUrl, {
-        credentials: "include",
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          'Content-Type': 'application/json',
-        },
-      });
-      if (stagesRes.status === 404) {
-        setStages([]);
-      } else if (stagesRes.ok) {
-        const stagesData = await stagesRes.json();
-        const fetchedStages = (stagesData.stages || []).sort(
-          (a: { order_index?: number }, b: { order_index?: number }) =>
-            (a.order_index ?? 0) - (b.order_index ?? 0)
-        );
-        setStages(fetchedStages);
+  const videosByStatus = useMemo(() => {
+    const map = new Map<string, Video[]>();
+    for (const v of videos) {
+      const key = v.status;
+      const list = map.get(key);
+      if (list) {
+        list.push(v);
       } else {
-        const stagesData = await stagesRes.json().catch(() => ({}));
-        setStages([]);
+        map.set(key, [v]);
       }
-
-      // Videos are project-level (backend has no board-scoped videos)
-      const videosRes = await fetch(`/api/projects/${projectId}/videos`, {
-        credentials: "include",
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          'Content-Type': 'application/json',
-        },
-      });
-      if (videosRes.status === 404) {
-        setVideos([]);
-        setArchivedVideos([]);
-      } else if (videosRes.ok) {
-        const videosData = await videosRes.json();
-        const allVideos = (videosData.videos || []).sort(
-          (a: Video, b: Video) => {
-            if (a.status !== b.status) return a.status.localeCompare(b.status);
-            return (a.order_index ?? 0) - (b.order_index ?? 0);
-          }
-        );
-        const isCompleted = (v: Video) =>
-          v.is_archived ||
-          v.is_completed ||
-          v.status === "Completed" ||
-          !!v.completed_at;
-        const activeVideos = allVideos.filter((v: Video) => !isCompleted(v));
-        const archived = allVideos.filter((v: Video) => isCompleted(v));
-        setVideos(activeVideos);
-        setArchivedVideos(archived);
-      } else {
-        const videosData = await videosRes.json().catch(() => ({}));
-        console.error("Videos API error:", {
-          status: videosRes.status,
-          statusText: videosRes.statusText,
-          data: videosData,
-        });
-        setVideos([]);
-        setArchivedVideos([]);
-      }
-    } catch (error) {
-      console.error("Error fetching kanban data:", error);
-      setStages([]);
-      setVideos([]);
-      setArchivedVideos([]);
-      setError(null);
-    } finally {
-      setLoading(false);
     }
-  };
+    return map;
+  }, [videos]);
+
 
   const handleDragStart = (event: DragStartEvent) => {
     const { active } = event;
@@ -675,7 +617,9 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     setIsOverCompletionZone(false);
 
     if (!over) {
-      fetchData(); // revert to server state
+      if (!previewMode) {
+        invalidateKanban(projectId); // revert to server state
+      }
       return;
     }
 
@@ -687,29 +631,29 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         const currentStages = stagesRef.current;
         try {
           const offset = 10000;
-          for (let i = 0; i < currentStages.length; i++) {
-            const res = await apiFetch(
-              `/api/projects/${projectId}/stages/${currentStages[i].id}`,
-              {
-                method: "PATCH",
-                body: JSON.stringify({ order_index: offset + i }),
-              }
-            );
-            if (!res.ok) throw new Error("Stage update failed");
+          const bumpPromises = currentStages.map((stage, index) =>
+            apiFetch(`/api/projects/${projectId}/stages/${stage.id}`, {
+              method: "PATCH",
+              body: JSON.stringify({ order_index: offset + index }),
+            })
+          );
+          const bumpResults = await Promise.all(bumpPromises);
+          if (bumpResults.some((res) => !res.ok)) {
+            throw new Error("Stage update failed");
           }
-          for (let index = 0; index < currentStages.length; index++) {
-            const res = await apiFetch(
-              `/api/projects/${projectId}/stages/${currentStages[index].id}`,
-              {
-                method: "PATCH",
-                body: JSON.stringify({ order_index: index }),
-              }
-            );
-            if (!res.ok) throw new Error("Stage update failed");
+          const normalizePromises = currentStages.map((stage, index) =>
+            apiFetch(`/api/projects/${projectId}/stages/${stage.id}`, {
+              method: "PATCH",
+              body: JSON.stringify({ order_index: index }),
+            })
+          );
+          const normalizeResults = await Promise.all(normalizePromises);
+          if (normalizeResults.some((res) => !res.ok)) {
+            throw new Error("Stage update failed");
           }
         } catch (error) {
           console.error("Error persisting column order:", error);
-          fetchData(); // revert on failure
+          invalidateKanban(projectId); // revert on failure
         }
       }
       return;
@@ -759,39 +703,39 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       const token = session?.access_token;
       const offset = 10000;
       try {
-        for (let i = 0; i < sameStatusVideos.length; i++) {
-          const res = await apiFetch(
-            `/api/projects/${projectId}/videos/${sameStatusVideos[i].id}`,
-            {
-              method: "PATCH",
-              credentials: "include",
-              headers: {
-                "Content-Type": "application/json",
-                ...(token ? { Authorization: `Bearer ${token}` } : {}),
-              },
-              body: JSON.stringify({ order_index: offset + i }),
-            }
-          );
-          if (!res.ok) throw new Error("Failed to update order");
+        const bumpPromises = sameStatusVideos.map((v, index) =>
+          apiFetch(`/api/projects/${projectId}/videos/${v.id}`, {
+            method: "PATCH",
+            credentials: "include",
+            headers: {
+              "Content-Type": "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ order_index: offset + index }),
+          })
+        );
+        const bumpResults = await Promise.all(bumpPromises);
+        if (bumpResults.some((res) => !res.ok)) {
+          throw new Error("Failed to update order");
         }
-        for (let index = 0; index < sameStatusVideos.length; index++) {
-          const res = await apiFetch(
-            `/api/projects/${projectId}/videos/${sameStatusVideos[index].id}`,
-            {
-              method: "PATCH",
-              credentials: "include",
-              headers: {
-                "Content-Type": "application/json",
-                ...(token ? { Authorization: `Bearer ${token}` } : {}),
-              },
-              body: JSON.stringify({ order_index: index }),
-            }
-          );
-          if (!res.ok) throw new Error("Failed to update order");
+        const normalizePromises = sameStatusVideos.map((v, index) =>
+          apiFetch(`/api/projects/${projectId}/videos/${v.id}`, {
+            method: "PATCH",
+            credentials: "include",
+            headers: {
+              "Content-Type": "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ order_index: index }),
+          })
+        );
+        const normalizeResults = await Promise.all(normalizePromises);
+        if (normalizeResults.some((res) => !res.ok)) {
+          throw new Error("Failed to update order");
         }
       } catch (err) {
         console.error("Error persisting card order:", err);
-        fetchData();
+        invalidateKanban(projectId);
       }
       return;
     }
@@ -820,18 +764,20 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
 
       if (!res.ok) {
         console.error("Error updating video status");
-        fetchData();
+        invalidateKanban(projectId);
       }
     } catch (error) {
       console.error("Error updating video status:", error);
-      fetchData();
+      invalidateKanban(projectId);
     }
   };
 
   const handleCompletionSuccess = () => {
     setVideoToComplete(null);
     setCompletionModalOpen(false);
-    setInternalRefreshTrigger((prev) => prev + 1);
+    if (!previewMode) {
+      invalidateKanban(projectId);
+    }
 
     // Trigger celebration animation
     setShowCelebration(true);
@@ -849,12 +795,8 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   );
 
   const getVideosForStage = (stageName: string) => {
-    return videos.filter((v) => v.status === stageName);
+    return videosByStatus.get(stageName) ?? [];
   };
-
-  if (loading) {
-    return <KanbanSkeleton />;
-  }
 
   if (error) {
     return (
@@ -892,11 +834,17 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     <div className="flex flex-col h-full w-full overflow-hidden">
       { }
       <div className="flex-1 w-full min-w-0 overflow-x-auto overflow-y-hidden">
-        {stages.length === 0 ? (
+        {!previewMode && kanbanQuery.isLoading ? (
+          <KanbanSkeleton />
+        ) : stages.length === 0 ? (
           <div className="h-full w-full flex items-start justify-center pt-24">
             <BoardSetupWizard
               projectId={projectId}
-              onColumnsCreated={() => setInternalRefreshTrigger((prev) => prev + 1)}
+              onColumnsCreated={() => {
+                if (!previewMode) {
+                  invalidateKanban(projectId);
+                }
+              }}
               onCreateColumn={createColumnInstantly}
             />
           </div>
@@ -965,7 +913,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
               {canCompleteVideo && (
                 <div
                   className={cn(
-                    "flex flex-col flex-shrink-0 transition-all duration-300 ease-in-out rounded-xl",
+                    "flex flex-col shrink-0 transition-all duration-300 ease-in-out rounded-xl",
                     showArchive
                       ? "w-72 bg-gray-100/80 border border-gray-200"
                       : "w-14 cursor-pointer bg-gray-100/60 hover:bg-gray-100 border border-gray-200 hover:border-gray-300 hover:shadow-sm"

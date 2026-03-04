@@ -49,6 +49,11 @@ import {
   AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
 import { apiFetch, getBackendUrl } from "@/lib/api-client";
+import {
+  getEconomyCacheKey,
+  getCachedEconomyData,
+  setCachedEconomyData,
+} from "@/lib/economy/cache";
 import { SocialConnection, SocialChannelStats, SocialPlatform, PLATFORM_CONFIGS } from "@/lib/types/social.types";
 import { PayMethodModal } from "@/components/economy/pay-method-modal";
 import { computeWalletSummary } from "@/lib/mock-data/wallet";
@@ -160,146 +165,212 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
   const [maxPayoutItems, setMaxPayoutItems] = useState(6);
   const [maxIncomeItems, setMaxIncomeItems] = useState(6);
   const [maxExpenseItems, setMaxExpenseItems] = useState(6);
+  const maxPayoutItemsRef = useRef(maxPayoutItems);
+  maxPayoutItemsRef.current = maxPayoutItems;
+  const loadingProjectIdRef = useRef<string | null>(null);
 
   const router = useRouter();
   const supabase = createClient();
   const { toast } = useToast();
   const { user: authUser } = useAuth();
 
-  const loadData = useCallback(async (pid: string) => {
-    const twelveMonthsAgo = new Date();
-    twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
-    const dateFilter = twelveMonthsAgo.toISOString().split('T')[0];
+  const loadData = useCallback(
+    async (
+      pid: string
+    ): Promise<{
+      income: Income[];
+      expenses: Expense[];
+      incomeCategories: Category[];
+      expenseCategories: Category[];
+      platformIncome: Income[];
+    }> => {
+      const twelveMonthsAgo = new Date();
+      twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
+      const dateFilter = twelveMonthsAgo.toISOString().split("T")[0];
 
-    const [incomeRes, expensesRes, incomeCatRes, expenseCatRes] = await Promise.all([
-      supabase.from("income").select("*").eq("project_id", pid).gte("date", dateFilter).order("date", { ascending: false }),
-      supabase.from("expenses").select("*").eq("project_id", pid).gte("date", dateFilter).order("date", { ascending: false }),
-      supabase.from("categories").select("*").eq("type", "income"),
-      supabase.from("categories").select("*").eq("type", "expense"),
-    ]);
+      const [incomeRes, expensesRes, incomeCatRes, expenseCatRes] =
+        await Promise.all([
+          supabase
+            .from("income")
+            .select("*")
+            .eq("project_id", pid)
+            .gte("date", dateFilter)
+            .order("date", { ascending: false }),
+          supabase
+            .from("expenses")
+            .select("*")
+            .eq("project_id", pid)
+            .gte("date", dateFilter)
+            .order("date", { ascending: false }),
+          supabase.from("categories").select("*").eq("type", "income"),
+          supabase.from("categories").select("*").eq("type", "expense"),
+        ]);
 
-    setIncome(incomeRes.data || []);
-    setExpenses(expensesRes.data || []);
-    setIncomeCategories(incomeCatRes.data || []);
-    setExpenseCategories(expenseCatRes.data || []);
+      const income = incomeRes.data || [];
+      const expenses = expensesRes.data || [];
+      const incomeCategories = incomeCatRes.data || [];
+      const expenseCategories = expenseCatRes.data || [];
+      setIncome(income);
+      setExpenses(expenses);
+      setIncomeCategories(incomeCategories);
+      setExpenseCategories(expenseCategories);
 
-    // Fetch social platform revenue
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session) {
-        const connRes = await apiFetch("/api/social/connections", {
-          headers: { Authorization: `Bearer ${session.access_token}` },
-        });
-        if (connRes.ok) {
-          const conns: SocialConnection[] = await connRes.json();
-          const activeConns = Array.isArray(conns) ? conns.filter(c => c.is_connected) : [];
-          if (activeConns.length > 0) {
-            const connIds = activeConns.map(c => c.id);
-            const { data: statsData } = await supabase
-              .from("social_channel_stats")
-              .select("*")
-              .in("connection_id", connIds)
-              .gte("fetched_at", dateFilter);
+      let platformIncome: Income[] = [];
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (session) {
+          const connRes = await apiFetch("/api/social/connections", {
+            headers: { Authorization: `Bearer ${session.access_token}` },
+          });
+          if (connRes.ok) {
+            const conns: SocialConnection[] = await connRes.json();
+            const activeConns = Array.isArray(conns)
+              ? conns.filter((c) => c.is_connected)
+              : [];
+            if (activeConns.length > 0) {
+              const connIds = activeConns.map((c) => c.id);
+              const { data: statsData } = await supabase
+                .from("social_channel_stats")
+                .select("*")
+                .in("connection_id", connIds)
+                .gte("fetched_at", dateFilter);
 
-            if (statsData && statsData.length > 0) {
-              const latestByConn = new Map<string, SocialChannelStats>();
-              (statsData as SocialChannelStats[]).forEach(stat => {
-                const prev = latestByConn.get(stat.connection_id);
-                if (!prev || new Date(stat.fetched_at) > new Date(prev.fetched_at)) {
-                  latestByConn.set(stat.connection_id, stat);
-                }
-              });
+              if (statsData && statsData.length > 0) {
+                const latestByConn = new Map<string, SocialChannelStats>();
+                (statsData as SocialChannelStats[]).forEach((stat) => {
+                  const prev = latestByConn.get(stat.connection_id);
+                  if (
+                    !prev ||
+                    new Date(stat.fetched_at) > new Date(prev.fetched_at)
+                  ) {
+                    latestByConn.set(stat.connection_id, stat);
+                  }
+                });
 
-              const entries: Income[] = [];
-              const now = new Date();
+                const entries: Income[] = [];
+                const now = new Date();
 
-              latestByConn.forEach((stat, connId) => {
-                if (!stat.estimated_revenue || stat.estimated_revenue <= 0) return;
-                const conn = activeConns.find(c => c.id === connId);
-                if (!conn) return;
+                latestByConn.forEach((stat, connId) => {
+                  if (
+                    !stat.estimated_revenue ||
+                    stat.estimated_revenue <= 0
+                  )
+                    return;
+                  const conn = activeConns.find((c) => c.id === connId);
+                  if (!conn) return;
 
-                const platformName = PLATFORM_CONFIGS[conn.platform as SocialPlatform]?.name || conn.platform;
-                const monthlyAmount = Math.round((stat.estimated_revenue / 12) * 100) / 100;
+                  const platformName =
+                    PLATFORM_CONFIGS[conn.platform as SocialPlatform]?.name ||
+                    conn.platform;
+                  const monthlyAmount =
+                    Math.round((stat.estimated_revenue / 12) * 100) / 100;
 
-                for (let i = 0; i < 12; i++) {
-                  const d = new Date(now.getFullYear(), now.getMonth() - i, 15);
-                  const monthStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-                  entries.push({
-                    id: `platform-${conn.platform}-${monthStr}`,
-                    name: `${platformName} Revenue`,
-                    amount: monthlyAmount,
-                    date: `${monthStr}-15`,
-                    is_recurring: false,
-                    project_id: pid,
-                    _platform: conn.platform,
-                  });
-                }
-              });
+                  for (let i = 0; i < 12; i++) {
+                    const d = new Date(
+                      now.getFullYear(),
+                      now.getMonth() - i,
+                      15
+                    );
+                    const monthStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+                    entries.push({
+                      id: `platform-${conn.platform}-${monthStr}`,
+                      name: `${platformName} Revenue`,
+                      amount: monthlyAmount,
+                      date: `${monthStr}-15`,
+                      is_recurring: false,
+                      project_id: pid,
+                      _platform: conn.platform,
+                    });
+                  }
+                });
 
-              setPlatformIncome(entries);
-            } else {
-              setPlatformIncome([]);
+                platformIncome = entries;
+                setPlatformIncome(entries);
+              }
             }
-          } else {
-            setPlatformIncome([]);
           }
         }
-      }
-    } catch (err) {
-      console.error("Error loading social revenue:", err);
-      setPlatformIncome([]);
-    }
-  }, [supabase]);
-
-  const loadPendingPayouts = useCallback(
-    async () => {
-      if (!projectId) return;
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        const token = session?.access_token;
-        if (!token) {
-          setPendingPayouts([]);
-          return;
-        }
-        const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
-        const res = await fetch(
-          `${baseUrl}/projects/${projectId}/economy/payout-lines?status=pending_approval,approved_unpaid,pending_payout,link_sent&limit=${maxPayoutItems}`,
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "Content-Type": "application/json",
-            },
-            credentials: "include",
-          },
-        );
-        if (!res.ok) {
-          setPendingPayouts([]);
-          return;
-        }
-        const data = await res.json();
-        setPendingPayouts(data.payout_lines || []);
       } catch (err) {
-        console.error("Error loading pending payouts:", err);
-        setPendingPayouts([]);
+        console.error("Error loading social revenue:", err);
       }
+      return {
+        income,
+        expenses,
+        incomeCategories,
+        expenseCategories,
+        platformIncome,
+      };
     },
-    [projectId, supabase, maxPayoutItems],
+    [supabase]
   );
 
-  const loadWalletBalance = useCallback(async () => {
+  const loadPendingPayouts = useCallback(async (): Promise<PayoutEntry[]> => {
+    if (!projectId) return [];
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      if (!token) {
+        setPendingPayouts([]);
+        return [];
+      }
+      const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
+      const limit = maxPayoutItemsRef.current;
+      const res = await fetch(
+        `${baseUrl}/projects/${projectId}/economy/payout-lines?status=pending_approval,approved_unpaid,pending_payout,link_sent&limit=${limit}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+        }
+      );
+      if (!res.ok) {
+        setPendingPayouts([]);
+        return [];
+      }
+      const data = await res.json();
+      const payouts = data.payout_lines || [];
+      setPendingPayouts(payouts);
+      return payouts;
+    } catch (err) {
+      console.error("Error loading pending payouts:", err);
+      setPendingPayouts([]);
+      return [];
+    }
+  }, [projectId, supabase]);
+
+  const loadWalletBalance = useCallback(async (): Promise<number> => {
     try {
       const cacheBust = `?t=${Date.now()}`;
-      const res = await apiFetch(`/api/wallet/transactions${cacheBust}`, { cache: "no-store" });
+      const res = await apiFetch(`/api/wallet/transactions${cacheBust}`, {
+        cache: "no-store",
+      });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         setWalletBalance(0);
-        return;
+        return 0;
       }
       const list = Array.isArray(json.transactions) ? json.transactions : [];
       const txs: WalletTransaction[] = list.map(
-        (t: { id: string; type: string; amount: number; description: string; date: string; status?: string }) => ({
+        (t: {
+          id: string;
+          type: string;
+          amount: number;
+          description: string;
+          date: string;
+          status?: string;
+        }) => ({
           id: t.id,
-          type: (t.type === "withdrawal" ? "withdrawal" : t.type === "payout" ? "payout" : "deposit") as WalletTransaction["type"],
+          type: (t.type === "withdrawal"
+            ? "withdrawal"
+            : t.type === "payout"
+              ? "payout"
+              : "deposit") as WalletTransaction["type"],
           amount: t.amount,
           description: t.description,
           date: t.date,
@@ -309,17 +380,55 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
       );
       const summary = computeWalletSummary(txs);
       setWalletBalance(summary.balance);
+      return summary.balance;
     } catch {
       setWalletBalance(0);
+      return 0;
     }
   }, []);
 
   useEffect(() => {
-    if (projectId) {
-      loadData(projectId)
-        .then(() => Promise.all([loadPendingPayouts(), loadWalletBalance()]))
-        .finally(() => setLoading(false));
+    if (!projectId) return;
+    const cacheKey = getEconomyCacheKey({ projectId, view: "admin" });
+    // Cache blob includes pendingPayouts from current maxPayoutItems; restored snapshot may differ in length until refetch completes.
+    type AdminCacheBlob = {
+      income: Income[];
+      expenses: Expense[];
+      incomeCategories: Category[];
+      expenseCategories: Category[];
+      platformIncome: Income[];
+      pendingPayouts: PayoutEntry[];
+      walletBalance: number;
+    };
+    const cached = getCachedEconomyData<AdminCacheBlob>(cacheKey);
+    if (cached) {
+      setIncome(cached.income ?? []);
+      setExpenses(cached.expenses ?? []);
+      setIncomeCategories(cached.incomeCategories ?? []);
+      setExpenseCategories(cached.expenseCategories ?? []);
+      setPlatformIncome(cached.platformIncome ?? []);
+      setPendingPayouts(cached.pendingPayouts ?? []);
+      setWalletBalance(cached.walletBalance ?? 0);
+      setLoading(false);
+      return;
     }
+    if (loadingProjectIdRef.current === projectId) return;
+    loadingProjectIdRef.current = projectId;
+    loadData(projectId)
+      .then((data) =>
+        Promise.all([loadPendingPayouts(), loadWalletBalance()]).then(
+          ([pendingPayouts, walletBalance]) => ({
+            ...data,
+            pendingPayouts,
+            walletBalance,
+          })
+        )
+      )
+      .then((blob) => setCachedEconomyData(cacheKey, blob))
+      .finally(() => {
+        loadingProjectIdRef.current = null;
+        setLoading(false);
+      });
   }, [projectId, loadData, loadPendingPayouts, loadWalletBalance]);
 
   // Refresh wallet balance when opening Pay Method modal so Wallet option reflects current balance

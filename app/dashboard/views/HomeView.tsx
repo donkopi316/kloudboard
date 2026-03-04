@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import dynamic from "next/dynamic";
 
 import { apiFetch } from "@/lib/api-client";
@@ -55,6 +55,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { DashboardHomeView } from "@/components/dashboard/dashboard-home-view";
 import { useKanbanData, useInvalidateKanban } from "@/hooks/use-kanban-data";
 import { useSocialConnections } from "@/hooks/use-social-connections";
+import { useNotificationsApi } from "@/hooks/use-notifications-api";
 
 interface KanbanVideo {
   id: string;
@@ -91,6 +92,8 @@ interface InboxItem {
 }
 
 export default function DashboardPage() {
+  const perfStartRef = useRef<number | null>(null);
+
   const [showConnectModal, setShowConnectModal] = useState(false);
   const [refreshingPlatform, setRefreshingPlatform] = useState<string | null>(
     null,
@@ -108,6 +111,13 @@ export default function DashboardPage() {
   const { user: authUser, loading: authLoading } = useAuth();
   const { can, loading: permissionsLoading, isOwner, tier } = useProjectPermissions(currentProjectId);
 
+  const canSeeAnalytics =
+    !!authUser &&
+    (tier !== "freelancer" &&
+      tier !== "guest" &&
+      tier !== null &&
+      (isOwner || can("economy_view_overview")));
+
   const kanbanQuery = useKanbanData(currentProjectId);
   const kanbanStages = kanbanQuery.data?.stages ?? [];
   const kanbanVideos = (kanbanQuery.data?.videos ?? []) as KanbanVideo[];
@@ -115,13 +125,40 @@ export default function DashboardPage() {
   const kanbanLoading = kanbanQuery.isLoading;
   const invalidateKanban = useInvalidateKanban();
 
-  const connectionsQuery = useSocialConnections({ enabled: !!authUser });
+  const connectionsQuery = useSocialConnections({ enabled: canSeeAnalytics });
   const connections = connectionsQuery.data?.connections ?? [];
   const stats = connectionsQuery.data?.stats ?? {};
   const allHistoricalStats = connectionsQuery.data?.allHistoricalStats ?? [];
   const refetchConnections = connectionsQuery.refetch;
-
   const loading = authLoading || (!!authUser && connectionsQuery.isLoading && !connectionsQuery.data);
+
+  // Log time until kanban data + connections are ready (dev only)
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development" || typeof performance === "undefined") {
+      return;
+    }
+    if (!kanbanLoading && !loading && perfStartRef.current != null) {
+      const durationMs = performance.now() - perfStartRef.current;
+      // eslint-disable-next-line no-console
+      console.log(
+        "[Perf] DashboardPage first data ready:",
+        `${Math.round(durationMs)}ms`,
+      );
+      perfStartRef.current = null;
+    }
+  }, [kanbanLoading, loading]);
+
+  const notificationsQuery = useNotificationsApi(authUser?.id);
+
+  // Lightweight dev-only performance logging for dashboard load
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development" || typeof performance === "undefined") {
+      return;
+    }
+    perfStartRef.current = performance.now();
+    // eslint-disable-next-line no-console
+    console.log("[Perf] DashboardPage mount");
+  }, []);
 
   // Debug: toggle between owner and freelancer view from the navbar (dev only, owners/admins only)
   const [debugViewOverride, setDebugViewOverride] = useState<"owner" | "freelancer" | null>(null);
@@ -632,23 +669,12 @@ export default function DashboardPage() {
       setDeadlineReminderNotifications([]);
       return;
     }
-    let cancelled = false;
-    (async () => {
-      try {
-        const response = await apiFetch("/api/notifications");
-        if (!response.ok || cancelled) return;
-        const data = (await response.json()) as { notifications?: Array<{ id: string; type: string; read?: boolean; title: string; message: string; link?: string; metadata?: { video_id?: string }; created_at: string }> };
-        const list = data?.notifications ?? [];
-        const reminders = list.filter((n) => n.type === "deadline_reminder" && n.read !== true);
-        if (!cancelled) setDeadlineReminderNotifications(reminders);
-      } catch {
-        if (!cancelled) setDeadlineReminderNotifications([]);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [authUser?.id]);
+    const list = notificationsQuery.data ?? [];
+    const reminders = list.filter(
+      (n) => n.type === "deadline_reminder" && n.read !== true,
+    );
+    setDeadlineReminderNotifications(reminders as typeof deadlineReminderNotifications);
+  }, [authUser?.id, notificationsQuery.data]);
 
   // Persist dismissed inbox IDs per project so badge count survives refresh
   useEffect(() => {

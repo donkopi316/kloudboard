@@ -35,10 +35,17 @@ export interface KanbanData {
 
 export const KANBAN_QUERY_KEY = "kanban";
 
-async function fetchKanbanData(projectId: string): Promise<KanbanData> {
+async function fetchKanbanData(
+  projectId: string,
+  boardId?: string
+): Promise<KanbanData> {
+  const stagesUrl = boardId
+    ? `/api/projects/${projectId}/stages?board_id=${boardId}`
+    : `/api/projects/${projectId}/stages`;
+
   const [stagesRes, videosRes] = await Promise.all([
-    apiFetch(`/api/projects/${projectId}/stages`),
-    apiFetch(`/api/projects/${projectId}/videos`),
+    apiFetch(stagesUrl),
+    apiFetch(`/api/projects/${projectId}/videos?limit=500`),
   ]);
 
   let stages: KanbanStage[] = [];
@@ -67,11 +74,18 @@ async function fetchKanbanData(projectId: string): Promise<KanbanData> {
   return { stages, videos: activeVideos, archivedVideos };
 }
 
-export function useKanbanData(projectId: string, options?: { enabled?: boolean }) {
+export function useKanbanData(
+  projectId: string,
+  options?: { enabled?: boolean; boardId?: string }
+) {
+  const { enabled, boardId } = options ?? {};
+
   return useQuery({
-    queryKey: [KANBAN_QUERY_KEY, projectId],
-    queryFn: () => fetchKanbanData(projectId),
-    enabled: Boolean(projectId) && (options?.enabled !== false),
+    queryKey: boardId
+      ? [KANBAN_QUERY_KEY, projectId, boardId]
+      : [KANBAN_QUERY_KEY, projectId],
+    queryFn: () => fetchKanbanData(projectId, boardId),
+    enabled: Boolean(projectId) && (enabled !== false),
     staleTime: 30 * 1000, // 30 seconds
   });
 }

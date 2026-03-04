@@ -29,7 +29,7 @@ function saveTasksToStorage(tasks: Task[]) {
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(TASKS_STORAGE_KEY, JSON.stringify(tasks));
-  } catch {}
+  } catch { }
 }
 
 let nextId = 1;
@@ -100,7 +100,7 @@ export function TasksProvider({
             setTasks(parsed);
             nextId = getNextId(parsed);
           }
-        } catch {}
+        } catch { }
       }
     };
     window.addEventListener("storage", onStorage);

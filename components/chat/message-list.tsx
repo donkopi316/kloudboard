@@ -429,14 +429,24 @@ function MessageContent({
   if (isAttachment) {
     const fileName = content.replace("📎 ", "");
     const isImage = /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(fileName);
-    const imageUrl = attachmentUrls[messageId] || null;
+    const directUrl = attachmentUrls[messageId] || null;
 
     if (isImage) {
+      // Prefer the proxied URL (handles private B2 + CORS), using the
+      // direct attachment URL when we have it. If we don't yet have the
+      // direct URL (older messages / cache miss), fall back to the
+      // per-message image endpoint which resolves the attachment on demand.
+      const imageUrl = directUrl
+        ? `/api/chat/proxy-attachment?projectId=${encodeURIComponent(
+            projectId,
+          )}&url=${encodeURIComponent(directUrl)}`
+        : `/api/projects/${projectId}/chat/channels/${channelId}/attachments/${messageId}/image`;
+
       return (
         <ImageAttachment
           fileName={fileName}
           imageUrl={imageUrl}
-          isLoading={Object.keys(attachmentUrls).length === 0}
+          isLoading={!directUrl && Object.keys(attachmentUrls).length === 0}
         />
       );
     }
@@ -1862,10 +1872,20 @@ function MessageItem({
             name: attachmentFileName,
             type: "file",
             mime_type: isImageAttachment ? "image/*" : "video/*",
-            url: attachmentUrl,
+            // For images, use the proxy URL for display (handles auth/CORS),
+            // but keep the original B2 URL as source for saving to Drive.
+            url: isImageAttachment
+              ? `/api/chat/proxy-attachment?projectId=${encodeURIComponent(
+                  projectId,
+                )}&url=${encodeURIComponent(attachmentUrl)}`
+              : attachmentUrl,
+            sourceUrlForDrive: attachmentUrl,
           }}
           projectId={projectId}
           onClose={() => setShowImageReview(false)}
+          viewOnly={true}
+          channelId={message.channel_id}
+          messageId={message.id}
         />
       )}
 

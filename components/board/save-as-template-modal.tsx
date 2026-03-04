@@ -48,8 +48,8 @@ import { VisibilityBadge } from "@/components/board-templates/visibility-badge";
 interface MemberInfo {
   user_id: string;
   email: string;
-  full_name?: string;
-  avatar_url?: string;
+  full_name?: string | null;
+  avatar_url?: string | null;
 }
 
 interface SaveAsTemplateModalProps {
