@@ -11,6 +11,7 @@ export interface KanbanVideo {
   status: string;
   is_completed?: boolean;
   is_archived?: boolean;
+  completed_at?: string;
   template?: { id: string; name: string; color: string };
   script?: { id: string; title: string };
   checklist_stats: { total: number; completed: number };
