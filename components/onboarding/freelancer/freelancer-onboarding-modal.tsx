@@ -554,9 +554,34 @@ export function FreelancerOnboardingModal({
     }
   }, [onAcceptInvitation, onComplete]);
 
+  const handleSaveSchedule = useCallback(async () => {
+    try {
+      const res = await apiFetch("/api/users/profile-onboarding", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          timezone,
+          availability,
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.message ?? data.error ?? "Failed to save schedule");
+      }
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : "Failed to save schedule";
+      toast({
+        title: "Error",
+        description: msg,
+        variant: "destructive",
+      });
+      throw e;
+    }
+  }, [timezone, availability, toast]);
+
   const handleNext = () => {
     if (step === 1 && step1Valid) handleSaveName().then(() => setStep(2));
-    else if (step === 2) setStep(3);
+    else if (step === 2) handleSaveSchedule().then(() => setStep(3));
     else if (step === 3) setStep(4);
     else if (step === 4) handleJoinProject();
   };

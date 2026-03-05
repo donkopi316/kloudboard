@@ -271,18 +271,75 @@ export function ChannelInfoModal({
     try {
       const { error } = await supabase
         .from("channel_members")
-        .insert({
-          channel_id: channel.id,
-          user_id: selectedMemberToInvite,
-        });
+        .upsert(
+          {
+            channel_id: channel.id,
+            user_id: selectedMemberToInvite,
+            joined_at: new Date().toISOString(),
+          },
+          { onConflict: "channel_id,user_id" }
+        );
 
       if (error) {
         const errMsg = error.message || "";
+
+        // Table missing / migrations not applied
         if (errMsg.includes("does not exist") || error.code === "42P01") {
-          toast({ title: "Feature unavailable", description: "Chat tables not yet set up", variant: "destructive" });
+          toast({
+            title: "Feature unavailable",
+            description: "Chat tables not yet set up",
+            variant: "destructive",
+          });
           return;
         }
-        throw error;
+
+        // Already a member (unique constraint / conflict)
+        if (
+          error.code === "23505" || // unique_violation
+          error.code === "PGRST116" || // PostgREST conflict
+          /duplicate key value/.test(errMsg)
+        ) {
+          const invitedMember = teamMembers.find(tm => tm.user_id === selectedMemberToInvite);
+          toast({
+            title: "Already a member",
+            description: `${invitedMember?.full_name || invitedMember?.email?.split("@")[0] || "This user"
+              } is already in this channel.`,
+          });
+
+          // Ensure local state reflects membership so the UI is consistent
+          setLocalMemberIds(prev =>
+            prev.includes(selectedMemberToInvite) ? prev : [...prev, selectedMemberToInvite]
+          );
+          setSelectedMemberToInvite("");
+          onChannelUpdated?.();
+          refetchPermissions();
+          return;
+        }
+
+        // Row-level security / permissions issue
+        if (
+          error.code === "42501" ||
+          /row-level security policy/.test(errMsg) ||
+          /violates row-level security/.test(errMsg)
+        ) {
+          toast({
+            title: "Cannot add member",
+            description:
+              "Your database permissions don’t allow adding members to this channel. Make sure the channel creator or project owner is a member and RLS policies are applied.",
+            variant: "destructive",
+          });
+          return;
+        }
+
+        // Any other error: show a generic message, but don't bubble up to the outer
+        // catch (which would show "Failed to add member" again).
+        console.error("Unexpected error inviting member:", error);
+        toast({
+          title: "Error",
+          description: "Something went wrong while adding this member.",
+          variant: "destructive",
+        });
+        return;
       }
 
       // Auto-provision default permissions for new member

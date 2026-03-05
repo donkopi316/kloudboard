@@ -32,6 +32,10 @@ interface VideoMetadataSectionProps {
   onUpdate: () => void;
   /** Permission check; when not provided, all sections are shown. */
   can?: (permission: string) => boolean;
+  /** Optional pre-fetched data to avoid duplicate requests on first load. */
+  initialAssignedLabels?: any[] | null;
+  initialAssignees?: VideoAssignee[] | null;
+  initialTeamMembers?: any[] | null;
 }
 
 export function VideoMetadataSection({
@@ -42,11 +46,14 @@ export function VideoMetadataSection({
   currentStatus,
   onUpdate,
   can = () => true,
+  initialAssignedLabels,
+  initialAssignees,
+  initialTeamMembers,
 }: VideoMetadataSectionProps) {
   const [labels, setLabels] = useState<VideoLabel[] | null>(null);
-  const [assignedLabels, setAssignedLabels] = useState<any[] | null>(null);
-  const [assignees, setAssignees] = useState<VideoAssignee[] | null>(null);
-  const [teamMembers, setTeamMembers] = useState<any[] | null>(null);
+  const [assignedLabels, setAssignedLabels] = useState<any[] | null>(initialAssignedLabels ?? null);
+  const [assignees, setAssignees] = useState<VideoAssignee[] | null>(initialAssignees ?? null);
+  const [teamMembers, setTeamMembers] = useState<any[] | null>(initialTeamMembers ?? null);
   const [newLabelName, setNewLabelName] = useState("");
   const newLabelColor = "#3b82f6";
   const [isCreatingLabel, setIsCreatingLabel] = useState(false);
@@ -64,18 +71,43 @@ export function VideoMetadataSection({
     fetchAllData();
   }, [projectId, videoId]);
 
-  const fetchAllData = async () => {
-    setLabels(null);
-    setAssignedLabels(null);
-    setAssignees(null);
-    setTeamMembers(null);
+  useEffect(() => {
+    if (initialAssignedLabels) {
+      setAssignedLabels(initialAssignedLabels);
+    }
+  }, [initialAssignedLabels]);
 
-    await Promise.all([
-      fetchLabels(),
-      fetchAssignedLabels(),
-      fetchAssignees(),
-      fetchTeamMembers(),
-    ]);
+  useEffect(() => {
+    if (initialAssignees) {
+      setAssignees(initialAssignees);
+    }
+  }, [initialAssignees]);
+
+  useEffect(() => {
+    if (initialTeamMembers) {
+      setTeamMembers(initialTeamMembers);
+    }
+  }, [initialTeamMembers]);
+
+  const fetchAllData = async () => {
+    const tasks: Promise<void>[] = [];
+
+    if (!labels) {
+      tasks.push(fetchLabels());
+    }
+    if (!initialAssignedLabels) {
+      tasks.push(fetchAssignedLabels());
+    }
+    if (!initialAssignees) {
+      tasks.push(fetchAssignees());
+    }
+    if (!initialTeamMembers) {
+      tasks.push(fetchTeamMembers());
+    }
+
+    if (tasks.length > 0) {
+      await Promise.all(tasks);
+    }
   };
 
   const fetchLabels = async () => {

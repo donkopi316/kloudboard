@@ -469,6 +469,7 @@ function BoardPageContent() {
           onSuccess={handleSuccess}
           previewMode={previewMode}
           previewVariant={previewVariant}
+          initialTeamMembers={projectMembers}
           can={(permission) => can(permission as PermissionKey)}
         />
       )}

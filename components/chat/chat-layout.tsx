@@ -84,12 +84,41 @@ export function ChatLayout({
         .eq("project_id", projectId)
         .order("created_at", { ascending: true });
 
-      const data = (result.data || []).map((c: any) => ({
+      const baseChannels = (result.data || []).map((c: any) => ({
         ...c,
         members: c.members ?? [],
       }));
       const fetchError = result.error;
       if (fetchError) throw fetchError;
+
+      // Enrich channels with members from channel_members (if table exists).
+      let channelsWithMembers = baseChannels;
+      const channelIds = baseChannels.map((c: any) => c.id).filter(Boolean);
+      if (channelIds.length > 0) {
+        try {
+          const membersResult = await supabase
+            .from("channel_members")
+            .select("id, channel_id, user_id, last_read_at, joined_at, is_starred")
+            .in("channel_id", channelIds);
+
+          if (!membersResult.error && membersResult.data) {
+            const membersByChannel = new Map<string, any[]>();
+            (membersResult.data as any[]).forEach((m: any) => {
+              const list = membersByChannel.get(m.channel_id) || [];
+              list.push(m);
+              membersByChannel.set(m.channel_id, list);
+            });
+
+            channelsWithMembers = baseChannels.map((channel: any) => ({
+              ...channel,
+              members: membersByChannel.get(channel.id) || [],
+            }));
+          }
+        } catch {
+          // channel_members table may not exist yet; fall back to channels without members
+          channelsWithMembers = baseChannels;
+        }
+      }
 
       // Try to get inbox data, but it's OK if table doesn't exist
       let inboxData: any[] = [];
@@ -116,9 +145,8 @@ export function ChatLayout({
       });
       setUnreadInboxCount(totalUnread);
 
-      const channelsWithUnread = (data || []).map((channel) => ({
+      const channelsWithUnread = (channelsWithMembers || []).map((channel) => ({
         ...channel,
-        members: channel.members,
         unread_count: unreadByChannel.get(channel.id) || 0,
       }));
 

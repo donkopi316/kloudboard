@@ -122,15 +122,49 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
         }
       })();
       console.log("[My Earnings] overview data:", { view_type: data?.view_type, hasWallet: !!data?.wallet, hasOverview: !!data?.overview });
-      if (res.ok) {
-        if (data.view_type === "admin") {
-          setOverview(data.overview);
-          return { overview: data.overview };
-        }
-        setWallet(data.wallet);
-        return { wallet: data.wallet };
+      if (!res.ok) {
+        return {};
       }
-      return {};
+
+      if (data.view_type === "admin") {
+        setOverview(data.overview);
+        return { overview: data.overview };
+      }
+
+      let wallet: FreelancerWalletSummary | null = data.wallet ?? null;
+
+      // For freelancer view, adjust wallet totals by subtracting any withdrawals
+      // so that Total Lifetime Paid / Available Balance reflect withdrawals
+      // even after a full page refresh.
+      if (wallet) {
+        try {
+          const txRes = await apiFetch(`/api/wallet/transactions?t=${Date.now()}`, { cache: "no-store" });
+          if (txRes.ok) {
+            const txJson = await txRes.json().catch(() => ({}));
+            const txList = Array.isArray(txJson.transactions) ? txJson.transactions : [];
+            const totalWithdrawn = txList
+              .filter((t: any) => (t.type === "withdrawal"))
+              .filter((t: any) => {
+                const status = (t.status ?? "").toString().toLowerCase();
+                return status !== "failed" && status !== "canceled";
+              })
+              .reduce((sum: number, t: any) => {
+                const amount = typeof t.amount === "number" ? t.amount : Number(t.amount) || 0;
+                return sum + Math.max(0, amount);
+              }, 0);
+
+            wallet = {
+              ...wallet,
+              total_lifetime_paid: Math.max(0, (wallet.total_lifetime_paid ?? 0) - totalWithdrawn),
+            };
+          }
+        } catch (e) {
+          console.error("Error adjusting wallet with withdrawals:", e);
+        }
+      }
+
+      setWallet(wallet);
+      return { wallet: wallet ?? undefined };
     } catch (e) {
       console.error("Error loading overview:", e);
       return {};
@@ -396,6 +430,9 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
       setPendingApprovalsCount(cached.pendingApprovalsCount ?? 0);
       setPendingPayoutsCount(cached.pendingPayoutsCount ?? 0);
       setLoading(false);
+      // Always trigger a background refresh so wallet/payout data does not stay stale
+      // when new payouts are added after the initial cache was written.
+      refresh(true);
       return;
     }
     refresh();

@@ -45,7 +45,9 @@ async function fetchKanbanData(
 
   const [stagesRes, videosRes] = await Promise.all([
     apiFetch(stagesUrl),
-    apiFetch(`/api/projects/${projectId}/videos?limit=500`),
+    boardId
+      ? apiFetch(`/api/projects/${projectId}/videos?limit=500&board_id=${boardId}`)
+      : apiFetch(`/api/projects/${projectId}/videos?limit=500`),
   ]);
 
   let stages: KanbanStage[] = [];
@@ -64,12 +66,20 @@ async function fetchKanbanData(
     allVideos = data.videos || [];
   }
 
-  const activeVideos = allVideos.filter(
-    (v: KanbanVideo) => !v.is_archived && !v.is_completed
-  );
-  const archivedVideos = allVideos.filter(
-    (v: KanbanVideo) => v.is_archived || v.is_completed
-  );
+  // Normalize completion/archived status so that cards with status "Completed"
+  // always appear in the Completed column even if older rows are missing flags.
+  const isCompletedOrArchived = (v: KanbanVideo): boolean => {
+    const completedFlag =
+      v.is_completed ||
+      !!v.completed_at ||
+      (typeof v.status === "string" &&
+        v.status.toLowerCase() === "completed");
+    const archivedFlag = v.is_archived;
+    return Boolean(archivedFlag || completedFlag);
+  };
+
+  const activeVideos = allVideos.filter((v: KanbanVideo) => !isCompletedOrArchived(v));
+  const archivedVideos = allVideos.filter((v: KanbanVideo) => isCompletedOrArchived(v));
 
   return { stages, videos: activeVideos, archivedVideos };
 }

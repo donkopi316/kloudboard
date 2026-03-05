@@ -296,6 +296,8 @@ export default function BoardPage() {
           videoId={selectedVideoId}
           projectId={projectId}
           onSuccess={handleSuccess}
+          initialStages={boardStages}
+          initialTeamMembers={boardTeamMembers}
           can={(permission) => can(permission as PermissionKey)}
         />
       )}

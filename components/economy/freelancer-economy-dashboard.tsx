@@ -1,6 +1,6 @@
- "use client";
+"use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { PayoutLinesTable } from "./payout-lines-table";
 const EarningsChart = dynamic(
@@ -11,8 +11,21 @@ import { TimeFilterSelect, getDateRange } from "./time-filter-select";
 import type { TimeFilter } from "./time-filter-select";
 import { FreelancerWalletSummary, PayoutLineWithDetails } from "@/lib/types/economy.types";
 import { formatCurrency } from "@/lib/economy/wage-calculator";
-import { Briefcase, DollarSign, Clock, Wallet, AlertCircle, FileText } from "lucide-react";
+import { Briefcase, DollarSign, Clock, Wallet, AlertCircle, FileText, ArrowDownRight } from "lucide-react";
 import type { PermissionKey } from "@/lib/permissions/types";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { WithdrawModal, type WithdrawFormData } from "./withdraw-modal";
+import { useToast } from "@/hooks/use-toast";
+import { apiFetch } from "@/lib/api-client";
+import { FreelancerOnboardingModal } from "@/components/onboarding/freelancer/freelancer-onboarding-modal";
+
+interface WithdrawTx {
+  id: string;
+  amount: number;
+  date: string;
+  status?: string;
+}
 
 interface FreelancerEconomyDashboardProps {
   wallet: FreelancerWalletSummary | null;
@@ -32,7 +45,67 @@ export function FreelancerEconomyDashboard({
   can,
 }: FreelancerEconomyDashboardProps) {
   const [timeFilter, setTimeFilter] = useState<TimeFilter>("this_month");
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [totalWithdrawn, setTotalWithdrawn] = useState(0);
+  const [withdrawTransactions, setWithdrawTransactions] = useState<WithdrawTx[]>([]);
+  const [showPayoutOnboarding, setShowPayoutOnboarding] = useState(false);
+  const { toast } = useToast();
   const currency = wallet?.currency || "USD";
+
+  // Load total withdrawn from the wallet transactions API so that
+  // Total Lifetime Paid / Available balance are net of withdrawals
+  // and remain correct after a full page refresh.
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadWithdrawals = async () => {
+      try {
+        const res = await apiFetch(`/api/wallet/transactions?t=${Date.now()}`, { cache: "no-store" });
+        const json = await res.json().catch(() => ({}));
+        const list = Array.isArray(json.transactions) ? json.transactions : [];
+        const withdrawals: WithdrawTx[] = list
+          .filter((t: any) => t && t.type === "withdrawal")
+          .filter((t: any) => {
+            const status = (t?.status ?? "").toString().toLowerCase();
+            return status !== "failed" && status !== "canceled";
+          })
+          .map((t: any, index: number) => ({
+            id: (t.id as string) ?? `w-${index}`,
+            amount: typeof t.amount === "number" ? t.amount : Number(t.amount) || 0,
+            date: (t.date as string) ?? (t.created_at as string) ?? new Date().toISOString(),
+            status: typeof t.status === "string" ? t.status : undefined,
+          }));
+        const withdrawn = withdrawals.reduce((sum, t) => sum + Math.max(0, t.amount), 0);
+        if (!cancelled) {
+          setTotalWithdrawn(withdrawn);
+          setWithdrawTransactions(withdrawals);
+        }
+      } catch {
+        if (!cancelled) {
+          setTotalWithdrawn(0);
+          setWithdrawTransactions([]);
+        }
+      }
+    };
+
+    loadWithdrawals();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const payoutMethodLabel = useMemo(() => {
+    const raw = (wallet?.payout_method || "").toString().trim().toLowerCase();
+    if (!raw) return "Not set";
+    if (raw === "bank") return "Bank transfer";
+    if (raw === "paypal") return "PayPal";
+    if (raw === "venmo") return "Venmo";
+    if (raw === "cashapp") return "Cash App";
+    return raw.charAt(0).toUpperCase() + raw.slice(1);
+  }, [wallet?.payout_method]);
+
+  const hasPayoutMethod = payoutMethodLabel !== "Not set";
 
   // Fallback task earnings from completed videos (for chart when wallet payout lines are empty)
   const fallbackTaskEarnings = useMemo(() => {
@@ -85,7 +158,7 @@ export function FreelancerEconomyDashboard({
         pending_approval: pendingApprovalFromLines,
         approved_awaiting_payout: approvedAwaitingPayoutFromLines,
         paid_this_month: earnedThisMonthFromLines,
-        total_lifetime_paid: totalLifetimePaidFromLines,
+        total_lifetime_paid: Math.max(0, totalLifetimePaidFromLines - totalWithdrawn),
         currency,
       };
     }
@@ -130,10 +203,10 @@ export function FreelancerEconomyDashboard({
       pending_approval: pendingFromVideos,
       approved_awaiting_payout: awaitingFromVideos,
       paid_this_month: paidThisMonthFromVideos,
-      total_lifetime_paid: totalPaidFromVideos,
+      total_lifetime_paid: Math.max(0, totalPaidFromVideos - totalWithdrawn),
       currency,
     };
-  }, [walletPayoutLines, completedVideos, currency]);
+  }, [walletPayoutLines, completedVideos, currency, totalWithdrawn]);
 
   const pendingAmount = (effectiveWallet?.pending_approval || 0) + (effectiveWallet?.approved_awaiting_payout || 0);
 
@@ -223,8 +296,78 @@ export function FreelancerEconomyDashboard({
 
   const periodTaskTotal = tasksWithEarnings.reduce((sum, t) => sum + t.amount, 0);
 
+  const withdrawableBalance = effectiveWallet?.total_lifetime_paid ?? 0;
+
+  const recentWithdrawals = useMemo(
+    () =>
+      [...withdrawTransactions]
+        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+        .slice(0, 5),
+    [withdrawTransactions],
+  );
+
+  const handleWithdraw = async (data: WithdrawFormData) => {
+    const amount = Number(data.amount);
+    try {
+      const res = await apiFetch("/api/wallet/withdraw", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount,
+          note: data.note || undefined,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.message ?? json.error ?? "Withdrawal failed");
+      }
+      // Optimistically bump total withdrawn so the balance reflects the new withdrawal
+      setTotalWithdrawn((prev) => prev + amount);
+      toast({
+        title: "Withdrawal initiated",
+        description: `${formatCurrency(amount, currency)} withdrawal requested`,
+      });
+      setWithdrawOpen(false);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Withdrawal failed";
+      toast({ title: "Withdrawal failed", description: message, variant: "destructive" });
+    }
+  };
+
   return (
     <div className="flex flex-col h-full gap-4 overflow-hidden">
+      {/* Withdraw button + Payout method pill */}
+      <div className="flex items-center justify-end gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8 gap-1.5 text-xs border-gray-200 shadow-sm"
+          onClick={() => setWithdrawOpen(true)}
+          disabled={withdrawableBalance <= 0 || !hasPayoutMethod}
+        >
+          <ArrowDownRight className="h-3.5 w-3.5" />
+          Withdraw
+        </Button>
+        <div className="inline-flex items-center gap-2 rounded-full bg-gray-100 px-3 py-1 text-xs">
+          <Wallet className="h-3.5 w-3.5 text-gray-500" />
+          <span className="text-gray-600">Payout method</span>
+          {hasPayoutMethod ? (
+            <span className="font-semibold text-gray-900">
+              {payoutMethodLabel}
+            </span>
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-6 px-2 text-xs font-semibold text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+              onClick={() => setShowPayoutOnboarding(true)}
+            >
+              Connect payout method
+            </Button>
+          )}
+        </div>
+      </div>
+
       {/* Pending payouts banner */}
       {pendingLines.length > 0 && (
         <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-center gap-3">
@@ -286,12 +429,66 @@ export function FreelancerEconomyDashboard({
         </div>
       )}
 
-      {/* Earnings chart */}
+      {/* Earnings chart + Withdraw list side by side */}
       {can("wallet_view_chart") && (
-        <EarningsChart
-          payoutLines={walletPayoutLines}
-          fallbackTaskEarnings={fallbackTaskEarnings}
-        />
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,0.3fr)] gap-4">
+          <EarningsChart
+            payoutLines={walletPayoutLines}
+            fallbackTaskEarnings={fallbackTaskEarnings}
+          />
+
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex flex-col">
+            <div className="px-6 py-5 flex items-center justify-between border-b border-gray-100">
+              <div className="flex items-center gap-3">
+                <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
+                  <Wallet size={16} className="text-muted-foreground" />
+                </div>
+                <div>
+                  <h3 className="text-base font-semibold">Withdraw History</h3>
+                  <p className="text-xs text-muted-foreground">Recent withdrawals from your wallet</p>
+                </div>
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto">
+              {recentWithdrawals.length === 0 ? (
+                <div className="px-6 py-8 text-sm text-gray-500">
+                  No withdrawals yet.
+                </div>
+              ) : (
+                <div className="px-2 pb-2">
+                  <Table>
+                    <TableHeader className="[&_tr]:border-b-0">
+                      <TableRow className="bg-muted/50">
+                        <TableHead>Amount</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Date</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody className="[&_tr]:border-0">
+                      {recentWithdrawals.map((tx) => (
+                        <TableRow key={tx.id}>
+                          <TableCell className="text-sm font-medium text-gray-900">
+                            {formatCurrency(tx.amount, currency)}
+                          </TableCell>
+                          <TableCell className="text-sm capitalize text-gray-700">
+                            {(tx.status ?? "pending").toString().replace(/_/g, " ")}
+                          </TableCell>
+                          <TableCell className="text-sm text-gray-500">
+                            {new Date(tx.date).toLocaleDateString("en-US", {
+                              month: "short",
+                              day: "numeric",
+                              year: "numeric",
+                            })}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Tasks breakdown + Payment history — side by side */}
@@ -306,7 +503,7 @@ export function FreelancerEconomyDashboard({
                 <div>
                   <h3 className="text-base font-semibold">Completed Tasks</h3>
                   <p className="text-xs text-muted-foreground">
-                    {tasksWithEarnings.length} task{tasksWithEarnings.length !== 1 ? "s" : ""} &middot;{" "}
+                    {tasksWithEarnings.length} task{tasksWithEarnings.length !== 1 ? "s" : ""} ·{" "}
                     {formatCurrency(periodTaskTotal, currency)} earned
                   </p>
                 </div>
@@ -319,38 +516,57 @@ export function FreelancerEconomyDashboard({
                   <p className="text-sm text-gray-500">No completed tasks in this period</p>
                 </div>
               ) : (
-                <div className="divide-y divide-gray-100">
-                  {tasksWithEarnings.map((task) => (
-                    <div
-                      key={task.id}
-                      className="px-6 py-3.5 flex items-center justify-between hover:bg-gray-50 cursor-pointer transition-colors"
-                      onClick={() => onViewVideo(task.id)}
-                    >
-                      <div>
-                        <p className="text-sm font-medium text-gray-900">{task.title}</p>
-                        <p className="text-xs text-gray-500">
-                          {new Date(task.completedAt).toLocaleDateString("en-US", {
-                            month: "short",
-                            day: "numeric",
-                            year: "numeric",
-                          })}
-                        </p>
-                      </div>
-                      <p className="text-sm font-medium text-gray-900 flex items-center gap-1">
-                        {task.amount > 0 ? formatCurrency(task.amount, currency) : "—"}
-                        {task.isPendingApproval && (
-                          <span className="text-xs font-semibold text-amber-600">
-                            (pending)
-                          </span>
-                        )}
-                        {!task.isPendingApproval && task.isAwaitingClaim && (
-                          <span className="text-xs font-semibold text-violet-700">
-                            (Awaiting claim)
-                          </span>
-                        )}
-                      </p>
-                    </div>
-                  ))}
+                <div className="px-2 pb-2">
+                  <Table>
+                    <TableHeader className="[&_tr]:border-b-0">
+                      <TableRow className="bg-muted/50">
+                        <TableHead>Project</TableHead>
+                        <TableHead className="text-right">Amount</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Date</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody className="[&_tr]:border-0">
+                      {tasksWithEarnings.map((task) => (
+                        <TableRow
+                          key={task.id}
+                          className="cursor-pointer hover:bg-transparent"
+                          onClick={() => onViewVideo(task.id)}
+                        >
+                          <TableCell className="text-sm font-medium text-gray-900">
+                            {task.title}
+                          </TableCell>
+                          <TableCell className="text-right text-sm font-medium text-gray-900">
+                            {task.amount > 0 ? formatCurrency(task.amount, currency) : "—"}
+                          </TableCell>
+                          <TableCell className="text-sm">
+                            {task.isPendingApproval && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium text-amber-700 bg-amber-100">
+                                Pending
+                              </span>
+                            )}
+                            {!task.isPendingApproval && task.isAwaitingClaim && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium text-violet-700 bg-violet-100">
+                                Awaiting claim
+                              </span>
+                            )}
+                            {!task.isPendingApproval && !task.isAwaitingClaim && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium text-gray-800 bg-gray-100">
+                                Paid
+                              </span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-sm text-gray-500">
+                            {new Date(task.completedAt).toLocaleDateString("en-US", {
+                              month: "short",
+                              day: "numeric",
+                              year: "numeric",
+                            })}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 </div>
               )}
             </div>
@@ -420,12 +636,31 @@ export function FreelancerEconomyDashboard({
                   onViewVideo={onViewVideo}
                   showActions={false}
                   viewType="history"
+                  borderless={true}
+                  hideFreelancerColumn={true}
                 />
               )}
             </div>
           </div>
         )}
       </div>
+
+      <WithdrawModal
+        isOpen={withdrawOpen}
+        onClose={() => setWithdrawOpen(false)}
+        onSubmit={handleWithdraw}
+        walletBalance={withdrawableBalance}
+      />
+
+      <FreelancerOnboardingModal
+        open={showPayoutOnboarding}
+        token=""
+        projectName={null}
+        initialStatus={{ steps: { name: true, avatar: true, bankDetails: Boolean(wallet?.payout_method) } }}
+        initialStep={3}
+        onComplete={() => setShowPayoutOnboarding(false)}
+        onAcceptInvitation={async () => { }}
+      />
     </div>
   );
 }

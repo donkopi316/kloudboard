@@ -125,6 +125,10 @@ export interface FreelancerWalletSummary {
   paid_this_month: number;
   total_lifetime_paid: number;
   currency: string;
+  /** Optional: primary payout method associated with the freelancer account (e.g. bank, paypal, venmo, cashapp). */
+  payout_method?: string | null;
+  /** Optional: raw payout details payload from backend (shape may vary by method). */
+  payout_details?: Record<string, unknown> | null;
 }
 
 export interface PayoutFilters {

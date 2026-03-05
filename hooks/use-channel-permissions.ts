@@ -23,7 +23,7 @@ function isChannelMemberPermissionsTableMissing(): boolean {
 function setChannelMemberPermissionsTableMissing(): void {
   try {
     if (typeof window !== "undefined") sessionStorage.setItem(STORAGE_KEY, "1");
-  } catch {}
+  } catch { }
 }
 
 /** Set to true to skip the channel_member_permissions fetch (table often missing in schema). No 404s. */
@@ -150,6 +150,8 @@ export function useChannelPermissions({
 
       const existing = memberOverrides.find(o => o.user_id === targetUserId);
       const newPermissions = { ...(existing?.permissions || {}), [key]: value };
+      const skipWrites =
+        SKIP_CHANNEL_MEMBER_PERMISSIONS_FETCH || isChannelMemberPermissionsTableMissing();
 
       // Optimistic update
       setMemberOverrides(prev => {
@@ -163,6 +165,12 @@ export function useChannelPermissions({
       });
 
       try {
+        // If this feature is disabled or the table is known missing,
+        // don't attempt any Supabase writes (avoids 404s from channel_member_permissions).
+        if (skipWrites) {
+          return;
+        }
+
         if (existing?.id) {
           const { error } = await supabase
             .from("channel_member_permissions")
@@ -210,6 +218,8 @@ export function useChannelPermissions({
       if (!channelId) return;
 
       const existing = memberOverrides.find(o => o.user_id === targetUserId);
+      const skipWrites =
+        SKIP_CHANNEL_MEMBER_PERMISSIONS_FETCH || isChannelMemberPermissionsTableMissing();
 
       // Optimistic update
       setMemberOverrides(prev => {
@@ -223,6 +233,12 @@ export function useChannelPermissions({
       });
 
       try {
+        // If this feature is disabled or the table is known missing,
+        // don't attempt any Supabase writes (avoids 404s from channel_member_permissions).
+        if (skipWrites) {
+          return;
+        }
+
         if (existing?.id) {
           const { error } = await supabase
             .from("channel_member_permissions")

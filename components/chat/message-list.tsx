@@ -786,6 +786,9 @@ const reactionsCache = new Map<
 >();
 const CACHE_TTL = 30000;
 
+// Debounce window for rapid reaction toggles on the same message/emoji
+const REACTION_DEBOUNCE_MS = 250;
+
 const bulkReactionsCache = new Map<
   string,
   { data: Record<string, ReactionGroup[]>; timestamp: number }
@@ -1199,6 +1202,11 @@ function MessageItem({
   const [addedToBoard, setAddedToBoard] = useState<string | null>(null);
   const { toast } = useToast();
 
+  // Track the last time we sent a reaction toggle for each emoji on this message
+  const [lastReactionSentAt, setLastReactionSentAt] = useState<
+    Record<string, number>
+  >({});
+
   useEffect(() => {
     setIsPinned(initialIsPinned);
   }, [initialIsPinned]);
@@ -1245,15 +1253,29 @@ function MessageItem({
         const response = await apiFetch(
           `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/reactions`,
         );
-        if (response.ok) {
-          const data = await response.json();
-          const grouped = data.grouped || [];
-          setReactions(grouped);
+        if (!response.ok) {
+          return;
+        }
+        const data = await response.json();
+        const grouped = (data.grouped || []) as ReactionGroup[];
+        // If we have local optimistic state that is newer than the server cache,
+        // prefer the local version to avoid flicker.
+        setReactions((current) => {
+          const currentTotal = current.reduce(
+            (sum, r) => sum + r.count,
+            0,
+          );
+          const serverTotal = grouped.reduce(
+            (sum, r) => sum + r.count,
+            0,
+          );
+          const next = serverTotal >= currentTotal ? grouped : current;
           reactionsCache.set(cacheKey, {
-            data: grouped,
+            data: next,
             timestamp: Date.now(),
           });
-        }
+          return next;
+        });
       } catch (error) {
         console.error("Error fetching reactions:", error);
       }
@@ -1262,6 +1284,13 @@ function MessageItem({
   );
 
   const handleAddReaction = async (emoji: string) => {
+    const now = Date.now();
+    const lastSent = lastReactionSentAt[emoji];
+    if (lastSent && now - lastSent < REACTION_DEBOUNCE_MS) {
+      return;
+    }
+    setLastReactionSentAt((prev) => ({ ...prev, [emoji]: now }));
+
     const existingReaction = reactions.find(
       (r) => r.emoji === emoji && r.hasReacted,
     );
@@ -1310,6 +1339,8 @@ function MessageItem({
             description: error.error || "Failed to remove reaction",
             variant: "destructive",
           });
+          // On hard error, immediately resync from server
+          fetchReactions(true);
         }
       } else {
         const res = await apiFetch(
@@ -1328,9 +1359,9 @@ function MessageItem({
             description: error.error || "Failed to add reaction",
             variant: "destructive",
           });
+          fetchReactions(true);
         }
       }
-      fetchReactions(true);
     } catch (error) {
       console.error("Error toggling reaction:", error);
       toast({
