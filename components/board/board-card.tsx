@@ -69,16 +69,16 @@ export function BoardCard({ board, onSelect, onSettings, members = [], stats }: 
       tabIndex={0}
       onClick={() => onSelect(board.id)}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(board.id); } }}
-      className="text-left w-full rounded-lg border border-[#E4E7EB] hover:border-gray-300 hover:shadow-md transition-all duration-150 group bg-white overflow-hidden cursor-pointer"
+      className="text-left w-full h-full rounded-lg border border-[#E4E7EB] hover:border-gray-300 hover:shadow-md transition-all duration-150 group bg-white overflow-hidden cursor-pointer"
     >
-      <div className="flex">
+      <div className="flex h-full">
         {/* Color accent strip */}
         <div
           className="w-[3px] shrink-0 self-stretch rounded-l-lg"
           style={{ backgroundColor: color }}
         />
 
-        <div className="flex-1 min-w-0 px-3.5 py-3">
+        <div className="flex-1 min-w-0 px-3.5 py-3 flex flex-col">
           {/* Title row */}
           <div className="flex items-center gap-2">
             <h3 className="text-[13px] font-semibold text-gray-900 truncate flex-1 min-w-0">
@@ -155,7 +155,7 @@ export function BoardCard({ board, onSelect, onSettings, members = [], stats }: 
           ) : null}
 
           {/* Bottom row: avatars + timestamp */}
-          <div className="flex items-center justify-between mt-3">
+          <div className="flex items-center justify-between mt-auto pt-3">
             {members.length > 0 ? (
               <div className="flex -space-x-1.5">
                 {visibleMembers.map((member, i) => (

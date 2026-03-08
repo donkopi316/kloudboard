@@ -34,10 +34,11 @@ export class ProfileOnboardingService {
     return data.avatar_url || data.url || null;
   }
 
-  async updateName(fullName: string): Promise<void> {
+  async updateName(firstName: string, lastName: string): Promise<void> {
+    const fullName = [firstName, lastName].filter(Boolean).join(" ");
     const supabase = createClient();
     const { error } = await supabase.auth.updateUser({
-      data: { full_name: fullName },
+      data: { full_name: fullName, first_name: firstName, last_name: lastName },
     });
     if (error) throw error;
   }
@@ -52,7 +53,7 @@ export class ProfileOnboardingService {
     }
 
     // Update name via Supabase
-    await this.updateName(formData.fullName);
+    await this.updateName(formData.firstName, formData.lastName);
 
     // Build payload — timezone + availability always included
     const payload: Record<string, any> = {

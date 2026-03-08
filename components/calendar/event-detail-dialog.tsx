@@ -113,9 +113,9 @@ export function EventDetailDialog({
     };
 
     const getNavigationTarget = () => {
-        if (isDeadline) return `/dashboard/board?video=${event.id}`;
-        if (isExpense) return '/dashboard/economy?tab=expenses';
-        if (isSubscription) return '/dashboard/economy?tab=subscriptions';
+        if (isDeadline) return `/board?video=${event.id}`;
+        if (isExpense) return '/economy?tab=expenses';
+        if (isSubscription) return '/economy?tab=subscriptions';
         return null;
     };
 

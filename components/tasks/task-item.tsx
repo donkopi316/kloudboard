@@ -8,6 +8,7 @@ import { AvatarImage } from "@/components/ui/avatar-image";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { format } from "date-fns";
+import { useToast } from "@/hooks/use-toast";
 import type { TaskListMember } from "./task-list";
 import { memberDisplayName } from "./task-list";
 
@@ -34,6 +35,7 @@ interface TaskItemProps {
 }
 
 export function TaskItem({ task, onToggle, onDelete, onEdit, members = [], currentUserId = "" }: TaskItemProps) {
+  const { toast } = useToast();
   const isOverdue = task.deadline && !task.completed && new Date(task.deadline + "T00:00:00") < new Date(new Date().toDateString());
   const [editing, setEditing] = useState(false);
   const [editTitle, setEditTitle] = useState(task.title);
@@ -242,7 +244,12 @@ export function TaskItem({ task, onToggle, onDelete, onEdit, members = [], curre
   return (
     <div className="group flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors hover:bg-gray-50">
       <button
-        onClick={() => onToggle(task.id)}
+        onClick={() => {
+          if (!task.completed) {
+            toast({ title: "Task completed", description: task.title });
+          }
+          onToggle(task.id);
+        }}
         className={cn(
           "shrink-0 h-[18px] w-[18px] rounded-full border-2 flex items-center justify-center transition-colors",
           task.completed

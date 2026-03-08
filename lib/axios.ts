@@ -230,8 +230,6 @@ normalCall.interceptors.request.use(
     const url = req.url || "";
     const isAuthEndpoint =
       url.includes("/auth/signin") || url.includes("/auth/signup");
-    const isBetaStatus = url.includes("/beta/status");
-
     if (isAuthEndpoint) {
       if (!backendBaseUrl) {
         return Promise.reject(
@@ -248,14 +246,6 @@ normalCall.interceptors.request.use(
         return Promise.reject(new axios.CanceledError("Duplicate request"));
       }
       pendingRequests.set(requestKey, true);
-      return req;
-    }
-
-    if (isBetaStatus) {
-      if (req.headers) {
-        delete req.headers.Authorization;
-        delete req.headers.authorization;
-      }
       return req;
     }
 
@@ -326,10 +316,6 @@ normalCall.interceptors.response.use(
     if (error.config?.url?.includes("/auth/")) {
       const requestKey = generateRequestKey(error.config);
       pendingRequests.delete(requestKey);
-    }
-
-    if (error.config?.url?.includes("/beta/status")) {
-      return Promise.reject(error);
     }
 
     if (error.response?.status === 401) {

@@ -1,0 +1,866 @@
+"use client";
+
+export const dynamic = "force-dynamic";
+
+import { useEffect, useState, useCallback, useRef, useMemo } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { getSafeSession } from "@/lib/supabase/client";
+import { DocumentEditor } from "@/components/drive/document-editor";
+import { DocumentTabsSidebar } from "@/components/drive/document-tabs-sidebar";
+import { ShareDocumentModal } from "@/components/drive/share-document-modal";
+import {
+  migrateToTabbedFormat,
+  findTab,
+  countTabs,
+  updateTabContent,
+  removeTab,
+  duplicateTab,
+  createTab,
+  extractHeadings,
+  type TabbedDocumentContent,
+  type DocumentTab,
+} from "@/lib/types/document-tabs.types";
+import {
+  Loader2,
+  Share2,
+  AlertCircle,
+  FileDown,
+  Trash2,
+  Menu,
+  MoreHorizontal,
+  MessageSquareText,
+  Pencil,
+  Undo,
+  Redo,
+} from "lucide-react";
+import Link from "next/link";
+import Image from "next/image";
+import { DocEditorSkeleton } from "@/components/skeletons/doc-editor-skeleton";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/contexts/auth-context";
+import { useSidebar } from "@/contexts/sidebar-context";
+import { ClientOnly } from "@/components/ui/client-only";
+import { GlobalInbox } from "@/components/notifications/global-inbox";
+import { CommentsPanel } from "@/components/drive/comments-panel";
+import { useAiPanel } from "@/contexts/ai-panel-context";
+
+function findFirstTab(tabs: DocumentTab[]): DocumentTab | null {
+  if (tabs.length === 0) return null;
+  return tabs[0];
+}
+
+interface DriveFile {
+  id: string;
+  name: string;
+  document_content: any;
+  project_id: string;
+  mime_type: string;
+  updated_at: string;
+}
+
+export default function DocumentPage() {
+  const params = useParams();
+  const router = useRouter();
+  const { toast } = useToast();
+  const { collapsed, setCollapsed } = useSidebar();
+
+  const projectId = params.projectId as string;
+  const fileId = params.fileId as string;
+
+  const [file, setFile] = useState<DriveFile | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saveStatus, setSaveStatus] = useState<"idle" | "pending" | "saving" | "saved" | "error">("idle");
+  const [lastSaved, setLastSaved] = useState<Date | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
+  const [documentName, setDocumentName] = useState("");
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const aiPanel = useAiPanel();
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [savingOverlayOpen, setSavingOverlayOpen] = useState(false);
+  const [pendingNavigation, setPendingNavigation] = useState<string | null>(null);
+  const [saveCompleted, setSaveCompleted] = useState(false);
+  const editorRef = useRef<{ getHTML: () => string } | null>(null);
+  const [tabbedContent, setTabbedContent] = useState<TabbedDocumentContent | null>(null);
+  const [activeTabId, setActiveTabId] = useState<string>("");
+  const [teamMembers, setTeamMembers] = useState<Array<{ id: string; user_id: string; email?: string; full_name?: string; avatar_url?: string | null }>>([]);
+  const { user: authUser } = useAuth();
+
+  // Auto-collapse sidebar on mount, restore on unmount
+  useEffect(() => {
+    setCollapsed(true);
+    return () => {
+      setCollapsed(false);
+      // Clear editor ref when leaving the doc page
+      aiPanel.editorRef.current = null;
+    };
+  }, [setCollapsed, aiPanel.editorRef]);
+
+  useEffect(() => {
+    if (authUser?.id) {
+      setCurrentUserId(authUser.id);
+    }
+  }, [authUser]);
+
+  // Fetch team members for @mention in comments
+  useEffect(() => {
+    async function loadTeamMembers() {
+      try {
+        const session = await getSafeSession();
+        const headers: HeadersInit = {};
+        if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+
+        const res = await fetch(`/api/projects/${projectId}/team`, {
+          credentials: "include",
+          headers,
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const mapped = (data.members || []).map((m: any) => ({
+          id: m.id,
+          user_id: m.user_id || m.id,
+          email: m.email ?? "",
+          full_name: m.full_name || m.name || null,
+          avatar_url: m.avatar_url || null,
+        }));
+        setTeamMembers(mapped);
+      } catch {
+        // Non-critical
+      }
+    }
+    loadTeamMembers();
+  }, [projectId]);
+
+  useEffect(() => {
+    async function loadDocument() {
+      try {
+        const session = await getSafeSession();
+        const headers: HeadersInit = { "Content-Type": "application/json" };
+        if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+
+        const res = await fetch(`/api/projects/${projectId}/drive/files/${fileId}`, {
+          credentials: "include",
+          headers,
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || `Failed to load (${res.status})`);
+        }
+        const { file: data } = await res.json();
+        setFile(data);
+        setDocumentName(data.name.replace(/\.(doc|docx|kloudboard)$/i, ""));
+        setLastSaved(new Date(data.updated_at));
+
+        // Migrate to tabbed format
+        const tabbed = migrateToTabbedFormat(data.document_content);
+        setTabbedContent(tabbed);
+        setActiveTabId(tabbed.activeTabId);
+      } catch (error) {
+        console.error("Error loading document:", error);
+        toast({
+          title: "Error loading document",
+          variant: "destructive",
+        });
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadDocument();
+  }, [fileId, projectId, toast]);
+
+  const saveTabbedContent = useCallback(async (tabbed: TabbedDocumentContent) => {
+    if (!file) return;
+
+    try {
+      const session = await getSafeSession();
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+
+      const res = await fetch(`/api/projects/${projectId}/drive/files/${fileId}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({ document_content: tabbed }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to save");
+      }
+      setLastSaved(new Date());
+    } catch (error) {
+      console.error("Error saving document:", error);
+      toast({
+        title: "Failed to save",
+        description: "Your changes may not be saved. Please try again.",
+        variant: "destructive",
+      });
+      throw error;
+    }
+  }, [file, fileId, projectId, toast]);
+
+  // Called by the editor when content changes — updates the active tab's content and saves
+  const tabbedContentRef = useRef(tabbedContent);
+  useEffect(() => { tabbedContentRef.current = tabbedContent; }, [tabbedContent]);
+
+  const saveContent = useCallback(async (content: any) => {
+    const current = tabbedContentRef.current;
+    if (!current) return;
+
+    const updatedTabs = updateTabContent(current.tabs, activeTabId, content);
+    const updated: TabbedDocumentContent = { ...current, tabs: updatedTabs, activeTabId };
+    setTabbedContent(updated);
+    await saveTabbedContent(updated);
+  }, [activeTabId, saveTabbedContent]);
+
+  const handleSaveStatusChange = useCallback((status: "idle" | "pending" | "saving" | "saved" | "error") => {
+    setSaveStatus(status);
+  }, []);
+
+  // Derive active tab content and headings
+  const activeTab = useMemo(
+    () => (tabbedContent ? findTab(tabbedContent.tabs, activeTabId) : null),
+    [tabbedContent, activeTabId],
+  );
+  const activeContent = activeTab?.content;
+  const headings = useMemo(() => extractHeadings(activeContent), [activeContent]);
+  const totalTabCount = useMemo(
+    () => (tabbedContent ? countTabs(tabbedContent.tabs) : 0),
+    [tabbedContent],
+  );
+
+  // Helper to update tabs + persist
+  const updateAndSave = useCallback((updater: (prev: TabbedDocumentContent) => TabbedDocumentContent) => {
+    setTabbedContent((prev) => {
+      if (!prev) return prev;
+      const next = updater(prev);
+      saveTabbedContent(next);
+      return next;
+    });
+  }, [saveTabbedContent]);
+
+  // --- Tab operations ---
+  const handleSelectTab = useCallback((tabId: string) => {
+    if (tabId === activeTabId) return;
+    setActiveTabId(tabId);
+    updateAndSave((prev) => ({ ...prev, activeTabId: tabId }));
+  }, [activeTabId, updateAndSave]);
+
+  const handleAddTab = useCallback(() => {
+    const newTab = createTab(`Tab ${totalTabCount + 1}`);
+    updateAndSave((prev) => ({
+      ...prev,
+      tabs: [...prev.tabs, newTab],
+      activeTabId: newTab.id,
+    }));
+    setActiveTabId(newTab.id);
+  }, [totalTabCount, updateAndSave]);
+
+  const handleAddSubtab = useCallback((parentId: string) => {
+    const newTab = createTab("Subtab");
+    updateAndSave((prev) => {
+      const addChild = (tabs: DocumentTab[]): DocumentTab[] =>
+        tabs.map((t) =>
+          t.id === parentId
+            ? { ...t, children: [...t.children, newTab], collapsed: false }
+            : { ...t, children: addChild(t.children) },
+        );
+      return { ...prev, tabs: addChild(prev.tabs), activeTabId: newTab.id };
+    });
+    setActiveTabId(newTab.id);
+  }, [updateAndSave]);
+
+  const handleRenameTab = useCallback((tabId: string, newName: string) => {
+    updateAndSave((prev) => {
+      const rename = (tabs: DocumentTab[]): DocumentTab[] =>
+        tabs.map((t) =>
+          t.id === tabId
+            ? { ...t, name: newName }
+            : { ...t, children: rename(t.children) },
+        );
+      return { ...prev, tabs: rename(prev.tabs) };
+    });
+  }, [updateAndSave]);
+
+  const handleDuplicateTab = useCallback((tabId: string) => {
+    updateAndSave((prev) => {
+      const insertDuplicate = (tabs: DocumentTab[]): DocumentTab[] => {
+        const result: DocumentTab[] = [];
+        for (const tab of tabs) {
+          result.push({ ...tab, children: insertDuplicate(tab.children) });
+          if (tab.id === tabId) {
+            result.push(duplicateTab(tab));
+          }
+        }
+        return result;
+      };
+      return { ...prev, tabs: insertDuplicate(prev.tabs) };
+    });
+  }, [updateAndSave]);
+
+  const handleDeleteTab = useCallback((tabId: string) => {
+    if (totalTabCount <= 1) return;
+
+    updateAndSave((prev) => {
+      const newTabs = removeTab(prev.tabs, tabId);
+      // If we deleted the active tab, pick the first tab
+      let newActiveId = prev.activeTabId;
+      if (prev.activeTabId === tabId) {
+        const firstTab = findFirstTab(newTabs);
+        newActiveId = firstTab?.id || "";
+      }
+      return { ...prev, tabs: newTabs, activeTabId: newActiveId };
+    });
+
+    if (activeTabId === tabId) {
+      setTabbedContent((prev) => {
+        if (!prev) return prev;
+        const firstTab = findFirstTab(prev.tabs);
+        if (firstTab) setActiveTabId(firstTab.id);
+        return prev;
+      });
+    }
+  }, [totalTabCount, activeTabId, updateAndSave]);
+
+  const handleMoveTab = useCallback((tabId: string, direction: "up" | "down") => {
+    updateAndSave((prev) => {
+      const move = (tabs: DocumentTab[]): DocumentTab[] => {
+        const idx = tabs.findIndex((t) => t.id === tabId);
+        if (idx !== -1) {
+          const swapIdx = direction === "up" ? idx - 1 : idx + 1;
+          if (swapIdx < 0 || swapIdx >= tabs.length) return tabs;
+          const result = [...tabs];
+          [result[idx], result[swapIdx]] = [result[swapIdx], result[idx]];
+          return result;
+        }
+        return tabs.map((t) => ({ ...t, children: move(t.children) }));
+      };
+      return { ...prev, tabs: move(prev.tabs) };
+    });
+  }, [updateAndSave]);
+
+  const handleToggleCollapse = useCallback((tabId: string) => {
+    updateAndSave((prev) => {
+      const toggle = (tabs: DocumentTab[]): DocumentTab[] =>
+        tabs.map((t) =>
+          t.id === tabId
+            ? { ...t, collapsed: !t.collapsed }
+            : { ...t, children: toggle(t.children) },
+        );
+      return { ...prev, tabs: toggle(prev.tabs) };
+    });
+  }, [updateAndSave]);
+
+  const downloadAsPDF = useCallback(async () => {
+    toast({ title: "Preparing PDF...", description: "This may take a moment" });
+
+    const editorElement = document.querySelector('.ProseMirror') as HTMLElement;
+    if (!editorElement) {
+      toast({ title: "Error", description: "Could not find document content", variant: "destructive" });
+      return;
+    }
+
+    try {
+      const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
+        import('html2canvas'),
+        import('jspdf'),
+      ]);
+
+      const canvas = await html2canvas(editorElement, {
+        useCORS: true,
+        logging: false,
+        backgroundColor: '#ffffff',
+      } as any);
+
+      const imgWidth = 210;
+      const pageHeight = 297;
+      const imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+      const pdf = new jsPDF('p', 'mm', 'a4');
+      let heightLeft = imgHeight;
+      let position = 0;
+
+      pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, position, imgWidth, imgHeight);
+      heightLeft -= pageHeight;
+
+      while (heightLeft > 0) {
+        position = heightLeft - imgHeight;
+        pdf.addPage();
+        pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, position, imgWidth, imgHeight);
+        heightLeft -= pageHeight;
+      }
+
+      pdf.save(`${documentName}.pdf`);
+      toast({ title: "Downloaded", description: `${documentName}.pdf` });
+    } catch (error) {
+      console.error('PDF generation error:', error);
+      toast({ title: "Error", description: "Failed to generate PDF", variant: "destructive" });
+    }
+  }, [documentName, toast]);
+
+  const downloadAsWord = useCallback(async () => {
+    toast({ title: "Preparing Word document..." });
+
+    const editorElement = document.querySelector('.ProseMirror');
+    if (!editorElement) {
+      toast({ title: "Error", description: "Could not find document content", variant: "destructive" });
+      return;
+    }
+
+    const htmlContent = `
+      <!DOCTYPE html>
+      <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">
+        <head>
+          <meta charset="utf-8">
+          <title>${documentName}</title>
+          <style>
+            body { font-family: Arial, sans-serif; }
+            table { border-collapse: collapse; }
+            th, td { border: 1px solid #000; padding: 5px; }
+          </style>
+        </head>
+        <body>
+          ${editorElement.innerHTML}
+        </body>
+      </html>
+    `;
+
+    const blob = new Blob([htmlContent], { type: 'application/msword' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${documentName}.doc`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    toast({ title: "Downloaded", description: `${documentName}.doc` });
+  }, [documentName, toast]);
+
+  const deleteDocument = useCallback(async () => {
+    if (deleteConfirmText !== "DELETE") return;
+
+    setIsDeleting(true);
+    try {
+      const session = await getSafeSession();
+      const headers: HeadersInit = {};
+      if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+
+      const res = await fetch(`/api/projects/${projectId}/drive/files/${fileId}`, {
+        method: "DELETE",
+        credentials: "include",
+        headers,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to delete");
+      }
+
+      toast({ title: "Document deleted" });
+      router.push(`/projects/${projectId}/drive`);
+    } catch (error) {
+      console.error("Error deleting document:", error);
+      toast({ title: "Failed to delete", variant: "destructive" });
+    } finally {
+      setIsDeleting(false);
+      setDeleteDialogOpen(false);
+    }
+  }, [deleteConfirmText, fileId, projectId, router, toast]);
+
+  const saveName = async () => {
+    if (!file || !documentName.trim()) return;
+
+    const newName = documentName.trim() + ".kloudboard";
+    if (newName === file.name) {
+      setIsEditing(false);
+      return;
+    }
+
+    try {
+      const session = await getSafeSession();
+      const headers: HeadersInit = { "Content-Type": "application/json" };
+      if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+
+      const res = await fetch(`/api/projects/${projectId}/drive/files/${fileId}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({ name: newName }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to rename");
+      }
+      setFile({ ...file, name: newName });
+      setIsEditing(false);
+      toast({ title: "Document renamed" });
+    } catch (error) {
+      console.error("Error renaming document:", error);
+      toast({
+        title: "Failed to rename",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const hasUnsavedChanges = saveStatus === "pending" || saveStatus === "saving" || saveStatus === "error";
+
+  const navigateWithGuard = useCallback((href: string) => {
+    if (hasUnsavedChanges) {
+      setPendingNavigation(href);
+      setSavingOverlayOpen(true);
+      setSaveCompleted(false);
+    } else {
+      router.push(href);
+    }
+  }, [hasUnsavedChanges, router]);
+
+  // Auto-navigate once save completes while overlay is open
+  useEffect(() => {
+    if (savingOverlayOpen && pendingNavigation && saveStatus === "saved") {
+      setSaveCompleted(true);
+      const timeout = setTimeout(() => {
+        setSavingOverlayOpen(false);
+        router.push(pendingNavigation);
+        setPendingNavigation(null);
+        setSaveCompleted(false);
+      }, 600);
+      return () => clearTimeout(timeout);
+    }
+  }, [savingOverlayOpen, pendingNavigation, saveStatus, router]);
+
+  if (loading) {
+    return <DocEditorSkeleton />;
+  }
+
+  if (!file) {
+    return (
+      <div className="h-full w-full flex flex-col overflow-hidden bg-white">
+        <div className="flex-1 flex flex-col items-center justify-center">
+          <p className="text-muted-foreground mb-4">Document not found</p>
+          <Button variant="outline" onClick={() => router.back()}>
+            Go Back
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const saveIndicator = (
+    <span className="flex items-center gap-1 shrink-0 text-xs">
+      {saveStatus === "saving" && (
+        <span className="flex items-center gap-1 text-gray-400">
+          <Loader2 className="h-3 w-3 animate-spin" />
+          Syncing to Drive...
+        </span>
+      )}
+      {(saveStatus === "saved" || (saveStatus === "idle" && lastSaved)) && (
+        <span className="text-gray-400">Synced to Drive</span>
+      )}
+      {saveStatus === "error" && (
+        <span className="flex items-center gap-1 text-red-500">
+          <AlertCircle className="h-3 w-3" />
+          Failed
+        </span>
+      )}
+    </span>
+  );
+
+  return (
+    <div className="h-full w-full flex flex-col overflow-hidden bg-white">
+      {/* Header */}
+      <header className="flex-shrink-0 bg-white border-b border-[#E4E7EB]">
+        <div className="h-12 px-3 flex items-center">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            {/* Menu toggle */}
+            <button
+              onClick={() => setCollapsed(!collapsed)}
+              className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-gray-100 transition-colors shrink-0"
+              title={collapsed ? "Show sidebar" : "Hide sidebar"}
+            >
+              <Menu className="h-4 w-4 text-gray-500" />
+            </button>
+
+            {/* Breadcrumb — Drive > DocName (editable) */}
+            <nav className="flex items-center gap-2 text-sm min-w-0">
+              <Link
+                href={`/projects/${projectId}/drive`}
+                className="text-muted-foreground hover:text-foreground transition-colors shrink-0"
+              >
+                Drive
+              </Link>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="shrink-0 text-muted-foreground">
+                <path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+              {isEditing ? (
+                <Input
+                  value={documentName}
+                  onChange={(e) => setDocumentName(e.target.value)}
+                  onBlur={saveName}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") saveName();
+                    if (e.key === "Escape") {
+                      setDocumentName(file.name.replace(/\.(doc|docx|kloudboard)$/i, ""));
+                      setIsEditing(false);
+                    }
+                  }}
+                  className="h-7 w-56 text-sm font-medium px-1.5 py-0 border-gray-300 focus:border-gray-400"
+                  autoFocus
+                />
+              ) : (
+                <button
+                  onClick={() => setIsEditing(true)}
+                  className="text-foreground font-medium hover:bg-gray-100 px-1.5 -mx-0.5 rounded transition-colors truncate max-w-sm"
+                >
+                  {documentName}
+                </button>
+              )}
+            </nav>
+
+            {/* Save indicator */}
+            <span className="text-gray-300 select-none shrink-0">·</span>
+            {saveIndicator}
+          </div>
+
+          {/* Right side actions */}
+          <div className="flex items-center gap-1 shrink-0">
+            <Button
+              variant="ghost"
+              size="icon"
+              className={`h-8 w-8 ${commentsOpen ? "bg-gray-100" : ""}`}
+              title="Comments"
+              onClick={() => setCommentsOpen(!commentsOpen)}
+            >
+              <MessageSquareText className="h-4 w-4" />
+            </Button>
+
+            <Button
+              size="sm"
+              className="gap-1.5 h-8 text-xs bg-gray-900 text-white hover:bg-gray-800 rounded-lg"
+              onClick={() => setShareModalOpen(true)}
+            >
+              <Share2 className="h-3.5 w-3.5" />
+              Share
+            </Button>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" className="h-8 w-8">
+                  <MoreHorizontal className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuItem onSelect={() => document.execCommand("undo")}>
+                  <Undo className="h-4 w-4 mr-2" />
+                  Undo
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => document.execCommand("redo")}>
+                  <Redo className="h-4 w-4 mr-2" />
+                  Redo
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={downloadAsPDF}>
+                  <FileDown className="h-4 w-4 mr-2" />
+                  Download as PDF
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={downloadAsWord}>
+                  <FileDown className="h-4 w-4 mr-2" />
+                  Download as Word
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setIsEditing(true)}>
+                  <Pencil className="h-4 w-4 mr-2" />
+                  Rename
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => setDeleteDialogOpen(true)}
+                  className="text-red-600 focus:text-red-600 focus:bg-red-50"
+                >
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Delete document
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <ClientOnly fallback={<div className="h-8 w-8" />}>
+              <GlobalInbox />
+            </ClientOnly>
+          </div>
+        </div>
+      </header>
+
+      {/* Editor area — tabs sidebar rendered inside editor's scroll area */}
+      <div className="flex-1 overflow-hidden">
+        <DocumentEditor
+          key={activeTabId}
+          initialContent={activeContent}
+          onSave={saveContent}
+          onSaveStatusChange={handleSaveStatusChange}
+          documentId={fileId}
+          currentUserId={currentUserId || undefined}
+          currentUserName={authUser?.full_name || undefined}
+          currentUserAvatar={authUser?.avatar_url || undefined}
+          teamMembers={teamMembers}
+          onEditorReady={(editor) => {
+            aiPanel.editorRef.current = editor;
+          }}
+          onAiPanelTrigger={(ctx) => {
+            aiPanel.setSelectedContext(ctx.text ? ctx : null);
+            aiPanel.open();
+          }}
+          leftPanel={
+            tabbedContent ? (
+              <DocumentTabsSidebar
+                tabs={tabbedContent.tabs}
+                activeTabId={activeTabId}
+                headings={headings}
+                canDeleteTab={totalTabCount > 1}
+                onSelectTab={handleSelectTab}
+                onAddTab={handleAddTab}
+                onAddSubtab={handleAddSubtab}
+                onRenameTab={handleRenameTab}
+                onDuplicateTab={handleDuplicateTab}
+                onDeleteTab={handleDeleteTab}
+                onMoveTab={handleMoveTab}
+                onToggleCollapse={handleToggleCollapse}
+              />
+            ) : undefined
+          }
+          rightPanelOpen={commentsOpen}
+          rightPanel={
+            commentsOpen ? (
+              <CommentsPanel
+                documentId={fileId}
+                onClose={() => setCommentsOpen(false)}
+              />
+            ) : null
+          }
+        />
+      </div>
+
+      <ShareDocumentModal
+        isOpen={shareModalOpen}
+        onClose={() => setShareModalOpen(false)}
+        documentId={fileId}
+        documentName={documentName}
+        projectId={projectId}
+      />
+
+      {savingOverlayOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+          <div className="flex flex-col items-center">
+            <Image
+              src="/logo.png"
+              alt="Saving..."
+              width={80}
+              height={80}
+              className={saveCompleted ? "brightness-0 invert" : "brightness-0 invert opacity-60 animate-pulse"}
+              priority
+            />
+            <p className="mt-4 text-base font-medium tracking-wide text-white/90">
+              {saveCompleted ? "Synced to Drive" : saveStatus === "error" ? "Failed to sync" : "Syncing to Drive..."}
+            </p>
+            {saveStatus === "error" && !saveCompleted && (
+              <div className="flex gap-2 mt-4">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-xs bg-white/10 border-white/20 text-white hover:bg-white/20"
+                  onClick={() => {
+                    setSavingOverlayOpen(false);
+                    setPendingNavigation(null);
+                  }}
+                >
+                  Go back
+                </Button>
+                <Button
+                  size="sm"
+                  className="h-7 text-xs bg-red-600 text-white hover:bg-red-700"
+                  onClick={() => {
+                    setSavingOverlayOpen(false);
+                    if (pendingNavigation) {
+                      router.push(pendingNavigation);
+                      setPendingNavigation(null);
+                    }
+                  }}
+                >
+                  Discard
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+          <AlertDialogHeader className="p-0">
+            <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+              <div className="h-9 w-9 rounded-full bg-red-50 flex items-center justify-center shrink-0">
+                <Trash2 className="h-4 w-4 text-red-600" />
+              </div>
+              <div className="flex-1">
+                <AlertDialogTitle className="text-lg font-semibold text-gray-900">
+                  Delete document
+                </AlertDialogTitle>
+                <AlertDialogDescription className="text-sm text-gray-500">
+                  This will permanently delete &ldquo;{documentName}&rdquo; and all its comments.
+                </AlertDialogDescription>
+              </div>
+            </div>
+          </AlertDialogHeader>
+          <div className="px-5 py-4 space-y-3">
+            <label className="block text-xs font-medium text-gray-700">
+              Type DELETE to confirm
+            </label>
+            <Input
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value.toUpperCase())}
+              placeholder="DELETE"
+              className="font-mono"
+            />
+          </div>
+          <AlertDialogFooter className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2 sm:space-x-0">
+            <AlertDialogCancel onClick={() => setDeleteConfirmText("")} className="mt-0">
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={deleteDocument}
+              disabled={deleteConfirmText !== "DELETE" || isDeleting}
+              className="bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+            >
+              {isDeleting ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                "Delete Document"
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

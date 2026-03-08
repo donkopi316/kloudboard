@@ -79,8 +79,10 @@ interface KanbanColumnProps {
   onDelete?: () => void;
   onVideoStatusChange?: (videoId: string, newStatus: string) => void;
   onVideoComplete?: (videoId: string) => void;
+  onVideoDelete?: (videoId: string) => void;
   isDragging?: boolean;
   activeVideo?: Video | null;
+  isHighlighted?: boolean;
 }
 
 // Ghost card placeholder - clean drop target indicator
@@ -98,7 +100,7 @@ function GhostCard({ video }: { video: Video }) {
   );
 }
 
-export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick, onAddItem, onRename, onDelete, onVideoStatusChange, onVideoComplete, isDragging, activeVideo }: KanbanColumnProps) {
+export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick, onAddItem, onRename, onDelete, onVideoStatusChange, onVideoComplete, onVideoDelete, isDragging, activeVideo, isHighlighted }: KanbanColumnProps) {
   const {
     attributes,
     listeners,
@@ -156,8 +158,8 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
 
   if (isColumnDragging) {
     return (
-      <div ref={setNodeRef} style={columnStyle} className="px-3 flex-shrink-0 self-stretch">
-        <div className="flex flex-col h-full w-[340px] rounded-xl px-2.5 py-2.5 bg-blue-50/60 ring-2 ring-blue-400 ring-inset">
+      <div ref={setNodeRef} style={columnStyle} className="px-3 flex-shrink-0 self-start">
+        <div className="flex flex-col w-[340px] rounded-xl px-2.5 py-2.5 bg-blue-50/60 ring-2 ring-blue-400 ring-inset">
           {/* Header */}
           <div className="flex items-center gap-1.5 mb-2.5">
             <Circle className="h-[14px] w-[14px] text-blue-400 flex-shrink-0 stroke-[2]" />
@@ -169,7 +171,7 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
             </span>
           </div>
           {/* Cards - rendered with reduced opacity */}
-          <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 opacity-50">
+          <div className="space-y-1.5 opacity-50">
             {videos.map((video) => (
               <SortableVideoCard
                 key={video.id}
@@ -181,15 +183,15 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
             ))}
             {videos.length === 0 && (
               <div className="flex items-center justify-center min-h-[100px] rounded-xl border border-dashed border-blue-200 bg-blue-50/30">
-                <span className="text-[11px] text-blue-400">No items</span>
+                <span className="text-[11px] text-blue-400">No cards</span>
               </div>
             )}
           </div>
-          {/* Add item button */}
+          {/* Add card button */}
           {onAddItem && (
             <div className="mt-2 w-full py-2 rounded-lg flex items-center justify-center gap-1.5 text-blue-400 opacity-50">
               <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-              <span className="text-[12px] font-medium">Add item</span>
+              <span className="text-[12px] font-medium">Add card</span>
             </div>
           )}
         </div>
@@ -198,12 +200,14 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
   }
 
   return (
-    <div ref={setNodeRef} style={columnStyle} className="px-3 flex-shrink-0 self-stretch">
+    <div ref={setNodeRef} style={columnStyle} className={`px-3 flex-shrink-0 ${isDragging && !isColumnDragging ? 'self-stretch' : 'self-start'}`}>
       <div
-        className={`flex flex-col h-full w-[340px] rounded-xl px-2.5 py-2.5 transition-all duration-150 ${
-          isOver && isDragging && !isDraggedFromThisColumn
-            ? "bg-gray-100 ring-2 ring-gray-300 ring-inset"
-            : "bg-gray-100/80"
+        className={`flex flex-col w-[340px] rounded-xl px-2.5 py-2.5 transition-all duration-500 ${
+          isHighlighted
+            ? "bg-blue-50/80"
+            : isOver && isDragging && !isDraggedFromThisColumn
+              ? "bg-gray-100 ring-2 ring-gray-300 ring-inset"
+              : "bg-gray-100/80"
         }`}
         onMouseEnter={() => setIsColumnHovered(true)}
         onMouseLeave={() => setIsColumnHovered(false)}
@@ -288,20 +292,17 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
               {onAddItem && (
                 <DropdownMenuItem onClick={() => onAddItem(stage.name)}>
                   <Plus className="h-4 w-4 mr-2" />
-                  Add item
+                  Add card
                 </DropdownMenuItem>
               )}
               {onDelete && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onClick={() => setShowDeleteDialog(true)}
-                    className="text-red-600 focus:text-red-600 focus:bg-red-50"
-                  >
-                    <Trash2 className="h-4 w-4 mr-2" />
-                    Delete column
-                  </DropdownMenuItem>
-                </>
+                <DropdownMenuItem
+                  onClick={() => setShowDeleteDialog(true)}
+                  className="text-red-600 focus:text-red-600 focus:bg-red-50"
+                >
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Delete column
+                </DropdownMenuItem>
               )}
             </DropdownMenuContent>
           </DropdownMenu>
@@ -310,7 +311,7 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
 
       {/* Cards container */}
       <div
-        className="flex-1 min-h-0 overflow-y-auto space-y-1.5 rounded-lg"
+        className="space-y-1.5 rounded-lg"
       >
         {videos.map((video) => (
           <SortableVideoCard
@@ -321,6 +322,7 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
             stages={allStages}
             onStatusChange={(newStatus) => onVideoStatusChange?.(video.id, newStatus)}
             onComplete={onVideoComplete ? () => onVideoComplete(video.id) : undefined}
+            onDelete={onVideoDelete ? () => onVideoDelete(video.id) : undefined}
           />
         ))}
 
@@ -331,12 +333,12 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
 
         {videos.length === 0 && !isOver && (
           <div className="flex items-center justify-center min-h-[100px] rounded-xl border border-dashed border-gray-200 bg-gray-50/50">
-            <span className="text-[11px] text-gray-400">No items</span>
+            <span className="text-[11px] text-gray-400">No cards</span>
           </div>
         )}
       </div>
 
-      {/* Add item button */}
+      {/* Add card button */}
       {onAddItem && (
         <button
           type="button"
@@ -344,7 +346,7 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
           className="mt-2 w-full py-2 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-200/70 flex items-center justify-center gap-1.5 transition-colors flex-shrink-0"
         >
           <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-          <span className="text-[12px] font-medium">Add item</span>
+          <span className="text-[12px] font-medium">Add card</span>
         </button>
       )}
 

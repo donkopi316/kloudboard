@@ -256,18 +256,39 @@ export function useBoardTrackingAnalytics(
     }
 
     // Team performance
+    // Build member lookup from team API + assignee user data from videos
     const memberMap = new Map(team.map((m) => [m.user_id, m]));
+    // Also extract user details from video assignees (more reliable since team API may be incomplete)
+    for (const v of videos) {
+      const assignees = (v as any).assignees || [];
+      for (const a of assignees) {
+        if (a.user_id && a.user && !memberMap.has(a.user_id)) {
+          memberMap.set(a.user_id, {
+            user_id: a.user_id,
+            email: a.user.email || "",
+            full_name: a.user.full_name,
+            avatar_url: a.user.avatar_url,
+          });
+        }
+      }
+    }
+
     const teamStats = new Map<
       string,
       { assigned: number; completed: number; totalDays: number; overdue: number }
     >();
 
     for (const v of videos) {
-      const assignees: string[] =
-        (v as any).assignees?.map((a: any) => a.user_id) || [];
+      const assignees = (v as any).assignees || [];
       if (assignees.length === 0) continue;
 
-      for (const userId of assignees) {
+      // Deduplicate assignee user_ids per video
+      const seen = new Set<string>();
+      for (const a of assignees) {
+        const userId = a.user_id;
+        if (!userId || seen.has(userId)) continue;
+        seen.add(userId);
+
         if (!teamStats.has(userId)) {
           teamStats.set(userId, {
             assigned: 0,
@@ -314,24 +335,18 @@ export function useBoardTrackingAnalytics(
       })
       .sort((a, b) => b.assigned - a.assigned);
 
-    // Bottleneck analysis: estimate avg days per stage for completed videos
+    // Bottleneck analysis: average age of active videos per stage
+    // Shows which stages accumulate the oldest/most stale items
     const bottleneckMap = new Map<string, { totalDays: number; count: number }>();
-    for (const v of allCompleted) {
-      const totalDays =
-        (new Date(v.completed_at!).getTime() -
-          new Date(v.created_at).getTime()) /
-        (1000 * 60 * 60 * 24);
-      // Approximate even distribution across stages
-      const stageCount = stages.length || 1;
-      const perStage = totalDays / stageCount;
-      for (const s of stages) {
-        if (!bottleneckMap.has(s.name)) {
-          bottleneckMap.set(s.name, { totalDays: 0, count: 0 });
-        }
-        const entry = bottleneckMap.get(s.name)!;
-        entry.totalDays += perStage;
-        entry.count++;
+    for (const v of active) {
+      if (!v.status) continue;
+      if (!bottleneckMap.has(v.status)) {
+        bottleneckMap.set(v.status, { totalDays: 0, count: 0 });
       }
+      const entry = bottleneckMap.get(v.status)!;
+      const ageDays = (now.getTime() - new Date(v.created_at).getTime()) / (1000 * 60 * 60 * 24);
+      entry.totalDays += ageDays;
+      entry.count++;
     }
 
     const bottleneckData: BottleneckItem[] = stages

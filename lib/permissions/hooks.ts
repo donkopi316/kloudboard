@@ -203,17 +203,17 @@ export function createPermissionHelpers(
 
 export const PAGE_PERMISSION_MAP: Record<string, PermissionKey> = {
   '/dashboard': 'page_dashboard',
-  '/dashboard/board': 'page_board',
-  '/dashboard/economy': 'page_economy',
-  '/dashboard/expenses': 'page_economy',
-  '/dashboard/income': 'page_economy',
-  '/dashboard/chat': 'page_chat',
-  '/dashboard/team': 'page_team',
-  '/dashboard/settings': 'page_settings',
-  '/dashboard/calendar': 'page_calendar',
-  '/dashboard/drive': 'page_drive',
-  '/dashboard/templates': 'page_templates',
-  '/dashboard/memory': 'page_memory',
+  '/board': 'page_board',
+  '/economy': 'page_economy',
+  '/expenses': 'page_economy',
+  '/income': 'page_economy',
+  '/chat': 'page_chat',
+  '/team': 'page_team',
+  '/settings': 'page_settings',
+  '/calendar': 'page_calendar',
+  '/drive': 'page_drive',
+  '/templates': 'page_templates',
+  '/memory': 'page_memory',
 };
 
 export function getRequiredPermissionForRoute(pathname: string): PermissionKey | null {

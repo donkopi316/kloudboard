@@ -91,10 +91,11 @@ export function OnboardingModal({
       );
 
       toast({
-        title: "🎉 Project Created!",
+        title: "Project Created!",
         description: "Your project is ready. You can now start working.",
       });
 
+      try { localStorage.setItem("showDiscordHighlight", "true"); } catch {}
       onComplete(projectId);
     } catch (error: any) {
       toast({
@@ -205,7 +206,7 @@ export function OnboardingModal({
   const currentStepValid =
     isFirstProject && step <= 2
       ? step === 1
-        ? !!profileData.fullName.trim()
+        ? !!(profileData.firstName.trim() && profileData.lastName.trim())
         : !!profileData.timezone
       : isStepValid(isFirstProject ? step - 2 : step, formData);
 

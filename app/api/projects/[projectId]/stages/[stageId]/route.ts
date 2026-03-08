@@ -1,5 +1,6 @@
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
+import { getAuthUser, verifyProjectAccess } from "@/lib/api/auth";
 
 interface RouteContext {
   params: Promise<{
@@ -8,85 +9,19 @@ interface RouteContext {
   }>;
 }
 
-async function getAuthUser(request: NextRequest, supabase: Awaited<ReturnType<typeof createClient>>) {
-  let user = null;
-  const authHeader = request.headers.get("authorization");
-
-  if (authHeader?.startsWith("Bearer ")) {
-    const token = authHeader.replace("Bearer ", "").trim();
-    try {
-      const { createClient: createSupabaseClient } = await import("@supabase/supabase-js");
-      const supabaseClient = createSupabaseClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-      );
-      const { data: { user: tokenUser }, error: tokenError } = await supabaseClient.auth.getUser(token);
-      if (!tokenError && tokenUser) {
-        user = tokenUser;
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  if (!user) {
-    const { data: { user: cookieUser }, error: authError } = await supabase.auth.getUser();
-    if (authError || !cookieUser) {
-      return null;
-    }
-    user = cookieUser;
-  }
-  return user;
-}
-
-async function verifyProjectAccess(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  projectId: string,
-  userId: string
-) {
-  const { data: project } = await supabase
-    .from("projects")
-    .select("user_id")
-    .eq("id", projectId)
-    .single();
-
-  if (!project) {
-    return { error: NextResponse.json({ error: "Project not found" }, { status: 404 }) };
-  }
-
-  const isOwner =
-    !!project.user_id &&
-    !!userId &&
-    String(project.user_id).toLowerCase().trim() === String(userId).toLowerCase().trim();
-  const { data: membership } = await supabase
-    .from("project_members")
-    .select("id")
-    .eq("project_id", projectId)
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  const isMember = !!membership;
-
-  if (!isOwner && !isMember) {
-    return { error: NextResponse.json({ error: "Not a project member" }, { status: 403 }) };
-  }
-  return { error: null };
-}
-
 export async function PATCH(
   request: NextRequest,
   context: RouteContext
 ) {
   try {
     const { projectId, stageId } = await context.params;
-    const supabase = await createClient();
 
-    const user = await getAuthUser(request, supabase);
+    const user = await getAuthUser(request);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const access = await verifyProjectAccess(supabase, projectId, user.id);
+    const access = await verifyProjectAccess(projectId, user.id);
     if (access.error) return access.error;
 
     const body = await request.json().catch(() => ({}));
@@ -107,13 +42,14 @@ export async function PATCH(
     }
 
     const serviceClient = createServiceClient();
+
     const { data: stage, error: updateError } = await serviceClient
       .from("kanban_stages")
       .update(updates)
       .eq("id", stageId)
       .eq("project_id", projectId)
       .select()
-      .single();
+      .maybeSingle();
 
     if (updateError) {
       console.error("Error updating stage:", updateError);
@@ -121,6 +57,10 @@ export async function PATCH(
         { error: "Failed to update stage" },
         { status: 500 }
       );
+    }
+
+    if (!stage) {
+      return NextResponse.json({ error: "Stage not found" }, { status: 404 });
     }
 
     return NextResponse.json({ stage }, { status: 200 });
@@ -143,22 +83,20 @@ export async function DELETE(
 ) {
   try {
     const { projectId, stageId } = await context.params;
-    const supabase = await createClient();
 
-    const user = await getAuthUser(request, supabase);
+    const user = await getAuthUser(request);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const access = await verifyProjectAccess(supabase, projectId, user.id);
+    const access = await verifyProjectAccess(projectId, user.id);
     if (access.error) return access.error;
 
     const serviceClient = createServiceClient();
     const { error: deleteError } = await serviceClient
       .from("kanban_stages")
       .delete()
-      .eq("id", stageId)
-      .eq("project_id", projectId);
+      .eq("id", stageId);
 
     if (deleteError) {
       console.error("Error deleting stage:", deleteError);

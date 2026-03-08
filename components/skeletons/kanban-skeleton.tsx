@@ -1,9 +1,8 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
-function SkeletonCard({ hasImage }: { hasImage?: boolean }) {
+function SkeletonCard() {
   return (
     <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
-      {hasImage && <Skeleton className="h-[120px] w-full rounded-none" />}
       <div className="px-3 py-2.5 space-y-2">
         <div className="flex items-start gap-2">
           <Skeleton className="h-[14px] w-[14px] rounded-full mt-[3px] shrink-0" />
@@ -20,10 +19,10 @@ function SkeletonCard({ hasImage }: { hasImage?: boolean }) {
 
 export function KanbanSkeleton() {
   const columns = [
-    { cards: [false, false, true] },
-    { cards: [true, false] },
-    { cards: [false, false, false] },
-    { cards: [false] },
+    { cards: 3 },
+    { cards: 2 },
+    { cards: 3 },
+    { cards: 1 },
   ];
 
   return (
@@ -42,8 +41,8 @@ export function KanbanSkeleton() {
 
             {/* Cards */}
             <div className="flex-1 space-y-1.5">
-              {col.cards.map((hasImage, cardIndex) => (
-                <SkeletonCard key={cardIndex} hasImage={hasImage} />
+              {[...Array(col.cards)].map((_, cardIndex) => (
+                <SkeletonCard key={cardIndex} />
               ))}
             </div>
           </div>

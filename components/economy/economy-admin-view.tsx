@@ -82,6 +82,8 @@ interface Expense {
   category_id?: string;
   is_recurring: boolean;
   project_id: string;
+  revenue_share_rule_id?: string | null;
+  source_income_id?: string | null;
 }
 
 interface Category {
@@ -178,6 +180,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
     setIncomeCategories(incomeCatRes.data || []);
     setExpenseCategories(expenseCatRes.data || []);
 
+
     // Fetch social platform revenue
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -207,6 +210,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
 
               const entries: Income[] = [];
               const now = new Date();
+              const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 
               latestByConn.forEach((stat, connId) => {
                 if (!stat.estimated_revenue || stat.estimated_revenue <= 0) return;
@@ -216,19 +220,15 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                 const platformName = PLATFORM_CONFIGS[conn.platform as SocialPlatform]?.name || conn.platform;
                 const monthlyAmount = Math.round((stat.estimated_revenue / 12) * 100) / 100;
 
-                for (let i = 0; i < 12; i++) {
-                  const d = new Date(now.getFullYear(), now.getMonth() - i, 15);
-                  const monthStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-                  entries.push({
-                    id: `platform-${conn.platform}-${monthStr}`,
-                    name: `${platformName} Revenue`,
-                    amount: monthlyAmount,
-                    date: `${monthStr}-15`,
-                    is_recurring: false,
-                    project_id: pid,
-                    _platform: conn.platform,
-                  });
-                }
+                entries.push({
+                  id: `platform-${conn.platform}-${currentMonthStr}`,
+                  name: `${platformName} Revenue`,
+                  amount: monthlyAmount,
+                  date: `${currentMonthStr}-15`,
+                  is_recurring: false,
+                  project_id: pid,
+                  _platform: conn.platform,
+                });
               });
 
               setPlatformIncome(entries);
@@ -735,7 +735,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                   )}
                 </div>
                 <button
-                  onClick={() => router.push("/dashboard/payouts")}
+                  onClick={() => router.push("/payouts")}
                   className="px-5 py-2 border-t border-gray-100 flex items-center justify-center gap-1.5 text-xs font-medium text-gray-500 hover:text-gray-700 hover:bg-gray-50 transition-colors flex-shrink-0"
                 >
                   View All
@@ -819,7 +819,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                   )}
                 </div>
                 <button
-                  onClick={() => router.push("/dashboard/income")}
+                  onClick={() => router.push("/income")}
                   className="px-5 py-2 border-t border-gray-100 flex items-center justify-center gap-1.5 text-xs font-medium text-gray-500 hover:text-gray-700 hover:bg-gray-50 transition-colors flex-shrink-0"
                 >
                   View All
@@ -884,6 +884,11 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-1.5">
                                   <span className="text-xs font-medium truncate">{item.name}</span>
+                                  {item.revenue_share_rule_id && (
+                                    <span className="text-[9px] px-1 py-0.5 rounded font-medium bg-blue-50 text-blue-600">
+                                      Auto
+                                    </span>
+                                  )}
                                   {category && (
                                     <span className="text-[9px] px-1.5 py-0.5 rounded-full font-medium bg-gray-100 text-muted-foreground hidden xl:inline-block">
                                       {category.name}
@@ -901,7 +906,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                   )}
                 </div>
                 <button
-                  onClick={() => router.push("/dashboard/expenses")}
+                  onClick={() => router.push("/expenses")}
                   className="px-5 py-2 border-t border-gray-100 flex items-center justify-center gap-1.5 text-xs font-medium text-gray-500 hover:text-gray-700 hover:bg-gray-50 transition-colors flex-shrink-0"
                 >
                   View All
@@ -937,6 +942,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
         projectId={projectId}
         currentUserId={authUser?.id}
       />
+
 
       {/* Share Screenshot Modal */}
       <Dialog open={shareModalOpen} onOpenChange={(open) => {

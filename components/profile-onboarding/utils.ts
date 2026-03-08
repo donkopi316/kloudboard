@@ -11,7 +11,7 @@ export function isProfileStepValid(
     // Invited: 1=name, 2=timezone+availability, 3=bank details (skippable)
     switch (step) {
       case 1:
-        return !!profileData.fullName.trim();
+        return !!profileData.firstName.trim() && !!profileData.lastName.trim();
       case 2:
         return !!profileData.timezone;
       case 3: {
@@ -47,7 +47,7 @@ export function isProfileStepValid(
 
   switch (step) {
     case 1:
-      return !!profileData.fullName.trim();
+      return !!profileData.firstName.trim() && !!profileData.lastName.trim();
     case 2:
       return !!profileData.timezone;
     case 3:

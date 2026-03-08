@@ -1,8 +1,131 @@
 "use client";
 
-import { ReactNode } from "react";
+import { ReactNode, lazy, Suspense, useEffect, useState, useRef, useCallback } from "react";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { SidebarProvider, useSidebar } from "@/contexts/sidebar-context";
+import { AiPanelProvider, useAiPanel } from "@/contexts/ai-panel-context";
+import { cn } from "@/lib/utils";
+
+const GlobalAiChatPanel = lazy(() =>
+  import("@/components/ai-chat-panel").then((mod) => ({ default: mod.GlobalAiChatPanel }))
+);
+
+const KLOUDIE_STORAGE_KEY = "kloudie-position";
+const SNAP_DISTANCE = 60; // px — how close to a corner before snapping
+const CORNER_PADDING = 20; // px — padding from edges when snapped
+const BUTTON_SIZE = 48;
+
+function snapToCorner(x: number, y: number, w: number, h: number): { x: number; y: number } {
+  const corners = [
+    { x: CORNER_PADDING, y: CORNER_PADDING }, // top-left
+    { x: w - BUTTON_SIZE - CORNER_PADDING, y: CORNER_PADDING }, // top-right
+    { x: CORNER_PADDING, y: h - BUTTON_SIZE - CORNER_PADDING }, // bottom-left
+    { x: w - BUTTON_SIZE - CORNER_PADDING, y: h - BUTTON_SIZE - CORNER_PADDING }, // bottom-right
+  ];
+
+  for (const corner of corners) {
+    const dist = Math.hypot(x - corner.x, y - corner.y);
+    if (dist < SNAP_DISTANCE) return corner;
+  }
+  return { x, y };
+}
+
+function DraggableKloudie({ onClick }: { onClick: () => void }) {
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragRef = useRef<{ startX: number; startY: number; originX: number; originY: number } | null>(null);
+  const hasDragged = useRef(false);
+  const mainRef = useRef<HTMLElement | null>(null);
+
+  // Load saved position
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(KLOUDIE_STORAGE_KEY);
+      if (saved) {
+        setPos(JSON.parse(saved));
+        return;
+      }
+    } catch {}
+    // Default: bottom-left
+    const main = document.querySelector("main");
+    const h = main?.clientHeight ?? 600;
+    setPos({ x: CORNER_PADDING, y: h - BUTTON_SIZE - CORNER_PADDING });
+  }, []);
+
+  const getContainer = useCallback(() => {
+    if (!mainRef.current) {
+      mainRef.current = document.querySelector("main");
+    }
+    return mainRef.current;
+  }, []);
+
+  const handlePointerDown = useCallback((e: React.PointerEvent) => {
+    if (!pos) return;
+    hasDragged.current = false;
+    setIsDragging(true);
+    dragRef.current = { startX: e.clientX, startY: e.clientY, originX: pos.x, originY: pos.y };
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+  }, [pos]);
+
+  const handlePointerMove = useCallback((e: React.PointerEvent) => {
+    if (!dragRef.current) return;
+    const dx = e.clientX - dragRef.current.startX;
+    const dy = e.clientY - dragRef.current.startY;
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) hasDragged.current = true;
+
+    const container = getContainer();
+    if (!container) return;
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+    const newX = Math.max(8, Math.min(w - BUTTON_SIZE - 8, dragRef.current.originX + dx));
+    const newY = Math.max(8, Math.min(h - BUTTON_SIZE - 8, dragRef.current.originY + dy));
+    setPos({ x: newX, y: newY });
+  }, [getContainer]);
+
+  const handlePointerUp = useCallback(() => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    setIsDragging(false);
+
+    if (!hasDragged.current) {
+      onClick();
+      return;
+    }
+
+    // Snap to nearest corner if close enough
+    if (pos) {
+      const container = getContainer();
+      const w = container?.clientWidth ?? 800;
+      const h = container?.clientHeight ?? 600;
+      const snapped = snapToCorner(pos.x, pos.y, w, h);
+      setPos(snapped);
+      try { localStorage.setItem(KLOUDIE_STORAGE_KEY, JSON.stringify(snapped)); } catch {}
+    }
+  }, [pos, onClick, getContainer]);
+
+  if (!pos) return null;
+
+  return (
+    <div
+      className={cn(
+        "absolute z-30 h-12 w-12 rounded-full shadow-lg hover:shadow-xl cursor-grab active:cursor-grabbing select-none touch-none",
+        !isDragging && "transition-[left,top] duration-200 ease-out"
+      )}
+      style={{ left: pos.x, top: pos.y }}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+    >
+      <img
+        src="/kloudie-white-hollow.png"
+        alt="kloudie"
+        className="h-12 w-12 rounded-full bg-[#3478f2] p-2 pointer-events-none"
+        draggable={false}
+      />
+    </div>
+  );
+}
 
 interface DashboardLayoutProps {
   children: ReactNode;
@@ -13,7 +136,7 @@ interface DashboardLayoutProps {
   currentProjectId?: string;
 }
 
-export function DashboardLayout({
+function DashboardLayoutInner({
   children,
   userEmail,
   userName,
@@ -21,23 +144,67 @@ export function DashboardLayout({
   projects = [],
   currentProjectId,
 }: DashboardLayoutProps) {
+  const { collapsed } = useSidebar();
+  const { isOpen: aiOpen, toggle } = useAiPanel();
+
+  // Cmd+J to toggle AI panel
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "j") {
+        e.preventDefault();
+        toggle();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [toggle]);
+
   return (
-    <TooltipProvider>
-      <div className="h-screen w-screen flex overflow-hidden bg-[#f4f4f6] pt-2 pr-2 pb-2">
-        { }
+    <div className="h-screen w-screen flex overflow-hidden bg-[#131525] p-2 pl-0">
+      <div className="transition-all duration-300 ease-in-out" style={{ width: collapsed ? 0 : undefined }}>
         <DashboardSidebar
+          collapsed={collapsed}
           projects={projects}
           currentProjectId={currentProjectId}
           userEmail={userEmail}
           userName={userName}
           userAvatarUrl={userAvatarUrl}
         />
-
-        { }
-        <main className="flex-1 flex flex-col min-w-0 h-full overflow-hidden rounded-2xl shadow-lg ml-2 bg-white">
-          {children}
-        </main>
       </div>
+
+      <main className="relative flex-1 flex flex-col min-w-0 h-full overflow-hidden rounded-2xl bg-white transition-[margin] duration-300">
+        {children}
+
+        {/* Floating draggable Kloudie button */}
+        {!aiOpen && <DraggableKloudie onClick={toggle} />}
+      </main>
+
+      {/* AI Panel — inline flex column, pushes main content left */}
+      <div
+        className={cn(
+          "shrink-0 transition-all duration-300 ease-in-out overflow-hidden",
+          aiOpen ? "w-[340px] ml-1" : "w-0"
+        )}
+      >
+        <div className="w-[340px] h-full overflow-hidden bg-white rounded-2xl">
+          <Suspense fallback={null}>
+            <GlobalAiChatPanel />
+          </Suspense>
+        </div>
+      </div>
+
+    </div>
+  );
+}
+
+export function DashboardLayout(props: DashboardLayoutProps) {
+  return (
+    <TooltipProvider>
+      <SidebarProvider>
+        <AiPanelProvider>
+          <DashboardLayoutInner {...props} />
+        </AiPanelProvider>
+      </SidebarProvider>
     </TooltipProvider>
   );
 }

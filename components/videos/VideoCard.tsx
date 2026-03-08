@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Circle, Calendar, Check, Loader2, Paperclip } from "lucide-react";
+import { Circle, Calendar, Check, Loader2, Paperclip, ArrowRight, Trash2, CheckCircle2, ExternalLink, MoreHorizontal } from "lucide-react";
 import { format } from "date-fns";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { apiFetch } from "@/lib/api-client";
@@ -75,6 +76,7 @@ interface VideoCardProps {
   stages?: Stage[];
   onStatusChange?: (newStatus: string) => void;
   onComplete?: () => void;
+  onDelete?: () => void;
   projectId?: string;
   isOverlay?: boolean;
   style?: React.CSSProperties;
@@ -101,6 +103,7 @@ export const VideoCard = React.memo(function VideoCard({
   stages = [],
   onStatusChange,
   onComplete,
+  onDelete,
   projectId,
   isOverlay,
   style,
@@ -116,6 +119,52 @@ export const VideoCard = React.memo(function VideoCard({
   const [thumbnailObjectUrl, setThumbnailObjectUrl] = useState<string | null>(null);
   const [thumbnailLoadFailed, setThumbnailLoadFailed] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Context menu state
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+  const [showMoveSubmenu, setShowMoveSubmenu] = useState(false);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
+
+  const handleContextMenu = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setContextMenu({ x: e.clientX, y: e.clientY });
+    setShowMoveSubmenu(false);
+  }, []);
+
+  // Close context menu on outside click, escape, or scroll
+  useEffect(() => {
+    if (!contextMenu) return;
+    const handleClick = (e: MouseEvent) => {
+      if (contextMenuRef.current && !contextMenuRef.current.contains(e.target as Node)) {
+        setContextMenu(null);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setContextMenu(null);
+    };
+    const handleScroll = () => setContextMenu(null);
+    document.addEventListener("mousedown", handleClick);
+    document.addEventListener("keydown", handleEscape);
+    window.addEventListener("scroll", handleScroll, true);
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      document.removeEventListener("keydown", handleEscape);
+      window.removeEventListener("scroll", handleScroll, true);
+    };
+  }, [contextMenu]);
+
+  // Adjust context menu position to stay within viewport
+  useEffect(() => {
+    if (!contextMenu || !contextMenuRef.current) return;
+    const rect = contextMenuRef.current.getBoundingClientRect();
+    let { x, y } = contextMenu;
+    if (x + rect.width > window.innerWidth) x = window.innerWidth - rect.width - 8;
+    if (y + rect.height > window.innerHeight) y = window.innerHeight - rect.height - 8;
+    if (x !== contextMenu.x || y !== contextMenu.y) {
+      setContextMenu({ x, y });
+    }
+  }, [contextMenu]);
 
   const checklistStats = (video?.checklist_stats && typeof video.checklist_stats === 'object') ? {
     total: Number(video.checklist_stats.total) || 0,
@@ -212,17 +261,19 @@ export const VideoCard = React.memo(function VideoCard({
       ref={innerRef}
       {...attributes}
       {...listeners}
+      data-card-id={video.id}
       style={{
         ...style,
         transform: isOverlay ? "rotate(1deg) scale(1.02)" : style?.transform,
       }}
-      className={`bg-white rounded-xl transition-all duration-150 border min-h-[100px] cursor-pointer
+      className={`group/card bg-white rounded-xl transition-all duration-150 border min-h-[100px] cursor-pointer
         ${isOverlay
           ? "shadow-xl z-50 border-gray-200"
           : "shadow-sm hover:shadow-md hover:bg-gray-50/50 border-gray-100 hover:border-gray-200"
         }
       `}
       onClick={onClick}
+      onContextMenu={handleContextMenu}
     >
       {/* Cover image — shown inline when attachments exist */}
       {hasImages && (
@@ -369,19 +420,17 @@ export const VideoCard = React.memo(function VideoCard({
             </div>
           )}
 
-          {onComplete && (
-            <SimpleTooltip content="Complete" side="top">
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onComplete();
-                }}
-                className="flex-shrink-0 p-1 rounded-md text-gray-300 hover:text-blue-500 hover:bg-blue-50 transition-colors"
-              >
-                <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
-              </button>
-            </SimpleTooltip>
-          )}
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              const rect = e.currentTarget.getBoundingClientRect();
+              setContextMenu({ x: rect.right - 180, y: rect.bottom + 4 });
+              setShowMoveSubmenu(false);
+            }}
+            className="flex-shrink-0 p-1 rounded-md text-gray-300 hover:text-gray-500 hover:bg-gray-100 transition-colors opacity-0 group-hover/card:opacity-100"
+          >
+            <MoreHorizontal className="h-3.5 w-3.5" strokeWidth={2} />
+          </button>
         </div>
 
         {/* Metadata row: due date, checklist, comments, attachments */}
@@ -417,6 +466,110 @@ export const VideoCard = React.memo(function VideoCard({
           </div>
         )}
       </div>
+
+      {/* Right-click context menu */}
+      {contextMenu && typeof document !== "undefined" && createPortal(
+        <div
+          ref={contextMenuRef}
+          className="fixed z-[200] min-w-[180px] bg-white border border-gray-200 rounded-xl shadow-xl py-1 animate-in fade-in-0 zoom-in-95 duration-100"
+          style={{
+            left: contextMenu.x,
+            top: contextMenu.y,
+          }}
+        >
+          {/* Open */}
+          <button
+            className="w-full px-3 py-2 text-left text-[13px] text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors"
+            onClick={(e) => {
+              e.stopPropagation();
+              setContextMenu(null);
+              onClick();
+            }}
+          >
+            <ExternalLink className="h-3.5 w-3.5 text-gray-400" />
+            Open card
+          </button>
+
+          {/* Move to — submenu */}
+          {stages.length > 0 && onStatusChange && (
+            <div
+              className="relative"
+              onMouseEnter={() => setShowMoveSubmenu(true)}
+              onMouseLeave={() => setShowMoveSubmenu(false)}
+            >
+              <button
+                className="w-full px-3 py-2 text-left text-[13px] text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors"
+              >
+                <ArrowRight className="h-3.5 w-3.5 text-gray-400" />
+                Move to
+                <ArrowRight className="h-3 w-3 text-gray-300 ml-auto" />
+              </button>
+              {showMoveSubmenu && (
+                <div className="absolute left-full top-0 ml-1 min-w-[150px] bg-white border border-gray-200 rounded-xl shadow-xl py-1">
+                  {stages.map((stage) => (
+                    <button
+                      key={stage.id}
+                      className={`w-full px-3 py-2 text-left text-[13px] flex items-center gap-2.5 transition-colors ${
+                        video.status === stage.name
+                          ? "text-gray-400 cursor-default"
+                          : "text-gray-700 hover:bg-gray-50"
+                      }`}
+                      disabled={video.status === stage.name}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (video.status !== stage.name) {
+                          onStatusChange(stage.name);
+                          setContextMenu(null);
+                        }
+                      }}
+                    >
+                      <Circle className={`h-3 w-3 stroke-[2] ${video.status === stage.name ? "text-blue-500" : "text-gray-300"}`} />
+                      {stage.name}
+                      {video.status === stage.name && (
+                        <Check className="h-3 w-3 ml-auto text-blue-500" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Complete */}
+          {onComplete && (
+            <button
+              className="w-full px-3 py-2 text-left text-[13px] text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors"
+              onClick={(e) => {
+                e.stopPropagation();
+                setContextMenu(null);
+                onComplete();
+              }}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5 text-gray-400" />
+              Mark as complete
+            </button>
+          )}
+
+          {/* Separator */}
+          {onDelete && <div className="my-1 border-t border-gray-100" />}
+
+          {/* Delete */}
+          {onDelete && (
+            <button
+              className="w-full px-3 py-2 text-left text-[13px] text-red-600 hover:bg-red-50 flex items-center gap-2.5 transition-colors"
+              onClick={(e) => {
+                e.stopPropagation();
+                setContextMenu(null);
+                onDelete();
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
+            </button>
+          )}
+        </div>,
+        document.body
+      )}
     </div>
   );
 });
@@ -427,10 +580,11 @@ interface SortableVideoCardProps {
   stages?: Stage[];
   onStatusChange?: (newStatus: string) => void;
   onComplete?: () => void;
+  onDelete?: () => void;
   projectId?: string;
 }
 
-export function SortableVideoCard({ video, onClick, stages, onStatusChange, onComplete, projectId }: SortableVideoCardProps) {
+export function SortableVideoCard({ video, onClick, stages, onStatusChange, onComplete, onDelete, projectId }: SortableVideoCardProps) {
   const [cardHeight, setCardHeight] = useState<number | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -478,6 +632,7 @@ export function SortableVideoCard({ video, onClick, stages, onStatusChange, onCo
       stages={stages}
       onStatusChange={onStatusChange}
       onComplete={onComplete}
+      onDelete={onDelete}
       projectId={projectId}
       innerRef={setRefs}
       style={style}

@@ -14,15 +14,15 @@ export function getFirstAccessibleDashboardRoute(
   }
 
   if (can("page_chat")) {
-    return "/dashboard/chat";
+    return "/chat";
   }
 
   if (can("page_board")) {
-    return "/dashboard/board";
+    return "/board";
   }
 
   if (can("page_calendar")) {
-    return "/dashboard/calendar";
+    return "/calendar";
   }
 
   if (
@@ -30,16 +30,16 @@ export function getFirstAccessibleDashboardRoute(
     (can("drive_view_files") || can("drive_upload_files"))
   ) {
     return currentProjectId
-      ? `/dashboard/projects/${currentProjectId}/drive`
-      : "/dashboard/drive";
+      ? `/projects/${currentProjectId}/drive`
+      : "/drive";
   }
 
   if (can("page_economy")) {
-    return "/dashboard/economy";
+    return "/economy";
   }
 
   if (can("page_settings")) {
-    return "/dashboard/settings";
+    return "/settings";
   }
 
   return null;

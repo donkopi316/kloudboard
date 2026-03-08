@@ -52,29 +52,8 @@ export async function updateSession(request: NextRequest) {
     data: { session },
   } = await supabase.auth.getSession();
 
-  const user = session?.user ?? null;
-
-  const publicRoutes = [
-    "/",
-    "/login",
-    "/auth",
-    "/pricing",
-    "/beta",
-    "/invite",
-    "/api",
-  ];
-  // Dashboard routes: allow through so client can restore session from localStorage
-  // (middleware only sees cookies; email/password login may store session there).
-  const isDashboardRoute = request.nextUrl.pathname.startsWith("/dashboard");
-  const isPublicRoute =
-    publicRoutes.some((route) => request.nextUrl.pathname.startsWith(route)) ||
-    isDashboardRoute;
-
-  if (!user && !isPublicRoute) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    return NextResponse.redirect(url);
-  }
+  // All routes are allowed through — client-side auth handles redirects.
+  // Middleware only refreshes the Supabase session cookie.
 
   return supabaseResponse;
 }

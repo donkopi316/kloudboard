@@ -129,7 +129,7 @@ export function CreateEventDialog({
     }, [onOpenChange]);
 
     const notifyInbox = async (type: "event_created" | "meeting_created", notifTitle: string, message: string, projId?: string) => {
-        const link = projId ? `/dashboard/calendar?project=${projId}` : undefined;
+        const link = projId ? `/calendar?project=${projId}` : undefined;
         const payload = { type, title: notifTitle, message, link };
         try {
             const res = await apiFetch("/api/notifications/self", {
@@ -1110,18 +1110,7 @@ export function CreateEventDialog({
                 </div>
 
                 {/* Footer */}
-                <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center shrink-0">
-                    <div className="flex items-center gap-4 text-xs text-gray-500">
-                        <span className="flex items-center gap-1.5">
-                            <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">Tab</kbd>
-                            <span>Navigate</span>
-                        </span>
-                        <span className="flex items-center gap-1.5">
-                            <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">&crarr;</kbd>
-                            <span>Submit</span>
-                        </span>
-                    </div>
-                    <div className="ml-auto flex items-center gap-2">
+                <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2 shrink-0">
                         <Button
                             type="button"
                             variant="ghost"
@@ -1140,7 +1129,6 @@ export function CreateEventDialog({
                             {submitting && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
                             {eventToEdit ? "Update" : "Save"}
                         </Button>
-                    </div>
                 </div>
             </DialogContent>
         </Dialog>

@@ -1,11 +1,10 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { MessageSquare, X, Send, Command } from "lucide-react";
+import { Send, Command, ArrowRight } from "lucide-react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { getAccessToken } from "@/lib/utils/token";
-import { createClient } from "@/lib/supabase/client";
 import {
   Popover,
   PopoverContent,
@@ -15,10 +14,12 @@ import { cn } from "@/lib/utils";
 
 interface FeedbackWidgetProps {
   sidebarMode?: "expandable" | "expanded" | "collapsed";
+  dark?: boolean;
 }
 
 export function FeedbackWidget({
   sidebarMode = "expanded",
+  dark = false,
 }: FeedbackWidgetProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
@@ -36,38 +37,9 @@ export function FeedbackWidget({
     setError(null);
 
     try {
-      const rawBase =
-        process.env.NEXT_PUBLIC_BACKEND_URL ||
-        process.env.NEXT_PUBLIC_BASE_URL ||
-        "http://localhost:5000/api"
-      const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
-
-      let token = getAccessToken();
-      if (!token) {
-        try {
-          const supabase = createClient();
-          const { data: { session } } = await supabase.auth.getSession();
-          token = session?.access_token ?? null;
-        } catch {
-          console.error("Error getting session token");
-        }
-      }
-
-      const headers: HeadersInit = {
-        "Content-Type": "application/json",
-      };
-      if (token) headers.Authorization = `Bearer ${token}`;
-
-      const url = `${base}/api/feedback`;
-      console.log("[FeedbackWidget] Submitting feedback:", {
-        url,
-        hasToken: !!token,
-      });
-
-      const response = await fetch(url, {
+      const response = await fetch("/api/feedback", {
         method: "POST",
-        credentials: "include",
-        headers,
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: feedback.trim(),
           pageUrl: window.location.href,
@@ -165,18 +137,23 @@ export function FeedbackWidget({
         <button
           type="button"
           title={isCollapsed ? "Feedback" : undefined}
-          className="w-full flex items-center h-11 rounded-lg text-[13px] font-medium transition-colors cursor-pointer overflow-hidden text-gray-500 hover:bg-[#eeeeee] active:bg-[#e8e8e8]"
+          className={cn(
+            "w-full flex items-center gap-2.5 h-9 px-3 rounded-lg text-[13px] font-medium transition-colors cursor-pointer overflow-hidden",
+            dark
+              ? "text-gray-300 hover:text-white hover:bg-white/[0.08] active:bg-white/[0.12]"
+              : "text-gray-500 hover:bg-[#eeeeee] active:bg-[#e8e8e8]"
+          )}
         >
-          <div className="w-11 h-11 flex items-center justify-center shrink-0 pointer-events-none">
-            <MessageSquare size={13} strokeWidth={1.75} className="text-current" />
-          </div>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" className="shrink-0 opacity-50">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
           <span
             className={`truncate text-[13px] transition-all duration-200 pointer-events-none ${sidebarMode === "expanded"
                 ? "opacity-100 w-auto"
                 : "opacity-0 w-0 group-hover/sidebar:w-auto group-hover/sidebar:opacity-100"
               }`}
           >
-            Feedback
+            Give us Feedback
           </span>
         </button>
       </PopoverTrigger>
@@ -207,12 +184,14 @@ export function FeedbackWidget({
             {error && <p className="text-sm text-destructive">{error}</p>}
 
             <div className="flex items-center justify-between">
-              <p className="text-xs text-[#bac2cb]">
-                Need help?{" "}
-                <a href="/contact" className="text-[#6b95f1] underline hover:text-[#5a85e0]">
-                  Contact us
-                </a>
-              </p>
+              <Link
+                href="/feedback"
+                onClick={() => handleOpenChange(false)}
+                className="text-xs text-gray-400 hover:text-gray-600 transition-colors inline-flex items-center gap-1"
+              >
+                View all feedback
+                <ArrowRight className="h-3 w-3" />
+              </Link>
               <Button
                 onClick={handleSubmit}
                 disabled={!feedback.trim() || isSubmitting}

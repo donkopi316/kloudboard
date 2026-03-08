@@ -158,7 +158,7 @@ export function RoomSidebar({
   });
 
   return (
-    <aside className="w-[340px] h-full flex-shrink-0 p-3 pr-0 bg-[#fbfbfb]">
+    <aside className="w-[340px] h-full flex-shrink-0 p-3 pr-0 bg-white">
       <div className="h-full min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
         {/* Search */}
         <div className="px-3 pt-3 pb-3">
@@ -188,7 +188,7 @@ export function RoomSidebar({
             <Inbox size={16} className={cn("flex-shrink-0", isInboxOpen ? "text-gray-700" : "text-gray-400")} />
             <span className={cn("flex-1 text-left text-[13px]", isInboxOpen ? "font-medium text-gray-900" : "text-gray-700")}>Catch-up</span>
             {unreadInboxCount > 0 && (
-              <span className="text-[11px] font-medium text-muted-foreground bg-gray-100 rounded-full min-w-[20px] h-5 px-1.5 flex items-center justify-center">
+              <span className="text-[11px] font-medium text-white bg-blue-600 rounded-full min-w-[20px] h-5 px-1.5 flex items-center justify-center">
                 {unreadInboxCount}
               </span>
             )}
@@ -448,7 +448,7 @@ function ChannelConversationItem({ channel, isSelected, onClick, userId, teamMem
           <div className="flex items-center gap-1.5 min-w-0">
             <span className={cn(
               "text-[13px] truncate",
-              hasUnread ? "font-medium text-foreground" : "text-foreground"
+              hasUnread ? "font-semibold text-foreground" : "text-foreground"
             )}>
               {channelName}
             </span>
@@ -523,7 +523,7 @@ function DMConversationItem({ member, existingChannel, isSelected, hasUnread, on
             <div className="flex items-center gap-1.5 min-w-0">
               <span className={cn(
                 "text-[13px] truncate",
-                hasUnread ? "font-medium text-foreground" : "text-foreground"
+                hasUnread ? "font-semibold text-foreground" : "text-foreground"
               )}>
                 {memberName}
               </span>

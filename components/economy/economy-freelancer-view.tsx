@@ -20,7 +20,7 @@ export function EconomyFreelancerView({ projectId, can }: EconomyFreelancerViewP
       walletPayoutLines={walletPayoutLines}
       completedVideos={completedVideos}
       loading={loading}
-      onViewVideo={(videoId) => router.push(`/dashboard/board?video=${videoId}`)}
+      onViewVideo={(videoId) => router.push(`/board?video=${videoId}`)}
       can={can}
     />
   );

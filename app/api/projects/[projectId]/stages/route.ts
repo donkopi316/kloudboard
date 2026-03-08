@@ -1,78 +1,11 @@
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
+import { getAuthUser, verifyProjectAccess } from "@/lib/api/auth";
 
 interface RouteContext {
   params: Promise<{
     projectId: string;
   }>;
-}
-
-async function getAuthUser(request: NextRequest, supabase: Awaited<ReturnType<typeof createClient>>) {
-  let user = null;
-  const authHeader = request.headers.get("authorization");
-
-  if (authHeader?.startsWith("Bearer ")) {
-    const token = authHeader.replace("Bearer ", "").trim();
-    try {
-      const { createClient: createSupabaseClient } = await import("@supabase/supabase-js");
-      const supabaseClient = createSupabaseClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-      );
-      const { data: { user: tokenUser }, error: tokenError } = await supabaseClient.auth.getUser(token);
-      if (!tokenError && tokenUser) {
-        user = tokenUser;
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  if (!user) {
-    const { data: { user: cookieUser }, error: authError } = await supabase.auth.getUser();
-    if (authError || !cookieUser) {
-      return null;
-    }
-    user = cookieUser;
-  }
-  return user;
-}
-
-async function verifyProjectAccess(
-  projectId: string,
-  userId: string
-) {
-  // Use service client to bypass RLS — the user is already authenticated at this point.
-  // Cookie-based client can fail when RLS on the projects table restricts reads to owners only.
-  const service = createServiceClient();
-
-  const { data: project } = await service
-    .from("projects")
-    .select("user_id")
-    .eq("id", projectId)
-    .single();
-
-  if (!project) {
-    return { error: NextResponse.json({ error: "Project not found" }, { status: 404 }) };
-  }
-
-  const isOwner =
-    !!project.user_id &&
-    !!userId &&
-    String(project.user_id).toLowerCase().trim() === String(userId).toLowerCase().trim();
-  const { data: membership } = await service
-    .from("project_members")
-    .select("id")
-    .eq("project_id", projectId)
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  const isMember = !!membership;
-
-  if (!isOwner && !isMember) {
-    return { error: NextResponse.json({ error: "Not a project member" }, { status: 403 }) };
-  }
-  return { error: null };
 }
 
 export async function GET(
@@ -81,9 +14,7 @@ export async function GET(
 ) {
   try {
     const { projectId } = await context.params;
-    const supabase = await createClient();
-
-    const user = await getAuthUser(request, supabase);
+    const user = await getAuthUser(request);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -160,9 +91,7 @@ export async function POST(
 ) {
   try {
     const { projectId } = await context.params;
-    const supabase = await createClient();
-
-    const user = await getAuthUser(request, supabase);
+    const user = await getAuthUser(request);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -192,14 +121,21 @@ export async function POST(
         ? (existingStages[0].order_index ?? 0) + 1
         : 1;
 
+    const boardId = typeof body.board_id === "string" ? body.board_id : null;
+
+    const insertPayload: Record<string, unknown> = {
+      project_id: projectId,
+      name,
+      color,
+      order_index: nextOrderIndex,
+    };
+    if (boardId) {
+      insertPayload.board_id = boardId;
+    }
+
     const { data: stage, error: insertError } = await serviceClient
       .from("kanban_stages")
-      .insert({
-        project_id: projectId,
-        name,
-        color,
-        order_index: nextOrderIndex,
-      })
+      .insert(insertPayload)
       .select()
       .single();
 

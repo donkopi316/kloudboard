@@ -16,10 +16,10 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: {
-    default: 'kloudboard — The Workspace for Creative Teams',
+    default: 'kloudboard',
     template: '%s | kloudboard',
   },
-  description: 'The all-in-one workspace for content creators and creative teams. Manage projects, pay your team globally, communicate, and collaborate — all in one place. Launching January 2026.',
+  description: 'The all-in-one workspace for content creators and creative teams. Manage projects, pay your team globally, communicate, and collaborate — all in one place.',
   metadataBase: new URL('https://app.kloudboard.com'),
   keywords: [
     'content creator workspace',
@@ -63,7 +63,7 @@ export const metadata: Metadata = {
   manifest: '/manifest.json',
   openGraph: {
     title: 'kloudboard — The Workspace for Creative Teams',
-    description: 'The all-in-one workspace for content creators. Manage projects, pay your team globally, and collaborate — all in one place. Sign up for the beta waitlist.',
+    description: 'The all-in-one workspace for content creators. Manage projects, pay your team globally, and collaborate — all in one place.',
     url: 'https://app.kloudboard.com',
     siteName: 'kloudboard',
     images: [
@@ -71,7 +71,7 @@ export const metadata: Metadata = {
         url: '/og-image.png',
         width: 1200,
         height: 630,
-        alt: 'kloudboard — Sign up to the beta waitlist. Launching January 2026.',
+        alt: 'kloudboard — The workspace for creative teams',
         type: 'image/png',
       },
     ],
@@ -81,7 +81,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'kloudboard — The Workspace for Creative Teams',
-    description: 'The all-in-one workspace for content creators. Manage projects, pay your team globally, and collaborate. Sign up for the beta waitlist.',
+    description: 'The all-in-one workspace for content creators. Manage projects, pay your team globally, and collaborate — all in one place.',
     images: ['/og-image.png'],
     creator: '@kloudboard',
     site: '@kloudboard',

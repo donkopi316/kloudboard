@@ -55,6 +55,14 @@ export function AuthForm() {
     handleEmailAuth();
   };
 
+  const getSignupRedirectPath = () => {
+    try {
+      const pendingToken = localStorage.getItem("pendingInvitation");
+      if (pendingToken) return `/invite/${pendingToken}`;
+    } catch {}
+    return "/dashboard";
+  };
+
   const handleEmailAuth = async () => {
     if (isSubmittingRef.current || loadingAction) {
       return;
@@ -65,29 +73,32 @@ export function AuthForm() {
 
     try {
       if (isSignUp) {
+        const redirectPath = getSignupRedirectPath();
         const { data: signUpData, error } = await supabase.auth.signUp({
           email,
           password,
           options: {
-            emailRedirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
+            emailRedirectTo: `${window.location.origin}/auth/callback?next=${redirectPath}`,
           },
         });
 
         if (error) throw error;
 
         if (signUpData?.user && !signUpData?.session) {
+          localStorage.setItem("justSignedUp", "true");
           toast({
             title: "Check your email",
             description:
               "We sent you a confirmation link to complete your signup. Please check your inbox.",
           });
         } else if (signUpData?.session) {
+          localStorage.setItem("justSignedUp", "true");
           toast({
             title: "Success",
             description: "Account created successfully! Redirecting...",
           });
           setTimeout(() => {
-            router.push("/dashboard");
+            router.push(redirectPath);
           }, 1000);
         }
       } else {
@@ -165,18 +176,20 @@ export function AuthForm() {
           await new Promise((resolve) => setTimeout(resolve, 100));
           try {
             if (isSignUp) {
+              const retryRedirectPath = getSignupRedirectPath();
               const { data: signUpData, error: signUpError } =
                 await supabase.auth.signUp({
                   email,
                   password,
                   options: {
-                    emailRedirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
+                    emailRedirectTo: `${window.location.origin}/auth/callback?next=${retryRedirectPath}`,
                   },
                 });
 
               if (signUpError) throw signUpError;
 
               if (signUpData?.user && !signUpData?.session) {
+                localStorage.setItem("justSignedUp", "true");
                 toast({
                   title: "Check your email",
                   description:
@@ -184,12 +197,13 @@ export function AuthForm() {
                 });
                 return;
               } else if (signUpData?.session) {
+                localStorage.setItem("justSignedUp", "true");
                 toast({
                   title: "Success",
                   description: "Account created successfully! Redirecting...",
                 });
                 setTimeout(() => {
-                  router.push("/dashboard");
+                  router.push(retryRedirectPath);
                 }, 1000);
                 return;
               }
@@ -285,10 +299,14 @@ export function AuthForm() {
 
     try {
       await supabase.auth.signOut();
+      const redirectPath = getSignupRedirectPath();
+      if (isSignUp) {
+        localStorage.setItem("justSignedUp", "true");
+      }
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
+          redirectTo: `${window.location.origin}/auth/callback?next=${redirectPath}`,
           queryParams: {
             access_type: "offline",
             prompt: "consent",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useImperativeHandle, forwardRef, useRef } from "react";
+import { useState, useEffect, useImperativeHandle, forwardRef, useRef, useCallback } from "react";
 
 import { apiFetch } from "@/lib/api-client";
 import {
@@ -16,6 +16,8 @@ import {
   useDroppable,
 } from "@dnd-kit/core";
 import { createClient } from "@/lib/supabase/client";
+import { useBoardCursors } from "@/hooks/use-board-cursors";
+import { CursorOverlay, CardHighlights, EditingIndicators } from "@/components/board/cursor-overlay";
 import {
   SortableContext,
   verticalListSortingStrategy,
@@ -115,31 +117,62 @@ function CompletionDropZone({
   );
 }
 
-// Completion celebration
+// Completion celebration — cloud swoosh
 function CelebrationBurst() {
   return (
     <div className="fixed inset-0 z-[100] pointer-events-none flex items-center justify-center">
       {/* Backdrop pulse */}
       <div
         className="absolute inset-0 bg-black/[0.03]"
-        style={{ animation: "done-backdrop 2.4s ease-out forwards" }}
+        style={{ animation: "done-backdrop 2s ease-out forwards" }}
       />
 
       {/* Card */}
       <div
-        className="relative flex flex-col items-center gap-4 px-14 py-10 rounded-3xl bg-white shadow-[0_24px_80px_rgba(0,0,0,0.12),0_0_0_1px_rgba(0,0,0,0.04)]"
-        style={{ animation: "done-pop 2.4s cubic-bezier(0.16, 1, 0.3, 1) forwards" }}
+        className="relative flex flex-col items-center gap-3 px-14 py-10 rounded-3xl bg-white shadow-[0_24px_80px_rgba(0,0,0,0.12),0_0_0_1px_rgba(0,0,0,0.04)]"
+        style={{ animation: "done-pop 2s cubic-bezier(0.16, 1, 0.3, 1) forwards" }}
       >
-        {/* Checkmark circle */}
-        <div
-          className="w-16 h-16 rounded-full bg-gray-900 flex items-center justify-center"
-          style={{ animation: "done-check 2.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards" }}
-        >
-          <Check className="h-7 w-7 text-white" strokeWidth={2.5} />
+        {/* Cloud with check swoosh */}
+        <div className="relative" style={{ animation: "done-cloud 2s cubic-bezier(0.34, 1.56, 0.64, 1) forwards" }}>
+          <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
+            {/* Cloud shape */}
+            <path
+              d="M16 44h32a12 12 0 0 0 1.5-23.9A19.5 19.5 0 0 0 12.2 24.5 12 12 0 0 0 16 44Z"
+              fill="#3b82f6"
+              style={{ animation: "done-cloud-fill 2s ease-out forwards" }}
+            />
+            {/* Checkmark */}
+            <path
+              d="M24 33l6 6 12-12"
+              stroke="white"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+              style={{
+                strokeDasharray: 30,
+                strokeDashoffset: 30,
+                animation: "done-stroke 0.4s ease-out 0.3s forwards",
+              }}
+            />
+          </svg>
+          {/* Swoosh rings */}
+          <div className="absolute inset-0 flex items-center justify-center">
+            <div
+              className="w-16 h-16 rounded-full border-2 border-blue-400/40"
+              style={{ animation: "done-ring 0.8s ease-out 0.2s forwards", opacity: 0 }}
+            />
+          </div>
+          <div className="absolute inset-0 flex items-center justify-center">
+            <div
+              className="w-16 h-16 rounded-full border-2 border-blue-300/25"
+              style={{ animation: "done-ring 0.8s ease-out 0.4s forwards", opacity: 0 }}
+            />
+          </div>
         </div>
         <div className="flex flex-col items-center gap-1">
           <span className="text-xl font-semibold text-gray-900 tracking-tight">Done!</span>
-          <span className="text-sm text-gray-400">Item completed</span>
+          <span className="text-sm text-gray-400">Card completed</span>
         </div>
       </div>
     </div>
@@ -220,10 +253,13 @@ interface KanbanBoardProps {
   onManageChecklists?: () => void;
   previewMode?: boolean;
   can?: (permission: string) => boolean;
+  /** Current user info for cursor presence */
+  currentUser?: { id: string; name: string; avatar_url?: string };
 }
 
 export interface KanbanBoardHandle {
   startCreatingColumn: () => void;
+  broadcastCardEditing: (videoId: string, editing: boolean) => void;
 }
 
 
@@ -239,6 +275,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   onManageChecklists,
   previewMode = false,
   can = () => true,
+  currentUser,
 }, ref) {
   const [stages, setStages] = useState<KanbanStage[]>(initialStages?.length ? initialStages : []);
   const stagesRef = useRef(stages);
@@ -248,8 +285,11 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   const [activeVideo, setActiveVideo] = useState<Video | null>(null);
   const [activeStage, setActiveStage] = useState<KanbanStage | null>(null);
   const [loading, setLoading] = useState(previewMode ? false : true);
+  const initialLoadDoneRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [internalRefreshTrigger, setInternalRefreshTrigger] = useState(0);
+  /** Cards being edited by remote users: videoId → { userId, userName } */
+  const [remoteEditors, setRemoteEditors] = useState<Map<string, { userId: string; userName: string }>>(new Map());
   const [isOverCompletionZone, setIsOverCompletionZone] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [completionModalOpen, setCompletionModalOpen] = useState(false);
@@ -257,10 +297,45 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   const [showArchive, setShowArchive] = useState(false);
   const [archiveSearch, setArchiveSearch] = useState("");
   const [showCelebration, setShowCelebration] = useState(false);
+  const [highlightedColumnId, setHighlightedColumnId] = useState<string | null>(null);
+  const [creatingColumn, setCreatingColumn] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const { cursors, broadcastDragStart, broadcastDragEnd, broadcastBoardEvent, onBoardEvent } = useBoardCursors({
+    boardId: previewMode ? undefined : boardId,
+    userId: currentUser?.id,
+    userName: currentUser?.name ?? "",
+    userAvatar: currentUser?.avatar_url,
+    containerRef: scrollContainerRef,
+  });
+
   const { toast } = useToast();
 
+  // Auto-scroll all the way to the right when the completed column opens
+  useEffect(() => {
+    if (showArchive && scrollContainerRef.current) {
+      const el = scrollContainerRef.current;
+      // Wait for the width transition to finish, then scroll to the absolute end
+      const timer = setTimeout(() => {
+        el.scrollTo({
+          left: el.scrollWidth - el.clientWidth,
+          behavior: "smooth",
+        });
+      }, 320);
+      return () => clearTimeout(timer);
+    }
+  }, [showArchive]);
+
   const createColumnInstantly = async () => {
-    if (previewMode) return;
+    if (previewMode || creatingColumn) return;
+
+    setCreatingColumn(true);
+    // Scroll to show the placeholder
+    setTimeout(() => {
+      if (scrollContainerRef.current) {
+        const el = scrollContainerRef.current;
+        el.scrollTo({ left: el.scrollWidth - el.clientWidth, behavior: "smooth" });
+      }
+    }, 50);
 
     try {
       const supabase = createClient();
@@ -299,6 +374,8 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
             updated_at: created.updated_at ?? new Date().toISOString(),
           };
           setStages((prev) => [...prev, newStage].sort((a, b) => a.order_index - b.order_index));
+          setHighlightedColumnId(newStage.id);
+          setTimeout(() => setHighlightedColumnId(null), 3000);
         } else {
           setInternalRefreshTrigger((prev) => prev + 1);
         }
@@ -316,6 +393,8 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         description: "Failed to create column",
         variant: "destructive",
       });
+    } finally {
+      setCreatingColumn(false);
     }
   };
 
@@ -400,7 +479,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     if (columnVideos.length > 0) {
       toast({
         title: "Cannot delete column",
-        description: `This column has ${columnVideos.length} item${columnVideos.length > 1 ? 's' : ''}. Move or delete them first.`,
+        description: `This column has ${columnVideos.length} card${columnVideos.length > 1 ? 's' : ''}. Move or delete them first.`,
         variant: "destructive",
       });
       return;
@@ -442,6 +521,9 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
 
   useImperativeHandle(ref, () => ({
     startCreatingColumn: createColumnInstantly,
+    broadcastCardEditing: (videoId: string, editing: boolean) => {
+      broadcastBoardEvent({ type: editing ? "card_editing_start" : "card_editing_end", videoId });
+    },
   }));
 
   const canMoveVideos = can("board_move_video");
@@ -466,9 +548,43 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     }
   }, [projectId, boardId, refreshTrigger, internalRefreshTrigger, previewMode, initialStages]);
 
+  // Listen for remote board events and apply them instantly
+  useEffect(() => {
+    return onBoardEvent((evt) => {
+      if (evt.type === "card_moved" && evt.videoId && evt.newStatus) {
+        setVideos((prev) =>
+          prev.map((v) => v.id === evt.videoId ? { ...v, status: evt.newStatus! } : v)
+        );
+      } else if (evt.type === "card_deleted" && evt.videoId) {
+        setVideos((prev) => prev.filter((v) => v.id !== evt.videoId));
+      } else if (evt.type === "card_created" || evt.type === "column_reordered" || evt.type === "card_updated") {
+        // Full refetch for complex mutations / detail changes
+        fetchDataRef.current();
+      } else if (evt.type === "card_editing_start" && evt.videoId) {
+        setRemoteEditors((prev) => new Map(prev).set(evt.videoId!, { userId: evt.userId, userName: evt.userName || "Someone" }));
+      } else if (evt.type === "card_editing_end" && evt.videoId) {
+        setRemoteEditors((prev) => {
+          if (!prev.has(evt.videoId!)) return prev;
+          const next = new Map(prev);
+          next.delete(evt.videoId!);
+          return next;
+        });
+      }
+    });
+  }, [onBoardEvent]);
+
+  // Broadcast card_updated when parent triggers a refresh (e.g. label/attachment changes)
+  const prevRefreshRef = useRef(refreshTrigger);
+  useEffect(() => {
+    if (prevRefreshRef.current !== undefined && refreshTrigger !== prevRefreshRef.current) {
+      broadcastBoardEvent({ type: "card_updated" });
+    }
+    prevRefreshRef.current = refreshTrigger;
+  }, [refreshTrigger, broadcastBoardEvent]);
+
   const fetchData = async () => {
     try {
-      setLoading(true);
+      if (!initialLoadDoneRef.current) setLoading(true);
       setError(null);
 
       const supabase = createClient();
@@ -498,8 +614,10 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         setStages([]);
       }
 
-      // Videos are project-level (backend has no board-scoped videos)
-      const videosRes = await fetch(`/api/projects/${projectId}/videos`, {
+      const videosUrl = boardId
+        ? `/api/projects/${projectId}/videos?board_id=${boardId}`
+        : `/api/projects/${projectId}/videos`;
+      const videosRes = await fetch(videosUrl, {
         credentials: "include",
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -539,8 +657,13 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       setError(null);
     } finally {
       setLoading(false);
+      initialLoadDoneRef.current = true;
     }
   };
+
+  // Keep a stable ref to fetchData so event listeners always call the latest version
+  const fetchDataRef = useRef(fetchData);
+  fetchDataRef.current = fetchData;
 
   const handleDragStart = (event: DragStartEvent) => {
     const { active } = event;
@@ -559,6 +682,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     setActiveVideo(video || null);
     setActiveStage(null);
     setIsDragging(true);
+    if (video) broadcastDragStart(video.id, video.title);
   };
 
   const handleDragOver = (event: DragOverEvent) => {
@@ -661,7 +785,12 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     setActiveVideo(null);
     setActiveStage(null);
     setIsDragging(false);
-    setIsOverCompletionZone(false);
+    broadcastDragEnd();
+
+    const droppedOnCompletion = over?.id === "__completion_zone__";
+    if (!droppedOnCompletion) {
+      setIsOverCompletionZone(false);
+    }
 
     if (!over) {
       fetchData(); // revert to server state
@@ -670,22 +799,25 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
 
     const activeId = active.id as string;
 
-    // Column drag end — persist new order
+    // Column drag end — persist new order (sequential to avoid connection issues)
     if (activeId.startsWith("column::")) {
       if (!previewMode) {
         const currentStages = stagesRef.current;
         try {
-          await Promise.all(
-            currentStages.map((stage, index) =>
-              apiFetch(`/api/projects/${projectId}/stages/${stage.id}`, {
-                method: "PATCH",
-                body: JSON.stringify({ order_index: index }),
-              })
-            )
-          );
+          for (let i = 0; i < currentStages.length; i++) {
+            const res = await apiFetch(`/api/projects/${projectId}/stages/${currentStages[i].id}`, {
+              method: "PATCH",
+              body: JSON.stringify({ order_index: i }),
+            });
+            if (!res.ok) {
+              console.error(`Failed to update stage ${currentStages[i].id} order:`, res.status);
+              fetchData();
+              return;
+            }
+          }
         } catch (error) {
           console.error("Error persisting column order:", error);
-          fetchData(); // revert on failure
+          fetchData();
         }
       }
       return;
@@ -699,11 +831,13 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         if (video.is_completed) {
           toast({
             title: "Already completed",
-            description: "This video has already been marked as complete.",
+            description: "This card has already been marked as complete.",
             variant: "destructive",
           });
           return;
         }
+        // Remove from active list immediately so it vanishes from the column
+        setVideos((prev) => prev.filter((v) => v.id !== video.id));
         setVideoToComplete(video);
         setCompletionModalOpen(true);
       }
@@ -738,6 +872,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         v.id === videoId ? { ...v, status: newStatus as string } : v
       )
     );
+    broadcastBoardEvent({ type: "card_moved", videoId, newStatus: newStatus as string });
 
     try {
       const supabase = createClient();
@@ -765,8 +900,10 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   };
 
   const handleCompletionSuccess = () => {
+    // Clear videoToComplete first so the onOpenChange handler won't restore the card
     setVideoToComplete(null);
     setCompletionModalOpen(false);
+    setIsOverCompletionZone(false);
     setInternalRefreshTrigger((prev) => prev + 1);
 
     // Trigger celebration animation
@@ -774,10 +911,28 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     setTimeout(() => setShowCelebration(false), 2500);
 
     toast({
-      title: "Item completed",
+      title: "Card completed",
       description:
-        "The item has been archived and payouts are pending approval.",
+        "The card has been archived and payouts are pending approval.",
     });
+  };
+
+  const handleVideoDelete = async (videoId: string) => {
+    try {
+      const res = await apiFetch(`/api/projects/${projectId}/videos/${videoId}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (res.ok) {
+        setVideos((prev) => prev.filter((v) => v.id !== videoId));
+        setArchivedVideos((prev) => prev.filter((v) => v.id !== videoId));
+        toast({ title: "Card deleted" });
+      } else {
+        toast({ title: "Failed to delete card", variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Failed to delete card", variant: "destructive" });
+    }
   };
 
   const filteredArchivedVideos = archivedVideos.filter((v) =>
@@ -827,7 +982,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   return (
     <div className="flex flex-col h-full w-full overflow-hidden">
       { }
-      <div className="flex-1 w-full min-w-0 overflow-x-auto overflow-y-hidden">
+      <div ref={scrollContainerRef} className="flex-1 w-full min-w-0 overflow-x-auto overflow-y-hidden">
         {stages.length === 0 ? (
           <div className="h-full w-full flex items-start justify-center pt-24">
             <BoardSetupWizard
@@ -837,7 +992,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
             />
           </div>
         ) : (
-          <div className="inline-flex h-full pb-4 -ml-3">
+          <div className="inline-flex items-start h-full pb-4 -ml-3 relative">
             <DndContext
               sensors={sensors}
               collisionDetection={pointerWithin}
@@ -873,13 +1028,14 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                         onRename={(newName) => renameColumn(stage.id, newName)}
                         onDelete={() => deleteColumn(stage.id, stage.name)}
                         onVideoStatusChange={handleVideoStatusChange}
+                        onVideoDelete={handleVideoDelete}
                         onVideoComplete={(videoId) => {
                           const video = videos.find(v => v.id === videoId);
                           if (video) {
                             if (video.is_completed) {
                               toast({
                                 title: "Already completed",
-                                description: "This video has already been marked as complete.",
+                                description: "This card has already been marked as complete.",
                                 variant: "destructive",
                               });
                               return;
@@ -890,101 +1046,126 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                         }}
                         isDragging={isDragging && !activeStage}
                         activeVideo={activeVideo}
+                        isHighlighted={highlightedColumnId === stage.id}
                       />
                     </SortableContext>
                   );
                 })}
               </SortableContext>
 
+              {/* Ghost placeholder while creating */}
+              {creatingColumn && (
+                <div className="flex-shrink-0 px-3 self-start animate-in fade-in slide-in-from-left-4 duration-200">
+                  <div className="flex flex-col w-[340px] rounded-xl px-2.5 py-2.5 bg-gray-100/60 border-2 border-dashed border-gray-200">
+                    <div className="flex items-center gap-1.5 mb-2.5">
+                      <div className="h-3.5 w-3.5 rounded-full bg-gray-200 animate-pulse" />
+                      <div className="h-3.5 w-24 rounded bg-gray-200 animate-pulse" />
+                    </div>
+                    <div className="flex items-center justify-center min-h-[100px] rounded-xl border border-dashed border-gray-200 bg-white/50">
+                      <span className="text-[11px] text-gray-300">Creating column...</span>
+                    </div>
+                    <div className="mt-2 w-full py-2 rounded-lg flex items-center justify-center gap-1.5">
+                      <div className="h-3 w-3 rounded bg-gray-200 animate-pulse" />
+                      <div className="h-3 w-14 rounded bg-gray-200 animate-pulse" />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Add Column Button */}
+              {!previewMode && !creatingColumn && (
+                <div className="flex-shrink-0 pr-3 self-start pt-1">
+                  <button
+                    onClick={createColumnInstantly}
+                    className="w-9 h-9 rounded-lg border border-dashed border-gray-300 bg-white hover:bg-gray-50 hover:border-gray-400 flex items-center justify-center transition-colors"
+                    title="Add column"
+                  >
+                    <Plus className="h-4 w-4 text-gray-400" />
+                  </button>
+                </div>
+              )}
+
               {/* Completed/Archive Section */}
               <div
                 className={cn(
-                  "flex flex-col flex-shrink-0 transition-all duration-300 ease-in-out rounded-xl",
-                  showArchive
-                    ? "w-72 bg-gray-100/80 border border-gray-200"
-                    : "w-14 cursor-pointer bg-gray-100/60 hover:bg-gray-100 border border-gray-200 hover:border-gray-300 hover:shadow-sm"
+                  "relative flex flex-col flex-shrink-0 overflow-hidden rounded-xl border border-gray-200 bg-gray-50/80",
+                  !showArchive && "cursor-pointer hover:bg-gray-100 hover:border-gray-300"
                 )}
-                onClick={() => !showArchive && setShowArchive(true)}
+                style={{
+                  width: showArchive ? 288 : 44,
+                  transition: "width 300ms cubic-bezier(0.25, 1, 0.5, 1)",
+                }}
+                onClick={() => { if (!showArchive) setShowArchive(true); }}
               >
-                {showArchive ? (
-                  <div className="p-3">
-                    <div className="flex items-center gap-2 mb-3">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setShowArchive(false);
-                        }}
-                        className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-                      >
-                        <ChevronRight className="h-4 w-4" />
-                      </button>
-                      <div className="h-6 w-6 rounded-lg bg-gray-100 flex items-center justify-center">
-                        <Check className="h-3.5 w-3.5 text-gray-500" />
-                      </div>
-                      <span className="text-sm font-medium text-gray-700">
-                        Completed
-                      </span>
-                      {archivedVideos.length > 0 && (
-                        <span className="ml-auto text-xs font-medium text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">
-                          {archivedVideos.length}
-                        </span>
-                      )}
+                {/* Expanded content — always rendered, clipped by overflow-hidden */}
+                <div className={cn(
+                  "flex flex-col h-full w-72 transition-opacity duration-200",
+                  showArchive ? "opacity-100 delay-100" : "opacity-0 pointer-events-none"
+                )}>
+                  {/* Header — click to collapse */}
+                  <button
+                    onClick={(e) => { e.stopPropagation(); setShowArchive(false); }}
+                    className="flex items-center gap-2 px-3 py-3 hover:bg-gray-100/80 transition-colors w-full text-left shrink-0"
+                  >
+                    <ChevronRight className="h-4 w-4 text-gray-400 shrink-0" />
+                    <div className="h-5 w-5 rounded-md bg-gray-200/80 flex items-center justify-center shrink-0">
+                      <Check className="h-3 w-3 text-gray-500" />
                     </div>
-
-                    <div className="space-y-1.5 max-h-[calc(100vh-240px)] overflow-y-auto">
-                      {filteredArchivedVideos.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center py-8 text-center">
-                          <div className="h-10 w-10 rounded-xl bg-gray-100 flex items-center justify-center mb-2">
-                            <Check className="h-5 w-5 text-gray-400" />
-                          </div>
-                          <span className="text-xs text-gray-400">
-                            {archiveSearch ? "No matches" : "No completed items"}
-                          </span>
-                        </div>
-                      ) : (
-                        filteredArchivedVideos.map((video) => (
-                          <CompletedVideoCard
-                            key={video.id}
-                            video={video}
-                            projectId={projectId}
-                            onClick={() => onEditVideo(video.id)}
-                          />
-                        ))
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="h-full flex flex-col items-center py-4 gap-3 group">
-                    {/* Expand indicator */}
-                    <div className="p-1.5 rounded-lg bg-gray-100 group-hover:bg-gray-200 transition-colors">
-                      <ChevronLeft className="h-4 w-4 text-gray-400 group-hover:text-gray-600 transition-colors" />
-                    </div>
-
-                    <div className="flex-1 flex flex-col items-center justify-center gap-3">
-                      {/* Icon */}
-                      <div className="h-8 w-8 rounded-xl bg-gray-100 group-hover:bg-gray-200 flex items-center justify-center transition-colors">
-                        <Check className="h-4 w-4 text-gray-500 group-hover:text-gray-600 transition-colors" />
-                      </div>
-
-                      {/* Label */}
-                      <span className="text-[11px] font-medium text-gray-400 group-hover:text-gray-600 [writing-mode:vertical-rl] rotate-180 tracking-wider uppercase transition-colors">
-                        Completed
-                      </span>
-                    </div>
-
-                    {/* Count badge */}
+                    <span className="text-[13px] font-medium text-gray-700">
+                      Completed
+                    </span>
                     {archivedVideos.length > 0 && (
-                      <span className="text-[11px] font-medium text-gray-500 bg-gray-100 group-hover:bg-gray-200 px-2 py-1 rounded-full tabular-nums transition-colors">
+                      <span className="ml-auto text-[11px] font-medium text-gray-400 tabular-nums">
                         {archivedVideos.length}
                       </span>
                     )}
+                  </button>
 
-                    {/* Click hint */}
-                    <span className="text-[9px] text-gray-300 group-hover:text-gray-400 transition-colors">
-                      Click
+                  {/* Card list */}
+                  <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-1.5">
+                    {filteredArchivedVideos.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center py-10 text-center">
+                        <div className="h-10 w-10 rounded-xl bg-gray-100 flex items-center justify-center mb-2">
+                          <Check className="h-5 w-5 text-gray-300" />
+                        </div>
+                        <span className="text-xs text-gray-400">
+                          {archiveSearch ? "No matches" : "No completed cards"}
+                        </span>
+                      </div>
+                    ) : (
+                      filteredArchivedVideos.map((video) => (
+                        <div key={video.id} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+                          <CompletedVideoCard
+                            video={video}
+                            projectId={projectId}
+                            onClick={() => onEditVideo(video.id)}
+                            onDelete={() => handleVideoDelete(video.id)}
+                          />
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                {/* Collapsed indicator — always rendered, clipped when expanded */}
+                <div className={cn(
+                  "absolute inset-0 flex flex-col items-center py-4 gap-2 transition-opacity duration-150",
+                  showArchive ? "opacity-0 pointer-events-none" : "opacity-100"
+                )}>
+                  <div className="flex-1 flex flex-col items-center justify-center gap-2.5">
+                    <div className="h-6 w-6 rounded-lg bg-gray-200/70 flex items-center justify-center">
+                      <Check className="h-3 w-3 text-gray-500" />
+                    </div>
+                    <span className="text-[10px] font-medium text-gray-400 [writing-mode:vertical-rl] rotate-180 tracking-widest uppercase">
+                      Completed
                     </span>
                   </div>
-                )}
+                  {archivedVideos.length > 0 && (
+                    <span className="text-[10px] font-medium text-gray-500 bg-gray-200/70 h-5 min-w-5 flex items-center justify-center rounded-full tabular-nums px-1">
+                      {archivedVideos.length}
+                    </span>
+                  )}
+                </div>
               </div>
 
               { }
@@ -994,7 +1175,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
               />
 
               <DragOverlay
-                dropAnimation={{
+                dropAnimation={isOverCompletionZone ? null : {
                   duration: 300,
                   easing: "cubic-bezier(0.22, 1, 0.36, 1)",
                 }}
@@ -1010,8 +1191,11 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                 ) : null}
               </DragOverlay>
             </DndContext>
+            <CursorOverlay cursors={cursors} />
           </div>
         )}
+        <CardHighlights cursors={cursors} />
+        <EditingIndicators editors={remoteEditors} />
       </div>
 
       { }
@@ -1020,7 +1204,17 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
           open={completionModalOpen}
           onOpenChange={(open) => {
             setCompletionModalOpen(open);
-            if (!open) setVideoToComplete(null);
+            if (!open) {
+              // Dismissed without completing — restore the card to its column
+              if (videoToComplete) {
+                setVideos((prev) => {
+                  if (prev.some((v) => v.id === videoToComplete.id)) return prev;
+                  return [...prev, videoToComplete];
+                });
+              }
+              setVideoToComplete(null);
+              setIsOverCompletionZone(false);
+            }
           }}
           projectId={projectId}
           videoId={videoToComplete.id}

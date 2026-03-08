@@ -502,16 +502,16 @@ export function VideoDetailModal({
       });
 
       if (response.ok) {
-        toast({ title: "Item deleted" });
+        toast({ title: "Card deleted" });
         setShowDeleteConfirm(false);
         onOpenChange(false);
         onSuccess();
       } else {
-        toast({ title: "Failed to delete item", variant: "destructive" });
+        toast({ title: "Failed to delete card", variant: "destructive" });
       }
     } catch (error) {
       console.error("Error deleting video:", error);
-      toast({ title: "Failed to delete item", variant: "destructive" });
+      toast({ title: "Failed to delete card", variant: "destructive" });
     } finally {
       setIsDeleting(false);
     }
@@ -568,7 +568,7 @@ export function VideoDetailModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[880px] max-h-[85vh] overflow-hidden p-0 gap-0 border-gray-200 rounded-xl shadow-xl [&>button.absolute]:hidden">
         <DialogHeader className="sr-only">
-          <DialogTitle>{video?.title || "Loading item..."}</DialogTitle>
+          <DialogTitle>{video?.title || "Loading card..."}</DialogTitle>
           <DialogDescription>Video detail modal</DialogDescription>
         </DialogHeader>
 
@@ -1089,7 +1089,7 @@ export function VideoDetailModal({
       <Dialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
         <DialogContent className="sm:max-w-[400px] p-0 gap-0 border-gray-200 rounded-xl shadow-xl">
           <DialogHeader className="px-5 pt-5 pb-0">
-            <DialogTitle className="text-base font-semibold text-gray-900">Delete item</DialogTitle>
+            <DialogTitle className="text-base font-semibold text-gray-900">Delete card</DialogTitle>
             <DialogDescription className="text-sm text-gray-500 mt-1">
               Are you sure you want to delete &apos;{video?.title}&apos;? This action cannot be undone.
             </DialogDescription>

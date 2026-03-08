@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import type { Metadata } from "next";
+import { MarketingFooter } from "@/components/marketing-footer";
 
 export const metadata: Metadata = {
   title: "Refund & Cancellation Policy",
@@ -26,12 +27,12 @@ export default function RefundPage() {
         </div>
 
         <nav className="relative z-10 w-full px-6 md:px-12 py-6 flex items-center justify-between">
-          <Link href="/beta" className="inline-flex items-center gap-2.5">
+          <Link href="/" className="inline-flex items-center gap-2.5">
             <Image src="/logo-inverted.png" alt="kloudboard" width={32} height={32} className="object-contain" />
             <span className="text-lg font-semibold text-white">kloudboard</span>
           </Link>
           <div className="flex items-center gap-6">
-            <Link href="/beta" className="text-sm text-white/90 hover:text-white transition-colors hidden sm:block">Home</Link>
+            <Link href="/" className="text-sm text-white/90 hover:text-white transition-colors hidden sm:block">Home</Link>
             <Link href="/pricing" className="text-sm text-white/90 hover:text-white transition-colors hidden sm:block">Pricing</Link>
           </div>
         </nav>
@@ -191,11 +192,7 @@ export default function RefundPage() {
         </div>
       </main>
 
-      <footer className="bg-gray-50 border-t border-gray-200 py-8">
-        <div className="container mx-auto px-4 text-center">
-          <p className="text-sm text-gray-500">© 2025 kloudboard, 124 City Road, London, EC1V 2NX, United Kingdom</p>
-        </div>
-      </footer>
+      <MarketingFooter />
     </div>
   );
 }

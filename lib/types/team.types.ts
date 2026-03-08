@@ -1,4 +1,13 @@
 
+/** Lightweight team member info returned by GET /api/projects/{id}/team */
+export interface TeamMemberInfo {
+  user_id: string;
+  email: string;
+  full_name: string | null;
+  avatar_url: string | null;
+  role: string;
+}
+
 export type InvitationStatus = 'pending' | 'accepted' | 'declined' | 'expired';
 
 export interface ProjectMember {

@@ -11,15 +11,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { CountryCombobox } from "@/components/ui/country-combobox";
 import { LINKABLE_COUNTRY_CODES, getPhonePlaceholder, formatPhoneInput, getForeignTaxIdPlaceholder, formatForeignTaxId } from "@/lib/linkable-countries";
-import { Loader2, Camera, CreditCard, Users, Landmark, Mail, Phone, DollarSign, X } from "lucide-react";
+import { Loader2, Camera, Users, Landmark, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { createClient } from "@/lib/supabase/client";
 import { apiFetch } from "@/lib/api-client";
@@ -28,6 +22,30 @@ import { AvatarImage } from "@/components/ui/avatar-image";
 import { AvailabilityStep } from "@/components/profile-onboarding/steps/availability-step";
 import { DEFAULT_AVAILABILITY } from "@/components/profile-onboarding/config";
 import type { ProfileOnboardingFormData } from "@/components/profile-onboarding/types";
+
+function PayPalIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="currentColor">
+      <path d="M15.607 4.653H8.941L6.645 19.251H1.82L4.862 0h7.995c3.754 0 6.375 2.294 6.473 5.513-.648-.478-2.105-.86-3.722-.86m6.57 5.546c0 3.41-3.01 6.853-6.958 6.853h-2.493L11.595 24H6.74l1.845-11.538h3.592c4.208 0 7.346-3.634 7.153-6.949a5.24 5.24 0 0 1 2.848 4.686M9.653 5.546h6.408c.907 0 1.942.222 2.363.541-.195 2.741-2.655 5.483-6.441 5.483H8.714Z" />
+    </svg>
+  );
+}
+
+function VenmoIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="currentColor">
+      <path d="M20.3 1.2c1.05 1.7 1.52 3.46 1.52 5.67 0 7.06-6.03 12.9-10.9 17.53H3.66L0 2.48l7.05-.65 2.12 16.94c1.96-3.2 4.39-8.22 4.39-11.66 0-2.12-.37-3.56-1-4.73L20.3 1.2Z" />
+    </svg>
+  );
+}
+
+function CashAppIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="currentColor">
+      <path d="M23.59 3.475a5.1 5.1 0 00-3.05-3.05c-1.31-.42-2.5-.42-4.92-.42H8.36c-2.4 0-3.61 0-4.9.4a5.1 5.1 0 00-3.05 3.06C0 4.765 0 5.965 0 8.365v7.27c0 2.41 0 3.6.4 4.9a5.1 5.1 0 003.05 3.05c1.3.41 2.5.41 4.9.41h7.28c2.41 0 3.61 0 4.9-.4a5.1 5.1 0 003.06-3.06c.41-1.3.41-2.5.41-4.9v-7.25c0-2.41 0-3.61-.41-4.91zm-6.17 4.63l-.93.93a.5.5 0 01-.67.01 5 5 0 00-3.22-1.18c-.97 0-1.94.32-1.94 1.21 0 .9 1.04 1.2 2.24 1.65 2.1.7 3.84 1.58 3.84 3.64 0 2.24-1.74 3.78-4.58 3.95l-.26 1.2a.49.49 0 01-.48.39H9.63l-.09-.01a.5.5 0 01-.38-.59l.28-1.27a6.54 6.54 0 01-2.88-1.57v-.01a.48.48 0 010-.68l1-.97a.49.49 0 01.67 0c.91.86 2.13 1.34 3.39 1.32 1.3 0 2.17-.55 2.17-1.42 0-.87-.88-1.1-2.54-1.72-1.76-.63-3.43-1.52-3.43-3.6 0-2.42 2.01-3.6 4.39-3.71l.25-1.23a.48.48 0 01.48-.38h1.78l.1.01c.26.06.43.31.37.57l-.27 1.37c.9.3 1.75.77 2.48 1.39l.02.02c.19.2.19.5 0 .68z" />
+    </svg>
+  );
+}
 
 /** Turns API/backend error messages into short, user-friendly text for toasts and inline errors. */
 function formatPayoutErrorMessage(raw: string): string {
@@ -81,8 +99,11 @@ export function FreelancerOnboardingModal({
 }: FreelancerOnboardingModalProps) {
   // initialStep: 1|2 = Profile/Schedule, 3 = Bank, 4 = Join
   const [step, setStep] = useState(initialStep ?? 1);
-  const [fullName, setFullName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [savingName, setSavingName] = useState(false);
+  const [profileSubStep, setProfileSubStep] = useState<1 | 2>(1); // 1 = name/avatar/country/phone, 2 = verify phone
+  const [recipientCreated, setRecipientCreated] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [bankCompleted, setBankCompleted] = useState(initialStatus.steps.bankDetails);
@@ -101,6 +122,7 @@ export function FreelancerOnboardingModal({
   const [bankDetails, setBankDetails] = useState({ routingNumber: "", accountNumber: "", accountType: "checking" as "checking" | "savings", accountHolderName: "" });
   const [joining, setJoining] = useState(false);
   const [payoutMethodView, setPayoutMethodView] = useState<"select" | "bank" | "paypal" | "venmo" | "cashapp">("select");
+  const [selectedPayout, setSelectedPayout] = useState<"bank" | "paypal" | "venmo" | "cashapp" | null>(null);
   const [altPayoutDetails, setAltPayoutDetails] = useState({ paypalEmail: "", venmoPhone: "", cashTag: "" });
   const [timezone, setTimezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York");
   const [availability, setAvailability] = useState<Record<string, { enabled: boolean; start: string; end: string }>>(() => ({ ...DEFAULT_AVAILABILITY }));
@@ -116,10 +138,11 @@ export function FreelancerOnboardingModal({
   };
 
   const step1Valid = (() => {
-    const trimmed = fullName.trim();
-    if (!trimmed) return false;
-    if (/\d/.test(trimmed)) return false;
-    return trimmed.split(/\s+/).filter(Boolean).length >= 2;
+    const first = firstName.trim();
+    const last = lastName.trim();
+    if (!first || !last) return false;
+    if (/\d/.test(first) || /\d/.test(last)) return false;
+    return true;
   })();
 
   const step3Valid = bankCompleted || bankSkipped; // Bank completed/skipped or alternate method chosen (handled via bankSkipped on Complete/Skip)
@@ -130,18 +153,18 @@ export function FreelancerOnboardingModal({
     step === 4;
 
   const handleSaveName = useCallback(async () => {
-    const trimmed = fullName.trim();
     if (!step1Valid) return;
+    const fullName = [firstName.trim(), lastName.trim()].filter(Boolean).join(" ");
     setSavingName(true);
     try {
-      const { error } = await supabase.auth.updateUser({ data: { full_name: trimmed } });
+      const { error } = await supabase.auth.updateUser({ data: { full_name: fullName, first_name: firstName.trim(), last_name: lastName.trim() } });
       if (error) throw error;
       const session = (await supabase.auth.getSession()).data.session;
       if (session?.access_token) {
         await apiFetch("/api/auth/update-profile", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ full_name: trimmed }),
+          body: JSON.stringify({ full_name: fullName }),
         });
       }
       toast({ title: "Name saved", description: "Your name has been updated." });
@@ -154,7 +177,7 @@ export function FreelancerOnboardingModal({
     } finally {
       setSavingName(false);
     }
-  }, [fullName, step1Valid, supabase.auth, toast]);
+  }, [firstName, lastName, step1Valid, supabase.auth, toast]);
 
   const ALLOWED_AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
   const MAX_AVATAR_SIZE = 5 * 1024 * 1024; // 5MB
@@ -230,12 +253,21 @@ export function FreelancerOnboardingModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           countryCode: recipientCountryCode || undefined,
-          phoneNumber: recipientPhone.trim() || undefined,
+          phoneNumber: (() => {
+            const dialCode = LINKABLE_COUNTRY_CODES.find(c => c.code === recipientCountryCode)?.dialCode || "1";
+            // recipientPhone is formatted as "+{dialCode} {national}" by formatPhoneInput
+            // Extract national digits by stripping the "+{dialCode} " prefix, then removing non-digits
+            const nationalPart = recipientPhone.replace(/^\+\d+\s*/, "");
+            const nationalDigits = nationalPart.replace(/\D/g, "");
+            if (!nationalDigits) return undefined;
+            return `+${dialCode}${nationalDigits}`;
+          })(),
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.message ?? data.error ?? "Failed to create recipient");
-      setBankSubStep(2);
+      setRecipientCreated(true);
+      setProfileSubStep(2);
       setVerificationSent(false);
       setVerificationCode("");
       toast({ title: "Saved", description: "Next: verify your phone." });
@@ -294,8 +326,8 @@ export function FreelancerOnboardingModal({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.message ?? data.error ?? "Verification failed");
-      setBankSubStep(3);
-      toast({ title: "Verified", description: "Next: tax information." });
+      toast({ title: "Verified", description: "Phone verified successfully." });
+      setStep(2);
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "Something went wrong";
       const friendly = formatPayoutErrorMessage(msg);
@@ -555,22 +587,28 @@ export function FreelancerOnboardingModal({
   }, [onAcceptInvitation, onComplete]);
 
   const handleNext = () => {
-    if (step === 1 && step1Valid) handleSaveName().then(() => setStep(2));
+    if (step === 1 && step1Valid) {
+      if (profileSubStep === 1) {
+        // Save name and create Dots recipient in parallel
+        Promise.all([handleSaveName(), handleRecipientSubmit()]);
+      }
+      // profileSubStep 2 (verification) is handled by handleVerifySubmit
+    }
     else if (step === 2) setStep(3);
     else if (step === 3) setStep(4);
     else if (step === 4) handleJoinProject();
   };
 
   const handleBack = () => {
+    if (step === 1 && profileSubStep === 2) {
+      setProfileSubStep(1);
+      setBankError(null);
+      return;
+    }
     if (step === 3) {
-      if (payoutMethodView === "bank") {
-        if (bankSubStep === 1) setPayoutMethodView("select");
-        else if (bankSubStep === 2) setBankSubStep(1);
-        else if (bankSubStep === 3) setBankSubStep(2);
-        else if (bankSubStep === 4) setBankSubStep(3);
-        return;
-      }
-      if (payoutMethodView === "paypal" || payoutMethodView === "venmo" || payoutMethodView === "cashapp") {
+      if (payoutMethodView !== "select") {
+        if (bankSubStep === 4) { setBankSubStep(3); return; }
+        // From compliance (step 3) or initial — go back to method selection
         setPayoutMethodView("select");
         return;
       }
@@ -635,97 +673,224 @@ export function FreelancerOnboardingModal({
         <DialogTitle className="sr-only">Complete your profile</DialogTitle>
         <DialogDescription className="sr-only">Finish onboarding steps</DialogDescription>
 
-        {/* Header — matches member modal */}
-        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB] shrink-0">
-          <AvatarImage
-            src={avatarUrl}
-            alt={fullName || "You"}
-            fallbackText={fullName || "?"}
-            size="md"
-            className="h-9 w-9"
-          />
-          <div className="flex-1">
-            <h2 className="text-lg font-semibold text-gray-900">Complete your profile</h2>
-            <p className="text-sm text-gray-500">
-              {projectName ? `You're joining "${projectName}". ` : ""}
-              Finish these steps to get started.
-            </p>
+        {/* Header */}
+        <div className="px-6 pt-5 pb-4 shrink-0">
+          <h2 className="text-[22px] font-semibold text-gray-900 leading-tight">
+            {step === 1 && profileSubStep === 1 && "Set up your profile"}
+            {step === 1 && profileSubStep === 2 && "Verify your phone"}
+            {step === 2 && "Set your availability"}
+            {step === 3 && "Add a payout method"}
+            {step === 4 && "Ready to join"}
+          </h2>
+          <p className="text-[13px] text-gray-400 mt-1">
+            {step === 1 && profileSubStep === 1 && "Add your details so your team knows who you are."}
+            {step === 1 && profileSubStep === 2 && "We need to verify your phone number for payouts."}
+            {step === 2 && "Set your timezone and working hours."}
+            {step === 3 && "Choose how you'd like to get paid, or skip for now."}
+            {step === 4 && (projectName ? `Join "${projectName}" and start collaborating.` : "Join the project and start collaborating.")}
+          </p>
+          <div className="flex gap-1 mt-4">
+            {[1, 2, 3, 4].map((s) => (
+              <div
+                key={s}
+                className={cn(
+                  "h-[3px] flex-1 rounded-full transition-all duration-300",
+                  s <= step ? "bg-gray-900" : "bg-gray-100",
+                )}
+              />
+            ))}
           </div>
         </div>
 
         {/* Tabs — Profile → Schedule (timezone/hours) → Payout Method → Join */}
         <Tabs value={String(step)} onValueChange={(v) => setStep(Number(v))} className="flex-1 flex flex-col min-h-0">
-          <div className="px-5 pt-4 shrink-0">
-            <TabsList className="w-full h-auto p-1 grid grid-cols-4 gap-1">
-              <TabsTrigger value="1" className="py-2 text-sm" disabled={step < 1}>Profile</TabsTrigger>
-              <TabsTrigger value="2" className="py-2 text-sm" disabled={step < 2}>Schedule</TabsTrigger>
-              <TabsTrigger value="3" className="py-2 text-sm" disabled={step < 3}>Payout Method</TabsTrigger>
-              <TabsTrigger value="4" className="py-2 text-sm" disabled={step < 4}>Join</TabsTrigger>
+          <div className="sr-only">
+            <TabsList>
+              <TabsTrigger value="1">Profile</TabsTrigger>
+              <TabsTrigger value="2">Schedule</TabsTrigger>
+              <TabsTrigger value="3">Payout Method</TabsTrigger>
+              <TabsTrigger value="4">Join</TabsTrigger>
             </TabsList>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto h-[420px] px-5 py-4">
-            {/* Step 1: Profile — photo + full name merged (like first picture) */}
-            <TabsContent value="1" className="mt-0 space-y-6">
-              <div className="flex flex-col items-center gap-4">
-                <div className="relative">
-                  <div
-                    className="relative group cursor-pointer"
-                    onClick={() => !uploadingAvatar && document.getElementById("freelancer-avatar-input")?.click()}
-                  >
-                    <AvatarImage
-                      src={avatarUrl}
-                      alt={fullName || "You"}
-                      fallbackText={fullName || "?"}
-                      size="xl"
-                      className="h-20 w-20 text-xl"
-                    />
-                    {uploadingAvatar && (
-                      <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-full">
-                        <Loader2 className="h-6 w-6 animate-spin text-white" />
+          <div className="flex-1 min-h-0 overflow-y-auto h-[380px] px-6 py-5 border-t border-gray-100">
+            {/* Step 1: Profile — sub-step 1: name/avatar/country/phone, sub-step 2: verify phone */}
+            <TabsContent value="1" className="mt-0 space-y-5">
+              {profileSubStep === 1 ? (
+                <>
+                  <div className="flex flex-col items-center gap-4">
+                    <div className="relative">
+                      <div
+                        className="relative group cursor-pointer"
+                        onClick={() => !uploadingAvatar && document.getElementById("freelancer-avatar-input")?.click()}
+                      >
+                        <AvatarImage
+                          src={avatarUrl}
+                          alt={[firstName, lastName].filter(Boolean).join(" ") || "You"}
+                          fallbackText={[firstName, lastName].filter(Boolean).join(" ") || "?"}
+                          size="xl"
+                          className="h-20 w-20 text-xl"
+                        />
+                        {uploadingAvatar && (
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-full">
+                            <Loader2 className="h-6 w-6 animate-spin text-white" />
+                          </div>
+                        )}
+                        <div className="absolute inset-0 flex items-center justify-center bg-black/40 rounded-full opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                          <Camera className="h-5 w-5 text-white" />
+                        </div>
                       </div>
-                    )}
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/40 rounded-full opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-                      <Camera className="h-5 w-5 text-white" />
+                      {avatarUrl && !uploadingAvatar && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleRemoveAvatar();
+                          }}
+                          className="absolute -top-1 -right-1 h-6 w-6 rounded-full bg-white border border-gray-200 shadow-sm flex items-center justify-center hover:bg-red-50 hover:border-red-200 transition-colors"
+                        >
+                          <X className="h-3.5 w-3.5 text-gray-500 hover:text-red-500" />
+                        </button>
+                      )}
+                      <input
+                        id="freelancer-avatar-input"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        className="hidden"
+                        onChange={handleAvatarUpload}
+                        disabled={uploadingAvatar}
+                      />
+                    </div>
+                    <p className="text-xs text-gray-400">Click to upload photo (optional)</p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <label htmlFor="freelancer-firstname" className="text-xs font-medium text-gray-500">
+                        First name
+                      </label>
+                      <Input
+                        id="freelancer-firstname"
+                        value={firstName}
+                        onChange={(e) => setFirstName(e.target.value)}
+                        placeholder="First name"
+                        className="h-10 text-sm border-[#E4E7EB] rounded-lg"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label htmlFor="freelancer-lastname" className="text-xs font-medium text-gray-500">
+                        Last name
+                      </label>
+                      <Input
+                        id="freelancer-lastname"
+                        value={lastName}
+                        onChange={(e) => setLastName(e.target.value)}
+                        placeholder="Last name"
+                        className="h-10 text-sm border-[#E4E7EB] rounded-lg"
+                      />
                     </div>
                   </div>
-                  {avatarUrl && !uploadingAvatar && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleRemoveAvatar();
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-gray-500">Country</label>
+                    <CountryCombobox
+                      id="profile-country"
+                      options={LINKABLE_COUNTRY_CODES}
+                      value={recipientCountryCode}
+                      onValueChange={(code) => {
+                        const prev = recipientCountryCode;
+                        setRecipientCountryCode(code);
+                        if (recipientPhone)
+                          setRecipientPhone(formatPhoneInput(recipientPhone, code, prev));
                       }}
-                      className="absolute -top-1 -right-1 h-6 w-6 rounded-full bg-white border border-gray-200 shadow-sm flex items-center justify-center hover:bg-red-50 hover:border-red-200 transition-colors"
-                    >
-                      <X className="h-3.5 w-3.5 text-gray-500 hover:text-red-500" />
-                    </button>
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label htmlFor="profile-phone" className="text-xs font-medium text-gray-500">
+                      Phone number
+                    </label>
+                    <div className="flex h-10 rounded-lg border border-[#E4E7EB] bg-white shadow-sm overflow-hidden focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary">
+                      <span className="flex items-center gap-1.5 pl-3 pr-2 bg-gray-50 border-r border-[#E4E7EB] text-sm text-gray-500 select-none shrink-0">
+                        <span className="text-base leading-none">
+                          {(() => {
+                            const upper = recipientCountryCode.toUpperCase();
+                            if (upper.length !== 2) return "";
+                            const off = 0x1f1e6 - 65;
+                            return String.fromCodePoint(upper.charCodeAt(0) + off, upper.charCodeAt(1) + off);
+                          })()}
+                        </span>
+                        <span className="font-mono text-xs">+{LINKABLE_COUNTRY_CODES.find(c => c.code === recipientCountryCode)?.dialCode || "1"}</span>
+                      </span>
+                      <input
+                        id="profile-phone"
+                        type="tel"
+                        value={recipientPhone.replace(/^\+\d+\s*/, "")}
+                        onChange={(e) =>
+                          setRecipientPhone(formatPhoneInput(e.target.value, recipientCountryCode))
+                        }
+                        placeholder={getPhonePlaceholder(recipientCountryCode).replace(/^\+\d+\s*/, "")}
+                        className="flex-1 px-3 text-sm text-gray-900 placeholder:text-gray-400 outline-none bg-transparent"
+                      />
+                    </div>
+                    <p className="text-xs text-gray-400">Used for identity verification to receive payouts.</p>
+                  </div>
+                  {bankError && <p className="text-xs text-red-500">{bankError}</p>}
+                </>
+              ) : (
+                <div className="space-y-4">
+                  <p className="text-sm text-gray-500">
+                    We sent a verification code to your phone. Enter it below to continue.
+                  </p>
+                  {bankError && <p className="text-sm text-red-500">{bankError}</p>}
+                  {verificationRateLimitHit && (
+                    <p className="text-sm text-amber-600">
+                      Daily limit reached. You can request a new code tomorrow.
+                    </p>
                   )}
-                  <input
-                    id="freelancer-avatar-input"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
-                    className="hidden"
-                    onChange={handleAvatarUpload}
-                    disabled={uploadingAvatar}
-                  />
+                  {!verificationSent ? (
+                    <Button
+                      type="button"
+                      className="h-9 px-5 text-[13px] font-medium rounded-lg bg-gray-900 text-white hover:bg-gray-800"
+                      onClick={handleSendVerificationToken}
+                      disabled={bankSubmitting || verificationRateLimitHit}
+                    >
+                      {bankSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Sending...</> : "Send verification code"}
+                    </Button>
+                  ) : (
+                    <>
+                      <div className="space-y-1.5">
+                        <label htmlFor="verify-code-step1" className="text-xs font-medium text-gray-500">
+                          Verification code
+                        </label>
+                        <Input
+                          id="verify-code-step1"
+                          value={verificationCode}
+                          onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, "").slice(0, 8))}
+                          placeholder="123456"
+                          className="h-10 text-sm border-[#E4E7EB] rounded-lg"
+                          maxLength={8}
+                        />
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <Button
+                          type="button"
+                          className="h-9 px-5 text-[13px] font-medium rounded-lg bg-gray-900 text-white hover:bg-gray-800"
+                          onClick={handleVerifySubmit}
+                          disabled={bankSubmitting || !verificationCode.trim()}
+                        >
+                          {bankSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Verifying...</> : "Verify"}
+                        </Button>
+                        <button
+                          type="button"
+                          onClick={handleSendVerificationToken}
+                          disabled={bankSubmitting || verificationRateLimitHit}
+                          className="text-[13px] text-gray-400 hover:text-gray-600 transition-colors disabled:opacity-50"
+                        >
+                          Resend code
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
-                <p className="text-xs text-gray-400">Click to upload photo</p>
-                <p className="text-xs text-gray-500">Square image, at least 200×200px. Max 5MB.</p>
-              </div>
-              <div className="space-y-1.5">
-                <label htmlFor="freelancer-fullname" className="text-xs font-medium text-gray-500">
-                  Full name
-                </label>
-                <Input
-                  id="freelancer-fullname"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="e.g. Jane Smith"
-                  className="h-10 text-sm border-[#E4E7EB] rounded-lg"
-                />
-                <p className="text-xs text-gray-500">No numbers; at least first and last name.</p>
-              </div>
+              )}
             </TabsContent>
 
             {/* Step 2: Timezone + Working hours (like second picture) */}
@@ -733,7 +898,8 @@ export function FreelancerOnboardingModal({
               <AvailabilityStep
                 formData={
                   {
-                    fullName: "",
+                    firstName: "",
+                    lastName: "",
                     avatarFile: null,
                     avatarPreview: null,
                     timezone,
@@ -762,32 +928,33 @@ export function FreelancerOnboardingModal({
                     <div className="grid grid-cols-2 gap-2">
                       {[
                         { id: "bank" as const, label: "Bank Transfer", icon: Landmark },
-                        { id: "paypal" as const, label: "PayPal", icon: Mail },
-                        { id: "venmo" as const, label: "Venmo", icon: Phone },
-                        { id: "cashapp" as const, label: "Cash App", icon: DollarSign },
-                      ].map(({ id, label, icon: Icon }) => (
-                        <button
-                          key={id}
-                          type="button"
-                          onClick={() => {
-                            setPayoutMethodView(id);
-                            if (id === "paypal" || id === "venmo" || id === "cashapp" || id === "bank") {
-                              setBankSubStep(1);
-                              setBankError(null);
-                              if (id === "venmo" || id === "cashapp") setComplianceType("w9");
-                            }
-                          }}
-                          className={cn(
-                            "flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors",
-                            "border-[#E4E7EB] bg-white hover:border-gray-300",
-                          )}
-                        >
-                          <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
-                            <Icon className="h-3.5 w-3.5 text-gray-500" />
-                          </div>
-                          <span className="text-sm font-medium text-gray-600">{label}</span>
-                        </button>
-                      ))}
+                        { id: "paypal" as const, label: "PayPal", icon: PayPalIcon },
+                        { id: "venmo" as const, label: "Venmo", icon: VenmoIcon },
+                        { id: "cashapp" as const, label: "Cash App", icon: CashAppIcon },
+                      ].map(({ id, label, icon: Icon }) => {
+                        const isSelected = selectedPayout === id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() => setSelectedPayout(id)}
+                            className={cn(
+                              "flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors",
+                              isSelected
+                                ? "bg-gray-900 border-gray-900"
+                                : "border-[#E4E7EB] bg-white hover:bg-gray-50",
+                            )}
+                          >
+                            <div className={cn(
+                              "h-8 w-8 rounded-full flex items-center justify-center shrink-0",
+                              isSelected ? "bg-white/20" : "bg-gray-100",
+                            )}>
+                              <Icon className={cn("h-3.5 w-3.5", isSelected ? "text-white" : "text-gray-500")} />
+                            </div>
+                            <span className={cn("text-sm font-medium", isSelected ? "text-white" : "text-gray-600")}>{label}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                   <p className="text-xs text-gray-400">
@@ -798,10 +965,10 @@ export function FreelancerOnboardingModal({
                 <>
                   <div className="flex items-center gap-2 text-sm font-medium text-gray-900">
                     <div className="h-12 w-12 rounded-2xl bg-gray-50 border border-[#E4E7EB] flex items-center justify-center shrink-0">
-                      {payoutMethodView === "paypal" && <Mail className="h-5 w-5 text-gray-500" />}
-                      {payoutMethodView === "venmo" && <Phone className="h-5 w-5 text-gray-500" />}
-                      {payoutMethodView === "bank" && <CreditCard className="h-5 w-5 text-gray-500" />}
-                      {payoutMethodView === "cashapp" && <DollarSign className="h-5 w-5 text-gray-500" />}
+                      {payoutMethodView === "paypal" && <PayPalIcon className="h-5 w-5 text-gray-500" />}
+                      {payoutMethodView === "venmo" && <VenmoIcon className="h-5 w-5 text-gray-500" />}
+                      {payoutMethodView === "bank" && <Landmark className="h-5 w-5 text-gray-500" />}
+                      {payoutMethodView === "cashapp" && <CashAppIcon className="h-5 w-5 text-gray-500" />}
                     </div>
                     {payoutMethodView === "paypal" && "Connect PayPal"}
                     {payoutMethodView === "venmo" && "Connect Venmo"}
@@ -809,10 +976,7 @@ export function FreelancerOnboardingModal({
                     {payoutMethodView === "cashapp" && "Connect Cash App"}
                   </div>
                   <p className="text-sm text-gray-500">
-                    {payoutMethodView === "paypal" && "Set up PayPal so you can receive payments for this project. Complete the steps below first."}
-                    {payoutMethodView === "venmo" && "Set up Venmo so you can receive payments for this project. Complete the steps below first."}
-                    {payoutMethodView === "bank" && "Connect your bank account so you can receive payments for this project."}
-                    {payoutMethodView === "cashapp" && "Set up Cash App so you can receive payments for this project. Complete the steps below first."}
+                    We need to verify your identity before adding a payout method. This is a one-time setup.
                   </p>
                   {bankCompleted ? (
                     <p className="text-sm text-green-600 font-medium">Bank details connected.</p>
@@ -820,90 +984,6 @@ export function FreelancerOnboardingModal({
                     <div className="space-y-4">
                       {bankError && (
                         <p className="text-sm text-destructive">{bankError}</p>
-                      )}
-                      {bankSubStep === 1 && (
-                        <div className="space-y-3">
-                          <p className="text-xs text-muted-foreground">Country and optional phone for payment setup.</p>
-                          <div>
-                            <Label htmlFor="bank-country">Country code</Label>
-                            <Select
-                              value={recipientCountryCode}
-                              onValueChange={(code) => {
-                                const prev = recipientCountryCode;
-                                setRecipientCountryCode(code);
-                                if (recipientPhone)
-                                  setRecipientPhone(formatPhoneInput(recipientPhone, code, prev));
-                              }}
-                            >
-                              <SelectTrigger id="bank-country" className="mt-1">
-                                <SelectValue placeholder="Select country" />
-                              </SelectTrigger>
-                              <SelectContent className="max-h-60 overflow-y-scroll">
-                                {LINKABLE_COUNTRY_CODES.map(({ code, name }) => (
-                                  <SelectItem key={code} value={code}>
-                                    {code} – {name}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          </div>
-                          <div>
-                            <Label htmlFor="bank-phone">Phone (optional)</Label>
-                            <Input
-                              id="bank-phone"
-                              type="tel"
-                              value={recipientPhone}
-                              onChange={(e) =>
-                                setRecipientPhone(formatPhoneInput(e.target.value, recipientCountryCode))
-                              }
-                              placeholder={getPhonePlaceholder(recipientCountryCode)}
-                              className="mt-1"
-                            />
-                          </div>
-                          <Button type="button" variant="dark" size="sm" onClick={handleRecipientSubmit} disabled={bankSubmitting}>
-                            {bankSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving... </> : "Continue"}
-                          </Button>
-                        </div>
-                      )}
-                      {bankSubStep === 2 && (
-                        <div className="space-y-3">
-                          <p className="text-xs text-muted-foreground">Dots requires phone verification before tax compliance. We’ll send a code to the number you provided.</p>
-                          {verificationRateLimitHit && (
-                            <p className="text-sm text-amber-600 dark:text-amber-500">
-                              Daily limit reached. You can request a new code tomorrow.
-                            </p>
-                          )}
-                          {!verificationSent ? (
-                            <Button type="button" variant="dark" size="sm" className="bg-gray-600 hover:bg-gray-500 shadow-sm" onClick={handleSendVerificationToken} disabled={bankSubmitting || verificationRateLimitHit}>
-                              {bankSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Sending... </> : "Send verification code"}
-                            </Button>
-                          ) : (
-                            <>
-                              <div>
-                                <Label htmlFor="verify-code">Verification code</Label>
-                                <Input
-                                  id="verify-code"
-                                  value={verificationCode}
-                                  onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, "").slice(0, 8))}
-                                  placeholder="123456"
-                                  className="mt-1"
-                                  maxLength={8}
-                                />
-                              </div>
-                              <div className="flex gap-2">
-                                <Button type="button" variant="outline" size="sm" onClick={handleSendVerificationToken} disabled={bankSubmitting || verificationRateLimitHit}>
-                                  Resend code
-                                </Button>
-                                <Button type="button" variant="dark" size="sm" onClick={handleVerifySubmit} disabled={bankSubmitting || !verificationCode.trim()}>
-                                  {bankSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Verifying... </> : "Verify"}
-                                </Button>
-                              </div>
-                            </>
-                          )}
-                          <Button type="button" variant="ghost" size="sm" onClick={() => { setBankSubStep(1); setBankError(null); setVerificationRateLimitHit(false); }}>
-                            Back
-                          </Button>
-                        </div>
                       )}
                       {bankSubStep === 3 && (
                         <div className="space-y-3">
@@ -963,27 +1043,20 @@ export function FreelancerOnboardingModal({
                             <>
                               <div>
                                 <Label htmlFor="w8-country">Country of citizenship</Label>
-                                <Select
-                                  value={complianceW8ben.countryOfCitizenship || undefined}
-                                  onValueChange={(v) =>
-                                    setComplianceW8ben((p) => ({
-                                      ...p,
-                                      countryOfCitizenship: v,
-                                      taxId: p.countryOfCitizenship === v ? p.taxId : "",
-                                    }))
-                                  }
-                                >
-                                  <SelectTrigger id="w8-country" className="mt-1">
-                                    <SelectValue placeholder="Select country" />
-                                  </SelectTrigger>
-                                  <SelectContent className="max-h-60 overflow-y-scroll">
-                                    {LINKABLE_COUNTRY_CODES.filter((c) => c.code !== "US").map(({ code, name }) => (
-                                      <SelectItem key={code} value={code}>
-                                        {code} – {name}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
+                                <div className="mt-1">
+                                  <CountryCombobox
+                                    id="w8-country"
+                                    options={LINKABLE_COUNTRY_CODES.filter((c) => c.code !== "US")}
+                                    value={complianceW8ben.countryOfCitizenship}
+                                    onValueChange={(v) =>
+                                      setComplianceW8ben((p) => ({
+                                        ...p,
+                                        countryOfCitizenship: v,
+                                        taxId: p.countryOfCitizenship === v ? p.taxId : "",
+                                      }))
+                                    }
+                                  />
+                                </div>
                               </div>
                               <div>
                                 <Label htmlFor="w8-name">Full name</Label>
@@ -1025,21 +1098,14 @@ export function FreelancerOnboardingModal({
                               </div>
                               <div>
                                 <Label htmlFor="w8-country-addr">Country (address)</Label>
-                                <Select
-                                  value={complianceW8ben.country || complianceW8ben.countryOfCitizenship || undefined}
-                                  onValueChange={(v) => setComplianceW8ben((p) => ({ ...p, country: v }))}
-                                >
-                                  <SelectTrigger id="w8-country-addr" className="mt-1">
-                                    <SelectValue placeholder="Select country" />
-                                  </SelectTrigger>
-                                  <SelectContent className="max-h-60 overflow-y-scroll">
-                                    {LINKABLE_COUNTRY_CODES.filter((c) => c.code !== "US").map(({ code, name }) => (
-                                      <SelectItem key={code} value={code}>
-                                        {code} – {name}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
+                                <div className="mt-1">
+                                  <CountryCombobox
+                                    id="w8-country-addr"
+                                    options={LINKABLE_COUNTRY_CODES.filter((c) => c.code !== "US")}
+                                    value={complianceW8ben.country || complianceW8ben.countryOfCitizenship}
+                                    onValueChange={(v) => setComplianceW8ben((p) => ({ ...p, country: v }))}
+                                  />
+                                </div>
                               </div>
                               <div>
                                 <Label htmlFor="w8-signature">Signature</Label>
@@ -1057,7 +1123,7 @@ export function FreelancerOnboardingModal({
                             </>
                           )}
                           <div className="flex gap-2">
-                            <Button type="button" variant="outline" size="sm" onClick={() => { setBankSubStep(2); setBankError(null); }}>Back</Button>
+                            <Button type="button" variant="outline" size="sm" onClick={() => { setPayoutMethodView("select"); setBankError(null); }}>Back</Button>
                             <Button type="button" variant="dark" size="sm" onClick={handleComplianceSubmit} disabled={bankSubmitting}>
                               {bankSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving... </> : "Continue"}
                             </Button>
@@ -1223,43 +1289,58 @@ export function FreelancerOnboardingModal({
               ) : null}
             </TabsContent>
 
-            <TabsContent value="4" className="mt-0 space-y-4">
-              <div className="flex items-center gap-2 text-sm font-medium text-gray-900">
-                <div className="h-12 w-12 rounded-2xl bg-gray-50 border border-[#E4E7EB] flex items-center justify-center shrink-0">
-                  <Users className="h-5 w-5 text-gray-500" />
+            <TabsContent value="4" className="mt-0">
+              <div className="flex flex-col items-center text-center py-6">
+                <div className="h-14 w-14 rounded-full bg-green-50 border border-green-100 flex items-center justify-center mb-4">
+                  <Users className="h-6 w-6 text-green-600" />
                 </div>
-                Join project
+                <p className="text-sm text-gray-500 max-w-xs">
+                  Your profile is ready. Click <span className="font-medium text-gray-700">Join project</span> below to start collaborating.
+                </p>
               </div>
-              <p className="text-sm text-gray-500">
-                You're all set. Click below to join the project and start working.
-              </p>
             </TabsContent>
           </div>
         </Tabs>
 
-        {/* Footer — Back / Next, or on Payout Method select: Back / Skip / Complete */}
-        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2">
-            <Button type="button" variant="ghost" size="sm" onClick={handleBack} disabled={step === 1}>
+        {/* Footer */}
+        <div className="px-6 py-4 flex items-center justify-between shrink-0">
+          {(step > 1 || (step === 1 && profileSubStep === 2)) ? (
+            <button
+              type="button"
+              onClick={handleBack}
+              className="text-[13px] font-medium text-gray-400 hover:text-gray-600 transition-colors"
+            >
               Back
-            </Button>
-          </div>
-          {step === 3 && payoutMethodView === "select" ? (
-            <div className="flex items-center gap-3">
+            </button>
+          ) : (
+            <div />
+          )}
+          <div className="flex items-center gap-3">
+            {step === 3 && payoutMethodView === "select" && (
               <button
                 type="button"
                 onClick={handlePayoutSkip}
                 disabled={savingPayoutPreference}
-                className="text-sm text-gray-500 hover:text-gray-700 disabled:opacity-50"
+                className="text-[13px] font-medium text-gray-400 hover:text-gray-600 transition-colors disabled:opacity-50"
               >
                 Skip
               </button>
+            )}
+            {step === 3 && payoutMethodView === "select" && (
               <Button
                 type="button"
-                variant="dark"
-                size="sm"
-                onClick={handlePayoutComplete}
-                disabled={savingPayoutPreference}
+                className="h-9 px-5 text-[13px] font-medium rounded-lg bg-gray-900 text-white hover:bg-gray-800"
+                onClick={() => {
+                  if (selectedPayout) {
+                    setPayoutMethodView(selectedPayout);
+                    setBankSubStep(3);
+                    setBankError(null);
+                    if (selectedPayout === "venmo" || selectedPayout === "cashapp") setComplianceType("w9");
+                  } else {
+                    handlePayoutComplete();
+                  }
+                }}
+                disabled={savingPayoutPreference || !selectedPayout}
               >
                 {savingPayoutPreference ? (
                   <>
@@ -1267,34 +1348,40 @@ export function FreelancerOnboardingModal({
                     Saving...
                   </>
                 ) : (
-                  "Complete"
+                  "Continue"
                 )}
               </Button>
-            </div>
-          ) : (
-            <Button
-              type="button"
-              variant="dark"
-              size="sm"
-              onClick={handleNext}
-              disabled={
-                (step === 1 && !step1Valid) ||
-                (step === 3 && !step3Valid) ||
-                (step === 4 && joining)
-              }
-            >
-              {step === 4 && joining ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Joining...
-                </>
-              ) : step === 4 ? (
-                "Join project"
-              ) : (
-                "Next"
-              )}
-            </Button>
-          )}
+            )}
+            {!(step === 3 && payoutMethodView === "select") && !(step === 1 && profileSubStep === 2) && (
+              <Button
+                type="button"
+                className="h-9 px-5 text-[13px] font-medium rounded-lg bg-gray-900 text-white hover:bg-gray-800"
+                onClick={handleNext}
+                disabled={
+                  (step === 1 && !step1Valid) ||
+                  (step === 1 && bankSubmitting) ||
+                  (step === 3 && !step3Valid) ||
+                  (step === 4 && joining)
+                }
+              >
+                {(step === 1 && bankSubmitting) ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Saving...
+                  </>
+                ) : step === 4 && joining ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Joining...
+                  </>
+                ) : step === 4 ? (
+                  "Join project"
+                ) : (
+                  "Continue"
+                )}
+              </Button>
+            )}
+          </div>
         </div>
       </DialogContent>
     </Dialog>

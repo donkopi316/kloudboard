@@ -206,6 +206,7 @@ export function EditBoardModal({
   const [description, setDescription] = useState(board.description || "");
   const [saving, setSaving] = useState(false);
   const [stages, setStages] = useState<KanbanStage[]>([]);
+  const [originalStageOrder, setOriginalStageOrder] = useState<string[]>([]);
   const [loadingStages, setLoadingStages] = useState(false);
   const [editingStageId, setEditingStageId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
@@ -234,7 +235,8 @@ export function EditBoardModal({
     name.trim() !== board.name ||
     (description.trim() || "") !== (board.description || "");
   const membersDirty = !setsEqual(selectedMemberIds, originalMemberIds);
-  const hasUnsavedChanges = boardDirty || membersDirty;
+  const stagesDirty = stages.map((s) => s.id).join(",") !== originalStageOrder.join(",");
+  const hasUnsavedChanges = boardDirty || membersDirty || stagesDirty;
 
   useEffect(() => {
     setName(board.name);
@@ -266,7 +268,9 @@ export function EditBoardModal({
       const res = await apiFetch(`/api/projects/${projectId}/stages?board_id=${board.id}`);
       if (res.ok) {
         const data = await res.json();
-        setStages((data.stages || []).sort((a: KanbanStage, b: KanbanStage) => a.order_index - b.order_index));
+        const sorted = (data.stages || []).sort((a: KanbanStage, b: KanbanStage) => a.order_index - b.order_index);
+        setStages(sorted);
+        setOriginalStageOrder(sorted.map((s: KanbanStage) => s.id));
       }
     } catch {
       // silent
@@ -284,7 +288,11 @@ export function EditBoardModal({
       );
       if (res.ok) {
         const data = await res.json();
-        const ids = new Set((data.members || []).map((m: { user_id: string }) => m.user_id));
+        const ids = new Set<string>((data.members || []).map((m: { user_id: string }) => m.user_id));
+        // Owner always has access
+        if (board.created_by) {
+          ids.add(board.created_by);
+        }
         setOriginalMemberIds(ids);
         setSelectedMemberIds(new Set(ids));
       }
@@ -295,7 +303,10 @@ export function EditBoardModal({
     }
   };
 
+  const isOwner = (userId: string) => board.created_by === userId;
+
   const toggleMember = (userId: string, checked: boolean) => {
+    if (isOwner(userId)) return; // Owner always has access
     setSelectedMemberIds((prev) => {
       const next = new Set(prev);
       if (checked) {
@@ -305,6 +316,10 @@ export function EditBoardModal({
       }
       return next;
     });
+  };
+
+  const allowEveryoneAccess = () => {
+    setSelectedMemberIds(new Set(members.map((m) => m.user_id)));
   };
 
   // Save all changes (board details + members)
@@ -333,6 +348,30 @@ export function EditBoardModal({
           });
           return;
         }
+      }
+
+      // Save column order if changed (sequential to avoid connection issues)
+      if (stagesDirty) {
+        let orderFailed = false;
+        for (let i = 0; i < stages.length; i++) {
+          const res = await apiFetch(`/api/projects/${projectId}/stages/${stages[i].id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ order_index: i }),
+          });
+          if (!res.ok) {
+            orderFailed = true;
+            break;
+          }
+        }
+        if (orderFailed) {
+          toast({
+            title: "Error",
+            description: "Failed to reorder columns",
+            variant: "destructive",
+          });
+          return;
+        }
+        setOriginalStageOrder(stages.map((s) => s.id));
       }
 
       // Save member changes if changed
@@ -502,8 +541,8 @@ export function EditBoardModal({
     }
   };
 
-  // Columns — reorder
-  const handleDragEnd = async (event: DragEndEvent) => {
+  // Columns — reorder (local only, persisted on Save)
+  const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
 
@@ -511,27 +550,7 @@ export function EditBoardModal({
     const newIndex = stages.findIndex((s) => s.id === over.id);
     if (oldIndex === -1 || newIndex === -1) return;
 
-    const reordered = arrayMove(stages, oldIndex, newIndex);
-    setStages(reordered);
-
-    try {
-      await Promise.all(
-        reordered.map((stage, index) =>
-          apiFetch(`/api/projects/${projectId}/stages/${stage.id}`, {
-            method: "PATCH",
-            body: JSON.stringify({ order_index: index }),
-          })
-        )
-      );
-      onSuccess();
-    } catch {
-      toast({
-        title: "Error",
-        description: "Failed to reorder columns",
-        variant: "destructive",
-      });
-      fetchStages();
-    }
+    setStages(arrayMove(stages, oldIndex, newIndex));
   };
 
   const handleDeleteBoard = async () => {
@@ -735,7 +754,14 @@ export function EditBoardModal({
                   {selectedMemberIds.size}
                 </span>
               </div>
-              <Users className="h-3.5 w-3.5 text-gray-400" />
+              {members.length > 0 && selectedMemberIds.size < members.length && (
+                <button
+                  onClick={allowEveryoneAccess}
+                  className="text-xs text-blue-600 hover:text-blue-700 font-medium transition-colors"
+                >
+                  Allow everyone access
+                </button>
+              )}
             </div>
 
             <div className="px-5 pb-4 space-y-0.5">
@@ -757,8 +783,16 @@ export function EditBoardModal({
                   No project members yet. Invite members in Settings to grant board access.
                 </p>
               ) : (
-                members.map((member, i) => {
-                  const isSelected = selectedMemberIds.has(member.user_id);
+                // Sort: owner first, then alphabetically
+                [...members]
+                  .sort((a, b) => {
+                    if (isOwner(a.user_id)) return -1;
+                    if (isOwner(b.user_id)) return 1;
+                    return (a.full_name || a.email).localeCompare(b.full_name || b.email);
+                  })
+                  .map((member, i) => {
+                  const memberIsOwner = isOwner(member.user_id);
+                  const isSelected = memberIsOwner || selectedMemberIds.has(member.user_id);
                   return (
                     <div
                       key={member.user_id}
@@ -773,9 +807,16 @@ export function EditBoardModal({
                         </AvatarFallback>
                       </Avatar>
                       <div className="flex-1 min-w-0">
-                        <p className="text-[13px] text-gray-700 truncate">
-                          {member.full_name || member.email}
-                        </p>
+                        <div className="flex items-center gap-1.5">
+                          <p className="text-[13px] text-gray-700 truncate">
+                            {member.full_name || member.email}
+                          </p>
+                          {memberIsOwner && (
+                            <span className="text-[10px] font-medium text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded-full shrink-0">
+                              Owner
+                            </span>
+                          )}
+                        </div>
                         {member.full_name && (
                           <p className="text-[11px] text-gray-400 truncate">
                             {member.email}
@@ -787,6 +828,7 @@ export function EditBoardModal({
                         onCheckedChange={(checked) =>
                           toggleMember(member.user_id, checked)
                         }
+                        disabled={memberIsOwner}
                         className="shrink-0"
                       />
                     </div>
@@ -800,6 +842,17 @@ export function EditBoardModal({
 
         {/* Footer */}
         <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center gap-2">
+          {onDelete && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setDeleteConfirmOpen(true)}
+              className="text-xs text-red-600 hover:text-red-700 hover:bg-red-50"
+            >
+              <Trash2 className="mr-1.5 h-3 w-3" />
+              Delete
+            </Button>
+          )}
           {hasUnsavedChanges && (
             <span className="text-[11px] text-amber-600 font-medium">
               Unsaved changes
@@ -874,12 +927,11 @@ export function EditBoardModal({
           />
         </div>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={deleting} className="border-0 shadow-none">Cancel</AlertDialogCancel>
           <Button
-            variant="destructive"
             onClick={handleDeleteBoard}
             disabled={deleteConfirmText !== board.name || deleting}
-            className="rounded-xl"
+            className="rounded-xl bg-red-600 text-white hover:bg-red-700"
           >
             {deleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Delete board

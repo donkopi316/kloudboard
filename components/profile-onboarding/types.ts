@@ -23,7 +23,8 @@ export interface PayoutDetails {
 }
 
 export interface ProfileOnboardingFormData {
-  fullName: string;
+  firstName: string;
+  lastName: string;
   avatarFile: File | null;
   avatarPreview: string | null;
   timezone: string;

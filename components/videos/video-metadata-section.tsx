@@ -275,7 +275,7 @@ export function VideoMetadataSection({
       if (response.status === 409) {
         toast({
           title: "Already assigned",
-          description: data.error ?? "User is already assigned to this item.",
+          description: data.error ?? "User is already assigned to this card.",
           variant: "destructive"
         });
         return;
@@ -298,7 +298,7 @@ export function VideoMetadataSection({
               type: "task_assigned",
               title: "Task assigned to you",
               message: `You were assigned to "${title}"`,
-              link: `/dashboard/board?video=${videoId}`,
+              link: `/board?video=${videoId}`,
             }),
           });
           if (!notifRes.ok) {

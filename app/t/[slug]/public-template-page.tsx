@@ -226,7 +226,7 @@ export function PublicTemplatePage({
           template={template}
           projects={projects}
           onSuccess={(boardId) => {
-            router.push("/dashboard/board");
+            router.push("/board");
           }}
         />
       )}

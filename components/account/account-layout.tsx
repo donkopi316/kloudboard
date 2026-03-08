@@ -31,28 +31,28 @@ const accountItems: AccountItem[] = [
     label: "Profile",
     description: "Your personal info",
     icon: User,
-    href: "/dashboard/account",
+    href: "/account",
   },
   {
     id: "billing",
     label: "Billing",
     description: "Plans & payments",
     icon: CreditCard,
-    href: "/dashboard/account/billing",
+    href: "/account/billing",
   },
   {
     id: "members",
     label: "Organization",
     description: "Team & members",
     icon: Users,
-    href: "/dashboard/account/members",
+    href: "/account/members",
   },
   {
     id: "notifications",
     label: "Notifications",
     description: "Alerts & sounds",
     icon: Bell,
-    href: "/dashboard/account/notifications",
+    href: "/account/notifications",
   },
 ];
 

@@ -19,6 +19,7 @@ import { ThroughputChart } from "./throughput-chart";
 import { TeamPerformance } from "./team-performance";
 import { BottleneckChart } from "./bottleneck-chart";
 import { ActivityFeed } from "./activity-feed";
+import { TrackingSkeleton } from "./tracking-skeleton";
 
 interface TrackingViewProps {
   projectId: string;
@@ -32,23 +33,7 @@ export function TrackingView({ projectId, boardId }: TrackingViewProps) {
   const analytics = useBoardTrackingAnalytics(projectId, boardId, timePeriod);
 
   if (analytics.loading) {
-    return (
-      <div className="space-y-6">
-        {/* Loading skeleton */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm animate-pulse">
-              <div className="h-4 w-20 bg-gray-100 rounded mb-3" />
-              <div className="h-8 w-16 bg-gray-100 rounded" />
-            </div>
-          ))}
-        </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm h-52 animate-pulse" />
-          <div className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm h-52 animate-pulse" />
-        </div>
-      </div>
-    );
+    return <TrackingSkeleton />;
   }
 
   return (
