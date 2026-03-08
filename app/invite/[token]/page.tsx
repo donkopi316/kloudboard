@@ -219,9 +219,25 @@ export default function InvitationPage({ params }: PageProps) {
         method: "POST",
       });
 
-      const data = await response.json();
+      let data: any;
+      try {
+        data = await response.json();
+      } catch {
+        throw new Error("Invalid response from server");
+      }
 
       if (response.ok) {
+        if (!data || typeof data !== "object" || !data.project?.id) {
+          setStatus("error");
+          setErrorMessage("Invitation was accepted but the server returned an unexpected response. Please go to the dashboard.");
+          toast({
+            title: "Warning",
+            description: "Invitation accepted but received unexpected data",
+            variant: "destructive",
+          });
+          return;
+        }
+
         setStatus("accepted");
         setShowOnboarding(false);
         toast({
@@ -241,10 +257,10 @@ export default function InvitationPage({ params }: PageProps) {
         }, 2000);
       } else {
         setStatus("error");
-        setErrorMessage(data.error || "Failed to accept invitation");
+        setErrorMessage(data?.error || "Failed to accept invitation");
         toast({
           title: "Error",
-          description: data.error || "Failed to accept invitation",
+          description: data?.error || "Failed to accept invitation",
           variant: "destructive",
         });
       }

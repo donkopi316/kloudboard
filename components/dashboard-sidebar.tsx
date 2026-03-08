@@ -255,9 +255,8 @@ export function DashboardSidebar({
     });
   }, [hasMounted, router, currentProjectId]);
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    router.push("/login");
+  const handleLogout = () => {
+    logout();
   };
 
   const isActive = (path: string) => {

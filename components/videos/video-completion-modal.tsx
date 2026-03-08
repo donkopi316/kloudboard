@@ -54,6 +54,8 @@ export function VideoCompletionModal({
   const [submitting, setSubmitting] = useState(false);
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [selectedContributors, setSelectedContributors] = useState<Map<string, ContributorSelection>>(new Map());
+  const [fetchError, setFetchError] = useState(false);
+  const [recentError, setRecentError] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -91,6 +93,7 @@ export function VideoCompletionModal({
   const fetchTeamMembers = async () => {
     try {
       setLoading(true);
+      setFetchError(false);
 
       const teamRes = await apiFetch(`/api/projects/${projectId}/team`);
       if (!teamRes.ok) throw new Error("Failed to fetch team");
@@ -145,11 +148,7 @@ export function VideoCompletionModal({
       setTeamMembers(members);
     } catch (error) {
       console.error("Error fetching team members:", error);
-      toast({
-        title: "Error",
-        description: "Failed to load team members",
-        variant: "destructive",
-      });
+      setFetchError(true);
     } finally {
       setLoading(false);
     }
@@ -221,6 +220,8 @@ export function VideoCompletionModal({
         description: error instanceof Error ? error.message : "Failed to complete video",
         variant: "destructive",
       });
+      setRecentError(true);
+      setTimeout(() => setRecentError(false), 3000);
     } finally {
       setSubmitting(false);
     }
@@ -273,6 +274,23 @@ export function VideoCompletionModal({
           {loading ? (
             <div className="flex items-center justify-center py-8">
               <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
+            </div>
+          ) : fetchError ? (
+            <div className="py-6 text-center">
+              <div className="h-10 w-10 rounded-full bg-red-50 flex items-center justify-center mx-auto mb-3">
+                <AlertCircle className="h-5 w-5 text-red-500" />
+              </div>
+              <p className="text-sm text-gray-700 font-medium mb-1">
+                Failed to load team members
+              </p>
+              <p className="text-xs text-gray-500 mb-3">Please try again.</p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={fetchTeamMembers}
+              >
+                Retry
+              </Button>
             </div>
           ) : teamMembers.length === 0 ? (
             <div className="py-6 text-center">
@@ -395,7 +413,7 @@ export function VideoCompletionModal({
             <Button
               size="sm"
               onClick={handleComplete}
-              disabled={loading || submitting}
+              disabled={loading || submitting || recentError}
               className="bg-gray-900 hover:bg-gray-800 text-white shadow-sm"
             >
               {submitting ? (
