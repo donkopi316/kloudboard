@@ -98,20 +98,6 @@ export function CreateTaskFromChatModal({
   const handleAiGenerate = async () => {
     setAiLoading(true);
     try {
-      // Log OpenRouter config in the browser console when the button is clicked.
-      // These must be defined as NEXT_PUBLIC_* env vars in the frontend build.
-      // WARNING: This exposes secrets in the browser; only use in trusted environments.
-      // eslint-disable-next-line no-console
-      console.log(
-        "OPENROUTER_API_KEY:",
-        process.env.NEXT_PUBLIC_OPENROUTER_API_KEY,
-      );
-      // eslint-disable-next-line no-console
-      console.log(
-        "OPENROUTER_BASE_URL:",
-        process.env.NEXT_PUBLIC_OPENROUTER_BASE_URL,
-      );
-
       const response = await fetch(`/api/parse-chat-task`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

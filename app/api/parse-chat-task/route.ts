@@ -85,17 +85,12 @@ Output rules:
 
     const title = (object.title && object.title.trim()) || message.slice(0, 80).trim() || "New task";
 
-    // Always include debug OpenRouter config so the frontend can log it.
-    // WARNING: This exposes secrets; only keep for local debugging.
+    // Return only the task fields; keep OpenRouter config server-side.
     return NextResponse.json({
       title,
       description: object.description ?? "",
       deadline: object.deadline ?? "",
       assigned_to: object.assigned_to ?? "",
-      __debugOpenRouter: {
-        OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
-        OPENROUTER_BASE_URL: process.env.OPENROUTER_BASE_URL,
-      },
     });
   } catch (err) {
     console.error("[parse-chat-task]", err);
