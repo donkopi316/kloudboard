@@ -161,7 +161,7 @@ export function DashboardSidebar({
   }, []);
   const router = useRouter();
   const supabase = createClient();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const { can, loading: permissionsLoading, isOwner } = useProjectPermissions(currentProjectId ?? null);
   const { data: notificationPreferences } = useNotificationPreferences(userId);
 

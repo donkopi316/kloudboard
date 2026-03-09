@@ -1,5 +1,22 @@
 # Kloudboard Frontend Development Guide
 
+## Environment configuration for AI + Google Tasks
+
+- **Meta Llama (chat → task parsing)**  
+  - `OPENROUTER_API_KEY`: API key for the Meta Llama provider (currently used by `lib/llm/meta-llama.ts`).  
+  - `OPENROUTER_BASE_URL` (optional): Override base URL for the OpenRouter-compatible endpoint. Defaults to `https://openrouter.ai/api/v1`.  
+  - `META_LLAMAA_MODEL` (optional): Model name passed to `metaLlama(...)`; defaults to `meta-llama/llama-3.1-8b-instruct`.  
+  - Used by: `app/api/parse-chat-task/route.ts` to power the **AI Generate Task** button in chat.
+
+- **Google OAuth / Tasks (task sync)**  
+  - `NEXT_PUBLIC_GOOGLE_CLIENT_ID`  
+  - `NEXT_PUBLIC_GOOGLE_CLIENT_SECRET`  
+  - `NEXT_PUBLIC_GOOGLE_REDIRECT_URI`  
+  - These are already required for Calendar; they are also used in `app/api/projects/[projectId]/tasks/from-chat/route.ts` to create Google Tasks based on chat-generated tasks.
+  - Backend stores the user's `google_refresh_token` in the `users` table. If a refresh token is missing or invalid, Google Task creation is skipped and the UI shows a partial-sync warning.
+
+Ensure these env vars are available in both local `.env.local` and the deployed environment; without them, chat-based task generation will fall back to a simple heuristic and/or skip Google Task creation.
+
 ## Form Components Convention
 
 When creating forms in modals or pages, always use React Hook Form with Zod validation and the shadcn Field components for consistent UI.

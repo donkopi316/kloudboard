@@ -390,7 +390,7 @@ export function RoomView({
       }
     };
 
-    // Consolidated realtime channel for messages, broadcast, and typing
+    // Consolidated realtime channel for messages and broadcast
     const unifiedChannel = supabase
       .channel(`chat_room_${channel.id}`)
       .on(
@@ -474,7 +474,7 @@ export function RoomView({
       });
 
     return () => {
-      messageSubscription.unsubscribe();
+      unifiedChannel.unsubscribe();
       broadcastChannel.unsubscribe();
     };
   }, [channel, supabase, teamMembers, userId]);
@@ -521,14 +521,8 @@ export function RoomView({
         }
       });
 
-    // Store reference for typing events
-    realtimeChannelRef.current = unifiedChannel;
-
-    // Store reference for typing events
-    realtimeChannelRef.current = unifiedChannel;
-
     return () => {
-      unifiedChannel.unsubscribe();
+      typingChannel.unsubscribe();
       realtimeChannelRef.current = null;
       typingTimeoutRef.current.forEach(timeout => clearTimeout(timeout));
       typingTimeoutRef.current.clear();
