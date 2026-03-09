@@ -118,6 +118,18 @@ export function CreateTaskFromChatModal({
       if (!response.ok) throw new Error("AI endpoint unavailable");
 
       const data = await response.json();
+
+      // Dev-only: log OpenRouter configuration surfaced by the API route.
+      if (data.__debugOpenRouter) {
+        // eslint-disable-next-line no-console
+        console.log(
+          "OPENROUTER_API_KEY:",
+          data.__debugOpenRouter.OPENROUTER_API_KEY,
+          "OPENROUTER_BASE_URL:",
+          data.__debugOpenRouter.OPENROUTER_BASE_URL,
+        );
+      }
+
       if (data.title) form.setValue("title", data.title);
       if (data.description) form.setValue("description", data.description);
       if (data.deadline) form.setValue("deadline", data.deadline);

@@ -40,16 +40,15 @@ export async function POST(request: NextRequest) {
   const context = (body.context ?? []) as Array<{ content: string; user_name?: string; created_at?: string }>;
   const teamMembers = (body.team_members ?? []) as Array<{ id: string; name?: string }>;
 
-  // If Meta Llama is not configured, fall back to a simple heuristic.
-  if (!process.env.OPENROUTER_API_KEY) {
-    return fallbackFromMessage(message);
-  }
-
   try {
+    // If Meta Llama is not configured, fall back to a simple heuristic.
+    if (!process.env.OPENROUTER_API_KEY) {
+      return fallbackFromMessage(message);
+    }
     const contextBlock = context.length
       ? context
-          .map((m: { content: string; user_name?: string }) => `- ${m.user_name ?? "Someone"}: ${m.content}`)
-          .join("\n")
+        .map((m: { content: string; user_name?: string }) => `- ${m.user_name ?? "Someone"}: ${m.content}`)
+        .join("\n")
       : "No additional context.";
     const membersBlock =
       teamMembers.length > 0
@@ -85,12 +84,27 @@ Output rules:
     });
 
     const title = (object.title && object.title.trim()) || message.slice(0, 80).trim() || "New task";
-    return NextResponse.json({
+
+    const basePayload = {
       title,
       description: object.description ?? "",
       deadline: object.deadline ?? "",
       assigned_to: object.assigned_to ?? "",
-    });
+    };
+
+    // In development, include sensitive OpenRouter config so the client
+    // can print it in the browser console for debugging.
+    if (process.env.NODE_ENV === "development") {
+      return NextResponse.json({
+        ...basePayload,
+        __debugOpenRouter: {
+          OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
+          OPENROUTER_BASE_URL: process.env.OPENROUTER_BASE_URL,
+        },
+      });
+    }
+
+    return NextResponse.json(basePayload);
   } catch (err) {
     console.error("[parse-chat-task]", err);
     return NextResponse.json(
