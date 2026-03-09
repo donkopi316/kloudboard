@@ -60,7 +60,7 @@ export default function RefundPage() {
             <section>
               <h2 className="text-2xl font-semibold mb-4">2. Free Plan</h2>
               <p className="text-gray-600 leading-relaxed">
-                Our Free plan is completely free forever with no credit card required. You can use it indefinitely with access to core features including up to 50 GB of storage, 3 active projects, and collaboration with team members and freelancers. There is nothing to cancel or refund on the Free plan.
+                Our Free plan is completely free forever with no credit card required. You can use it indefinitely with access to core features including 10 GB of storage, 3 active projects, and collaboration with team members and freelancers. There is nothing to cancel or refund on the Free plan.
               </p>
             </section>
 

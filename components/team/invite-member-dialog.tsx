@@ -45,7 +45,7 @@ import {
 
 interface TemplateData {
   role: string;
-  role_tier: 'admin' | 'freelancer' | 'guest';
+  role_tier: 'member' | 'guest';
   permissions: any;
 }
 
@@ -75,9 +75,9 @@ export function InviteMemberDialog({
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
   const [templateName, setTemplateName] = useState("");
-  const [userType, setUserType] = useState<'admin' | 'freelancer' | 'guest'>('freelancer');
+  const [userType, setUserType] = useState<'member' | 'guest'>('member');
   const [permissions, setPermissions] = useState<Partial<Permissions>>(() =>
-    getDefaultPermissions('freelancer')
+    getDefaultPermissions('member')
   );
   const [channels, setChannels] = useState<{ id: string; name: string; type: string }[]>([]);
   const [channelPermissions, setChannelPermissions] = useState<Record<string, Record<string, boolean>>>({});
@@ -133,7 +133,7 @@ export function InviteMemberDialog({
         .filter((r: any) => r.role !== "Owner" && r.permissions?.is_template === true)
         .map((r: any) => ({
           role: r.role,
-          role_tier: r.permissions?.role_tier || 'freelancer',
+          role_tier: r.permissions?.role_tier || 'member',
           permissions: r.permissions,
         }));
       setTemplates(templateData);
@@ -344,8 +344,8 @@ export function InviteMemberDialog({
         }
 
         setEmail("");
-        setUserType('freelancer');
-        setPermissions(getDefaultPermissions('freelancer'));
+        setUserType('member');
+        setPermissions(getDefaultPermissions('member'));
         setSelectedTemplate("");
         setSaveAsTemplate(false);
         setTemplateName("");
@@ -379,7 +379,7 @@ export function InviteMemberDialog({
     selectedTemplate !== "" ||
     saveAsTemplate ||
     templateName.trim() !== "" ||
-    userType !== 'freelancer' ||
+    userType !== 'member' ||
     JSON.stringify(permissions) !== JSON.stringify(defaultPermsForType) ||
     Object.keys(channelPermissions).length !== channels.length ||
     Object.values(channelPermissions).some(
@@ -397,8 +397,8 @@ export function InviteMemberDialog({
   function handleDiscardChanges() {
     setShowUnsavedWarning(false);
     setEmail("");
-    setUserType('freelancer');
-    setPermissions(getDefaultPermissions('freelancer'));
+    setUserType('member');
+    setPermissions(getDefaultPermissions('member'));
     setSelectedTemplate("");
     setSaveAsTemplate(false);
     setTemplateName("");
@@ -489,27 +489,15 @@ export function InviteMemberDialog({
               <div className="flex gap-1.5 p-1 bg-gray-100 rounded-lg w-fit">
                 <button
                   type="button"
-                  onClick={() => setUserType('admin')}
+                  onClick={() => setUserType('member')}
                   disabled={loading}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[13px] font-medium transition-all ${userType === 'admin'
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[13px] font-medium transition-all ${userType === 'member'
                     ? 'bg-white text-gray-900 shadow-sm'
                     : 'text-gray-500 hover:text-gray-700'
                   }`}
                 >
                   <Users className="h-3.5 w-3.5" />
-                  Team Member
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUserType('freelancer')}
-                  disabled={loading}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[13px] font-medium transition-all ${userType === 'freelancer'
-                    ? 'bg-white text-gray-900 shadow-sm'
-                    : 'text-gray-500 hover:text-gray-700'
-                  }`}
-                >
-                  <UserCheck className="h-3.5 w-3.5" />
-                  Freelancer
+                  Member
                 </button>
                 <button
                   type="button"

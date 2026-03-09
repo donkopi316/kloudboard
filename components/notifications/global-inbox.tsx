@@ -46,7 +46,7 @@ const WHATS_NEW_ITEMS: WhatsNewItem[] = [
     // },
     {
         id: "slack-connector",
-        title: "Update Kloudboard to the latest version",
+        title: "Update kloudboard to the latest version",
         description: "update to the latest version to get the best experience.",
         publishedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
         imageUrl: "/dashboard.png",

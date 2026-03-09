@@ -6,11 +6,11 @@ import { BlogIndex } from "@/components/blog/blog-index";
 export const metadata: Metadata = {
   title: "Blog",
   description:
-    "Insights, tutorials, and updates from the Kloudboard team. Learn how top content creators manage their teams, workflows, and payments.",
+    "Insights, tutorials, and updates from the kloudboard team. Learn how top content creators manage their teams, workflows, and payments.",
   openGraph: {
     title: "Blog | kloudboard",
     description:
-      "Insights, tutorials, and updates from the Kloudboard team. Learn how top content creators manage their teams, workflows, and payments.",
+      "Insights, tutorials, and updates from the kloudboard team. Learn how top content creators manage their teams, workflows, and payments.",
     url: "https://app.kloudboard.com/blog",
     type: "website",
     images: [
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Blog | kloudboard",
     description:
-      "Insights, tutorials, and updates from the Kloudboard team.",
+      "Insights, tutorials, and updates from the kloudboard team.",
     images: ["/og-image.png"],
   },
   alternates: {
@@ -43,7 +43,7 @@ export default function BlogPage() {
     "@type": "Blog",
     name: "kloudboard Blog",
     description:
-      "Insights, tutorials, and updates from the Kloudboard team.",
+      "Insights, tutorials, and updates from the kloudboard team.",
     url: "https://app.kloudboard.com/blog",
     publisher: {
       "@type": "Organization",

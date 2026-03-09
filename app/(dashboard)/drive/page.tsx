@@ -412,6 +412,67 @@ function DrivePageContent() {
     }
   };
 
+  const handleTrashDrop = useCallback(async (fileId: string) => {
+    const projectIdToUse = currentProjectId || getProjectId();
+    if (!projectIdToUse || previewMode) return;
+
+    const file = files.find((f) => f.id === fileId);
+    if (!file || file.trashed) return;
+
+    // Optimistic update
+    setFiles((prev) =>
+      prev.map((f) => (f.id === fileId ? { ...f, trashed: true } : f))
+    );
+    toast({
+      title: "Moved to Trash",
+      description: `${file.name} has been trashed`,
+    });
+
+    try {
+      const { createClient } = await import("@/lib/supabase/client");
+      const { getAccessToken } = await import("@/lib/utils/token");
+      const supabase = createClient();
+      let token: string | null = getAccessToken();
+
+      if (!token) {
+        try {
+          const { data: { session }, error } = await supabase.auth.getSession();
+          if (session?.access_token && !error) {
+            token = session.access_token;
+          }
+        } catch (error) {
+          console.warn('[Drive] Failed to get session for trash:', error);
+        }
+      }
+
+      const headers: HeadersInit = {};
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+
+      const response = await fetch(
+        `/api/projects/${projectIdToUse}/drive/files/${fileId}`,
+        {
+          method: "DELETE",
+          credentials: "include",
+          headers,
+        }
+      );
+      if (!response.ok) throw new Error("Failed to trash file");
+      fetchFiles();
+    } catch (error) {
+      console.error("Error trashing file:", error);
+      setFiles((prev) =>
+        prev.map((f) => (f.id === fileId ? { ...f, trashed: false } : f))
+      );
+      toast({
+        title: "Error",
+        description: "Failed to move file to trash",
+        variant: "destructive",
+      });
+    }
+  }, [currentProjectId, previewMode, files, toast, fetchFiles]);
+
   // Sort files
   const sortedFiles = [...files].sort((a, b) => {
     // Folders always come first
@@ -502,33 +563,6 @@ function DrivePageContent() {
             )}
           </div>
         }
-        actions={
-          <div className="flex items-center gap-2">
-            <div className="w-28">
-              <Progress
-                value={quota ? Math.min(100, quota.percentUsed) : 0}
-                className={cn(
-                  "h-1.5 bg-gray-200",
-                  warningLevel === "blocked" && "[&>div]:bg-red-500",
-                  warningLevel === "critical" && "[&>div]:bg-amber-500",
-                  warningLevel === "warning" && "[&>div]:bg-yellow-500",
-                  warningLevel === "ok" && "[&>div]:bg-gray-400"
-                )}
-              />
-            </div>
-            <span className="text-xs font-normal text-muted-foreground whitespace-nowrap">
-              {quota ? `${formatBytes(quota.used)} / ${formatBytes(quota.limit)}` : "..."}
-            </span>
-            {warningLevel === "blocked" && (
-              <button
-                onClick={() => setStorageBlockedOpen(true)}
-                className="text-xs text-red-600 font-medium hover:underline"
-              >
-                Full
-              </button>
-            )}
-          </div>
-        }
       />
 
       <PageContentFullHeight>
@@ -538,6 +572,7 @@ function DrivePageContent() {
             onSectionChange={handleSectionChange}
             recentFiles={recentFiles}
             onOpenRecentFile={handleOpenRecentFile}
+            onDropToTrash={!previewMode && (currentProjectId || getProjectId()) ? handleTrashDrop : undefined}
           />
 
           <main className="flex-1 min-w-0 flex flex-col overflow-hidden">

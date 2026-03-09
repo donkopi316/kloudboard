@@ -175,7 +175,7 @@ function HeroCTA() {
         <ArrowRight className="h-5 w-5" />
       </Link>
       <p className="text-white/70 text-sm">
-        No credit card required · Free during beta · <span className="text-yellow-300 font-medium">50% off for life</span>
+        Free during beta · <span className="text-yellow-300 font-medium">50% off for life</span>
       </p>
     </div>
   );
@@ -260,6 +260,12 @@ function HeroSection() {
         </Link>
 
         <div className="hidden sm:flex items-center gap-8">
+          <Link
+            href="/pricing"
+            className="text-sm text-white/90 hover:text-white transition-colors"
+          >
+            Pricing
+          </Link>
           <a
             href="#features"
             className="text-sm text-white/90 hover:text-white transition-colors"
@@ -324,6 +330,13 @@ function HeroSection() {
 
       {mobileMenuOpen && (
         <div className="sm:hidden absolute top-20 left-0 right-0 z-20 bg-white/95 backdrop-blur-sm shadow-lg mx-4 rounded-xl overflow-hidden">
+          <Link
+            href="/pricing"
+            onClick={() => setMobileMenuOpen(false)}
+            className="block px-6 py-4 text-gray-800 hover:bg-gray-100 border-b border-gray-100"
+          >
+            Pricing
+          </Link>
           <a
             href="#features"
             onClick={() => setMobileMenuOpen(false)}

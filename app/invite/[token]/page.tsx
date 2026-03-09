@@ -51,8 +51,8 @@ export default function InvitationPage({ params }: PageProps) {
   const [status, setStatus] = useState<"pending" | "accepted" | "declined" | "error">("pending");
   const [errorMessage, setErrorMessage] = useState("");
   const [showOnboarding, setShowOnboarding] = useState(false);
-  const [freelancerStatus, setFreelancerStatus] = useState<FreelancerStatus | null>(null);
-  const [autoAcceptFreelancer, setAutoAcceptFreelancer] = useState(false);
+  const [memberStatus, setFreelancerStatus] = useState<FreelancerStatus | null>(null);
+  const [autoAcceptMember, setAutoAcceptFreelancer] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
@@ -112,8 +112,8 @@ export default function InvitationPage({ params }: PageProps) {
         return;
       }
 
-      const isFreelancer = inv.roleTier === "freelancer";
-      if (user && isFreelancer) {
+      const isMember = inv.roleTier === "member";
+      if (user && isMember) {
         apiFetch(`/api/onboarding/freelancer-status?token=${encodeURIComponent(inviteToken)}`)
           .then((res) => res.json().catch(() => ({})))
           .then((data) => {
@@ -128,7 +128,7 @@ export default function InvitationPage({ params }: PageProps) {
           });
       }
 
-      if (user && justSignedUp && !isFreelancer) {
+      if (user && justSignedUp && !isMember) {
         setTimeout(() => handleAccept(), 500);
       }
     }
@@ -141,14 +141,14 @@ export default function InvitationPage({ params }: PageProps) {
 
   // Auto-accept for just-signed-up freelancers who don't need onboarding
   useEffect(() => {
-    if (!autoAcceptFreelancer) return;
+    if (!autoAcceptMember) return;
     setAutoAcceptFreelancer(false);
     handleAccept();
-  }, [autoAcceptFreelancer]);
+  }, [autoAcceptMember]);
 
   // Preload freelancer onboarding modal when invite is for freelancer so it opens fast after Accept
   useEffect(() => {
-    if (invitation?.roleTier === "freelancer") {
+    if (invitation?.roleTier === "member") {
       import("@/components/onboarding/freelancer/freelancer-onboarding-modal");
     }
   }, [invitation?.roleTier]);
@@ -193,7 +193,7 @@ export default function InvitationPage({ params }: PageProps) {
       return;
     }
 
-    if (invitation?.roleTier === "freelancer" && freelancerStatus?.needsOnboarding !== false && !showOnboarding) {
+    if (invitation?.roleTier === "member" && memberStatus?.needsOnboarding !== false && !showOnboarding) {
       setShowOnboarding(true);
       return;
     }
@@ -347,17 +347,17 @@ export default function InvitationPage({ params }: PageProps) {
     );
   }
 
-  const showInviteCard = !(showOnboarding && invitation?.roleTier === "freelancer");
+  const showInviteCard = !(showOnboarding && invitation?.roleTier === "member");
 
   return (
     <div className="flex items-center justify-center min-h-screen p-4">
       {pageBg}
-      {showOnboarding && invitation?.roleTier === "freelancer" && (
+      {showOnboarding && invitation?.roleTier === "member" && (
         <FreelancerOnboardingModal
           open={showOnboarding}
           token={token}
           projectName={invitation?.projectName}
-          initialStatus={freelancerStatus ?? DEFAULT_FREELANCER_STATUS}
+          initialStatus={memberStatus ?? DEFAULT_FREELANCER_STATUS}
           initialStep={initialOnboardingStep}
           onComplete={() => {
             onboardingJustCompletedRef.current = true;

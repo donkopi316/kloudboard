@@ -24,11 +24,13 @@ function snapToCorner(x: number, y: number, w: number, h: number): { x: number; 
     { x: w - BUTTON_SIZE - CORNER_PADDING, y: h - BUTTON_SIZE - CORNER_PADDING }, // bottom-right
   ];
 
+  let nearest = corners[0];
+  let minDist = Infinity;
   for (const corner of corners) {
     const dist = Math.hypot(x - corner.x, y - corner.y);
-    if (dist < SNAP_DISTANCE) return corner;
+    if (dist < minDist) { minDist = dist; nearest = corner; }
   }
-  return { x, y };
+  return nearest;
 }
 
 function DraggableKloudie({ onClick }: { onClick: () => void }) {
@@ -160,7 +162,7 @@ function DashboardLayoutInner({
   }, [toggle]);
 
   return (
-    <div className="h-screen w-screen flex overflow-hidden bg-[#131525] p-2 pl-0">
+    <div className="h-screen w-screen flex overflow-hidden bg-[#131525] p-3 pl-0">
       <div className="transition-all duration-300 ease-in-out" style={{ width: collapsed ? 0 : undefined }}>
         <DashboardSidebar
           collapsed={collapsed}

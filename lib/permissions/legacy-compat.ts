@@ -2,7 +2,7 @@ import { PermissionKey, Permissions, RoleTier } from './types';
 import { getDefaultPermissions } from './defaults';
 
 export interface LegacyDbPermissions {
-  role_tier: 'admin' | 'freelancer' | 'guest';
+  role_tier: 'member' | 'guest';
   is_protected: boolean;
   is_template?: boolean;
   can_view_dashboard: boolean;
@@ -30,7 +30,7 @@ export function toDbPermissions(
   tier: RoleTier
 ): Partial<LegacyDbPermissions> {
   return {
-    role_tier: tier === 'owner' ? 'admin' : tier,
+    role_tier: tier === 'owner' ? 'member' : tier,
     can_view_dashboard: perms.page_dashboard ?? false,
     can_view_expenses: perms.economy_view_expenses ?? false,
     can_view_income: perms.economy_view_income ?? false,
@@ -55,7 +55,7 @@ export function toDbPermissions(
 export function fromDbPermissions(
   legacy: Partial<LegacyDbPermissions>
 ): Partial<Permissions> {
-  const tier = legacy.role_tier || 'freelancer';
+  const tier = legacy.role_tier || 'member';
   const base = getDefaultPermissions(tier);
 
   return {
@@ -76,7 +76,7 @@ export function fromDbPermissions(
     dashboard_manage_channels: legacy.can_view_dashboard ?? base.dashboard_manage_channels,
     dashboard_refresh_stats: legacy.can_view_dashboard ?? base.dashboard_refresh_stats,
 
-    board_view_all_videos: (legacy.can_view_videos && tier === 'admin') ?? base.board_view_all_videos,
+    board_view_all_videos: (legacy.can_view_videos && tier === 'member') ?? base.board_view_all_videos,
     board_view_assigned_only: legacy.can_view_videos ?? base.board_view_assigned_only,
     board_create_video: legacy.can_create_videos ?? base.board_create_video,
     board_edit_video: legacy.can_edit_videos ?? base.board_edit_video,
@@ -102,32 +102,31 @@ export function fromDbPermissions(
 }
 
 export function getDefaultLegacyPermissions(tier: RoleTier): LegacyDbPermissions {
-  const isAdmin = tier === 'admin' || tier === 'owner';
-  const isFreelancer = tier === 'freelancer';
+  const isMember = tier === 'member' || tier === 'owner';
   const isGuest = tier === 'guest';
 
   return {
-    role_tier: tier === 'owner' ? 'admin' : tier as 'admin' | 'freelancer' | 'guest',
+    role_tier: tier === 'owner' ? 'member' : tier as 'member' | 'guest',
     is_protected: false,
     is_template: true,
-    can_view_dashboard: isAdmin,
-    can_view_expenses: isAdmin,
-    can_view_income: isAdmin,
+    can_view_dashboard: isMember,
+    can_view_expenses: isMember,
+    can_view_income: isMember,
     can_view_chat: true, // Guest has chat access (send/delete own via new permissions)
-    can_view_team: isAdmin,
+    can_view_team: isMember,
     can_view_videos: !isGuest,
-    can_view_settings: isAdmin,
-    can_manage_team: isAdmin,
-    can_manage_settings: isAdmin,
-    can_view_economy: isAdmin,
-    can_view_wallet: (isAdmin || isFreelancer) && !isGuest,
-    can_approve_payouts: isAdmin,
-    can_execute_payouts: isAdmin,
-    can_complete_videos: isAdmin,
-    can_create_videos: (isAdmin || isFreelancer) && !isGuest,
-    can_edit_videos: (isAdmin || isFreelancer) && !isGuest,
-    can_delete_videos: isAdmin,
-    can_move_videos: (isAdmin || isFreelancer) && !isGuest,
+    can_view_settings: isMember,
+    can_manage_team: isMember,
+    can_manage_settings: isMember,
+    can_view_economy: isMember,
+    can_view_wallet: isMember && !isGuest,
+    can_approve_payouts: isMember,
+    can_execute_payouts: isMember,
+    can_complete_videos: isMember,
+    can_create_videos: isMember && !isGuest,
+    can_edit_videos: isMember && !isGuest,
+    can_delete_videos: isMember,
+    can_move_videos: isMember && !isGuest,
   };
 }
 
@@ -136,29 +135,6 @@ export function validateTierRestrictions(
   tier: RoleTier
 ): { valid: boolean; violations: string[] } {
   const violations: string[] = [];
-
-  if (tier === 'freelancer') {
-    const restrictedKeys: (keyof LegacyDbPermissions)[] = [
-      'can_view_dashboard',
-      'can_view_expenses',
-      'can_view_income',
-      'can_view_team',
-      'can_view_settings',
-      'can_manage_team',
-      'can_manage_settings',
-      'can_view_economy',
-      'can_approve_payouts',
-      'can_execute_payouts',
-      'can_complete_videos',
-      'can_delete_videos',
-    ];
-
-    restrictedKeys.forEach(key => {
-      if (perms[key] === true) {
-        violations.push(`${key} is not available for Freelancer tier`);
-      }
-    });
-  }
 
   if (tier === 'guest') {
     violations.push('Guest permissions cannot be modified');
@@ -174,25 +150,8 @@ export function enforceTierCeiling(
   perms: Partial<LegacyDbPermissions>,
   tier: RoleTier
 ): Partial<LegacyDbPermissions> {
-  if (tier === 'admin' || tier === 'owner') {
+  if (tier === 'member' || tier === 'owner') {
     return perms;
-  }
-
-  const restricted = { ...perms };
-
-  if (tier === 'freelancer') {
-    restricted.can_view_dashboard = false;
-    restricted.can_view_expenses = false;
-    restricted.can_view_income = false;
-    restricted.can_view_team = false;
-    restricted.can_view_settings = false;
-    restricted.can_manage_team = false;
-    restricted.can_manage_settings = false;
-    restricted.can_view_economy = false;
-    restricted.can_approve_payouts = false;
-    restricted.can_execute_payouts = false;
-    restricted.can_complete_videos = false;
-    restricted.can_delete_videos = false;
   }
 
   if (tier === 'guest') {

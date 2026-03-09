@@ -316,7 +316,7 @@ export default function TeamPage() {
                             </>
                           )}
                           <Badge variant="outline" className="capitalize rounded-full">
-                            {member.user_type || 'team_member'}
+                            {member.user_type || 'member'}
                           </Badge>
                           {member.role && (
                             <>
@@ -378,7 +378,7 @@ export default function TeamPage() {
                         <p className="font-medium text-foreground">{invitation.email}</p>
                         <div className="flex items-center gap-2 text-sm text-gray-700">
                           <Badge variant="outline" className="capitalize">
-                            {invitation.user_type || 'team_member'}
+                            {invitation.user_type || 'member'}
                           </Badge>
                           {invitation.role && (
                             <>

@@ -125,19 +125,17 @@ export function RolesSection({ projectId }: RolesSectionProps) {
 
   const getTierIcon = (tier: string) => {
     switch (tier) {
-      case 'admin': return <Users className="h-4 w-4 text-gray-400" />;
-      case 'freelancer': return <UserCheck className="h-4 w-4 text-gray-400" />;
+      case 'member': return <Users className="h-4 w-4 text-gray-400" />;
       case 'guest': return <User className="h-4 w-4 text-gray-400" />;
-      default: return <UserCheck className="h-4 w-4 text-gray-400" />;
+      default: return <Users className="h-4 w-4 text-gray-400" />;
     }
   };
 
   const getTierLabel = (tier: string) => {
     switch (tier) {
-      case 'admin': return 'Team Member';
-      case 'freelancer': return 'Freelancer';
+      case 'member': return 'Member';
       case 'guest': return 'Guest';
-      default: return 'Freelancer';
+      default: return 'Member';
     }
   };
 
@@ -185,7 +183,7 @@ export function RolesSection({ projectId }: RolesSectionProps) {
         ) : (
           <div className="divide-y divide-gray-100">
             {templates.map((template) => {
-              const tier = template.permissions?.role_tier || 'freelancer';
+              const tier = template.permissions?.role_tier || 'member';
               const permCount = getPermissionCount(template.permissions);
               return (
                 <div key={template.role} className="flex items-center hover:bg-gray-50 transition-all">

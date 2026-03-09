@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
+import Script from "next/script";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 import { Analytics } from "@vercel/analytics/react";
@@ -110,6 +111,8 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full">
       <body className={`${inter.className} antialiased bg-background text-foreground`}>
+        <Script src="/fprmain.js" strategy="beforeInteractive" />
+        <Script src="https://cdn.firstpromoter.com/fpr.js" strategy="afterInteractive" />
         <ConsoleFilter />
         {children}
         <Toaster />

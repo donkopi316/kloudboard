@@ -69,9 +69,9 @@ export function PublicTemplatePage({
     if (isLoggedIn && template) {
       setApplyOpen(true);
     } else {
-      const redirectUrl = `/t/${slug}${refCode ? `?ref=${refCode}` : ""}`;
+      const redirectUrl = `/t/${slug}${refCode ? `?via=${refCode}` : ""}`;
       router.push(
-        `/login?redirect=${encodeURIComponent(redirectUrl)}${refCode ? `&ref=${refCode}` : ""}`
+        `/login?redirect=${encodeURIComponent(redirectUrl)}${refCode ? `&via=${refCode}` : ""}`
       );
     }
   };
@@ -93,7 +93,7 @@ export function PublicTemplatePage({
             onClick={() => router.push("/")}
             className="bg-gray-900 text-white hover:bg-gray-800"
           >
-            Go to Kloudboard
+            Go to kloudboard
           </Button>
         </div>
       </div>
@@ -130,7 +130,7 @@ export function PublicTemplatePage({
             onClick={() => router.push("/")}
             className="text-base font-bold text-gray-900 hover:opacity-80 transition-opacity"
           >
-            Kloudboard
+            kloudboard
           </button>
           {!isLoggedIn && (
             <Button

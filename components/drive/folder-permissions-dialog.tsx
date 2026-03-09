@@ -316,7 +316,7 @@ export function FolderPermissionsDialog({
                       </Avatar>
                       <span>{member.full_name || member.email?.split("@")[0]}</span>
                       <span className="text-xs text-muted-foreground">
-                        ({member.role === 'admin' ? 'Team member' : member.role === 'freelancer' ? 'Freelancer' : member.role === 'guest' ? 'Guest' : member.role})
+                        ({member.role === 'member' ? 'Member' : member.role === 'guest' ? 'Guest' : member.role})
                       </span>
                     </div>
                   </SelectItem>

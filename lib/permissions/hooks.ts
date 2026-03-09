@@ -30,7 +30,7 @@ export interface LegacyPermissions {
 }
 
 export function convertLegacyPermissions(legacy: LegacyPermissions): Permissions {
-  const tier = legacy.is_owner ? 'owner' : (legacy.role_tier || 'freelancer');
+  const tier = legacy.is_owner ? 'owner' : (legacy.role_tier || 'member');
   const base = getDefaultPermissions(tier);
 
   return {
@@ -52,7 +52,7 @@ export function convertLegacyPermissions(legacy: LegacyPermissions): Permissions
     dashboard_manage_channels: legacy.can_view_dashboard,
     dashboard_refresh_stats: legacy.can_view_dashboard,
 
-    board_view_all_videos: legacy.can_view_videos && (tier === 'admin' || tier === 'owner'),
+    board_view_all_videos: legacy.can_view_videos && (tier === 'member' || tier === 'owner'),
     board_view_assigned_only: legacy.can_view_videos,
     board_create_video: legacy.can_create_videos,
     board_edit_video: legacy.can_edit_videos,

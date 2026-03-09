@@ -15,8 +15,8 @@ export interface ProjectMember {
   project_id: string;
   user_id: string;
   role: string;
-  role_tier: 'admin' | 'freelancer' | 'guest';
-  user_type?: 'team_member' | 'freelancer' | 'guest';
+  role_tier: 'member' | 'guest';
+  user_type?: 'member' | 'guest';
   email?: string;
   full_name?: string | null;
   avatar_url?: string | null;
@@ -41,7 +41,7 @@ export interface ProjectInvitation {
   project_id: string;
   email: string;
   role: string;
-  user_type?: 'team_member' | 'freelancer' | 'guest';
+  user_type?: 'member' | 'guest';
   invited_by: string;
   inviter_email?: string;
   token: string;
@@ -56,7 +56,7 @@ export interface ProjectPermissions {
   id: string;
   project_id: string;
   role: string;
-  role_tier: 'admin' | 'freelancer' | 'guest';
+  role_tier: 'member' | 'guest';
   is_protected: boolean;
   is_template?: boolean;
 
@@ -129,7 +129,7 @@ export interface UpdateMemberRoleRequest {
 
 export interface CreateRoleRequest {
   role: string;
-  role_tier?: 'admin' | 'freelancer' | 'guest';
+  role_tier?: 'member' | 'guest';
   permissions: Partial<Omit<ProjectPermissions, 'id' | 'project_id' | 'role' | 'created_at' | 'updated_at'>>;
 }
 
@@ -153,31 +153,31 @@ export interface RolesResponse {
 export type PermissionKey = keyof Omit<ProjectPermissions, 'id' | 'project_id' | 'role' | 'created_at' | 'updated_at'>;
 
 export const DEFAULT_ROLE_PERMISSIONS: Omit<ProjectPermissions, 'id' | 'project_id' | 'role' | 'created_at' | 'updated_at'> = {
-  role_tier: 'freelancer',
+  role_tier: 'member',
   is_protected: false,
   is_template: true,
   can_view_dashboard: true,
-  can_view_expenses: false,
-  can_view_income: false,
+  can_view_expenses: true,
+  can_view_income: true,
   can_view_chat: true,
-  can_view_team: false,
+  can_view_team: true,
   can_view_videos: true,
-  can_view_settings: false,
-  can_manage_team: false,
-  can_manage_settings: false,
-  can_view_economy: false,
+  can_view_settings: true,
+  can_manage_team: true,
+  can_manage_settings: true,
+  can_view_economy: true,
   can_view_wallet: true,
-  can_approve_payouts: false,
-  can_execute_payouts: false,
-  can_complete_videos: false,
+  can_approve_payouts: true,
+  can_execute_payouts: true,
+  can_complete_videos: true,
   can_create_videos: true,
   can_edit_videos: true,
-  can_delete_videos: false,
+  can_delete_videos: true,
   can_move_videos: true,
 };
 
 export const OWNER_PERMISSIONS: Omit<ProjectPermissions, 'id' | 'project_id' | 'role' | 'created_at' | 'updated_at'> = {
-  role_tier: 'admin',
+  role_tier: 'member',
   is_protected: true,
   is_template: false,
   can_view_dashboard: true,
@@ -200,27 +200,27 @@ export const OWNER_PERMISSIONS: Omit<ProjectPermissions, 'id' | 'project_id' | '
   can_move_videos: true,
 };
 
-export const FREELANCER_DEFAULT_PERMISSIONS: Omit<ProjectPermissions, 'id' | 'project_id' | 'role' | 'created_at' | 'updated_at'> = {
-  role_tier: 'freelancer',
+export const MEMBER_DEFAULT_PERMISSIONS: Omit<ProjectPermissions, 'id' | 'project_id' | 'role' | 'created_at' | 'updated_at'> = {
+  role_tier: 'member',
   is_protected: false,
   is_template: true,
-  can_view_dashboard: false,
-  can_view_expenses: false,
-  can_view_income: false,
+  can_view_dashboard: true,
+  can_view_expenses: true,
+  can_view_income: true,
   can_view_chat: true,
-  can_view_team: false,
+  can_view_team: true,
   can_view_videos: true,
-  can_view_settings: false,
-  can_manage_team: false,
-  can_manage_settings: false,
-  can_view_economy: false,
+  can_view_settings: true,
+  can_manage_team: true,
+  can_manage_settings: true,
+  can_view_economy: true,
   can_view_wallet: true,
-  can_approve_payouts: false,
-  can_execute_payouts: false,
-  can_complete_videos: false,
-  can_create_videos: false,
+  can_approve_payouts: true,
+  can_execute_payouts: true,
+  can_complete_videos: true,
+  can_create_videos: true,
   can_edit_videos: true,
-  can_delete_videos: false,
+  can_delete_videos: true,
   can_move_videos: true,
 };
 

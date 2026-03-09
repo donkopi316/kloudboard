@@ -467,8 +467,9 @@ export function DashboardHomeView({
 
   return (
     <div className="flex flex-col gap-3 h-[calc(100vh-6rem)]">
-      {/* Stats row — 4 cards (full width) */}
-      <div className="grid grid-cols-4 gap-2 shrink-0">
+      {/* Stats row — matches content column widths */}
+      <div className="grid grid-cols-[1fr_360px] gap-3 shrink-0">
+        <div className="grid grid-cols-3 gap-3">
           <div className="bg-white rounded-xl border border-gray-200 px-3 py-2.5">
             <div className="flex items-center gap-1.5 mb-1">
               <LayoutGrid className="h-3 w-3 text-gray-400" />
@@ -493,16 +494,17 @@ export function DashboardHomeView({
             <p className="text-xl font-bold text-gray-900">{kanbanLoading ? "–" : completedThisMonth.length}</p>
             <p className="text-[9px] text-gray-400">this month</p>
           </div>
-          <div className="bg-white rounded-xl border border-gray-200 px-3 py-2.5">
-            <div className="flex items-center gap-1.5 mb-1">
-              <CheckSquare className="h-3 w-3 text-gray-400" />
-              <span className="text-[10px] text-gray-500 font-medium">Open Tasks</span>
-            </div>
-            <p className="text-xl font-bold text-gray-900">{activeTaskCount}</p>
+        </div>
+        <div className="bg-white rounded-xl border border-gray-200 px-3 py-2.5">
+          <div className="flex items-center gap-1.5 mb-1">
+            <CheckSquare className="h-3 w-3 text-gray-400" />
+            <span className="text-[10px] text-gray-500 font-medium">Open Tasks</span>
           </div>
+          <p className="text-xl font-bold text-gray-900">{activeTaskCount}</p>
+        </div>
       </div>
 
-      {/* Main content grid */}
+      {/* Main content — two columns */}
       <div className="grid grid-cols-[1fr_360px] gap-3 flex-1 min-h-0">
         {/* ── Left column ── */}
         <div className="flex flex-col gap-3 min-h-0">
@@ -695,9 +697,9 @@ export function DashboardHomeView({
               loading={socialLoading}
             />
           )}
-      </div>
+        </div>
 
-      {/* ── Right sidebar — Inbox ── */}
+        {/* ── Right column ── */}
       <div className="flex flex-col gap-3 min-h-0">
         {/* Inbox */}
         <div className="flex-1 min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
@@ -765,7 +767,7 @@ export function DashboardHomeView({
         <div className="flex-1 min-h-0">
           <MyTasksWidget tasks={tasks} onAdd={addTask} onToggle={toggleTask} onDelete={deleteTask} onEdit={editTask} members={members} currentUserId={userId ?? ""} />
         </div>
-      </div>
+        </div>
       </div>
 
       {/* Card detail modal */}

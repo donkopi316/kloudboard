@@ -23,6 +23,7 @@ interface DriveSidebarProps {
   recentFiles?: RecentFile[];
   onOpenRecentFile?: (fileId: string) => void;
   onDropToRoot?: (fileId: string) => void;
+  onDropToTrash?: (fileId: string) => void;
 }
 
 function getFileIcon(mimeType?: string) {
@@ -57,6 +58,7 @@ export function DriveSidebar({
   recentFiles = [],
   onOpenRecentFile,
   onDropToRoot,
+  onDropToTrash,
 }: DriveSidebarProps) {
   const [dragOverSection, setDragOverSection] = useState<string | null>(null);
   const dragLeaveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -205,15 +207,35 @@ export function DriveSidebar({
                     "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left cursor-pointer transition-all duration-75",
                     activeSection === 'trash'
                       ? "bg-gray-100"
-                      : "hover:bg-gray-50"
+                      : "hover:bg-gray-50",
+                    dragOverSection === 'trash' && "ring-2 ring-red-400/40 bg-red-50 border border-dashed border-red-300 shadow-sm"
                   )}
+                  onDragOver={(e) => {
+                    if (!onDropToTrash) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    if (dragLeaveTimeout.current) {
+                      clearTimeout(dragLeaveTimeout.current);
+                      dragLeaveTimeout.current = null;
+                    }
+                    setDragOverSection('trash');
+                  }}
+                  onDragLeave={() => {
+                    dragLeaveTimeout.current = setTimeout(() => setDragOverSection(null), 50);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragOverSection(null);
+                    const fileId = e.dataTransfer.getData("text/plain");
+                    if (fileId && onDropToTrash) onDropToTrash(fileId);
+                  }}
                 >
-                  <Trash2 size={16} className={cn("flex-shrink-0", activeSection === 'trash' ? "text-gray-700" : "text-gray-400")} />
+                  <Trash2 size={16} className={cn("flex-shrink-0", dragOverSection === 'trash' ? "text-red-500" : activeSection === 'trash' ? "text-gray-700" : "text-gray-400")} />
                   <span className={cn(
                     "text-[13px]",
-                    activeSection === 'trash' ? "font-medium text-gray-900" : "text-gray-700"
+                    dragOverSection === 'trash' ? "font-medium text-red-600" : activeSection === 'trash' ? "font-medium text-gray-900" : "text-gray-700"
                   )}>
-                    Trash
+                    {dragOverSection === 'trash' ? "Move to Trash" : "Trash"}
                   </span>
                 </button>
               </div>

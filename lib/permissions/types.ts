@@ -1,4 +1,4 @@
-export type RoleTier = 'owner' | 'admin' | 'freelancer' | 'guest';
+export type RoleTier = 'owner' | 'member' | 'guest';
 
 export type PermissionCategory =
   | 'navigation'

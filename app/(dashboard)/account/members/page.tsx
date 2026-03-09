@@ -16,7 +16,7 @@ interface ProjectMember {
   email: string;
   display_name?: string;
   role: string;
-  role_tier: 'owner' | 'admin' | 'freelancer' | 'guest';
+  role_tier: 'owner' | 'member' | 'guest';
   is_owner: boolean;
   joined_at: string;
   project_id: string;
@@ -41,7 +41,7 @@ export default function MembersOverviewPage() {
   const [loading, setLoading] = useState(true);
   const [ownedProjects, setOwnedProjects] = useState<ProjectGroup[]>([]);
   const [memberProjects, setMemberProjects] = useState<MembershipProject[]>([]);
-  const [totals, setTotals] = useState({ admins: 0, freelancers: 0, guests: 0 });
+  const [totals, setTotals] = useState({ members: 0, guests: 0 });
   const router = useRouter();
   const supabase = createClient();
   const auth = useAuth();
@@ -106,8 +106,7 @@ export default function MembersOverviewPage() {
 
         // Fetch team members for owned projects
         const projectGroups: ProjectGroup[] = [];
-        const uniqueAdmins = new Set<string>();
-        const uniqueFreelancers = new Set<string>();
+        const uniqueMembers = new Set<string>();
         const uniqueGuests = new Set<string>();
 
         for (const project of (userProjects || [])) {
@@ -131,8 +130,7 @@ export default function MembersOverviewPage() {
 
               members.forEach((m: ProjectMember) => {
                 if (!m.is_owner && m.user_id) {
-                  if (m.role_tier === 'admin') uniqueAdmins.add(m.user_id);
-                  else if (m.role_tier === 'freelancer') uniqueFreelancers.add(m.user_id);
+                  if (m.role_tier === 'member') uniqueMembers.add(m.user_id);
                   else if (m.role_tier === 'guest') uniqueGuests.add(m.user_id);
                 }
               });
@@ -153,15 +151,14 @@ export default function MembersOverviewPage() {
         setOwnedProjects(projectGroups);
         setMemberProjects(memberProjectsList);
         setTotals({
-          admins: uniqueAdmins.size,
-          freelancers: uniqueFreelancers.size,
+          members: uniqueMembers.size,
           guests: uniqueGuests.size
         });
       } catch (error) {
         console.error('Error loading members data:', error);
         setOwnedProjects([]);
         setMemberProjects([]);
-        setTotals({ admins: 0, freelancers: 0, guests: 0 });
+        setTotals({ members: 0, guests: 0 });
       } finally {
         setLoading(false);
       }
@@ -179,7 +176,7 @@ export default function MembersOverviewPage() {
     return email.substring(0, 2).toUpperCase();
   }
 
-  const totalMembers = totals.admins + totals.freelancers + totals.guests;
+  const totalMembers = totals.members + totals.guests;
 
   function getTierBadge(tier: string, isOwner: boolean) {
     if (isOwner) {
@@ -191,16 +188,10 @@ export default function MembersOverviewPage() {
       );
     }
     switch (tier) {
-      case 'admin':
+      case 'member':
         return (
           <span className="text-[10px] font-medium text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded-full border border-blue-200">
-            Team Member
-          </span>
-        );
-      case 'freelancer':
-        return (
-          <span className="text-[10px] font-medium text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded-full border border-purple-200">
-            Freelancer
+            Member
           </span>
         );
       case 'guest':
@@ -220,16 +211,10 @@ export default function MembersOverviewPage() {
 
   function getMemberTierBadge(tier: string) {
     switch (tier) {
-      case 'admin':
+      case 'member':
         return (
           <span className="text-[10px] font-medium text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded-full border border-blue-200">
-            Team Member
-          </span>
-        );
-      case 'freelancer':
-        return (
-          <span className="text-[10px] font-medium text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded-full border border-purple-200">
-            Freelancer
+            Member
           </span>
         );
       case 'guest':
@@ -262,8 +247,7 @@ export default function MembersOverviewPage() {
           <h2 className="text-xs font-medium text-gray-400 uppercase tracking-wider">Your projects</h2>
           {totalMembers > 0 && (
             <div className="flex items-center gap-3 text-xs text-gray-400">
-              <span><span className="font-medium text-gray-600">{totals.admins}</span> team</span>
-              <span><span className="font-medium text-gray-600">{totals.freelancers}</span> freelancers</span>
+              <span><span className="font-medium text-gray-600">{totals.members}</span> members</span>
               <span><span className="font-medium text-gray-600">{totals.guests}</span> guests</span>
             </div>
           )}

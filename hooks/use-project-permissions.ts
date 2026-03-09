@@ -136,7 +136,7 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
 
       const tierFromMember = memberData?.role_tier as RoleTier | undefined;
       const tierFromRpc = data?.[0] != null ? (data[0] as { role_tier?: string }).role_tier : undefined;
-      const effectiveTier = (tierFromMember ?? tierFromRpc ?? "freelancer") as RoleTier;
+      const effectiveTier = (tierFromMember ?? tierFromRpc ?? "member") as RoleTier;
 
       let resolvedJsonb: Partial<Permissions> | null;
       if (hasApiPerms) {
@@ -147,8 +147,8 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
         resolvedJsonb = effectiveTier !== "owner" ? (getDefaultPermissions(effectiveTier) as Partial<Permissions>) : null;
       }
 
-      // Freelancer/guest must never have Economy access; sanitize so stale DB values don't grant it
-      if ((effectiveTier === "freelancer" || effectiveTier === "guest") && resolvedJsonb != null) {
+      // Guest must never have Economy access; sanitize so stale DB values don't grant it
+      if (effectiveTier === "guest" && resolvedJsonb != null) {
         resolvedJsonb = sanitizeEconomyPermissions(resolvedJsonb);
       }
 
@@ -205,7 +205,7 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
 
     const detectedTier: RoleTier = permissions.is_owner
       ? 'owner'
-      : ((permissions as any).role_tier || 'freelancer');
+      : ((permissions as any).role_tier || 'member');
 
     const newPerms = convertLegacyPermissions(legacyPerms);
     const permHelpers = createPermissionHelpers(

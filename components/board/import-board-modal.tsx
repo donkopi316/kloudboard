@@ -668,7 +668,7 @@ export function ImportBoardModal({
             method: "POST",
             body: JSON.stringify({
               email: mm.inviteEmail,
-              user_type: "freelancer",
+              user_type: "member",
             }),
           });
         } catch {

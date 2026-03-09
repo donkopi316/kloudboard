@@ -58,16 +58,14 @@ export function useStorageQuota(
             isBlocked: false,
             breakdown: {
               fromOwner: defaultLimit,
-              fromAdmins: 0,
-              fromFreelancers: 0,
+              fromMembers: 0,
               fromExtraPacks: 0,
             },
             extraPacks: 0,
           });
           setTeamCounts({
             owners: 1,
-            admins: 0,
-            freelancers: 0,
+            members: 0,
             guests: 0,
           });
           setLoading(false);
@@ -89,16 +87,14 @@ export function useStorageQuota(
         isBlocked: false,
         breakdown: {
           fromOwner: defaultLimit,
-          fromAdmins: 0,
-          fromFreelancers: 0,
+          fromMembers: 0,
           fromExtraPacks: 0,
         },
         extraPacks: 0,
       });
       setTeamCounts({
         owners: 1,
-        admins: 0,
-        freelancers: 0,
+        members: 0,
         guests: 0,
       });
     } finally {

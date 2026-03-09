@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
     const response = await fetch(url, {
       signal: controller.signal,
       headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; Kloudboard/1.0; +https://kloudboard.com)",
+        "User-Agent": "Mozilla/5.0 (compatible; kloudboard/1.0; +https://kloudboard.com)",
         Accept: "text/html",
       },
       redirect: "follow",

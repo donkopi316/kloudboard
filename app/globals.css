@@ -915,6 +915,24 @@
   background-color: #e8e8e8 !important;
 }
 
+/* Dark variant dropdown overrides */
+.dropdown-dark [role="menuitem"],
+.dropdown-dark [role="separator"] {
+  background-color: transparent !important;
+}
+
+.dropdown-dark [role="separator"] {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+.dropdown-dark [data-highlighted] {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+.dropdown-dark [data-highlighted]:active {
+  background-color: rgba(255, 255, 255, 0.12) !important;
+}
+
 /* Sidebar expandable content slide animation with top-to-bottom fade */
 @keyframes sidebar-slide-in {
   0% {

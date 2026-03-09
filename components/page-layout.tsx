@@ -4,6 +4,7 @@ import { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { ClientOnly } from "@/components/ui/client-only";
 import { GlobalInbox } from "@/components/notifications/global-inbox";
+import { WorkspaceUsageButton } from "@/components/dashboard/workspace-usage-button";
 
 interface PageLayoutProps {
   children: ReactNode;
@@ -15,6 +16,8 @@ interface PageNavbarProps {
   description?: string;
   breadcrumbs?: Array<{ label: string; href?: string }>;
   actions?: ReactNode;
+  /** Actions rendered after Usage button (e.g. custom inbox). */
+  endActions?: ReactNode;
   /** When true, do not render the default GlobalInbox icon (e.g. when the page provides its own inbox toggle). */
   hideDefaultInbox?: boolean;
   className?: string;
@@ -46,6 +49,7 @@ export function PageNavbar({
   description,
   breadcrumbs,
   actions,
+  endActions,
   hideDefaultInbox = false,
   className = "",
 }: PageNavbarProps) {
@@ -91,13 +95,19 @@ export function PageNavbar({
             </p>
           )}
         </div>
-        <div className="flex items-center gap-3 flex-shrink-0">
+        <div className="flex items-center gap-2 flex-shrink-0">
           {actions}
-          {!hideDefaultInbox && (
-            <ClientOnly fallback={<div className="h-10 w-10" />}>
-              <GlobalInbox />
+          <div className="flex items-center gap-0.5">
+            <ClientOnly fallback={null}>
+              <WorkspaceUsageButton />
             </ClientOnly>
-          )}
+            {!hideDefaultInbox && (
+              <ClientOnly fallback={<div className="h-8 w-8" />}>
+                <GlobalInbox />
+              </ClientOnly>
+            )}
+            {endActions}
+          </div>
         </div>
       </div>
     </header>

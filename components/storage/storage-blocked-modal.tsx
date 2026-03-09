@@ -58,11 +58,8 @@ export function StorageBlockedModal({
               {quota.breakdown.fromOwner > 0 && (
                 <li>• Owner: {formatBytes(quota.breakdown.fromOwner)}</li>
               )}
-              {quota.breakdown.fromAdmins > 0 && (
-                <li>• Admins: {formatBytes(quota.breakdown.fromAdmins)}</li>
-              )}
-              {quota.breakdown.fromFreelancers > 0 && (
-                <li>• Freelancers: {formatBytes(quota.breakdown.fromFreelancers)}</li>
+              {quota.breakdown.fromMembers > 0 && (
+                <li>• Members: {formatBytes(quota.breakdown.fromMembers)}</li>
               )}
               {quota.breakdown.fromExtraPacks > 0 && (
                 <li>• Extra packs: {formatBytes(quota.breakdown.fromExtraPacks)}</li>

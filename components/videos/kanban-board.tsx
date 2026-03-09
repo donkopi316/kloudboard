@@ -982,7 +982,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   return (
     <div className="flex flex-col h-full w-full overflow-hidden">
       { }
-      <div ref={scrollContainerRef} className="flex-1 w-full min-w-0 overflow-x-auto overflow-y-hidden">
+      <div ref={scrollContainerRef} className="flex-1 w-full min-w-0 overflow-x-auto overflow-y-auto">
         {stages.length === 0 ? (
           <div className="h-full w-full flex items-start justify-center pt-24">
             <BoardSetupWizard

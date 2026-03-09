@@ -32,7 +32,7 @@ export function AITeaserCard({
 
       <div className="relative px-4 py-3.5">
         <div className="flex items-center gap-2 mb-1.5">
-          <Image src="/logo.png" alt="Kloudboard" width={18} height={18} className="shrink-0 select-none" />
+          <Image src="/logo.png" alt="kloudboard" width={18} height={18} className="shrink-0 select-none" />
           <h3 className="text-sm font-semibold text-white">{title}</h3>
         </div>
         <p className="text-[12px] text-white/70 leading-relaxed line-clamp-2">

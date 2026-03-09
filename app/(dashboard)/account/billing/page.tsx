@@ -6,34 +6,28 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Calendar, Users, UserCheck, Eye } from "lucide-react";
+import { Calendar, Users, Eye } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { BillingSkeleton } from "@/components/skeletons/account-skeleton";
 import { PRICING, calculateBilling } from "@/lib/pricing";
 import { useAuth } from "@/contexts/auth-context";
 
 interface BillingData {
-  adminCount: number;
-  freelancerCount: number;
+  memberCount: number;
   guestCount: number;
-  billableAdmins: number;
-  billableFreelancers: number;
+  billableMembers: number;
   isWithinFreeTier: boolean;
-  exceedsAdminLimit: boolean;
-  exceedsFreelancerLimit: boolean;
+  exceedsMemberLimit: boolean;
   totalMonthly: number;
   totalAnnual: number;
 }
 
 const getDefaultBillingData = (): BillingData => ({
-  adminCount: 0,
-  freelancerCount: 0,
+  memberCount: 0,
   guestCount: 0,
-  billableAdmins: 0,
-  billableFreelancers: 0,
+  billableMembers: 0,
   isWithinFreeTier: true,
-  exceedsAdminLimit: false,
-  exceedsFreelancerLimit: false,
+  exceedsMemberLimit: false,
   totalMonthly: 0,
   totalAnnual: 0,
 });
@@ -79,29 +73,24 @@ export default function BillingPage() {
             .eq('is_owner', false)
             .in('project_id', projectIds);
 
-          const uniqueAdmins = new Set<string>();
-          const uniqueFreelancers = new Set<string>();
+          const uniqueMembers = new Set<string>();
           const uniqueGuests = new Set<string>();
 
           teamMembers?.forEach(m => {
             if (m.user_id) {
-              if (m.role_tier === 'admin') uniqueAdmins.add(m.user_id);
-              else if (m.role_tier === 'freelancer') uniqueFreelancers.add(m.user_id);
+              if (m.role_tier === 'member') uniqueMembers.add(m.user_id);
               else if (m.role_tier === 'guest') uniqueGuests.add(m.user_id);
             }
           });
 
-          const adminCount = uniqueAdmins.size;
-          const freelancerCount = uniqueFreelancers.size;
+          const memberCount = uniqueMembers.size;
           const guestCount = uniqueGuests.size;
 
           const planType = (userData?.subscription_plan || 'monthly') as 'monthly' | 'annual';
-          const billing = calculateBilling(adminCount, freelancerCount, planType);
+          const billing = calculateBilling(memberCount, planType);
 
           setBillingData({
             ...billing,
-            adminCount,
-            freelancerCount,
             guestCount,
           });
         } else {
@@ -156,25 +145,10 @@ export default function BillingPage() {
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
                 <Users className="h-4 w-4 text-gray-500" />
-                <span className="text-sm font-medium text-gray-700">Team Members</span>
+                <span className="text-sm font-medium text-gray-700">Members</span>
               </div>
               <span className="text-sm text-muted-foreground tabular-nums">
-                {billingData?.adminCount ?? 0} / Infinity free
-              </span>
-            </div>
-            <div className="w-full h-1.5 bg-gray-100 rounded-full">
-              <div className="h-full bg-gray-300 rounded-full" style={{ width: '0%' }} />
-            </div>
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-2">
-                <UserCheck className="h-4 w-4 text-gray-500" />
-                <span className="text-sm font-medium text-gray-700">Freelancers</span>
-              </div>
-              <span className="text-sm text-muted-foreground tabular-nums">
-                {billingData?.freelancerCount ?? 0} / Infinity free
+                {billingData?.memberCount ?? 0} / Infinity free
               </span>
             </div>
             <div className="w-full h-1.5 bg-gray-100 rounded-full">
@@ -292,19 +266,11 @@ export default function BillingPage() {
         </div>
 
         <div className="border-t border-gray-200 px-6 py-4 space-y-4">
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid gap-3 md:grid-cols-2">
             <div className="p-4 border border-gray-200 rounded-xl bg-white">
-              <p className="text-sm font-medium text-gray-900 mb-1">Team Members</p>
+              <p className="text-sm font-medium text-gray-900 mb-1">Members</p>
               <p className="text-2xl font-bold text-gray-900">
-                ${PRICING.TEAM_MEMBER_MONTHLY}
-                <span className="text-xs font-normal text-muted-foreground">/mo</span>
-              </p>
-              <p className="text-xs text-muted-foreground mt-1">Infinity free, then pay for all</p>
-            </div>
-            <div className="p-4 border border-gray-200 rounded-xl bg-white">
-              <p className="text-sm font-medium text-gray-900 mb-1">Freelancers</p>
-              <p className="text-2xl font-bold text-gray-900">
-                ${PRICING.FREELANCER_MONTHLY}
+                ${PRICING.MEMBER_MONTHLY}
                 <span className="text-xs font-normal text-muted-foreground">/mo</span>
               </p>
               <p className="text-xs text-muted-foreground mt-1">Infinity free, then pay for all</p>
@@ -317,7 +283,7 @@ export default function BillingPage() {
           </div>
           <p className="text-xs text-muted-foreground">
             <strong className="font-medium text-gray-700">How it works:</strong> Stay within the free limits and pay nothing.
-            Once you exceed either limit, you pay for <em>all</em> users in that tier, not just the overage.
+            Once you exceed the limit, you pay for <em>all</em> members, not just the overage.
           </p>
         </div>
       </div>

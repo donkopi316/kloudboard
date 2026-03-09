@@ -56,10 +56,10 @@ export function TemplateManagementDialog({
   const [open, setOpen] = useState(false);
   const isEditMode = mode === 'edit';
   const [templateName, setTemplateName] = useState("");
-  const [userType, setUserType] = useState<'admin' | 'freelancer' | 'guest'>('freelancer');
+  const [userType, setUserType] = useState<'member' | 'guest'>('member');
   const [loading, setLoading] = useState(false);
   const [permissions, setPermissions] = useState<Partial<Permissions>>(() =>
-    getDefaultPermissions('freelancer')
+    getDefaultPermissions('member')
   );
   const [channels, setChannels] = useState<{ id: string; name: string; type: string }[]>([]);
   const [channelPermissions, setChannelPermissions] = useState<Record<string, Record<string, boolean>>>({});
@@ -146,11 +146,11 @@ export function TemplateManagementDialog({
         // Capture initial snapshot for unsaved changes detection
         const initName = (existingTemplate && isEditMode) ? existingTemplate.role : "";
         const initType = (existingTemplate && isEditMode)
-          ? ((existingTemplate.permissions as any).role_tier || 'freelancer')
-          : 'freelancer';
+          ? ((existingTemplate.permissions as any).role_tier || 'member')
+          : 'member';
         const initPerms = (existingTemplate && isEditMode)
           ? fromDbPermissions(existingTemplate.permissions as any)
-          : getDefaultPermissions('freelancer');
+          : getDefaultPermissions('member');
         setInitialSnapshot(JSON.stringify({ templateName: initName, userType: initType, permissions: initPerms, channelPermissions: chPerms }));
       });
     }
@@ -161,7 +161,7 @@ export function TemplateManagementDialog({
       setTemplateName(existingTemplate.role);
       const newPerms = fromDbPermissions(existingTemplate.permissions as any);
       setPermissions(newPerms);
-      setUserType((existingTemplate.permissions as any).role_tier || 'freelancer');
+      setUserType((existingTemplate.permissions as any).role_tier || 'member');
     }
   }, [existingTemplate, isEditMode]);
 
@@ -191,8 +191,8 @@ export function TemplateManagementDialog({
       }
     } else {
       setTemplateName("");
-      setUserType('freelancer');
-      setPermissions(getDefaultPermissions('freelancer'));
+      setUserType('member');
+      setPermissions(getDefaultPermissions('member'));
       const defaultPerms: Record<string, Record<string, boolean>> = {};
       channels.forEach(ch => { defaultPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS }; });
       setChannelPermissions(defaultPerms);
@@ -379,8 +379,7 @@ export function TemplateManagementDialog({
               <Label className="text-xs font-medium text-muted-foreground">Base Role</Label>
               <div className="p-1 bg-gray-100 rounded-xl flex gap-0.5">
                 {[
-                  { type: 'admin' as const, icon: Users, label: 'Team Member' },
-                  { type: 'freelancer' as const, icon: UserCheck, label: 'Freelancer' },
+                  { type: 'member' as const, icon: Users, label: 'Member' },
                 ].map(({ type, icon: Icon, label }) => {
                   const isActive = userType === type;
                   return (

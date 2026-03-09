@@ -167,7 +167,7 @@ export async function POST(
       );
     }
 
-    const reservedNames = ['owner', 'guest', 'admin', 'freelancer', 'manager'];
+    const reservedNames = ['owner', 'guest', 'admin', 'freelancer', 'member', 'manager'];
     if (reservedNames.includes(role.toLowerCase())) {
       return NextResponse.json(
         {
@@ -177,10 +177,10 @@ export async function POST(
       );
     }
 
-    const finalRoleTier = role_tier || 'freelancer';
-    if (finalRoleTier !== 'admin' && finalRoleTier !== 'freelancer' && finalRoleTier !== 'guest') {
+    const finalRoleTier = role_tier || 'member';
+    if (finalRoleTier !== 'member' && finalRoleTier !== 'guest') {
       return NextResponse.json(
-        { error: "role_tier must be 'admin', 'freelancer', or 'guest'" },
+        { error: "role_tier must be 'member' or 'guest'" },
         { status: 400 }
       );
     }

@@ -84,8 +84,7 @@ export function BillingSection({ projectId }: BillingSectionProps) {
     loadMembers();
   }, [loadMembers]);
 
-  const teamMembers = members.filter(m => m.role_tier === 'admin' && !m.is_owner);
-  const freelancers = members.filter(m => m.role_tier === 'freelancer');
+  const membersList = members.filter(m => m.role_tier === 'member' && !m.is_owner);
   const guests = members.filter(m => m.role_tier === 'guest');
 
   if (loading) {
@@ -142,11 +141,10 @@ export function BillingSection({ projectId }: BillingSectionProps) {
           <div className="flex-1">
             <div className="border border-gray-200 rounded-xl overflow-hidden">
               {[
-                { label: 'Team Members', count: teamMembers.length, limit: IS_BETA ? 'Unlimited' : `${PRICING.FREE_TEAM_MEMBERS} included` },
-                { label: 'Freelancers', count: freelancers.length, limit: IS_BETA ? 'Unlimited' : `${PRICING.FREE_FREELANCERS} included` },
+                { label: 'Members', count: membersList.length, limit: IS_BETA ? 'Unlimited' : `${PRICING.FREE_MEMBERS} included` },
                 { label: 'Guests', count: guests.length, limit: 'Unlimited' },
               ].map(({ label, count, limit }, index) => (
-                <div key={label} className={`flex items-center justify-between py-3.5 px-4 ${index < 2 ? 'border-b border-gray-100' : ''}`}>
+                <div key={label} className={`flex items-center justify-between py-3.5 px-4 ${index < 1 ? 'border-b border-gray-100' : ''}`}>
                   <div>
                     <p className="text-sm font-medium text-gray-900">{label}</p>
                     <p className="text-xs text-muted-foreground mt-0.5">{limit}</p>

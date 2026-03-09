@@ -1051,9 +1051,12 @@ export default function DashboardPage() {
   );
 
 
+
   return (
     <PageLayout>
-      <PageNavbar title="Dashboard" />
+      <PageNavbar
+        title="Dashboard"
+      />
       <PageContent>
         <DashboardHomeView
           userId={authUser?.id}

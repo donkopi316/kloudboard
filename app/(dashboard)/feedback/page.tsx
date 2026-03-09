@@ -373,6 +373,13 @@ export default function FeedbackPage() {
     fetchFeedback();
   }, [fetchFeedback]);
 
+  // Refresh when feedback is submitted from the sidebar widget
+  useEffect(() => {
+    const handler = () => fetchFeedback();
+    window.addEventListener("feedbackSubmitted", handler);
+    return () => window.removeEventListener("feedbackSubmitted", handler);
+  }, [fetchFeedback]);
+
   // Ref to block concurrent API calls per feedback ID (synchronous check, no re-render)
   const votingRef = useRef<Set<string>>(new Set());
 

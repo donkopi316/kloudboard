@@ -485,7 +485,7 @@ export function PermissionEditor({
                 </span>
                 {accessLocked && (
                   <p className="text-[11px] text-gray-300">
-                    Requires Team Member access
+                    Requires Member access
                   </p>
                 )}
               </div>
@@ -499,7 +499,7 @@ export function PermissionEditor({
               {accessLocked ? (
                 <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-white border border-gray-200">
                   <Lock className="h-2.5 w-2.5 text-gray-400" />
-                  <span className="text-[10px] text-gray-400 font-medium">Team Member</span>
+                  <span className="text-[10px] text-gray-400 font-medium">Member</span>
                 </div>
               ) : (
                 <div onClick={(e) => e.stopPropagation()}>

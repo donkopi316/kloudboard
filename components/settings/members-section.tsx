@@ -232,7 +232,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [memberToRemove, setMemberToRemove] = useState<string | null>(null);
   const [editingMember, setEditingMember] = useState<ProjectMember | null>(null);
-  const [memberTier, setMemberTier] = useState<RoleTier>('freelancer');
+  const [memberTier, setMemberTier] = useState<RoleTier>('member');
   const [memberPermissions, setMemberPermissions] = useState<Partial<Permissions>>({});
   const [payoutRules, setPayoutRules] = useState<PayoutRule[]>([]);
   const [isAddingRule, setIsAddingRule] = useState(false);
@@ -266,7 +266,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
   const [saving, setSaving] = useState(false);
   const [showUnsavedWarning, setShowUnsavedWarning] = useState(false);
 
-  const [originalTier, setOriginalTier] = useState<RoleTier>('freelancer');
+  const [originalTier, setOriginalTier] = useState<RoleTier>('member');
   const [originalPayoutRules, setOriginalPayoutRules] = useState<PayoutRule[]>([]);
   const [originalPermissions, setOriginalPermissions] = useState<Partial<Permissions>>({});
 
@@ -465,7 +465,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
 
   async function openEditDialog(member: ProjectMember) {
     setEditingMember(member);
-    const tier = (member.role_tier as RoleTier) || 'freelancer';
+    const tier = (member.role_tier as RoleTier) || 'member';
     setMemberTier(tier);
     setOriginalTier(tier);
 
@@ -837,8 +837,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
 
   function getTierLabel(tier: string) {
     switch (tier) {
-      case 'admin': return 'Team Member';
-      case 'freelancer': return 'Freelancer';
+      case 'member': return 'Member';
       case 'guest': return 'Guest';
       default: return tier;
     }
@@ -947,7 +946,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                       )}
                     </div>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      {member.full_name && member.email ? `${member.email} · ` : ''}{memberIsOwner ? 'Owner' : getTierLabel(member.role_tier || 'freelancer')}{(member.joined_at || member.created_at) ? ` · Joined ${formatDate(member.joined_at || member.created_at)}` : ''}
+                      {member.full_name && member.email ? `${member.email} · ` : ''}{memberIsOwner ? 'Owner' : getTierLabel(member.role_tier || 'member')}{(member.joined_at || member.created_at) ? ` · Joined ${formatDate(member.joined_at || member.created_at)}` : ''}
                     </p>
                   </div>
                 </div>
@@ -1068,16 +1067,10 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                 <div className="space-y-2">
                   {[
                     {
-                      id: "admin" as RoleTier,
-                      title: "Team Member",
+                      id: "member" as RoleTier,
+                      title: "Member",
                       description: "Full access to most features including economy, settings, and team management.",
                       icon: Users,
-                    },
-                    {
-                      id: "freelancer" as RoleTier,
-                      title: "Freelancer",
-                      description: "Access to board, chat, calendar, and their own wallet. Cannot view finances or manage team.",
-                      icon: Briefcase,
                     },
                     {
                       id: "guest" as RoleTier,
@@ -2048,18 +2041,18 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
             ) : (
               <div className="space-y-1">
                 {roleTemplates.map((template) => {
-                  const tier = template.permissions?.role_tier || 'freelancer';
+                  const tier = template.permissions?.role_tier || 'member';
                   const permCount = Object.entries(template.permissions || {}).filter(([key, value]) => value === true && key.startsWith('can_')).length;
                   return (
                     <div key={template.role} className="flex items-center rounded-xl hover:bg-gray-50 transition-colors">
                       <div className="flex-1 flex items-center gap-3 px-3 py-2.5">
-                        {tier === 'admin' ? <Users className="h-4 w-4 text-gray-400" /> :
+                        {tier === 'member' ? <Users className="h-4 w-4 text-gray-400" /> :
                           tier === 'guest' ? <User className="h-4 w-4 text-gray-400" /> :
-                            <UserCheck className="h-4 w-4 text-gray-400" />}
+                            <Users className="h-4 w-4 text-gray-400" />}
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-medium text-gray-900 truncate">{template.role}</p>
                           <p className="text-xs text-gray-500">
-                            {tier === 'admin' ? 'Team Member' : tier === 'guest' ? 'Guest' : 'Freelancer'} · {permCount} permissions
+                            {tier === 'member' ? 'Member' : tier === 'guest' ? 'Guest' : 'Member'} · {permCount} permissions
                           </p>
                         </div>
                       </div>
