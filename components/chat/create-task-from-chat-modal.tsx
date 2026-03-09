@@ -33,6 +33,7 @@ import { ListTodo, Sparkles, Loader2, CalendarIcon, ChevronsUpDown, Check } from
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
+import { apiFetch } from "@/lib/api-client";
 
 const formSchema = z.object({
   title: z.string().min(1, "Title is required"),
@@ -140,9 +141,8 @@ export function CreateTaskFromChatModal({
 
     let googleSyncError: string | null = null;
     try {
-      const res = await fetch(`/api/projects/${projectId}/tasks/from-chat`, {
+      const res = await apiFetch(`/api/projects/${projectId}/tasks/from-chat`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: data.title,
           description: data.description,
