@@ -205,6 +205,14 @@ export default function AccountPage() {
 
   const handleSaveName = async () => {
     const trimmed = fullName.trim();
+    if (trimmed.length > 100) {
+      toast({
+        title: "Invalid Full Name",
+        description: "Name must be 100 characters or fewer.",
+        variant: "destructive",
+      });
+      return;
+    }
     if (/\d/.test(trimmed)) {
       toast({
         title: "Invalid Full Name",

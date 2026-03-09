@@ -122,8 +122,13 @@ export function UploadModal({
     setUploading(true);
     const authHeaders = await getAuthHeaders();
 
-    try {
-      for (const file of pendingFiles) {
+    const succeeded: string[] = [];
+    const failed: string[] = [];
+    let hitStorageLimit = false;
+
+    for (const file of pendingFiles) {
+      if (hitStorageLimit) break;
+      try {
         const formData = new FormData();
         formData.append("file", file);
         if (parentId) formData.append("parent_id", parentId);
@@ -141,19 +146,21 @@ export function UploadModal({
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
           if (data.code === "STORAGE_LIMIT_EXCEEDED") {
+            hitStorageLimit = true;
             onStorageLimitHit?.();
             break;
           }
-          throw new Error(data.error || `Failed to upload ${file.name}`);
+          failed.push(file.name);
+          continue;
         }
+        succeeded.push(file.name);
+      } catch {
+        failed.push(file.name);
       }
+    }
 
-      toast({
-        title: "Upload complete",
-        description: `${pendingFiles.length} file(s) uploaded`,
-      });
+    if (succeeded.length > 0) {
       onUploadComplete?.();
-      // Dispatch so drive page's fileUploadCompleted listener can refetch the file list
       if (typeof window !== "undefined" && projectId) {
         window.dispatchEvent(
           new CustomEvent("fileUploadCompleted", {
@@ -161,16 +168,30 @@ export function UploadModal({
           })
         );
       }
-      onOpenChange(false);
-    } catch (err) {
+    }
+
+    if (failed.length === 0 && succeeded.length > 0) {
       toast({
-        title: "Upload failed",
-        description: err instanceof Error ? err.message : "Failed to upload files",
+        title: "Upload complete",
+        description: `${succeeded.length} file(s) uploaded`,
+      });
+      onOpenChange(false);
+    } else if (failed.length > 0 && succeeded.length > 0) {
+      toast({
+        title: "Partial upload",
+        description: `${succeeded.length} of ${pendingFiles.length} uploaded. Failed: ${failed.join(", ")}`,
         variant: "destructive",
       });
-    } finally {
-      setUploading(false);
+      onOpenChange(false);
+    } else if (failed.length > 0 && succeeded.length === 0 && !hitStorageLimit) {
+      toast({
+        title: "Upload failed",
+        description: `Failed to upload: ${failed.join(", ")}`,
+        variant: "destructive",
+      });
     }
+
+    setUploading(false);
   };
 
   return (

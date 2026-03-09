@@ -145,7 +145,6 @@ function AddFundsFormBody(props: AddFundsModalProps) {
       } catch (e) {
         const message = e instanceof Error ? e.message : "Card payment failed";
         form.setError("root", { message });
-        throw e;
       }
       return;
     }

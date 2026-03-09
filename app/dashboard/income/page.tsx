@@ -23,6 +23,16 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useToast } from "@/hooks/use-toast";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { IncomeModal } from "@/components/income-modal";
 import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
 import { useAuth } from "@/contexts/auth-context";
@@ -100,6 +110,7 @@ export default function IncomePage() {
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedIncome, setSelectedIncome] = useState<Income | null>(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [filterCategory, setFilterCategory] = useState<string | null>(null);
   const [filterRecurring, setFilterRecurring] = useState<"all" | "recurring" | "one_time">("all");
   const [filterYear, setFilterYear] = useState<string | null>(null);
@@ -303,12 +314,14 @@ export default function IncomePage() {
   }, [getSelectedReceiptItems]);
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Delete this income entry?")) return;
     const { error } = await supabase.from("income").delete().eq("id", id);
     if (!error) {
       setIncome(income.filter(i => i.id !== id));
       toast({ title: "Income deleted" });
+    } else {
+      toast({ title: "Error", description: "Failed to delete income entry.", variant: "destructive" });
     }
+    setDeleteConfirmId(null);
   };
 
   if (!currentProjectId && !loading) {
@@ -631,7 +644,7 @@ export default function IncomePage() {
                                     </DropdownMenuItem>
                                     <DropdownMenuItem
                                       className="text-red-600 focus:text-red-600"
-                                      onClick={() => handleDelete(item.id)}
+                                      onClick={() => setDeleteConfirmId(item.id)}
                                     >
                                       <Trash2 className="h-4 w-4 mr-2" />
                                       Delete
@@ -669,6 +682,26 @@ export default function IncomePage() {
           onClearSelection={clearSelection}
           formatCurrency={formatCurrency}
         />
+
+        <AlertDialog open={!!deleteConfirmId} onOpenChange={(open) => { if (!open) setDeleteConfirmId(null); }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete income entry</AlertDialogTitle>
+              <AlertDialogDescription>
+                Are you sure you want to delete this income entry? This action cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-red-600 hover:bg-red-700 text-white"
+                onClick={() => deleteConfirmId && handleDelete(deleteConfirmId)}
+              >
+                Delete
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </PageContent>
     </PageLayout>
   );

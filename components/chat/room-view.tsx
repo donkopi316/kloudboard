@@ -390,7 +390,7 @@ export function RoomView({
       }
     };
 
-    // Consolidated realtime channel for messages, broadcast, and typing
+    // Consolidated realtime channel for messages and broadcast
     const unifiedChannel = supabase
       .channel(`chat_room_${channel.id}`)
       .on(
@@ -439,6 +439,16 @@ export function RoomView({
           setMessages(prev => prev.filter(msg => msg.id !== deletedMessage.id));
         }
       )
+      .subscribe((status, err) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.error('Message subscription error:', err);
+          toast({ title: "Connection issue", description: "Chat may not update in real-time. Try refreshing.", variant: "destructive" });
+        }
+      });
+
+    // Also subscribe to fast broadcast channel used by the backend for new messages.
+    const broadcastChannel = supabase
+      .channel(`channel:${channel.id}`)
       .on("broadcast", { event: "message" }, (payload: any) => {
         const p = payload?.payload;
         if (!p || !p.message_id) return;
@@ -456,6 +466,26 @@ export function RoomView({
         };
         handleIncomingMessage(base);
       })
+      .subscribe((status, err) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.error('Broadcast subscription error:', err);
+          toast({ title: "Connection issue", description: "Chat may not update in real-time. Try refreshing.", variant: "destructive" });
+        }
+      });
+
+    return () => {
+      unifiedChannel.unsubscribe();
+      broadcastChannel.unsubscribe();
+    };
+  }, [channel, supabase, teamMembers, userId]);
+
+  useEffect(() => {
+    if (!channel) return;
+
+    const typingChannel = supabase.channel(`typing_${channel.id}`);
+    realtimeChannelRef.current = typingChannel;
+
+    typingChannel
       .on('broadcast', { event: 'typing' }, (payload: any) => {
         const { user_id, user_name, is_typing } = payload.payload;
 
@@ -485,13 +515,14 @@ export function RoomView({
           }
         }
       })
-      .subscribe();
-
-    // Store reference for typing events
-    realtimeChannelRef.current = unifiedChannel;
+      .subscribe((status, err) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.error('Typing subscription error:', err);
+        }
+      });
 
     return () => {
-      unifiedChannel.unsubscribe();
+      typingChannel.unsubscribe();
       realtimeChannelRef.current = null;
       typingTimeoutRef.current.forEach(timeout => clearTimeout(timeout));
       typingTimeoutRef.current.clear();
@@ -533,7 +564,7 @@ export function RoomView({
     stopTyping();
 
     const trimmed = content.trim();
-    const tempId = `opt-${Date.now()}`;
+    const tempId = `opt-${crypto.randomUUID()}`;
     const now = new Date().toISOString();
     const currentUser = teamMembers.find((m) => m.user_id === userId);
     const optimisticMessage: ChannelMessageWithUser = {

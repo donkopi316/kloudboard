@@ -433,17 +433,19 @@ function CalendarPageContent() {
     }
 
     // Subscriptions
-    combinedEvents.push(
-      ...subscriptions.map((s) => ({
-        id: s.id,
-        title: s.name,
-        event_date: s.date,
-        type: "subscription",
-        uniqueKey: `subscription-${s.id}`,
-        amount: s.amount,
-        recurring_interval: s.recurring_interval,
-      })),
-    );
+    if (filters.expenses) {
+      combinedEvents.push(
+        ...subscriptions.map((s) => ({
+          id: s.id,
+          title: s.name,
+          event_date: s.date,
+          type: "subscription",
+          uniqueKey: `subscription-${s.id}`,
+          amount: s.amount,
+          recurring_interval: s.recurring_interval,
+        })),
+      );
+    }
 
     if (filters.expenses) {
       combinedEvents.push(...recurringExpenses);
@@ -502,6 +504,7 @@ function CalendarPageContent() {
       }
     } catch (error) {
       console.error("Error fetching deadlines:", error);
+      toast({ title: "Failed to load deadlines", variant: "destructive" });
     } finally {
       setLoading(false);
     }

@@ -51,6 +51,7 @@ export interface BoardTrackingAnalytics {
   bottleneckData: BottleneckItem[];
   recentActivity: ActivityItem[];
   loading: boolean;
+  teamFetchError: boolean;
 }
 
 interface TeamMember {
@@ -80,6 +81,7 @@ export function useBoardTrackingAnalytics(
   const [stages, setStages] = useState<KanbanStage[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
+  const [teamFetchError, setTeamFetchError] = useState(false);
 
   useEffect(() => {
     if (!projectId || !boardId) {
@@ -109,6 +111,10 @@ export function useBoardTrackingAnalytics(
         const teamData = teamRes.ok
           ? (await teamRes.json()).members || []
           : [];
+
+        if (!cancelled) {
+          setTeamFetchError(!teamRes.ok);
+        }
 
         setVideos(videosData);
         setStages(stagesData);
@@ -146,6 +152,7 @@ export function useBoardTrackingAnalytics(
         bottleneckData: [],
         recentActivity: [],
         loading,
+        teamFetchError,
       };
     }
 
@@ -379,6 +386,7 @@ export function useBoardTrackingAnalytics(
       bottleneckData,
       recentActivity,
       loading,
+      teamFetchError,
     };
-  }, [videos, stages, team, timePeriod, loading]);
+  }, [videos, stages, team, timePeriod, loading, teamFetchError]);
 }

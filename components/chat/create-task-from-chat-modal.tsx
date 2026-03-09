@@ -132,8 +132,41 @@ export function CreateTaskFromChatModal({
     }
   };
 
-  const onSubmit = (data: FormData) => {
+  const onSubmit = async (data: FormData) => {
     const assignee = teamMembers.find((m) => m.user_id === data.assigned_to);
+
+    let googleSyncError: string | null = null;
+    try {
+      const res = await fetch(`/api/projects/${projectId}/tasks/from-chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: data.title,
+          description: data.description,
+          deadline: data.deadline || undefined,
+          assignedToUserId: data.assigned_to || undefined,
+          contextMessages: surroundingMessages.map((m) => ({
+            content: m.content,
+            user_name: m.user_name,
+            created_at: m.created_at,
+          })),
+          sourceMessageId: message.id,
+        }),
+      });
+
+      if (res.ok) {
+        const payload = await res.json().catch(() => ({}));
+        if (payload.googleError) {
+          googleSyncError = payload.googleError as string;
+        }
+      } else {
+        googleSyncError = "Failed to sync task to Google Tasks";
+      }
+    } catch (err) {
+      console.error("[CreateTaskFromChatModal] tasks/from-chat error", err);
+      googleSyncError = "Failed to sync task to Google Tasks";
+    }
+
     onTaskCreated(
       data.title,
       data.deadline || undefined,
@@ -145,10 +178,20 @@ export function CreateTaskFromChatModal({
           }
         : undefined,
     );
-    toast({
-      title: "Task created",
-      description: `"${data.title}" has been added to your tasks`,
-    });
+
+    if (googleSyncError) {
+      toast({
+        title: "Task created (partial sync)",
+        description: `${data.title}" was created in Kloudboard, but Google Tasks sync failed: ${googleSyncError}`,
+        variant: "destructive",
+      });
+    } else {
+      toast({
+        title: "Task created",
+        description: `"${data.title}" has been added to your tasks and Google Tasks`,
+      });
+    }
+
     form.reset();
     onOpenChange(false);
   };

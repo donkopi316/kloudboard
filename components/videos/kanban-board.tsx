@@ -653,6 +653,11 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
           }
         } catch (error) {
           console.error("Error persisting column order:", error);
+          toast({
+            title: "Reorder failed",
+            description: "Please refresh to see current order",
+            variant: "destructive",
+          });
           invalidateKanban(projectId); // revert on failure
         }
       }
@@ -764,10 +769,20 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
 
       if (!res.ok) {
         console.error("Error updating video status");
+        toast({
+          title: "Error",
+          description: "Failed to move item",
+          variant: "destructive",
+        });
         invalidateKanban(projectId);
       }
     } catch (error) {
       console.error("Error updating video status:", error);
+      toast({
+        title: "Error",
+        description: "Failed to move item",
+        variant: "destructive",
+      });
       invalidateKanban(projectId);
     }
   };
