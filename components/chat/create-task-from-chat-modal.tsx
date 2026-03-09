@@ -73,6 +73,7 @@ export function CreateTaskFromChatModal({
   const [aiLoading, setAiLoading] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [assigneeOpen, setAssigneeOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const { toast } = useToast();
 
   const form = useForm<FormData>({
@@ -134,6 +135,7 @@ export function CreateTaskFromChatModal({
   };
 
   const onSubmit = async (data: FormData) => {
+    setIsSubmitting(true);
     const assignee = teamMembers.find((m) => m.user_id === data.assigned_to);
 
     let googleSyncError: string | null = null;
@@ -163,38 +165,40 @@ export function CreateTaskFromChatModal({
       } else {
         googleSyncError = "Failed to sync task to Google Tasks";
       }
+
+      onTaskCreated(
+        data.title,
+        data.deadline || undefined,
+        assignee
+          ? {
+            id: assignee.user_id,
+            name: assignee.full_name || assignee.email?.split("@")[0] || "User",
+            avatar: assignee.avatar_url,
+          }
+          : undefined,
+      );
+
+      if (googleSyncError) {
+        toast({
+          title: "Task created (partial sync)",
+          description: `${data.title}" was created in Kloudboard, but Google Tasks sync failed: ${googleSyncError}`,
+          variant: "destructive",
+        });
+      } else {
+        toast({
+          title: "Task created",
+          description: `"${data.title}" has been added to your tasks and Google Tasks`,
+        });
+      }
+
+      form.reset();
+      onOpenChange(false);
     } catch (err) {
       console.error("[CreateTaskFromChatModal] tasks/from-chat error", err);
       googleSyncError = "Failed to sync task to Google Tasks";
+    } finally {
+      setIsSubmitting(false);
     }
-
-    onTaskCreated(
-      data.title,
-      data.deadline || undefined,
-      assignee
-        ? {
-          id: assignee.user_id,
-          name: assignee.full_name || assignee.email?.split("@")[0] || "User",
-          avatar: assignee.avatar_url,
-        }
-        : undefined,
-    );
-
-    if (googleSyncError) {
-      toast({
-        title: "Task created (partial sync)",
-        description: `${data.title}" was created in Kloudboard, but Google Tasks sync failed: ${googleSyncError}`,
-        variant: "destructive",
-      });
-    } else {
-      toast({
-        title: "Task created",
-        description: `"${data.title}" has been added to your tasks and Google Tasks`,
-      });
-    }
-
-    form.reset();
-    onOpenChange(false);
   };
 
   return (
@@ -423,8 +427,14 @@ export function CreateTaskFromChatModal({
             <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" size="sm" className="bg-gray-900 text-white hover:bg-gray-800">
-              Create Task
+            <Button
+              type="submit"
+              size="sm"
+              className="bg-gray-900 text-white hover:bg-gray-800 gap-2"
+              disabled={isSubmitting}
+            >
+              {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              {isSubmitting ? "Creating..." : "Create Task"}
             </Button>
           </div>
         </form>

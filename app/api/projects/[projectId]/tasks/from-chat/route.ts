@@ -53,9 +53,9 @@ async function createGoogleTaskForUser(userId: string, body: RequestBody, projec
     return null;
   }
 
-  const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
-  const clientSecret = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_SECRET;
-  const redirectUri = process.env.NEXT_PUBLIC_GOOGLE_REDIRECT_URI;
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  const redirectUri = process.env.GOOGLE_REDIRECT_URI;
 
   if (!clientId || !clientSecret || !redirectUri) {
     return null;
@@ -121,10 +121,32 @@ export async function POST(
     const googleTask = await createGoogleTaskForUser(userId, body, projectId);
     if (googleTask?.id) {
       googleTaskId = googleTask.id;
+    } else if (!googleTask) {
+      // This happens when the user has not connected Google properly
+      // (missing refresh token or missing Google client env vars).
+      googleError = "Google Tasks is not connected for this user";
     }
-  } catch (err) {
+  } catch (err: any) {
     console.error("[tasks/from-chat] Failed to create Google Task", err);
-    googleError = "Failed to create Google Task";
+    const message: string =
+      err?.response?.data?.error?.message ||
+      err?.message ||
+      "";
+
+    if (err && (err.code === 403 || err.status === 403)) {
+      if (
+        message.includes("tasks.googleapis.com") ||
+        message.includes("Google Tasks API has not been used in project")
+      ) {
+        googleError =
+          "Google Tasks API is disabled for this Google Cloud project. Enable it in Google Cloud Console, then try again.";
+      } else {
+        googleError =
+          "Google account is missing Google Tasks permission. Please disconnect and reconnect Google in Calendar settings.";
+      }
+    } else {
+      googleError = "Failed to create Google Task";
+    }
   }
 
   // For now, rely on existing in-memory tasks via useTasks; this endpoint is mainly for Google sync.
