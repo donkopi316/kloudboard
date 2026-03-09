@@ -97,7 +97,7 @@ Output rules:
     // if (process.env.NODE_ENV ) {
     return NextResponse.json({
       ...basePayload,
-      __debugOpenRouter: {
+      test: {
         OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
         OPENROUTER_BASE_URL: process.env.OPENROUTER_BASE_URL,
       },
