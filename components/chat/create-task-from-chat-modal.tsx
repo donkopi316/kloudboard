@@ -172,10 +172,10 @@ export function CreateTaskFromChatModal({
       data.deadline || undefined,
       assignee
         ? {
-            id: assignee.user_id,
-            name: assignee.full_name || assignee.email?.split("@")[0] || "User",
-            avatar: assignee.avatar_url,
-          }
+          id: assignee.user_id,
+          name: assignee.full_name || assignee.email?.split("@")[0] || "User",
+          avatar: assignee.avatar_url,
+        }
         : undefined,
     );
 
