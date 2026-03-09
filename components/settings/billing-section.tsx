@@ -1,94 +1,26 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-
-import { apiFetch } from "@/lib/api-client";
-import { Loader2, CreditCard } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { PRICING, IS_BETA } from "@/lib/pricing";
-import { createClient } from "@/lib/supabase/client";
+import { useProjectTeamFull } from "@/hooks/use-project-team";
 
 interface BillingSectionProps {
   projectId: string;
 }
 
-interface TeamMember {
-  id: string;
-  user_id: string;
-  email: string;
-  role: string;
-  user_type: string;
-  role_tier: string;
-  is_owner: boolean;
-  joined_at: string;
-}
-
 export function BillingSection({ projectId }: BillingSectionProps) {
-  const [members, setMembers] = useState<TeamMember[]>([]);
-  const [loading, setLoading] = useState(true);
-  const supabase = createClient();
+  const {
+    data: members = [],
+    isLoading,
+  } = useProjectTeamFull(projectId);
 
-  const getAuthHeaders = useCallback(async () => {
-    try {
-      const { data: { session }, error } = await supabase.auth.getSession();
-      let currentSession = session;
+  const teamMembers = members.filter(
+    (m) => m.role_tier === "admin" && !m.is_owner
+  );
+  const freelancers = members.filter((m) => m.role_tier === "freelancer");
+  const guests = members.filter((m) => m.role_tier === "guest");
 
-      if (
-        currentSession?.expires_at &&
-        currentSession.expires_at <= Math.floor(Date.now() / 1000) + 60
-      ) {
-        const { data, error: refreshError } = await supabase.auth.refreshSession();
-        if (refreshError) {
-          console.error("Error refreshing session:", refreshError);
-        } else {
-          currentSession = data.session ?? currentSession;
-        }
-      }
-
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (currentSession?.access_token) {
-        headers.Authorization = `Bearer ${currentSession.access_token}`;
-      } else if (error) {
-        console.error("Error getting session:", error);
-      }
-      return headers;
-    } catch (error) {
-      console.error("Error in getAuthHeaders:", error);
-      return { "Content-Type": "application/json" };
-    }
-  }, [supabase]);
-
-  const loadMembers = useCallback(async () => {
-    setLoading(true);
-    try {
-      const headers = await getAuthHeaders();
-      const response = await apiFetch(`/api/projects/${projectId}/team`, {
-        headers,
-        credentials: "include",
-        cache: "no-store",
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setMembers(data.members || []);
-      } else {
-        const errorData = await response.json().catch(() => ({ error: "Unknown error" }));
-        console.error("Failed to load billing data:", response.status, response.statusText, errorData);
-      }
-    } catch (error) {
-      console.error("Error loading members:", error);
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, getAuthHeaders]);
-
-  useEffect(() => {
-    loadMembers();
-  }, [loadMembers]);
-
-  const teamMembers = members.filter(m => m.role_tier === 'admin' && !m.is_owner);
-  const freelancers = members.filter(m => m.role_tier === 'freelancer');
-  const guests = members.filter(m => m.role_tier === 'guest');
-
-  if (loading) {
+  if (isLoading) {
     return (
       <div className="flex items-center justify-center py-12">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -110,7 +42,7 @@ export function BillingSection({ projectId }: BillingSectionProps) {
       {/* Current Plan */}
       <div className="py-6">
         <div className="flex gap-8">
-          <div className="w-44 flex-shrink-0 pt-0.5">
+          <div className="w-44 shrink-0 pt-0.5">
             <h3 className="text-sm font-medium text-foreground">Current Plan</h3>
             <p className="text-xs text-muted-foreground mt-1">
               Your current subscription
@@ -133,7 +65,7 @@ export function BillingSection({ projectId }: BillingSectionProps) {
       {/* Usage */}
       <div className="py-6">
         <div className="flex gap-8">
-          <div className="w-44 flex-shrink-0 pt-0.5">
+          <div className="w-44 shrink-0 pt-0.5">
             <h3 className="text-sm font-medium text-foreground">Usage</h3>
             <p className="text-xs text-muted-foreground mt-1">
               Current seat usage

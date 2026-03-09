@@ -2,177 +2,30 @@
 
 export const dynamic = "force-dynamic";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Users, Crown, FolderOpen } from "lucide-react";
 import { MembersSkeleton } from "@/components/skeletons/account-skeleton";
 import { useAuth } from "@/contexts/auth-context";
-
-interface ProjectMember {
-  id: string;
-  user_id: string;
-  email: string;
-  display_name?: string;
-  role: string;
-  role_tier: 'owner' | 'admin' | 'freelancer' | 'guest';
-  is_owner: boolean;
-  joined_at: string;
-  project_id: string;
-  project_name: string;
-}
-
-interface ProjectGroup {
-  project_id: string;
-  project_name: string;
-  members: ProjectMember[];
-}
-
-interface MembershipProject {
-  project_id: string;
-  project_name: string;
-  role_tier: string;
-  role: string;
-  member_count: number;
-}
+import { useAccountMembers } from "@/hooks/use-account-members";
 
 export default function MembersOverviewPage() {
-  const [loading, setLoading] = useState(true);
-  const [ownedProjects, setOwnedProjects] = useState<ProjectGroup[]>([]);
-  const [memberProjects, setMemberProjects] = useState<MembershipProject[]>([]);
-  const [totals, setTotals] = useState({ admins: 0, freelancers: 0, guests: 0 });
   const router = useRouter();
-  const supabase = createClient();
-  const auth = useAuth();
+  const { user: authUser, loading: authLoading } = useAuth();
+  const { data, isLoading } = useAccountMembers();
 
   useEffect(() => {
-    async function loadData() {
-      const user = auth?.user;
-      if (!user) {
-        if (auth !== undefined) {
-          router.push("/login");
-        }
-        return;
-      }
-
-      try {
-        const baseUrl = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL || '';
-        const { data: { session } } = await supabase.auth.getSession();
-        const token = session?.access_token;
-
-        // Fetch projects user owns (via projects table)
-        const { data: userProjects } = await supabase
-          .from('projects')
-          .select('id, name')
-          .eq('user_id', user.id);
-
-        const ownedProjectIds = new Set((userProjects || []).map(p => p.id));
-
-        // Fetch projects user is a member of (exclude owned)
-        const { data: memberships } = await supabase
-          .from('project_members')
-          .select('project_id, role_tier, role')
-          .eq('user_id', user.id);
-
-        const memberProjectsList: MembershipProject[] = [];
-        const nonOwnedMemberships = (memberships || []).filter(m => !ownedProjectIds.has(m.project_id));
-
-        if (nonOwnedMemberships.length > 0) {
-          const memberProjectIds = nonOwnedMemberships.map(m => m.project_id);
-          const { data: projectDetails } = await supabase
-            .from('projects')
-            .select('id, name')
-            .in('id', memberProjectIds);
-
-          if (projectDetails) {
-            for (const proj of projectDetails) {
-              const membership = nonOwnedMemberships.find(m => m.project_id === proj.id);
-              const { count } = await supabase
-                .from('project_members')
-                .select('id', { count: 'exact', head: true })
-                .eq('project_id', proj.id);
-
-              memberProjectsList.push({
-                project_id: proj.id,
-                project_name: proj.name,
-                role_tier: membership?.role_tier || 'guest',
-                role: membership?.role || '',
-                member_count: count || 0,
-              });
-            }
-          }
-        }
-
-        // Fetch team members for owned projects
-        const projectGroups: ProjectGroup[] = [];
-        const uniqueAdmins = new Set<string>();
-        const uniqueFreelancers = new Set<string>();
-        const uniqueGuests = new Set<string>();
-
-        for (const project of (userProjects || [])) {
-          if (!baseUrl) continue;
-
-          try {
-            const response = await fetch(`${baseUrl}/projects/${project.id}/team`, {
-              headers: {
-                ...(token ? { Authorization: `Bearer ${token}` } : {}),
-                'Content-Type': 'application/json',
-              },
-            });
-
-            if (response.ok) {
-              const data = await response.json();
-              const members = (data.members || []).map((m: any) => ({
-                ...m,
-                project_id: project.id,
-                project_name: project.name,
-              }));
-
-              members.forEach((m: ProjectMember) => {
-                if (!m.is_owner && m.user_id) {
-                  if (m.role_tier === 'admin') uniqueAdmins.add(m.user_id);
-                  else if (m.role_tier === 'freelancer') uniqueFreelancers.add(m.user_id);
-                  else if (m.role_tier === 'guest') uniqueGuests.add(m.user_id);
-                }
-              });
-
-              if (members.length > 0) {
-                projectGroups.push({
-                  project_id: project.id,
-                  project_name: project.name,
-                  members,
-                });
-              }
-            }
-          } catch (error) {
-            console.error(`Error fetching team for project ${project.id}:`, error);
-          }
-        }
-
-        setOwnedProjects(projectGroups);
-        setMemberProjects(memberProjectsList);
-        setTotals({
-          admins: uniqueAdmins.size,
-          freelancers: uniqueFreelancers.size,
-          guests: uniqueGuests.size
-        });
-      } catch (error) {
-        console.error('Error loading members data:', error);
-        setOwnedProjects([]);
-        setMemberProjects([]);
-        setTotals({ admins: 0, freelancers: 0, guests: 0 });
-      } finally {
-        setLoading(false);
-      }
+    if (!authLoading && !authUser) {
+      router.push("/login");
     }
+  }, [authLoading, authUser, router]);
 
-    loadData();
-  }, [auth, router, supabase]);
-
-  if (loading) {
+  if (authLoading || !authUser || isLoading || !data) {
     return <MembersSkeleton />;
   }
+
+  const { ownedProjects, memberProjects, totals } = data;
 
   function getInitials(email: string, name?: string) {
     if (name) return name.substring(0, 2).toUpperCase();

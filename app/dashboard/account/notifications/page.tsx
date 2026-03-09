@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -26,15 +27,21 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
 import { NotificationsSkeleton } from "@/components/skeletons/account-skeleton";
-import { normalCall } from "@/lib/axios";
+import { apiFetch } from "@/lib/api-client";
 import { requestNotificationPermission } from "@/lib/notifications/browser-notifications";
+import { useNotificationPreferences } from "@/hooks/use-notification-preferences";
 
 export default function NotificationSettingsPage() {
+  const queryClient = useQueryClient();
+  const {
+    data: serverPreferences,
+    isLoading: loadingPreferences,
+  } = useNotificationPreferences();
+
   const [preferences, setPreferences] =
     useState<NotificationPreferences | null>(null);
   const [originalPreferences, setOriginalPreferences] =
     useState<NotificationPreferences | null>(null);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const hasUnsavedChangesRef = useRef(false);
@@ -44,9 +51,21 @@ export default function NotificationSettingsPage() {
   const { toast } = useToast();
   const router = useRouter();
 
+  // Initialize editable preferences from the shared React Query cache exactly
+  // once per mount. This avoids duplicate `/notifications/preferences` calls
+  // when other components also use `useNotificationPreferences`.
   useEffect(() => {
-    fetchPreferences();
-  }, []);
+    if (loadingPreferences) return;
+    if (preferences !== null || originalPreferences !== null) return;
+
+    const base =
+      (serverPreferences as NotificationPreferences | null) ??
+      getDefaultPreferences();
+
+    setPreferences(base);
+    setOriginalPreferences(base);
+    setHasUnsavedChanges(false);
+  }, [loadingPreferences, serverPreferences, preferences, originalPreferences]);
 
   // Browser tab close / refresh protection
   useEffect(() => {
@@ -119,34 +138,6 @@ export default function NotificationSettingsPage() {
     updated_at: new Date().toISOString(),
   });
 
-  const fetchPreferences = async () => {
-    try {
-      const response = await normalCall.get("/notifications/preferences");
-
-      if (response.status === 200 && response.data) {
-        const preferences = response.data.preferences || response.data;
-        setPreferences(preferences);
-        setOriginalPreferences(preferences);
-        setHasUnsavedChanges(false);
-      }
-    } catch (error: any) {
-      if (error?.response?.status === 404 || error?.response?.status === 401) {
-        const defaultPreferences = getDefaultPreferences();
-        setPreferences(defaultPreferences);
-        setOriginalPreferences(defaultPreferences);
-        setHasUnsavedChanges(false);
-      } else {
-        console.error("Error fetching preferences:", error);
-        const defaultPreferences = getDefaultPreferences();
-        setPreferences(defaultPreferences);
-        setOriginalPreferences(defaultPreferences);
-        setHasUnsavedChanges(false);
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
   // Keys allowed by the backend UpdateNotificationPreferencesDto (avoid sending unknown props)
   const ALLOWED_PREFERENCE_KEYS = [
     'chat_audio_preference', 'chat_audio_all_messages', 'chat_audio_replies', 'chat_audio_mentions',
@@ -158,6 +149,16 @@ export default function NotificationSettingsPage() {
     'email_payment_requests', 'email_added_to_card', 'email_payment_sent', 'email_meeting_added',
     'email_system_announcement', 'audio_enabled', 'audio_volume',
   ] as const;
+
+  const isNotificationPreferences = (
+    value: unknown,
+  ): value is NotificationPreferences => {
+    return (
+      !!value &&
+      typeof value === "object" &&
+      "user_id" in value
+    );
+  };
 
   const savePreferences = async () => {
     if (!preferences) return;
@@ -177,29 +178,41 @@ export default function NotificationSettingsPage() {
         }
       }
 
-      const response = await normalCall.put("/notifications/preferences", sanitizedData);
+      const response = await apiFetch("/api/notifications/preferences", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sanitizedData),
+      });
 
-      if (response.status === 200 && response.data) {
-        const savedPreferences = response.data.preferences || response.data.data || response.data;
-        const hasValidPrefs = savedPreferences && typeof savedPreferences === 'object' && 'user_id' in savedPreferences;
-        if (hasValidPrefs) {
-          setOriginalPreferences(savedPreferences);
-          setPreferences(savedPreferences);
+      if (response.ok) {
+        const data = (await response.json()) as {
+          preferences?: unknown;
+          data?: unknown;
+        };
+        const saved = data.preferences ?? data.data ?? data;
+        if (isNotificationPreferences(saved)) {
+          const normalized: NotificationPreferences = {
+            ...saved,
+          };
+          setOriginalPreferences(normalized);
+          setPreferences(normalized);
+          queryClient.setQueryData(
+            ["notificationPreferences", "self"],
+            normalized,
+          );
         }
         setHasUnsavedChanges(false);
         toast({
           title: "Saved",
           description: "Notification preferences updated successfully",
         });
-        // Refetch from server to ensure we have persisted state
-        await fetchPreferences();
+      } else {
+        const errBody = await response.json().catch(() => ({})) as { message?: string };
+        throw new Error(errBody?.message || `Request failed (${response.status})`);
       }
     } catch (error: any) {
       console.error("Error saving preferences:", error);
-      if (error?.response?.data) {
-        console.error("Error details:", error.response.data);
-      }
-      const errorMessage = error?.response?.data?.message || error?.message || "Failed to save notification preferences";
+      const errorMessage = error?.message || "Failed to save notification preferences";
       toast({
         title: "Error",
         description: errorMessage,
@@ -244,7 +257,7 @@ export default function NotificationSettingsPage() {
     audio.play().catch(console.error);
   };
 
-  if (loading) {
+  if (loadingPreferences && !preferences) {
     return <NotificationsSkeleton />;
   }
 

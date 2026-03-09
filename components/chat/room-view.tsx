@@ -113,7 +113,7 @@ export function RoomView({
         .select("id, column_id")
         .eq("project_id", projectId)
         .eq("video_number", cardNumber)
-        .single();
+        .maybeSingle();
 
       if (error || !video) {
         toast({
@@ -390,8 +390,9 @@ export function RoomView({
       }
     };
 
-    const messageSubscription = supabase
-      .channel(`rocketchat_messages_${channel.id}`)
+    // Consolidated realtime channel for messages, broadcast, and typing
+    const unifiedChannel = supabase
+      .channel(`chat_room_${channel.id}`)
       .on(
         "postgres_changes",
         {
@@ -438,11 +439,6 @@ export function RoomView({
           setMessages(prev => prev.filter(msg => msg.id !== deletedMessage.id));
         }
       )
-      .subscribe();
-
-    // Also subscribe to fast broadcast channel used by the backend for new messages.
-    const broadcastChannel = supabase
-      .channel(`channel:${channel.id}`)
       .on("broadcast", { event: "message" }, (payload: any) => {
         const p = payload?.payload;
         if (!p || !p.message_id) return;
@@ -460,21 +456,6 @@ export function RoomView({
         };
         handleIncomingMessage(base);
       })
-      .subscribe();
-
-    return () => {
-      messageSubscription.unsubscribe();
-      broadcastChannel.unsubscribe();
-    };
-  }, [channel, supabase, teamMembers, userId]);
-
-  useEffect(() => {
-    if (!channel) return;
-
-    const typingChannel = supabase.channel(`typing_${channel.id}`);
-    realtimeChannelRef.current = typingChannel;
-
-    typingChannel
       .on('broadcast', { event: 'typing' }, (payload: any) => {
         const { user_id, user_name, is_typing } = payload.payload;
 
@@ -506,14 +487,17 @@ export function RoomView({
       })
       .subscribe();
 
+    // Store reference for typing events
+    realtimeChannelRef.current = unifiedChannel;
+
     return () => {
-      typingChannel.unsubscribe();
+      unifiedChannel.unsubscribe();
       realtimeChannelRef.current = null;
       typingTimeoutRef.current.forEach(timeout => clearTimeout(timeout));
       typingTimeoutRef.current.clear();
       setTypingUsers([]);
     };
-  }, [channel, supabase, userId]);
+  }, [channel, supabase, teamMembers, userId]);
 
   const handleTyping = useCallback(() => {
     if (!channel || !realtimeChannelRef.current) return;

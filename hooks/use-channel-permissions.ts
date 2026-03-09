@@ -186,18 +186,20 @@ export function useChannelPermissions({
               permissions: newPermissions,
             }, { onConflict: 'channel_id,user_id' })
             .select("id")
-            .single();
+            .maybeSingle();
 
           if (error) throw error;
 
-          // Update with real id
-          setMemberOverrides(prev =>
-            prev.map(o =>
-              o.user_id === targetUserId && !o.id
-                ? { ...o, id: data.id }
-                : o
-            )
-          );
+          // Update with real id when returned
+          if (data?.id) {
+            setMemberOverrides(prev =>
+              prev.map(o =>
+                o.user_id === targetUserId && !o.id
+                  ? { ...o, id: data.id }
+                  : o
+              )
+            );
+          }
         }
       } catch (err) {
         console.error("Error updating member permission:", err);
@@ -254,17 +256,19 @@ export function useChannelPermissions({
               permissions,
             }, { onConflict: 'channel_id,user_id' })
             .select("id")
-            .single();
+            .maybeSingle();
 
           if (error) throw error;
 
-          setMemberOverrides(prev =>
-            prev.map(o =>
-              o.user_id === targetUserId && !o.id
-                ? { ...o, id: data.id }
-                : o
-            )
-          );
+          if (data?.id) {
+            setMemberOverrides(prev =>
+              prev.map(o =>
+                o.user_id === targetUserId && !o.id
+                  ? { ...o, id: data.id }
+                  : o
+              )
+            );
+          }
         }
       } catch (err) {
         console.error("Error updating member permissions:", err);

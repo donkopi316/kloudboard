@@ -38,7 +38,7 @@ import {
   Globe,
   Link,
   Copy,
-
+  Mail,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Board, BoardVisibility } from "@/lib/types/video.types";
@@ -180,7 +180,7 @@ export function SaveAsTemplateModal({
   const fetchExistingTemplates = async () => {
     setLoadingTemplates(true);
     try {
-      const res = await apiFetch("/api/board-templates");
+      const res = await apiFetch("/api/boards/templates");
       if (res.ok) {
         const data = await res.json();
         setExistingTemplates(data.templates || []);
@@ -565,8 +565,8 @@ export function SaveAsTemplateModal({
                           </div>
                           <Avatar className="h-6 w-6 shrink-0">
                             <AvatarImage src={member.avatar_url || undefined} />
-                            <AvatarFallback className="text-[9px] font-medium bg-gray-100 text-gray-600">
-                              {getMemberInitials(member)}
+                            <AvatarFallback className="flex items-center justify-center bg-gray-100 text-gray-600">
+                              <Mail className="h-3.5 w-3.5" />
                             </AvatarFallback>
                           </Avatar>
                           <span className="text-sm text-gray-700 truncate">

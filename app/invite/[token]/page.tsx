@@ -232,6 +232,10 @@ export default function InvitationPage({ params }: PageProps) {
         if (data.project?.id) {
           localStorage.setItem("selectedProjectId", data.project.id);
         }
+        // Prevent dashboard from showing "Create New Project" modal when we just joined via invite
+        if (typeof sessionStorage !== "undefined") {
+          sessionStorage.setItem("joinedProjectViaInvite", "1");
+        }
         setTimeout(() => {
           router.push("/dashboard");
         }, 2000);

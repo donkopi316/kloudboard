@@ -53,7 +53,9 @@ export function UseTemplateModal({
       if (result) {
         toast({ title: "Board created from template" });
         onOpenChange(false);
-        router.push("/dashboard/board");
+        // Select the new board so the board page shows it when we navigate
+        localStorage.setItem(`selectedBoardId_${projectId}`, result.id);
+        router.push(`/dashboard/board?board=${encodeURIComponent(result.id)}`);
       } else {
         toast({
           title: "Error",

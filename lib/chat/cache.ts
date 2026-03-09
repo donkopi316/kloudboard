@@ -15,7 +15,7 @@ export type ChannelsCacheData = {
   unreadInboxCount: number;
 };
 
-const CHANNELS_CACHE_TTL_MS = 60_000;
+const CHANNELS_CACHE_TTL_MS = 120_000;
 
 type ChannelsCacheEntry = {
   data: ChannelsCacheData;
@@ -60,7 +60,7 @@ export type MessagesCacheKeyParams = {
   channelId: string;
 };
 
-const MESSAGES_CACHE_TTL_MS = 30_000;
+const MESSAGES_CACHE_TTL_MS = 60_000;
 
 type MessagesCacheEntry = {
   messages: ChannelMessageWithUser[];
@@ -148,6 +148,60 @@ export function setCachedChatProjectData(
   data: ChatProjectCacheData
 ): void {
   projectCache.set(cacheKey, {
+    data,
+    timestamp: Date.now(),
+  });
+}
+
+// --- Inbox cache (projectId + userId) ---
+
+export interface InboxItem {
+  id: string;
+  type: 'dm' | 'mention' | 'thread_reply' | 'review' | 'message';
+  message_id: string;
+  channel_id: string;
+  channel_name: string;
+  content: string;
+  sender_name: string;
+  sender_email: string;
+  created_at: string;
+  is_read: boolean;
+  parent_message_content?: string;
+}
+
+export type InboxCacheData = {
+  unreadItems: InboxItem[];
+  allItems: InboxItem[];
+};
+
+const INBOX_CACHE_TTL_MS = 30_000; // 30 seconds
+
+type InboxCacheEntry = {
+  data: InboxCacheData;
+  timestamp: number;
+};
+
+const inboxCache = new Map<string, InboxCacheEntry>();
+
+export function getInboxCacheKey(projectId: string, userId: string): string {
+  return `chat:inbox:${projectId}:${userId}`;
+}
+
+export function getCachedInbox(cacheKey: string): InboxCacheData | null {
+  const entry = inboxCache.get(cacheKey);
+  if (!entry) return null;
+
+  const isStale = Date.now() - entry.timestamp > INBOX_CACHE_TTL_MS;
+  if (isStale) {
+    inboxCache.delete(cacheKey);
+    return null;
+  }
+
+  return entry.data;
+}
+
+export function setCachedInbox(cacheKey: string, data: InboxCacheData): void {
+  inboxCache.set(cacheKey, {
     data,
     timestamp: Date.now(),
   });

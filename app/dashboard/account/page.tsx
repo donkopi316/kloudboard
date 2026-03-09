@@ -2,8 +2,8 @@
 
 export const dynamic = "force-dynamic";
 
-import { useEffect, useState, useRef, useCallback } from "react";
-import { useRouter, usePathname } from "next/navigation";
+import { useEffect, useState, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,10 +22,10 @@ import { useToast } from "@/hooks/use-toast";
 import { AccountSkeleton } from "@/components/skeletons/account-skeleton";
 import { useAuth } from "@/contexts/auth-context";
 import { compressImage } from "@/lib/utils/compress-image";
+import { useAccountProfile } from "@/hooks/use-account-profile";
 
 export default function AccountPage() {
   const [user, setUser] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
   const [originalName, setOriginalName] = useState("");
@@ -38,8 +38,9 @@ export default function AccountPage() {
   const router = useRouter();
   const { toast } = useToast();
   const supabase = createClient();
-  const auth = useAuth();
+  const { user: authUser, loading: authLoading } = useAuth();
   const hasUnsavedChangesRef = useRef(false);
+  const { data: profileRow, isLoading: profileLoading } = useAccountProfile();
 
   const hasUnsavedChanges = fullName !== originalName;
   hasUnsavedChangesRef.current = hasUnsavedChanges;
@@ -80,33 +81,25 @@ export default function AccountPage() {
   }, []);
 
   useEffect(() => {
-    async function loadUser() {
-      const user = auth?.user;
-      if (!user) {
-        router.push("/login");
-        return;
-      }
-      setUser(user);
-      setEmail(user.email || "");
-      const name = user.user_metadata?.full_name || "";
-      setFullName(name);
-      setOriginalName(name);
-
-      const { data: userData } = await supabase
-        .from("users")
-        .select(
-          "subscription_status, subscription_plan, stripe_customer_id, avatar_url",
-        )
-        .eq("id", user.id)
-        .single();
-
-      setAvatarUrl(userData?.avatar_url || null);
-      setLoading(false);
+    if (!authLoading && !authUser) {
+      router.push("/login");
+      return;
     }
-    if (auth?.user) {
-      loadUser();
+
+    if (!authUser) return;
+
+    setUser(authUser);
+    setEmail(authUser.email || "");
+    const name = authUser.user_metadata?.full_name || "";
+    setFullName(name);
+    setOriginalName(name);
+  }, [authUser, authLoading, router]);
+
+  useEffect(() => {
+    if (profileRow) {
+      setAvatarUrl(profileRow.avatar_url || null);
     }
-  }, [auth, router, supabase]);
+  }, [profileRow]);
 
   const ALLOWED_AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
   const MAX_AVATAR_SIZE = 5 * 1024 * 1024; // 5MB
@@ -275,7 +268,7 @@ export default function AccountPage() {
     }
   };
 
-  if (loading) {
+  if (authLoading || profileLoading || !authUser) {
     return <AccountSkeleton />;
   }
 

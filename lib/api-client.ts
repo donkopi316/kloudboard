@@ -41,6 +41,7 @@ function isNextApiPath(path: string): boolean {
       normalized
     ) ||
     /\/api\/projects\/[^/]+\/stages$/.test(normalized) ||
+    /^\/api\/projects\/[^/]+\/templates(\/[^/]+)?$/.test(normalized) ||
     normalized === "/api/notifications/self"
   );
 }
@@ -50,10 +51,12 @@ function isNextApiPath(path: string): boolean {
  * Paths for member-permissions and project stages go to this app's API routes instead.
  * When NEXT_PUBLIC_API_TIMING is set to "1", logs basic timing information so
  * you can see which endpoints are slow without opening browser DevTools.
+ * On 401 from the backend, retries once after syncing the token from the current Supabase session.
  */
 export async function apiFetch(
   path: string,
-  init?: RequestInit
+  init?: RequestInit,
+  retried = false
 ): Promise<Response> {
   const authHeaders = await getAuthHeaders();
   const headers = new Headers(init?.headers);
@@ -114,6 +117,32 @@ export async function apiFetch(
         : durationMs,
       bytes: sizeHeader ? Number(sizeHeader) || sizeHeader : undefined,
     });
+  }
+
+  // Retry once on 401 when hitting the backend (token may not have been ready on first request)
+  if (
+    !retried &&
+    response.status === 401 &&
+    !useNextApi &&
+    typeof window !== "undefined"
+  ) {
+    try {
+      const { createClient } = await import("@/lib/supabase/client");
+      const { setAccessToken } = await import("@/lib/utils/token");
+      const supabase = createClient();
+      const { data: { session }, error } = await supabase.auth.getSession();
+      if (session?.access_token && !error) {
+        setAccessToken(session.access_token);
+        const retryHeaders = new Headers(init?.headers);
+        retryHeaders.set("Authorization", `Bearer ${session.access_token}`);
+        if (!retryHeaders.has("Content-Type") && typeof init?.body === "string") {
+          retryHeaders.set("Content-Type", "application/json");
+        }
+        return apiFetch(path, { ...init, headers: retryHeaders }, true);
+      }
+    } catch {
+      // ignore
+    }
   }
 
   return response;

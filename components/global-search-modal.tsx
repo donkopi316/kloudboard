@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 
 import { apiFetch } from "@/lib/api-client";
 import { useRouter, usePathname } from "next/navigation";
@@ -97,6 +97,8 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
   const [videos, setVideos] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set(["projects", "pages"]));
+  const lastFetchedAt = useRef<number>(0);
+  const CACHE_MS = 30_000; // reuse data if modal reopened within 30s
   const router = useRouter();
   const pathname = usePathname();
   const { can, loading: permissionsLoading } = useProjectPermissions(currentProjectId ?? null);
@@ -130,11 +132,15 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
     return null;
   };
 
-  // Fetch data when modal opens
+  // Fetch data when modal opens (use cache if data was fetched recently)
   useEffect(() => {
-    if (open) {
-      fetchData();
+    if (!open) return;
+    const now = Date.now();
+    if (projects.length > 0 && now - lastFetchedAt.current < CACHE_MS) {
+      setLoading(false);
+      return;
     }
+    fetchData();
   }, [open]);
 
   const fetchData = async () => {
@@ -142,32 +148,35 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
     const projectId = getCurrentProjectId();
 
     try {
-      // Fetch projects (use apiFetch so request goes to backend with auth)
-      const projectsRes = await apiFetch("/api/projects", { credentials: "include" });
-      if (projectsRes.ok) {
+      // Fetch all data in parallel so total wait is ~max(projects, files, videos) instead of sum
+      const opts = { credentials: "include" as RequestCredentials };
+      const [projectsRes, filesRes, videosRes] = await Promise.all([
+        apiFetch("/api/projects", opts),
+        projectId
+          ? apiFetch(`/api/projects/${projectId}/drive/files?limit=10`, opts)
+          : Promise.resolve(null),
+        projectId
+          ? apiFetch(`/api/projects/${projectId}/videos?limit=10`, opts)
+          : Promise.resolve(null),
+      ]);
+
+      if (projectsRes?.ok) {
         const data = await projectsRes.json();
         setProjects(data.projects || []);
       }
-
-      // Fetch files from current project
-      if (projectId) {
-        const filesRes = await apiFetch(`/api/projects/${projectId}/drive/files?limit=10`, { credentials: "include" });
-        if (filesRes.ok) {
-          const data = await filesRes.json();
-          setFiles(data.files || []);
-        }
-
-        // Fetch videos/items from current project
-        const videosRes = await apiFetch(`/api/projects/${projectId}/videos?limit=10`, { credentials: "include" });
-        if (videosRes.ok) {
-          const data = await videosRes.json();
-          setVideos(data.videos || []);
-        }
+      if (filesRes?.ok) {
+        const data = await filesRes.json();
+        setFiles(data.files || []);
+      }
+      if (videosRes?.ok) {
+        const data = await videosRes.json();
+        setVideos(data.videos || []);
       }
     } catch (error) {
       console.error("Error fetching search data:", error);
     } finally {
       setLoading(false);
+      lastFetchedAt.current = Date.now();
     }
   };
 

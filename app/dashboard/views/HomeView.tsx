@@ -538,7 +538,8 @@ export default function DashboardPage() {
         return;
       }
 
-      const response = await apiFetch(`/api/social/stats/${platform}`, {
+      const url = `/api/social/stats/${platform}${platform === "twitter" ? "?force=true" : ""}`;
+      const response = await apiFetch(url, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${session.access_token}`,
@@ -611,7 +612,8 @@ export default function DashboardPage() {
       await Promise.all(
         platformsToRefresh.map(async (platform) => {
           try {
-            const response = await apiFetch(`/api/social/stats/${platform}`, {
+            const url = `/api/social/stats/${platform}${platform === "twitter" ? "?force=true" : ""}`;
+            const response = await apiFetch(url, {
               method: "POST",
               headers: { Authorization: `Bearer ${session.access_token}` },
             });

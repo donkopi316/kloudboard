@@ -383,10 +383,6 @@ normalCall.interceptors.response.use(
     }
 
     if (error.response?.status === 401) {
-      if (error.config?.url?.includes("/notifications/preferences")) {
-        return Promise.reject(error);
-      }
-
       try {
         const currentToken = getAccessToken();
         const currentUserId = currentToken ? getUserIdFromToken(currentToken) : null;

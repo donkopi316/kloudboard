@@ -2,129 +2,53 @@
 
 export const dynamic = "force-dynamic";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Calendar, Users, UserCheck, Eye } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { BillingSkeleton } from "@/components/skeletons/account-skeleton";
-import { PRICING, calculateBilling } from "@/lib/pricing";
+import { PRICING } from "@/lib/pricing";
 import { useAuth } from "@/contexts/auth-context";
-
-interface BillingData {
-  adminCount: number;
-  freelancerCount: number;
-  guestCount: number;
-  billableAdmins: number;
-  billableFreelancers: number;
-  isWithinFreeTier: boolean;
-  exceedsAdminLimit: boolean;
-  exceedsFreelancerLimit: boolean;
-  totalMonthly: number;
-  totalAnnual: number;
-}
-
-const getDefaultBillingData = (): BillingData => ({
-  adminCount: 0,
-  freelancerCount: 0,
-  guestCount: 0,
-  billableAdmins: 0,
-  billableFreelancers: 0,
-  isWithinFreeTier: true,
-  exceedsAdminLimit: false,
-  exceedsFreelancerLimit: false,
-  totalMonthly: 0,
-  totalAnnual: 0,
-});
+import { useAccountBilling } from "@/hooks/use-account-billing";
 
 export default function BillingPage() {
-  const [user, setUser] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [subscriptionData, setSubscriptionData] = useState<any>(null);
-  const [billingData, setBillingData] = useState<BillingData | null>(null);
   const router = useRouter();
   const { toast } = useToast();
-  const supabase = createClient();
-  const auth = useAuth();
+  const { user: authUser, loading: authLoading } = useAuth();
+  const {
+    data: accountBilling,
+    isLoading,
+    isError,
+    error,
+  } = useAccountBilling();
 
   useEffect(() => {
-    async function loadUser() {
-      const user = auth?.user;
-      if (!user) {
-        router.push("/login");
-        return;
-      }
-      setUser(user);
-
-      const { data: userData } = await supabase
-        .from('users')
-        .select('subscription_status, subscription_plan, stripe_customer_id')
-        .eq('id', user.id)
-        .single();
-
-      setSubscriptionData(userData);
-
-      try {
-        const { data: userProjects } = await supabase
-          .from('projects')
-          .select('id')
-          .eq('user_id', user.id);
-
-        if (userProjects && userProjects.length > 0) {
-          const projectIds = userProjects.map(p => p.id);
-          const { data: teamMembers } = await supabase
-            .from('project_members')
-            .select('id, user_id, role_tier')
-            .eq('is_owner', false)
-            .in('project_id', projectIds);
-
-          const uniqueAdmins = new Set<string>();
-          const uniqueFreelancers = new Set<string>();
-          const uniqueGuests = new Set<string>();
-
-          teamMembers?.forEach(m => {
-            if (m.user_id) {
-              if (m.role_tier === 'admin') uniqueAdmins.add(m.user_id);
-              else if (m.role_tier === 'freelancer') uniqueFreelancers.add(m.user_id);
-              else if (m.role_tier === 'guest') uniqueGuests.add(m.user_id);
-            }
-          });
-
-          const adminCount = uniqueAdmins.size;
-          const freelancerCount = uniqueFreelancers.size;
-          const guestCount = uniqueGuests.size;
-
-          const planType = (userData?.subscription_plan || 'monthly') as 'monthly' | 'annual';
-          const billing = calculateBilling(adminCount, freelancerCount, planType);
-
-          setBillingData({
-            ...billing,
-            adminCount,
-            freelancerCount,
-            guestCount,
-          });
-        } else {
-          setBillingData(getDefaultBillingData());
-        }
-      } catch (e) {
-        console.error('Failed to calculate billing data:', e);
-        setBillingData(getDefaultBillingData());
-      }
-
-      setLoading(false);
+    if (!authLoading && !authUser) {
+      router.push("/login");
     }
-    if (auth?.user) {
-      loadUser();
-    }
-  }, [auth, router, supabase]);
+  }, [authLoading, authUser, router]);
 
-  if (loading) {
+  useEffect(() => {
+    if (isError && error) {
+      toast({
+        title: "Error",
+        description:
+          (error as Error).message ||
+          "Failed to load billing information. Please try again.",
+        variant: "destructive",
+      });
+    }
+  }, [isError, error, toast]);
+
+  if (authLoading || !authUser || isLoading || !accountBilling) {
     return <BillingSkeleton />;
   }
 
-  const planType = subscriptionData?.subscription_plan || 'monthly';
-  const isActive = subscriptionData?.subscription_status === 'active';
+  const { subscriptionData, billingData } = accountBilling;
+
+  const planType = subscriptionData?.subscription_plan || "monthly";
+  const isActive = subscriptionData?.subscription_status === "active";
 
   return (
     <div className="space-y-8">

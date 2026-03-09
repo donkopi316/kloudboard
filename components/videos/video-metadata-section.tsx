@@ -17,7 +17,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { useToast } from "@/hooks/use-toast";
-import { Tag, User, Calendar, Plus, X, Check, CheckCircle2, Loader2 } from "lucide-react";
+import { Tag, User, Calendar, Plus, X, Check, CheckCircle2, Loader2, Mail } from "lucide-react";
 import { VideoLabel, VideoAssignee } from "@/lib/types/video.types";
 import { createClient } from "@/lib/supabase/client";
 
@@ -318,30 +318,6 @@ export function VideoMetadataSection({
       if (response.ok) {
         fetchAssignees();
         onUpdate();
-        // Create in-app notification for the assigned user (same DB as Inbox)
-        const title = (videoTitle && String(videoTitle).trim()) || "video";
-        try {
-          const notifRes = await fetch("/api/notifications/create", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              ...(headers.Authorization ? { Authorization: headers.Authorization } : {}),
-            },
-            credentials: "include",
-            body: JSON.stringify({
-              user_id: userId,
-              type: "task_assigned",
-              title: "Task assigned to you",
-              message: `You were assigned to "${title}"`,
-              link: `/dashboard/board?video=${videoId}`,
-            }),
-          });
-          if (!notifRes.ok) {
-            console.warn("[VideoMetadataSection] create notification:", await notifRes.text());
-          }
-        } catch (e) {
-          console.warn("[VideoMetadataSection] create notification:", e);
-        }
       } else {
         const errorMsg = data.error || "Error";
         const detailsMsg = data.details || data.hint || "Could not add member.";
@@ -831,8 +807,9 @@ export function VideoMetadataSection({
                     >
                       <div className="flex items-center gap-2">
                         <Avatar className="h-7 w-7 border border-border">
-                          <AvatarFallback className="text-xs bg-primary text-primary-foreground">
-                            {(member.full_name || member.email || "?")[0].toUpperCase()}
+                          <AvatarImage src={member.avatar_url || undefined} />
+                          <AvatarFallback className="flex items-center justify-center bg-primary text-primary-foreground">
+                            <Mail className="h-3.5 w-3.5" />
                           </AvatarFallback>
                         </Avatar>
                         <span className="text-sm font-medium text-foreground">

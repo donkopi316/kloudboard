@@ -30,6 +30,7 @@ import {
   X,
   Settings2,
   Users,
+  Mail,
 } from "lucide-react";
 import { Board, KanbanStage } from "@/lib/types/video.types";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -807,10 +808,8 @@ export function EditBoardModal({
                     >
                       <Avatar className="h-7 w-7 shrink-0">
                         <AvatarImage src={member.avatar_url || undefined} />
-                        <AvatarFallback
-                          className={`text-[10px] font-medium ${AVATAR_COLORS[i % AVATAR_COLORS.length]}`}
-                        >
-                          {getMemberInitials(member)}
+                        <AvatarFallback className="flex items-center justify-center bg-gray-100 text-gray-500">
+                          <Mail className="h-3.5 w-3.5" />
                         </AvatarFallback>
                       </Avatar>
                       <div className="flex-1 min-w-0">

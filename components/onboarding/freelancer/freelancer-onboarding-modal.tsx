@@ -66,6 +66,12 @@ interface FreelancerOnboardingModalProps {
   initialStep?: number;
   onComplete: () => void;
   onAcceptInvitation: () => Promise<void>;
+  /** Optional: when true, hide Profile/Schedule/Join tabs and use this modal only for selecting a payout method (used from My Earnings). */
+  payoutOnly?: boolean;
+  /** Optional: notify caller when a payout method has been successfully connected (used to update My Earnings pill immediately). */
+  onPayoutMethodConnected?: (method: "bank" | "paypal" | "venmo" | "cashapp") => void;
+  /** Optional: called when the user closes the modal (e.g. X button or Escape). Parent should set open to false. */
+  onClose?: () => void;
 }
 
 const TOTAL_STEPS = 4;
@@ -78,6 +84,9 @@ export function FreelancerOnboardingModal({
   initialStep,
   onComplete,
   onAcceptInvitation,
+  payoutOnly = false,
+  onPayoutMethodConnected,
+  onClose,
 }: FreelancerOnboardingModalProps) {
   // initialStep: 1|2 = Profile/Schedule, 3 = Bank, 4 = Join
   const [step, setStep] = useState(initialStep ?? 1);
@@ -100,6 +109,7 @@ export function FreelancerOnboardingModal({
   const [complianceW8ben, setComplianceW8ben] = useState({ countryOfCitizenship: "", name: "", dateOfBirth: "", taxId: "", signature: "", addressLine1: "", city: "", postalCode: "", country: "" });
   const [bankDetails, setBankDetails] = useState({ routingNumber: "", accountNumber: "", accountType: "checking" as "checking" | "savings", accountHolderName: "" });
   const [joining, setJoining] = useState(false);
+  const [nextLoading, setNextLoading] = useState(false);
   const [payoutMethodView, setPayoutMethodView] = useState<"select" | "bank" | "paypal" | "venmo" | "cashapp">("select");
   const [altPayoutDetails, setAltPayoutDetails] = useState({ paypalEmail: "", venmoPhone: "", cashTag: "" });
   const [timezone, setTimezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York");
@@ -466,6 +476,12 @@ export function FreelancerOnboardingModal({
       if (!res.ok) throw new Error(data.message ?? data.error ?? "Failed to add bank account");
       setBankCompleted(true);
       toast({ title: "Bank details connected", description: "You can proceed to the next step." });
+
+      // In payout-only mode (from My Earnings), immediately close and notify parent so UI updates.
+      if (payoutOnly && onPayoutMethodConnected) {
+        onPayoutMethodConnected("bank");
+        onComplete();
+      }
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "Something went wrong";
       const friendly = formatPayoutErrorMessage(msg);
@@ -500,6 +516,11 @@ export function FreelancerOnboardingModal({
       if (!res.ok) throw new Error(data.message ?? data.error ?? "Failed to add PayPal");
       setBankCompleted(true);
       toast({ title: "PayPal connected", description: "You can receive payouts via PayPal." });
+
+      if (payoutOnly && onPayoutMethodConnected) {
+        onPayoutMethodConnected("paypal");
+        onComplete();
+      }
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "Something went wrong";
       const friendly = formatPayoutErrorMessage(msg);
@@ -534,6 +555,11 @@ export function FreelancerOnboardingModal({
       if (!res.ok) throw new Error(data.message ?? data.error ?? "Failed to add Venmo");
       setBankCompleted(true);
       toast({ title: "Venmo connected", description: "You can receive payouts via Venmo." });
+
+      if (payoutOnly && onPayoutMethodConnected) {
+        onPayoutMethodConnected("venmo");
+        onComplete();
+      }
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "Something went wrong";
       const friendly = formatPayoutErrorMessage(msg);
@@ -580,9 +606,20 @@ export function FreelancerOnboardingModal({
   }, [timezone, availability, toast]);
 
   const handleNext = () => {
-    if (step === 1 && step1Valid) handleSaveName().then(() => setStep(2));
-    else if (step === 2) handleSaveSchedule().then(() => setStep(3));
-    else if (step === 3) setStep(4);
+    if (step === 1 && step1Valid) {
+      handleSaveName().then(() => setStep(2));
+    } else if (step === 2) {
+      setNextLoading(true);
+      const minSpinnerMs = 400;
+      const start = Date.now();
+      handleSaveSchedule()
+        .then(() => setStep(3))
+        .finally(() => {
+          const elapsed = Date.now() - start;
+          const remaining = Math.max(0, minSpinnerMs - elapsed);
+          setTimeout(() => setNextLoading(false), remaining);
+        });
+    } else if (step === 3) setStep(4);
     else if (step === 4) handleJoinProject();
   };
 
@@ -655,9 +692,9 @@ export function FreelancerOnboardingModal({
   }, [payoutMethodView, altPayoutDetails, toast]);
 
   return (
-    <Dialog open={open} onOpenChange={() => { }}>
+    <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose?.(); }}>
       <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl max-h-[85vh] flex flex-col" onPointerDownOutside={(e) => e.preventDefault()}>
-        <DialogTitle className="sr-only">Complete your profile</DialogTitle>
+        <DialogTitle className="sr-only">{payoutOnly ? "Complete Payout Method" : "Complete your profile"}</DialogTitle>
         <DialogDescription className="sr-only">Finish onboarding steps</DialogDescription>
 
         {/* Header — matches member modal */}
@@ -670,24 +707,25 @@ export function FreelancerOnboardingModal({
             className="h-9 w-9"
           />
           <div className="flex-1">
-            <h2 className="text-lg font-semibold text-gray-900">Complete your profile</h2>
+            <h2 className="text-lg font-semibold text-gray-900">{payoutOnly ? "Complete Payout Method" : "Complete your profile"}</h2>
             <p className="text-sm text-gray-500">
-              {projectName ? `You're joining "${projectName}". ` : ""}
-              Finish these steps to get started.
+              {projectName ? `You're joining "${projectName}".` : ""}
             </p>
           </div>
         </div>
 
         {/* Tabs — Profile → Schedule (timezone/hours) → Payout Method → Join */}
         <Tabs value={String(step)} onValueChange={(v) => setStep(Number(v))} className="flex-1 flex flex-col min-h-0">
-          <div className="px-5 pt-4 shrink-0">
-            <TabsList className="w-full h-auto p-1 grid grid-cols-4 gap-1">
-              <TabsTrigger value="1" className="py-2 text-sm" disabled={step < 1}>Profile</TabsTrigger>
-              <TabsTrigger value="2" className="py-2 text-sm" disabled={step < 2}>Schedule</TabsTrigger>
-              <TabsTrigger value="3" className="py-2 text-sm" disabled={step < 3}>Payout Method</TabsTrigger>
-              <TabsTrigger value="4" className="py-2 text-sm" disabled={step < 4}>Join</TabsTrigger>
-            </TabsList>
-          </div>
+          {!payoutOnly && (
+            <div className="px-5 pt-4 shrink-0">
+              <TabsList className="w-full h-auto p-1 grid grid-cols-4 gap-1">
+                <TabsTrigger value="1" className="py-2 text-sm" disabled={step < 1}>Profile</TabsTrigger>
+                <TabsTrigger value="2" className="py-2 text-sm" disabled={step < 2}>Schedule</TabsTrigger>
+                <TabsTrigger value="3" className="py-2 text-sm" disabled={step < 3}>Payout Method</TabsTrigger>
+                <TabsTrigger value="4" className="py-2 text-sm" disabled={step < 4}>Join</TabsTrigger>
+              </TabsList>
+            </div>
+          )}
 
           <div className="flex-1 min-h-0 overflow-y-auto h-[420px] px-5 py-4">
             {/* Step 1: Profile — photo + full name merged (like first picture) */}
@@ -1262,40 +1300,44 @@ export function FreelancerOnboardingModal({
           </div>
         </Tabs>
 
-        {/* Footer — Back / Next, or on Payout Method select: Back / Skip / Complete */}
+        {/* Footer — Back / Next, or on Payout Method select: Back / Skip / Complete (Back and Skip hidden when payoutOnly) */}
         <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
-            <Button type="button" variant="ghost" size="sm" onClick={handleBack} disabled={step === 1}>
-              Back
-            </Button>
+            {!payoutOnly && (
+              <Button type="button" variant="ghost" size="sm" onClick={handleBack} disabled={step === 1}>
+                Back
+              </Button>
+            )}
           </div>
           {step === 3 && payoutMethodView === "select" ? (
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={handlePayoutSkip}
-                disabled={savingPayoutPreference}
-                className="text-sm text-gray-500 hover:text-gray-700 disabled:opacity-50"
-              >
-                Skip
-              </button>
-              <Button
-                type="button"
-                variant="dark"
-                size="sm"
-                onClick={handlePayoutComplete}
-                disabled={savingPayoutPreference}
-              >
-                {savingPayoutPreference ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Saving...
-                  </>
-                ) : (
-                  "Complete"
-                )}
-              </Button>
-            </div>
+            !payoutOnly ? (
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handlePayoutSkip}
+                  disabled={savingPayoutPreference}
+                  className="text-sm text-gray-500 hover:text-gray-700 disabled:opacity-50"
+                >
+                  Skip
+                </button>
+                <Button
+                  type="button"
+                  variant="dark"
+                  size="sm"
+                  onClick={handlePayoutComplete}
+                  disabled={savingPayoutPreference}
+                >
+                  {savingPayoutPreference ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    "Complete"
+                  )}
+                </Button>
+              </div>
+            ) : null
           ) : (
             <Button
               type="button"
@@ -1303,7 +1345,8 @@ export function FreelancerOnboardingModal({
               size="sm"
               onClick={handleNext}
               disabled={
-                (step === 1 && !step1Valid) ||
+                (step === 1 && (!step1Valid || savingName)) ||
+                (step === 2 && nextLoading) ||
                 (step === 3 && !step3Valid) ||
                 (step === 4 && joining)
               }
@@ -1315,6 +1358,11 @@ export function FreelancerOnboardingModal({
                 </>
               ) : step === 4 ? (
                 "Join project"
+              ) : (step === 1 && savingName) || (step === 2 && nextLoading) ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Next
+                </>
               ) : (
                 "Next"
               )}

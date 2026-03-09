@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { tokenCall } from "@/lib/axios";
+import { apiFetch } from "@/lib/api-client";
 
 export interface Project {
   id: string;
@@ -11,9 +11,14 @@ export interface Project {
 }
 
 async function fetchProjects(): Promise<Project[]> {
-  const { data: projectsResponse } = await tokenCall.get("/projects");
-  const projectsData =
-    projectsResponse?.data?.projects || projectsResponse?.projects || [];
+  const res = await apiFetch("/api/projects");
+  if (!res.ok) {
+    throw new Error(`Failed to fetch projects (status ${res.status})`);
+  }
+  const json = (await res.json()) as { projects?: Project[] } | Project[];
+  const projectsData = Array.isArray(json)
+    ? json
+    : json?.projects ?? [];
   return projectsData as Project[];
 }
 

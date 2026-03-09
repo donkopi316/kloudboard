@@ -49,6 +49,7 @@ export function FreelancerEconomyDashboard({
   const [totalWithdrawn, setTotalWithdrawn] = useState(0);
   const [withdrawTransactions, setWithdrawTransactions] = useState<WithdrawTx[]>([]);
   const [showPayoutOnboarding, setShowPayoutOnboarding] = useState(false);
+  const [payoutMethodOverride, setPayoutMethodOverride] = useState<string | null>(null);
   const { toast } = useToast();
   const currency = wallet?.currency || "USD";
 
@@ -96,14 +97,15 @@ export function FreelancerEconomyDashboard({
   }, []);
 
   const payoutMethodLabel = useMemo(() => {
-    const raw = (wallet?.payout_method || "").toString().trim().toLowerCase();
+    const source = payoutMethodOverride ?? wallet?.payout_method ?? "";
+    const raw = source.toString().trim().toLowerCase();
     if (!raw) return "Not set";
     if (raw === "bank") return "Bank transfer";
     if (raw === "paypal") return "PayPal";
     if (raw === "venmo") return "Venmo";
     if (raw === "cashapp") return "Cash App";
     return raw.charAt(0).toUpperCase() + raw.slice(1);
-  }, [wallet?.payout_method]);
+  }, [wallet?.payout_method, payoutMethodOverride]);
 
   const hasPayoutMethod = payoutMethodLabel !== "Not set";
 
@@ -306,6 +308,11 @@ export function FreelancerEconomyDashboard({
     [withdrawTransactions],
   );
 
+  const recentWithdrawalsTotal = useMemo(
+    () => recentWithdrawals.reduce((sum, t) => sum + Math.max(0, t.amount), 0),
+    [recentWithdrawals],
+  );
+
   const handleWithdraw = async (data: WithdrawFormData) => {
     const amount = Number(data.amount);
     try {
@@ -336,48 +343,51 @@ export function FreelancerEconomyDashboard({
 
   return (
     <div className="flex flex-col h-full gap-4 overflow-hidden">
-      {/* Withdraw button + Payout method pill */}
-      <div className="flex items-center justify-end gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-8 gap-1.5 text-xs border-gray-200 shadow-sm"
-          onClick={() => setWithdrawOpen(true)}
-          disabled={withdrawableBalance <= 0 || !hasPayoutMethod}
-        >
-          <ArrowDownRight className="h-3.5 w-3.5" />
-          Withdraw
-        </Button>
-        <div className="inline-flex items-center gap-2 rounded-full bg-gray-100 px-3 py-1 text-xs">
-          <Wallet className="h-3.5 w-3.5 text-gray-500" />
-          <span className="text-gray-600">Payout method</span>
-          {hasPayoutMethod ? (
-            <span className="font-semibold text-gray-900">
-              {payoutMethodLabel}
-            </span>
-          ) : (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-6 px-2 text-xs font-semibold text-blue-600 hover:text-blue-700 hover:bg-blue-50"
-              onClick={() => setShowPayoutOnboarding(true)}
-            >
-              Connect payout method
-            </Button>
-          )}
+      {/* Top bar: pending payouts + Withdraw button / Payout method */}
+      <div className="flex items-start justify-between gap-4">
+        {pendingLines.length > 0 && (
+          <div className="flex-1 max-w-md">
+            <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-center gap-3">
+              <AlertCircle className="h-5 w-5 text-blue-600 shrink-0" />
+              <p className="text-sm font-medium text-blue-800">
+                {pendingLines.length} pending payout{pendingLines.length !== 1 ? "s" : ""} totalling{" "}
+                {formatCurrency(pendingTotal, currency)}
+              </p>
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center justify-end gap-2 ml-auto">
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 gap-1.5 text-xs border-gray-200 shadow-sm"
+            onClick={() => setWithdrawOpen(true)}
+            disabled={withdrawableBalance <= 0 || !hasPayoutMethod}
+          >
+            <ArrowDownRight className="h-3.5 w-3.5" />
+            Withdraw
+          </Button>
+          <div className="inline-flex items-center gap-2 rounded-full bg-gray-100 px-3 py-1 text-xs">
+            <Wallet className="h-3.5 w-3.5 text-gray-500" />
+            <span className="text-gray-600">Payout method</span>
+            {hasPayoutMethod ? (
+              <span className="font-semibold text-gray-900">
+                {payoutMethodLabel}
+              </span>
+            ) : (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 px-2 text-xs font-semibold text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                onClick={() => setShowPayoutOnboarding(true)}
+              >
+                Connect payout method
+              </Button>
+            )}
+          </div>
         </div>
       </div>
-
-      {/* Pending payouts banner */}
-      {pendingLines.length > 0 && (
-        <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-center gap-3">
-          <AlertCircle className="h-5 w-5 text-blue-600 shrink-0" />
-          <p className="text-sm font-medium text-blue-800">
-            {pendingLines.length} pending payout{pendingLines.length !== 1 ? "s" : ""} totalling{" "}
-            {formatCurrency(pendingTotal, currency)}
-          </p>
-        </div>
-      )}
 
       {/* Stat cards */}
       {can("wallet_view_stats") && (
@@ -448,6 +458,11 @@ export function FreelancerEconomyDashboard({
                   <p className="text-xs text-muted-foreground">Recent withdrawals from your wallet</p>
                 </div>
               </div>
+              {recentWithdrawals.length > 0 && (
+                <div className="ml-auto text-xs font-semibold text-blue-600">
+                  Total amount: {formatCurrency(recentWithdrawalsTotal, currency)}
+                </div>
+              )}
             </div>
             <div className="flex-1 overflow-y-auto">
               {recentWithdrawals.length === 0 ? (
@@ -502,7 +517,7 @@ export function FreelancerEconomyDashboard({
                 </div>
                 <div>
                   <h3 className="text-base font-semibold">Completed Tasks</h3>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs text-blue-600">
                     {tasksWithEarnings.length} task{tasksWithEarnings.length !== 1 ? "s" : ""} ·{" "}
                     {formatCurrency(periodTaskTotal, currency)} earned
                   </p>
@@ -659,7 +674,13 @@ export function FreelancerEconomyDashboard({
         initialStatus={{ steps: { name: true, avatar: true, bankDetails: Boolean(wallet?.payout_method) } }}
         initialStep={3}
         onComplete={() => setShowPayoutOnboarding(false)}
+        onClose={() => setShowPayoutOnboarding(false)}
         onAcceptInvitation={async () => { }}
+        payoutOnly
+        onPayoutMethodConnected={(method) => {
+          setPayoutMethodOverride(method);
+          setShowPayoutOnboarding(false);
+        }}
       />
     </div>
   );

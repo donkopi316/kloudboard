@@ -256,7 +256,7 @@ const attachmentsCache = new Map<
     promise?: Promise<Record<string, string>>;
   }
 >();
-const ATTACHMENTS_CACHE_TTL = 30000;
+const ATTACHMENTS_CACHE_TTL = 60000;
 
 async function fetchChannelAttachments(
   projectId: string,
@@ -784,7 +784,7 @@ const reactionsCache = new Map<
   string,
   { data: ReactionGroup[]; timestamp: number }
 >();
-const CACHE_TTL = 30000;
+const CACHE_TTL = 60000;
 
 // Debounce window for rapid reaction toggles on the same message/emoji
 const REACTION_DEBOUNCE_MS = 250;
@@ -935,17 +935,40 @@ export function MessageList({
 
     if (!channelId) return;
 
-    const cacheKey = `${channelId}-${messages.length}-${messages.map((m) => m.id).join(",")}`;
+    const cacheKey = channelId;
     const cached = bulkReactionsCache.get(cacheKey);
+    const now = Date.now();
 
-    if (cached && Date.now() - cached.timestamp < 5000) {
+    // Find message IDs that don't have cached metadata yet
+    const uncachedMessageIds = messages.filter((m) => {
+      const msgCache = reactionsCache.get(`${channelId}-${m.id}`);
+      return !msgCache || now - msgCache.timestamp > CACHE_TTL;
+    }).map((m) => m.id);
+
+    // If we have a valid bulk cache and no new uncached messages, use cached data
+    if (cached && now - cached.timestamp < CACHE_TTL && uncachedMessageIds.length === 0) {
       setBulkReactions(cached.data);
+      return;
+    }
+
+    // If no uncached messages but bulk cache is stale, still skip refetch if per-message caches are valid
+    if (uncachedMessageIds.length === 0) {
+      // Build reactions from per-message cache
+      const cachedReactions: Record<string, ReactionGroup[]> = {};
+      messages.forEach((m) => {
+        const msgCache = reactionsCache.get(`${channelId}-${m.id}`);
+        if (msgCache) {
+          cachedReactions[m.id] = msgCache.data;
+        }
+      });
+      setBulkReactions((prev) => ({ ...prev, ...cachedReactions }));
       return;
     }
 
     const fetchBulkReactions = async () => {
       try {
-        const messageIds = messages.map((m) => m.id).join(",");
+        // Only fetch metadata for uncached message IDs
+        const messageIds = uncachedMessageIds.join(",");
         const response = await apiFetch(
           `/api/projects/${projectId}/chat/channels/${channelId}/messages/bulk-metadata?message_ids=${messageIds}`,
         );
@@ -953,13 +976,19 @@ export function MessageList({
           const data = await response.json();
           const reactions = data.reactions || {};
           const threads = data.threads || {};
-          setBulkReactions(reactions);
-          setBulkThreads(threads);
+          
+          // Merge new reactions with existing state
+          setBulkReactions((prev) => ({ ...prev, ...reactions }));
+          setBulkThreads((prev) => ({ ...prev, ...threads }));
+          
+          // Update bulk cache with merged data
+          const mergedReactions = { ...(cached?.data || {}), ...reactions };
           bulkReactionsCache.set(cacheKey, {
-            data: reactions,
+            data: mergedReactions,
             timestamp: Date.now(),
           });
 
+          // Update per-message caches
           Object.entries(reactions).forEach(([msgId, reactionData]) => {
             reactionsCache.set(`${channelId}-${msgId}`, {
               data: reactionData as ReactionGroup[],

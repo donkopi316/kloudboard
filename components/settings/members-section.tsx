@@ -42,6 +42,7 @@ import { getDisplayName, getUserInitials } from "@/lib/utils/user";
 import { format, addDays, startOfDay, getDay } from "date-fns";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
+import { useProjectTeamWithInvitations } from "@/hooks/use-project-team";
 
 function isLegacyPermissions(obj: Record<string, unknown>): boolean {
   return "can_view_videos" in obj || "can_view_dashboard" in obj;
@@ -228,7 +229,6 @@ interface MembersSectionProps {
 export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner }: MembersSectionProps) {
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [invitations, setInvitations] = useState<ProjectInvitation[]>([]);
-  const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [memberToRemove, setMemberToRemove] = useState<string | null>(null);
   const [editingMember, setEditingMember] = useState<ProjectMember | null>(null);
@@ -284,6 +284,11 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
   const { toast } = useToast();
+  const {
+    data: teamData,
+    isLoading: loading,
+    refetch: refetchTeam,
+  } = useProjectTeamWithInvitations(projectId);
   const supabase = createClient();
 
   useEffect(() => {
@@ -365,58 +370,29 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
   );
 
   const loadTeamData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const headers = await getAuthHeaders();
-      const response = await fetch(`${getBackendBase()}/api/projects/${projectId}/team`, {
-        headers,
-        credentials: "include",
-        cache: "no-store",
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setMembers(data.members || []);
-        setInvitations(data.invitations || []);
-      } else {
-        const errorData = await response.json().catch(() => ({ error: "Unknown error" }));
-        console.error("Failed to load team data:", response.status, response.statusText, errorData);
-        if (response.status === 401) {
-          toast({
-            title: "Authentication error",
-            description: "Please refresh the page and try again",
-            variant: "destructive",
-          });
-        } else if (response.status === 500) {
-          toast({
-            title: "Server error",
-            description: errorData?.error || errorData?.details || "Failed to load team members. Please try again.",
-            variant: "destructive",
-          });
-        }
-      }
-    } catch (error) {
-      console.error("Error loading team data:", error);
-      toast({
-        title: "Error",
-        description: "Failed to load team members",
-        variant: "destructive",
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, getAuthHeaders, toast]);
+    await refetchTeam();
+  }, [refetchTeam]);
 
-  const loadRoleTemplates = useCallback(async () => {
+  const loadRoleTemplates = useCallback(async (updated?: { role: string; permissions: unknown }) => {
+    if (updated) {
+      setRoleTemplates((prev) =>
+        prev.map((r) =>
+          r.role === updated.role ? { ...r, permissions: updated.permissions } : r
+        )
+      );
+      return;
+    }
     setRolesLoading(true);
     try {
       const headers = await getAuthHeaders();
-      // Use same-origin fetch so we hit the same server as the create dialog (Next.js);
-      // apiFetch targets the backend URL and would return a different/cached list.
-      const response = await fetch(`/api/projects/${projectId}/permissions`, {
-        headers: { ...headers, "Content-Type": "application/json" },
-        credentials: "include",
-        cache: "no-store",
-      });
+      const response = await fetch(
+        `/api/projects/${projectId}/permissions?_=${Date.now()}`,
+        {
+          headers: { ...headers, "Content-Type": "application/json" },
+          credentials: "include",
+          cache: "no-store",
+        }
+      );
       if (response.ok) {
         const data = await response.json();
         const templateData = (data.roles || []).filter(
@@ -432,8 +408,11 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
   }, [projectId, getAuthHeaders]);
 
   useEffect(() => {
-    loadTeamData();
-  }, [loadTeamData]);
+    if (teamData) {
+      setMembers((teamData.members as ProjectMember[]) || []);
+      setInvitations((teamData.invitations as ProjectInvitation[]) || []);
+    }
+  }, [teamData]);
 
   async function handleDeleteTemplate(templateName: string) {
     if (!confirm(`Delete template "${templateName}"?`)) return;

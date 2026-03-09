@@ -164,6 +164,16 @@ function BoardPageContent() {
     }
   }, [searchParams, projectId, router, setBoard]);
 
+  // When navigating with ?board=id (e.g. after "Use template" creates a board), select that board and refresh list
+  useEffect(() => {
+    const boardParam = searchParams.get("board");
+    if (boardParam && projectId && !searchParams.get("video")) {
+      refreshBoards();
+      setBoard(boardParam);
+      router.replace("/dashboard/board", { scroll: false });
+    }
+  }, [searchParams, projectId, router, setBoard, refreshBoards]);
+
   useEffect(() => {
     if (searchParams.get("hint") === "save-template") {
       setTemplateHint(true);

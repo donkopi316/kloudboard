@@ -66,10 +66,42 @@ function formatRelativeDate(dateString: string): string {
   return `${years} ${years === 1 ? "year" : "years"} ago`;
 }
 
+/** Map project template (video_templates) to BoardTemplateListItem for My Templates section. */
+function toBoardTemplateListItem(t: {
+  id: string;
+  name: string;
+  description?: string | null;
+  created_by?: string;
+  use_count?: number;
+  visibility?: string | null;
+  creator_name?: string | null;
+  creator_avatar_url?: string | null;
+  created_at: string;
+  updated_at: string;
+}): BoardTemplateListItem {
+  const visibility = (t.visibility === "workspace" || t.visibility === "shared" || t.visibility === "marketplace")
+    ? t.visibility
+    : "private";
+  return {
+    id: t.id,
+    name: t.name,
+    description: t.description ?? undefined,
+    visibility,
+    creator_name: t.creator_name ?? undefined,
+    creator_avatar_url: t.creator_avatar_url ?? undefined,
+    use_count: t.use_count ?? 0,
+    stage_count: 0,
+    card_count: 0,
+    created_at: t.created_at,
+    updated_at: t.updated_at,
+  };
+}
+
 export default function TemplatesPage() {
   const [projectId, setProjectId] = useState<string>("");
   const [templates, setTemplates] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [templatesLoading, setTemplatesLoading] = useState(false);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<any>(null);
   const [activeTab, setActiveTab] = useState("templates");
@@ -83,11 +115,17 @@ export default function TemplatesPage() {
   const { currentBoard } = useBoard(projectId || undefined);
   const { can, loading: permissionsLoading } = useProjectPermissions(projectId || null);
   const {
-    templates: boardTemplates,
-    loading: boardTemplatesLoading,
-    fetchTemplates: fetchBoardTemplates,
-    deleteTemplate: deleteBoardTemplate,
+    marketplaceTemplates,
+    marketplaceLoading,
+    fetchMarketplaceTemplates,
   } = useBoardTemplates();
+
+  // My Templates shows project templates (video_templates), including those saved via "Save as template"
+  const myTemplates: BoardTemplateListItem[] = templates.map(toBoardTemplateListItem);
+
+  useEffect(() => {
+    if (projectId) fetchMarketplaceTemplates();
+  }, [projectId, fetchMarketplaceTemplates]);
 
   useEffect(() => {
     async function loadData() {
@@ -102,7 +140,6 @@ export default function TemplatesPage() {
       if (savedProjectId) {
         setProjectId(savedProjectId);
         fetchTemplates(savedProjectId);
-        fetchBoardTemplates();
       }
 
       setLoading(false);
@@ -120,7 +157,6 @@ export default function TemplatesPage() {
       setProjectId(newProjectId);
       if (newProjectId) {
         fetchTemplates(newProjectId);
-        fetchBoardTemplates();
       }
     };
 
@@ -131,6 +167,7 @@ export default function TemplatesPage() {
   }, []);
 
   const fetchTemplates = async (projId: string) => {
+    setTemplatesLoading(true);
     try {
       const { getAccessToken } = await import("@/lib/utils/token");
       let token: string | null = getAccessToken();
@@ -189,6 +226,8 @@ export default function TemplatesPage() {
       setTemplates(data.templates || []);
     } catch (error) {
       console.error("Error fetching templates:", error);
+    } finally {
+      setTemplatesLoading(false);
     }
   };
 
@@ -201,24 +240,14 @@ export default function TemplatesPage() {
     setIsDeleting(true);
     try {
       const { template, type } = pendingDelete;
-
-      if (type === "board") {
-        const ok = await deleteBoardTemplate(template.id);
-        if (ok) {
-          toast({ title: "Template deleted" });
-          fetchBoardTemplates();
-        } else {
-          toast({ title: "Error", description: "Failed to delete template", variant: "destructive" });
-        }
+      // Both "board" (My Templates) and "checklist" use project templates (video_templates)
+      const url = `/api/projects/${projectId}/templates/${template.id}`;
+      const res = await apiFetch(url, { method: "DELETE" });
+      if (res.ok) {
+        toast({ title: "Template deleted" });
+        fetchTemplates(projectId);
       } else {
-        const url = `/api/projects/${projectId}/templates/${template.id}`;
-        const res = await apiFetch(url, { method: "DELETE" });
-        if (res.ok) {
-          toast({ title: "Template deleted" });
-          fetchTemplates(projectId);
-        } else {
-          toast({ title: "Error", description: "Failed to delete template", variant: "destructive" });
-        }
+        toast({ title: "Error", description: "Failed to delete template", variant: "destructive" });
       }
     } catch {
       toast({ title: "Error", description: "Failed to delete template", variant: "destructive" });
@@ -350,11 +379,11 @@ export default function TemplatesPage() {
                 <p className="text-sm text-gray-500 mt-0.5">Manage your saved board templates.</p>
               </div>
 
-              {boardTemplatesLoading ? (
+              {templatesLoading ? (
                 <div className="mt-5">
                   <TemplatesSkeleton />
                 </div>
-              ) : boardTemplates.length === 0 ? (
+              ) : myTemplates.length === 0 ? (
                 <div className="mt-5 flex flex-col items-center justify-center py-16 border border-dashed border-[#E4E7EB] rounded-xl">
                   <div className="h-11 w-11 rounded-xl bg-gray-100 flex items-center justify-center mb-3">
                     <LayoutGrid className="h-5 w-5 text-gray-400" />
@@ -383,7 +412,7 @@ export default function TemplatesPage() {
                   </div>
 
                   {/* Table rows */}
-                  {boardTemplates.map((template: BoardTemplateListItem) => (
+                  {myTemplates.map((template: BoardTemplateListItem) => (
                     <div
                       key={template.id}
                       className="grid grid-cols-[1fr_180px_180px_140px] gap-4 px-5 py-3.5 border-b border-[#E4E7EB] last:border-b-0 hover:bg-gray-50/60 transition-colors cursor-pointer group"
@@ -397,16 +426,18 @@ export default function TemplatesPage() {
                         <VisibilityBadge visibility={template.visibility || "private"} />
                         {/* Row actions on hover */}
                         <div className="ml-auto flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setUseTemplateModal({ id: template.id, name: template.name });
-                            }}
-                            className="p-1.5 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
-                            title="Use template"
-                          >
-                            <LayoutTemplate className="h-3.5 w-3.5" />
-                          </button>
+                          {can("templates_apply") && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setUseTemplateModal({ id: template.id, name: template.name });
+                              }}
+                              className="p-1.5 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+                              title="Use template"
+                            >
+                              <LayoutTemplate className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <button
@@ -416,26 +447,39 @@ export default function TemplatesPage() {
                                 <MoreHorizontal className="h-3.5 w-3.5" />
                               </button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-40">
+                            <DropdownMenuContent align="end" className="w-40" onClick={(e) => e.stopPropagation()}>
                               <DropdownMenuItem
-                                onClick={() => router.push(`/dashboard/templates/${template.id}`)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  router.push(`/dashboard/templates/${template.id}`);
+                                }}
                               >
                                 <Eye className="h-4 w-4 mr-2" />
                                 Preview
                               </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() => setUseTemplateModal({ id: template.id, name: template.name })}
-                              >
-                                <LayoutTemplate className="h-4 w-4 mr-2" />
-                                Use template
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() => handleDeleteTemplate(template, "board")}
-                                className="text-red-600 focus:text-red-600"
-                              >
-                                <Trash2 className="h-4 w-4 mr-2" />
-                                Delete
-                              </DropdownMenuItem>
+                              {can("templates_apply") && (
+                                <DropdownMenuItem
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setUseTemplateModal({ id: template.id, name: template.name });
+                                  }}
+                                >
+                                  <LayoutTemplate className="h-4 w-4 mr-2" />
+                                  Use template
+                                </DropdownMenuItem>
+                              )}
+                              {can("templates_delete") && (
+                                <DropdownMenuItem
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDeleteTemplate(template, "board");
+                                  }}
+                                  className="text-red-600 focus:text-red-600"
+                                >
+                                  <Trash2 className="h-4 w-4 mr-2" />
+                                  Delete
+                                </DropdownMenuItem>
+                              )}
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </div>
@@ -482,15 +526,68 @@ export default function TemplatesPage() {
                 <p className="text-sm text-gray-500 mt-0.5">Discover and use templates shared by others.</p>
               </div>
 
-              <div className="mt-5 flex flex-col items-center justify-center py-16 border border-dashed border-[#E4E7EB] rounded-xl">
-                <div className="h-11 w-11 rounded-xl bg-gray-100 flex items-center justify-center mb-3">
-                  <Globe className="h-5 w-5 text-gray-400" />
+              {marketplaceLoading ? (
+                <div className="mt-5">
+                  <TemplatesSkeleton />
                 </div>
-                <h3 className="text-sm font-semibold text-gray-900 mb-1">Coming soon</h3>
-                <p className="text-xs text-gray-500 text-center max-w-xs">
-                  Browse and use templates shared by others to get started faster.
-                </p>
-              </div>
+              ) : marketplaceTemplates.length === 0 ? (
+                <div className="mt-5 flex flex-col items-center justify-center py-16 border border-dashed border-[#E4E7EB] rounded-xl">
+                  <div className="h-11 w-11 rounded-xl bg-gray-100 flex items-center justify-center mb-3">
+                    <Globe className="h-5 w-5 text-gray-400" />
+                  </div>
+                  <h3 className="text-sm font-semibold text-gray-900 mb-1">No community templates yet</h3>
+                  <p className="text-xs text-gray-500 text-center max-w-xs">
+                    When others save a template as &quot;Community&quot; (public), it will appear here.
+                  </p>
+                </div>
+              ) : (
+                <div className="mt-4">
+                  <div className="grid grid-cols-[1fr_180px_180px_140px] gap-4 px-5 pb-3 border-b border-[#E4E7EB]">
+                    <span className="text-[13px] font-medium text-gray-500">Name</span>
+                    <span className="text-[13px] font-medium text-gray-500">Created By</span>
+                    <span className="text-[13px] font-medium text-gray-500">Used</span>
+                    <span className="text-[13px] font-medium text-gray-500">Created</span>
+                  </div>
+                  {marketplaceTemplates.map((template: { id: string; name: string; description?: string; creator_name?: string; use_count?: number; created_at: string }) => (
+                    <div
+                      key={template.id}
+                      className="grid grid-cols-[1fr_180px_180px_140px] gap-4 px-5 py-3.5 border-b border-[#E4E7EB] last:border-b-0 hover:bg-gray-50/60 transition-colors group"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="text-sm text-gray-900 truncate">{template.name}</span>
+                        <VisibilityBadge visibility="marketplace" />
+                        {can("templates_apply") && (
+                          <div className="ml-auto flex opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setUseTemplateModal({ id: template.id, name: template.name })}
+                              className="p-1.5 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+                              title="Use template"
+                            >
+                              <LayoutTemplate className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex items-center">
+                        <span className="text-sm text-gray-500 truncate">
+                          {template.creator_name || "Unknown"}
+                        </span>
+                      </div>
+                      <div className="flex items-center">
+                        <span className="text-sm text-gray-500 tabular-nums">
+                          {template.use_count ?? 0} uses
+                        </span>
+                      </div>
+                      <div className="flex items-center">
+                        <span className="text-sm text-gray-500">
+                          {formatRelativeDate(template.created_at)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </TabsContent>
 
             {/* Tab 2: Checklist Templates */}
@@ -649,7 +746,7 @@ export default function TemplatesPage() {
       />
 
       {/* Use Template Modal */}
-      {useTemplateModal && (
+      {useTemplateModal && can("templates_apply") && (
         <UseTemplateModal
           open={!!useTemplateModal}
           onOpenChange={(open) => { if (!open) setUseTemplateModal(null); }}

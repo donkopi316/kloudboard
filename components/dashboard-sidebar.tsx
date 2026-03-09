@@ -162,7 +162,7 @@ export function DashboardSidebar({
   const router = useRouter();
   const supabase = createClient();
   const { user } = useAuth();
-  const { can, loading: permissionsLoading } = useProjectPermissions(currentProjectId ?? null);
+  const { can, loading: permissionsLoading, isOwner } = useProjectPermissions(currentProjectId ?? null);
   const { data: notificationPreferences } = useNotificationPreferences(userId);
 
   useEffect(() => {
@@ -535,14 +535,18 @@ export function DashboardSidebar({
                     </DropdownMenuItem>
                   );
                 })}
-                <DropdownMenuSeparator className="my-0.5" />
-                <DropdownMenuItem
-                  onClick={() => handleProjectChange("__new__")}
-                  className="cursor-pointer h-9 px-2.5 rounded-md text-muted-foreground"
-                >
-                  <Plus className="h-4 w-4 mr-2.5" />
-                  <span className="text-sm">New workspace</span>
-                </DropdownMenuItem>
+                {isOwner && (
+                  <>
+                    <DropdownMenuSeparator className="my-0.5" />
+                    <DropdownMenuItem
+                      onClick={() => handleProjectChange("__new__")}
+                      className="cursor-pointer h-9 px-2.5 rounded-md text-muted-foreground"
+                    >
+                      <Plus className="h-4 w-4 mr-2.5" />
+                      <span className="text-sm">New workspace</span>
+                    </DropdownMenuItem>
+                  </>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           )}

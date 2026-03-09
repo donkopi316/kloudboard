@@ -77,19 +77,28 @@ export function ChatLayout({
     }
     loadChannelsInFlightRef.current = true;
     try {
-      // Load channels without join first to avoid 400 when channel_members is missing or join fails.
-      const result = await supabase
-        .from("chat_channels")
-        .select("*")
-        .eq("project_id", projectId)
-        .order("created_at", { ascending: true });
+      // Run channels and inbox queries in parallel for faster loading
+      const [channelsResult, inboxResult] = await Promise.all([
+        supabase
+          .from("chat_channels")
+          .select("*")
+          .eq("project_id", projectId)
+          .order("created_at", { ascending: true }),
+        Promise.resolve(
+          supabase
+            .from("chat_inbox")
+            .select("channel_id, type")
+            .eq("user_id", userId)
+            .eq("project_id", projectId)
+            .eq("read", false)
+        ).catch(() => ({ data: [] as any[], error: null })),
+      ]);
 
-      const baseChannels = (result.data || []).map((c: any) => ({
+      const baseChannels = (channelsResult.data || []).map((c: any) => ({
         ...c,
         members: c.members ?? [],
       }));
-      const fetchError = result.error;
-      if (fetchError) throw fetchError;
+      if (channelsResult.error) throw channelsResult.error;
 
       // Enrich channels with members from channel_members (if table exists).
       let channelsWithMembers = baseChannels;
@@ -120,19 +129,8 @@ export function ChatLayout({
         }
       }
 
-      // Try to get inbox data, but it's OK if table doesn't exist
-      let inboxData: any[] = [];
-      try {
-        const inboxResult = await supabase
-          .from("chat_inbox")
-          .select("channel_id, type")
-          .eq("user_id", userId)
-          .eq("project_id", projectId)
-          .eq("read", false);
-        inboxData = inboxResult.data || [];
-      } catch (e) {
-        // chat_inbox table may not exist
-      }
+      // Use inbox data from parallel query
+      const inboxData: any[] = inboxResult.data || [];
 
       const unreadByChannel = new Map<string, number>();
       let totalUnread = 0;
@@ -145,7 +143,18 @@ export function ChatLayout({
       });
       setUnreadInboxCount(totalUnread);
 
-      const channelsWithUnread = (channelsWithMembers || []).map((channel) => ({
+      // Filter channels to only show ones where the current user is a member
+      // This prevents showing DMs between other users
+      const userChannels = (channelsWithMembers || []).filter((channel) => {
+        // For DM channels, only show if the current user is a member
+        if (channel.type === 'dm') {
+          return channel.members?.some((m: any) => m.user_id === userId);
+        }
+        // For regular channels, show all (or you could also filter by membership)
+        return true;
+      });
+
+      const channelsWithUnread = userChannels.map((channel) => ({
         ...channel,
         unread_count: unreadByChannel.get(channel.id) || 0,
       }));
@@ -206,7 +215,7 @@ export function ChatLayout({
       loadChannelsDebounceRef.current = setTimeout(() => {
         loadChannelsDebounceRef.current = null;
         loadChannels();
-      }, 300);
+      }, 600);
     };
 
     const channelSubscription = supabase
@@ -373,6 +382,7 @@ export function ChatLayout({
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <InboxView
             projectId={projectId}
+            userId={userId}
             teamMembers={teamMembers.map((m) => ({
               user_id: m.user_id,
               full_name: m.full_name || undefined,

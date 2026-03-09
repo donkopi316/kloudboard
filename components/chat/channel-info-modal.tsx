@@ -36,7 +36,7 @@ import { SimpleTooltip } from "@/components/ui/tooltip";
 import {
   Hash, Users, Calendar, User, Crown,
   UserPlus, UserMinus, Pencil, Check, X, Loader2, Globe, ChevronDown,
-  Lock, MoreHorizontal, Info,
+  Lock, MoreHorizontal, Info, Mail,
 } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
@@ -759,11 +759,13 @@ function MembersPermissionsSubTab({
               >
                 <Avatar className="h-4 w-4 flex-shrink-0">
                   <AvatarImage src={member.avatar_url || undefined} />
-                  <AvatarFallback className={cn(
-                    "text-[7px] font-medium",
-                    isSelected ? "bg-gray-700 text-gray-300" : "bg-gray-200 text-gray-500"
-                  )}>
-                    {getInitials(getMemberName(member))}
+                  <AvatarFallback
+                    className={cn(
+                      "flex items-center justify-center",
+                      isSelected ? "bg-gray-700 text-gray-300" : "bg-gray-200 text-gray-500"
+                    )}
+                  >
+                    <Mail className="h-3 w-3" />
                   </AvatarFallback>
                 </Avatar>
                 <span className="truncate max-w-[80px]">
@@ -1002,8 +1004,8 @@ function MemberItem({
         <div className="relative flex-shrink-0">
           <Avatar className="h-8 w-8">
             <AvatarImage src={member.avatar_url || undefined} />
-            <AvatarFallback className="text-[11px] font-medium bg-gray-100 text-gray-500">
-              {getInitials(getMemberName(member))}
+            <AvatarFallback className="flex items-center justify-center bg-gray-100 text-gray-500">
+              <Mail className="h-4 w-4" />
             </AvatarFallback>
           </Avatar>
           <span className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white ${memberOnline ? "bg-emerald-500" : "bg-gray-300"

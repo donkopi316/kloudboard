@@ -81,7 +81,7 @@ export function RoomHeader({
           .select("is_starred")
           .eq("channel_id", channel.id)
           .eq("user_id", userId)
-          .single();
+          .maybeSingle();
 
         if (error) {
           const tableOrColumnMissing =

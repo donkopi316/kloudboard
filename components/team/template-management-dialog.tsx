@@ -37,9 +37,11 @@ import {
 } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/client";
 
+export type TemplateSavedPayload = { role: string; permissions: ProjectPermissions };
+
 interface TemplateManagementDialogProps {
   projectId: string;
-  onSaved: () => void | Promise<void>;
+  onSaved: (updated?: TemplateSavedPayload) => void | Promise<void>;
   existingTemplate?: {
     role: string;
     permissions: ProjectPermissions;
@@ -157,13 +159,13 @@ export function TemplateManagementDialog({
   }, [open, projectId, loadChannels, existingTemplate, isEditMode]);
 
   useEffect(() => {
-    if (existingTemplate && isEditMode) {
+    if (open && existingTemplate && isEditMode) {
       setTemplateName(existingTemplate.role);
       const newPerms = fromDbPermissions(existingTemplate.permissions as any);
       setPermissions(newPerms);
       setUserType((existingTemplate.permissions as any).role_tier || 'freelancer');
     }
-  }, [existingTemplate, isEditMode]);
+  }, [open, existingTemplate, isEditMode]);
 
   useEffect(() => {
     if (!isEditMode) {
@@ -274,7 +276,11 @@ export function TemplateManagementDialog({
           description: `"${templateName}" has been ${isEditMode ? 'updated' : 'saved'} successfully`,
         });
         resetForm();
-        await Promise.resolve(onSaved());
+        if (isEditMode && existingTemplate && data.permissions) {
+          await Promise.resolve(onSaved({ role: existingTemplate.role, permissions: data.permissions }));
+        } else {
+          await Promise.resolve(onSaved());
+        }
         setOpen(false);
       } else {
         const description = data.details

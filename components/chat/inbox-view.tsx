@@ -10,20 +10,12 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
-
-interface InboxItem {
-  id: string;
-  type: 'dm' | 'mention' | 'thread_reply' | 'review' | 'message';
-  message_id: string;
-  channel_id: string;
-  channel_name: string;
-  content: string;
-  sender_name: string;
-  sender_email: string;
-  created_at: string;
-  is_read: boolean;
-  parent_message_content?: string;
-}
+import {
+  getInboxCacheKey,
+  getCachedInbox,
+  setCachedInbox,
+  type InboxItem,
+} from "@/lib/chat/cache";
 
 interface TeamMember {
   user_id: string;
@@ -33,6 +25,7 @@ interface TeamMember {
 
 interface InboxViewProps {
   projectId: string;
+  userId: string;
   teamMembers?: TeamMember[];
   onOpenMessage?: (channelId: string, messageId: string) => void;
   onInboxRead?: () => void;
@@ -66,7 +59,7 @@ function transformBackendItems(
 
 const REALTIME_DEBOUNCE_MS = 800;
 
-export function InboxView({ projectId, teamMembers = [], onOpenMessage, onInboxRead }: InboxViewProps) {
+export function InboxView({ projectId, userId, teamMembers = [], onOpenMessage, onInboxRead }: InboxViewProps) {
   const [unreadItems, setUnreadItems] = useState<InboxItem[]>([]);
   const [allItems, setAllItems] = useState<InboxItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -77,51 +70,34 @@ export function InboxView({ projectId, teamMembers = [], onOpenMessage, onInboxR
   const teamMembersRef = useRef(teamMembers);
   teamMembersRef.current = teamMembers;
 
+  const cacheKey = getInboxCacheKey(projectId, userId);
+
   const fetchInbox = useCallback(async (_playSound = false) => {
     const members = teamMembersRef.current;
     try {
-      // Fetch unread and all inbox items in parallel to minimize time spent on the initial load.
-      const [unreadRes, allRes] = await Promise.all([
-        apiFetch(`/api/projects/${projectId}/chat/inbox?status=unread`),
-        apiFetch(`/api/projects/${projectId}/chat/inbox?status=all`),
-      ]);
+      // Single API call - fetch all items and filter client-side
+      const res = await apiFetch(`/api/projects/${projectId}/chat/inbox?status=all`);
 
-      if (unreadRes.ok) {
-        const unreadData = await unreadRes.json();
-        const rawUnread = unreadData.items ?? unreadData.inbox ?? [];
-        const newUnreadItems = transformBackendItems(rawUnread, members);
+      if (res.ok) {
+        const data = await res.json();
+        const rawAll = data.items ?? data.inbox ?? [];
+        const transformedAll = transformBackendItems(rawAll, members);
+        const transformedUnread = transformedAll.filter(item => !item.is_read);
 
-        previousUnreadCount.current = newUnreadItems.length;
-        setUnreadItems(newUnreadItems);
-      }
+        previousUnreadCount.current = transformedUnread.length;
+        setUnreadItems(transformedUnread);
+        setAllItems(transformedAll);
 
-      if (allRes.ok) {
-        const allData = await allRes.json();
-        const rawAll = allData.items ?? allData.inbox ?? [];
-        setAllItems(transformBackendItems(rawAll, members));
+        // Update cache
+        setCachedInbox(cacheKey, {
+          unreadItems: transformedUnread,
+          allItems: transformedAll,
+        });
       }
     } catch (error) {
       console.error("Error fetching inbox:", error);
     }
-  }, [projectId]);
-
-  // Fast-path helper: load only unread items (used for initial "Catch-up" open so UI appears sooner).
-  const fetchUnreadOnly = useCallback(async () => {
-    const members = teamMembersRef.current;
-    try {
-      const unreadRes = await apiFetch(`/api/projects/${projectId}/chat/inbox?status=unread`);
-      if (unreadRes.ok) {
-        const unreadData = await unreadRes.json();
-        const rawUnread = unreadData.items ?? unreadData.inbox ?? [];
-        const newUnreadItems = transformBackendItems(rawUnread, members);
-
-        previousUnreadCount.current = newUnreadItems.length;
-        setUnreadItems(newUnreadItems);
-      }
-    } catch (error) {
-      console.error("Error fetching unread inbox:", error);
-    }
-  }, [projectId]);
+  }, [projectId, cacheKey]);
 
   const fetchInboxRef = useRef(fetchInbox);
   fetchInboxRef.current = fetchInbox;
@@ -131,16 +107,26 @@ export function InboxView({ projectId, teamMembers = [], onOpenMessage, onInboxR
   useEffect(() => {
     let cancelled = false;
     const run = async () => {
+      // Check cache first for instant render
+      const cached = getCachedInbox(cacheKey);
+      if (cached) {
+        setUnreadItems(cached.unreadItems);
+        setAllItems(cached.allItems);
+        previousUnreadCount.current = cached.unreadItems.length;
+        setLoading(false);
+        // Fetch fresh data in background
+        fetchInboxRef.current(false).catch(() => { /* logged inside fetchInbox */ });
+        return;
+      }
+
+      // No cache - fetch and show spinner
       setLoading(true);
-      // For initial load, fetch unread first so we can render "No unread notifications" quickly.
-      await fetchUnreadOnly();
-      // Kick off full inbox refresh (unread + all) in the background, but don't block the spinner on it.
-      fetchInboxRef.current(false).catch(() => { /* logged inside fetchInbox */ });
+      await fetchInboxRef.current(false);
       if (!cancelled) setLoading(false);
     };
     run();
     return () => { cancelled = true; };
-  }, [projectId, fetchUnreadOnly]);
+  }, [projectId, cacheKey]);
 
   useEffect(() => {
     let lastFetchAt = 0;
@@ -175,12 +161,13 @@ export function InboxView({ projectId, teamMembers = [], onOpenMessage, onInboxR
 
     const itemIds = unreadItems.map(item => item.id);
     // Optimistic update so UI clears immediately even if the API fails (e.g. 500 when chat_inbox is missing).
-    setUnreadItems([]);
-    setAllItems(prev =>
-      prev.map(item =>
-        itemIds.includes(item.id) ? { ...item, is_read: true } : item
-      )
+    const newAllItems = allItems.map(item =>
+      itemIds.includes(item.id) ? { ...item, is_read: true } : item
     );
+    setUnreadItems([]);
+    setAllItems(newAllItems);
+    // Update cache with optimistic state
+    setCachedInbox(cacheKey, { unreadItems: [], allItems: newAllItems });
     if (onInboxRead) onInboxRead();
 
     try {
@@ -199,10 +186,12 @@ export function InboxView({ projectId, teamMembers = [], onOpenMessage, onInboxR
 
   const handleItemClick = async (item: InboxItem) => {
     if (!item.is_read) {
-      setUnreadItems(prev => prev.filter(i => i.id !== item.id));
-      setAllItems(prev =>
-        prev.map(i => i.id === item.id ? { ...i, is_read: true } : i)
-      );
+      const newUnreadItems = unreadItems.filter(i => i.id !== item.id);
+      const newAllItems = allItems.map(i => i.id === item.id ? { ...i, is_read: true } : i);
+      setUnreadItems(newUnreadItems);
+      setAllItems(newAllItems);
+      // Update cache with optimistic state
+      setCachedInbox(cacheKey, { unreadItems: newUnreadItems, allItems: newAllItems });
       if (onInboxRead) onInboxRead();
     }
 

@@ -50,16 +50,27 @@ export function RolesSection({ projectId }: RolesSectionProps) {
     }
   }, [supabase]);
 
-  const loadTemplates = useCallback(async () => {
+  const loadTemplates = useCallback(async (updated?: { role: string; permissions: unknown }) => {
+    if (updated) {
+      setTemplates((prev) =>
+        prev.map((r) =>
+          r.role === updated.role ? { ...r, permissions: updated.permissions } : r
+        )
+      );
+      return;
+    }
     setLoading(true);
     try {
       const headers = await getAuthHeaders();
 
-      const response = await apiFetch(`/api/projects/${projectId}/permissions`, {
-        headers,
-        credentials: "include",
-        cache: "no-store",
-      });
+      const response = await apiFetch(
+        `/api/projects/${projectId}/permissions?_=${Date.now()}`,
+        {
+          headers,
+          credentials: "include",
+          cache: "no-store",
+        }
+      );
 
       if (response.ok) {
         const data = await response.json();

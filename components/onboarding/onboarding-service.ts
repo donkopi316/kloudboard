@@ -27,6 +27,17 @@ export class OnboardingService {
 
     if (projectError) throw projectError;
 
+    // So project APIs (templates, permissions, etc.) recognize the creator as a member
+    await this.supabase
+      .from("project_members")
+      .insert({
+        project_id: project.id,
+        user_id: user.id,
+        role: "Owner",
+        role_tier: "admin",
+      })
+      .then((r) => { if (r.error) console.warn("project_members insert:", r.error.message); });
+
     if (isFirstProject) {
       await this.saveOnboardingAnswers(user.id, project.id, formData);
     }

@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import type { Notification } from "@/lib/types/notification.types";
+import { useAuth } from "@/contexts/auth-context";
 
 type ApiNotification = Notification & {
   read?: boolean;
@@ -14,7 +15,9 @@ interface NotificationsResponse {
 }
 
 export function useNotificationsApi(userId?: string | null) {
-  const enabled = Boolean(userId);
+  const { loading } = useAuth();
+  // Wait for auth to finish loading before making requests to avoid 401s
+  const enabled = !loading && Boolean(userId);
 
   return useQuery<ApiNotification[]>({
     queryKey: ["notificationsApi", userId ?? "anonymous"],

@@ -66,7 +66,7 @@ export default function ChatPage() {
       .from("projects")
       .select("*")
       .eq("id", savedProjectId)
-      .single();
+      .maybeSingle();
 
     if (project && authUser?.id) {
       const isProjectOwner = project.user_id === authUser.id;
@@ -120,7 +120,7 @@ export default function ChatPage() {
       .from("projects")
       .select("*")
       .eq("id", projectIdToLoad)
-      .single();
+      .maybeSingle();
 
     if (project && authUser?.id) {
       const isProjectOwner = project.user_id === authUser.id;

@@ -79,7 +79,7 @@ export default function ChatPageClient({ initialProjectId }: ChatPageClientProps
         .from("projects")
         .select("*")
         .eq("id", projectIdToLoad)
-        .single();
+        .maybeSingle();
 
       if (project) {
         setIsOwner(project.user_id === authUser.id);
@@ -146,7 +146,7 @@ export default function ChatPageClient({ initialProjectId }: ChatPageClientProps
                   .from(table)
                   .select("id, full_name, avatar_url, email")
                   .eq("id", project.user_id)
-                  .single();
+                  .maybeSingle();
                 if (data?.full_name || data?.email) {
                   ownerData = data;
                   break;

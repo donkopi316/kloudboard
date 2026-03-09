@@ -7,7 +7,7 @@ import { DashboardLayout } from "@/components/dashboard-layout";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { BetaGate } from "@/components/auth/beta-gate";
 import { usePresence } from "@/hooks/use-presence";
-import { tokenCall } from "@/lib/axios";
+import { apiFetch } from "@/lib/api-client";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
 import { ActiveChatChannelProvider } from "@/contexts/active-chat-channel-context";
 import { TasksProvider } from "@/contexts/tasks-context";
@@ -174,9 +174,23 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
     setProjects(projectsData);
     setIsFirstProject(projectsData.length === 0);
 
+    // Do not show "Create New Project" modal when user just joined via invite (freelancer flow)
+    const joinedViaInvite =
+      typeof sessionStorage !== "undefined" &&
+      sessionStorage.getItem("joinedProjectViaInvite") === "1";
     if (projectsData.length === 0) {
+      if (joinedViaInvite) {
+        sessionStorage.removeItem("joinedProjectViaInvite");
+        projectsQuery.refetch();
+        setLoading(false);
+        return;
+      }
       setShowOnboarding(true);
       return;
+    }
+
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.removeItem("joinedProjectViaInvite");
     }
 
     const savedProjectId =
@@ -264,18 +278,19 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
 
   const handleOnboardingComplete = async (projectId: string) => {
     try {
-      const { data: projectsResponse } = await tokenCall.get("/projects");
-      const projectsData =
-        projectsResponse?.data?.projects || projectsResponse?.projects || [];
+      const res = await apiFetch("/api/projects");
+      if (res.ok) {
+        const json = (await res.json()) as { projects?: unknown[] } | unknown[];
+        const projectsData = Array.isArray(json) ? json : (json as { projects?: unknown[] })?.projects ?? [];
+        if (projectsData.length) {
+          setProjects(projectsData);
+          setCurrentProjectId(projectId);
+          localStorage.setItem("selectedProjectId", projectId);
 
-      if (projectsData) {
-        setProjects(projectsData);
-        setCurrentProjectId(projectId);
-        localStorage.setItem("selectedProjectId", projectId);
-
-        window.dispatchEvent(
-          new CustomEvent("projectChange", { detail: projectId }),
-        );
+          window.dispatchEvent(
+            new CustomEvent("projectChange", { detail: projectId }),
+          );
+        }
       }
     } catch (error) {
       console.error("Error handling onboarding complete:", error);

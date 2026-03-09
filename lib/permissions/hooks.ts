@@ -10,6 +10,7 @@ export interface LegacyPermissions {
   role: string;
   role_tier?: RoleTier;
   can_view_dashboard: boolean;
+  can_view_revenue?: boolean;
   can_view_expenses: boolean;
   can_view_income: boolean;
   can_view_chat: boolean;
@@ -20,6 +21,9 @@ export interface LegacyPermissions {
   can_manage_settings: boolean;
   can_view_economy: boolean;
   can_view_wallet: boolean;
+  can_view_calendar?: boolean;
+  can_view_drive?: boolean;
+  can_view_templates?: boolean;
   can_approve_payouts: boolean;
   can_execute_payouts: boolean;
   can_complete_videos: boolean;
@@ -43,12 +47,15 @@ export function convertLegacyPermissions(legacy: LegacyPermissions): Permissions
     page_chat: legacy.can_view_chat,
     page_team: legacy.can_view_team,
     page_settings: legacy.can_view_settings,
+    page_calendar: legacy.can_view_calendar ?? base.page_calendar,
+    page_drive: legacy.can_view_drive ?? base.page_drive,
+    page_templates: legacy.can_view_templates ?? base.page_templates,
 
     dashboard_view_stats: legacy.can_view_dashboard,
     dashboard_view_analytics: legacy.can_view_dashboard,
     dashboard_view_inbox: legacy.can_view_dashboard,
     dashboard_view_platforms: legacy.can_view_dashboard,
-    dashboard_view_revenue: legacy.can_view_dashboard && (legacy.can_view_income || legacy.can_view_expenses),
+    dashboard_view_revenue: legacy.can_view_revenue ?? (legacy.can_view_dashboard && (legacy.can_view_income || legacy.can_view_expenses)),
     dashboard_manage_channels: legacy.can_view_dashboard,
     dashboard_refresh_stats: legacy.can_view_dashboard,
 
