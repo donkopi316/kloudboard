@@ -94,17 +94,17 @@ Output rules:
 
     // In development, include sensitive OpenRouter config so the client
     // can print it in the browser console for debugging.
-    if (process.env.NODE_ENV === "development") {
-      return NextResponse.json({
-        ...basePayload,
-        __debugOpenRouter: {
-          OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
-          OPENROUTER_BASE_URL: process.env.OPENROUTER_BASE_URL,
-        },
-      });
-    }
+    // if (process.env.NODE_ENV ) {
+    return NextResponse.json({
+      ...basePayload,
+      __debugOpenRouter: {
+        OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
+        OPENROUTER_BASE_URL: process.env.OPENROUTER_BASE_URL,
+      },
+    });
+    // }
 
-    return NextResponse.json(basePayload);
+    // return NextResponse.json(basePayload);
   } catch (err) {
     console.error("[parse-chat-task]", err);
     return NextResponse.json(
