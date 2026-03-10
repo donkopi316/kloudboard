@@ -246,9 +246,8 @@ function AnalyticsPreviewCard({
           </span>
           <span className="text-[10px] text-gray-400 font-medium">Followers</span>
           {percentChange !== null && (
-            <span className={`inline-flex items-center gap-0.5 text-[10px] font-medium px-1 py-0.5 rounded ${
-              percentChange >= 0 ? "text-emerald-700 bg-emerald-50" : "text-red-700 bg-red-50"
-            }`}>
+            <span className={`inline-flex items-center gap-0.5 text-[10px] font-medium px-1 py-0.5 rounded ${percentChange >= 0 ? "text-emerald-700 bg-emerald-50" : "text-red-700 bg-red-50"
+              }`}>
               {percentChange >= 0 ? <ArrowUpRight size={10} /> : <ArrowDownRight size={10} />}
               {Math.abs(percentChange).toFixed(1)}%
             </span>
@@ -408,7 +407,7 @@ export function DashboardHomeView({
           })),
         );
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => { cancelled = true; };
   }, [projectId]);
 
@@ -428,8 +427,8 @@ export function DashboardHomeView({
 
     const userCompleted = userId
       ? completedVideos.filter((v) =>
-          v.assignees?.some((a) => a.user_id === userId),
-        )
+        v.assignees?.some((a) => a.user_id === userId),
+      )
       : completedVideos;
 
     return userCompleted.filter((v) => {
@@ -540,8 +539,8 @@ export function DashboardHomeView({
                     const checklistProgress =
                       video.checklist_stats && video.checklist_stats.total > 0
                         ? Math.round(
-                            (video.checklist_stats.completed / video.checklist_stats.total) * 100,
-                          )
+                          (video.checklist_stats.completed / video.checklist_stats.total) * 100,
+                        )
                         : null;
                     const statusDuration = timeInStatus(video.updated_at);
                     const visibleLabels = (video.labels || []).filter((l) => l.label).slice(0, 3);
@@ -590,9 +589,8 @@ export function DashboardHomeView({
                           )}
                           {video.due_date && (
                             <span
-                              className={`inline-flex items-center gap-1 text-[10px] ${
-                                isOverdue ? "text-red-600 font-medium" : "text-gray-500"
-                              }`}
+                              className={`inline-flex items-center gap-1 text-[10px] ${isOverdue ? "text-red-600 font-medium" : "text-gray-500"
+                                }`}
                             >
                               <Calendar className="h-3 w-3" />
                               {isOverdue ? "Overdue · " : ""}
@@ -603,12 +601,11 @@ export function DashboardHomeView({
                             </span>
                           )}
                           {video.priority && video.priority !== "none" && (
-                            <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${
-                              video.priority === "urgent" ? "bg-red-50 text-red-600" :
-                              video.priority === "high" ? "bg-orange-50 text-orange-600" :
-                              video.priority === "medium" ? "bg-yellow-50 text-yellow-700" :
-                              "bg-gray-50 text-gray-500"
-                            }`}>
+                            <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${video.priority === "urgent" ? "bg-red-50 text-red-600" :
+                                video.priority === "high" ? "bg-orange-50 text-orange-600" :
+                                  video.priority === "medium" ? "bg-yellow-50 text-yellow-700" :
+                                    "bg-gray-50 text-gray-500"
+                              }`}>
                               {video.priority}
                             </span>
                           )}
@@ -700,73 +697,73 @@ export function DashboardHomeView({
         </div>
 
         {/* ── Right column ── */}
-      <div className="flex flex-col gap-3 min-h-0">
-        {/* Inbox */}
-        <div className="flex-1 min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-          <div className="px-3 py-2 border-b border-gray-100 shrink-0">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Inbox className="h-3 w-3 text-gray-500" />
-                <h3 className="text-[11px] font-semibold">Inbox</h3>
-              </div>
-              {visibleInboxItems.length > 0 ? (
-                <span className="text-[10px] font-bold text-white bg-[#2563EB] px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
-                  {visibleInboxItems.length}
-                </span>
-              ) : null}
-            </div>
-          </div>
-          <div className="flex-1 overflow-y-auto min-h-0">
-            {kanbanLoading ? (
-              <div className="p-4 space-y-3">
-                {[...Array(2)].map((_, i) => (
-                  <div key={i} className="h-12 bg-gray-100 rounded animate-pulse" />
-                ))}
-              </div>
-            ) : visibleInboxItems.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-full py-6 px-4">
-                <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center mb-2">
-                  <CheckSquare className="h-4 w-4 text-gray-400" />
+        <div className="flex flex-col gap-3 min-h-0">
+          {/* Inbox */}
+          <div className="flex-1 min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+            <div className="px-3 py-2 border-b border-gray-100 shrink-0">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Inbox className="h-3 w-3 text-gray-500" />
+                  <h3 className="text-[11px] font-semibold">Inbox</h3>
                 </div>
-                <p className="text-xs font-medium text-gray-900">All caught up!</p>
+                {visibleInboxItems.length > 0 ? (
+                  <span className="text-[10px] font-bold text-white bg-[#2563EB] px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
+                    {visibleInboxItems.length}
+                  </span>
+                ) : null}
               </div>
-            ) : (
-              <div className="divide-y divide-gray-100">
-                {visibleInboxItems.slice(0, 10).map((item) => (
-                  <div
-                    key={item.id}
-                    className="px-3 py-2.5 hover:bg-gray-50 cursor-pointer transition-colors"
-                    onClick={() => onInboxItemClick(item)}
-                  >
-                    <div className="flex items-start gap-2.5">
-                      <div className="mt-0.5 h-6 w-6 rounded-lg flex items-center justify-center shrink-0 bg-blue-50">
-                        {item.type === "overdue" && <AlertCircle className="h-3 w-3 text-[#2563EB]" />}
-                        {item.type === "due_soon" && <Clock className="h-3 w-3 text-[#2563EB]" />}
-                        {item.type === "deadline_reminder" && <Clock className="h-3 w-3 text-[#2563EB]" />}
-                        {item.type === "incomplete_checklist" && <CheckSquare className="h-3 w-3 text-[#2563EB]" />}
-                        {item.type === "needs_review" && <Eye className="h-3 w-3 text-[#2563EB]" />}
-                        {item.type === "new_comment" && <MessageSquare className="h-3 w-3 text-[#2563EB]" />}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-medium text-gray-900 truncate">
-                          {item.title}
-                        </p>
-                        <p className="text-[10px] text-gray-500 truncate mt-0.5">
-                          {item.subtitle}
-                        </p>
+            </div>
+            <div className="flex-1 overflow-y-auto min-h-0">
+              {kanbanLoading ? (
+                <div className="p-4 space-y-3">
+                  {[...Array(2)].map((_, i) => (
+                    <div key={i} className="h-12 bg-gray-100 rounded animate-pulse" />
+                  ))}
+                </div>
+              ) : visibleInboxItems.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-full py-6 px-4">
+                  <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center mb-2">
+                    <CheckSquare className="h-4 w-4 text-gray-400" />
+                  </div>
+                  <p className="text-xs font-medium text-gray-900">All caught up!</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-gray-100">
+                  {visibleInboxItems.slice(0, 10).map((item) => (
+                    <div
+                      key={item.id}
+                      className="px-3 py-2.5 hover:bg-gray-50 cursor-pointer transition-colors"
+                      onClick={() => onInboxItemClick(item)}
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <div className="mt-0.5 h-6 w-6 rounded-lg flex items-center justify-center shrink-0 bg-blue-50">
+                          {item.type === "overdue" && <AlertCircle className="h-3 w-3 text-[#2563EB]" />}
+                          {item.type === "due_soon" && <Clock className="h-3 w-3 text-[#2563EB]" />}
+                          {item.type === "deadline_reminder" && <Clock className="h-3 w-3 text-[#2563EB]" />}
+                          {item.type === "incomplete_checklist" && <CheckSquare className="h-3 w-3 text-[#2563EB]" />}
+                          {item.type === "needs_review" && <Eye className="h-3 w-3 text-[#2563EB]" />}
+                          {item.type === "new_comment" && <MessageSquare className="h-3 w-3 text-[#2563EB]" />}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-medium text-gray-900 truncate">
+                            {item.title}
+                          </p>
+                          <p className="text-[10px] text-gray-500 truncate mt-0.5">
+                            {item.subtitle}
+                          </p>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
 
-        {/* My Tasks */}
-        <div className="flex-1 min-h-0">
-          <MyTasksWidget tasks={tasks} onAdd={addTask} onToggle={toggleTask} onDelete={deleteTask} onEdit={editTask} members={members} currentUserId={userId ?? ""} />
-        </div>
+          {/* My Tasks */}
+          <div className="flex-1 min-h-0">
+            <MyTasksWidget tasks={tasks} onAdd={addTask} onToggle={toggleTask} onDelete={deleteTask} onEdit={editTask} members={members} currentUserId={userId ?? ""} />
+          </div>
         </div>
       </div>
 

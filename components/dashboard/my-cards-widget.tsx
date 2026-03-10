@@ -79,9 +79,8 @@ export function MyCardsWidget({ videos, loading }: MyCardsWidgetProps) {
                   </span>
                   {video.due_date && (
                     <span
-                      className={`inline-flex items-center gap-1 text-[10px] shrink-0 ${
-                        isOverdue ? "text-red-600" : "text-gray-500"
-                      }`}
+                      className={`inline-flex items-center gap-1 text-[10px] shrink-0 ${isOverdue ? "text-red-600" : "text-gray-500"
+                        }`}
                     >
                       <Calendar className="h-3 w-3" />
                       {new Date(video.due_date).toLocaleDateString("en-US", {

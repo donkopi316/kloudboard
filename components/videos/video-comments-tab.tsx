@@ -33,24 +33,45 @@ interface VideoCommentsTabProps {
   /** When this value changes, activity list is refetched (e.g. after move, add attachment, etc.) */
   activityRefreshKey?: number;
   teamMembers?: TeamMember[];
+  /** Optional pre-fetched data from the details endpoint. */
+  initialComments?: VideoComment[];
+  initialActivity?: VideoActivityLog[];
 }
 
 type ActivityItem =
   | { type: "comment"; data: VideoComment; date: Date }
   | { type: "log"; data: VideoActivityLog; date: Date };
 
-export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activity", activityRefreshKey, teamMembers = [] }: VideoCommentsTabProps) {
-  const [comments, setComments] = useState<VideoComment[]>([]);
-  const [logs, setLogs] = useState<VideoActivityLog[]>([]);
+export function VideoCommentsTab({
+  projectId,
+  videoId,
+  onChange,
+  mode = "activity",
+  activityRefreshKey,
+  teamMembers = [],
+  initialComments,
+  initialActivity,
+}: VideoCommentsTabProps) {
+  const [comments, setComments] = useState<VideoComment[]>(initialComments ?? []);
+  const [logs, setLogs] = useState<VideoActivityLog[]>(initialActivity ?? []);
   const [newComment, setNewComment] = useState("");
   const [editingComment, setEditingComment] = useState<VideoComment | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialComments && !initialActivity);
   const { toast } = useToast();
 
   useEffect(() => {
+    // On first load, if we have initial data from /details, use it and skip refetch.
+    if (activityRefreshKey === 0) {
+      const needsComments = !initialComments;
+      const needsActivity = !initialActivity;
+      if (!needsComments && !needsActivity) {
+        setLoading(false);
+        return;
+      }
+    }
     fetchData();
-  }, [projectId, videoId, activityRefreshKey]);
+  }, [projectId, videoId, activityRefreshKey, initialComments, initialActivity]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -314,7 +335,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
           <div className="space-y-3">
             {[1, 2, 3].map((i) => (
               <div key={i} className="flex gap-2">
-                <div className="h-5 w-5 rounded-full bg-gray-200/60 animate-pulse flex-shrink-0" />
+                <div className="h-5 w-5 rounded-full bg-gray-200/60 animate-pulse shrink-0" />
                 <div className="flex-1 space-y-1.5">
                   <div className="h-3 w-3/4 rounded bg-gray-200/60 animate-pulse" />
                   <div className="h-2.5 w-1/4 rounded bg-gray-200/60 animate-pulse" />
@@ -333,7 +354,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
 
             return (
               <div key={log.id} className="flex gap-2.5">
-                <div className="mt-0.5 flex-shrink-0">
+                <div className="mt-0.5 shrink-0">
                   <AvatarImage
                     src={user.avatar_url}
                     alt={userName}
@@ -375,7 +396,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
           </div>
         )}
         <div className="flex gap-2.5">
-          <Avatar className="h-7 w-7 flex-shrink-0">
+          <Avatar className="h-7 w-7 shrink-0">
             <AvatarFallback className="text-[10px] bg-gray-200 text-gray-600">
               <User className="h-3.5 w-3.5" />
             </AvatarFallback>
@@ -408,7 +429,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
           <div className="space-y-3">
             {[1, 2].map((i) => (
               <div key={i} className="flex gap-2">
-                <div className="h-6 w-6 rounded-full bg-gray-200/60 animate-pulse flex-shrink-0" />
+                <div className="h-6 w-6 rounded-full bg-gray-200/60 animate-pulse shrink-0" />
                 <div className="flex-1 space-y-1.5">
                   <div className="h-3 w-3/4 rounded bg-gray-200/60 animate-pulse" />
                   <div className="h-2.5 w-1/4 rounded bg-gray-200/60 animate-pulse" />
@@ -431,7 +452,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
 
               return (
                 <div key={comment.id} className="flex gap-2.5 group">
-                  <Avatar className="h-6 w-6 mt-0.5 flex-shrink-0">
+                  <Avatar className="h-6 w-6 mt-0.5 shrink-0">
                     <AvatarFallback className="text-[9px] font-medium bg-gray-200 text-gray-600">
                       {userInitials}
                     </AvatarFallback>

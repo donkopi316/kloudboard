@@ -3,6 +3,7 @@
 export const dynamic = "force-dynamic";
 
 import { useEffect, useState, useMemo, useCallback } from "react";
+import NextDynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
@@ -24,6 +25,16 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useToast } from "@/hooks/use-toast";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { ExpenseModal } from "@/components/expense-modal";
 import { CancelRecurringModal } from "@/components/economy/cancel-recurring-modal";
 import { expandRecurring, type WithVirtualMeta } from "@/lib/economy/recurring";
@@ -40,15 +51,13 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-} from "recharts";
+const ExpensesChart = NextDynamic(
+  () =>
+    import("@/components/economy/expenses-chart").then(
+      (m) => m.ExpensesChart,
+    ),
+  { ssr: false },
+);
 
 interface Expense {
   id: string;
@@ -118,6 +127,7 @@ export default function ExpensesPage() {
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [filterCategory, setFilterCategory] = useState<string | null>(null);
   const [filterRecurring, setFilterRecurring] = useState<"all" | "recurring" | "one_time">("all");
   const [filterYear, setFilterYear] = useState<string | null>(null);
@@ -377,12 +387,14 @@ export default function ExpensesPage() {
   }, [getSelectedReceiptItems]);
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Delete this expense?")) return;
     const { error } = await supabase.from("expenses").delete().eq("id", id);
     if (!error) {
       setExpenses(expenses.filter(e => e.id !== id));
       toast({ title: "Expense deleted" });
+    } else {
+      toast({ title: "Error", description: "Failed to delete expense.", variant: "destructive" });
     }
+    setDeleteConfirmId(null);
   };
 
   const handleCancelRecurring = async (effectiveDate: string) => {
@@ -551,11 +563,10 @@ export default function ExpensesPage() {
                     <button
                       key={opt.key}
                       onClick={() => setFilterRecurring(opt.key)}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
-                        filterRecurring === opt.key
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${filterRecurring === opt.key
                           ? "bg-white text-gray-900 shadow-sm"
                           : "text-gray-400 hover:text-gray-600"
-                      }`}
+                        }`}
                     >
                       {opt.label}
                     </button>
@@ -607,37 +618,7 @@ export default function ExpensesPage() {
 
                 {/* Chart */}
                 <div className="px-6 py-5">
-                  <ResponsiveContainer width="100%" height={180}>
-                    <BarChart data={monthlyData} barSize={32}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
-                      <XAxis
-                        dataKey="label"
-                        axisLine={false}
-                        tickLine={false}
-                        tick={{ fontSize: 11, fill: "#9ca3af" }}
-                      />
-                      <YAxis
-                        axisLine={false}
-                        tickLine={false}
-                        tick={{ fontSize: 11, fill: "#9ca3af" }}
-                        tickFormatter={(v) => v === 0 ? "0" : `$${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`}
-                        width={45}
-                      />
-                      <Tooltip
-                        cursor={{ fill: "rgba(0,0,0,0.03)" }}
-                        contentStyle={{
-                          backgroundColor: "#fff",
-                          border: "1px solid #e5e7eb",
-                          borderRadius: "10px",
-                          padding: "8px 12px",
-                          boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
-                          fontSize: "12px",
-                        }}
-                        formatter={(value: number | undefined) => [formatCurrency(value ?? 0), "Expenses"]}
-                      />
-                      <Bar dataKey="amount" fill="#93c5fd" radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
+                  <ExpensesChart data={monthlyData} />
                 </div>
               </div>
 
@@ -657,255 +638,266 @@ export default function ExpensesPage() {
                   </div>
                 </div>
 
-              {filteredExpenses.length === 0 ? (
-                <div className="py-12 text-center">
-                  <p className="text-sm text-gray-400">No entries match the current filters</p>
-                </div>
-              ) : (
-                <>
-                  {/* Column headers */}
-                  <div className="grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-2 border-b border-[#E4E7EB] bg-gray-50/50 flex-shrink-0">
-                    <div className="w-5">
-                      <Checkbox
-                        checked={getCheckState(flatItemIds)}
-                        onCheckedChange={toggleAll}
-                      />
-                    </div>
-                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Description</p>
-                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider w-24">Category</p>
-                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider w-16 text-right">Amount</p>
-                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider w-16 text-right">Date</p>
-                    <div className="w-8" />
+                {filteredExpenses.length === 0 ? (
+                  <div className="py-12 text-center">
+                    <p className="text-sm text-gray-400">No entries match the current filters</p>
                   </div>
-
-                  {/* Rows */}
-                  <div className="flex-1 min-h-0 overflow-y-auto">
-                  {/* Recurring Subscriptions */}
-                  {recurringGroups.length > 0 && (
-                    <div>
-                      <div className="px-5 pt-2 pb-1">
-                        <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">
-                          Subscriptions ({recurringGroups.length})
-                        </span>
+                ) : (
+                  <div className="bg-white rounded-xl border border-[#E4E7EB] overflow-hidden flex flex-col flex-1 min-h-0">
+                    {/* Search bar */}
+                    <div className="px-5 py-2.5 border-b border-[#E4E7EB] flex-shrink-0">
+                      <div className="relative">
+                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={filterSearch}
+                          onChange={(e) => setFilterSearch(e.target.value)}
+                          placeholder="Search expenses..."
+                          className="h-8 w-full max-w-[240px] pl-8 pr-3 rounded-lg text-xs bg-gray-50 text-gray-600 border border-[#E4E7EB] placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-900/10 focus:bg-white"
+                        />
                       </div>
-                      {recurringGroups.map(({ parent, occurrences }) => {
-                        const isExpanded = expandedRecurringIds.has(parent.id);
-                        const category = categories.find(c => c.id === parent.category_id);
-                        const isCancelled = !!parent.recurring_cancelled_at;
-                        const selected = isSelected(parent.id);
-                        const totalAmount = occurrences.reduce((s, o) => s + o.amount, 0);
-                        const latestDate = occurrences[occurrences.length - 1]?.date || parent.date;
+                    </div>
 
-                        return (
-                          <div key={parent.id}>
-                            {/* Parent row */}
-                            <div
-                              className={`grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-3 hover:bg-gray-50/50 transition-colors border-b border-gray-50 cursor-pointer ${
-                                selected ? "bg-gray-50/50" : ""
-                              }`}
-                              onClick={(e) => {
-                                if (selectedCount > 0) {
-                                  toggleItem(parent.id, e);
-                                } else {
-                                  toggleRecurringExpand(parent.id);
-                                }
-                              }}
-                            >
-                              <div className="w-5" onClick={(e) => e.stopPropagation()}>
-                                <Checkbox checked={selected} onCheckedChange={() => toggleItem(parent.id)} />
-                              </div>
+                    {/* Column headers */}
+                    <div className="grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-2 border-b border-[#E4E7EB] bg-gray-50/50 flex-shrink-0">
+                      <div className="w-5">
+                        <Checkbox
+                          checked={getCheckState(flatItemIds)}
+                          onCheckedChange={toggleAll}
+                        />
+                      </div>
+                      <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Description</p>
+                      <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider w-24">Category</p>
+                      <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider w-16 text-right">Amount</p>
+                      <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider w-16 text-right">Date</p>
+                      <div className="w-8" />
+                    </div>
 
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-2">
-                                  <ChevronRight className={`h-3 w-3 text-gray-400 transition-transform shrink-0 ${isExpanded ? "rotate-90" : ""}`} />
-                                  <p className="text-[13px] font-medium text-gray-900 truncate">{parent.name}</p>
-                                  {isCancelled ? (
-                                    <span className="text-[10px] font-medium text-red-500 bg-red-50 px-1.5 py-0.5 rounded-full flex-shrink-0 flex items-center gap-0.5">
-                                      <Ban className="h-2.5 w-2.5" />
-                                      Cancelled
-                                    </span>
-                                  ) : (
-                                    <span className="text-[10px] font-medium text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded-full flex-shrink-0">
-                                      {formatIntervalLabel(parent.recurring_interval || "monthly")} &middot; {occurrences.length} payments
-                                    </span>
-                                  )}
+                    {/* Rows */}
+                    <div className="flex-1 min-h-0 overflow-y-auto">
+                      {/* Recurring Subscriptions */}
+                      {recurringGroups.length > 0 && (
+                        <div>
+                          <div className="px-5 pt-2 pb-1">
+                            <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">
+                              Subscriptions ({recurringGroups.length})
+                            </span>
+                          </div>
+                          {recurringGroups.map(({ parent, occurrences }) => {
+                            const isExpanded = expandedRecurringIds.has(parent.id);
+                            const category = categories.find(c => c.id === parent.category_id);
+                            const isCancelled = !!parent.recurring_cancelled_at;
+                            const selected = isSelected(parent.id);
+                            const totalAmount = occurrences.reduce((s, o) => s + o.amount, 0);
+                            const latestDate = occurrences[occurrences.length - 1]?.date || parent.date;
+
+                            return (
+                              <div key={parent.id}>
+                                {/* Parent row */}
+                                <div
+                                  className={`grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-3 hover:bg-gray-50/50 transition-colors border-b border-gray-50 cursor-pointer ${selected ? "bg-gray-50/50" : ""
+                                    }`}
+                                  onClick={(e) => {
+                                    if (selectedCount > 0) {
+                                      toggleItem(parent.id, e);
+                                    } else {
+                                      toggleRecurringExpand(parent.id);
+                                    }
+                                  }}
+                                >
+                                  <div className="w-5" onClick={(e) => e.stopPropagation()}>
+                                    <Checkbox checked={selected} onCheckedChange={() => toggleItem(parent.id)} />
+                                  </div>
+
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-2">
+                                      <ChevronRight className={`h-3 w-3 text-gray-400 transition-transform shrink-0 ${isExpanded ? "rotate-90" : ""}`} />
+                                      <p className="text-[13px] font-medium text-gray-900 truncate">{parent.name}</p>
+                                      {isCancelled ? (
+                                        <span className="text-[10px] font-medium text-red-500 bg-red-50 px-1.5 py-0.5 rounded-full flex-shrink-0 flex items-center gap-0.5">
+                                          <Ban className="h-2.5 w-2.5" />
+                                          Cancelled
+                                        </span>
+                                      ) : (
+                                        <span className="text-[10px] font-medium text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded-full flex-shrink-0">
+                                          {formatIntervalLabel(parent.recurring_interval || "monthly")} &middot; {occurrences.length} payments
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="w-24">
+                                    {category ? (
+                                      <span
+                                        className="text-[10px] font-medium px-1.5 py-0.5 rounded-full inline-block"
+                                        style={{ backgroundColor: `${category.color}15`, color: category.color }}
+                                      >
+                                        {category.name}
+                                      </span>
+                                    ) : (
+                                      <span className="text-[11px] text-gray-300">-</span>
+                                    )}
+                                  </div>
+
+                                  <p className="text-[13px] font-semibold text-gray-900 tabular-nums w-16 text-right">
+                                    {formatCurrency(parent.amount)}
+                                  </p>
+
+                                  <p className="text-[12px] text-gray-400 w-16 text-right tabular-nums">
+                                    {formatDate(latestDate)}
+                                  </p>
+
+                                  <div className="w-8" onClick={(e) => e.stopPropagation()}>
+                                    <DropdownMenu>
+                                      <DropdownMenuTrigger asChild>
+                                        <Button variant="ghost" size="icon" className="h-7 w-7 text-gray-400 hover:text-gray-700">
+                                          <MoreHorizontal className="h-4 w-4" />
+                                        </Button>
+                                      </DropdownMenuTrigger>
+                                      <DropdownMenuContent align="end" className="min-w-[140px]">
+                                        <DropdownMenuItem onClick={() => { setSelectedExpense(parent); setIsModalOpen(true); }}>
+                                          <Pencil className="h-4 w-4 mr-2" />
+                                          Edit
+                                        </DropdownMenuItem>
+                                        {!isCancelled && (
+                                          <DropdownMenuItem
+                                            className="text-red-600 focus:text-red-600"
+                                            onClick={() => setCancelTarget(parent)}
+                                          >
+                                            <Ban className="h-4 w-4 mr-2" />
+                                            Cancel Recurring
+                                          </DropdownMenuItem>
+                                        )}
+                                        {isCancelled && (
+                                          <DropdownMenuItem onClick={() => handleUndoCancel(parent.id)}>
+                                            <RefreshCw className="h-4 w-4 mr-2" />
+                                            Reactivate
+                                          </DropdownMenuItem>
+                                        )}
+                                        <DropdownMenuItem
+                                          className="text-red-600 focus:text-red-600"
+                                          onClick={() => setDeleteConfirmId(item.id)}
+                                        >
+                                          <Trash2 className="h-4 w-4 mr-2" />
+                                          Delete
+                                        </DropdownMenuItem>
+                                      </DropdownMenuContent>
+                                    </DropdownMenu>
+                                  </div>
                                 </div>
-                              </div>
 
-                              <div className="w-24">
-                                {category ? (
-                                  <span
-                                    className="text-[10px] font-medium px-1.5 py-0.5 rounded-full inline-block"
-                                    style={{ backgroundColor: `${category.color}15`, color: category.color }}
-                                  >
-                                    {category.name}
-                                  </span>
-                                ) : (
-                                  <span className="text-[11px] text-gray-300">-</span>
+                                {/* Expanded occurrences */}
+                                {isExpanded && (
+                                  <div className="bg-gray-50/50 border-b border-gray-100">
+                                    {occurrences.map((occ) => {
+                                      const isPaid = occ.date <= today;
+                                      return (
+                                        <div key={occ.id} className="flex items-center gap-4 pl-14 pr-5 py-2 text-xs">
+                                          <span className="text-gray-400 w-6 text-right tabular-nums">#{occ._occurrenceNumber}</span>
+                                          <span className="text-gray-600 w-24">{formatDate(occ.date)}</span>
+                                          <span className="text-gray-900 font-medium tabular-nums">{formatCurrency(occ.amount)}</span>
+                                          <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full ${isPaid ? "bg-emerald-50 text-emerald-600" : "bg-gray-100 text-gray-500"
+                                            }`}>
+                                            {isPaid ? "Paid" : "Upcoming"}
+                                          </span>
+                                        </div>
+                                      );
+                                    })}
+                                    <div className="flex items-center gap-4 pl-14 pr-5 py-2 text-xs border-t border-gray-100">
+                                      <span className="text-gray-400 w-6" />
+                                      <span className="text-gray-500 font-medium w-24">Total</span>
+                                      <span className="text-gray-900 font-semibold tabular-nums">{formatCurrency(totalAmount)}</span>
+                                    </div>
+                                  </div>
                                 )}
                               </div>
+                            );
+                          })}
+                        </div>
+                      )}
 
-                              <p className="text-[13px] font-semibold text-gray-900 tabular-nums w-16 text-right">
-                                {formatCurrency(parent.amount)}
-                              </p>
+                      {/* One-time payments by month */}
+                      {oneTimeByMonth.map((group, groupIndex) => (
+                        <div key={group.key}>
+                          <div className={`px-5 pb-1 ${(groupIndex > 0 || recurringGroups.length > 0) ? "pt-3" : "pt-2"}`}>
+                            <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">{group.label}</span>
+                          </div>
+                          {group.items.map((item) => {
+                            const category = categories.find(c => c.id === item.category_id);
+                            const selected = isSelected(item.id);
+                            return (
+                              <div
+                                key={item.id}
+                                className={`grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-3 hover:bg-gray-50/50 transition-colors border-b border-gray-50 last:border-b-0 cursor-pointer ${selected ? "bg-gray-50/50" : ""
+                                  }`}
+                                onClick={(e) => {
+                                  if (selectedCount > 0) {
+                                    toggleItem(item.id, e);
+                                  } else {
+                                    setSelectedExpense(item);
+                                    setIsModalOpen(true);
+                                  }
+                                }}
+                              >
+                                <div className="w-5" onClick={(e) => e.stopPropagation()}>
+                                  <Checkbox checked={selected} onCheckedChange={() => toggleItem(item.id)} />
+                                </div>
 
-                              <p className="text-[12px] text-gray-400 w-16 text-right tabular-nums">
-                                {formatDate(latestDate)}
-                              </p>
+                                <div className="min-w-0">
+                                  <p className="text-[13px] font-medium text-gray-900 truncate">{item.name}</p>
+                                </div>
 
-                              <div className="w-8" onClick={(e) => e.stopPropagation()}>
-                                <DropdownMenu>
-                                  <DropdownMenuTrigger asChild>
-                                    <Button variant="ghost" size="icon" className="h-7 w-7 text-gray-400 hover:text-gray-700">
-                                      <MoreHorizontal className="h-4 w-4" />
-                                    </Button>
-                                  </DropdownMenuTrigger>
-                                  <DropdownMenuContent align="end" className="min-w-[140px]">
-                                    <DropdownMenuItem onClick={() => { setSelectedExpense(parent); setIsModalOpen(true); }}>
-                                      <Pencil className="h-4 w-4 mr-2" />
-                                      Edit
-                                    </DropdownMenuItem>
-                                    {!isCancelled && (
+                                <div className="w-24">
+                                  {category ? (
+                                    <span
+                                      className="text-[10px] font-medium px-1.5 py-0.5 rounded-full inline-block"
+                                      style={{ backgroundColor: `${category.color}15`, color: category.color }}
+                                    >
+                                      {category.name}
+                                    </span>
+                                  ) : (
+                                    <span className="text-[11px] text-gray-300">-</span>
+                                  )}
+                                </div>
+
+                                <p className="text-[13px] font-semibold text-gray-900 tabular-nums w-16 text-right">
+                                  {formatCurrency(item.amount)}
+                                </p>
+
+                                <p className="text-[12px] text-gray-400 w-16 text-right tabular-nums">
+                                  {formatDate(item.date)}
+                                </p>
+
+                                <div className="w-8" onClick={(e) => e.stopPropagation()}>
+                                  <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                      <Button variant="ghost" size="icon" className="h-7 w-7 text-gray-400 hover:text-gray-700">
+                                        <MoreHorizontal className="h-4 w-4" />
+                                      </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end" className="min-w-[140px]">
+                                      <DropdownMenuItem onClick={() => { setSelectedExpense(item); setIsModalOpen(true); }}>
+                                        <Pencil className="h-4 w-4 mr-2" />
+                                        Edit
+                                      </DropdownMenuItem>
                                       <DropdownMenuItem
                                         className="text-red-600 focus:text-red-600"
-                                        onClick={() => setCancelTarget(parent)}
+                                        onClick={() => handleDelete(item.id)}
                                       >
-                                        <Ban className="h-4 w-4 mr-2" />
-                                        Cancel Recurring
+                                        <Trash2 className="h-4 w-4 mr-2" />
+                                        Delete
                                       </DropdownMenuItem>
-                                    )}
-                                    {isCancelled && (
-                                      <DropdownMenuItem onClick={() => handleUndoCancel(parent.id)}>
-                                        <RefreshCw className="h-4 w-4 mr-2" />
-                                        Reactivate
-                                      </DropdownMenuItem>
-                                    )}
-                                    <DropdownMenuItem
-                                      className="text-red-600 focus:text-red-600"
-                                      onClick={() => handleDelete(parent.id)}
-                                    >
-                                      <Trash2 className="h-4 w-4 mr-2" />
-                                      Delete
-                                    </DropdownMenuItem>
-                                  </DropdownMenuContent>
-                                </DropdownMenu>
-                              </div>
-                            </div>
-
-                            {/* Expanded occurrences */}
-                            {isExpanded && (
-                              <div className="bg-gray-50/50 border-b border-gray-100">
-                                {occurrences.map((occ) => {
-                                  const isPaid = occ.date <= today;
-                                  return (
-                                    <div key={occ.id} className="flex items-center gap-4 pl-14 pr-5 py-2 text-xs">
-                                      <span className="text-gray-400 w-6 text-right tabular-nums">#{occ._occurrenceNumber}</span>
-                                      <span className="text-gray-600 w-24">{formatDate(occ.date)}</span>
-                                      <span className="text-gray-900 font-medium tabular-nums">{formatCurrency(occ.amount)}</span>
-                                      <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full ${
-                                        isPaid ? "bg-emerald-50 text-emerald-600" : "bg-gray-100 text-gray-500"
-                                      }`}>
-                                        {isPaid ? "Paid" : "Upcoming"}
-                                      </span>
-                                    </div>
-                                  );
-                                })}
-                                <div className="flex items-center gap-4 pl-14 pr-5 py-2 text-xs border-t border-gray-100">
-                                  <span className="text-gray-400 w-6" />
-                                  <span className="text-gray-500 font-medium w-24">Total</span>
-                                  <span className="text-gray-900 font-semibold tabular-nums">{formatCurrency(totalAmount)}</span>
+                                    </DropdownMenuContent>
+                                  </DropdownMenu>
                                 </div>
                               </div>
-                            )}
-                          </div>
-                        );
-                      })}
+                            );
+                          })}
+                        </div>
+                      ))}
                     </div>
-                  )}
-
-                  {/* One-time payments by month */}
-                  {oneTimeByMonth.map((group, groupIndex) => (
-                    <div key={group.key}>
-                      <div className={`px-5 pb-1 ${(groupIndex > 0 || recurringGroups.length > 0) ? "pt-3" : "pt-2"}`}>
-                        <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">{group.label}</span>
-                      </div>
-                      {group.items.map((item) => {
-                        const category = categories.find(c => c.id === item.category_id);
-                        const selected = isSelected(item.id);
-                        return (
-                          <div
-                            key={item.id}
-                            className={`grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-3 hover:bg-gray-50/50 transition-colors border-b border-gray-50 last:border-b-0 cursor-pointer ${
-                              selected ? "bg-gray-50/50" : ""
-                            }`}
-                            onClick={(e) => {
-                              if (selectedCount > 0) {
-                                toggleItem(item.id, e);
-                              } else {
-                                setSelectedExpense(item);
-                                setIsModalOpen(true);
-                              }
-                            }}
-                          >
-                            <div className="w-5" onClick={(e) => e.stopPropagation()}>
-                              <Checkbox checked={selected} onCheckedChange={() => toggleItem(item.id)} />
-                            </div>
-
-                            <div className="min-w-0">
-                              <p className="text-[13px] font-medium text-gray-900 truncate">{item.name}</p>
-                            </div>
-
-                            <div className="w-24">
-                              {category ? (
-                                <span
-                                  className="text-[10px] font-medium px-1.5 py-0.5 rounded-full inline-block"
-                                  style={{ backgroundColor: `${category.color}15`, color: category.color }}
-                                >
-                                  {category.name}
-                                </span>
-                              ) : (
-                                <span className="text-[11px] text-gray-300">-</span>
-                              )}
-                            </div>
-
-                            <p className="text-[13px] font-semibold text-gray-900 tabular-nums w-16 text-right">
-                              {formatCurrency(item.amount)}
-                            </p>
-
-                            <p className="text-[12px] text-gray-400 w-16 text-right tabular-nums">
-                              {formatDate(item.date)}
-                            </p>
-
-                            <div className="w-8" onClick={(e) => e.stopPropagation()}>
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button variant="ghost" size="icon" className="h-7 w-7 text-gray-400 hover:text-gray-700">
-                                    <MoreHorizontal className="h-4 w-4" />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="min-w-[140px]">
-                                  <DropdownMenuItem onClick={() => { setSelectedExpense(item); setIsModalOpen(true); }}>
-                                    <Pencil className="h-4 w-4 mr-2" />
-                                    Edit
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem
-                                    className="text-red-600 focus:text-red-600"
-                                    onClick={() => handleDelete(item.id)}
-                                  >
-                                    <Trash2 className="h-4 w-4 mr-2" />
-                                    Delete
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ))}
-                  </div>
-                </>
-              )}
+                  </>
+                )}
               </div>
             </>
           )}
@@ -939,6 +931,26 @@ export default function ExpensesPage() {
           onClearSelection={clearSelection}
           formatCurrency={formatCurrency}
         />
+
+        <AlertDialog open={!!deleteConfirmId} onOpenChange={(open) => { if (!open) setDeleteConfirmId(null); }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete expense</AlertDialogTitle>
+              <AlertDialogDescription>
+                Are you sure you want to delete this expense? This action cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-red-600 hover:bg-red-700 text-white"
+                onClick={() => deleteConfirmId && handleDelete(deleteConfirmId)}
+              >
+                Delete
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </PageContent>
     </PageLayout>
   );

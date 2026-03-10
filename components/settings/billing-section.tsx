@@ -1,25 +1,11 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-
-import { apiFetch } from "@/lib/api-client";
-import { Loader2, CreditCard } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { PRICING, IS_BETA } from "@/lib/pricing";
-import { createClient } from "@/lib/supabase/client";
+import { useProjectTeamFull } from "@/hooks/use-project-team";
 
 interface BillingSectionProps {
   projectId: string;
-}
-
-interface TeamMember {
-  id: string;
-  user_id: string;
-  email: string;
-  role: string;
-  user_type: string;
-  role_tier: string;
-  is_owner: boolean;
-  joined_at: string;
 }
 
 export function BillingSection({ projectId }: BillingSectionProps) {
@@ -87,7 +73,7 @@ export function BillingSection({ projectId }: BillingSectionProps) {
   const membersList = members.filter(m => m.role_tier === 'member' && !m.is_owner);
   const guests = members.filter(m => m.role_tier === 'guest');
 
-  if (loading) {
+  if (isLoading) {
     return (
       <div className="flex items-center justify-center py-12">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -109,7 +95,7 @@ export function BillingSection({ projectId }: BillingSectionProps) {
       {/* Current Plan */}
       <div className="py-6">
         <div className="flex gap-8">
-          <div className="w-44 flex-shrink-0 pt-0.5">
+          <div className="w-44 shrink-0 pt-0.5">
             <h3 className="text-sm font-medium text-foreground">Current Plan</h3>
             <p className="text-xs text-muted-foreground mt-1">
               Your current subscription
@@ -132,7 +118,7 @@ export function BillingSection({ projectId }: BillingSectionProps) {
       {/* Usage */}
       <div className="py-6">
         <div className="flex gap-8">
-          <div className="w-44 flex-shrink-0 pt-0.5">
+          <div className="w-44 shrink-0 pt-0.5">
             <h3 className="text-sm font-medium text-foreground">Usage</h3>
             <p className="text-xs text-muted-foreground mt-1">
               Current seat usage

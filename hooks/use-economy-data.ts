@@ -2,8 +2,13 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { tokenCall } from "@/lib/axios";
-import { getBackendUrl } from "@/lib/api-client";
+import { apiFetch } from "@/lib/api-client";
 import { EconomyOverview, FreelancerWalletSummary, PayoutLineWithDetails } from "@/lib/types/economy.types";
+import {
+  getEconomyCacheKey,
+  getCachedEconomyData,
+  setCachedEconomyData,
+} from "@/lib/economy/cache";
 
 export type PayoutTab = "approvals" | "payout_queue" | "history";
 
@@ -49,10 +54,10 @@ interface UseEconomyDataReturn {
   loading: boolean;
   actionLoading: boolean;
 
-  loadIncome: () => Promise<void>;
-  loadExpenses: () => Promise<void>;
+  loadIncome: () => Promise<Income[]>;
+  loadExpenses: () => Promise<Expense[]>;
   loadPayoutLines: (tab: PayoutTab) => Promise<void>;
-  loadWalletPayoutLines: () => Promise<void>;
+  loadWalletPayoutLines: () => Promise<PayoutLineWithDetails[]>;
   deleteIncome: (id: string) => Promise<boolean>;
   deleteExpense: (id: string) => Promise<boolean>;
   approvePayouts: (ids: string[]) => Promise<boolean>;
@@ -74,88 +79,121 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
 
-  const loadIncome = useCallback(async () => {
-    if (!projectId) return;
+  const loadIncome = useCallback(async (): Promise<Income[]> => {
+    if (!projectId) return [];
     try {
       const { data } = await tokenCall.get(`/projects/${projectId}/economy/income`);
       const incomeData = data?.data?.income || data?.income || [];
       setIncome(incomeData);
+      return incomeData;
     } catch (error) {
       console.error('Error loading income:', error);
       setIncome([]);
+      return [];
     }
   }, [projectId]);
 
-  const loadExpenses = useCallback(async () => {
-    if (!projectId) return;
+  const loadExpenses = useCallback(async (): Promise<Expense[]> => {
+    if (!projectId) return [];
     try {
       const { data } = await tokenCall.get(`/projects/${projectId}/economy/expenses`);
       const expensesData = data?.data?.expenses || data?.expenses || [];
       setExpenses(expensesData);
+      return expensesData;
     } catch (error) {
       console.error('Error loading expenses:', error);
       setExpenses([]);
+      return [];
     }
   }, [projectId]);
 
-  const loadOverview = useCallback(async () => {
-    if (!projectId) return;
+  const loadOverview = useCallback(async (): Promise<{ overview?: EconomyOverview; wallet?: FreelancerWalletSummary }> => {
+    if (!projectId) return {};
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      const res = await fetch(`${baseUrl}/projects/${projectId}/economy/overview`, {
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          'Content-Type': 'application/json',
-        },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.view_type === "admin") setOverview(data.overview);
-        else setWallet(data.wallet);
+      const url = `/api/projects/${projectId}/economy/overview`;
+      const res = await apiFetch(url, { credentials: "include", cache: "no-store" });
+      const text = await res.text();
+      console.log("[My Earnings] overview:", { url, ok: res.ok, status: res.status, bodyLength: text?.length });
+      const data = (() => {
+        try {
+          return text ? JSON.parse(text) : {};
+        } catch {
+          return {};
+        }
+      })();
+      console.log("[My Earnings] overview data:", { view_type: data?.view_type, hasWallet: !!data?.wallet, hasOverview: !!data?.overview });
+      if (!res.ok) {
+        return {};
       }
+
+      if (data.view_type === "admin") {
+        setOverview(data.overview);
+        return { overview: data.overview };
+      }
+
+      let wallet: FreelancerWalletSummary | null = data.wallet ?? null;
+
+      // For freelancer view, adjust wallet totals by subtracting any withdrawals
+      // so that Total Lifetime Paid / Available Balance reflect withdrawals
+      // even after a full page refresh.
+      if (wallet) {
+        try {
+          const txRes = await apiFetch(`/api/wallet/transactions?t=${Date.now()}`, { cache: "no-store" });
+          if (txRes.ok) {
+            const txJson = await txRes.json().catch(() => ({}));
+            const txList = Array.isArray(txJson.transactions) ? txJson.transactions : [];
+            const totalWithdrawn = txList
+              .filter((t: any) => (t.type === "withdrawal"))
+              .filter((t: any) => {
+                const status = (t.status ?? "").toString().toLowerCase();
+                return status !== "failed" && status !== "canceled";
+              })
+              .reduce((sum: number, t: any) => {
+                const amount = typeof t.amount === "number" ? t.amount : Number(t.amount) || 0;
+                return sum + Math.max(0, amount);
+              }, 0);
+
+            wallet = {
+              ...wallet,
+              total_lifetime_paid: Math.max(0, (wallet.total_lifetime_paid ?? 0) - totalWithdrawn),
+            };
+          }
+        } catch (e) {
+          console.error("Error adjusting wallet with withdrawals:", e);
+        }
+      }
+
+      setWallet(wallet);
+      return { wallet: wallet ?? undefined };
     } catch (e) {
       console.error("Error loading overview:", e);
+      return {};
     }
   }, [projectId]);
 
-  const loadPayoutCounts = useCallback(async () => {
-    if (!projectId) return;
+  const loadPayoutCounts = useCallback(async (): Promise<{ pendingApprovalsCount: number; pendingPayoutsCount: number }> => {
+    if (!projectId) return { pendingApprovalsCount: 0, pendingPayoutsCount: 0 };
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
       const [approvalRes, payoutRes] = await Promise.all([
-        fetch(`${baseUrl}/projects/${projectId}/economy/payout-lines?status=pending_approval&limit=1`, {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            'Content-Type': 'application/json',
-          },
-        }),
-        fetch(`${baseUrl}/projects/${projectId}/economy/payout-lines?status=approved_unpaid&limit=1`, {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            'Content-Type': 'application/json',
-          },
-        })
+        apiFetch(`/api/projects/${projectId}/economy/payout-lines?status=pending_approval&limit=1`, { credentials: "include" }),
+        apiFetch(`/api/projects/${projectId}/economy/payout-lines?status=approved_unpaid&limit=1`, { credentials: "include" }),
       ]);
+      let pendingApprovalsCount = 0;
+      let pendingPayoutsCount = 0;
       if (approvalRes.ok) {
         const data = await approvalRes.json();
-        setPendingApprovalsCount(data.total || data.payout_lines?.length || 0);
+        pendingApprovalsCount = data.total || data.payout_lines?.length || 0;
+        setPendingApprovalsCount(pendingApprovalsCount);
       }
       if (payoutRes.ok) {
         const data = await payoutRes.json();
-        setPendingPayoutsCount(data.total || data.payout_lines?.length || 0);
+        pendingPayoutsCount = data.total || data.payout_lines?.length || 0;
+        setPendingPayoutsCount(pendingPayoutsCount);
       }
+      return { pendingApprovalsCount, pendingPayoutsCount };
     } catch (e) {
       console.error("Error loading payout counts:", e);
+      return { pendingApprovalsCount: 0, pendingPayoutsCount: 0 };
     }
   }, [projectId]);
 
@@ -167,20 +205,9 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
       history: "denied,paid,link_sent"
     };
     try {
-      const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-      const headers = {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        "Content-Type": "application/json",
-      };
-
-      // Backend runs generate-recurring in background when payout-lines are requested; no need to block here
-      const res = await fetch(
-        `${baseUrl}/projects/${projectId}/economy/payout-lines?status=${statusMap[tab]}&limit=100`,
-        { headers, credentials: "include" }
+      const res = await apiFetch(
+        `/api/projects/${projectId}/economy/payout-lines?status=${statusMap[tab]}&limit=100`,
+        { credentials: "include" }
       );
       if (res.ok) {
         const data = await res.json();
@@ -191,70 +218,110 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
     }
   }, [projectId]);
 
-  const loadWalletPayoutLines = useCallback(async () => {
-    if (!projectId || !userId) return;
+  const loadWalletPayoutLines = useCallback(async (): Promise<PayoutLineWithDetails[]> => {
+    if (!projectId || !userId) return [];
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      const res = await fetch(`${baseUrl}/projects/${projectId}/economy/payout-lines?freelancer_user_id=${userId}&limit=100`, {
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          'Content-Type': 'application/json',
-        },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setWalletPayoutLines(data.payout_lines || []);
-      }
+      const url = `/api/projects/${projectId}/economy/payout-lines?freelancer_user_id=${userId}&limit=100&_t=${Date.now()}`;
+      const res = await apiFetch(url, { credentials: "include", cache: "no-store" });
+      const text = await res.text();
+      console.log("[My Earnings] payout-lines:", { url: url.split("?")[0], ok: res.ok, status: res.status, bodyLength: text?.length });
+      const data = (() => {
+        try {
+          return text ? JSON.parse(text) : {};
+        } catch {
+          return {};
+        }
+      })();
+      const raw = data?.payout_lines ?? data?.data?.payout_lines;
+      const lines = Array.isArray(raw) ? raw : [];
+      console.log("[My Earnings] payout-lines parsed:", { keys: data ? Object.keys(data) : [], rawIsArray: Array.isArray(raw), linesCount: lines.length, firstLine: lines[0] });
+      setWalletPayoutLines(lines);
+      return lines;
     } catch (e) {
       console.error("Error loading wallet payout lines:", e);
+      return [];
     }
   }, [projectId, userId]);
 
-  const loadCompletedVideos = useCallback(async () => {
-    if (!projectId || !userId) return;
+  const loadCompletedVideos = useCallback(async (): Promise<any[]> => {
+    if (!projectId || !userId) return [];
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      try {
-        const res = await fetch(`${baseUrl}/projects/${projectId}/videos/completed?userId=${userId}`, {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            'Content-Type': 'application/json',
-          },
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          setCompletedVideos(data.videos || []);
-          return;
-        }
-      } catch (apiError) {
-        console.error("Error loading completed videos:", apiError);
+      const url = `/api/projects/${projectId}/videos/completed?userId=${userId}&_t=${Date.now()}`;
+      const res = await apiFetch(url, { credentials: "include", cache: "no-store" });
+      const text = await res.text();
+      console.log("[My Earnings] completed videos:", { url: url.split("?")[0], ok: res.ok, status: res.status, bodyLength: text?.length });
+      if (!res.ok) {
+        setCompletedVideos([]);
+        return [];
       }
-
-      setCompletedVideos([]);
+      const data = (() => {
+        try {
+          return text ? JSON.parse(text) : {};
+        } catch {
+          return {};
+        }
+      })();
+      const raw = data?.videos ?? data?.data?.videos;
+      const videos = Array.isArray(raw) ? raw : [];
+      console.log("[My Earnings] completed videos parsed:", { keys: data ? Object.keys(data) : [], rawIsArray: Array.isArray(raw), videosCount: videos.length, firstVideo: videos[0] });
+      setCompletedVideos(videos);
+      return videos;
     } catch (e) {
       console.error("Error loading completed videos:", e);
       setCompletedVideos([]);
+      return [];
     }
   }, [projectId, userId]);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (background = false) => {
     if (!projectId) return;
-    setLoading(true);
-    await Promise.all([loadOverview(), loadIncome(), loadExpenses(), loadPayoutCounts()]);
+    console.log("[My Earnings] refresh:", { projectId, userId, hasUserId: !!userId });
+    if (!background) setLoading(true);
+    const cacheKey = getEconomyCacheKey({
+      projectId,
+      view: userId ? "freelancer" : "admin",
+      userId,
+    });
+    const isWalletOnly = Boolean(userId);
+    if (isWalletOnly) {
+      const [overviewResult, walletLines, videos] = await Promise.all([
+        loadOverview(),
+        loadWalletPayoutLines(),
+        loadCompletedVideos(),
+      ]);
+      setCachedEconomyData(cacheKey, {
+        overview: overviewResult?.overview ?? null,
+        wallet: overviewResult?.wallet ?? null,
+        income: [],
+        expenses: [],
+        payoutLines: [],
+        walletPayoutLines: walletLines,
+        completedVideos: videos,
+        pendingApprovalsCount: 0,
+        pendingPayoutsCount: 0,
+      });
+    } else {
+      const [overviewResult, incomeData, expensesData, counts] = await Promise.all([
+        loadOverview(),
+        loadIncome(),
+        loadExpenses(),
+        loadPayoutCounts(),
+      ]);
+      loadCompletedVideos().catch(() => {});
+      setCachedEconomyData(cacheKey, {
+        overview: overviewResult?.overview ?? null,
+        wallet: overviewResult?.wallet ?? null,
+        income: incomeData,
+        expenses: expensesData,
+        payoutLines: [],
+        walletPayoutLines: [],
+        completedVideos: [],
+        pendingApprovalsCount: counts.pendingApprovalsCount,
+        pendingPayoutsCount: counts.pendingPayoutsCount,
+      });
+    }
     setLoading(false);
-    loadCompletedVideos().catch(() => { });
-  }, [loadOverview, loadIncome, loadExpenses, loadPayoutCounts, loadCompletedVideos, projectId]);
+  }, [loadOverview, loadIncome, loadExpenses, loadPayoutCounts, loadWalletPayoutLines, loadCompletedVideos, projectId, userId]);
 
   const deleteIncome = useCallback(async (id: string): Promise<boolean> => {
     if (!projectId) return false;
@@ -283,19 +350,10 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
   const approvePayouts = useCallback(async (ids: string[]): Promise<boolean> => {
     setActionLoading(true);
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      const res = await fetch(`${baseUrl}/projects/${projectId}/economy/payout-lines/approve`, {
+      const res = await apiFetch(`/api/projects/${projectId}/economy/payout-lines/approve`, {
         method: "POST",
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ payout_line_ids: ids })
+        credentials: "include",
+        body: JSON.stringify({ payout_line_ids: ids }),
       });
       if (res.ok) {
         await Promise.all([loadOverview(), loadPayoutCounts()]);
@@ -310,19 +368,10 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
   const denyPayouts = useCallback(async (ids: string[]): Promise<boolean> => {
     setActionLoading(true);
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      const res = await fetch(`${baseUrl}/projects/${projectId}/economy/payout-lines/deny`, {
+      const res = await apiFetch(`/api/projects/${projectId}/economy/payout-lines/deny`, {
         method: "POST",
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ payout_line_ids: ids })
+        credentials: "include",
+        body: JSON.stringify({ payout_line_ids: ids }),
       });
       if (res.ok) {
         await Promise.all([loadOverview(), loadPayoutCounts()]);
@@ -337,19 +386,10 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
   const executePayouts = useCallback(async (ids: string[]): Promise<boolean> => {
     setActionLoading(true);
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      const res = await fetch(`${baseUrl}/projects/${projectId}/economy/payout-lines/payout`, {
+      const res = await apiFetch(`/api/projects/${projectId}/economy/payout-lines/payout`, {
         method: "POST",
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ payout_line_ids: ids })
+        credentials: "include",
+        body: JSON.stringify({ payout_line_ids: ids }),
       });
       if (res.ok) {
         await Promise.all([loadOverview(), loadPayoutCounts()]);
@@ -362,10 +402,41 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
   }, [projectId, loadOverview, loadPayoutCounts]);
 
   useEffect(() => {
-    if (projectId) {
-      refresh();
+    if (!projectId) return;
+    const cacheKey = getEconomyCacheKey({
+      projectId,
+      view: userId ? "freelancer" : "admin",
+      userId,
+    });
+    const cached = getCachedEconomyData<{
+      income: Income[];
+      expenses: Expense[];
+      overview: EconomyOverview | null;
+      wallet: FreelancerWalletSummary | null;
+      payoutLines: PayoutLineWithDetails[];
+      walletPayoutLines: PayoutLineWithDetails[];
+      completedVideos: any[];
+      pendingApprovalsCount: number;
+      pendingPayoutsCount: number;
+    }>(cacheKey);
+    if (cached) {
+      setIncome(cached.income ?? []);
+      setExpenses(cached.expenses ?? []);
+      setOverview(cached.overview ?? null);
+      setWallet(cached.wallet ?? null);
+      setPayoutLines(cached.payoutLines ?? []);
+      setWalletPayoutLines(cached.walletPayoutLines ?? []);
+      setCompletedVideos(cached.completedVideos ?? []);
+      setPendingApprovalsCount(cached.pendingApprovalsCount ?? 0);
+      setPendingPayoutsCount(cached.pendingPayoutsCount ?? 0);
+      setLoading(false);
+      // Always trigger a background refresh so wallet/payout data does not stay stale
+      // when new payouts are added after the initial cache was written.
+      refresh(true);
+      return;
     }
-  }, [projectId]);
+    refresh();
+  }, [projectId, userId, refresh]);
 
   return {
     income,

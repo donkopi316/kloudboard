@@ -5,6 +5,7 @@ import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 import { Analytics } from "@vercel/analytics/react";
 import { ConsoleFilter } from "@/components/console-filter";
+import { Providers } from "./providers";
 
 const inter = Inter({ subsets: ["latin"] });
 

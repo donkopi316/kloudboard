@@ -24,18 +24,23 @@ import {
   isDocumentHidden,
   showChatBrowserNotification,
 } from "@/lib/notifications/browser-notifications";
-import { normalCall } from "@/lib/axios";
 import type { NotificationPreferences } from "@/lib/types/notification-preferences.types";
+import { useNotificationPreferences } from "@/hooks/use-notification-preferences";
 import { useChannelPermissions } from "@/hooks/use-channel-permissions";
 import type { ChannelPermissionKey } from "@/lib/permissions/chat-channel-permissions";
+import {
+  getMessagesCacheKey,
+  getCachedMessages,
+  setCachedMessages,
+} from "@/lib/chat/cache";
 
 interface TeamMember {
   id: string;
   user_id: string;
   email?: string;
-  role?: string;
+  role?: string | null;
   is_owner?: boolean;
-  full_name?: string;
+  full_name?: string | null;
   avatar_url?: string | null;
 }
 
@@ -77,9 +82,9 @@ export function RoomView({
   const typingTimeoutRef = useRef<Map<string, NodeJS.Timeout>>(new Map());
   const realtimeChannelRef = useRef<any>(null);
   const pendingOptimisticIdsRef = useRef<string[]>([]);
-  const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
+  const { data: preferences } = useNotificationPreferences(userId);
   const preferencesRef = useRef<NotificationPreferences | null>(null);
-  preferencesRef.current = preferences;
+  preferencesRef.current = preferences ?? null;
   const { toast } = useToast();
   const router = useRouter();
   const supabase = createClient();
@@ -89,6 +94,8 @@ export function RoomView({
   const [isAtBottom, setIsAtBottom] = useState(true);
   const [newMessageCount, setNewMessageCount] = useState(0);
   const { addTask } = useTasks(userId);
+  const loadMessagesInFlightRef = useRef(false);
+  const loadMessagesRef = useRef<(() => Promise<void>) | null>(null);
 
   const globalCanForChannel = useCallback(
     (key: ChannelPermissionKey) => can(key),
@@ -110,7 +117,7 @@ export function RoomView({
         .select("id, column_id")
         .eq("project_id", projectId)
         .eq("video_number", cardNumber)
-        .single();
+        .maybeSingle();
 
       if (error || !video) {
         toast({
@@ -157,7 +164,8 @@ export function RoomView({
 
   const loadMessages = useCallback(async () => {
     if (!channel) return;
-
+    if (loadMessagesInFlightRef.current) return;
+    loadMessagesInFlightRef.current = true;
     setLoading(true);
     try {
       const { data, error } = await supabase
@@ -182,6 +190,12 @@ export function RoomView({
       });
 
       setMessages(enrichedMessages);
+
+      const cacheKey = getMessagesCacheKey({
+        projectId,
+        channelId: channel.id,
+      });
+      setCachedMessages(cacheKey, enrichedMessages);
 
       // Mark as read - these may fail if tables don't exist yet, that's OK
       try {
@@ -217,6 +231,7 @@ export function RoomView({
         variant: "destructive",
       });
     } finally {
+      loadMessagesInFlightRef.current = false;
       setLoading(false);
     }
   }, [channel, supabase, teamMembers, userId, toast]);
@@ -242,27 +257,200 @@ export function RoomView({
     );
   }, [teamMembers]);
 
+  loadMessagesRef.current = loadMessages;
+
   useEffect(() => {
-    const loadPreferences = async () => {
-      try {
-        const res = await normalCall.get("/notifications/preferences");
-        if (res.status === 200 && res.data?.preferences) {
-          setPreferences(res.data.preferences);
-        } else {
-          setPreferences(null);
+    if (!channel) {
+      setMessages([]);
+      pendingOptimisticIdsRef.current = [];
+      return;
+    }
+
+    pendingOptimisticIdsRef.current = [];
+    const cacheKey = getMessagesCacheKey({
+      projectId,
+      channelId: channel.id,
+    });
+    const cached = getCachedMessages(cacheKey);
+    if (cached) {
+      setMessages(cached);
+      setLoading(false);
+    }
+    loadMessagesRef.current?.();
+  }, [channel?.id, projectId]);
+
+  // Re-enrich messages when teamMembers updates (names/avatars can arrive late or change).
+  // IMPORTANT: only depend on teamMembers to avoid setState -> effect -> setState loops.
+  useEffect(() => {
+    if (teamMembers.length === 0 || messages.length === 0) return;
+
+    // Only consider messages for which we actually have a team member to enrich from.
+    const hasEnrichable = messages.some((m) => {
+      const member = teamMembers.find((tm) => tm.user_id === m.user_id);
+      if (!member) return false;
+      return m.user_name === "Unknown User" || !m.user_avatar_url;
+    });
+    if (!hasEnrichable) return;
+
+    setMessages((prev) =>
+      prev.map((msg) => {
+        const member = teamMembers.find((tm) => tm.user_id === msg.user_id);
+        if (!member) return msg;
+        const nextAvatar = member.avatar_url || undefined;
+        const nextName =
+          member.full_name ||
+          member.email?.split("@")[0] ||
+          msg.user_name ||
+          "Unknown User";
+
+        // If nothing actually changes for this message, return it as-is to minimize churn.
+        if (
+          msg.user_name === nextName &&
+          msg.user_email === member.email &&
+          msg.user_role === member.role &&
+          msg.user_avatar_url === nextAvatar
+        ) {
+          return msg;
         }
-      } catch {
-        setPreferences(null);
-      }
-    };
-    loadPreferences();
-  }, []);
+
+        return {
+          ...msg,
+          user_name: nextName,
+          user_email: member.email ?? msg.user_email,
+          user_role: member.role ?? msg.user_role,
+          user_avatar_url: nextAvatar,
+        };
+      })
+    );
+  }, [teamMembers]);
 
   useEffect(() => {
     if (!channel) return;
 
-    const messageSubscription = supabase
-      .channel(`rocketchat_messages_${channel.id}`)
+    const handleIncomingMessage = (baseMessage: ChannelMessageWithUser) => {
+      const newMessage = baseMessage;
+
+      if (newMessage.parent_id) {
+        // Thread reply: play sound when chat_audio_replies is on (no main-feed toast)
+        if (newMessage.user_id !== userId) {
+          const currentUserMembership = channel.members?.find((m: { user_id?: string }) => m.user_id === userId);
+          const isStarredChannel = currentUserMembership?.is_starred === true;
+          const messageContext = {
+            isDirectMessage: channel.type === "dm",
+            isMentioned: false,
+            isReply: true,
+            isStarredChannel,
+            isOwnMessage: false,
+          };
+          const prefs = preferencesRef.current;
+          if (
+            prefs &&
+            hasAnyChatSoundEnabled(prefs) &&
+            shouldPlayChatAudio(messageContext, prefs)
+          ) {
+            playChatSound(prefs, { forChat: true });
+          }
+        }
+        return;
+      }
+
+      const member = teamMembers.find(tm => tm.user_id === newMessage.user_id);
+      const enrichedMessage: ChannelMessageWithUser = {
+        ...newMessage,
+        user_name:
+          member?.full_name || member?.email?.split("@")[0] || "Unknown User",
+        user_email: member?.email,
+        user_role: member?.role || undefined,
+        user_avatar_url: member?.avatar_url || undefined,
+      };
+
+      const isOwnMessage = newMessage.user_id === userId;
+      setMessages((prev) => {
+        // If we already have this message id, don't add a duplicate (handles both broadcast + postgres_changes).
+        if (prev.some((m) => m.id === enrichedMessage.id)) {
+          // For our own optimistic message, replace the temporary entry if still present.
+          if (isOwnMessage) {
+            return prev.map((m) => (m.id === enrichedMessage.id ? enrichedMessage : m));
+          }
+          return prev;
+        }
+
+        const toRemove = isOwnMessage ? pendingOptimisticIdsRef.current.shift() : undefined;
+        if (toRemove) {
+          return prev.filter((m) => m.id !== toRemove).concat(enrichedMessage);
+        }
+        return [...prev, enrichedMessage];
+      });
+
+      if (newMessage.user_id === userId) {
+        // Own messages always scroll to bottom
+        setTimeout(() => {
+          messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+        }, 100);
+        setNewMessageCount(0);
+      } else {
+        const el = scrollContainerRef.current;
+        const atBottom = el ? Math.abs(el.scrollTop) < 50 : true;
+        if (atBottom) {
+          setTimeout(() => {
+            messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+          }, 100);
+        } else {
+          setNewMessageCount(prev => prev + 1);
+        }
+      }
+
+      if (newMessage.user_id !== userId) {
+        const senderName = member?.full_name || member?.email?.split("@")[0] || "Someone";
+        const channelName = channel.name || (channel.type === "dm" ? "Direct Message" : "Channel");
+        const content = (newMessage.content as string) || "";
+        const hasAttachments = Array.isArray(newMessage.attachments) && newMessage.attachments.length > 0;
+        const title = channel.type === "dm" ? "New Direct Message" : "New Message";
+        const description =
+          channel.type === "dm"
+            ? hasAttachments
+              ? `${senderName} sent you an attachment`
+              : `${senderName}: ${truncateMessage(content)}`
+            : hasAttachments
+              ? `${senderName} sent an attachment in #${channelName}`
+              : `${senderName} in #${channelName}: ${truncateMessage(content)}`;
+        const prefs = preferencesRef.current;
+        const chatDesktopEnabled = prefs?.chat_desktop_enabled !== false;
+        const showNative = chatDesktopEnabled && isDocumentHidden();
+        if (showNative) {
+          showChatBrowserNotification(title, description);
+        } else {
+          toast({ title, description });
+        }
+        const currentUserMembership = channel.members?.find((m: { user_id?: string }) => m.user_id === userId);
+        const isStarredChannel = currentUserMembership?.is_starred === true;
+        const messageContext = {
+          isDirectMessage: channel.type === "dm",
+          isMentioned: false,
+          isReply: false,
+          isStarredChannel,
+          isOwnMessage: false,
+        };
+        if (
+          prefs &&
+          hasAnyChatSoundEnabled(prefs) &&
+          shouldPlayChatAudio(messageContext, prefs)
+        ) {
+          playChatSound(prefs, { forChat: true });
+        }
+        void Promise.resolve(
+          supabase
+            .from("channel_members")
+            .update({ last_read_at: new Date().toISOString() })
+            .eq("channel_id", channel.id)
+            .eq("user_id", userId)
+        ).catch(() => { }); // Ignore if table doesn't exist
+      }
+    };
+
+    // Consolidated realtime channel for messages and broadcast
+    const unifiedChannel = supabase
+      .channel(`chat_room_${channel.id}`)
       .on(
         "postgres_changes",
         {
@@ -272,116 +460,7 @@ export function RoomView({
           filter: `channel_id=eq.${channel.id}`,
         },
         (payload) => {
-          const newMessage = payload.new as ChannelMessageWithUser;
-
-          if (newMessage.parent_id) {
-            // Thread reply: play sound when chat_audio_replies is on (no main-feed toast)
-            if (newMessage.user_id !== userId) {
-              const currentUserMembership = channel.members?.find((m: { user_id?: string }) => m.user_id === userId);
-              const isStarredChannel = currentUserMembership?.is_starred === true;
-              const messageContext = {
-                isDirectMessage: channel.type === "dm",
-                isMentioned: false,
-                isReply: true,
-                isStarredChannel,
-                isOwnMessage: false,
-              };
-              const prefs = preferencesRef.current;
-              if (
-                prefs &&
-                hasAnyChatSoundEnabled(prefs) &&
-                shouldPlayChatAudio(messageContext, prefs)
-              ) {
-                playChatSound(prefs, { forChat: true });
-              }
-            }
-            return;
-          }
-
-          const member = teamMembers.find(tm => tm.user_id === newMessage.user_id);
-          const enrichedMessage = {
-            ...newMessage,
-            user_name: member?.full_name || member?.email?.split('@')[0] || "Unknown User",
-            user_email: member?.email,
-            user_role: member?.role,
-            user_avatar_url: member?.avatar_url || undefined,
-          };
-
-          // If this is our message, replace the matching optimistic message to avoid duplicate
-          const isOwnMessage = newMessage.user_id === userId;
-          setMessages((prev) => {
-            const toRemove = isOwnMessage ? pendingOptimisticIdsRef.current.shift() : undefined;
-            if (toRemove) {
-              return prev.filter((m) => m.id !== toRemove).concat(enrichedMessage);
-            }
-            return [...prev, enrichedMessage];
-          });
-
-          if (newMessage.user_id === userId) {
-            // Own messages always scroll to bottom
-            setTimeout(() => {
-              messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-            }, 100);
-            setNewMessageCount(0);
-          } else {
-            const el = scrollContainerRef.current;
-            const atBottom = el ? Math.abs(el.scrollTop) < 50 : true;
-            if (atBottom) {
-              setTimeout(() => {
-                messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-              }, 100);
-            } else {
-              setNewMessageCount(prev => prev + 1);
-            }
-          }
-
-          if (newMessage.user_id !== userId) {
-            const senderName = member?.full_name || member?.email?.split("@")[0] || "Someone";
-            const channelName = channel.name || (channel.type === "dm" ? "Direct Message" : "Channel");
-            const content = (newMessage.content as string) || "";
-            const hasAttachments = Array.isArray(newMessage.attachments) && newMessage.attachments.length > 0;
-            const title = channel.type === "dm" ? "New Direct Message" : "New Message";
-            const description =
-              channel.type === "dm"
-                ? hasAttachments
-                  ? `${senderName} sent you an attachment`
-                  : `${senderName}: ${truncateMessage(content)}`
-                : hasAttachments
-                  ? `${senderName} sent an attachment in #${channelName}`
-                  : `${senderName} in #${channelName}: ${truncateMessage(content)}`;
-            const prefs = preferencesRef.current;
-            const chatDesktopEnabled = prefs?.chat_desktop_enabled !== false;
-            const showNative = chatDesktopEnabled && isDocumentHidden();
-            if (showNative) {
-              showChatBrowserNotification(title, description);
-            } else {
-              toast({ title, description });
-            }
-            const currentUserMembership = channel.members?.find((m: { user_id?: string }) => m.user_id === userId);
-            const isStarredChannel = currentUserMembership?.is_starred === true;
-            const messageContext = {
-              isDirectMessage: channel.type === "dm",
-              isMentioned: false,
-              isReply: false,
-              isStarredChannel,
-              isOwnMessage: false,
-            };
-            if (
-              prefs &&
-              hasAnyChatSoundEnabled(prefs) &&
-              shouldPlayChatAudio(messageContext, prefs)
-            ) {
-              console.log("[Sound] RoomView: playing (new message in channel)");
-              playChatSound(prefs, { forChat: true });
-            }
-            void Promise.resolve(
-              supabase
-                .from("channel_members")
-                .update({ last_read_at: new Date().toISOString() })
-                .eq("channel_id", channel.id)
-                .eq("user_id", userId)
-            ).catch(() => { }); // Ignore if table doesn't exist
-          }
+          handleIncomingMessage(payload.new as ChannelMessageWithUser);
         }
       )
       .on(
@@ -418,10 +497,43 @@ export function RoomView({
           setMessages(prev => prev.filter(msg => msg.id !== deletedMessage.id));
         }
       )
-      .subscribe();
+      .subscribe((status, err) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.error('Message subscription error:', err);
+          toast({ title: "Connection issue", description: "Chat may not update in real-time. Try refreshing.", variant: "destructive" });
+        }
+      });
+
+    // Also subscribe to fast broadcast channel used by the backend for new messages.
+    const broadcastChannel = supabase
+      .channel(`channel:${channel.id}`)
+      .on("broadcast", { event: "message" }, (payload: any) => {
+        const p = payload?.payload;
+        if (!p || !p.message_id) return;
+        const base: ChannelMessageWithUser = {
+          id: p.message_id,
+          channel_id: p.channel_id ?? channel.id,
+          user_id: p.user_id,
+          content: p.content,
+          parent_id: p.parent_id ?? null,
+          is_edited: Boolean(p.is_edited),
+          is_deleted: Boolean(p.is_deleted),
+          created_at: p.created_at,
+          updated_at: p.created_at,
+          attachments: p.attachments,
+        };
+        handleIncomingMessage(base);
+      })
+      .subscribe((status, err) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.error('Broadcast subscription error:', err);
+          toast({ title: "Connection issue", description: "Chat may not update in real-time. Try refreshing.", variant: "destructive" });
+        }
+      });
 
     return () => {
-      messageSubscription.unsubscribe();
+      unifiedChannel.unsubscribe();
+      broadcastChannel.unsubscribe();
     };
   }, [channel, supabase, teamMembers, userId]);
 
@@ -461,7 +573,11 @@ export function RoomView({
           }
         }
       })
-      .subscribe();
+      .subscribe((status, err) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.error('Typing subscription error:', err);
+        }
+      });
 
     return () => {
       typingChannel.unsubscribe();
@@ -470,7 +586,7 @@ export function RoomView({
       typingTimeoutRef.current.clear();
       setTypingUsers([]);
     };
-  }, [channel, supabase, userId]);
+  }, [channel, supabase, teamMembers, userId]);
 
   const handleTyping = useCallback(() => {
     if (!channel || !realtimeChannelRef.current) return;
@@ -516,7 +632,7 @@ export function RoomView({
     stopTyping();
 
     const trimmed = content.trim();
-    const tempId = `opt-${Date.now()}`;
+    const tempId = `opt-${crypto.randomUUID()}`;
     const now = new Date().toISOString();
     const currentUser = teamMembers.find((m) => m.user_id === userId);
     const optimisticMessage: ChannelMessageWithUser = {
@@ -531,7 +647,8 @@ export function RoomView({
       updated_at: now,
       user_name: currentUserName,
       user_email: currentUser?.email,
-      user_role: currentUser?.role,
+      user_role: currentUser?.role || undefined,
+      user_avatar_url: currentUser?.avatar_url ?? undefined,
     };
 
     pendingOptimisticIdsRef.current.push(tempId);
@@ -753,7 +870,11 @@ export function RoomView({
           onClose={() => setThreadMessage(null)}
           userId={userId}
           projectId={projectId}
-          teamMembers={teamMembers}
+          teamMembers={teamMembers.map((m) => ({
+            ...m,
+            role: m.role || undefined,
+            full_name: m.full_name || undefined,
+          }))}
         />
       )}
 

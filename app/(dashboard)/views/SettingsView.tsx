@@ -2,7 +2,7 @@
 
 export const dynamic = "force-dynamic";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
@@ -18,6 +18,7 @@ import { useAuth } from "@/contexts/auth-context";
 export default function SettingsPage() {
   const [currentProject, setCurrentProject] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const hasLoadedRef = useRef(false);
   const router = useRouter();
   const supabase = createClient();
   const searchParams = useSearchParams();
@@ -52,6 +53,10 @@ export default function SettingsPage() {
         }
         return;
       }
+      if (hasLoadedRef.current) {
+        return;
+      }
+      hasLoadedRef.current = true;
       await loadProjectData();
     }
     if (!authLoading) {

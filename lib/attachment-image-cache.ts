@@ -2,7 +2,7 @@
  * In-memory cache for attachment image object URLs so repeat views (card thumbnail,
  * expanded view, attachments tab) show instantly without re-fetching.
  */
-const MAX_ENTRIES = 30;
+const MAX_ENTRIES = 200;
 const keyOrder: string[] = [];
 const cache = new Map<string, string>();
 

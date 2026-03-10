@@ -33,7 +33,7 @@ function saveTasksToStorage(userId: string, tasks: Task[]) {
   if (typeof window === "undefined" || !userId) return;
   try {
     localStorage.setItem(getStorageKey(userId), JSON.stringify(tasks));
-  } catch {}
+  } catch { }
 }
 
 let nextId = 1;
@@ -85,7 +85,7 @@ export function TasksProvider({
   // One-time cleanup of old shared localStorage key
   useEffect(() => {
     if (typeof window === "undefined") return;
-    try { localStorage.removeItem("kloud_current_user_tasks"); } catch {}
+    try { localStorage.removeItem("kloud_current_user_tasks"); } catch { }
   }, []);
 
   // Load tasks when userId is available
@@ -117,7 +117,7 @@ export function TasksProvider({
             setTasks(parsed);
             nextId = getNextId(parsed);
           }
-        } catch {}
+        } catch { }
       }
     };
     window.addEventListener("storage", onStorage);

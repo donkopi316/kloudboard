@@ -46,7 +46,9 @@ export async function PATCH(
       user = cookieUser;
     }
 
-    const { data: project } = await supabase
+    const serviceClient = createServiceClient();
+
+    const { data: project } = await serviceClient
       .from("projects")
       .select("user_id")
       .eq("id", projectId)
@@ -60,7 +62,7 @@ export async function PATCH(
     }
 
     const isOwner = project.user_id === user.id;
-    const { data: membership } = await supabase
+    const { data: membership } = await serviceClient
       .from("project_members")
       .select("id")
       .eq("project_id", projectId)
@@ -76,10 +78,23 @@ export async function PATCH(
       );
     }
 
+    const { data: existingTemplate } = await serviceClient
+      .from("video_templates")
+      .select("created_by, visibility")
+      .eq("id", templateId)
+      .eq("project_id", projectId)
+      .maybeSingle();
+
+    const vis = (existingTemplate?.visibility ?? "private").toLowerCase();
+    if (vis === "private" && existingTemplate?.created_by !== user.id) {
+      return NextResponse.json(
+        { error: "Only the template creator can update this template" },
+        { status: 403 }
+      );
+    }
+
     const body = await request.json();
     const { name, description, checklist_items } = body;
-
-    const serviceClient = createServiceClient();
 
     const updateData: any = {};
     if (name !== undefined) updateData.name = name?.trim();
@@ -189,7 +204,9 @@ export async function DELETE(
       user = cookieUser;
     }
 
-    const { data: project } = await supabase
+    const serviceClient = createServiceClient();
+
+    const { data: project } = await serviceClient
       .from("projects")
       .select("user_id")
       .eq("id", projectId)
@@ -203,7 +220,7 @@ export async function DELETE(
     }
 
     const isOwner = project.user_id === user.id;
-    const { data: membership } = await supabase
+    const { data: membership } = await serviceClient
       .from("project_members")
       .select("id")
       .eq("project_id", projectId)
@@ -219,7 +236,20 @@ export async function DELETE(
       );
     }
 
-    const serviceClient = createServiceClient();
+    const { data: existingTemplate } = await serviceClient
+      .from("video_templates")
+      .select("created_by, visibility")
+      .eq("id", templateId)
+      .eq("project_id", projectId)
+      .maybeSingle();
+
+    const vis = (existingTemplate?.visibility ?? "private").toLowerCase();
+    if (vis === "private" && existingTemplate?.created_by !== user.id) {
+      return NextResponse.json(
+        { error: "Only the template creator can delete this template" },
+        { status: 403 }
+      );
+    }
 
     const { error: deleteError } = await serviceClient
       .from("video_templates")

@@ -2,9 +2,8 @@
 
 export const dynamic = "force-dynamic";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Users, Crown, FolderOpen } from "lucide-react";
 import { MembersSkeleton } from "@/components/skeletons/account-skeleton";
@@ -43,8 +42,8 @@ export default function MembersOverviewPage() {
   const [memberProjects, setMemberProjects] = useState<MembershipProject[]>([]);
   const [totals, setTotals] = useState({ members: 0, guests: 0 });
   const router = useRouter();
-  const supabase = createClient();
-  const auth = useAuth();
+  const { user: authUser, loading: authLoading } = useAuth();
+  const { data, isLoading } = useAccountMembers();
 
   useEffect(() => {
     async function loadData() {
@@ -171,6 +170,8 @@ export default function MembersOverviewPage() {
     return <MembersSkeleton />;
   }
 
+  const { ownedProjects, memberProjects, totals } = data;
+
   function getInitials(email: string, name?: string) {
     if (name) return name.substring(0, 2).toUpperCase();
     return email.substring(0, 2).toUpperCase();
@@ -273,9 +274,8 @@ export default function MembersOverviewPage() {
                   {project.members.map((member, idx) => (
                     <div
                       key={member.id}
-                      className={`flex items-center justify-between px-5 py-2.5 ${
-                        idx < project.members.length - 1 ? 'border-b border-gray-100' : ''
-                      }`}
+                      className={`flex items-center justify-between px-5 py-2.5 ${idx < project.members.length - 1 ? 'border-b border-gray-100' : ''
+                        }`}
                     >
                       <div className="flex items-center gap-3">
                         <Avatar className="h-7 w-7">
@@ -305,9 +305,8 @@ export default function MembersOverviewPage() {
             {memberProjects.map((project, idx) => (
               <div
                 key={project.project_id}
-                className={`flex items-center justify-between px-5 py-3 ${
-                  idx < memberProjects.length - 1 ? 'border-b border-gray-100' : ''
-                }`}
+                className={`flex items-center justify-between px-5 py-3 ${idx < memberProjects.length - 1 ? 'border-b border-gray-100' : ''
+                  }`}
               >
                 <div className="flex items-center gap-2.5">
                   <FolderOpen className="h-4 w-4 text-gray-400" />

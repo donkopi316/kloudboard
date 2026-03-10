@@ -4,7 +4,10 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { DriveToolbar } from "@/components/drive/drive-toolbar";
-import { DriveSidebar, type DriveSection } from "@/components/drive/drive-sidebar";
+import {
+  DriveSidebar,
+  type DriveSection,
+} from "@/components/drive/drive-sidebar";
 import { DriveContent } from "@/components/drive/drive-content";
 import { UploadModal } from "@/components/drive/upload-modal";
 import { useProjectUploads } from "@/contexts/upload-context";
@@ -32,6 +35,8 @@ import { StorageLimitBanner, StorageBlockedModal } from "@/components/storage";
 import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api-client";
 import { useToast } from "@/hooks/use-toast";
+import { DriveUploadShell } from "@/components/drive/drive-upload-shell";
+import { useProjectPermissions } from "@/hooks/use-project-permissions";
 
 export default function DrivePage() {
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
@@ -62,6 +67,9 @@ export default function DrivePage() {
   const currentProjectId = projectId || getProjectId();
   const { completedCount, isUploading } = useProjectUploads(currentProjectId);
   const { recentFiles, addRecent } = useDriveRecentFiles(currentProjectId);
+  const { can } = useProjectPermissions(currentProjectId);
+  const canUpload = !!currentProjectId && can("drive_upload_files");
+  const canCreateFolder = !!currentProjectId && can("drive_create_folders");
 
   useEffect(() => {
     console.log('[Drive] Upload tracking state:', {
@@ -333,8 +341,9 @@ export default function DrivePage() {
   };
 
   return (
-    <PageLayout>
-      <PageNavbar
+    <DriveUploadShell>
+      <PageLayout>
+        <PageNavbar
         title="Drive"
         actions={
           <div className="relative w-80">
@@ -363,8 +372,8 @@ export default function DrivePage() {
           <DriveSidebar
             activeSection={activeSection}
             onSectionChange={setActiveSection}
-            onUpload={() => setUploadModalOpen(true)}
-            onCreateFolder={() => setCreateFolderModalOpen(true)}
+            onUpload={canUpload ? () => setUploadModalOpen(true) : undefined}
+            onCreateFolder={canCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
             recentFiles={recentFiles}
             onOpenRecentFile={handleOpenRecentFile}
           />
@@ -441,8 +450,8 @@ export default function DrivePage() {
               onSortOrderChange={setSortOrder}
               selectedCount={selectedItems.size}
               onClearSelection={handleClearSelection}
-              onUpload={() => setUploadModalOpen(true)}
-              onCreateFolder={() => setCreateFolderModalOpen(true)}
+              onUpload={canUpload ? () => setUploadModalOpen(true) : undefined}
+              onCreateFolder={canCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
             />
 
             <DriveContent
@@ -454,8 +463,8 @@ export default function DrivePage() {
               onSelectAll={handleSelectAll}
               onOpenFolder={(folder) => setCurrentFolder(folder.id)}
               onPreviewFile={handlePreviewFile}
-              onUpload={() => setUploadModalOpen(true)}
-              onCreateFolder={() => setCreateFolderModalOpen(true)}
+              onUpload={canUpload ? () => setUploadModalOpen(true) : undefined}
+              onCreateFolder={canCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
               onStar={handleStar}
             />
           </main>
@@ -506,6 +515,7 @@ export default function DrivePage() {
           }}
         />
       )}
-    </PageLayout>
+      </PageLayout>
+    </DriveUploadShell>
   );
 }

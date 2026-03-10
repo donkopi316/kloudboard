@@ -247,6 +247,7 @@ import {
   Trash2,
   Reply,
   MessageSquareText,
+  MessageSquareText,
   Smile,
   Copy,
   Pin,
@@ -262,10 +263,9 @@ import {
   ListTodo,
   Clock,
   Mail,
-  Hash,
-  ChevronRight,
-  ChevronDown,
-  X,
+  MessageSquare,
+  Globe,
+  Circle,
 } from "lucide-react";
 import { SaveToDriveModal } from "@/components/drive/save-to-drive-modal";
 import { AddToBoardModal } from "@/components/chat/add-to-board-modal";
@@ -310,7 +310,7 @@ const attachmentsCache = new Map<
     promise?: Promise<Record<string, string>>;
   }
 >();
-const ATTACHMENTS_CACHE_TTL = 30000;
+const ATTACHMENTS_CACHE_TTL = 60000;
 
 async function fetchChannelAttachments(
   projectId: string,
@@ -625,14 +625,24 @@ function MessageContent({
   if (isAttachment) {
     const fileName = content.replace("📎 ", "");
     const isImage = /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(fileName);
-    const imageUrl = attachmentUrls[messageId] || null;
+    const directUrl = attachmentUrls[messageId] || null;
 
     if (isImage) {
+      // Prefer the proxied URL (handles private B2 + CORS), using the
+      // direct attachment URL when we have it. If we don't yet have the
+      // direct URL (older messages / cache miss), fall back to the
+      // per-message image endpoint which resolves the attachment on demand.
+      const imageUrl = directUrl
+        ? `/api/chat/proxy-attachment?projectId=${encodeURIComponent(
+          projectId,
+        )}&url=${encodeURIComponent(directUrl)}`
+        : `/api/projects/${projectId}/chat/channels/${channelId}/attachments/${messageId}/image`;
+
       return (
         <ImageAttachment
           fileName={fileName}
           imageUrl={imageUrl}
-          isLoading={Object.keys(attachmentUrls).length === 0}
+          isLoading={!directUrl && Object.keys(attachmentUrls).length === 0}
         />
       );
     }
@@ -727,9 +737,8 @@ function ProfileAvailabilitySummary({ availability }: { availability?: Record<st
           return (
             <div
               key={key}
-              className={`flex items-center justify-between py-0.5 text-[11px] ${
-                enabled ? "text-gray-500" : "text-gray-300"
-              }`}
+              className={`flex items-center justify-between py-0.5 text-[11px] ${enabled ? "text-gray-500" : "text-gray-300"
+                }`}
             >
               <span className="w-7 font-medium">{label}</span>
               <span>
@@ -854,7 +863,10 @@ const reactionsCache = new Map<
   string,
   { data: ReactionGroup[]; timestamp: number }
 >();
-const CACHE_TTL = 30000;
+const CACHE_TTL = 60000;
+
+// Debounce window for rapid reaction toggles on the same message/emoji
+const REACTION_DEBOUNCE_MS = 250;
 
 const bulkReactionsCache = new Map<
   string,
@@ -912,9 +924,6 @@ export function MessageList({
   messagesEndRef,
   isOnline = () => false,
   getUserPresence = () => undefined,
-  channelCan = () => true,
-  channelName,
-  lastReadAt,
 }: MessageListProps) {
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [bulkReactions, setBulkReactions] = useState<
@@ -1005,17 +1014,40 @@ export function MessageList({
 
     if (!channelId) return;
 
-    const cacheKey = `${channelId}-${messages.length}-${messages.map((m) => m.id).join(",")}`;
+    const cacheKey = channelId;
     const cached = bulkReactionsCache.get(cacheKey);
+    const now = Date.now();
 
-    if (cached && Date.now() - cached.timestamp < 5000) {
+    // Find message IDs that don't have cached metadata yet
+    const uncachedMessageIds = messages.filter((m) => {
+      const msgCache = reactionsCache.get(`${channelId}-${m.id}`);
+      return !msgCache || now - msgCache.timestamp > CACHE_TTL;
+    }).map((m) => m.id);
+
+    // If we have a valid bulk cache and no new uncached messages, use cached data
+    if (cached && now - cached.timestamp < CACHE_TTL && uncachedMessageIds.length === 0) {
       setBulkReactions(cached.data);
+      return;
+    }
+
+    // If no uncached messages but bulk cache is stale, still skip refetch if per-message caches are valid
+    if (uncachedMessageIds.length === 0) {
+      // Build reactions from per-message cache
+      const cachedReactions: Record<string, ReactionGroup[]> = {};
+      messages.forEach((m) => {
+        const msgCache = reactionsCache.get(`${channelId}-${m.id}`);
+        if (msgCache) {
+          cachedReactions[m.id] = msgCache.data;
+        }
+      });
+      setBulkReactions((prev) => ({ ...prev, ...cachedReactions }));
       return;
     }
 
     const fetchBulkReactions = async () => {
       try {
-        const messageIds = messages.map((m) => m.id).join(",");
+        // Only fetch metadata for uncached message IDs
+        const messageIds = uncachedMessageIds.join(",");
         const response = await apiFetch(
           `/api/projects/${projectId}/chat/channels/${channelId}/messages/bulk-metadata?message_ids=${messageIds}`,
         );
@@ -1023,13 +1055,19 @@ export function MessageList({
           const data = await response.json();
           const reactions = data.reactions || {};
           const threads = data.threads || {};
-          setBulkReactions(reactions);
-          setBulkThreads(threads);
+
+          // Merge new reactions with existing state
+          setBulkReactions((prev) => ({ ...prev, ...reactions }));
+          setBulkThreads((prev) => ({ ...prev, ...threads }));
+
+          // Update bulk cache with merged data
+          const mergedReactions = { ...(cached?.data || {}), ...reactions };
           bulkReactionsCache.set(cacheKey, {
-            data: reactions,
+            data: mergedReactions,
             timestamp: Date.now(),
           });
 
+          // Update per-message caches
           Object.entries(reactions).forEach(([msgId, reactionData]) => {
             reactionsCache.set(`${channelId}-${msgId}`, {
               data: reactionData as ReactionGroup[],
@@ -1189,48 +1227,48 @@ export function MessageList({
           : -1;
 
         return messages.map((message, index) => {
-        const previousMessage = index > 0 ? messages[index - 1] : null;
-        const showDateDivider = shouldShowDateDivider(message, previousMessage);
-        const isSequential = isMessageSequential(message, previousMessage);
+          const previousMessage = index > 0 ? messages[index - 1] : null;
+          const showDateDivider = shouldShowDateDivider(message, previousMessage);
+          const isSequential = isMessageSequential(message, previousMessage);
 
-        return (
-          <div key={message.id} id={`msg-${message.id}`}>
-            {showDateDivider && (
-              <DateDivider date={new Date(message.created_at)} onJumpToDate={handleJumpToDate} />
-            )}
-            {index === firstUnreadIndex && (
-              <div className="flex items-center -mx-5 py-2">
-                <div className="flex-1 h-px bg-red-400" />
-                <span className="mx-3 text-[11px] font-semibold text-red-500 uppercase tracking-wide">New</span>
-                <div className="flex-1 h-px bg-red-400" />
-              </div>
-            )}
-            <MessageItem
-              message={message}
-              isSequential={isSequential}
-              isOwnMessage={message.user_id === userId}
-              userId={userId}
-              projectId={projectId}
-              onEdit={onEditMessage}
-              onDelete={onDeleteMessage}
-              onReplyInThread={onReplyInThread}
-              onCreateTask={onCreateTask}
-              onCardClick={onCardClick}
-              teamMembers={teamMembers}
-              initialReactions={bulkReactions[message.id] || []}
-              attachmentUrls={attachmentUrls}
-              isPinned={pinnedMessageIds.has(message.id)}
-              onPinChange={refreshPinnedMessages}
-              threadInfo={bulkThreads[message.id]}
-              isOnline={isOnline}
-              getUserPresence={getUserPresence}
-              channelCan={channelCan}
-              isEditing={editingMessageId === message.id}
-              onEditingChange={(editing) => setEditingMessageId(editing ? message.id : null)}
-            />
-          </div>
-        );
-      });
+          return (
+            <div key={message.id} id={`msg-${message.id}`}>
+              {showDateDivider && (
+                <DateDivider date={new Date(message.created_at)} onJumpToDate={handleJumpToDate} />
+              )}
+              {index === firstUnreadIndex && (
+                <div className="flex items-center -mx-5 py-2">
+                  <div className="flex-1 h-px bg-red-400" />
+                  <span className="mx-3 text-[11px] font-semibold text-red-500 uppercase tracking-wide">New</span>
+                  <div className="flex-1 h-px bg-red-400" />
+                </div>
+              )}
+              <MessageItem
+                message={message}
+                isSequential={isSequential}
+                isOwnMessage={message.user_id === userId}
+                userId={userId}
+                projectId={projectId}
+                onEdit={onEditMessage}
+                onDelete={onDeleteMessage}
+                onReplyInThread={onReplyInThread}
+                onCreateTask={onCreateTask}
+                onCardClick={onCardClick}
+                teamMembers={teamMembers}
+                initialReactions={bulkReactions[message.id] || []}
+                attachmentUrls={attachmentUrls}
+                isPinned={pinnedMessageIds.has(message.id)}
+                onPinChange={refreshPinnedMessages}
+                threadInfo={bulkThreads[message.id]}
+                isOnline={isOnline}
+                getUserPresence={getUserPresence}
+                channelCan={channelCan}
+                isEditing={editingMessageId === message.id}
+                onEditingChange={(editing) => setEditingMessageId(editing ? message.id : null)}
+              />
+            </div>
+          );
+        });
       })()}
       {messagesEndRef && <div ref={messagesEndRef} />}
     </div>
@@ -1311,6 +1349,11 @@ function MessageItem({
   const [addedToBoard, setAddedToBoard] = useState<string | null>(null);
   const { toast } = useToast();
 
+  // Track the last time we sent a reaction toggle for each emoji on this message
+  const [lastReactionSentAt, setLastReactionSentAt] = useState<
+    Record<string, number>
+  >({});
+
   useEffect(() => {
     setIsPinned(initialIsPinned);
   }, [initialIsPinned]);
@@ -1357,15 +1400,29 @@ function MessageItem({
         const response = await apiFetch(
           `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/reactions`,
         );
-        if (response.ok) {
-          const data = await response.json();
-          const grouped = data.grouped || [];
-          setReactions(grouped);
+        if (!response.ok) {
+          return;
+        }
+        const data = await response.json();
+        const grouped = (data.grouped || []) as ReactionGroup[];
+        // If we have local optimistic state that is newer than the server cache,
+        // prefer the local version to avoid flicker.
+        setReactions((current) => {
+          const currentTotal = current.reduce(
+            (sum, r) => sum + r.count,
+            0,
+          );
+          const serverTotal = grouped.reduce(
+            (sum, r) => sum + r.count,
+            0,
+          );
+          const next = serverTotal >= currentTotal ? grouped : current;
           reactionsCache.set(cacheKey, {
-            data: grouped,
+            data: next,
             timestamp: Date.now(),
           });
-        }
+          return next;
+        });
       } catch (error) {
         console.error("Error fetching reactions:", error);
       }
@@ -1374,6 +1431,13 @@ function MessageItem({
   );
 
   const handleAddReaction = async (emoji: string) => {
+    const now = Date.now();
+    const lastSent = lastReactionSentAt[emoji];
+    if (lastSent && now - lastSent < REACTION_DEBOUNCE_MS) {
+      return;
+    }
+    setLastReactionSentAt((prev) => ({ ...prev, [emoji]: now }));
+
     const existingReaction = reactions.find(
       (r) => r.emoji === emoji && r.hasReacted,
     );
@@ -1422,6 +1486,8 @@ function MessageItem({
             description: error.error || "Failed to remove reaction",
             variant: "destructive",
           });
+          // On hard error, immediately resync from server
+          fetchReactions(true);
         }
       } else {
         const res = await apiFetch(
@@ -1440,9 +1506,9 @@ function MessageItem({
             description: error.error || "Failed to add reaction",
             variant: "destructive",
           });
+          fetchReactions(true);
         }
       }
-      fetchReactions(true);
     } catch (error) {
       console.error("Error toggling reaction:", error);
       toast({
@@ -1573,9 +1639,9 @@ function MessageItem({
   return (
     <div
       className={cn(
-        "group relative -mx-5 px-5 -mb-px",
-        isSequential ? "py-1.5" : "pt-2.5 pb-2",
-        isEditing ? "bg-blue-50/60 border-l-2 border-blue-400" : isMentioned ? "bg-yellow-50/60 border-l-2 border-yellow-400" : "hover:bg-gray-50",
+        "group relative -mx-2 px-2 rounded-md transition-colors",
+        isSequential ? "py-0.5" : "pt-3 pb-1 mt-1",
+        isMentioned ? "bg-yellow-50/60 border-l-2 border-yellow-400" : "hover:bg-black/[0.04]",
       )}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
@@ -1761,9 +1827,9 @@ function MessageItem({
               {threadInfo && threadInfo.reply_count > 0 && (() => {
                 const lastReplier = threadInfo.last_replier_name
                   ? teamMembers.find(m =>
-                      m.full_name === threadInfo.last_replier_name ||
-                      m.email?.split('@')[0] === threadInfo.last_replier_name
-                    )
+                    m.full_name === threadInfo.last_replier_name ||
+                    m.email?.split('@')[0] === threadInfo.last_replier_name
+                  )
                   : undefined;
                 const posterMember = teamMembers.find(m => m.user_id === message.user_id);
 
@@ -1800,13 +1866,6 @@ function MessageItem({
                     <span className="text-[13px] font-semibold text-blue-600 group-hover/thread:underline whitespace-nowrap">
                       {threadInfo.reply_count === 1 ? "1 reply" : `${threadInfo.reply_count} replies`}
                     </span>
-                    {threadInfo.last_reply_content && (
-                      <span className="text-[12px] text-muted-foreground truncate max-w-[200px]">
-                        {threadInfo.last_reply_content.length > 50
-                          ? threadInfo.last_reply_content.slice(0, 50) + "..."
-                          : threadInfo.last_reply_content}
-                      </span>
-                    )}
                     <span className="text-[12px] text-muted-foreground whitespace-nowrap hidden group-hover/thread:inline">
                       View thread
                     </span>
@@ -1827,7 +1886,7 @@ function MessageItem({
 
         <div
           className={cn(
-            "absolute top-0 right-5 bg-white border border-[#E4E7EB] rounded-lg shadow-md flex items-center p-0.5 gap-0 transition-all duration-100",
+            "absolute top-0 right-2 bg-white border border-[#E4E7EB] rounded-lg shadow-sm flex p-0.5 gap-0.5 transition-all duration-100",
             isHovered && !isEditing
               ? "opacity-100 scale-100"
               : "opacity-0 scale-95 pointer-events-none",
@@ -1856,6 +1915,22 @@ function MessageItem({
             open={reactionPickerOpen}
             onOpenChange={setReactionPickerOpen}
           >
+            <TooltipProvider delayDuration={200}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 text-gray-800"
+                    >
+                      <Smile className="h-4 w-4" />
+                    </Button>
+                  </PopoverTrigger>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="text-xs">Find another reaction</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
             <TooltipProvider delayDuration={200}>
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -1901,7 +1976,7 @@ function MessageItem({
           )}
 
           {/* More actions */}
-          <DropdownMenu open={moreMenuOpen} onOpenChange={setMoreMenuOpen}>
+          <DropdownMenu>
             <TooltipProvider delayDuration={200}>
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -1914,13 +1989,9 @@ function MessageItem({
                 <TooltipContent side="top" className="text-xs">More actions</TooltipContent>
               </Tooltip>
             </TooltipProvider>
-            <DropdownMenuContent align="end" className="w-52" onKeyDown={(e) => {
-              const key = e.key.toLowerCase();
-              if (key === 'c') { e.preventDefault(); navigator.clipboard.writeText(message.content); toast({ title: "Copied to clipboard" }); setMoreMenuOpen(false); }
-              if (key === 'p' && channelCan('chat_pin_messages')) { e.preventDefault(); handlePinMessage(); setMoreMenuOpen(false); }
-              if (key === 't') { e.preventDefault(); onCreateTask?.(message); setMoreMenuOpen(false); }
-              if (key === 'e' && isOwnMessage && !isAttachment) { e.preventDefault(); setIsEditing(true); setMoreMenuOpen(false); }
-            }}>
+            <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuLabel>Actions</DropdownMenuLabel>
+              <DropdownMenuGroup>
                 <DropdownMenuItem
                   onClick={() => { navigator.clipboard.writeText(message.content); toast({ title: "Copied to clipboard" }); }}
                 >
@@ -1934,8 +2005,7 @@ function MessageItem({
                     disabled={pinLoading}
                   >
                     <Pin className="h-4 w-4 mr-2 text-gray-400" />
-                    <span className="flex-1">{isPinned ? "Unpin message" : "Pin message"}</span>
-                    <kbd className="ml-auto text-[10px] font-medium text-gray-400 bg-gray-100 rounded px-1.5 py-0.5">P</kbd>
+                    {isPinned ? "Unpin message" : "Pin message"}
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuItem
@@ -1945,8 +2015,8 @@ function MessageItem({
                   <span className="flex-1">Create task</span>
                   <kbd className="ml-auto text-[10px] font-medium text-gray-400 bg-gray-100 rounded px-1.5 py-0.5">T</kbd>
                 </DropdownMenuItem>
-              {isAttachment && (
-                <>
+                {isAttachment && (
+                  <>
                     {isReviewableAttachment && attachmentUrl && (
                       <DropdownMenuItem onClick={() => setShowImageReview(true)}>
                         <MessageSquarePlus className="h-4 w-4 mr-2 text-gray-400" />
@@ -1988,24 +2058,30 @@ function MessageItem({
                         Loading attachment...
                       </DropdownMenuItem>
                     )}
-                </>
-              )}
-              {isOwnMessage && (
-                <DropdownMenuItem onClick={() => setIsEditing(true)}>
-                  <Edit2 className="h-4 w-4 mr-2 text-gray-400" />
-                  <span className="flex-1">Edit message</span>
-                  <kbd className="ml-auto text-[10px] font-medium text-gray-400 bg-gray-100 rounded px-1.5 py-0.5">E</kbd>
-                </DropdownMenuItem>
-              )}
-              {(isOwnMessage ? channelCan('chat_delete_own_messages') : channelCan('chat_delete_any_message')) && (
-                <DropdownMenuItem
-                  onClick={() => onDelete(message.id)}
-                  className="text-red-600 focus:text-red-600 focus:bg-red-50"
-                >
-                  <Trash2 className="h-4 w-4 mr-2" />
-                  Delete message
-                </DropdownMenuItem>
-              )}
+                  </>
+                )}
+                {(isOwnMessage || channelCan('chat_delete_any_message')) && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuGroup>
+                      {isOwnMessage && (
+                        <DropdownMenuItem onClick={() => setIsEditing(true)}>
+                          <Edit2 className="h-4 w-4 mr-2 text-gray-400" />
+                          Edit message
+                        </DropdownMenuItem>
+                      )}
+                      {(isOwnMessage ? channelCan('chat_delete_own_messages') : channelCan('chat_delete_any_message')) && (
+                        <DropdownMenuItem
+                          onClick={() => onDelete(message.id)}
+                          className="text-red-600 focus:text-red-600 focus:bg-red-50"
+                        >
+                          <Trash2 className="h-4 w-4 mr-2" />
+                          Delete message
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuGroup>
+                  </>
+                )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -2018,10 +2094,20 @@ function MessageItem({
             name: attachmentFileName,
             type: "file",
             mime_type: isImageAttachment ? "image/*" : "video/*",
-            url: attachmentUrl,
+            // For images, use the proxy URL for display (handles auth/CORS),
+            // but keep the original B2 URL as source for saving to Drive.
+            url: isImageAttachment
+              ? `/api/chat/proxy-attachment?projectId=${encodeURIComponent(
+                projectId,
+              )}&url=${encodeURIComponent(attachmentUrl)}`
+              : attachmentUrl,
+            sourceUrlForDrive: attachmentUrl,
           }}
           projectId={projectId}
           onClose={() => setShowImageReview(false)}
+          viewOnly={true}
+          channelId={message.channel_id}
+          messageId={message.id}
         />
       )}
 

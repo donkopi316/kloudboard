@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/contexts/auth-context";
 import { toast } from "@/hooks/use-toast";
+import { apiFetch } from "@/lib/api-client";
 import { truncateMessage } from "@/lib/notifications/chat-notification-service";
 import {
   shouldPlayInboxSound,
@@ -14,9 +15,9 @@ import {
   isDocumentHidden,
   showChatBrowserNotification,
 } from "@/lib/notifications/browser-notifications";
-import { normalCall } from "@/lib/axios";
 import { useActiveChatChannel } from "@/contexts/active-chat-channel-context";
 import type { NotificationPreferences } from "@/lib/types/notification-preferences.types";
+import { useNotificationPreferences } from "@/hooks/use-notification-preferences";
 
 /**
  * Listens for chat_inbox INSERTs and shows a toast when the current user
@@ -39,10 +40,12 @@ async function getSenderDisplayName(
 
   if (projectId) {
     try {
-      const teamRes = await normalCall.get<{
+      const teamRes = await apiFetch(`/api/projects/${projectId}/team`);
+      if (!teamRes.ok) throw new Error("Team fetch failed");
+      const data = (await teamRes.json()) as {
         members?: Array<{ user_id: string; full_name?: string | null; email?: string | null }>;
-      }>(`/projects/${projectId}/team-with-names`);
-      const members = teamRes.data?.members ?? [];
+      };
+      const members = data?.members ?? [];
       const sender = members.find((m) => m.user_id === senderUserId);
       if (sender) {
         const name = sender.full_name || sender.email?.split("@")[0];
@@ -85,25 +88,9 @@ export function ChatInboxToastListener() {
   const { activeChatChannelId } = useActiveChatChannel();
   const activeChatChannelIdRef = useRef<string | null>(null);
   activeChatChannelIdRef.current = activeChatChannelId;
-  const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
   const preferencesRef = useRef<NotificationPreferences | null>(null);
-  preferencesRef.current = preferences;
-
-  useEffect(() => {
-    const loadPreferences = async () => {
-      try {
-        const response = await normalCall.get("/notifications/preferences");
-        if (response.status === 200 && response.data?.preferences) {
-          setPreferences(response.data.preferences);
-        } else {
-          setPreferences(null);
-        }
-      } catch {
-        setPreferences(null);
-      }
-    };
-    loadPreferences();
-  }, []);
+  const { data: preferences } = useNotificationPreferences(user?.id ?? null);
+  preferencesRef.current = preferences ?? null;
 
   useEffect(() => {
     const userId = user?.id;

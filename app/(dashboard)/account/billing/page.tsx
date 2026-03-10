@@ -2,14 +2,13 @@
 
 export const dynamic = "force-dynamic";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Calendar, Users, Eye } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { BillingSkeleton } from "@/components/skeletons/account-skeleton";
-import { PRICING, calculateBilling } from "@/lib/pricing";
+import { PRICING } from "@/lib/pricing";
 import { useAuth } from "@/contexts/auth-context";
 
 interface BillingData {
@@ -33,14 +32,15 @@ const getDefaultBillingData = (): BillingData => ({
 });
 
 export default function BillingPage() {
-  const [user, setUser] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [subscriptionData, setSubscriptionData] = useState<any>(null);
-  const [billingData, setBillingData] = useState<BillingData | null>(null);
   const router = useRouter();
   const { toast } = useToast();
-  const supabase = createClient();
-  const auth = useAuth();
+  const { user: authUser, loading: authLoading } = useAuth();
+  const {
+    data: accountBilling,
+    isLoading,
+    isError,
+    error,
+  } = useAccountBilling();
 
   useEffect(() => {
     async function loadUser() {
@@ -112,8 +112,10 @@ export default function BillingPage() {
     return <BillingSkeleton />;
   }
 
-  const planType = subscriptionData?.subscription_plan || 'monthly';
-  const isActive = subscriptionData?.subscription_status === 'active';
+  const { subscriptionData, billingData } = accountBilling;
+
+  const planType = subscriptionData?.subscription_plan || "monthly";
+  const isActive = subscriptionData?.subscription_status === "active";
 
   return (
     <div className="space-y-8">

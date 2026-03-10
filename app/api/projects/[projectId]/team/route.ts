@@ -19,7 +19,7 @@ async function ensureProjectMember(projectId: string, request: NextRequest) {
       );
       const { data: { user: u }, error } = await client.auth.getUser(token);
       if (!error && u) user = u;
-    } catch {}
+    } catch { }
   }
   if (!user) {
     const { data: { user: cookieUser }, error } = await supabase.auth.getUser();

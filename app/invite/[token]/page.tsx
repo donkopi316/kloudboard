@@ -98,7 +98,7 @@ export default function InvitationPage({ params }: PageProps) {
             setStatus("accepted");
             if (data.project?.id) localStorage.setItem("selectedProjectId", data.project.id);
             if (inv.roleTier !== "guest") {
-              try { localStorage.setItem("showDiscordHighlight", "true"); } catch {}
+              try { localStorage.setItem("showDiscordHighlight", "true"); } catch { }
             }
             router.replace(`/invite/${inviteToken}`, { scroll: false });
             setTimeout(() => router.push("/dashboard"), 2000);
@@ -179,6 +179,7 @@ export default function InvitationPage({ params }: PageProps) {
     }
   }
 
+  /** Accept invitation when user is on the invite card (may open onboarding for freelancers). */
   async function handleAccept() {
     acceptTriggeredFromCardRef.current = true;
     const user = auth?.user;
@@ -198,16 +199,38 @@ export default function InvitationPage({ params }: PageProps) {
       return;
     }
 
+    await performAccept();
+  }
+
+  /** Accept invitation (API call + success state + redirect). Used from card or after onboarding. */
+  async function performAccept() {
     setAccepting(true);
     try {
       const response = await apiFetch(`/api/invitations/${token}/accept`, {
         method: "POST",
       });
 
-      const data = await response.json();
+      let data: any;
+      try {
+        data = await response.json();
+      } catch {
+        throw new Error("Invalid response from server");
+      }
 
       if (response.ok) {
+        if (!data || typeof data !== "object" || !data.project?.id) {
+          setStatus("error");
+          setErrorMessage("Invitation was accepted but the server returned an unexpected response. Please go to the dashboard.");
+          toast({
+            title: "Warning",
+            description: "Invitation accepted but received unexpected data",
+            variant: "destructive",
+          });
+          return;
+        }
+
         setStatus("accepted");
+        setShowOnboarding(false);
         toast({
           title: "Invitation accepted",
           description: "You've been added to the project team",
@@ -217,17 +240,17 @@ export default function InvitationPage({ params }: PageProps) {
           localStorage.setItem("selectedProjectId", data.project.id);
         }
         if (invitation?.roleTier !== "guest") {
-          try { localStorage.setItem("showDiscordHighlight", "true"); } catch {}
+          try { localStorage.setItem("showDiscordHighlight", "true"); } catch { }
         }
         setTimeout(() => {
           router.push("/dashboard");
         }, 2000);
       } else {
         setStatus("error");
-        setErrorMessage(data.error || "Failed to accept invitation");
+        setErrorMessage(data?.error || "Failed to accept invitation");
         toast({
           title: "Error",
-          description: data.error || "Failed to accept invitation",
+          description: data?.error || "Failed to accept invitation",
           variant: "destructive",
         });
       }
@@ -242,6 +265,11 @@ export default function InvitationPage({ params }: PageProps) {
     } finally {
       setAccepting(false);
     }
+  }
+
+  /** Called when user clicks "Join project" in the onboarding modal. Accepts then shows "Invitation Accepted!" screen. */
+  async function handleAcceptFromOnboarding() {
+    await performAccept();
   }
 
   async function handleDecline() {
@@ -364,7 +392,7 @@ export default function InvitationPage({ params }: PageProps) {
             setFreelancerStatus((prev) => prev ? { ...prev, needsOnboarding: false } : prev);
             setShowOnboarding(false);
           }}
-          onAcceptInvitation={handleAccept}
+          onAcceptInvitation={handleAcceptFromOnboarding}
         />
       )}
       {showInviteCard && (

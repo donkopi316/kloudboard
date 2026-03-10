@@ -143,7 +143,7 @@ export function AddCategoryModal({ isOpen, onClose, type, projectId, onAdd }: Ad
               <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={loading}>
                 Cancel
               </Button>
-              <Button type="submit" size="sm" disabled={loading || !name.trim()}>
+              <Button type="submit" size="sm" disabled={loading || !name.trim()} className="bg-gray-900 text-white hover:bg-gray-800">
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Add
               </Button>

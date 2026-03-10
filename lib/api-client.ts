@@ -2,8 +2,7 @@
  * Client-side API client. All requests go directly to the backend URL so that
  * no API request is handled by the Next.js server—the backend is the sole processor.
  */
-import { getSafeSession } from "@/lib/supabase/client";
-import { getAccessToken } from "@/lib/utils/token";
+import { ensureAuthToken } from "@/lib/axios";
 
 const BACKEND_BASE =
   process.env.NEXT_PUBLIC_BACKEND_URL ||
@@ -20,11 +19,7 @@ export function getBackendUrl(): string {
  * the token used by the auth context and other API calls (e.g. /auth/get-me).
  */
 export async function getAuthHeaders(): Promise<Record<string, string>> {
-  const session = await getSafeSession();
-  if (session?.access_token) {
-    return { Authorization: `Bearer ${session.access_token}` };
-  }
-  const token = getAccessToken();
+  const token = await ensureAuthToken();
   if (token) {
     return { Authorization: `Bearer ${token}` };
   }
@@ -40,7 +35,13 @@ function isNextApiPath(path: string): boolean {
   const normalized = p.split("?")[0];
   return (
     normalized.includes("/member-permissions") ||
-    /\/api\/projects\/[^/]+\/stages(\/[^/]+)?$/.test(normalized) ||
+    normalized.startsWith("/api/boards/templates") ||
+    normalized.startsWith("/api/board-templates") ||
+    /\/api\/projects\/[^/]+\/boards\/[^/]+\/save-as-template$/.test(
+      normalized
+    ) ||
+    /\/api\/projects\/[^/]+\/stages$/.test(normalized) ||
+    /^\/api\/projects\/[^/]+\/templates(\/[^/]+)?$/.test(normalized) ||
     normalized === "/api/notifications/self"
   );
 }
@@ -48,10 +49,14 @@ function isNextApiPath(path: string): boolean {
 /**
  * Fetch from the backend directly (same path as before, e.g. /api/projects/...).
  * Paths for member-permissions and project stages go to this app's API routes instead.
+ * When NEXT_PUBLIC_API_TIMING is set to "1", logs basic timing information so
+ * you can see which endpoints are slow without opening browser DevTools.
+ * On 401 from the backend, retries once after syncing the token from the current Supabase session.
  */
 export async function apiFetch(
   path: string,
-  init?: RequestInit
+  init?: RequestInit,
+  retried = false
 ): Promise<Response> {
   const authHeaders = await getAuthHeaders();
   const headers = new Headers(init?.headers);
@@ -78,9 +83,67 @@ export async function apiFetch(
   if (typeof window !== "undefined" && path.includes("/api/social/") && path.includes("twitter") && !headers.has("X-Callback-Base")) {
     headers.set("X-Callback-Base", getBackendUrl().replace(/localhost/g, "127.0.0.1"));
   }
-  return fetch(url, {
+
+  const timingEnabled =
+    process.env.NEXT_PUBLIC_API_TIMING === "1" ||
+    (typeof window !== "undefined" &&
+      (window as any).__KLOUD_API_TIMING__ === true);
+  const method = init?.method ?? "GET";
+  const start =
+    typeof performance !== "undefined" && performance.now
+      ? performance.now()
+      : Date.now();
+
+  const response = await fetch(url, {
     ...init,
     headers,
     credentials: useNextApi ? "include" : init?.credentials,
   });
+
+  if (timingEnabled) {
+    const end =
+      typeof performance !== "undefined" && performance.now
+        ? performance.now()
+        : Date.now();
+    const durationMs = end - start;
+    const sizeHeader = response.headers.get("content-length");
+    // eslint-disable-next-line no-console
+    console.debug("[apiFetch]", {
+      method,
+      url,
+      status: response.status,
+      durationMs: Number.isFinite(durationMs)
+        ? Number(durationMs.toFixed(1))
+        : durationMs,
+      bytes: sizeHeader ? Number(sizeHeader) || sizeHeader : undefined,
+    });
+  }
+
+  // Retry once on 401 when hitting the backend (token may not have been ready on first request)
+  if (
+    !retried &&
+    response.status === 401 &&
+    !useNextApi &&
+    typeof window !== "undefined"
+  ) {
+    try {
+      const { createClient } = await import("@/lib/supabase/client");
+      const { setAccessToken } = await import("@/lib/utils/token");
+      const supabase = createClient();
+      const { data: { session }, error } = await supabase.auth.getSession();
+      if (session?.access_token && !error) {
+        setAccessToken(session.access_token);
+        const retryHeaders = new Headers(init?.headers);
+        retryHeaders.set("Authorization", `Bearer ${session.access_token}`);
+        if (!retryHeaders.has("Content-Type") && typeof init?.body === "string") {
+          retryHeaders.set("Content-Type", "application/json");
+        }
+        return apiFetch(path, { ...init, headers: retryHeaders }, true);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  return response;
 }

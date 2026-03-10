@@ -45,7 +45,10 @@ export async function GET(
       user = cookieUser;
     }
 
-    const { data: project } = await supabase
+    const serviceClient = createServiceClient();
+
+    // Use service client for project/membership check so RLS does not block owners who aren't in project_members (e.g. onboarding-created projects)
+    const { data: project } = await serviceClient
       .from("projects")
       .select("user_id")
       .eq("id", projectId)
@@ -59,7 +62,7 @@ export async function GET(
     }
 
     const isOwner = project.user_id === user.id;
-    const { data: membership } = await supabase
+    const { data: membership } = await serviceClient
       .from("project_members")
       .select("id")
       .eq("project_id", projectId)
@@ -74,8 +77,6 @@ export async function GET(
         { status: 403 }
       );
     }
-
-    const serviceClient = createServiceClient();
 
     const { data: templates, error: templatesError } = await serviceClient
       .from("video_templates")
@@ -94,7 +95,55 @@ export async function GET(
       );
     }
 
-    return NextResponse.json({ templates: templates || [] }, { status: 200 });
+    // Private templates: only visible to the creator. Workspace/shared/marketplace: visible to all project members.
+    const rawList = templates || [];
+    const list = rawList.filter((t: { visibility?: string | null; created_by?: string }) => {
+      const vis = (t.visibility ?? "private").toLowerCase();
+      if (vis === "private") {
+        return t.created_by === user.id;
+      }
+      return true;
+    });
+    const creatorIds = [...new Set(list.map((t: { created_by?: string }) => t.created_by).filter(Boolean))] as string[];
+    let creatorMap = new Map<string, { full_name?: string | null; avatar_url?: string | null }>();
+    if (creatorIds.length > 0) {
+      const { data: users } = await serviceClient
+        .from("users")
+        .select("id, full_name, avatar_url")
+        .in("id", creatorIds);
+      creatorMap = new Map(
+        (users || []).map((u: { id: string; full_name?: string | null; avatar_url?: string | null }) => [u.id, u])
+      );
+      // Fallback: Profile full name is stored in Supabase Auth user_metadata (Profile page); users table may not have it yet.
+      for (const id of creatorIds) {
+        const existing = creatorMap.get(id);
+        if (!existing?.full_name?.trim()) {
+          try {
+            const { data: authUser } = await serviceClient.auth.admin.getUserById(id);
+            const meta = authUser?.user?.user_metadata as { full_name?: string; avatar_url?: string } | undefined;
+            const name = meta?.full_name?.trim() || null;
+            if (name) {
+              creatorMap.set(id, {
+                full_name: name,
+                avatar_url: existing?.avatar_url ?? meta?.avatar_url ?? null,
+              });
+            }
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
+    const enriched = list.map((t: Record<string, unknown>) => {
+      const creator = t.created_by ? creatorMap.get(String(t.created_by)) : undefined;
+      return {
+        ...t,
+        creator_name: creator?.full_name ?? undefined,
+        creator_avatar_url: creator?.avatar_url ?? undefined,
+      };
+    });
+
+    return NextResponse.json({ templates: enriched }, { status: 200 });
   } catch (error: any) {
     console.error("Error in get templates API:", error);
     return NextResponse.json(
@@ -148,7 +197,9 @@ export async function POST(
       user = cookieUser;
     }
 
-    const { data: project } = await supabase
+    const serviceClient = createServiceClient();
+
+    const { data: project } = await serviceClient
       .from("projects")
       .select("user_id")
       .eq("id", projectId)
@@ -162,7 +213,7 @@ export async function POST(
     }
 
     const isOwner = project.user_id === user.id;
-    const { data: membership } = await supabase
+    const { data: membership } = await serviceClient
       .from("project_members")
       .select("id")
       .eq("project_id", projectId)
@@ -187,8 +238,6 @@ export async function POST(
         { status: 400 }
       );
     }
-
-    const serviceClient = createServiceClient();
 
     const { data: template, error: templateError } = await serviceClient
       .from("video_templates")

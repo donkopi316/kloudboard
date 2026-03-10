@@ -22,6 +22,7 @@ import {
   XCircle,
   AlertCircle,
   Plus,
+  RefreshCw,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { PageLayout } from "@/components/page-layout";
@@ -40,6 +41,11 @@ import { isSameDay, parseISO, format, startOfMinute, isEqual } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth-context";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import {
+  useCalendarData,
+  useInvalidateCalendar,
+  type CalendarDataResult,
+} from "@/hooks/use-calendar-data";
 interface VideoEvent {
   id: string;
   title: string;
@@ -81,14 +87,6 @@ function CalendarPageContent() {
   );
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [selectedEndDate, setSelectedEndDate] = useState<Date | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  const [videoEvents, setVideoEvents] = useState<VideoEvent[]>([]);
-  const [meetings, setMeetings] = useState<Meeting[]>([]);
-  const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
-  const [recurringExpenses, setRecurringExpenses] = useState<CalendarEvent[]>(
-    [],
-  );
 
   const [eventToEdit, setEventToEdit] = useState<CalendarEvent | undefined>(
     undefined,
@@ -96,14 +94,31 @@ function CalendarPageContent() {
   const [isGoogleConnected, setIsGoogleConnected] = useState(false);
   const [checkingGoogleConnection, setCheckingGoogleConnection] =
     useState(true);
+  const [syncingGoogle, setSyncingGoogle] = useState(false);
   const { toast } = useToast();
   const router = useRouter();
   const user = useAuth();
   const { can } = useProjectPermissions(currentProjectId);
   // Only fetch when Economy is accessible (sidebar) AND user has can_view_economy (backend check)
   const canViewEconomy = can("page_economy") && can("economy_view_overview");
+  const canCreateCalendarEvents = can("calendar_create_events");
+  const canEditCalendarEvents = can("calendar_edit_events");
+  const canDeleteCalendarEvents = can("calendar_delete_events");
   const notifiedStartKeysRef = useRef<Set<string>>(new Set());
   const supabase = createClient();
+  const invalidateCalendar = useInvalidateCalendar();
+
+  const { data, refetch: refetchCalendar } = useCalendarData(
+    currentProjectId,
+    filters,
+    canViewEconomy,
+  );
+  const calendarData: CalendarDataResult | undefined = data;
+
+  const videoEvents = calendarData?.videoEvents ?? [];
+  const meetings = calendarData?.meetings ?? [];
+  const calendarEvents = calendarData?.calendarEvents ?? [];
+  const recurringExpenses = calendarData?.recurringExpenses ?? [];
 
   /** Event shape for DayDetailsDialog: type must be deadline | meeting | reminder */
   type DayDetailsEvent = {
@@ -248,6 +263,32 @@ function CalendarPageContent() {
     }
   };
 
+  const handleSyncGoogleNow = async () => {
+    if (!isGoogleConnected || syncingGoogle) return;
+    try {
+      setSyncingGoogle(true);
+      await apiFetch("/api/meetings/sync-from-google", { method: "POST" });
+      if (currentProjectId) {
+        invalidateCalendar(currentProjectId);
+      } else {
+        refetchCalendar();
+      }
+      toast({
+        title: "Synced",
+        description: "Google Calendar meetings have been refreshed.",
+      });
+    } catch (error) {
+      console.error("Failed to sync from Google Calendar:", error);
+      toast({
+        title: "Sync failed",
+        description: "Could not sync meetings from Google Calendar.",
+        variant: "destructive",
+      });
+    } finally {
+      setSyncingGoogle(false);
+    }
+  };
+
   useEffect(() => {
     const savedProjectId = localStorage.getItem("selectedProjectId");
     if (savedProjectId) {
@@ -262,21 +303,6 @@ function CalendarPageContent() {
     return () =>
       window.removeEventListener("projectChange" as any, handleProjectChange);
   }, []);
-
-  useEffect(() => {
-    if (!currentProjectId) return;
-
-    if (filters.videos) {
-      fetchUpcomingVideos();
-    }
-    fetchMeetings();
-    fetchCalendarEvents();
-    if (filters.expenses && canViewEconomy) {
-      fetchRecurringExpenses();
-    } else if (!canViewEconomy) {
-      setRecurringExpenses([]);
-    }
-  }, [currentProjectId, filters.videos, filters.expenses, canViewEconomy]);
 
   useEffect(() => {
     const combinedEvents: any[] = [];
@@ -360,236 +386,6 @@ function CalendarPageContent() {
     return () => clearInterval(interval);
   }, [events, toast]);
 
-  const fetchUpcomingVideos = async () => {
-    if (!currentProjectId) return;
-
-    setLoading(true);
-    try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      const response = await fetch(
-        `/api/projects/${currentProjectId}/videos`,
-        {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            "Content-Type": "application/json",
-          },
-        },
-      );
-      if (response.ok) {
-        const { videos } = await response.json();
-        const videosWithDates = videos
-          .filter((v: any) => v.due_date)
-          .map((v: any) => ({
-            id: v.id,
-            title: v.title,
-            due_date: v.due_date,
-            status: v.status,
-            project_id: currentProjectId,
-          }));
-        setVideoEvents(videosWithDates);
-      }
-    } catch (error) {
-      console.error("Error fetching videos:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchMeetings = async () => {
-    if (!currentProjectId) return;
-
-    try {
-      // Sync from Google first so meetings deleted there are removed here
-      try {
-        await apiFetch("/api/meetings/sync-from-google", { method: "POST" });
-      } catch {
-        // Ignore sync errors; still load meetings
-      }
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      const response = await fetch(
-        `/api/meetings?projectId=${currentProjectId}`,
-        {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            "Content-Type": "application/json",
-          },
-        },
-      );
-      if (response.ok) {
-        const { meetings: fetchedMeetings } = await response.json();
-        const activeMeetings = (fetchedMeetings || []).filter(
-          (meeting: any) => meeting.sync_status !== "deleted",
-        );
-        setMeetings(activeMeetings);
-      }
-    } catch (error) {
-      console.error("Error fetching meetings:", error);
-    }
-  };
-
-  const fetchCalendarEvents = async () => {
-    if (!currentProjectId) return;
-
-    try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      const response = await fetch(
-        `/api/events?projectId=${currentProjectId}`,
-        {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            "Content-Type": "application/json",
-          },
-        },
-      );
-      if (response.ok) {
-        const { events: fetchedEvents } = await response.json();
-        setCalendarEvents(fetchedEvents || []);
-      }
-    } catch (error) {
-      console.error("Error fetching calendar events:", error);
-    }
-  };
-
-  const fetchRecurringExpenses = async () => {
-    if (!currentProjectId || !canViewEconomy) return;
-
-    try {
-      const expenseEvents: CalendarEvent[] = [];
-      const now = new Date();
-      now.setHours(0, 0, 0, 0);
-
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      const recurringResponse = await fetch(
-        `/api/projects/${currentProjectId}/economy/recurring-costs`,
-        {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            "Content-Type": "application/json",
-          },
-        },
-      );
-      if (recurringResponse.ok) {
-        const { costs } = await recurringResponse.json();
-
-        (costs || []).forEach((cost: any) => {
-          if (
-            cost.type === "recurring" &&
-            cost.frequency &&
-            cost.category === "wage"
-          ) {
-            const startDate = cost.next_payment_date
-              ? new Date(cost.next_payment_date)
-              : now;
-            const dates = generateRecurringDatesFromStart(
-              cost.frequency,
-              startDate,
-              now,
-              3,
-            );
-
-            dates.forEach((date, index) => {
-              expenseEvents.push({
-                id: `wage-${cost.id}-${index}`,
-                title: `👤 ${cost.member_name || cost.name}`,
-                description: `Wage: $${cost.amount} ${cost.frequency}`,
-                event_date: date.toISOString(),
-                all_day: true,
-                type: "expense",
-                color: "#f59e0b",
-                uniqueKey: `wage-${cost.id}-${date.toISOString()}`,
-                amount: cost.amount,
-                frequency: cost.frequency,
-              });
-            });
-          }
-        });
-      }
-
-      const expensesResponse = await fetch(
-        `/api/projects/${currentProjectId}/economy/expenses`,
-        {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            "Content-Type": "application/json",
-          },
-        },
-      );
-      if (expensesResponse.ok) {
-        const { expenses } = await expensesResponse.json();
-
-        (expenses || []).forEach((expense: any) => {
-          if (!expense.date) return;
-
-          const expenseStartDate = new Date(
-            expense.recurring_start_date || expense.date,
-          );
-          expenseStartDate.setHours(0, 0, 0, 0);
-
-          if (expense.is_recurring && expense.recurring_interval) {
-            const dates = generateRecurringDatesFromStart(
-              expense.recurring_interval,
-              expenseStartDate,
-              now,
-              3,
-            );
-
-            dates.forEach((date, index) => {
-              expenseEvents.push({
-                id: `expense-recurring-${expense.id}-${index}`,
-                title: `🔄 ${expense.name}`,
-                description: `Recurring ${expense.recurring_interval}: $${expense.amount}`,
-                event_date: date.toISOString(),
-                all_day: true,
-                type: "expense",
-                color: "#8b5cf6",
-                uniqueKey: `expense-recurring-${expense.id}-${date.toISOString()}`,
-                amount: expense.amount,
-                frequency: expense.recurring_interval,
-              });
-            });
-          } else {
-            const expenseDate = new Date(expense.date);
-            expenseDate.setHours(0, 0, 0, 0);
-
-            if (expenseDate >= now) {
-              expenseEvents.push({
-                id: `expense-${expense.id}`,
-                title: `💰 ${expense.name}`,
-                description: `Expense: $${expense.amount}`,
-                event_date: expense.date,
-                all_day: true,
-                type: "expense",
-                color: "#ef4444",
-                uniqueKey: `expense-${expense.id}`,
-                amount: expense.amount,
-              });
-            }
-          }
-        });
-      }
-
-      setRecurringExpenses(expenseEvents);
-    } catch (error) {
-      console.error("Error fetching expenses:", error);
-    }
-  };
-
   const generateRecurringDatesFromStart = (
     frequency: string,
     startDate: Date,
@@ -653,9 +449,11 @@ function CalendarPageContent() {
   };
 
   const handleEventCreated = () => {
-    fetchUpcomingVideos();
-    fetchMeetings();
-    fetchCalendarEvents();
+    if (currentProjectId) {
+      invalidateCalendar(currentProjectId);
+    } else {
+      refetchCalendar();
+    }
     setDetailsDialogOpen(false);
     setEventToEdit(undefined);
   };
@@ -683,14 +481,23 @@ function CalendarPageContent() {
     setSelectedDate(date);
     setSelectedEndDate(null);
     setEventToEdit(undefined);
-    setEventDialogOpen(true);
+    if (canCreateCalendarEvents) {
+      setEventDialogOpen(true);
+    } else {
+      setDetailsDialogOpen(true);
+    }
   };
 
   const handleRangeSelect = (start: Date, end: Date) => {
     setSelectedDate(start);
     setSelectedEndDate(end);
     setEventToEdit(undefined);
-    setEventDialogOpen(true);
+    if (canCreateCalendarEvents) {
+      setEventDialogOpen(true);
+    } else {
+      setSelectedEndDate(null);
+      setDetailsDialogOpen(true);
+    }
   };
 
   const handleEditEvent = (event: any) => {
@@ -699,9 +506,17 @@ function CalendarPageContent() {
   };
 
   const handleDeleteEvent = async (eventId: string) => {
-    setCalendarEvents((prev) =>
-      prev.filter((e) => e.id !== eventId.replace("reminder-", "")),
+    const cleanId = eventId.replace("reminder-", "");
+    setEvents((prev: CalendarEvent[]) =>
+      prev.filter(
+        (e: CalendarEvent) => e.id !== cleanId && e.uniqueKey !== eventId,
+      ),
     );
+    if (currentProjectId) {
+      invalidateCalendar(currentProjectId);
+    } else {
+      refetchCalendar();
+    }
   };
 
   const handleDeleteSelectedEvent = async () => {
@@ -717,10 +532,14 @@ function CalendarPageContent() {
         });
         if (response.ok) {
           const idStr = String(meetingId);
-          setMeetings((prev) => prev.filter((m) => String(m.id) !== idStr));
           setEvents(
             events.filter((e) => e.uniqueKey !== `meeting-${idStr}`),
           );
+          if (currentProjectId) {
+            invalidateCalendar(currentProjectId);
+          } else {
+            refetchCalendar();
+          }
           setEventDetailDialogOpen(false);
           setSelectedEvent(null);
           toast({
@@ -771,7 +590,18 @@ function CalendarPageContent() {
       });
 
       if (response.ok) {
-        setCalendarEvents((prev) => prev.filter((e) => e.id !== eventId));
+        setEvents((prev: CalendarEvent[]) =>
+          prev.filter(
+            (e: CalendarEvent) =>
+              e.id !== eventId &&
+              e.uniqueKey !== `reminder-${eventId}`,
+          ),
+        );
+        if (currentProjectId) {
+          invalidateCalendar(currentProjectId);
+        } else {
+          refetchCalendar();
+        }
         setEventDetailDialogOpen(false);
         setSelectedEvent(null);
         toast({
@@ -851,6 +681,19 @@ function CalendarPageContent() {
                 title="Google Calendar synced"
               >
                 <CheckCircle2 className="h-4 w-4 text-blue-600" />
+              </Button>
+            )}
+
+            {!checkingGoogleConnection && isGoogleConnected && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleSyncGoogleNow}
+                disabled={syncingGoogle}
+                className="h-8 px-2 text-xs"
+              >
+                <RefreshCw className="h-3 w-3 mr-1" />
+                {syncingGoogle ? "Syncing..." : "Sync"}
               </Button>
             )}
 
@@ -965,6 +808,9 @@ function CalendarPageContent() {
         }}
         onEditEvent={handleEditEvent}
         onDeleteEvent={handleDeleteEvent}
+        canAddEvent={canCreateCalendarEvents}
+        canEditEvents={canEditCalendarEvents}
+        canDeleteEvents={canDeleteCalendarEvents}
       />
 
       <EventDetailDialog
@@ -973,6 +819,8 @@ function CalendarPageContent() {
         event={selectedEvent}
         onEdit={handleEditSelectedEvent}
         onDelete={handleDeleteSelectedEvent}
+        canEdit={canEditCalendarEvents}
+        canDelete={canDeleteCalendarEvents}
       />
     </PageLayout>
   );

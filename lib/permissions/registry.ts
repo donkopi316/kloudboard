@@ -29,7 +29,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     label: 'My Earnings',
     description: 'Access personal earnings and wallet',
     category: 'navigation',
-    minTier: 'member',
+    minTier: 'freelancer',
     isPageAccess: true,
     order: 3.5,
   },

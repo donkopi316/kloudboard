@@ -18,8 +18,6 @@ interface RecentFile {
 interface DriveSidebarProps {
   activeSection: DriveSection;
   onSectionChange: (section: DriveSection) => void;
-  onUpload?: () => void;
-  onCreateFolder?: () => void;
   recentFiles?: RecentFile[];
   onOpenRecentFile?: (fileId: string) => void;
   onDropToRoot?: (fileId: string) => void;

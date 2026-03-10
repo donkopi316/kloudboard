@@ -193,11 +193,10 @@ export function CreateChannelModal({
                         )}
                       </div>
                       <div
-                        className={`h-5 w-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${
-                          isSelected
+                        className={`h-5 w-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${isSelected
                             ? "bg-gray-900 border-gray-900"
                             : "border-gray-300"
-                        }`}
+                          }`}
                       >
                         {isSelected && <Check className="h-3 w-3 text-white" />}
                       </div>

@@ -69,9 +69,9 @@ export function PublicTemplatePage({
     if (isLoggedIn && template) {
       setApplyOpen(true);
     } else {
-      const redirectUrl = `/t/${slug}${refCode ? `?via=${refCode}` : ""}`;
+      const redirectUrl = `/t/${slug}${refCode ? `?ref=${refCode}` : ""}`;
       router.push(
-        `/login?redirect=${encodeURIComponent(redirectUrl)}${refCode ? `&via=${refCode}` : ""}`
+        `/login?redirect=${encodeURIComponent(redirectUrl)}${refCode ? `&ref=${refCode}` : ""}`
       );
     }
   };
@@ -93,7 +93,7 @@ export function PublicTemplatePage({
             onClick={() => router.push("/")}
             className="bg-gray-900 text-white hover:bg-gray-800"
           >
-            Go to kloudboard
+            Go to Kloudboard
           </Button>
         </div>
       </div>
@@ -102,11 +102,11 @@ export function PublicTemplatePage({
 
   const creatorInitials = template.creator_name
     ? template.creator_name
-        .split(" ")
-        .map((n) => n[0])
-        .join("")
-        .toUpperCase()
-        .slice(0, 2)
+      .split(" ")
+      .map((n) => n[0])
+      .join("")
+      .toUpperCase()
+      .slice(0, 2)
     : "?";
 
   const checklistItemCount = template.cards.reduce(
@@ -130,7 +130,7 @@ export function PublicTemplatePage({
             onClick={() => router.push("/")}
             className="text-base font-bold text-gray-900 hover:opacity-80 transition-opacity"
           >
-            kloudboard
+            Kloudboard
           </button>
           {!isLoggedIn && (
             <Button
@@ -226,7 +226,7 @@ export function PublicTemplatePage({
           template={template}
           projects={projects}
           onSuccess={(boardId) => {
-            router.push("/board");
+            router.push("/dashboard/board");
           }}
         />
       )}

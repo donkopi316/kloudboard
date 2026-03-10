@@ -379,7 +379,7 @@ export function InviteMemberDialog({
     selectedTemplate !== "" ||
     saveAsTemplate ||
     templateName.trim() !== "" ||
-    userType !== 'member' ||
+    userType !== 'freelancer' ||
     JSON.stringify(permissions) !== JSON.stringify(defaultPermsForType) ||
     Object.keys(channelPermissions).length !== channels.length ||
     Object.values(channelPermissions).some(
@@ -397,8 +397,8 @@ export function InviteMemberDialog({
   function handleDiscardChanges() {
     setShowUnsavedWarning(false);
     setEmail("");
-    setUserType('member');
-    setPermissions(getDefaultPermissions('member'));
+    setUserType('freelancer');
+    setPermissions(getDefaultPermissions('freelancer'));
     setSelectedTemplate("");
     setSaveAsTemplate(false);
     setTemplateName("");
@@ -494,7 +494,7 @@ export function InviteMemberDialog({
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[13px] font-medium transition-all ${userType === 'member'
                     ? 'bg-white text-gray-900 shadow-sm'
                     : 'text-gray-500 hover:text-gray-700'
-                  }`}
+                    }`}
                 >
                   <Users className="h-3.5 w-3.5" />
                   Member
@@ -506,7 +506,7 @@ export function InviteMemberDialog({
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[13px] font-medium transition-all ${userType === 'guest'
                     ? 'bg-white text-gray-900 shadow-sm'
                     : 'text-gray-500 hover:text-gray-700'
-                  }`}
+                    }`}
                 >
                   <User className="h-3.5 w-3.5" />
                   Guest

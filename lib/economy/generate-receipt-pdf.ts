@@ -1,4 +1,4 @@
-import { jsPDF } from "jspdf";
+import type { jsPDF } from "jspdf";
 
 export interface ReceiptItem {
   date: string;
@@ -29,8 +29,9 @@ function formatCurrency(amount: number) {
   }).format(amount);
 }
 
-/** Returns the jsPDF document without saving — use for zip bundling */
+/** Returns the jsPDF document without saving — use for zip bundling. Dynamically imports jspdf to avoid loading it in the initial bundle. */
 export async function generateReceiptDoc({ title, items }: ReceiptOptions): Promise<jsPDF> {
+  const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
