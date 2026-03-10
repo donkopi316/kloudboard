@@ -105,6 +105,26 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "File not found" }, { status: 404 });
     }
 
+    // Restrict access: only uploader or users with folder access may see the file
+    const isOwner = file.uploaded_by === user.id;
+    if (!isOwner) {
+      const parentId = file.parent_id ?? null;
+      if (!parentId) {
+        return NextResponse.json({ error: "File not found" }, { status: 404 });
+      }
+      const { data: permRow } = await serviceClient
+        .from("drive_folder_permissions")
+        .select("id")
+        .eq("folder_id", parentId)
+        .eq("project_id", projectId)
+        .or(`user_id.eq.${user.id},user_id.is.null`)
+        .limit(1)
+        .maybeSingle();
+      if (!permRow) {
+        return NextResponse.json({ error: "File not found" }, { status: 404 });
+      }
+    }
+
     let url: string | null = null;
     if (includeUrl && file.type !== "folder" && file.storage_path) {
       try {

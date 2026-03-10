@@ -23,6 +23,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const searchQuery = searchParams.get("q");
     const starredOnly = searchParams.get("starred") === "true";
     const trashedOnly = searchParams.get("trashed") === "true";
+    const sharedOnly = searchParams.get("shared") === "true";
+    const allFilesOnly = searchParams.get("all_files") === "true";
 
     console.log(`[Drive Files GET] Request params:`, {
       projectId,
@@ -30,6 +32,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
       searchQuery,
       starredOnly,
       trashedOnly,
+      sharedOnly,
+      allFilesOnly,
       url: request.url
     });
 
@@ -114,8 +118,122 @@ export async function GET(request: NextRequest, context: RouteContext) {
       projectId,
       parentId: parentId || null,
       searchQuery: searchQuery || null,
+      sharedOnly,
       usingServiceClient: true
     });
+
+    // Shared section: return only folders that are shared WITH the current user
+    if (sharedOnly) {
+      const { data: permRows, error: permError } = await serviceClient
+        .from("drive_folder_permissions")
+        .select("folder_id")
+        .eq("project_id", projectId)
+        .or(`user_id.eq.${user.id},user_id.is.null`);
+
+      if (permError || !permRows || permRows.length === 0) {
+        return NextResponse.json({ files: [] });
+      }
+
+      const folderIds = [...new Set(
+        (permRows as { folder_id: string }[]).map((r) => r.folder_id).filter(Boolean)
+      )];
+      if (folderIds.length === 0) {
+        return NextResponse.json({ files: [] });
+      }
+
+      const { data: sharedFiles, error: sharedError } = await serviceClient
+        .from("drive_files")
+        .select(`
+          id,
+          name,
+          type,
+          mime_type,
+          size,
+          storage_path,
+          uploaded_by,
+          starred,
+          trashed,
+          metadata,
+          created_at,
+          updated_at,
+          parent_id
+        `)
+        .eq("project_id", projectId)
+        .eq("type", "folder")
+        .eq("trashed", false)
+        .in("id", folderIds)
+        .order("type", { ascending: true })
+        .order("name", { ascending: true });
+
+      if (sharedError || !sharedFiles) {
+        return NextResponse.json({ files: [] });
+      }
+
+      const filesWithMeta = (sharedFiles as Record<string, unknown>[]).map((file) => ({
+        ...file,
+        url: null as string | null,
+        shared: true,
+      }));
+
+      const uploaderIds = [...new Set(
+        filesWithMeta.map((f: Record<string, unknown>) => f.uploaded_by as string | undefined).filter(Boolean)
+      )] as string[];
+      let userMap = new Map<string, { full_name?: string | null; email?: string | null }>();
+      if (uploaderIds.length > 0) {
+        const { data: users } = await serviceClient
+          .from("users")
+          .select("id, full_name, email")
+          .in("id", uploaderIds);
+        userMap = new Map(
+          (users || []).map((u: { id: string; full_name?: string | null; email?: string | null }) => [u.id, u])
+        );
+      }
+      const displayName = (u: { full_name?: string | null; email?: string | null } | undefined) =>
+        (u?.full_name as string) || (u?.email as string)?.split("@")[0] || null;
+      const enriched = filesWithMeta.map((file: Record<string, unknown>) => {
+        const u = file.uploaded_by ? userMap.get(String(file.uploaded_by)) : undefined;
+        const name = u ? displayName(u) : null;
+        return {
+          ...file,
+          owner: name ?? undefined,
+          uploader: u ? { full_name: u.full_name ?? undefined, email: u.email ?? undefined } : undefined,
+        };
+      });
+
+      return NextResponse.json({ files: enriched });
+    }
+
+    // When listing a specific folder, verify the current user can access it
+    const normalizedParentId = parentId && parentId.trim() ? parentId.trim() : null;
+    if (normalizedParentId) {
+      const { data: parentFolder } = await serviceClient
+        .from("drive_files")
+        .select("id, uploaded_by")
+        .eq("id", normalizedParentId)
+        .eq("project_id", projectId)
+        .eq("type", "folder")
+        .maybeSingle();
+
+      if (!parentFolder) {
+        return NextResponse.json({ files: [] });
+      }
+
+      const isOwnerOfFolder = parentFolder.uploaded_by === user.id;
+      if (!isOwnerOfFolder) {
+        const { data: permRow } = await serviceClient
+          .from("drive_folder_permissions")
+          .select("id")
+          .eq("folder_id", normalizedParentId)
+          .eq("project_id", projectId)
+          .or(`user_id.eq.${user.id},user_id.is.null`)
+          .limit(1)
+          .maybeSingle();
+
+        if (!permRow) {
+          return NextResponse.json({ files: [] });
+        }
+      }
+    }
 
     let query = serviceClient
       .from("drive_files")
@@ -137,27 +255,28 @@ export async function GET(request: NextRequest, context: RouteContext) {
       .eq("project_id", projectId);
 
     if (trashedOnly) {
-      query = query.eq("trashed", true);
-      console.log(`[Drive Files GET] Filtering for trashed files only`);
+      query = query.eq("trashed", true).eq("uploaded_by", user.id);
+      console.log(`[Drive Files GET] Filtering for trashed files only (own)`);
     } else {
       query = query.eq("trashed", false);
-      if (starredOnly) {
-        query = query.eq("starred", true);
-        query = query.eq("type", "file");
-        console.log(`[Drive Files GET] Filtering for starred files only`);
+      if (allFilesOnly) {
+        query = query.eq("type", "file").eq("uploaded_by", user.id);
+        console.log(`[Drive Files GET] All files (own only)`);
+      } else if (starredOnly) {
+        query = query.eq("starred", true).eq("type", "file").eq("uploaded_by", user.id);
+        console.log(`[Drive Files GET] Filtering for starred files only (own)`);
       } else if (searchQuery && searchQuery.trim()) {
-        query = query.ilike("name", `%${searchQuery.trim()}%`);
-        query = query.eq("type", "file");
-        query = query.limit(80);
+        query = query
+          .ilike("name", `%${searchQuery.trim()}%`)
+          .eq("uploaded_by", user.id)
+          .limit(80);
+        console.log(`[Drive Files GET] Search (own files only)`);
+      } else if (normalizedParentId) {
+        query = query.eq("parent_id", normalizedParentId);
+        console.log(`[Drive Files GET] Filtering by parent_id: ${normalizedParentId}`);
       } else {
-        const normalizedParentId = parentId && parentId.trim() ? parentId.trim() : null;
-        if (normalizedParentId) {
-          query = query.eq("parent_id", normalizedParentId);
-          console.log(`[Drive Files GET] Filtering by parent_id: ${normalizedParentId}`);
-        } else {
-          query = query.is("parent_id", null);
-          console.log(`[Drive Files GET] Filtering for root files (parent_id is null)`);
-        }
+        query = query.is("parent_id", null).eq("uploaded_by", user.id);
+        console.log(`[Drive Files GET] Root files (own only)`);
       }
     }
 
@@ -203,10 +322,30 @@ export async function GET(request: NextRequest, context: RouteContext) {
       }
     }
 
+    // Determine which folders are shared so UI can show Share/Unshare correctly
+    const folderIds = (files || [])
+      .filter((f: any) => f.type === "folder")
+      .map((f: any) => f.id);
+    let sharedFolderIds = new Set<string>();
+    if (folderIds.length > 0) {
+      const { data: permRows } = await serviceClient
+        .from("drive_folder_permissions")
+        .select("folder_id")
+        .eq("project_id", projectId)
+        .in("folder_id", folderIds);
+      sharedFolderIds = new Set(
+        (permRows || []).map((r: any) => r.folder_id).filter(Boolean)
+      );
+    }
+
     // Return list without signed URLs for speed; clients get URL on demand via GET /files/[fileId]?url=1
     const filesWithMeta = (files || []).map((file: Record<string, unknown>) => ({
       ...file,
       url: null as string | null,
+      shared:
+        (file.type as string | undefined) === "folder"
+          ? sharedFolderIds.has(String(file.id))
+          : (file as any).shared ?? false,
     }));
 
     const uploaderIds = [...new Set(
