@@ -90,7 +90,7 @@ export function CalendarSidebar({ onNewEvent }: CalendarSidebarProps) {
 
             <div className="p-4">
                 <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">
-                    Kloudboard calendar
+                    kloudboard calendar
                 </div>
                 <div className="space-y-2">
                     <label className="flex items-center gap-3 cursor-pointer">

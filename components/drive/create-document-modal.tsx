@@ -3,11 +3,10 @@
 import { useState } from "react";
 
 import { apiFetch } from "@/lib/api-client";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Loader2, FileText, Plus } from "lucide-react";
+import { Loader2, FileText } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface CreateDocumentModalProps {
@@ -18,9 +17,8 @@ interface CreateDocumentModalProps {
   onDocumentCreated?: (fileId: string) => void;
 }
 
-
-export function CreateDocumentModal({ 
-  open, 
+export function CreateDocumentModal({
+  open,
   onOpenChange,
   projectId,
   parentId,
@@ -83,48 +81,54 @@ export function CreateDocumentModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <FileText className="h-5 w-5 text-blue-500" />
-            New Document
-          </DialogTitle>
-        </DialogHeader>
+      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+        <DialogTitle className="sr-only">New Document</DialogTitle>
+        <DialogDescription className="sr-only">Create a new rich text document</DialogDescription>
 
-        <div className="space-y-4 py-4">
-          <div className="space-y-2">
-            <Label htmlFor="document-name">Document name</Label>
-            <Input
-              id="document-name"
-              value={documentName}
-              onChange={(e) => setDocumentName(e.target.value)}
-              placeholder="Untitled document"
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  handleCreate();
-                }
-              }}
-              autoFocus
-            />
+        {/* Header */}
+        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+          <div className="h-9 w-9 rounded-full bg-blue-50 flex items-center justify-center shrink-0">
+            <FileText className="h-4 w-4 text-blue-500" />
           </div>
-          <p className="text-xs text-muted-foreground">
-            Create a rich text document
-          </p>
+          <div className="flex-1">
+            <h2 className="text-lg font-semibold text-gray-900">New Document</h2>
+            <p className="text-sm text-gray-500">Create a rich text document</p>
+          </div>
         </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isCreating}>
-            Cancel
-          </Button>
-          <Button onClick={handleCreate} disabled={isCreating} className="gap-2">
-            {isCreating ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Plus className="h-4 w-4" />
-            )}
-            Create
-          </Button>
-        </DialogFooter>
+        {/* Content */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleCreate();
+          }}
+        >
+          <div className="px-5 py-4 space-y-4">
+            <div className="space-y-1.5">
+              <label htmlFor="document-name" className="text-xs text-muted-foreground">
+                Document name
+              </label>
+              <Input
+                id="document-name"
+                value={documentName}
+                onChange={(e) => setDocumentName(e.target.value)}
+                placeholder="Untitled document"
+                autoFocus
+              />
+            </div>
+          </div>
+
+          {/* Footer */}
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+            <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)} disabled={isCreating}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" disabled={isCreating} className="bg-gray-900 text-white hover:bg-gray-800">
+              {isCreating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Create
+            </Button>
+          </div>
+        </form>
       </DialogContent>
     </Dialog>
   );

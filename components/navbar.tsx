@@ -142,7 +142,7 @@ export function Navbar() {
                       </Link>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
-                      <Link href="/dashboard/account" className="cursor-pointer">
+                      <Link href="/account" className="cursor-pointer">
                         <Settings className="mr-2 h-4 w-4" />
                         Account Settings
                       </Link>
@@ -194,7 +194,7 @@ export function Navbar() {
                     <p className="text-xs text-gray-500 mb-4">{user.email}</p>
                     <div className="flex flex-col gap-3">
                       <DashboardButtonNav />
-                      <Link href="/dashboard/account">
+                      <Link href="/account">
                         <button className="w-full text-left text-sm font-medium text-gray-700 hover:text-gray-900 py-2">
                           Account Settings
                         </button>

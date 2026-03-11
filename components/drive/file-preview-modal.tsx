@@ -6,19 +6,13 @@ import { DriveFile } from "@/lib/types/drive.types";
 import { Download, Trash2, X, Music } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatDistanceToNow } from "date-fns";
+import { formatFileSize } from "@/lib/utils/file-types";
 
 interface FilePreviewModalProps {
   file: DriveFile;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDelete?: (file: DriveFile) => void;
-}
-
-function formatFileSize(bytes?: number): string {
-  if (!bytes) return "—";
-  const sizes = ["B", "KB", "MB", "GB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(1024));
-  return `${(bytes / Math.pow(1024, i)).toFixed(1)} ${sizes[i]}`;
 }
 
 export function FilePreviewModal({ file, open, onOpenChange, onDelete }: FilePreviewModalProps) {

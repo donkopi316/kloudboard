@@ -86,7 +86,8 @@ export async function PATCH(
       .maybeSingle();
 
     const vis = (existingTemplate?.visibility ?? "private").toLowerCase();
-    if (vis === "private" && existingTemplate?.created_by !== user.id) {
+    // Older templates may not have created_by set; in that case, allow project members/owners
+    if (vis === "private" && existingTemplate?.created_by && existingTemplate.created_by !== user.id) {
       return NextResponse.json(
         { error: "Only the template creator can update this template" },
         { status: 403 }
@@ -96,23 +97,23 @@ export async function PATCH(
     const body = await request.json();
     const { name, description, checklist_items } = body;
 
-    const updateData: any = {};
+    const updateData: Record<string, unknown> = {};
     if (name !== undefined) updateData.name = name?.trim();
-    if (description !== undefined) updateData.description = description?.trim() || null;
+    if (description !== undefined)
+      updateData.description = description?.trim() || null;
     updateData.updated_at = new Date().toISOString();
 
-    const { data: template, error: templateError } = await serviceClient
+    // Perform the update without requiring a returned row; avoid "no rows" errors
+    const { error: templateError } = await serviceClient
       .from("video_templates")
       .update(updateData)
       .eq("id", templateId)
-      .eq("project_id", projectId)
-      .select()
-      .single();
+      .eq("project_id", projectId);
 
     if (templateError) {
       console.error("Error updating template:", templateError);
       return NextResponse.json(
-        { error: "Failed to update template" },
+        { error: templateError.message || "Failed to update template" },
         { status: 500 }
       );
     }
@@ -244,7 +245,8 @@ export async function DELETE(
       .maybeSingle();
 
     const vis = (existingTemplate?.visibility ?? "private").toLowerCase();
-    if (vis === "private" && existingTemplate?.created_by !== user.id) {
+    // Allow deleting older templates that don't have created_by set, as long as user is in the project
+    if (vis === "private" && existingTemplate?.created_by && existingTemplate.created_by !== user.id) {
       return NextResponse.json(
         { error: "Only the template creator can delete this template" },
         { status: 403 }

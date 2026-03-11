@@ -13,19 +13,23 @@ import {
   sanitizeEconomyPermissions,
 } from "@/lib/permissions";
 import { fromDbPermissions } from "@/lib/permissions/legacy-compat";
+import { normalizeChannelPermissions } from "@/lib/permissions/chat-channel-permissions";
 import { useAuth } from "@/contexts/auth-context";
 import { getAccessToken } from "@/lib/utils/token";
 
 const CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes
-const permissionsCache = new Map<
-  string,
-  { permissions: UserProjectPermissions | null; jsonbPermissions: Partial<Permissions> | null; ts: number }
->();
+type CachedPerms = {
+  permissions: UserProjectPermissions | null;
+  jsonbPermissions: Partial<Permissions> | null;
+  channelPermissions: Record<string, Record<string, boolean>> | null;
+  ts: number;
+};
+const permissionsCache = new Map<string, CachedPerms>();
 
 // Track in-flight permission requests so multiple callers share a single network roundtrip
 const inFlightPermissions = new Map<
   string,
-  Promise<{ permissions: UserProjectPermissions | null; jsonbPermissions: Partial<Permissions> | null }>
+  Promise<{ permissions: UserProjectPermissions | null; jsonbPermissions: Partial<Permissions> | null; channelPermissions: Record<string, Record<string, boolean>> | null }>
 >();
 
 function cacheKey(projectId: string, userId: string) {
@@ -52,12 +56,15 @@ export interface UseProjectPermissionsResult {
   can: (key: PermissionKey) => boolean;
   isOwner: boolean;
   tier: RoleTier | null;
+  /** Per-channel permission overrides for the current user (from project_members.permissions.channel_permissions). Used by chat to show/hide actions. */
+  channelPermissions: Record<string, Record<string, boolean>> | null;
   refetch: () => Promise<void>;
 }
 
 export function useProjectPermissions(projectId: string | null): UseProjectPermissionsResult {
   const [permissions, setPermissions] = useState<UserProjectPermissions | null>(null);
   const [jsonbPermissions, setJsonbPermissions] = useState<Partial<Permissions> | null>(null);
+  const [channelPermissions, setChannelPermissions] = useState<Record<string, Record<string, boolean>> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const supabase = createClient();
@@ -87,6 +94,7 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
       if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
         setPermissions(cached.permissions);
         setJsonbPermissions(cached.jsonbPermissions);
+        setChannelPermissions(cached.channelPermissions ?? null);
         setError(null);
         setLoading(false);
         return;
@@ -158,6 +166,9 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
             const tierFromRpc =
               data?.[0] != null ? (data[0] as { role_tier?: string }).role_tier : undefined;
             const effectiveTier = (tierFromMember ?? tierFromRpc ?? "freelancer") as RoleTier;
+            const effectiveTierStr = effectiveTier as unknown as string;
+            const isFreelancerTier = effectiveTierStr === "freelancer";
+            const isGuestTier = effectiveTierStr === "guest";
 
             let resolvedJsonb: Partial<Permissions> | null;
             if (hasApiPerms) {
@@ -172,15 +183,12 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
             }
 
             // Freelancer/guest must never have Economy access; sanitize so stale DB values don't grant it
-            if (
-              (effectiveTier === "freelancer" || effectiveTier === "guest") &&
-              resolvedJsonb != null
-            ) {
+            if ((isFreelancerTier || isGuestTier) && resolvedJsonb != null) {
               resolvedJsonb = sanitizeEconomyPermissions(resolvedJsonb);
             }
 
             // Freelancers always get dashboard home access so they land on the freelancer dashboard, not chat
-            if (effectiveTier === "freelancer" && resolvedJsonb != null) {
+            if (isFreelancerTier && resolvedJsonb != null) {
               resolvedJsonb = {
                 ...resolvedJsonb,
                 page_dashboard: true,
@@ -191,9 +199,19 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
               };
             }
 
+            // Extract and normalize per-channel overrides (from member modal) so chat can enforce them
+            const rawPerms = hasApiPerms ? (apiPermissions as Record<string, unknown>) : hasMemberPerms ? (memberPerms as Record<string, unknown>) : null;
+            const channelPermsRaw = rawPerms && typeof rawPerms === "object" && "channel_permissions" in rawPerms
+              ? (rawPerms as { channel_permissions?: Record<string, Record<string, boolean>> }).channel_permissions
+              : undefined;
+            const channelPerms = channelPermsRaw && typeof channelPermsRaw === "object" && Object.keys(channelPermsRaw).length > 0
+              ? normalizeChannelPermissions(channelPermsRaw)
+              : null;
+
             const result = {
               permissions: selectedPermissions,
               jsonbPermissions: resolvedJsonb,
+              channelPermissions: channelPerms,
             };
 
             permissionsCache.set(key, {
@@ -220,6 +238,7 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
 
       setPermissions(result.permissions);
       setJsonbPermissions(result.jsonbPermissions);
+      setChannelPermissions(result.channelPermissions ?? null);
       setError(null);
       setLoading(false);
     } catch (err) {
@@ -267,7 +286,7 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
 
     const detectedTier: RoleTier = permissions.is_owner
       ? 'owner'
-      : ((permissions as any).role_tier || 'freelancer');
+      : ((permissions as any).role_tier || 'member');
 
     const newPerms = convertLegacyPermissions(legacyPerms);
     const permHelpers = createPermissionHelpers(
@@ -309,6 +328,7 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
     can,
     isOwner,
     tier,
+    channelPermissions: channelPermissions ?? null,
     refetch: () => fetchPermissions(true),
   };
 }

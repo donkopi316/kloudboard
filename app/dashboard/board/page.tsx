@@ -1,5 +1,7 @@
-import BoardPageClient from "./BoardPageClient";
+import { redirect } from "next/navigation";
+
 export default function BoardPage() {
-  return <BoardPageClient />;
+  // Legacy path: /dashboard/board → new path: /board
+  redirect("/board");
 }
 

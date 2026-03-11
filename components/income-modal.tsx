@@ -370,6 +370,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
       };
 
       let error;
+      let newIncomeId: string | null = null;
       if (income) {
         const result = await supabase
           .from("income")
@@ -377,18 +378,57 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
           .eq("id", income.id);
         error = result.error;
       } else {
-        const result = await supabase.from("income").insert(incomeData);
+        const result = await supabase.from("income").insert(incomeData).select("id").single();
         error = result.error;
+        newIncomeId = result.data?.id ?? null;
       }
 
       if (error) throw error;
 
-      toast({
-        title: income ? "Income updated" : "Income added",
-        description: income
-          ? "Your income entry has been updated."
-          : "Your income entry has been recorded.",
-      });
+      // Apply revenue share rules for new income only
+      if (!income && newIncomeId) {
+        try {
+          const { applyRevenueShareRules } = await import("@/lib/economy/revenue-share");
+          const shareResult = await applyRevenueShareRules(supabase, projectId, userId, {
+            id: newIncomeId,
+            name: formData.name,
+            amount,
+            date: formData.date,
+            category_id: formData.category_id || null,
+          });
+          if (shareResult.created > 0) {
+            toast({
+              title: "Income added",
+              description: `Recorded and ${shareResult.created} revenue share expense${shareResult.created > 1 ? "s" : ""} auto-created.`,
+            });
+          } else if (shareResult.errors.length > 0) {
+            toast({
+              title: "Income added",
+              description: `Recorded. Revenue share expenses could not be created: ${shareResult.errors[0]}`,
+              variant: "destructive",
+            });
+          } else {
+            toast({
+              title: "Income added",
+              description: "Your income entry has been recorded.",
+            });
+          }
+        } catch (err) {
+          // Non-fatal — income was already saved
+          toast({
+            title: "Income added",
+            description: err instanceof Error ? `Recorded. ${err.message}` : "Your income entry has been recorded.",
+            variant: "destructive",
+          });
+        }
+      } else {
+        toast({
+          title: income ? "Income updated" : "Income added",
+          description: income
+            ? "Your income entry has been updated."
+            : "Your income entry has been recorded.",
+        });
+      }
 
       form.reset();
       onSuccess();

@@ -17,7 +17,7 @@ export function InboxSidebar({ inboxItems, loading, onItemClick }: InboxSidebarP
     if (onItemClick) {
       onItemClick(videoId);
     } else {
-      router.push(`/dashboard/board?video=${videoId}`);
+      router.push(`/board?video=${videoId}`);
     }
   };
 

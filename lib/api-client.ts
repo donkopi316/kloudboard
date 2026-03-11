@@ -35,13 +35,17 @@ function isNextApiPath(path: string): boolean {
   const normalized = p.split("?")[0];
   return (
     normalized.includes("/member-permissions") ||
+    // Board templates + related helpers
     normalized.startsWith("/api/boards/templates") ||
     normalized.startsWith("/api/board-templates") ||
     /\/api\/projects\/[^/]+\/boards\/[^/]+\/save-as-template$/.test(
       normalized
     ) ||
+    // Project stages & templates
     /\/api\/projects\/[^/]+\/stages$/.test(normalized) ||
     /^\/api\/projects\/[^/]+\/templates(\/[^/]+)?$/.test(normalized) ||
+    // Project drive routes (files, folders, copy-from-url, duplicate, etc.)
+    (/^\/api\/projects\/[^/]+\/drive\//.test(normalized)) ||
     normalized === "/api/notifications/self"
   );
 }
@@ -119,7 +123,7 @@ export async function apiFetch(
     });
   }
 
-  // Retry once on 401 when hitting the backend (token may not have been ready on first request)
+  // Retry once on 401 when hitting the backend (token may not have been ready or may be expired)
   if (
     !retried &&
     response.status === 401 &&
@@ -130,8 +134,11 @@ export async function apiFetch(
       const { createClient } = await import("@/lib/supabase/client");
       const { setAccessToken } = await import("@/lib/utils/token");
       const supabase = createClient();
-      const { data: { session }, error } = await supabase.auth.getSession();
-      if (session?.access_token && !error) {
+      // Try refresh first so expired tokens get a new access token
+      const { data: refreshData } = await supabase.auth.refreshSession();
+      const session =
+        refreshData?.session ?? (await supabase.auth.getSession()).data?.session;
+      if (session?.access_token) {
         setAccessToken(session.access_token);
         const retryHeaders = new Headers(init?.headers);
         retryHeaders.set("Authorization", `Bearer ${session.access_token}`);

@@ -82,7 +82,7 @@ export function UserMenu({ userEmail, userName, userAvatarUrl }: UserMenuProps) 
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
-          <Link href="/dashboard/account" className="cursor-pointer font-medium">
+          <Link href="/account" className="cursor-pointer font-medium">
             <Settings className="mr-2 h-4 w-4" />
             Account Settings
           </Link>

@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
+import { parseMarkdown } from "@/lib/chat/markdown-parser";
 
 const EmojiPickerBase = dynamic(
   () => import("emoji-picker-react"),
@@ -584,6 +585,16 @@ export function MessageComposer({
                 <span className="text-[10px] text-gray-500 truncate block max-w-[64px] mt-0.5">{file.name}</span>
               </div>
             ))}
+          </div>
+        )}
+
+        {/* Rich text preview */}
+        {message.trim() && /(\*\*.+?\*\*|\*.+?\*|`.+?`|^[-*]\s)/m.test(message) && (
+          <div className="px-3 py-2 border-t border-[#E4E7EB] bg-gray-50/50">
+            <p className="text-[10px] font-medium text-gray-400 uppercase tracking-wide mb-1">Preview</p>
+            <div className="text-[14px] leading-[1.46] text-gray-700">
+              {parseMarkdown(message, projectId)}
+            </div>
           </div>
         )}
 

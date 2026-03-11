@@ -5,7 +5,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     label: 'Dashboard',
     description: 'Access the main dashboard with analytics and insights',
     category: 'navigation',
-    minTier: 'admin',
+    minTier: 'member',
     isPageAccess: true,
     order: 1,
   },
@@ -13,7 +13,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     label: 'Video Board',
     description: 'Access the video production board',
     category: 'navigation',
-    minTier: 'freelancer',
+    minTier: 'member',
     isPageAccess: true,
     order: 2,
   },
@@ -21,7 +21,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     label: 'Economy',
     description: 'Access financial overview and payouts',
     category: 'navigation',
-    minTier: 'admin',
+    minTier: 'member',
     isPageAccess: true,
     order: 3,
   },
@@ -29,7 +29,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     label: 'My Earnings',
     description: 'Access personal earnings and wallet',
     category: 'navigation',
-    minTier: 'freelancer',
+    minTier: 'member',
     isPageAccess: true,
     order: 3.5,
   },
@@ -45,7 +45,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     label: 'Team',
     description: 'Access team member management',
     category: 'navigation',
-    minTier: 'admin',
+    minTier: 'member',
     isPageAccess: true,
     order: 5,
   },
@@ -53,7 +53,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     label: 'Settings',
     description: 'Access project settings',
     category: 'navigation',
-    minTier: 'admin',
+    minTier: 'member',
     isPageAccess: true,
     order: 6,
   },
@@ -61,7 +61,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     label: 'Calendar',
     description: 'Access publishing calendar',
     category: 'navigation',
-    minTier: 'freelancer',
+    minTier: 'member',
     isPageAccess: true,
     order: 7,
   },
@@ -69,7 +69,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     label: 'Drive',
     description: 'Access file storage',
     category: 'navigation',
-    minTier: 'freelancer',
+    minTier: 'member',
     isPageAccess: true,
     order: 8,
   },
@@ -77,7 +77,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     label: 'Templates',
     description: 'Access templates',
     category: 'navigation',
-    minTier: 'freelancer',
+    minTier: 'member',
     isPageAccess: true,
     order: 9,
   },
@@ -85,7 +85,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     label: 'Memory',
     description: 'Access AI memory and notes',
     category: 'navigation',
-    minTier: 'admin',
+    minTier: 'member',
     isPageAccess: true,
     order: 10,
   },
@@ -95,7 +95,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View the overview stat cards (followers, content, views, likes)',
     category: 'dashboard',
     parent: 'page_dashboard',
-    minTier: 'admin',
+    minTier: 'member',
     order: 1,
   },
   dashboard_view_analytics: {
@@ -103,7 +103,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View the analytics chart with metric tabs and time filters',
     category: 'dashboard',
     parent: 'page_dashboard',
-    minTier: 'admin',
+    minTier: 'member',
     order: 2,
   },
   dashboard_view_inbox: {
@@ -111,7 +111,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View the inbox sidebar with overdue items and reminders',
     category: 'dashboard',
     parent: 'page_dashboard',
-    minTier: 'admin',
+    minTier: 'member',
     order: 3,
   },
   dashboard_view_platforms: {
@@ -119,7 +119,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View the connected platform performance table',
     category: 'dashboard',
     parent: 'page_dashboard',
-    minTier: 'admin',
+    minTier: 'member',
     order: 4,
   },
   dashboard_view_revenue: {
@@ -127,7 +127,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View revenue figures in platform performance stats',
     category: 'dashboard',
     parent: 'page_dashboard',
-    minTier: 'admin',
+    minTier: 'member',
     order: 5,
   },
   dashboard_export_reports: {
@@ -135,7 +135,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Export dashboard data as reports',
     category: 'dashboard',
     parent: 'page_dashboard',
-    minTier: 'admin',
+    minTier: 'member',
     order: 6,
   },
   dashboard_manage_channels: {
@@ -143,7 +143,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Connect and disconnect social media platforms',
     category: 'dashboard',
     parent: 'page_dashboard',
-    minTier: 'admin',
+    minTier: 'member',
     order: 7,
   },
   dashboard_refresh_stats: {
@@ -151,7 +151,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Refresh platform statistics and data',
     category: 'dashboard',
     parent: 'page_dashboard',
-    minTier: 'admin',
+    minTier: 'member',
     order: 8,
   },
 
@@ -160,7 +160,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View all videos on the board',
     category: 'board',
     parent: 'page_board',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 1,
   },
   board_view_assigned_only: {
@@ -168,7 +168,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Only view videos assigned to you',
     category: 'board',
     parent: 'page_board',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 2,
   },
   board_create_video: {
@@ -176,7 +176,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Create new video cards on the board',
     category: 'board',
     parent: 'page_board',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 3,
   },
   board_edit_video: {
@@ -184,7 +184,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Edit video details and metadata',
     category: 'board',
     parent: 'page_board',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 4,
   },
   board_delete_video: {
@@ -192,7 +192,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Permanently delete video cards',
     category: 'board',
     parent: 'page_board',
-    minTier: 'freelancer',
+    minTier: 'member',
     isDangerous: true,
     order: 5,
   },
@@ -201,7 +201,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Move videos between workflow stages',
     category: 'board',
     parent: 'page_board',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 6,
   },
   board_assign_members: {
@@ -209,7 +209,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Assign team members to videos',
     category: 'board',
     parent: 'page_board',
-    minTier: 'admin',
+    minTier: 'member',
     order: 7,
   },
   board_manage_stages: {
@@ -217,7 +217,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Create, edit, or delete workflow stages',
     category: 'board',
     parent: 'page_board',
-    minTier: 'admin',
+    minTier: 'member',
     order: 8,
   },
   board_complete_video: {
@@ -225,7 +225,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Mark videos as complete and trigger payouts',
     category: 'board',
     parent: 'page_board',
-    minTier: 'admin',
+    minTier: 'member',
     order: 9,
   },
   board_archive_video: {
@@ -233,7 +233,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Archive completed videos',
     category: 'board',
     parent: 'page_board',
-    minTier: 'admin',
+    minTier: 'member',
     order: 10,
   },
   board_duplicate_video: {
@@ -241,7 +241,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Create copies of existing videos',
     category: 'board',
     parent: 'page_board',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 11,
   },
   board_bulk_actions: {
@@ -249,7 +249,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Perform operations on multiple videos at once',
     category: 'board',
     parent: 'page_board',
-    minTier: 'admin',
+    minTier: 'member',
     order: 12,
   },
   board_view_activity: {
@@ -257,7 +257,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View video activity and history log',
     category: 'board',
     parent: 'page_board',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 13,
   },
   board_add_comments: {
@@ -273,7 +273,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Upload and delete files attached to videos',
     category: 'board',
     parent: 'page_board',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 15,
   },
   board_set_deadlines: {
@@ -281,7 +281,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Set and modify video deadlines',
     category: 'board',
     parent: 'page_board',
-    minTier: 'admin',
+    minTier: 'member',
     order: 16,
   },
   board_set_priority: {
@@ -289,7 +289,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Set video priority levels',
     category: 'board',
     parent: 'page_board',
-    minTier: 'admin',
+    minTier: 'member',
     order: 17,
   },
 
@@ -298,7 +298,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View financial overview and summaries',
     category: 'economy',
     parent: 'page_economy',
-    minTier: 'admin',
+    minTier: 'member',
     order: 1,
   },
   economy_view_income: {
@@ -306,7 +306,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View income entries and breakdown',
     category: 'economy',
     parent: 'page_economy',
-    minTier: 'admin',
+    minTier: 'member',
     order: 2,
   },
   economy_view_expenses: {
@@ -314,7 +314,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View expense entries and breakdown',
     category: 'economy',
     parent: 'page_economy',
-    minTier: 'admin',
+    minTier: 'member',
     order: 3,
   },
   economy_add_income: {
@@ -322,7 +322,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Record new income entries',
     category: 'economy',
     parent: 'page_economy',
-    minTier: 'admin',
+    minTier: 'member',
     order: 4,
   },
   economy_add_expense: {
@@ -330,7 +330,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Record new expense entries',
     category: 'economy',
     parent: 'page_economy',
-    minTier: 'admin',
+    minTier: 'member',
     order: 5,
   },
   economy_edit_entries: {
@@ -338,7 +338,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Modify existing income/expense entries',
     category: 'economy',
     parent: 'page_economy',
-    minTier: 'admin',
+    minTier: 'member',
     order: 6,
   },
   economy_delete_entries: {
@@ -346,7 +346,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Delete income/expense entries',
     category: 'economy',
     parent: 'page_economy',
-    minTier: 'admin',
+    minTier: 'member',
     isDangerous: true,
     order: 7,
   },
@@ -355,7 +355,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View pending and completed payouts',
     category: 'economy',
     parent: 'page_economy',
-    minTier: 'admin',
+    minTier: 'member',
     order: 8,
   },
   economy_approve_payouts: {
@@ -363,7 +363,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Approve pending payout requests',
     category: 'economy',
     parent: 'page_economy',
-    minTier: 'admin',
+    minTier: 'member',
     order: 9,
   },
   economy_reject_payouts: {
@@ -371,7 +371,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Reject pending payout requests',
     category: 'economy',
     parent: 'page_economy',
-    minTier: 'admin',
+    minTier: 'member',
     order: 10,
   },
   economy_execute_payouts: {
@@ -379,7 +379,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Mark approved payouts as paid',
     category: 'economy',
     parent: 'page_economy',
-    minTier: 'admin',
+    minTier: 'member',
     order: 11,
   },
   economy_view_wallet: {
@@ -387,7 +387,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View personal earnings and payment history',
     category: 'economy',
     parent: 'page_wallet',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 12,
   },
   economy_request_payout: {
@@ -395,7 +395,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Request a payout of earned funds',
     category: 'economy',
     parent: 'page_wallet',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 13,
   },
   economy_view_team_earnings: {
@@ -403,7 +403,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View earnings breakdown for all team members',
     category: 'economy',
     parent: 'page_economy',
-    minTier: 'admin',
+    minTier: 'member',
     order: 14,
   },
   economy_set_rates: {
@@ -411,7 +411,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Set payment rates for videos and tasks',
     category: 'economy',
     parent: 'page_economy',
-    minTier: 'admin',
+    minTier: 'member',
     order: 15,
   },
   economy_export_data: {
@@ -419,7 +419,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Export financial data as CSV/reports',
     category: 'economy',
     parent: 'page_economy',
-    minTier: 'admin',
+    minTier: 'member',
     order: 16,
   },
   economy_view_upcoming: {
@@ -427,7 +427,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View scheduled recurring wages and upcoming expenses on calendar',
     category: 'economy',
     parent: 'page_economy',
-    minTier: 'admin',
+    minTier: 'member',
     order: 17,
   },
   economy_view_chart: {
@@ -435,7 +435,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View the financial analytics chart',
     category: 'economy',
     parent: 'page_economy',
-    minTier: 'admin',
+    minTier: 'member',
     order: 18,
   },
   economy_view_subscriptions: {
@@ -443,7 +443,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View the subscriptions panel',
     category: 'economy',
     parent: 'page_economy',
-    minTier: 'admin',
+    minTier: 'member',
     order: 19,
   },
   economy_view_activity: {
@@ -451,7 +451,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View recent financial activity',
     category: 'economy',
     parent: 'page_economy',
-    minTier: 'admin',
+    minTier: 'member',
     order: 20,
   },
   economy_share_analytics: {
@@ -459,7 +459,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Share analytics screenshots and exports',
     category: 'economy',
     parent: 'page_economy',
-    minTier: 'admin',
+    minTier: 'member',
     order: 21,
   },
   economy_add_payout: {
@@ -467,7 +467,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Create new payout entries',
     category: 'economy',
     parent: 'page_economy',
-    minTier: 'admin',
+    minTier: 'member',
     order: 22,
   },
   wallet_view_stats: {
@@ -475,7 +475,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View earnings stat cards',
     category: 'economy',
     parent: 'page_wallet',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 23,
   },
   wallet_view_chart: {
@@ -483,7 +483,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View the earnings chart',
     category: 'economy',
     parent: 'page_wallet',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 24,
   },
   wallet_view_tasks: {
@@ -491,7 +491,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View completed tasks breakdown',
     category: 'economy',
     parent: 'page_wallet',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 25,
   },
   wallet_view_history: {
@@ -499,7 +499,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View payment history table',
     category: 'economy',
     parent: 'page_wallet',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 26,
   },
 
@@ -524,7 +524,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Delete any message (moderation)',
     category: 'chat',
     parent: 'page_chat',
-    minTier: 'freelancer',
+    minTier: 'member',
     isDangerous: true,
     order: 3,
   },
@@ -533,7 +533,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Create new chat channels',
     category: 'chat',
     parent: 'page_chat',
-    minTier: 'admin',
+    minTier: 'member',
     order: 4,
   },
   chat_manage_channels: {
@@ -541,7 +541,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Edit or delete chat channels',
     category: 'chat',
     parent: 'page_chat',
-    minTier: 'admin',
+    minTier: 'member',
     order: 5,
   },
   chat_view_all_channels: {
@@ -549,7 +549,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Access all chat channels',
     category: 'chat',
     parent: 'page_chat',
-    minTier: 'admin',
+    minTier: 'member',
     order: 6,
   },
   chat_send_attachments: {
@@ -557,7 +557,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Send file attachments in chat',
     category: 'chat',
     parent: 'page_chat',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 7,
   },
   chat_mention_everyone: {
@@ -565,7 +565,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Use @everyone mentions',
     category: 'chat',
     parent: 'page_chat',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 8,
   },
   chat_start_threads: {
@@ -573,7 +573,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Start threaded discussions',
     category: 'chat',
     parent: 'page_chat',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 9,
   },
   chat_pin_messages: {
@@ -581,7 +581,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Pin important messages',
     category: 'chat',
     parent: 'page_chat',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 10,
   },
   chat_manage_permissions: {
@@ -589,7 +589,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Manage channel access permissions',
     category: 'chat',
     parent: 'page_chat',
-    minTier: 'admin',
+    minTier: 'member',
     order: 11,
   },
 
@@ -598,7 +598,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View team member list',
     category: 'team',
     parent: 'page_team',
-    minTier: 'admin',
+    minTier: 'member',
     order: 1,
   },
   team_view_roles: {
@@ -606,7 +606,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View roles and their permissions',
     category: 'team',
     parent: 'page_team',
-    minTier: 'admin',
+    minTier: 'member',
     order: 2,
   },
   team_invite_members: {
@@ -614,7 +614,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Send team invitations',
     category: 'team',
     parent: 'page_team',
-    minTier: 'admin',
+    minTier: 'member',
     order: 3,
   },
   team_remove_members: {
@@ -622,7 +622,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Remove team members from project',
     category: 'team',
     parent: 'page_team',
-    minTier: 'admin',
+    minTier: 'member',
     isDangerous: true,
     order: 4,
   },
@@ -631,7 +631,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Change member role assignments',
     category: 'team',
     parent: 'page_team',
-    minTier: 'admin',
+    minTier: 'member',
     order: 5,
   },
   team_create_roles: {
@@ -639,7 +639,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Create custom team roles',
     category: 'team',
     parent: 'page_team',
-    minTier: 'admin',
+    minTier: 'member',
     order: 6,
   },
   team_edit_roles: {
@@ -647,7 +647,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Edit role permissions',
     category: 'team',
     parent: 'page_team',
-    minTier: 'admin',
+    minTier: 'member',
     order: 7,
   },
   team_delete_roles: {
@@ -655,7 +655,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Delete custom roles',
     category: 'team',
     parent: 'page_team',
-    minTier: 'admin',
+    minTier: 'member',
     isDangerous: true,
     order: 8,
   },
@@ -664,7 +664,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View pending invitations',
     category: 'team',
     parent: 'page_team',
-    minTier: 'admin',
+    minTier: 'member',
     order: 9,
   },
   team_cancel_invitations: {
@@ -672,7 +672,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Cancel pending invitations',
     category: 'team',
     parent: 'page_team',
-    minTier: 'admin',
+    minTier: 'member',
     order: 10,
   },
   team_resend_invitations: {
@@ -680,7 +680,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Resend invitation emails',
     category: 'team',
     parent: 'page_team',
-    minTier: 'admin',
+    minTier: 'member',
     order: 11,
   },
 
@@ -689,7 +689,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View project settings',
     category: 'settings',
     parent: 'page_settings',
-    minTier: 'admin',
+    minTier: 'member',
     order: 1,
   },
   settings_edit_project: {
@@ -697,7 +697,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Edit project name and description',
     category: 'settings',
     parent: 'page_settings',
-    minTier: 'admin',
+    minTier: 'member',
     order: 2,
   },
   settings_manage_branding: {
@@ -705,7 +705,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Manage logo, colors, and branding',
     category: 'settings',
     parent: 'page_settings',
-    minTier: 'admin',
+    minTier: 'member',
     order: 3,
   },
   settings_manage_integrations: {
@@ -713,7 +713,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Configure external integrations',
     category: 'settings',
     parent: 'page_settings',
-    minTier: 'admin',
+    minTier: 'member',
     order: 4,
   },
   settings_manage_billing: {
@@ -729,7 +729,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Manage API keys and webhooks',
     category: 'settings',
     parent: 'page_settings',
-    minTier: 'admin',
+    minTier: 'member',
     order: 6,
   },
   settings_export_project: {
@@ -737,7 +737,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Export all project data',
     category: 'settings',
     parent: 'page_settings',
-    minTier: 'admin',
+    minTier: 'member',
     order: 7,
   },
   settings_delete_project: {
@@ -764,7 +764,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View publishing schedule',
     category: 'calendar',
     parent: 'page_calendar',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 1,
   },
   calendar_create_events: {
@@ -772,7 +772,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Create scheduled publishing events',
     category: 'calendar',
     parent: 'page_calendar',
-    minTier: 'admin',
+    minTier: 'member',
     order: 2,
   },
   calendar_edit_events: {
@@ -780,7 +780,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Modify scheduled events',
     category: 'calendar',
     parent: 'page_calendar',
-    minTier: 'admin',
+    minTier: 'member',
     order: 3,
   },
   calendar_delete_events: {
@@ -788,7 +788,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Delete scheduled events',
     category: 'calendar',
     parent: 'page_calendar',
-    minTier: 'admin',
+    minTier: 'member',
     isDangerous: true,
     order: 4,
   },
@@ -797,7 +797,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Configure auto-publishing settings',
     category: 'calendar',
     parent: 'page_calendar',
-    minTier: 'admin',
+    minTier: 'member',
     order: 5,
   },
   calendar_view_subscriptions: {
@@ -805,7 +805,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Show recurring subscription costs on the calendar',
     category: 'calendar',
     parent: 'page_calendar',
-    minTier: 'admin',
+    minTier: 'member',
     order: 6,
   },
   calendar_view_expenses: {
@@ -813,7 +813,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Show expense entries on the calendar',
     category: 'calendar',
     parent: 'page_calendar',
-    minTier: 'admin',
+    minTier: 'member',
     order: 7,
   },
   calendar_view_deadlines: {
@@ -821,7 +821,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Show video and task deadlines on the calendar',
     category: 'calendar',
     parent: 'page_calendar',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 8,
   },
 
@@ -830,7 +830,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View files in storage',
     category: 'drive',
     parent: 'page_drive',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 1,
   },
   drive_upload_files: {
@@ -838,7 +838,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Upload new files',
     category: 'drive',
     parent: 'page_drive',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 2,
   },
   drive_download_files: {
@@ -846,7 +846,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Download files',
     category: 'drive',
     parent: 'page_drive',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 3,
   },
   drive_delete_files: {
@@ -854,7 +854,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Delete files from storage',
     category: 'drive',
     parent: 'page_drive',
-    minTier: 'admin',
+    minTier: 'member',
     isDangerous: true,
     order: 4,
   },
@@ -863,7 +863,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Create new folders',
     category: 'drive',
     parent: 'page_drive',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 5,
   },
   drive_manage_folders: {
@@ -871,7 +871,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Edit or delete folders',
     category: 'drive',
     parent: 'page_drive',
-    minTier: 'admin',
+    minTier: 'member',
     order: 6,
   },
   drive_share_files: {
@@ -879,7 +879,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Share files externally',
     category: 'drive',
     parent: 'page_drive',
-    minTier: 'admin',
+    minTier: 'member',
     order: 7,
   },
 
@@ -888,7 +888,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View available templates',
     category: 'templates',
     parent: 'page_templates',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 1,
   },
   templates_create: {
@@ -896,7 +896,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Create new templates',
     category: 'templates',
     parent: 'page_templates',
-    minTier: 'admin',
+    minTier: 'member',
     order: 2,
   },
   templates_edit: {
@@ -904,7 +904,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Modify existing templates',
     category: 'templates',
     parent: 'page_templates',
-    minTier: 'admin',
+    minTier: 'member',
     order: 3,
   },
   templates_delete: {
@@ -912,7 +912,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Delete templates',
     category: 'templates',
     parent: 'page_templates',
-    minTier: 'admin',
+    minTier: 'member',
     isDangerous: true,
     order: 4,
   },
@@ -921,7 +921,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Apply templates to videos',
     category: 'templates',
     parent: 'page_templates',
-    minTier: 'freelancer',
+    minTier: 'member',
     order: 5,
   },
 
@@ -930,7 +930,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View AI memory and notes',
     category: 'navigation',
     parent: 'page_memory',
-    minTier: 'admin',
+    minTier: 'member',
     order: 1,
   },
   memory_add: {
@@ -938,7 +938,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Add new memory entries',
     category: 'navigation',
     parent: 'page_memory',
-    minTier: 'admin',
+    minTier: 'member',
     order: 2,
   },
   memory_edit: {
@@ -946,7 +946,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Edit memory entries',
     category: 'navigation',
     parent: 'page_memory',
-    minTier: 'admin',
+    minTier: 'member',
     order: 3,
   },
   memory_delete: {
@@ -954,7 +954,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Delete memory entries',
     category: 'navigation',
     parent: 'page_memory',
-    minTier: 'admin',
+    minTier: 'member',
     isDangerous: true,
     order: 4,
   },
@@ -992,7 +992,7 @@ export function getPermissionMeta(key: PermissionKey): PermissionMeta {
 
 export function isPermissionAvailableForTier(key: PermissionKey, tier: RoleTier): boolean {
   const meta = PERMISSION_REGISTRY[key];
-  const tierHierarchy: RoleTier[] = ['guest', 'freelancer', 'admin', 'owner'];
+  const tierHierarchy: RoleTier[] = ['guest', 'member', 'owner'];
   const minTierIndex = tierHierarchy.indexOf(meta.minTier);
   const currentTierIndex = tierHierarchy.indexOf(tier);
   return currentTierIndex >= minTierIndex;

@@ -8,18 +8,18 @@ type ViewModule = { default: React.ComponentType };
 
 // Lazy-load view components for code splitting and faster initial load
 const viewLoaders: Record<string, () => Promise<ViewModule>> = {
-  "": () => import("@/app/dashboard/views/HomeView"),
-  chat: () => import("@/app/dashboard/views/ChatView"),
-  board: () => import("@/app/dashboard/views/BoardView"),
-  calendar: () => import("@/app/dashboard/views/CalendarView"),
-  drive: () => import("@/app/dashboard/views/DriveView"),
-  economy: () => import("@/app/dashboard/views/EconomyView"),
-  income: () => import("@/app/dashboard/views/IncomeView"),
-  expenses: () => import("@/app/dashboard/views/ExpensesView"),
-  settings: () => import("@/app/dashboard/views/SettingsView"),
-  templates: () => import("@/app/dashboard/views/TemplatesView"),
-  tasks: () => import("@/app/dashboard/views/TasksView"),
-  memory: () => import("@/app/dashboard/views/MemoryView"),
+  "": () => import("@/app/(dashboard)/views/HomeView"),
+  chat: () => import("@/app/(dashboard)/views/ChatView"),
+  board: () => import("@/app/(dashboard)/views/BoardView"),
+  calendar: () => import("@/app/(dashboard)/views/CalendarView"),
+  drive: () => import("@/app/(dashboard)/views/DriveView"),
+  economy: () => import("@/app/(dashboard)/views/EconomyView"),
+  income: () => import("@/app/(dashboard)/views/IncomeView"),
+  expenses: () => import("@/app/(dashboard)/views/ExpensesView"),
+  settings: () => import("@/app/(dashboard)/views/SettingsView"),
+  templates: () => import("@/app/(dashboard)/views/TemplatesView"),
+  tasks: () => import("@/app/(dashboard)/views/TasksView"),
+  memory: () => import("@/app/(dashboard)/views/MemoryView"),
 };
 
 const TAB_KEYS = new Set(Object.keys(viewLoaders));

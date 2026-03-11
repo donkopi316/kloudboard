@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { format } from "date-fns";
-import { Check, Loader2, File } from "lucide-react";
+import { Check, Loader2, File, ExternalLink, Trash2 } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 import { getAttachmentImageUrl, setAttachmentImageUrl } from "@/lib/attachment-image-cache";
 
@@ -35,9 +36,10 @@ interface CompletedVideoCardProps {
   };
   projectId?: string;
   onClick: () => void;
+  onDelete?: () => void;
 }
 
-export function CompletedVideoCard({ video, projectId, onClick }: CompletedVideoCardProps) {
+export function CompletedVideoCard({ video, projectId, onClick, onDelete }: CompletedVideoCardProps) {
   const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [directUrlFailed, setDirectUrlFailed] = useState(false);
@@ -55,6 +57,48 @@ export function CompletedVideoCard({ video, projectId, onClick }: CompletedVideo
     video.attachments?.filter((a) => isImageFile(a.file_url, a.file_type, a.name)).length || 0;
 
   const completedDate = video.completed_at || video.archived_at || video.updated_at;
+
+  // Context menu
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
+
+  const handleContextMenu = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setContextMenu({ x: e.clientX, y: e.clientY });
+  }, []);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const handleClick = (e: MouseEvent) => {
+      if (contextMenuRef.current && !contextMenuRef.current.contains(e.target as Node)) {
+        setContextMenu(null);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setContextMenu(null);
+    };
+    const handleScroll = () => setContextMenu(null);
+    document.addEventListener("mousedown", handleClick);
+    document.addEventListener("keydown", handleEscape);
+    window.addEventListener("scroll", handleScroll, true);
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      document.removeEventListener("keydown", handleEscape);
+      window.removeEventListener("scroll", handleScroll, true);
+    };
+  }, [contextMenu]);
+
+  useEffect(() => {
+    if (!contextMenu || !contextMenuRef.current) return;
+    const rect = contextMenuRef.current.getBoundingClientRect();
+    let { x, y } = contextMenu;
+    if (x + rect.width > window.innerWidth) x = window.innerWidth - rect.width - 8;
+    if (y + rect.height > window.innerHeight) y = window.innerHeight - rect.height - 8;
+    if (x !== contextMenu.x || y !== contextMenu.y) {
+      setContextMenu({ x, y });
+    }
+  }, [contextMenu]);
 
   // Prefer direct file_url when available (e.g. public B2) - instant load, no API round-trip
   const directImageUrl =
@@ -97,6 +141,7 @@ export function CompletedVideoCard({ video, projectId, onClick }: CompletedVideo
   return (
     <div
       onClick={onClick}
+      onContextMenu={handleContextMenu}
       className="group p-2.5 rounded-xl bg-white hover:bg-gray-50 border border-gray-200 hover:border-gray-300 transition-all cursor-pointer shadow-sm"
     >
       <div className="flex gap-2.5">
@@ -149,6 +194,34 @@ export function CompletedVideoCard({ video, projectId, onClick }: CompletedVideo
           </div>
         )}
       </div>
+
+      {/* Right-click context menu */}
+      {contextMenu && typeof document !== "undefined" && createPortal(
+        <div
+          ref={contextMenuRef}
+          className="fixed z-[200] min-w-[180px] bg-white border border-gray-200 rounded-xl shadow-xl py-1 animate-in fade-in-0 zoom-in-95 duration-100"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+        >
+          <button
+            className="w-full px-3 py-2 text-left text-[13px] text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors"
+            onClick={(e) => { e.stopPropagation(); setContextMenu(null); onClick(); }}
+          >
+            <ExternalLink className="h-3.5 w-3.5 text-gray-400" />
+            Open card
+          </button>
+          {onDelete && <div className="my-1 border-t border-gray-100" />}
+          {onDelete && (
+            <button
+              className="w-full px-3 py-2 text-left text-[13px] text-red-600 hover:bg-red-50 flex items-center gap-2.5 transition-colors"
+              onClick={(e) => { e.stopPropagation(); setContextMenu(null); onDelete(); }}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
+            </button>
+          )}
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

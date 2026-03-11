@@ -13,11 +13,10 @@ export interface BillingData {
   adminCount: number;
   freelancerCount: number;
   guestCount: number;
-  billableAdmins: number;
-  billableFreelancers: number;
+  memberCount: number;
+  billableMembers: number;
   isWithinFreeTier: boolean;
-  exceedsAdminLimit: boolean;
-  exceedsFreelancerLimit: boolean;
+  exceedsMemberLimit: boolean;
   totalMonthly: number;
   totalAnnual: number;
 }
@@ -31,11 +30,10 @@ const getDefaultBillingData = (): BillingData => ({
   adminCount: 0,
   freelancerCount: 0,
   guestCount: 0,
-  billableAdmins: 0,
-  billableFreelancers: 0,
+  memberCount: 0,
+  billableMembers: 0,
   isWithinFreeTier: true,
-  exceedsAdminLimit: false,
-  exceedsFreelancerLimit: false,
+  exceedsMemberLimit: false,
   totalMonthly: 0,
   totalAnnual: 0,
 });
@@ -118,8 +116,7 @@ export function useAccountBilling() {
             (userData?.subscription_plan || "monthly") as "monthly" | "annual";
 
           const baseBilling = calculateBilling(
-            adminCount,
-            freelancerCount,
+            adminCount + freelancerCount,
             planType,
           );
 

@@ -36,7 +36,7 @@ export function MyCardsWidget({ videos, loading }: MyCardsWidgetProps) {
           <h3 className="text-sm font-semibold text-gray-900">My Cards</h3>
         </div>
         <Link
-          href="/dashboard/board"
+          href="/board"
           className="text-xs text-gray-500 hover:text-gray-700 flex items-center gap-1 transition-colors"
         >
           View board
@@ -69,7 +69,7 @@ export function MyCardsWidget({ videos, loading }: MyCardsWidgetProps) {
                 <div
                   key={video.id}
                   className="flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-gray-50 cursor-pointer transition-colors"
-                  onClick={() => router.push(`/dashboard/board?video=${video.id}`)}
+                  onClick={() => router.push(`/board?video=${video.id}`)}
                 >
                   <div className="flex-1 min-w-0">
                     <p className="text-sm text-gray-800 truncate">{video.title}</p>
@@ -97,7 +97,7 @@ export function MyCardsWidget({ videos, loading }: MyCardsWidgetProps) {
 
         {videos.length > 5 && (
           <Link
-            href="/dashboard/board"
+            href="/board"
             className="block text-center text-xs text-gray-400 hover:text-gray-600 py-2 transition-colors"
           >
             +{videos.length - 5} more

@@ -114,8 +114,8 @@ export function EventDetailDialog({
 
     const getNavigationTarget = () => {
         if (isDeadline) return `/dashboard/board?video=${event.id}`;
-        if (isExpense) return '/dashboard/economy?tab=expenses';
-        if (isSubscription) return '/dashboard/economy?tab=subscriptions';
+        if (isExpense) return '/economy?tab=expenses';
+        if (isSubscription) return '/economy?tab=subscriptions';
         return null;
     };
 
@@ -276,16 +276,13 @@ export function EventDetailDialog({
                             }}
                             className="flex items-center gap-3 w-full px-3 py-2.5 rounded-lg hover:bg-gray-50 transition-colors group"
                         >
-                            <div className={`h-8 w-8 rounded-full flex items-center justify-center shrink-0 ${
-                                isDeadline ? "bg-blue-50" : isExpense ? "bg-orange-50" : "bg-purple-50"
-                            }`}>
-                                <ArrowRight className={`h-4 w-4 ${
-                                    isDeadline ? "text-blue-600" : isExpense ? "text-orange-600" : "text-purple-600"
-                                }`} />
+                            <div className={`h-8 w-8 rounded-full flex items-center justify-center shrink-0 ${isDeadline ? "bg-blue-50" : isExpense ? "bg-orange-50" : "bg-purple-50"
+                                }`}>
+                                <ArrowRight className={`h-4 w-4 ${isDeadline ? "text-blue-600" : isExpense ? "text-orange-600" : "text-purple-600"
+                                    }`} />
                             </div>
-                            <span className={`text-sm font-medium ${
-                                isDeadline ? "text-blue-600" : isExpense ? "text-orange-600" : "text-purple-600"
-                            }`}>{getNavigationLabel()}</span>
+                            <span className={`text-sm font-medium ${isDeadline ? "text-blue-600" : isExpense ? "text-orange-600" : "text-purple-600"
+                                }`}>{getNavigationLabel()}</span>
                         </button>
                     )}
                 </div>

@@ -112,12 +112,12 @@ export function BoardSelector({
             })
           )}
           {onCreateBoard && (
-          <DropdownMenuItem onClick={onCreateBoard} className="gap-2.5 py-2 text-gray-500">
-            <div className="h-5 w-5 rounded bg-gray-100 flex items-center justify-center flex-shrink-0">
-              <Plus className="h-3 w-3 text-gray-400" />
-            </div>
-            <span className="text-[13px]">New board</span>
-          </DropdownMenuItem>
+            <DropdownMenuItem onClick={onCreateBoard} className="gap-2.5 py-2 text-gray-500">
+              <div className="h-5 w-5 rounded bg-gray-100 flex items-center justify-center flex-shrink-0">
+                <Plus className="h-3 w-3 text-gray-400" />
+              </div>
+              <span className="text-[13px]">New board</span>
+            </DropdownMenuItem>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
@@ -138,40 +138,40 @@ export function BoardSelector({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-48 shadow-sm border-[#E4E7EB]">
             {onEditBoard && selectedBoard && (
-            <DropdownMenuItem onClick={onEditBoard}>
-              <Pencil size={16} strokeWidth={1.5} className="mr-2 opacity-60" />
-              Edit board
-            </DropdownMenuItem>
-          )}
-          {onManageTemplates && (
-            <DropdownMenuItem onClick={onManageTemplates}>
-              <FileText size={16} strokeWidth={1.5} className="mr-2 opacity-60" />
-              Templates
-            </DropdownMenuItem>
-          )}
-          {onDuplicateBoard && selectedBoard && (
-            <DropdownMenuItem onClick={onDuplicateBoard}>
-              <Copy size={16} strokeWidth={1.5} className="mr-2 opacity-60" />
-              Duplicate board
-            </DropdownMenuItem>
-          )}
-          {onSaveAsTemplate && selectedBoard && (
-            <DropdownMenuItem onClick={onSaveAsTemplate}>
-              <BookmarkPlus size={16} strokeWidth={1.5} className="mr-2 opacity-60" />
-              Save as template
-            </DropdownMenuItem>
-          )}
-          {onDeleteBoard && selectedBoard && (
-            <DropdownMenuItem
-              onClick={onDeleteBoard}
-              className="text-red-600 focus:text-red-600"
-            >
-              <Trash2 size={16} strokeWidth={1.5} className="mr-2 opacity-60" />
-              Delete board
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+              <DropdownMenuItem onClick={onEditBoard}>
+                <Pencil size={16} strokeWidth={1.5} className="mr-2 opacity-60" />
+                Edit board
+              </DropdownMenuItem>
+            )}
+            {onManageTemplates && (
+              <DropdownMenuItem onClick={onManageTemplates}>
+                <FileText size={16} strokeWidth={1.5} className="mr-2 opacity-60" />
+                Templates
+              </DropdownMenuItem>
+            )}
+            {onDuplicateBoard && selectedBoard && (
+              <DropdownMenuItem onClick={onDuplicateBoard}>
+                <Copy size={16} strokeWidth={1.5} className="mr-2 opacity-60" />
+                Duplicate board
+              </DropdownMenuItem>
+            )}
+            {onSaveAsTemplate && selectedBoard && (
+              <DropdownMenuItem onClick={onSaveAsTemplate}>
+                <BookmarkPlus size={16} strokeWidth={1.5} className="mr-2 opacity-60" />
+                Save as template
+              </DropdownMenuItem>
+            )}
+            {onDeleteBoard && selectedBoard && (
+              <DropdownMenuItem
+                onClick={onDeleteBoard}
+                className="text-red-600 focus:text-red-600"
+              >
+                <Trash2 size={16} strokeWidth={1.5} className="mr-2 opacity-60" />
+                Delete board
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         {/* Template hint tooltip */}
         {hintVisible && (

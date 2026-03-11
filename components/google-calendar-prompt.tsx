@@ -60,7 +60,7 @@ export function GoogleCalendarPrompt({ open, onClose }: GoogleCalendarPromptProp
             <DialogTitle className="text-xl">Connect Your Calendar?</DialogTitle>
           </div>
           <DialogDescription className="text-base pt-2">
-            You signed up with Google! Would you like to sync your Kloudboard meetings with Google Calendar and get real Google Meet links?
+            You signed up with Google! Would you like to sync your kloudboard meetings with Google Calendar and get real Google Meet links?
           </DialogDescription>
         </DialogHeader>
 

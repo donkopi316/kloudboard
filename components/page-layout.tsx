@@ -4,6 +4,7 @@ import { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { ClientOnly } from "@/components/ui/client-only";
 import { GlobalInbox } from "@/components/notifications/global-inbox";
+import { WorkspaceUsageButton } from "@/components/dashboard/workspace-usage-button";
 
 interface PageLayoutProps {
   children: ReactNode;
@@ -13,7 +14,10 @@ interface PageLayoutProps {
 interface PageNavbarProps {
   title: string | ReactNode;
   description?: string;
+  breadcrumbs?: Array<{ label: string; href?: string }>;
   actions?: ReactNode;
+  /** Actions rendered after Usage button (e.g. custom inbox). */
+  endActions?: ReactNode;
   /** When true, do not render the default GlobalInbox icon (e.g. when the page provides its own inbox toggle). */
   hideDefaultInbox?: boolean;
   className?: string;
@@ -43,35 +47,67 @@ export function PageLayout({ children, className = "" }: PageLayoutProps) {
 export function PageNavbar({
   title,
   description,
+  breadcrumbs,
   actions,
+  endActions,
   hideDefaultInbox = false,
   className = "",
 }: PageNavbarProps) {
   return (
     <header
-      className={`flex-shrink-0 py-2 px-8 bg-white flex items-center border-b border-[#E4E7EB] ${className}`}
+      className={`flex-shrink-0 py-2 pr-8 pl-16 lg:pl-8 bg-white flex items-center border-b border-[#E4E7EB] ${className}`}
     >
       <div className="flex items-center justify-between gap-6 w-full">
         <div className="flex items-center gap-4 min-w-0">
-          <h1
-            className="font-semibold text-[#1a2530] flex items-center gap-2"
-            style={{ fontSize: "13px" }}
-          >
-            {title}
-          </h1>
+          {breadcrumbs && breadcrumbs.length > 0 ? (
+            <div className="flex items-center gap-2">
+              {breadcrumbs.map((crumb, index) => (
+                <div key={index} className="flex items-center gap-2">
+                  {crumb.href ? (
+                    <a
+                      href={crumb.href}
+                      className="text-xs text-gray-500 hover:text-gray-700 transition-colors"
+                    >
+                      {crumb.label}
+                    </a>
+                  ) : (
+                    <span className="text-xs font-semibold text-[#1a2530]">
+                      {crumb.label}
+                    </span>
+                  )}
+                  {index < breadcrumbs.length - 1 && (
+                    <span className="text-gray-300">/</span>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <h1
+              className="font-semibold text-[#1a2530] flex items-center gap-2"
+              style={{ fontSize: "13px" }}
+            >
+              {title}
+            </h1>
+          )}
           {description && (
             <p className="text-sm text-gray-500 truncate leading-none">
               {description}
             </p>
           )}
         </div>
-        <div className="flex items-center gap-3 flex-shrink-0">
+        <div className="flex items-center gap-2 flex-shrink-0">
           {actions}
-          {!hideDefaultInbox && (
-            <ClientOnly fallback={<div className="h-10 w-10" />}>
-              <GlobalInbox />
+          <div className="flex items-center gap-0.5">
+            <ClientOnly fallback={null}>
+              <WorkspaceUsageButton />
             </ClientOnly>
-          )}
+            {!hideDefaultInbox && (
+              <ClientOnly fallback={<div className="h-8 w-8" />}>
+                <GlobalInbox />
+              </ClientOnly>
+            )}
+            {endActions}
+          </div>
         </div>
       </div>
     </header>

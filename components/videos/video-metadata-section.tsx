@@ -310,7 +310,7 @@ export function VideoMetadataSection({
       if (response.status === 409) {
         toast({
           title: "Already assigned",
-          description: data.error ?? "User is already assigned to this item.",
+          description: data.error ?? "User is already assigned to this card.",
           variant: "destructive"
         });
         return;
@@ -318,6 +318,30 @@ export function VideoMetadataSection({
       if (response.ok) {
         fetchAssignees();
         onUpdate();
+        // Create in-app notification for the assigned user (same DB as Inbox)
+        const title = (videoTitle && String(videoTitle).trim()) || "video";
+        try {
+          const notifRes = await fetch("/api/notifications/create", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(headers.Authorization ? { Authorization: headers.Authorization } : {}),
+            },
+            credentials: "include",
+            body: JSON.stringify({
+              user_id: userId,
+              type: "task_assigned",
+              title: "Task assigned to you",
+              message: `You were assigned to "${title}"`,
+              link: `/board?video=${videoId}`,
+            }),
+          });
+          if (!notifRes.ok) {
+            console.warn("[VideoMetadataSection] create notification:", await notifRes.text());
+          }
+        } catch (e) {
+          console.warn("[VideoMetadataSection] create notification:", e);
+        }
       } else {
         const errorMsg = data.error || "Error";
         const detailsMsg = data.details || data.hint || "Could not add member.";
@@ -575,148 +599,148 @@ export function VideoMetadataSection({
         </Popover>
 
         {can("board_set_deadlines") && (
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 border-[#E4E7EB] bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-300"
-            >
-              <Calendar className="h-3.5 w-3.5 mr-1.5" />
-              Dates
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent className="w-auto p-0 rounded-xl border border-[#E4E7EB] shadow-lg overflow-hidden bg-white" align="start">
-            <div className="relative">
-              {isUpdatingDueDate && (
-                <div className="absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-white/80 backdrop-blur-[2px]">
-                  <div className="flex flex-col items-center gap-2">
-                    <Loader2 className="h-8 w-8 animate-spin text-gray-600" />
-                    <span className="text-xs font-medium text-gray-700">Updating…</span>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 border-[#E4E7EB] bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-300"
+              >
+                <Calendar className="h-3.5 w-3.5 mr-1.5" />
+                Dates
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0 rounded-xl border border-[#E4E7EB] shadow-lg overflow-hidden bg-white" align="start">
+              <div className="relative">
+                {isUpdatingDueDate && (
+                  <div className="absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-white/80 backdrop-blur-[2px]">
+                    <div className="flex flex-col items-center gap-2">
+                      <Loader2 className="h-8 w-8 animate-spin text-gray-600" />
+                      <span className="text-xs font-medium text-gray-700">Updating…</span>
+                    </div>
                   </div>
-                </div>
-              )}
-              <div className={`sm:flex ${isUpdatingDueDate ? "pointer-events-none select-none" : ""}`}>
-                <div className="bg-white flex-shrink-0">
-                  <div className="px-3 pt-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
-                    Day
+                )}
+                <div className={`sm:flex ${isUpdatingDueDate ? "pointer-events-none select-none" : ""}`}>
+                  <div className="bg-white flex-shrink-0">
+                    <div className="px-3 pt-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+                      Day
+                    </div>
+                    <div className="px-2 pb-2">
+                      <CalendarComponent
+                        mode="single"
+                        selected={dueDate ? new Date(dueDate) : undefined}
+                        onSelect={(date) => {
+                          if (date) {
+                            const existingDate = dueDate ? new Date(dueDate) : new Date();
+                            date.setHours(existingDate.getHours());
+                            date.setMinutes(existingDate.getMinutes());
+                            handleUpdateDueDate(date.toISOString());
+                          }
+                        }}
+                        disabled={(date) => date < new Date("1900-01-01")}
+                        showOutsideDays={false}
+                        weekStartsOn={0}
+                        initialFocus
+                        className="rounded-lg border-0"
+                        formatters={{
+                          formatWeekdayName: (date) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][date.getDay()],
+                        }}
+                        classNames={{
+                          caption_label: "text-sm font-semibold text-gray-800",
+                          button_previous: "text-gray-600 hover:bg-gray-100 hover:text-gray-800",
+                          button_next: "text-gray-600 hover:bg-gray-100 hover:text-gray-800",
+                          weekday: "text-gray-500 font-medium text-[0.7rem] w-8 min-w-[2rem]",
+                          day: "h-8 w-8 min-w-[2rem] rounded-lg hover:bg-gray-100 focus:bg-gray-100 rounded-lg",
+                          selected:
+                            "[&>button]:!bg-gray-900 [&>button]:!text-white [&>button]:hover:!bg-gray-800 [&>button]:hover:!text-white [&>button]:font-semibold [&>button]:rounded-lg [&>button]:shadow-sm [&>button]:ring-2 [&>button]:ring-gray-300",
+                          today: "[&>button]:ring-2 [&>button]:ring-gray-300 [&>button]:rounded-lg [&>button]:font-semibold [&>button]:bg-transparent [&>button]:text-gray-900",
+                        }}
+                      />
+                    </div>
                   </div>
-                  <div className="px-2 pb-2">
-                    <CalendarComponent
-                      mode="single"
-                      selected={dueDate ? new Date(dueDate) : undefined}
-                      onSelect={(date) => {
-                        if (date) {
-                          const existingDate = dueDate ? new Date(dueDate) : new Date();
-                          date.setHours(existingDate.getHours());
-                          date.setMinutes(existingDate.getMinutes());
-                          handleUpdateDueDate(date.toISOString());
-                        }
-                      }}
-                      disabled={(date) => date < new Date("1900-01-01")}
-                      showOutsideDays={false}
-                      weekStartsOn={0}
-                      initialFocus
-                      className="rounded-lg border-0"
-                      formatters={{
-                        formatWeekdayName: (date) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][date.getDay()],
-                      }}
-                      classNames={{
-                        caption_label: "text-sm font-semibold text-gray-800",
-                        button_previous: "text-gray-600 hover:bg-gray-100 hover:text-gray-800",
-                        button_next: "text-gray-600 hover:bg-gray-100 hover:text-gray-800",
-                        weekday: "text-gray-500 font-medium text-[0.7rem] w-8 min-w-[2rem]",
-                        day: "h-8 w-8 min-w-[2rem] rounded-lg hover:bg-gray-100 focus:bg-gray-100 rounded-lg",
-                        selected:
-                          "[&>button]:!bg-gray-900 [&>button]:!text-white [&>button]:hover:!bg-gray-800 [&>button]:hover:!text-white [&>button]:font-semibold [&>button]:rounded-lg [&>button]:shadow-sm [&>button]:ring-2 [&>button]:ring-gray-300",
-                        today: "[&>button]:ring-2 [&>button]:ring-gray-300 [&>button]:rounded-lg [&>button]:font-semibold [&>button]:bg-transparent [&>button]:text-gray-900",
-                      }}
-                    />
-                  </div>
-                </div>
 
-                <div className="flex flex-col min-w-[140px] bg-white border-l border-[#E4E7EB]">
-                  <div className="px-3 pt-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
-                    Time
-                  </div>
-                  <div className="flex flex-row gap-1 px-1 pb-2">
-                    <div
-                      className="time-picker-scrollbar h-[260px] min-w-[56px] overflow-y-auto overflow-x-hidden py-1 rounded-lg"
-                      style={{ scrollbarGutter: "stable" }}
-                    >
-                      <div className="flex flex-col gap-0.5 items-center">
-                        {Array.from({ length: 24 }, (_, i) => i)
-                          .reverse()
-                          .map((hour) => {
-                            const currentHour = dueDate ? new Date(dueDate).getHours() : -1;
-                            const isSelected = currentHour === hour;
+                  <div className="flex flex-col min-w-[140px] bg-white border-l border-[#E4E7EB]">
+                    <div className="px-3 pt-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+                      Time
+                    </div>
+                    <div className="flex flex-row gap-1 px-1 pb-2">
+                      <div
+                        className="time-picker-scrollbar h-[260px] min-w-[56px] overflow-y-auto overflow-x-hidden py-1 rounded-lg"
+                        style={{ scrollbarGutter: "stable" }}
+                      >
+                        <div className="flex flex-col gap-0.5 items-center">
+                          {Array.from({ length: 24 }, (_, i) => i)
+                            .reverse()
+                            .map((hour) => {
+                              const currentHour = dueDate ? new Date(dueDate).getHours() : -1;
+                              const isSelected = currentHour === hour;
+                              return (
+                                <Button
+                                  key={hour}
+                                  size="sm"
+                                  variant="ghost"
+                                  className={`w-12 h-8 text-sm font-mono transition-all ${isSelected ? "bg-gray-900 text-white shadow-sm hover:bg-gray-900 hover:text-white rounded-lg font-semibold" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900 rounded-lg"}`}
+                                  onClick={() => {
+                                    const date = dueDate ? new Date(dueDate) : new Date();
+                                    date.setHours(hour);
+                                    handleUpdateDueDate(date.toISOString());
+                                  }}
+                                >
+                                  {hour.toString().padStart(2, "0")}
+                                </Button>
+                              );
+                            })}
+                        </div>
+                      </div>
+                      <div
+                        className="time-picker-scrollbar h-[260px] min-w-[56px] overflow-y-auto overflow-x-hidden py-1 rounded-lg"
+                        style={{ scrollbarGutter: "stable" }}
+                      >
+                        <div className="flex flex-col gap-0.5 items-center">
+                          {Array.from({ length: 12 }, (_, i) => i * 5).map((minute) => {
+                            const currentMinute = dueDate ? new Date(dueDate).getMinutes() : -1;
+                            const isSelected = currentMinute === minute;
                             return (
                               <Button
-                                key={hour}
+                                key={minute}
                                 size="sm"
                                 variant="ghost"
                                 className={`w-12 h-8 text-sm font-mono transition-all ${isSelected ? "bg-gray-900 text-white shadow-sm hover:bg-gray-900 hover:text-white rounded-lg font-semibold" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900 rounded-lg"}`}
                                 onClick={() => {
                                   const date = dueDate ? new Date(dueDate) : new Date();
-                                  date.setHours(hour);
+                                  date.setMinutes(minute);
                                   handleUpdateDueDate(date.toISOString());
                                 }}
                               >
-                                {hour.toString().padStart(2, "0")}
+                                {minute.toString().padStart(2, "0")}
                               </Button>
                             );
                           })}
-                      </div>
-                    </div>
-                    <div
-                      className="time-picker-scrollbar h-[260px] min-w-[56px] overflow-y-auto overflow-x-hidden py-1 rounded-lg"
-                      style={{ scrollbarGutter: "stable" }}
-                    >
-                      <div className="flex flex-col gap-0.5 items-center">
-                        {Array.from({ length: 12 }, (_, i) => i * 5).map((minute) => {
-                          const currentMinute = dueDate ? new Date(dueDate).getMinutes() : -1;
-                          const isSelected = currentMinute === minute;
-                          return (
-                            <Button
-                              key={minute}
-                              size="sm"
-                              variant="ghost"
-                              className={`w-12 h-8 text-sm font-mono transition-all ${isSelected ? "bg-gray-900 text-white shadow-sm hover:bg-gray-900 hover:text-white rounded-lg font-semibold" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900 rounded-lg"}`}
-                              onClick={() => {
-                                const date = dueDate ? new Date(dueDate) : new Date();
-                                date.setMinutes(minute);
-                                handleUpdateDueDate(date.toISOString());
-                              }}
-                            >
-                              {minute.toString().padStart(2, "0")}
-                            </Button>
-                          );
-                        })}
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
+                <div className={`flex gap-2 px-3 py-2.5 ${isUpdatingDueDate ? "pointer-events-none" : ""}`}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="flex-1 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                    onClick={() => handleUpdateDueDate("")}
+                  >
+                    Clear
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="flex-1 bg-gray-900 hover:bg-gray-800 text-white border-0 shadow-sm rounded-lg transition-all font-medium"
+                    onClick={() => handleUpdateDueDate(new Date().toISOString())}
+                  >
+                    Now
+                  </Button>
+                </div>
               </div>
-              <div className={`flex gap-2 px-3 py-2.5 ${isUpdatingDueDate ? "pointer-events-none" : ""}`}>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="flex-1 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                  onClick={() => handleUpdateDueDate("")}
-                >
-                  Clear
-                </Button>
-                <Button
-                  size="sm"
-                  className="flex-1 bg-gray-900 hover:bg-gray-800 text-white border-0 shadow-sm rounded-lg transition-all font-medium"
-                  onClick={() => handleUpdateDueDate(new Date().toISOString())}
-                >
-                  Now
-                </Button>
-              </div>
-            </div>
-          </PopoverContent>
-        </Popover>
+            </PopoverContent>
+          </Popover>
         )}
 
         { }
@@ -776,60 +800,60 @@ export function VideoMetadataSection({
         </Popover>
 
         {can("board_assign_members") && (
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button variant="outline" size="sm" className="h-8 border-[#E4E7EB] bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-300 rounded-lg">
-              <User className="h-3.5 w-3.5 mr-1.5" />
-              Members
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent className="w-64 p-3 rounded-xl border border-[#E4E7EB] shadow-lg bg-white">
-            <div className="space-y-3">
-              <h3 className="text-sm font-semibold text-gray-800 flex items-center gap-2">
-                <span className="size-2 rounded-full bg-gray-400" />
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline" size="sm" className="h-8 border-[#E4E7EB] bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-300 rounded-lg">
+                <User className="h-3.5 w-3.5 mr-1.5" />
                 Members
-              </h3>
-              <div className="space-y-1 max-h-64 overflow-y-auto">
-                {(Array.isArray(teamMembers) ? teamMembers : []).map((member) => {
-                  const isAssigned = (Array.isArray(assignees) ? assignees : []).some((a) => a.user_id === member.user_id);
-                  const isLoading = memberActionUserId === member.user_id;
-                  return (
-                    <div
-                      key={member.id ?? member.user_id}
-                      className="flex items-center justify-between p-2.5 rounded-xl hover:bg-gray-50 transition-colors border border-transparent hover:border-gray-200"
-                      style={{ cursor: isLoading ? "wait" : "pointer" }}
-                      onClick={() => {
-                        if (isLoading) return;
-                        isAssigned
-                          ? handleRemoveAssignee(member.user_id)
-                          : handleAddAssignee(member.user_id);
-                      }}
-                    >
-                      <div className="flex items-center gap-2">
-                        <Avatar className="h-7 w-7 border border-border">
-                          <AvatarImage src={member.avatar_url || undefined} />
-                          <AvatarFallback className="flex items-center justify-center bg-primary text-primary-foreground">
-                            <Mail className="h-3.5 w-3.5" />
-                          </AvatarFallback>
-                        </Avatar>
-                        <span className="text-sm font-medium text-foreground">
-                          {member.full_name || member.email || "Unknown"}
-                        </span>
-                      </div>
-                      {isLoading ? (
-                        <Loader2 className="h-4 w-4 animate-spin text-gray-400 shrink-0" />
-                      ) : isAssigned ? (
-                        <div className="h-4 w-4 rounded-sm bg-primary flex items-center justify-center">
-                          <X className="h-3 w-3 text-primary-foreground" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-64 p-3 rounded-xl border border-[#E4E7EB] shadow-lg bg-white">
+              <div className="space-y-3">
+                <h3 className="text-sm font-semibold text-gray-800 flex items-center gap-2">
+                  <span className="size-2 rounded-full bg-gray-400" />
+                  Members
+                </h3>
+                <div className="space-y-1 max-h-64 overflow-y-auto">
+                  {(Array.isArray(teamMembers) ? teamMembers : []).map((member) => {
+                    const isAssigned = (Array.isArray(assignees) ? assignees : []).some((a) => a.user_id === member.user_id);
+                    const isLoading = memberActionUserId === member.user_id;
+                    return (
+                      <div
+                        key={member.id ?? member.user_id}
+                        className="flex items-center justify-between p-2.5 rounded-xl hover:bg-gray-50 transition-colors border border-transparent hover:border-gray-200"
+                        style={{ cursor: isLoading ? "wait" : "pointer" }}
+                        onClick={() => {
+                          if (isLoading) return;
+                          isAssigned
+                            ? handleRemoveAssignee(member.user_id)
+                            : handleAddAssignee(member.user_id);
+                        }}
+                      >
+                        <div className="flex items-center gap-2">
+                          <Avatar className="h-7 w-7 border border-border">
+                            <AvatarImage src={member.avatar_url || undefined} />
+                            <AvatarFallback className="flex items-center justify-center bg-primary text-primary-foreground">
+                              <Mail className="h-3.5 w-3.5" />
+                            </AvatarFallback>
+                          </Avatar>
+                          <span className="text-sm font-medium text-foreground">
+                            {member.full_name || member.email || "Unknown"}
+                          </span>
                         </div>
-                      ) : null}
-                    </div>
-                  );
-                })}
+                        {isLoading ? (
+                          <Loader2 className="h-4 w-4 animate-spin text-gray-400 shrink-0" />
+                        ) : isAssigned ? (
+                          <div className="h-4 w-4 rounded-sm bg-primary flex items-center justify-center">
+                            <X className="h-3 w-3 text-primary-foreground" />
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          </PopoverContent>
-        </Popover>
+            </PopoverContent>
+          </Popover>
         )}
       </div>
 

@@ -2,7 +2,7 @@ import { PermissionKey, Permissions, RoleTier } from './types';
 import { getDefaultPermissions } from './defaults';
 
 export interface LegacyDbPermissions {
-  role_tier: 'admin' | 'freelancer' | 'guest';
+  role_tier: 'member' | 'guest';
   is_protected: boolean;
   is_template?: boolean;
   can_view_dashboard: boolean;
@@ -68,7 +68,7 @@ export function toDbPermissions(
   tier: RoleTier
 ): Partial<LegacyDbPermissions> {
   return {
-    role_tier: tier === 'owner' ? 'admin' : tier,
+    role_tier: tier === 'owner' ? 'member' : tier,
     can_view_dashboard: perms.page_dashboard ?? false,
     can_view_revenue: perms.dashboard_view_revenue ?? false,
     can_view_expenses: perms.economy_view_expenses ?? false,
@@ -131,7 +131,7 @@ export function toDbPermissions(
 export function fromDbPermissions(
   legacy: Partial<LegacyDbPermissions>
 ): Partial<Permissions> {
-  const tier = legacy.role_tier || 'freelancer';
+  const tier = legacy.role_tier || 'member';
   const base = getDefaultPermissions(tier);
 
   return {
@@ -155,7 +155,7 @@ export function fromDbPermissions(
     dashboard_manage_channels: legacy.can_view_dashboard ?? base.dashboard_manage_channels,
     dashboard_refresh_stats: legacy.can_view_dashboard ?? base.dashboard_refresh_stats,
 
-    board_view_all_videos: (legacy.can_view_videos && tier === 'admin') ?? base.board_view_all_videos,
+    board_view_all_videos: (legacy.can_view_videos && tier === 'member') ?? base.board_view_all_videos,
     board_view_assigned_only: legacy.can_view_videos ?? base.board_view_assigned_only,
     board_create_video: legacy.can_create_videos ?? base.board_create_video,
     board_edit_video: legacy.can_edit_videos ?? base.board_edit_video,
@@ -218,12 +218,14 @@ export function fromDbPermissions(
 }
 
 export function getDefaultLegacyPermissions(tier: RoleTier): LegacyDbPermissions {
-  const isAdmin = tier === 'admin' || tier === 'owner';
-  const isFreelancer = tier === 'freelancer';
+  const tierStr = tier as unknown as string;
+  const isMember = tier === 'member' || tier === 'owner';
   const isGuest = tier === 'guest';
+  const isFreelancer = tierStr === 'freelancer';
+  const isAdmin = tier === 'owner' || tierStr === 'admin';
 
   return {
-    role_tier: tier === 'owner' ? 'admin' : tier as 'admin' | 'freelancer' | 'guest',
+    role_tier: tier === 'owner' ? 'member' : tier as 'member' | 'guest',
     is_protected: false,
     is_template: true,
     can_view_dashboard: isAdmin || isFreelancer,
@@ -231,7 +233,7 @@ export function getDefaultLegacyPermissions(tier: RoleTier): LegacyDbPermissions
     can_view_expenses: isAdmin,
     can_view_income: isAdmin,
     can_view_chat: true, // Guest has chat access (send/delete own via new permissions)
-    can_view_team: isAdmin,
+    can_view_team: isMember,
     can_view_videos: !isGuest,
     can_view_settings: isAdmin,
     can_manage_team: isAdmin,
@@ -291,7 +293,10 @@ export function validateTierRestrictions(
 ): { valid: boolean; violations: string[] } {
   const violations: string[] = [];
 
-  if (tier === 'freelancer') {
+  const tierStr = tier as unknown as string;
+  const isFreelancer = tierStr === 'freelancer';
+
+  if (isFreelancer) {
     const restrictedKeys: (keyof LegacyDbPermissions)[] = [
       'can_view_expenses',
       'can_view_income',
@@ -327,13 +332,16 @@ export function enforceTierCeiling(
   perms: Partial<LegacyDbPermissions>,
   tier: RoleTier
 ): Partial<LegacyDbPermissions> {
-  if (tier === 'admin' || tier === 'owner') {
+  const tierStr = tier as unknown as string;
+  const isFreelancer = tierStr === 'freelancer';
+
+  if (tier === 'member' || tier === 'owner') {
     return perms;
   }
 
   const restricted = { ...perms };
 
-  if (tier === 'freelancer') {
+  if (isFreelancer) {
     restricted.can_view_expenses = false;
     restricted.can_view_income = false;
     restricted.can_view_team = false;

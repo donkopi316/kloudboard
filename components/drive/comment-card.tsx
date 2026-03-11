@@ -5,7 +5,6 @@ import { useState, useEffect, useRef, useImperativeHandle, forwardRef } from "re
 import { apiFetch } from "@/lib/api-client";
 import { Editor } from "@tiptap/react";
 import { useToast } from "@/hooks/use-toast";
-import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Check, MoreVertical } from "lucide-react";
 import {
@@ -13,6 +12,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 
 interface Reply {
@@ -86,28 +86,40 @@ export const CommentCard = forwardRef<CommentCardRef, CommentCardProps>(
   useEffect(() => {
     if (!editor) return;
 
+    const clearHighlightActive = () => {
+      editor.view.dom
+        .querySelectorAll(".comment-highlight.highlight-active")
+        .forEach((el) => el.classList.remove("highlight-active"));
+    };
+
     const handleClick = (event: MouseEvent) => {
       const target = event.target as HTMLElement;
-      
+
       if (target.classList.contains("comment-highlight")) {
         const markId = target.getAttribute("data-comment-id");
         if (markId) {
+          // Activate highlight for this comment
+          clearHighlightActive();
+          editor.view.dom
+            .querySelectorAll(`[data-comment-id="${markId}"]`)
+            .forEach((el) => el.classList.add("highlight-active"));
           fetchComment(markId, target);
         }
         return;
       }
-      
+
       if (cardRef.current?.contains(target)) {
         return;
       }
-      
+
       if (
-        target.closest('[role="menu"]') || 
+        target.closest('[role="menu"]') ||
         target.closest('[data-radix-popper-content-wrapper]')
       ) {
         return;
       }
-      
+
+      clearHighlightActive();
       setActiveComment(null);
     };
 
@@ -318,44 +330,43 @@ export const CommentCard = forwardRef<CommentCardRef, CommentCardProps>(
   return (
     <div
       ref={cardRef}
-      className="absolute z-50 w-72 bg-white rounded-lg shadow-xl border"
-      style={{ top: position.top, right: -288 }}
+      className="absolute z-50 w-80 bg-white rounded-2xl shadow-[0_1px_3px_1px_rgba(0,0,0,0.08),0_4px_16px_rgba(0,0,0,0.06)] border border-gray-200/60 overflow-hidden"
+      style={{ top: position.top, right: -340 }}
     >
-      <div className="flex items-center justify-between p-3 pb-2">
-        <div className="flex items-center gap-2">
+      {/* Author header */}
+      <div className="flex items-center justify-between px-4 pt-4 pb-2">
+        <div className="flex items-center gap-2.5">
           <Avatar className="w-8 h-8">
             <AvatarImage src={activeComment.user.avatar_url} />
-            <AvatarFallback className="text-xs bg-purple-500 text-white">
+            <AvatarFallback className="text-xs bg-blue-100 text-blue-700 font-medium">
               {getUserInitials(activeComment.user.full_name)}
             </AvatarFallback>
           </Avatar>
           <div>
-            <div className="text-sm font-medium">
+            <div className="text-sm font-medium text-gray-900">
               {activeComment.user.full_name || "Unknown"}
             </div>
-            <div className="text-xs text-muted-foreground">
+            <div className="text-xs text-gray-400">
               {formatTime(activeComment.created_at)}
             </div>
           </div>
         </div>
-        
-        <div className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+
+        <div className="flex items-center gap-0.5">
+          <button
+            className="h-8 w-8 flex items-center justify-center rounded-full text-blue-600 hover:bg-blue-50 transition-colors disabled:opacity-50"
             onClick={handleResolve}
             disabled={isSubmitting}
             title="Resolve comment"
           >
-            <Check className="w-5 h-5" />
-          </Button>
-          
+            <Check className="w-4.5 h-4.5" />
+          </button>
+
           <DropdownMenu open={isDropdownOpen} onOpenChange={setIsDropdownOpen} modal={false}>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="h-8 w-8">
-                <MoreVertical className="w-5 h-5" />
-              </Button>
+              <button className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-gray-100 transition-colors">
+                <MoreVertical className="w-4 h-4 text-gray-400" />
+              </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
               {isOwner && (
@@ -367,76 +378,85 @@ export const CommentCard = forwardRef<CommentCardRef, CommentCardProps>(
                 </DropdownMenuItem>
               )}
               {isOwner && (
-                <DropdownMenuItem onClick={handleDelete} className="text-destructive">
-                  Delete
-                </DropdownMenuItem>
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={handleDelete} className="text-destructive">
+                    Delete
+                  </DropdownMenuItem>
+                </>
               )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </div>
 
-      <div className="px-3 pb-2">
+      {/* Comment content */}
+      <div className="px-4 pb-3">
         {isEditing ? (
           <div className="space-y-2">
             <textarea
               value={editText}
               onChange={(e) => setEditText(e.target.value)}
-              className="w-full p-2 text-sm border rounded-md resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3.5 py-2 text-sm rounded-xl border border-gray-300 bg-white resize-none focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 placeholder:text-gray-400 transition-colors"
               rows={2}
               autoFocus
             />
-            <div className="flex justify-end gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
+            <div className="flex justify-end gap-1.5">
+              <button
                 onClick={() => setIsEditing(false)}
                 disabled={isSubmitting}
+                className="px-3 py-1.5 text-sm font-medium text-blue-600 hover:bg-blue-50 rounded-full transition-colors disabled:opacity-50"
               >
                 Cancel
-              </Button>
-              <Button
-                size="sm"
+              </button>
+              <button
                 onClick={handleEdit}
                 disabled={!editText.trim() || isSubmitting}
+                className={`px-4 py-1.5 text-sm font-medium rounded-full transition-colors ${
+                  editText.trim()
+                    ? "bg-gray-900 text-white hover:bg-gray-800"
+                    : "text-gray-400 bg-gray-100 cursor-not-allowed"
+                } disabled:opacity-60`}
               >
                 Save
-              </Button>
+              </button>
             </div>
           </div>
         ) : (
-          <p className="text-sm">{activeComment.content}</p>
+          <p className="text-sm text-gray-700">{activeComment.content}</p>
         )}
       </div>
 
+      {/* Replies */}
       {activeComment.replies && activeComment.replies.length > 0 && (
-        <div className="px-3 pb-2 space-y-3 border-t pt-2">
+        <div className="px-4 pb-3 space-y-3 border-t border-gray-100 pt-3">
           {activeComment.replies.map((reply) => (
-            <div key={reply.id} className="flex gap-2">
-              <Avatar className="w-6 h-6 shrink-0">
+            <div key={reply.id} className="flex gap-2.5">
+              <Avatar className="w-6 h-6 shrink-0 mt-0.5">
                 <AvatarImage src={reply.user.avatar_url} />
-                <AvatarFallback className="text-[10px] bg-blue-500 text-white">
+                <AvatarFallback className="text-[10px] bg-blue-100 text-blue-700 font-medium">
                   {getUserInitials(reply.user.full_name)}
                 </AvatarFallback>
               </Avatar>
               <div className="flex-1 min-w-0">
                 <div className="flex items-baseline gap-2">
-                  <span className="text-xs font-medium truncate">
+                  <span className="text-xs font-medium text-gray-900 truncate">
                     {reply.user.full_name || "Unknown"}
                   </span>
-                  <span className="text-[10px] text-muted-foreground shrink-0">
+                  <span className="text-[10px] text-gray-400 shrink-0">
                     {formatTime(reply.created_at)}
                   </span>
                 </div>
-                <p className="text-sm text-gray-700">{reply.content}</p>
+                <p className="text-sm text-gray-600">{reply.content}</p>
               </div>
             </div>
           ))}
         </div>
       )}
 
+      {/* Reply input */}
       {!isEditing && (
-        <div className="px-3 pb-3">
+        <div className="px-4 pb-3">
           <input
             type="text"
             value={replyText}
@@ -448,7 +468,7 @@ export const CommentCard = forwardRef<CommentCardRef, CommentCardProps>(
               }
             }}
             placeholder="Reply..."
-            className="w-full px-3 py-2 text-sm border rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+            className="w-full px-3.5 py-2 text-sm rounded-full border border-gray-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 placeholder:text-gray-400 transition-colors disabled:opacity-50"
             disabled={isSubmitting}
           />
         </div>

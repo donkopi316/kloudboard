@@ -473,6 +473,68 @@ export async function POST(request: NextRequest, context: RouteContext) {
       );
     }
 
+    // Detect text files that should be converted to kdocs
+    const TEXT_EXTENSIONS = [".txt", ".md", ".markdown", ".text"];
+    const isTextFile =
+      file.type === "text/plain" ||
+      file.type === "text/markdown" ||
+      TEXT_EXTENSIONS.some((ext) => file.name.toLowerCase().endsWith(ext));
+
+    if (isTextFile) {
+      // Convert text file to a kloudboard document
+      const textContent = await file.text();
+      const paragraphs = textContent.split(/\n/).map((line) => {
+        if (line.trim() === "") {
+          return { type: "paragraph" as const, content: [] as never[] };
+        }
+        return {
+          type: "paragraph" as const,
+          content: [{ type: "text" as const, text: line }],
+        };
+      });
+
+      const documentContent = {
+        type: "doc",
+        content: paragraphs.length > 0 ? paragraphs : [{ type: "paragraph" }],
+      };
+
+      // Strip the text extension and add .kdoc
+      const extPattern = new RegExp(`(${TEXT_EXTENSIONS.map(e => e.replace(".", "\\.")).join("|")})$`, "i");
+      const baseName = file.name.replace(extPattern, "");
+      const docName = `${baseName}.kdoc`;
+
+      console.log(`[Drive Files POST] Converting text file to kdoc:`, {
+        originalName: file.name,
+        docName,
+        paragraphs: paragraphs.length,
+        projectId,
+      });
+
+      const { data: driveFile, error: dbError } = await serviceClient
+        .from("drive_files")
+        .insert({
+          project_id: projectId,
+          parent_id: parentId || null,
+          name: docName,
+          type: "doc",
+          mime_type: "application/kloudboard.document",
+          size: file.size,
+          storage_path: null,
+          uploaded_by: user.id,
+          trashed: false,
+          document_content: documentContent,
+        })
+        .select()
+        .single();
+
+      if (dbError) {
+        console.error("[Drive Files POST] Error creating doc record:", dbError);
+        return NextResponse.json({ error: "Failed to create document" }, { status: 500 });
+      }
+
+      return NextResponse.json({ file: driveFile }, { status: 201 });
+    }
+
     const timestamp = Date.now();
     const sanitizedName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
     const storagePath = `${projectId}/${timestamp}_${sanitizedName}`;

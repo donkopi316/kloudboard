@@ -1,20 +1,16 @@
 "use client";
 
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useCallback } from "react";
 import {
   XAxis,
   YAxis,
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  BarChart,
-  Bar,
-  LineChart as RechartsLineChart,
-  Line,
   Area,
   AreaChart,
 } from "recharts";
-import { BarChart3, LineChart, TrendingUp, ChevronDown, Calendar as CalendarIcon, AlertCircle } from "lucide-react";
+import { ChevronDown, Calendar as CalendarIcon, AlertCircle, ArrowUpRight, ArrowDownRight } from "lucide-react";
 import { SocialPlatform } from "@/lib/types/social.types";
 import { cn } from "@/lib/utils";
 import {
@@ -27,7 +23,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { Button } from "@/components/ui/button";
-import { format } from "date-fns";
+import { format, parseISO, startOfWeek, differenceInDays, addDays, addWeeks, addMonths } from "date-fns";
 import type { DateRange } from "react-day-picker";
 
 // Platform colors
@@ -47,7 +43,7 @@ export const PLATFORM_LABELS: Record<SocialPlatform, string> = {
   twitter: "X (Twitter)",
 };
 
-export type ChartMetric = "followers" | "views" | "engagements" | "watch_hours";
+export type ChartMetric = "followers" | "views" | "engagements" | "watch_hours" | "revenue";
 
 export type TimePeriod =
   | "7d"
@@ -59,6 +55,8 @@ export type TimePeriod =
   | "ytd"
   | "all"
   | "custom";
+
+export type Granularity = "daily" | "weekly" | "monthly";
 
 interface TimePeriodConfig {
   label: string;
@@ -86,24 +84,18 @@ export const METRIC_LABELS: Record<ChartMetric, string> = {
   views: "Views",
   engagements: "Likes",
   watch_hours: "Watch Hours",
+  revenue: "Revenue",
 };
 
-// Metric descriptions for clarity
-const METRIC_DESCRIPTIONS: Record<ChartMetric, string> = {
-  followers: "Total follower count over time",
-  views: "Total views accumulated",
-  engagements: "Likes, comments & shares",
-  watch_hours: "Hours watched",
-};
-
-interface PlatformStat {
+export interface PlatformStat {
   connection_id: string;
   platform: SocialPlatform;
   subscribers_count: number;
   total_views: number;
   likes_count?: number;
   total_watch_hours?: number;
-  period_date?: string;
+  estimated_revenue?: number;
+  ad_revenue?: number;
   period_start?: string;
 }
 
@@ -113,6 +105,95 @@ interface PlatformAnalyticsChartProps {
   connectedPlatforms: SocialPlatform[];
   onPlatformSelectionChange?: (platforms: SocialPlatform[]) => void;
   onTimePeriodChange?: (period: TimePeriod) => void;
+  initialMetric?: ChartMetric;
+  onMetricChange?: (metric: ChartMetric) => void;
+}
+
+// --- Granularity helpers ---
+
+function getAutoGranularity(daySpan: number): Granularity {
+  if (daySpan <= 30) return "daily";
+  if (daySpan <= 120) return "weekly";
+  return "monthly";
+}
+
+function getBucketKey(date: Date, granularity: Granularity): string {
+  switch (granularity) {
+    case "daily":
+      return format(date, "yyyy-MM-dd");
+    case "weekly": {
+      const weekStart = startOfWeek(date, { weekStartsOn: 1 });
+      return format(weekStart, "yyyy-MM-dd");
+    }
+    case "monthly":
+      return format(date, "yyyy-MM");
+  }
+}
+
+function formatBucketLabel(key: string, granularity: Granularity): string {
+  switch (granularity) {
+    case "daily": {
+      const d = parseISO(key);
+      return format(d, "MMM d");
+    }
+    case "weekly": {
+      const d = parseISO(key);
+      return `W${format(d, "MMM d")}`;
+    }
+    case "monthly": {
+      const [year, month] = key.split("-");
+      const d = new Date(parseInt(year), parseInt(month) - 1);
+      return d.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
+    }
+  }
+}
+
+function formatBucketFullDate(key: string, granularity: Granularity): string {
+  switch (granularity) {
+    case "daily": {
+      const d = parseISO(key);
+      return format(d, "MMMM d, yyyy");
+    }
+    case "weekly": {
+      const d = parseISO(key);
+      return `Week of ${format(d, "MMMM d, yyyy")}`;
+    }
+    case "monthly": {
+      const [year, month] = key.split("-");
+      const d = new Date(parseInt(year), parseInt(month) - 1);
+      return d.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    }
+  }
+}
+
+/** Generate all bucket keys that span the full time range, even if empty */
+function generateAllBucketKeys(start: Date, end: Date, granularity: Granularity): string[] {
+  const keys: string[] = [];
+  let cursor = new Date(start);
+
+  // Align cursor to the bucket boundary
+  if (granularity === "weekly") {
+    cursor = startOfWeek(cursor, { weekStartsOn: 1 });
+  } else if (granularity === "monthly") {
+    cursor = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
+  }
+
+  while (cursor <= end) {
+    keys.push(getBucketKey(cursor, granularity));
+    switch (granularity) {
+      case "daily":
+        cursor = addDays(cursor, 1);
+        break;
+      case "weekly":
+        cursor = addWeeks(cursor, 1);
+        break;
+      case "monthly":
+        cursor = addMonths(cursor, 1);
+        break;
+    }
+  }
+
+  return keys;
 }
 
 export function PlatformAnalyticsChart({
@@ -121,15 +202,21 @@ export function PlatformAnalyticsChart({
   connectedPlatforms,
   onPlatformSelectionChange,
   onTimePeriodChange,
+  initialMetric,
+  onMetricChange,
 }: PlatformAnalyticsChartProps) {
-  const [chartType, setChartType] = useState<"line" | "bar">("line");
-  const [metric, setMetric] = useState<ChartMetric>("followers");
+  const [metric, setMetric] = useState<ChartMetric>(initialMetric || "followers");
   const [timePeriod, setTimePeriod] = useState<TimePeriod>("12m");
   const [selectedPlatforms, setSelectedPlatforms] = useState<Set<SocialPlatform>>(
     new Set(connectedPlatforms)
   );
   const [customRange, setCustomRange] = useState<DateRange | undefined>();
   const [showDatePicker, setShowDatePicker] = useState(false);
+
+  // Sync metric with initialMetric prop
+  useEffect(() => {
+    if (initialMetric) setMetric(initialMetric);
+  }, [initialMetric]);
 
   useEffect(() => {
     onPlatformSelectionChange?.(Array.from(selectedPlatforms));
@@ -138,6 +225,11 @@ export function PlatformAnalyticsChart({
   useEffect(() => {
     onTimePeriodChange?.(timePeriod);
   }, [timePeriod, onTimePeriodChange]);
+
+  const handleMetricChange = useCallback((m: ChartMetric) => {
+    setMetric(m);
+    onMetricChange?.(m);
+  }, [onMetricChange]);
 
   const togglePlatform = (platform: SocialPlatform) => {
     setSelectedPlatforms((prev) => {
@@ -162,6 +254,8 @@ export function PlatformAnalyticsChart({
         return stat.likes_count || 0;
       case "watch_hours":
         return stat.total_watch_hours || 0;
+      case "revenue":
+        return stat.estimated_revenue || 0;
       default:
         return 0;
     }
@@ -171,7 +265,7 @@ export function PlatformAnalyticsChart({
   const periodConfig = TIME_PERIOD_CONFIG[timePeriod];
 
   // Get date range
-  const getDateRange = () => {
+  const getDateRange = useCallback(() => {
     if (timePeriod === "custom" && customRange?.from) {
       return {
         start: customRange.from,
@@ -190,7 +284,7 @@ export function PlatformAnalyticsChart({
     }
 
     return { start, end };
-  };
+  }, [timePeriod, customRange, periodConfig.days]);
 
   const getTimePeriodLabel = () => {
     if (timePeriod === "custom" && customRange?.from) {
@@ -201,119 +295,163 @@ export function PlatformAnalyticsChart({
     return TIME_PERIOD_CONFIG[timePeriod].shortLabel;
   };
 
-  // Process and prepare chart data
-  const { chartData, hasData, dataPoints } = useMemo(() => {
+  // Compute effective granularity (auto only)
+  const effectiveGranularity = useMemo(() => {
+    const { start, end } = getDateRange();
+    const span = differenceInDays(end, start);
+    return getAutoGranularity(span);
+  }, [getDateRange]);
+
+  // Process and prepare chart data with adaptive bucketing
+  const { chartData, hasData, totalBuckets } = useMemo(() => {
     const { start: periodStart, end: periodEnd } = getDateRange();
 
-    // Filter stats within date range and for selected platforms
     const relevantStats = stats.filter((stat) => {
       if (!selectedPlatforms.has(stat.platform)) return false;
-      const dateStr = stat.period_date || stat.period_start;
+      const dateStr = stat.period_start;
       if (!dateStr) return false;
       const date = new Date(dateStr);
       return date >= periodStart && date <= periodEnd;
     });
 
-    if (relevantStats.length === 0) {
-      return { chartData: [], hasData: false, dataPoints: 0 };
-    }
-
-    // Group stats by platform and date
-    const statsByPlatformDate: Record<string, Record<string, PlatformStat>> = {};
+    const statsByPlatformBucket: Record<string, Record<string, PlatformStat>> = {};
 
     relevantStats.forEach((stat) => {
-      const dateStr = stat.period_date || stat.period_start;
+      const dateStr = stat.period_start;
       if (!dateStr) return;
-
       const date = new Date(dateStr);
-      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+      const key = getBucketKey(date, effectiveGranularity);
 
-      if (!statsByPlatformDate[stat.platform]) {
-        statsByPlatformDate[stat.platform] = {};
+      if (!statsByPlatformBucket[stat.platform]) {
+        statsByPlatformBucket[stat.platform] = {};
       }
 
-      // Keep the stat with the highest value for this period
-      const existing = statsByPlatformDate[stat.platform][key];
+      const existing = statsByPlatformBucket[stat.platform][key];
       if (!existing || getMetricValue(stat) > getMetricValue(existing)) {
-        statsByPlatformDate[stat.platform][key] = stat;
+        statsByPlatformBucket[stat.platform][key] = stat;
       }
     });
 
-    // Get all unique months that have data
-    const allMonths = new Set<string>();
-    Object.values(statsByPlatformDate).forEach((platformStats) => {
-      Object.keys(platformStats).forEach((month) => allMonths.add(month));
-    });
+    // Generate ALL bucket keys for the full time range (even empty ones)
+    const sortedBuckets = generateAllBucketKeys(periodStart, periodEnd, effectiveGranularity);
 
-    // Sort months chronologically
-    const sortedMonths = Array.from(allMonths).sort();
+    let filledBuckets = 0;
 
-    // Build chart data
-    const data = sortedMonths.map((monthKey) => {
-      const [year, month] = monthKey.split("-");
-      const date = new Date(parseInt(year), parseInt(month) - 1);
-
+    const data = sortedBuckets.map((bucketKey) => {
       const dataPoint: Record<string, any> = {
-        date: date.toLocaleDateString("en-US", { month: "short", year: "2-digit" }),
-        fullDate: date.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
+        date: formatBucketLabel(bucketKey, effectiveGranularity),
+        fullDate: formatBucketFullDate(bucketKey, effectiveGranularity),
+        _bucketKey: bucketKey,
       };
 
+      let hasValue = false;
       platforms.forEach((platform) => {
-        const stat = statsByPlatformDate[platform]?.[monthKey];
+        const stat = statsByPlatformBucket[platform]?.[bucketKey];
         dataPoint[platform] = stat ? getMetricValue(stat) : null;
+        if (stat) hasValue = true;
       });
+      if (hasValue) filledBuckets++;
 
       return dataPoint;
     });
 
-    // Filter out data points where all platforms have null values
-    const filteredData = data.filter((point) =>
-      platforms.some((p) => point[p] !== null && point[p] > 0)
-    );
-
     return {
-      chartData: filteredData,
-      hasData: filteredData.length > 0,
-      dataPoints: filteredData.length
+      chartData: data,
+      hasData: filledBuckets > 0,
+      totalBuckets: sortedBuckets.length,
     };
-  }, [stats, platforms, metric, timePeriod, selectedPlatforms]);
+  }, [stats, platforms, metric, timePeriod, selectedPlatforms, effectiveGranularity, getDateRange]);
+
+  // Headline value: sum of latest data point across platforms
+  const { headlineValue, percentChange } = useMemo(() => {
+    if (!hasData || chartData.length === 0) return { headlineValue: 0, percentChange: null };
+
+    // Find latest bucket with data (scan from end)
+    let latestSum = 0;
+    let latestFound = false;
+    for (let i = chartData.length - 1; i >= 0; i--) {
+      let sum = 0;
+      let hasVal = false;
+      platforms.forEach((p) => {
+        const v = chartData[i][p];
+        if (v !== null && v !== undefined) { sum += v; hasVal = true; }
+      });
+      if (hasVal) { latestSum = sum; latestFound = true; break; }
+    }
+
+    // Find earliest bucket with data (scan from start)
+    let earliestSum = 0;
+    let earliestFound = false;
+    for (let i = 0; i < chartData.length; i++) {
+      let sum = 0;
+      let hasVal = false;
+      platforms.forEach((p) => {
+        const v = chartData[i][p];
+        if (v !== null && v !== undefined) { sum += v; hasVal = true; }
+      });
+      if (hasVal) { earliestSum = sum; earliestFound = true; break; }
+    }
+
+    const pct = latestFound && earliestFound && earliestSum > 0
+      ? ((latestSum - earliestSum) / earliestSum) * 100
+      : null;
+
+    return { headlineValue: latestSum, percentChange: pct };
+  }, [chartData, hasData, platforms]);
 
   const formatValue = (value: number) => {
     if (value === null || value === undefined) return "-";
+    if (metric === "revenue") {
+      if (value >= 1000000) return `$${(value / 1000000).toFixed(1)}M`;
+      if (value >= 1000) return `$${(value / 1000).toFixed(1)}K`;
+      return `$${value.toLocaleString()}`;
+    }
     if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`;
     if (value >= 1000) return `${(value / 1000).toFixed(1)}K`;
     return value.toLocaleString();
   };
 
+  const formatHeadlineValue = (value: number) => {
+    if (metric === "revenue") {
+      if (value >= 1000000) return `$${(value / 1000000).toFixed(1)}M`;
+      if (value >= 1000) return `$${(value / 1000).toFixed(1)}K`;
+      return `$${value.toLocaleString()}`;
+    }
+    return value.toLocaleString();
+  };
+
   const formatYAxisValue = (value: number) => {
-    if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`;
-    if (value >= 1000) return `${(value / 1000).toFixed(0)}K`;
-    return value.toString();
+    const prefix = metric === "revenue" ? "$" : "";
+    if (value >= 1000000) return `${prefix}${(value / 1000000).toFixed(1)}M`;
+    if (value >= 1000) return `${prefix}${(value / 1000).toFixed(0)}K`;
+    return `${prefix}${value}`;
   };
 
   const CustomTooltip = ({ active, payload, label }: any) => {
     if (active && payload && payload.length) {
       const dataPoint = payload[0]?.payload;
+      const entries = payload.filter((e: any) => e.value !== null);
+
       return (
-        <div className="bg-white border border-gray-200 rounded-xl shadow-lg p-4 min-w-[180px]">
-          <p className="font-semibold text-sm mb-3 text-gray-900">
+        <div className="bg-white border border-gray-200 rounded-xl shadow-lg p-3 min-w-[180px]">
+          <p className="font-medium text-xs mb-2 text-gray-500">
             {dataPoint?.fullDate || label}
           </p>
-          <div className="space-y-2">
-            {payload.map((entry: any, index: number) => {
-              if (entry.value === null) return null;
+          <div className="space-y-1.5">
+            {entries.map((entry: any, index: number) => {
+              const platform = entry.dataKey as SocialPlatform;
               return (
                 <div key={index} className="flex items-center justify-between gap-4">
                   <div className="flex items-center gap-2">
                     <span
-                      className="h-2.5 w-2.5 rounded-full"
+                      className="h-2 w-2 rounded-full"
                       style={{ backgroundColor: entry.color }}
                     />
-                    <span className="text-sm text-gray-600">
-                      {PLATFORM_LABELS[entry.dataKey as SocialPlatform]}
+                    <span className="text-xs text-gray-600">
+                      {PLATFORM_LABELS[platform]}
                     </span>
                   </div>
-                  <span className="text-sm font-semibold text-gray-900">
+                  <span className="text-xs font-semibold text-gray-900">
                     {formatValue(entry.value)}
                   </span>
                 </div>
@@ -338,16 +476,12 @@ export function PlatformAnalyticsChart({
     chartData.forEach((point) => {
       platforms.forEach((platform) => {
         const val = point[platform];
-        if (val !== null && val > maxValue) {
-          maxValue = val;
-        }
+        if (val !== null && val > maxValue) maxValue = val;
       });
     });
 
-    // Add 10% padding to max
     const paddedMax = maxValue * 1.1;
 
-    // Round to nice numbers
     if (paddedMax >= 1000000) {
       return [0, Math.ceil(paddedMax / 100000) * 100000];
     } else if (paddedMax >= 1000) {
@@ -359,307 +493,225 @@ export function PlatformAnalyticsChart({
   }, [chartData, hasData, platforms]);
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-      {/* Header */}
-      <div className="px-6 py-4 border-b border-gray-100">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
-              <TrendingUp size={16} className="text-muted-foreground" />
-            </div>
-            <div>
-              <h3 className="text-base font-semibold">Analytics</h3>
-              <p className="text-xs text-muted-foreground">
-                {METRIC_DESCRIPTIONS[metric]}
-              </p>
-            </div>
-          </div>
+    <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex flex-col h-full">
+      {/* Tab bar: metric tabs + period dropdown */}
+      <div className="flex items-center justify-between px-5 py-2 border-b border-gray-100">
+        <div className="flex items-center gap-0.5">
+          {(Object.keys(METRIC_LABELS) as ChartMetric[]).map((m) => (
+            <button
+              key={m}
+              onClick={() => handleMetricChange(m)}
+              className={cn(
+                "px-3 py-1.5 rounded-md text-xs font-medium transition-colors",
+                metric === m
+                  ? "bg-gray-900 text-white"
+                  : "text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+              )}
+            >
+              {METRIC_LABELS[m]}
+            </button>
+          ))}
+        </div>
 
-          <div className="flex items-center gap-2">
-            {showDatePicker ? (
-              <Popover open={showDatePicker} onOpenChange={setShowDatePicker}>
-                <PopoverTrigger asChild>
-                  <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-gray-100 hover:bg-gray-200 transition-colors">
-                    <CalendarIcon size={12} className="text-muted-foreground" />
-                    {getTimePeriodLabel()}
-                    <ChevronDown size={12} />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="end" sideOffset={8}>
-                  <div className="p-3">
-                    <Calendar
-                      mode="range"
-                      selected={customRange}
-                      onSelect={(range) => {
-                        setCustomRange(range);
-                        if (range?.from && range?.to) {
-                          setTimePeriod("custom");
-                          setShowDatePicker(false);
-                        }
-                      }}
-                      numberOfMonths={2}
-                      disabled={{ after: new Date() }}
-                    />
-                    <div className="flex items-center justify-between pt-3 border-t mt-2">
-                      <p className="text-xs text-gray-500">
-                        {customRange?.from ? format(customRange.from, "MMM d, yyyy") : "Start date"} — {customRange?.to ? format(customRange.to, "MMM d, yyyy") : "End date"}
-                      </p>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="text-xs"
-                          onClick={() => { setCustomRange(undefined); setShowDatePicker(false); }}
-                        >
-                          Cancel
-                        </Button>
-                        {customRange?.from && customRange?.to && (
-                          <Button
-                            size="sm"
-                            className="text-xs"
-                            onClick={() => { setTimePeriod("custom"); setShowDatePicker(false); }}
-                          >
-                            Apply
-                          </Button>
-                        )}
-                      </div>
-                    </div>
+        {showDatePicker ? (
+          <Popover open={showDatePicker} onOpenChange={setShowDatePicker}>
+            <PopoverTrigger asChild>
+              <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-gray-100 hover:bg-gray-200 transition-colors">
+                <CalendarIcon size={12} className="text-gray-400" />
+                {getTimePeriodLabel()}
+                <ChevronDown size={12} className="text-gray-400" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="end" sideOffset={8}>
+              <div className="p-3">
+                <Calendar
+                  mode="range"
+                  selected={customRange}
+                  onSelect={(range) => {
+                    setCustomRange(range);
+                    if (range?.from && range?.to) {
+                      setTimePeriod("custom");
+                      setShowDatePicker(false);
+                    }
+                  }}
+                  numberOfMonths={2}
+                  disabled={{ after: new Date() }}
+                />
+                <div className="flex items-center justify-between pt-3 border-t mt-2">
+                  <p className="text-xs text-gray-500">
+                    {customRange?.from ? format(customRange.from, "MMM d, yyyy") : "Start date"} — {customRange?.to ? format(customRange.to, "MMM d, yyyy") : "End date"}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-xs"
+                      onClick={() => { setCustomRange(undefined); setShowDatePicker(false); }}
+                    >
+                      Cancel
+                    </Button>
+                    {customRange?.from && customRange?.to && (
+                      <Button
+                        size="sm"
+                        className="text-xs"
+                        onClick={() => { setTimePeriod("custom"); setShowDatePicker(false); }}
+                      >
+                        Apply
+                      </Button>
+                    )}
                   </div>
-                </PopoverContent>
-              </Popover>
-            ) : (
-              <DropdownMenu>
-                <DropdownMenuTrigger className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-gray-100 hover:bg-gray-200 transition-colors">
-                  <CalendarIcon size={12} className="text-muted-foreground" />
-                  {getTimePeriodLabel()}
-                  <ChevronDown size={12} />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48">
-                  {recentPeriods.map((period) => (
-                    <DropdownMenuItem
-                      key={period}
-                      onClick={() => setTimePeriod(period)}
-                      className={cn("text-sm", timePeriod === period && "bg-gray-100 font-medium")}
-                    >
-                      {TIME_PERIOD_CONFIG[period].label}
-                    </DropdownMenuItem>
-                  ))}
-                  <DropdownMenuSeparator />
-                  {monthPeriods.map((period) => (
-                    <DropdownMenuItem
-                      key={period}
-                      onClick={() => setTimePeriod(period)}
-                      className={cn("text-sm", timePeriod === period && "bg-gray-100 font-medium")}
-                    >
-                      {TIME_PERIOD_CONFIG[period].label}
-                    </DropdownMenuItem>
-                  ))}
-                  <DropdownMenuSeparator />
-                  {otherPeriods.map((period) => (
-                    <DropdownMenuItem
-                      key={period}
-                      onClick={() => setTimePeriod(period)}
-                      className={cn("text-sm", timePeriod === period && "bg-gray-100 font-medium")}
-                    >
-                      {TIME_PERIOD_CONFIG[period].label}
-                    </DropdownMenuItem>
-                  ))}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onSelect={() => setShowDatePicker(true)}
-                    className={cn("text-sm", timePeriod === "custom" && "bg-gray-100 font-medium")}
-                  >
-                    <CalendarIcon size={14} className="mr-2" />
-                    Custom range...
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-
-            <div className="flex items-center bg-gray-100 rounded-lg p-0.5">
-              <button
-                onClick={() => setChartType("line")}
-                className={cn(
-                  "p-1.5 rounded-md transition-all",
-                  chartType === "line" ? "bg-white text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <LineChart size={14} />
-              </button>
-              <button
-                onClick={() => setChartType("bar")}
-                className={cn(
-                  "p-1.5 rounded-md transition-all",
-                  chartType === "bar" ? "bg-white text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <BarChart3 size={14} />
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Filters Row */}
-      <div className="px-6 py-3 border-b border-gray-100 bg-gray-50/50">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1">
-            {(Object.keys(METRIC_LABELS) as ChartMetric[]).map((m) => (
-              <button
-                key={m}
-                onClick={() => setMetric(m)}
-                className={cn(
-                  "px-3 py-1 rounded-full text-xs font-medium transition-all",
-                  metric === m ? "bg-gray-900 text-white" : "text-gray-600 hover:bg-gray-200"
-                )}
-              >
-                {METRIC_LABELS[m]}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2">
-            {connectedPlatforms.map((platform) => {
-              const isSelected = selectedPlatforms.has(platform);
-              return (
-                <button
-                  key={platform}
-                  onClick={() => togglePlatform(platform)}
-                  className={cn(
-                    "flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium transition-all border",
-                    isSelected
-                      ? "bg-white border-gray-200 shadow-sm"
-                      : "bg-transparent border-transparent text-gray-400 hover:bg-gray-100"
-                  )}
+                </div>
+              </div>
+            </PopoverContent>
+          </Popover>
+        ) : (
+          <DropdownMenu>
+            <DropdownMenuTrigger className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-100 transition-colors">
+              <CalendarIcon size={12} className="text-gray-400" />
+              {getTimePeriodLabel()}
+              <ChevronDown size={12} className="text-gray-400" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              {recentPeriods.map((period) => (
+                <DropdownMenuItem
+                  key={period}
+                  onClick={() => setTimePeriod(period)}
+                  className={cn("text-sm", timePeriod === period && "bg-gray-100 font-medium")}
                 >
-                  <span
-                    className={cn(
-                      "h-3 w-3 rounded-sm flex items-center justify-center text-white",
-                      isSelected ? "" : "border border-gray-300"
-                    )}
-                    style={{ backgroundColor: isSelected ? PLATFORM_COLORS[platform] : "transparent" }}
-                  >
-                    {isSelected && (
-                      <svg className="h-2 w-2" viewBox="0 0 12 12" fill="none">
-                        <path d="M10 3L4.5 8.5L2 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                      </svg>
-                    )}
-                  </span>
-                  {PLATFORM_LABELS[platform]}
-                </button>
-              );
-            })}
-          </div>
+                  {TIME_PERIOD_CONFIG[period].label}
+                </DropdownMenuItem>
+              ))}
+              <DropdownMenuSeparator />
+              {monthPeriods.map((period) => (
+                <DropdownMenuItem
+                  key={period}
+                  onClick={() => setTimePeriod(period)}
+                  className={cn("text-sm", timePeriod === period && "bg-gray-100 font-medium")}
+                >
+                  {TIME_PERIOD_CONFIG[period].label}
+                </DropdownMenuItem>
+              ))}
+              <DropdownMenuSeparator />
+              {otherPeriods.map((period) => (
+                <DropdownMenuItem
+                  key={period}
+                  onClick={() => setTimePeriod(period)}
+                  className={cn("text-sm", timePeriod === period && "bg-gray-100 font-medium")}
+                >
+                  {TIME_PERIOD_CONFIG[period].label}
+                </DropdownMenuItem>
+              ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onSelect={() => setShowDatePicker(true)}
+                className={cn("text-sm", timePeriod === "custom" && "bg-gray-100 font-medium")}
+              >
+                <CalendarIcon size={14} className="mr-2" />
+                Custom range...
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
+
+      {/* Headline number + platform legend */}
+      <div className="px-5 pt-4 pb-2">
+        <div className="flex items-baseline gap-3">
+          <span className="text-3xl font-semibold text-gray-900 tracking-tight">
+            {hasData ? formatHeadlineValue(headlineValue) : "-"}
+          </span>
+          {percentChange !== null && (
+            <span className={cn(
+              "inline-flex items-center gap-0.5 text-sm font-medium px-1.5 py-0.5 rounded-md",
+              percentChange >= 0
+                ? "text-emerald-700 bg-emerald-50"
+                : "text-red-700 bg-red-50"
+            )}>
+              {percentChange >= 0 ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
+              {Math.abs(percentChange).toFixed(1)}%
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-3 mt-2">
+          {connectedPlatforms.map((platform) => {
+            const isSelected = selectedPlatforms.has(platform);
+            return (
+              <button
+                key={platform}
+                onClick={() => togglePlatform(platform)}
+                className={cn(
+                  "flex items-center gap-1.5 text-xs transition-colors",
+                  isSelected ? "text-gray-700" : "text-gray-300 hover:text-gray-500"
+                )}
+              >
+                <span
+                  className="h-2 w-2 rounded-full shrink-0"
+                  style={{
+                    backgroundColor: isSelected ? PLATFORM_COLORS[platform] : "#d1d5db",
+                  }}
+                />
+                {PLATFORM_LABELS[platform]}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Chart */}
-      <div className="p-6">
+      {/* Area chart */}
+      <div className="flex-1 min-h-0 px-3 pb-3">
         {!hasData ? (
-          // Empty state
-          <div className="h-[280px] flex flex-col items-center justify-center text-center">
-            <div className="h-12 w-12 rounded-full bg-gray-100 flex items-center justify-center mb-3">
-              <AlertCircle className="h-6 w-6 text-gray-400" />
+          <div className="h-full min-h-[160px] flex flex-col items-center justify-center text-center">
+            <div className="h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center mb-2">
+              <AlertCircle className="h-5 w-5 text-gray-400" />
             </div>
-            <p className="text-sm font-medium text-gray-900 mb-1">No data available</p>
-            <p className="text-xs text-gray-500 max-w-[280px]">
-              There's no {METRIC_LABELS[metric].toLowerCase()} data for the selected platforms in {TIME_PERIOD_CONFIG[timePeriod].label.toLowerCase()}.
+            <p className="text-sm font-medium text-gray-900 mb-0.5">No data available</p>
+            <p className="text-xs text-gray-500 max-w-[260px]">
+              No {METRIC_LABELS[metric].toLowerCase()} data for the selected period.
             </p>
           </div>
         ) : (
-          <div className="h-[280px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              {/* Use bars when there are few data points, otherwise use selected chart type */}
-              {(chartType === "bar" || dataPoints <= 2) ? (
-                <BarChart
-                  data={chartData}
-                  margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
-                  barCategoryGap={dataPoints <= 2 ? "20%" : "10%"}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f4f4f5" vertical={false} />
-                  <XAxis
-                    dataKey="date"
-                    tick={{ fontSize: 11, fill: "#a1a1aa" }}
-                    tickLine={false}
-                    axisLine={false}
-                    dy={10}
-                  />
-                  <YAxis
-                    tickFormatter={formatYAxisValue}
-                    tick={{ fontSize: 11, fill: "#a1a1aa" }}
-                    tickLine={false}
-                    axisLine={false}
-                    width={50}
-                    domain={yAxisDomain}
-                  />
-                  <Tooltip content={<CustomTooltip />} />
-                  {platforms.map((platform) => (
-                    <Bar
-                      key={platform}
-                      dataKey={platform}
-                      name={PLATFORM_LABELS[platform]}
-                      fill={PLATFORM_COLORS[platform]}
-                      radius={[4, 4, 0, 0]}
-                      maxBarSize={dataPoints <= 2 ? 80 : 40}
-                    />
-                  ))}
-                </BarChart>
-              ) : (
-                <AreaChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                  <defs>
-                    {platforms.map((platform) => (
-                      <linearGradient key={`gradient-${platform}`} id={`gradient-${platform}`} x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor={PLATFORM_COLORS[platform]} stopOpacity={0.1} />
-                        <stop offset="95%" stopColor={PLATFORM_COLORS[platform]} stopOpacity={0} />
-                      </linearGradient>
-                    ))}
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f4f4f5" vertical={false} />
-                  <XAxis
-                    dataKey="date"
-                    tick={{ fontSize: 11, fill: "#a1a1aa" }}
-                    tickLine={false}
-                    axisLine={false}
-                    dy={10}
-                    interval={dataPoints > 12 ? Math.floor(dataPoints / 6) : 0}
-                  />
-                  <YAxis
-                    tickFormatter={formatYAxisValue}
-                    tick={{ fontSize: 11, fill: "#a1a1aa" }}
-                    tickLine={false}
-                    axisLine={false}
-                    width={50}
-                    domain={yAxisDomain}
-                  />
-                  <Tooltip content={<CustomTooltip />} />
-                  {platforms.map((platform) => (
-                    <Area
-                      key={platform}
-                      type="monotone"
-                      dataKey={platform}
-                      name={PLATFORM_LABELS[platform]}
-                      stroke={PLATFORM_COLORS[platform]}
-                      strokeWidth={2}
-                      fill={`url(#gradient-${platform})`}
-                      connectNulls
-                    />
-                  ))}
-                </AreaChart>
-              )}
-            </ResponsiveContainer>
-          </div>
-        )}
-
-        {/* Data info footer */}
-        {hasData && (
-          <div className="mt-4 pt-4 border-t border-gray-100 flex items-center justify-between">
-            <p className="text-xs text-gray-500">
-              Showing {dataPoints} data point{dataPoints !== 1 ? "s" : ""} · {TIME_PERIOD_CONFIG[timePeriod].label}
-            </p>
-            <p className="text-xs text-gray-400">
-              {dataPoints <= 2 && chartType === "line" ? "Bar chart used for limited data" : "Data aggregated monthly"}
-            </p>
-          </div>
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -10, bottom: 0 }}>
+              <defs>
+                {platforms.map((platform) => (
+                  <linearGradient key={`gradient-${platform}`} id={`gradient-${platform}`} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor={PLATFORM_COLORS[platform]} stopOpacity={0.15} />
+                    <stop offset="95%" stopColor={PLATFORM_COLORS[platform]} stopOpacity={0} />
+                  </linearGradient>
+                ))}
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke="#f4f4f5" vertical={false} />
+              <XAxis
+                dataKey="date"
+                tick={{ fontSize: 11, fill: "#a1a1aa" }}
+                tickLine={false}
+                axisLine={false}
+                dy={8}
+                interval={totalBuckets > 12 ? Math.floor(totalBuckets / 6) : 0}
+              />
+              <YAxis
+                tickFormatter={formatYAxisValue}
+                tick={{ fontSize: 11, fill: "#a1a1aa" }}
+                tickLine={false}
+                axisLine={false}
+                width={50}
+                domain={yAxisDomain}
+              />
+              <Tooltip content={<CustomTooltip />} />
+              {platforms.map((platform) => (
+                <Area
+                  key={platform}
+                  type="monotone"
+                  dataKey={platform}
+                  name={PLATFORM_LABELS[platform]}
+                  stroke={PLATFORM_COLORS[platform]}
+                  strokeWidth={2}
+                  fill={`url(#gradient-${platform})`}
+                  connectNulls
+                />
+              ))}
+            </AreaChart>
+          </ResponsiveContainer>
         )}
       </div>
     </div>

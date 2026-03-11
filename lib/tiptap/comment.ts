@@ -16,6 +16,8 @@ declare module "@tiptap/core" {
 export const Comment = Mark.create<CommentOptions>({
   name: "comment",
 
+  excludes: "",
+
   addOptions() {
     return {
       HTMLAttributes: {},

@@ -471,7 +471,7 @@ export default function WalletPage() {
       <PageNavbar
         title={
           <div className="flex items-center gap-1">
-            <Link href="/dashboard/economy" className="text-gray-400 hover:text-gray-600 transition-colors">
+            <Link href="/economy" className="text-gray-400 hover:text-gray-600 transition-colors">
               Economy
             </Link>
             <span className="text-gray-300 mx-0.5">/</span>

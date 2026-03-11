@@ -60,6 +60,8 @@ interface RoomViewProps {
   getUserPresence?: (userId: string) => UserPresenceInfo | undefined;
   onChannelUpdated?: () => void;
   can?: (permission: string) => boolean;
+  /** Per-channel permission overrides for the current user (from project_members.permissions.channel_permissions). When set, chat actions (e.g. delete message) respect these. */
+  channelPermissions?: Record<string, Record<string, boolean>> | null;
 }
 
 export function RoomView({
@@ -72,6 +74,7 @@ export function RoomView({
   getUserPresence = () => undefined,
   onChannelUpdated,
   can = () => true,
+  channelPermissions = null,
 }: RoomViewProps) {
   const [messages, setMessages] = useState<ChannelMessageWithUser[]>([]);
   const [loading, setLoading] = useState(false);
@@ -89,6 +92,10 @@ export function RoomView({
   const router = useRouter();
   const supabase = createClient();
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const lastReadAtRef = useRef<string | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [isAtBottom, setIsAtBottom] = useState(true);
+  const [newMessageCount, setNewMessageCount] = useState(0);
   const { addTask } = useTasks(userId);
   const loadMessagesInFlightRef = useRef(false);
   const loadMessagesRef = useRef<(() => Promise<void>) | null>(null);
@@ -98,12 +105,15 @@ export function RoomView({
     [can]
   );
 
+  const memberChannelOverrides = channel && channelPermissions?.[channel.id] ? channelPermissions[channel.id] : null;
+
   const { channelCan } = useChannelPermissions({
     channelId: channel?.id ?? null,
     projectId,
     userId,
     isOwner,
     globalCan: globalCanForChannel,
+    memberChannelOverrides: memberChannelOverrides ?? null,
   });
 
   const handleCardClick = useCallback(async (cardNumber: number) => {
@@ -124,7 +134,7 @@ export function RoomView({
         return;
       }
 
-      router.push(`/dashboard/board?video=${video.id}`);
+      router.push(`/board?video=${video.id}`);
     } catch (error) {
       console.error("Error finding card:", error);
       toast({
@@ -138,6 +148,24 @@ export function RoomView({
   const currentUserName = teamMembers.find(m => m.user_id === userId)?.full_name
     || teamMembers.find(m => m.user_id === userId)?.email?.split('@')[0]
     || 'Someone';
+
+  useEffect(() => {
+    if (!channel) {
+      setMessages([]);
+      pendingOptimisticIdsRef.current = [];
+      lastReadAtRef.current = null;
+      setNewMessageCount(0);
+      return;
+    }
+
+    // Capture lastReadAt once when switching channels
+    const membership = channel.members?.find((m: any) => m.user_id === userId);
+    lastReadAtRef.current = membership?.last_read_at || null;
+
+    pendingOptimisticIdsRef.current = [];
+    setNewMessageCount(0);
+    loadMessages();
+  }, [channel?.id]);
 
   const loadMessages = useCallback(async () => {
     if (!channel) return;
@@ -155,16 +183,21 @@ export function RoomView({
 
       if (error) throw error;
 
-      const enrichedMessages = (data || []).map(msg => {
-        const member = teamMembers.find(tm => tm.user_id === msg.user_id);
-        return {
-          ...msg,
-          user_name: member?.full_name || member?.email?.split('@')[0] || "Unknown User",
-          user_email: member?.email,
-          user_role: member?.role,
-          user_avatar_url: member?.avatar_url || undefined,
-        };
-      });
+      const enrichedMessages: ChannelMessageWithUser[] = (data || []).map(
+        (msg) => {
+          const member = teamMembers.find((tm) => tm.user_id === msg.user_id);
+          return {
+            ...msg,
+            user_name:
+              member?.full_name ||
+              member?.email?.split("@")[0] ||
+              "Unknown User",
+            user_email: member?.email,
+            user_role: member?.role ?? undefined,
+            user_avatar_url: member?.avatar_url || undefined,
+          };
+        }
+      );
 
       setMessages(enrichedMessages);
 
@@ -212,6 +245,30 @@ export function RoomView({
       setLoading(false);
     }
   }, [channel, supabase, teamMembers, userId, toast]);
+
+  // Re-enrich messages when teamMembers updates (fixes "Unknown User" race condition)
+  useEffect(() => {
+    if (teamMembers.length === 0 || messages.length === 0) return;
+    const hasUnknown = messages.some((m) => m.user_name === "Unknown User");
+    if (!hasUnknown) return;
+    setMessages((prev) =>
+      prev.map((msg) => {
+        if (msg.user_name !== "Unknown User") return msg;
+        const member = teamMembers.find((tm) => tm.user_id === msg.user_id);
+        if (!member) return msg;
+        return {
+          ...msg,
+          user_name:
+            member.full_name ||
+            member.email?.split("@")[0] ||
+            "Unknown User",
+          user_email: member.email,
+          user_role: member.role ?? msg.user_role,
+          user_avatar_url: member.avatar_url || undefined,
+        };
+      })
+    );
+  }, [teamMembers]);
 
   loadMessagesRef.current = loadMessages;
 
@@ -338,9 +395,23 @@ export function RoomView({
         return [...prev, enrichedMessage];
       });
 
-      setTimeout(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-      }, 50);
+      if (newMessage.user_id === userId) {
+        // Own messages always scroll to bottom
+        setTimeout(() => {
+          messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+        }, 100);
+        setNewMessageCount(0);
+      } else {
+        const el = scrollContainerRef.current;
+        const atBottom = el ? Math.abs(el.scrollTop) < 50 : true;
+        if (atBottom) {
+          setTimeout(() => {
+            messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+          }, 100);
+        } else {
+          setNewMessageCount(prev => prev + 1);
+        }
+      }
 
       if (newMessage.user_id !== userId) {
         const senderName = member?.full_name || member?.email?.split("@")[0] || "Someone";
@@ -558,6 +629,16 @@ export function RoomView({
     }).catch((err: any) => console.error('Error sending typing stop:', err));
   }, [userId, currentUserName]);
 
+  const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    // flex-col-reverse: scrollTop near 0 means at bottom
+    const atBottom = Math.abs(el.scrollTop) < 50;
+    setIsAtBottom(atBottom);
+    if (atBottom) {
+      setNewMessageCount(0);
+    }
+  }, []);
+
   const handleSendMessage = async (content: string) => {
     if (!channel || !content.trim()) return;
 
@@ -739,24 +820,46 @@ export function RoomView({
           />
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto flex flex-col-reverse">
-          <MessageList
-            messages={messages}
-            loading={loading}
-            userId={userId}
-            projectId={projectId}
-            teamMembers={teamMembers}
-            onEditMessage={handleEditMessage}
-            onDeleteMessage={handleDeleteMessage}
-            onReplyInThread={(message: ChannelMessageWithUser) => setThreadMessage(message)}
-            onCreateTask={(msg: ChannelMessageWithUser) => setCreateTaskMessage(msg)}
-            onCardClick={handleCardClick}
-            messagesEndRef={messagesEndRef}
-            isOnline={isOnline}
-            getUserPresence={getUserPresence}
-            channelCan={channelCan}
-            channelName={channel.name || undefined}
-          />
+        <div className="relative flex-1 min-h-0">
+          <div ref={scrollContainerRef} className="h-full overflow-y-auto flex flex-col-reverse" onScroll={handleScroll}>
+            <MessageList
+              messages={messages}
+              loading={loading}
+              userId={userId}
+              projectId={projectId}
+            teamMembers={teamMembers.map((m) => ({
+              ...m,
+              role: m.role ?? undefined,
+              full_name: m.full_name ?? undefined,
+              avatar_url: m.avatar_url ?? undefined,
+            }))}
+              onEditMessage={handleEditMessage}
+              onDeleteMessage={handleDeleteMessage}
+              onReplyInThread={(message: ChannelMessageWithUser) => setThreadMessage(message)}
+              onCreateTask={(msg: ChannelMessageWithUser) => setCreateTaskMessage(msg)}
+              onCardClick={handleCardClick}
+              messagesEndRef={messagesEndRef}
+              isOnline={isOnline}
+              getUserPresence={getUserPresence}
+              channelCan={channelCan}
+              channelName={channel.name ?? undefined}
+              lastReadAt={lastReadAtRef.current}
+            />
+          </div>
+          {newMessageCount > 0 && !isAtBottom && (
+            <button
+              onClick={() => {
+                messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+                setNewMessageCount(0);
+              }}
+              className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 bg-blue-600 text-white text-sm font-medium px-4 py-2 rounded-full shadow-lg hover:bg-blue-700 transition-colors flex items-center gap-2 cursor-pointer"
+            >
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+              </svg>
+              {newMessageCount} new message{newMessageCount !== 1 ? 's' : ''}
+            </button>
+          )}
         </div>
 
         {typingUsers.length > 0 && (

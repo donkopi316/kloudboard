@@ -39,11 +39,33 @@ async function ensureAuthAndProjectAccess(
     user = cookieUser;
   }
 
-  // Delegate project ownership/membership checks to the shared helper so all
-  // project-based routes use the same permission logic.
-  const accessResult = await ensureProjectAccess(projectId, user.id);
-  if ("error" in accessResult) {
-    return { error: accessResult.error };
+  // Use service client to bypass RLS — the user is already authenticated at this point.
+  // Cookie-based client can fail when RLS on the projects table restricts reads to owners only.
+  const service = createServiceClient();
+
+  const { data: project } = await service
+    .from("projects")
+    .select("user_id")
+    .eq("id", projectId)
+    .single();
+
+  if (!project) {
+    return { error: NextResponse.json({ error: "Project not found" }, { status: 404 }) };
+  }
+
+  const isOwner =
+    !!project.user_id &&
+    !!user.id &&
+    String(project.user_id).toLowerCase().trim() === String(user.id).toLowerCase().trim();
+  const { data: membership } = await service
+    .from("project_members")
+    .select("id")
+    .eq("project_id", projectId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (!isOwner && !membership) {
+    return { error: NextResponse.json({ error: "Not a project member" }, { status: 403 }) };
   }
 
   return null;

@@ -3,17 +3,27 @@
 import { useState } from "react";
 
 import { apiFetch } from "@/lib/api-client";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Hash } from "lucide-react";
+import { Loader2, Hash, Check } from "lucide-react";
+
+interface TeamMember {
+  id: string;
+  user_id: string;
+  email?: string;
+  full_name?: string;
+  role?: string;
+  is_owner?: boolean;
+}
 
 interface CreateChannelModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: string;
-  teamMembers?: any[];
+  currentUserId: string;
+  teamMembers?: TeamMember[];
   onSuccess: () => void;
 }
 
@@ -21,12 +31,34 @@ export function CreateChannelModal({
   open,
   onOpenChange,
   projectId,
+  currentUserId,
+  teamMembers = [],
   onSuccess,
 }: CreateChannelModalProps) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [selectedMemberIds, setSelectedMemberIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
+
+  const toggleMember = (userId: string) => {
+    setSelectedMemberIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(userId)) {
+        next.delete(userId);
+      } else {
+        next.add(userId);
+      }
+      return next;
+    });
+  };
+
+  const handleClose = () => {
+    setName("");
+    setDescription("");
+    setSelectedMemberIds(new Set());
+    onOpenChange(false);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,7 +80,7 @@ export function CreateChannelModal({
         body: JSON.stringify({
           name: name.trim(),
           description: description.trim() || undefined,
-          member_ids: [],
+          member_ids: [...selectedMemberIds],
         }),
       });
 
@@ -61,6 +93,7 @@ export function CreateChannelModal({
 
       setName("");
       setDescription("");
+      setSelectedMemberIds(new Set());
       onOpenChange(false);
       onSuccess();
     } catch (error: any) {
@@ -76,47 +109,121 @@ export function CreateChannelModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[360px]" aria-describedby="create-channel-description">
-        <DialogDescription id="create-channel-description" className="sr-only">
-          Create a new channel
-        </DialogDescription>
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Hash className="h-4 w-4" />
-            New Channel
-          </DialogTitle>
-        </DialogHeader>
+    <Dialog open={open} onOpenChange={(v) => { if (!v) handleClose(); else onOpenChange(true); }}>
+      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+        <DialogTitle className="sr-only">New Channel</DialogTitle>
+        <DialogDescription className="sr-only">Create a new channel</DialogDescription>
 
-        <form onSubmit={handleSubmit} className="space-y-3 pt-1">
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Channel name"
-            disabled={loading}
-            className="h-10"
-            autoFocus
-          />
+        {/* Header */}
+        <div className="flex items-center gap-3 px-5 py-4 border-b border-[#E4E7EB]">
+          <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
+            <Hash className="h-4 w-4 text-gray-500" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <h2 className="text-base font-semibold text-gray-900">New channel</h2>
+            <p className="text-xs text-gray-500">Create a channel for your team</p>
+          </div>
+        </div>
 
-          <Input
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Description (optional)"
-            disabled={loading}
-            className="h-10"
-          />
+        <form onSubmit={handleSubmit}>
+          <div className="px-5 py-4 space-y-3">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-gray-500">Name</label>
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Channel name"
+                disabled={loading}
+                className="h-9 text-sm"
+                autoFocus
+              />
+            </div>
 
-          <div className="flex justify-end gap-2 pt-1">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-gray-500">
+                Description <span className="text-gray-400 font-normal">(optional)</span>
+              </label>
+              <Input
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="What is this channel about?"
+                disabled={loading}
+                className="h-9 text-sm"
+              />
+            </div>
+          </div>
+
+          {/* Members section */}
+          {teamMembers.filter((m) => m.user_id !== currentUserId).length > 0 && (
+            <div className="border-t border-[#E4E7EB]">
+              <div className="flex items-center justify-between px-5 py-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-gray-500">Add members</span>
+                  {selectedMemberIds.size > 0 && (
+                    <span className="text-[10px] text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded-full tabular-nums">
+                      {selectedMemberIds.size}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="px-5 pb-4 space-y-0.5 max-h-[200px] overflow-y-auto">
+                {teamMembers.filter((m) => m.user_id !== currentUserId).map((member) => {
+                  const isSelected = selectedMemberIds.has(member.user_id);
+                  const displayName = member.full_name || member.email || `User ${member.user_id.substring(0, 8)}`;
+                  const initials = member.full_name
+                    ? member.full_name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)
+                    : (member.email || "?").charAt(0).toUpperCase();
+
+                  return (
+                    <button
+                      key={member.user_id}
+                      type="button"
+                      onClick={() => toggleMember(member.user_id)}
+                      disabled={loading}
+                      className="w-full flex items-center gap-3 h-10 px-2 rounded-lg hover:bg-gray-50 transition-colors text-left"
+                    >
+                      <div className="h-7 w-7 rounded-full bg-gray-100 flex items-center justify-center shrink-0 text-[10px] font-medium text-gray-500">
+                        {initials}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[13px] text-gray-700 truncate">{displayName}</p>
+                        {member.full_name && member.email && (
+                          <p className="text-[11px] text-gray-400 truncate">{member.email}</p>
+                        )}
+                      </div>
+                      <div
+                        className={`h-5 w-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${isSelected
+                            ? "bg-gray-900 border-gray-900"
+                            : "border-gray-300"
+                          }`}
+                      >
+                        {isSelected && <Check className="h-3 w-3 text-white" />}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Footer */}
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => onOpenChange(false)}
+              onClick={handleClose}
               disabled={loading}
             >
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={loading || !name.trim()} className="bg-gray-900 text-white hover:bg-gray-800">
+            <Button
+              type="submit"
+              size="sm"
+              disabled={loading || !name.trim()}
+              className="bg-gray-900 text-white hover:bg-gray-800"
+            >
               {loading && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
               Create
             </Button>

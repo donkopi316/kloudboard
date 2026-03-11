@@ -131,7 +131,7 @@ export const OWNER_DEFAULTS: Permissions = {
 };
 
 
-export const ADMIN_DEFAULTS: Permissions = {
+export const MEMBER_DEFAULTS: Permissions = {
   page_dashboard: true,
   page_board: true,
   page_economy: true,
@@ -527,14 +527,12 @@ export function getDefaultPermissions(tier: RoleTier): Permissions {
   switch (tier) {
     case 'owner':
       return { ...OWNER_DEFAULTS };
-    case 'admin':
-      return { ...ADMIN_DEFAULTS };
-    case 'freelancer':
-      return { ...FREELANCER_DEFAULTS };
+    case 'member':
+      return { ...MEMBER_DEFAULTS };
     case 'guest':
       return { ...GUEST_DEFAULTS };
     default:
-      return { ...FREELANCER_DEFAULTS };
+      return { ...MEMBER_DEFAULTS };
   }
 }
 

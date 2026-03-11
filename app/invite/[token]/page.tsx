@@ -7,9 +7,8 @@ import nextDynamic from "next/dynamic";
 
 import { apiFetch, getBackendUrl } from "@/lib/api-client";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Loader2, CheckCircle, XCircle, Mail, Clock, Shield } from "lucide-react";
+import { Loader2, CheckCircle, XCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import Link from "next/link";
 import { useAuth } from "@/contexts/auth-context";
@@ -52,9 +51,8 @@ export default function InvitationPage({ params }: PageProps) {
   const [status, setStatus] = useState<"pending" | "accepted" | "declined" | "error">("pending");
   const [errorMessage, setErrorMessage] = useState("");
   const [showOnboarding, setShowOnboarding] = useState(false);
-  const [freelancerStatus, setFreelancerStatus] = useState<FreelancerStatus | null>(null);
-  const [acceptCooldownRemaining, setAcceptCooldownRemaining] = useState(0);
-  const [autoAcceptFreelancer, setAutoAcceptFreelancer] = useState(false);
+  const [memberStatus, setFreelancerStatus] = useState<FreelancerStatus | null>(null);
+  const [autoAcceptMember, setAutoAcceptFreelancer] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
@@ -99,6 +97,9 @@ export default function InvitationPage({ params }: PageProps) {
           if (response.ok) {
             setStatus("accepted");
             if (data.project?.id) localStorage.setItem("selectedProjectId", data.project.id);
+            if (inv.roleTier !== "guest") {
+              try { localStorage.setItem("showDiscordHighlight", "true"); } catch { }
+            }
             router.replace(`/invite/${inviteToken}`, { scroll: false });
             setTimeout(() => router.push("/dashboard"), 2000);
           } else {
@@ -111,8 +112,8 @@ export default function InvitationPage({ params }: PageProps) {
         return;
       }
 
-      const isFreelancer = inv.roleTier === "freelancer";
-      if (user && isFreelancer) {
+      const isMember = inv.roleTier === "member";
+      if (user && isMember) {
         apiFetch(`/api/onboarding/freelancer-status?token=${encodeURIComponent(inviteToken)}`)
           .then((res) => res.json().catch(() => ({})))
           .then((data) => {
@@ -127,7 +128,7 @@ export default function InvitationPage({ params }: PageProps) {
           });
       }
 
-      if (user && justSignedUp && !isFreelancer) {
+      if (user && justSignedUp && !isMember) {
         setTimeout(() => handleAccept(), 500);
       }
     }
@@ -138,26 +139,16 @@ export default function InvitationPage({ params }: PageProps) {
     };
   }, [params, auth?.user, returnFromBank]);
 
-  // 5-second cooldown for freelancer invites before Accept can be pressed
-  useEffect(() => {
-    if (!invitation || invitation.roleTier !== "freelancer") return;
-    setAcceptCooldownRemaining(5);
-    const t = setInterval(() => {
-      setAcceptCooldownRemaining((n) => (n <= 1 ? 0 : n - 1));
-    }, 1000);
-    return () => clearInterval(t);
-  }, [invitation]);
-
   // Auto-accept for just-signed-up freelancers who don't need onboarding
   useEffect(() => {
-    if (!autoAcceptFreelancer) return;
+    if (!autoAcceptMember) return;
     setAutoAcceptFreelancer(false);
     handleAccept();
-  }, [autoAcceptFreelancer]);
+  }, [autoAcceptMember]);
 
   // Preload freelancer onboarding modal when invite is for freelancer so it opens fast after Accept
   useEffect(() => {
-    if (invitation?.roleTier === "freelancer") {
+    if (invitation?.roleTier === "member") {
       import("@/components/onboarding/freelancer/freelancer-onboarding-modal");
     }
   }, [invitation?.roleTier]);
@@ -203,7 +194,7 @@ export default function InvitationPage({ params }: PageProps) {
       return;
     }
 
-    if (invitation?.roleTier === "freelancer" && freelancerStatus?.needsOnboarding !== false) {
+    if (invitation?.roleTier === "member" && memberStatus?.needsOnboarding !== false && !showOnboarding) {
       setShowOnboarding(true);
       return;
     }
@@ -248,9 +239,8 @@ export default function InvitationPage({ params }: PageProps) {
         if (data.project?.id) {
           localStorage.setItem("selectedProjectId", data.project.id);
         }
-        // Prevent dashboard from showing "Create New Project" modal when we just joined via invite
-        if (typeof sessionStorage !== "undefined") {
-          sessionStorage.setItem("joinedProjectViaInvite", "1");
+        if (invitation?.roleTier !== "guest") {
+          try { localStorage.setItem("showDiscordHighlight", "true"); } catch { }
         }
         setTimeout(() => {
           router.push("/dashboard");
@@ -324,10 +314,13 @@ export default function InvitationPage({ params }: PageProps) {
     }
   }
 
+  const pageBg = <div className="fixed inset-0 bg-[#f8f8f8] -z-10" />;
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        {pageBg}
+        <Loader2 className="h-8 w-8 animate-spin text-white" />
       </div>
     );
   }
@@ -335,17 +328,16 @@ export default function InvitationPage({ params }: PageProps) {
   if (status === "accepted") {
     return (
       <div className="flex items-center justify-center min-h-screen p-4">
-        <Card className="w-full max-w-md">
-          <CardHeader className="text-center">
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-green-100">
-              <CheckCircle className="h-6 w-6 text-green-600" />
-            </div>
-            <CardTitle>Invitation Accepted!</CardTitle>
-            <CardDescription>
-              You've been added to the project team. Redirecting...
-            </CardDescription>
-          </CardHeader>
-        </Card>
+        {pageBg}
+        <div className="bg-white rounded-2xl shadow-sm border border-[#E4E7EB] px-10 py-12 max-w-md w-full text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-green-100">
+            <CheckCircle className="h-6 w-6 text-green-600" />
+          </div>
+          <h1 className="text-xl font-semibold text-gray-900">You&apos;re in!</h1>
+          <p className="text-sm text-gray-500 mt-1.5">
+            You&apos;ve joined {invitation?.projectName ? `"${invitation.projectName}"` : "the project"}. Redirecting...
+          </p>
+        </div>
       </div>
     );
   }
@@ -353,17 +345,14 @@ export default function InvitationPage({ params }: PageProps) {
   if (status === "declined") {
     return (
       <div className="flex items-center justify-center min-h-screen p-4">
-        <Card className="w-full max-w-md">
-          <CardHeader className="text-center">
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-gray-100">
-              <XCircle className="h-6 w-6 text-gray-600" />
-            </div>
-            <CardTitle>Invitation Declined</CardTitle>
-            <CardDescription>
-              You've declined the invitation. Redirecting...
-            </CardDescription>
-          </CardHeader>
-        </Card>
+        {pageBg}
+        <div className="bg-white rounded-2xl shadow-sm border border-[#E4E7EB] px-10 py-12 max-w-md w-full text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-gray-100">
+            <XCircle className="h-6 w-6 text-gray-500" />
+          </div>
+          <h1 className="text-xl font-semibold text-gray-900">Invitation Declined</h1>
+          <p className="text-sm text-gray-500 mt-1.5">Redirecting...</p>
+        </div>
       </div>
     );
   }
@@ -371,115 +360,102 @@ export default function InvitationPage({ params }: PageProps) {
   if (status === "error") {
     return (
       <div className="flex items-center justify-center min-h-screen p-4">
-        <Card className="w-full max-w-md">
-          <CardHeader className="text-center">
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-100">
-              <XCircle className="h-6 w-6 text-red-600" />
-            </div>
-            <CardTitle>Error</CardTitle>
-            <CardDescription>{errorMessage}</CardDescription>
-          </CardHeader>
-          <CardFooter className="flex justify-center">
-            <Link href="/dashboard">
-              <Button>Go to Dashboard</Button>
-            </Link>
-          </CardFooter>
-        </Card>
+        {pageBg}
+        <div className="bg-white rounded-2xl shadow-sm border border-[#E4E7EB] px-10 py-12 max-w-md w-full text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-100">
+            <XCircle className="h-6 w-6 text-red-600" />
+          </div>
+          <h1 className="text-xl font-semibold text-gray-900">Something went wrong</h1>
+          <p className="text-sm text-gray-500 mt-1.5">{errorMessage}</p>
+          <Link href="/dashboard">
+            <Button variant="dark" className="mt-6 rounded-xl">Go to Dashboard</Button>
+          </Link>
+        </div>
       </div>
     );
   }
 
-  const showInviteCard = !(showOnboarding && invitation?.roleTier === "freelancer");
+  const showInviteCard = !(showOnboarding && invitation?.roleTier === "member");
 
   return (
     <div className="flex items-center justify-center min-h-screen p-4">
-      {showOnboarding && invitation?.roleTier === "freelancer" && (
+      {pageBg}
+      {showOnboarding && invitation?.roleTier === "member" && (
         <FreelancerOnboardingModal
           open={showOnboarding}
           token={token}
           projectName={invitation?.projectName}
-          initialStatus={freelancerStatus ?? DEFAULT_FREELANCER_STATUS}
+          initialStatus={memberStatus ?? DEFAULT_FREELANCER_STATUS}
           initialStep={initialOnboardingStep}
           onComplete={() => {
             onboardingJustCompletedRef.current = true;
+            setFreelancerStatus((prev) => prev ? { ...prev, needsOnboarding: false } : prev);
             setShowOnboarding(false);
           }}
           onAcceptInvitation={handleAcceptFromOnboarding}
         />
       )}
       {showInviteCard && (
-        <Card className="w-full max-w-md">
-          <CardHeader className="text-center">
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-100">
-              <Mail className="h-6 w-6 text-blue-600" />
-            </div>
-            <CardTitle>You've Been Invited!</CardTitle>
-            <CardDescription>
-              {invitation?.projectName
-                ? `You've been invited to join "${invitation.projectName}"`
-                : "You've been invited to join a project team"}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {!auth?.user && (
-              <div className="p-4 bg-muted rounded-lg">
-                <p className="text-sm text-center">
-                  Please log in or sign up to accept this invitation
-                </p>
-              </div>
-            )}
+        <div className="bg-white rounded-2xl shadow-sm border border-[#E4E7EB] px-10 py-12 max-w-md w-full">
+          <div className="text-center mb-8">
+            <h1 className="text-2xl font-semibold text-gray-900 tracking-tight">
+              Join {invitation?.projectName ? `"${invitation.projectName}"` : "a project"}
+            </h1>
+            <p className="text-sm text-gray-500 mt-1.5">
+              You've been invited as <span className="font-medium text-gray-700">{invitation?.role || "a team member"}</span>
+            </p>
+          </div>
 
-            <div className="space-y-2 text-sm">
-              <div className="flex items-center gap-2 text-muted-foreground">
-                <Shield className="h-4 w-4" />
-                <span>This invitation grants you access to a project</span>
-              </div>
-              <div className="flex items-center gap-2 text-muted-foreground">
-                <Clock className="h-4 w-4" />
-                <span>Invitations expire after 7 days</span>
-              </div>
+          {!auth?.user ? (
+            <div className="text-center mb-6">
+              <p className="text-sm text-gray-500 mb-4">Sign in or create an account to get started</p>
+              <Button
+                variant="dark"
+                className="w-full h-11 text-[15px] font-medium rounded-xl"
+                onClick={handleAccept}
+              >
+                Continue
+              </Button>
             </div>
-            {invitation?.roleTier === "freelancer" && (
-              <p className="text-sm font-medium text-red-600 text-center">
-                Please wait {acceptCooldownRemaining > 0 ? `${acceptCooldownRemaining} second${acceptCooldownRemaining === 1 ? "" : "s"} ` : ""}before pressing the Accept Invitation button.
-              </p>
-            )}
-          </CardContent>
-          <CardFooter className="flex gap-2">
-            <Button
-              variant="outline"
-              className="flex-1"
-              onClick={handleDecline}
-              disabled={accepting || declining}
-            >
-              {declining ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Declining...
-                </>
-              ) : (
-                "Decline"
-              )}
-            </Button>
-            <Button
-              variant="dark"
-              className="flex-1"
-              onClick={handleAccept}
-              disabled={accepting || declining || acceptCooldownRemaining > 0}
-            >
-              {accepting ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Accepting...
-                </>
-              ) : acceptCooldownRemaining > 0 ? (
-                `Accept Invitation (${acceptCooldownRemaining}s)`
-              ) : (
-                "Accept Invitation"
-              )}
-            </Button>
-          </CardFooter>
-        </Card>
+          ) : (
+            <div className="flex flex-col gap-2.5">
+              <Button
+                variant="dark"
+                className="w-full h-11 text-[15px] font-medium rounded-xl"
+                onClick={handleAccept}
+                disabled={accepting || declining}
+              >
+                {accepting ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Joining...
+                  </>
+                ) : (
+                  "Accept & Join"
+                )}
+              </Button>
+              <Button
+                variant="ghost"
+                className="w-full h-11 text-[15px] font-medium rounded-xl text-red-600 hover:text-red-700 hover:bg-red-50"
+                onClick={handleDecline}
+                disabled={accepting || declining}
+              >
+                {declining ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Declining...
+                  </>
+                ) : (
+                  "Decline"
+                )}
+              </Button>
+            </div>
+          )}
+
+          <p className="text-xs text-gray-400 text-center mt-6">
+            This invitation expires in 7 days
+          </p>
+        </div>
       )}
     </div>
   );

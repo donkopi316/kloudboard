@@ -1,4 +1,4 @@
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 import { ensureProjectAccess, hasBoardPermission } from "@/lib/api-project-permissions";
 
@@ -8,7 +8,7 @@ interface RouteContext {
   }>;
 }
 
-async function getAuthUser(request: NextRequest, supabase: Awaited<ReturnType<typeof createClient>>) {
+async function getAuthUser(request: NextRequest) {
   let user = null;
   const authHeader = request.headers.get("authorization");
 
@@ -30,7 +30,11 @@ async function getAuthUser(request: NextRequest, supabase: Awaited<ReturnType<ty
   }
 
   if (!user) {
-    const { data: { user: cookieUser }, error: authError } = await supabase.auth.getUser();
+    const supabase = createServiceClient();
+    const {
+      data: { user: cookieUser },
+      error: authError,
+    } = await supabase.auth.getUser();
     if (authError || !cookieUser) {
       return null;
     }
@@ -45,9 +49,7 @@ export async function GET(
 ) {
   try {
     const { projectId } = await context.params;
-    const supabase = await createClient();
-
-    const user = await getAuthUser(request, supabase);
+    const user = await getAuthUser(request);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -104,13 +106,13 @@ export async function GET(
     return NextResponse.json({ stages: stages || [] }, { status: 200 });
   } catch (error: any) {
     if (error?.code === 'UND_ERR_CONNECT_TIMEOUT' ||
-        error?.cause?.code === 'UND_ERR_CONNECT_TIMEOUT' ||
-        error?.message?.includes('timeout') ||
-        error?.message?.includes('fetch failed')) {
+      error?.cause?.code === 'UND_ERR_CONNECT_TIMEOUT' ||
+      error?.message?.includes('timeout') ||
+      error?.message?.includes('fetch failed')) {
       console.error("[Stages GET] Supabase connection timeout:", error.message);
       return NextResponse.json({ error: "Authentication service unavailable" }, { status: 503 });
     }
-    
+
     console.error("Error in get stages API:", error);
     return NextResponse.json(
       { error: "Internal server error" },
@@ -125,9 +127,7 @@ export async function POST(
 ) {
   try {
     const { projectId } = await context.params;
-    const supabase = await createClient();
-
-    const user = await getAuthUser(request, supabase);
+    const user = await getAuthUser(request);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }

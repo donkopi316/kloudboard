@@ -35,6 +35,8 @@ interface UseChannelPermissionsOptions {
   userId: string;
   isOwner: boolean;
   globalCan: (key: ChannelPermissionKey) => boolean;
+  /** Per-channel overrides for the current user (e.g. from project_members.permissions.channel_permissions). When set, these are applied so the chat UI reflects modal settings. */
+  memberChannelOverrides?: ChannelMemberPermissions | null;
 }
 
 interface UseChannelPermissionsResult {
@@ -54,11 +56,23 @@ export function useChannelPermissions({
   userId,
   isOwner,
   globalCan,
+  memberChannelOverrides = null,
 }: UseChannelPermissionsOptions): UseChannelPermissionsResult {
   const [memberOverrides, setMemberOverrides] = useState<ChannelMemberPermissionRow[]>([]);
   const [channelDefaults, setChannelDefaults] = useState<ChannelMemberPermissions | null>(null);
   const [loading, setLoading] = useState(false);
   const supabase = createClient();
+
+  // Merge in current user's overrides from project_members.permissions.channel_permissions so chat respects modal settings
+  const effectiveMemberOverrides = useMemo(() => {
+    if (!channelId || !userId || !memberChannelOverrides || typeof memberChannelOverrides !== "object") return memberOverrides;
+    const existing = memberOverrides.find((o) => o.user_id === userId);
+    if (existing) return memberOverrides;
+    return [
+      { id: "", channel_id: channelId, user_id: userId, permissions: memberChannelOverrides },
+      ...memberOverrides,
+    ];
+  }, [memberOverrides, memberChannelOverrides, userId, channelId]);
 
   const fetchData = useCallback(async () => {
     if (!channelId) {
@@ -128,11 +142,11 @@ export function useChannelPermissions({
     return resolveAllChannelPermissions({
       isOwner,
       userId,
-      memberOverrides,
+      memberOverrides: effectiveMemberOverrides,
       channelDefaults,
       globalCan,
     });
-  }, [isOwner, userId, memberOverrides, channelDefaults, globalCan]);
+  }, [isOwner, userId, effectiveMemberOverrides, channelDefaults, globalCan]);
 
   const channelCan = useCallback(
     (key: string): boolean => {

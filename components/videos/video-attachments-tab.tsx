@@ -18,12 +18,23 @@ import {
   Upload,
   HardDrive,
   FolderOpen,
+  Folder,
+  ChevronRight,
   Loader2,
 } from "lucide-react";
 import { VideoAttachment } from "@/lib/types/video.types";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { SaveToDriveModal } from "@/components/drive/save-to-drive-modal";
 import { getAttachmentImageUrl, setAttachmentImageUrl } from "@/lib/attachment-image-cache";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { cn } from "@/lib/utils";
 
 interface VideoAttachmentsTabProps {
   projectId: string;
@@ -209,7 +220,7 @@ function AttachmentCard({
     // Files are automatically uploaded to drive's "All Uploads" section
     // Navigate directly to drive with the file id for review
     const driveFileId = (attachment as any).drive_file_id || attachment.id;
-    router.push(`/dashboard/drive?review=${driveFileId}`);
+    router.push(`/drive?review=${driveFileId}`);
   };
 
   return (
@@ -318,6 +329,11 @@ export function VideoAttachmentsTab({
   const [showDriveSync, setShowDriveSync] = useState(false);
   const [selectedForSync, setSelectedForSync] = useState<VideoAttachment | null>(null);
   const [driveFolderId, setDriveFolderId] = useState<string | null>(null);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [showFolderPicker, setShowFolderPicker] = useState(false);
+  const [selectedFolder, setSelectedFolder] = useState<string | null>(null);
+  const [folders, setFolders] = useState<{ id: string; name: string; parent_id: string | null }[]>([]);
+  const [loadingFolders, setLoadingFolders] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -328,6 +344,25 @@ export function VideoAttachmentsTab({
       setLoading(false);
     }
   }, [projectId, videoId, previewMode, initialAttachments]);
+
+  useEffect(() => {
+    if (!showFolderPicker) return;
+    async function fetchFolders() {
+      setLoadingFolders(true);
+      try {
+        const response = await apiFetch(`/api/projects/${projectId}/drive/folders`);
+        if (response.ok) {
+          const data = await response.json();
+          setFolders(data.folders || []);
+        }
+      } catch (error) {
+        console.error("Error fetching folders:", error);
+      } finally {
+        setLoadingFolders(false);
+      }
+    }
+    fetchFolders();
+  }, [showFolderPicker, projectId]);
 
   const fetchAttachments = async () => {
     try {
@@ -389,9 +424,7 @@ export function VideoAttachmentsTab({
     }
   };
 
-  const handleFileUpload = async (
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) => {
+  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
@@ -401,48 +434,65 @@ export function VideoAttachmentsTab({
         description: "Video and audio files are not allowed as attachments",
         variant: "destructive",
       });
+      event.target.value = "";
       return;
     }
 
+    setPendingFile(file);
+    setSelectedFolder(null);
+    setShowFolderPicker(true);
+    event.target.value = "";
+  };
+
+  const handleConfirmUpload = async () => {
+    if (!pendingFile) return;
+
     try {
       setUploading(true);
+
+      // 1. Upload as board card attachment
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", pendingFile);
 
       const response = await apiFetch(
         `/api/projects/${projectId}/videos/${videoId}/attachments`,
-        {
-          method: "POST",
-          body: formData,
-          credentials: "include",
-        },
+        { method: "POST", body: formData, credentials: "include" },
       );
 
-      if (response.ok) {
-        const newAttachment = await response.json();
-        setAttachments([...attachments, newAttachment]);
-        onChange?.();
-        toast({
-          title: "Success",
-          description: "Attachment uploaded",
-        });
-      } else {
-        toast({
-          title: "Error",
-          description: "Failed to upload attachment",
-          variant: "destructive",
-        });
+      if (!response.ok) {
+        toast({ title: "Error", description: "Failed to upload attachment", variant: "destructive" });
+        return;
       }
+
+      const newAttachment = await response.json();
+      setAttachments([...attachments, newAttachment]);
+      onChange?.();
+
+      // 2. Also save a copy to the selected Drive folder
+      try {
+        const driveFormData = new FormData();
+        driveFormData.append("file", pendingFile);
+        if (selectedFolder) driveFormData.append("parent_id", selectedFolder);
+
+        await apiFetch(`/api/projects/${projectId}/drive/files`, {
+          method: "POST",
+          body: driveFormData,
+          credentials: "include",
+        });
+      } catch {
+        // Non-fatal: attachment uploaded successfully, drive copy failed
+        console.error("Failed to copy file to Drive");
+      }
+
+      toast({ title: "Success", description: "Attachment uploaded" });
     } catch (error) {
       console.error("Error uploading attachment:", error);
-      toast({
-        title: "Error",
-        description: "Failed to upload attachment",
-        variant: "destructive",
-      });
+      toast({ title: "Error", description: "Failed to upload attachment", variant: "destructive" });
     } finally {
       setUploading(false);
-      event.target.value = "";
+      setPendingFile(null);
+      setShowFolderPicker(false);
+      setSelectedFolder(null);
     }
   };
 
@@ -527,6 +577,150 @@ export function VideoAttachmentsTab({
           </div>
         </div>
       )}
+
+      {/* Folder destination picker for new attachments */}
+      <Dialog
+        open={showFolderPicker}
+        onOpenChange={(open) => {
+          if (!open && !uploading) {
+            setPendingFile(null);
+            setShowFolderPicker(false);
+            setSelectedFolder(null);
+          }
+        }}
+      >
+        <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+          <DialogTitle className="sr-only">Choose destination folder</DialogTitle>
+          <DialogDescription className="sr-only">Select a Drive folder to save the attachment</DialogDescription>
+
+          {/* Header */}
+          <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+            <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
+              <FolderOpen className="h-4 w-4 text-gray-500" />
+            </div>
+            <div className="flex-1">
+              <h2 className="text-lg font-semibold text-gray-900">Choose destination</h2>
+              <p className="text-sm text-gray-500">
+                {pendingFile ? `Save "${pendingFile.name}" to Drive` : "Select a folder"}
+              </p>
+            </div>
+          </div>
+
+          {/* Content */}
+          <div className="px-5 py-4">
+            {loadingFolders ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
+              </div>
+            ) : (
+              <ScrollArea className="h-[260px]">
+                <div className="space-y-1">
+                  {/* All Uploads (root) */}
+                  <button
+                    onClick={() => setSelectedFolder(null)}
+                    className={cn(
+                      "w-full flex items-center gap-3 py-2.5 px-3 rounded-lg text-left transition-all duration-150",
+                      selectedFolder === null
+                        ? "bg-primary/10 border border-primary"
+                        : "hover:bg-accent border border-transparent"
+                    )}
+                  >
+                    <div className={cn(
+                      "h-9 w-9 rounded-lg flex items-center justify-center",
+                      selectedFolder === null ? "bg-primary/20" : "bg-gray-100"
+                    )}>
+                      <Upload size={18} className={cn(
+                        selectedFolder === null ? "text-primary" : "text-gray-400"
+                      )} />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <span className={cn(
+                        "text-sm block font-medium",
+                        selectedFolder === null ? "text-primary" : "text-gray-900"
+                      )}>
+                        All Uploads
+                      </span>
+                      <span className="text-xs text-gray-500">Root level (no folder)</span>
+                    </div>
+                    {selectedFolder === null && (
+                      <ChevronRight size={16} className="text-primary" />
+                    )}
+                  </button>
+
+                  {/* Folder list */}
+                  {folders.map((folder) => (
+                    <button
+                      key={folder.id}
+                      onClick={() => setSelectedFolder(folder.id)}
+                      className={cn(
+                        "w-full flex items-center gap-3 py-2.5 px-3 rounded-lg text-left transition-all duration-150",
+                        selectedFolder === folder.id
+                          ? "bg-primary/10 border border-primary"
+                          : "hover:bg-accent border border-transparent"
+                      )}
+                    >
+                      <div className={cn(
+                        "h-9 w-9 rounded-lg flex items-center justify-center",
+                        selectedFolder === folder.id ? "bg-primary/20" : "bg-gray-100"
+                      )}>
+                        <Folder size={18} className={cn(
+                          selectedFolder === folder.id ? "text-primary" : "text-gray-400"
+                        )} fill="currentColor" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <span className={cn(
+                          "text-sm block truncate",
+                          selectedFolder === folder.id ? "text-primary font-medium" : "text-gray-900"
+                        )}>
+                          {folder.name}
+                        </span>
+                      </div>
+                      {selectedFolder === folder.id && (
+                        <ChevronRight size={16} className="text-primary" />
+                      )}
+                    </button>
+                  ))}
+
+                  {folders.length === 0 && (
+                    <div className="py-8 text-center">
+                      <Folder className="h-10 w-10 mx-auto text-gray-300 mb-2" />
+                      <p className="text-sm text-gray-500">No folders yet</p>
+                      <p className="text-xs text-gray-400 mt-1">File will be uploaded to All Uploads</p>
+                    </div>
+                  )}
+                </div>
+              </ScrollArea>
+            )}
+          </div>
+
+          {/* Footer */}
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setPendingFile(null);
+                setShowFolderPicker(false);
+                setSelectedFolder(null);
+              }}
+              disabled={uploading}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="bg-gray-900 text-white hover:bg-gray-800"
+              disabled={uploading}
+              onClick={handleConfirmUpload}
+            >
+              {uploading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Upload here
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Save to Drive Modal for syncing all attachments */}
       {showDriveSync && selectedForSync && (

@@ -7,7 +7,7 @@ import { EconomyOverview as EconomyOverviewType, FreelancerWalletSummary } from 
 interface EconomyOverviewProps {
   overview?: EconomyOverviewType;
   wallet?: FreelancerWalletSummary;
-  viewType: "admin" | "freelancer";
+  viewType: "admin" | "member";
   loading?: boolean;
 }
 
@@ -105,7 +105,7 @@ export function EconomyOverview({ overview, wallet, viewType, loading }: Economy
     );
   }
 
-  if (viewType === "freelancer" && wallet) {
+  if (viewType === "member" && wallet) {
     return (
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card>

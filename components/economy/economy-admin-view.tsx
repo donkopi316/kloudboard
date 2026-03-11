@@ -974,8 +974,8 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
 
   const gridColsClass =
     visibleColumns === 3 ? "lg:grid-cols-3" :
-    visibleColumns === 2 ? "lg:grid-cols-2" :
-    visibleColumns === 1 ? "lg:grid-cols-1" : "";
+      visibleColumns === 2 ? "lg:grid-cols-2" :
+        visibleColumns === 1 ? "lg:grid-cols-1" : "";
 
   return (
     <div className="flex flex-col h-full gap-4 overflow-hidden">
@@ -1177,62 +1177,62 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                           badgeClass = "text-violet-700 bg-violet-100";
                         }
                         return (
-                        <div
-                          key={payout.id}
-                          className="px-4 py-2 hover:bg-gray-50/50 transition-colors cursor-pointer flex items-center gap-3"
-                          onClick={() => setSelectedPayout(payout)}
-                        >
-                          <div className="h-7 w-7 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0 text-[10px] font-semibold text-gray-600">
-                            {payout.freelancer_name.split(" ").map(n => n[0]).join("")}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-xs font-medium text-gray-900 truncate">{payout.freelancer_name}</p>
-                            <div className="flex items-center gap-2 mt-0.5">
-                              <span className="text-xs font-semibold text-gray-900 tabular-nums">{formatCurrency(payout.amount)}</span>
-                              <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${badgeClass}`}>{badgeLabel}</span>
+                          <div
+                            key={payout.id}
+                            className="px-4 py-2 hover:bg-gray-50/50 transition-colors cursor-pointer flex items-center gap-3"
+                            onClick={() => setSelectedPayout(payout)}
+                          >
+                            <div className="h-7 w-7 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0 text-[10px] font-semibold text-gray-600">
+                              {payout.freelancer_name.split(" ").map(n => n[0]).join("")}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-xs font-medium text-gray-900 truncate">{payout.freelancer_name}</p>
+                              <div className="flex items-center gap-2 mt-0.5">
+                                <span className="text-xs font-semibold text-gray-900 tabular-nums">{formatCurrency(payout.amount)}</span>
+                                <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${badgeClass}`}>{badgeLabel}</span>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1 flex-shrink-0">
+                              {isPendingApproval && can("economy_approve_payouts") && (
+                                <>
+                                  <button
+                                    className="h-6 px-2.5 rounded text-[11px] font-medium text-amber-700 bg-amber-100 hover:bg-amber-200 transition-colors"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      requestApprove(payout);
+                                    }}
+                                  >
+                                    Approve
+                                  </button>
+                                  <button
+                                    className="h-6 px-2 rounded text-[11px] font-medium text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      requestDeny(payout);
+                                    }}
+                                  >
+                                    Deny
+                                  </button>
+                                </>
+                              )}
+                              {isReadyToPay && can("economy_execute_payouts") && (
+                                <button
+                                  className="h-6 px-2.5 rounded text-[11px] font-medium text-white bg-gray-900 hover:bg-gray-800 transition-colors"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handlePayNow(payout);
+                                  }}
+                                >
+                                  Pay Now
+                                </button>
+                              )}
+                              {isAwaitingClaim && (
+                                <span className="text-[11px] text-gray-400">
+                                  Awaiting claim
+                                </span>
+                              )}
                             </div>
                           </div>
-                          <div className="flex items-center gap-1 flex-shrink-0">
-                            {isPendingApproval && can("economy_approve_payouts") && (
-                              <>
-                                <button
-                                  className="h-6 px-2.5 rounded text-[11px] font-medium text-amber-700 bg-amber-100 hover:bg-amber-200 transition-colors"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    requestApprove(payout);
-                                  }}
-                                >
-                                  Approve
-                                </button>
-                                <button
-                                  className="h-6 px-2 rounded text-[11px] font-medium text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    requestDeny(payout);
-                                  }}
-                                >
-                                  Deny
-                                </button>
-                              </>
-                            )}
-                            {isReadyToPay && can("economy_execute_payouts") && (
-                              <button
-                                className="h-6 px-2.5 rounded text-[11px] font-medium text-white bg-gray-900 hover:bg-gray-800 transition-colors"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handlePayNow(payout);
-                                }}
-                              >
-                                Pay Now
-                              </button>
-                            )}
-                            {isAwaitingClaim && (
-                              <span className="text-[11px] text-gray-400">
-                                Awaiting claim
-                              </span>
-                            )}
-                          </div>
-                        </div>
                         );
                       })}
                     </div>
@@ -1323,7 +1323,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                   )}
                 </div>
                 <button
-                  onClick={() => router.push("/dashboard/income")}
+                  onClick={() => router.push("/income")}
                   className="px-5 py-2 border-t border-gray-100 flex items-center justify-center gap-1.5 text-xs font-medium text-gray-500 hover:text-gray-700 hover:bg-gray-50 transition-colors flex-shrink-0"
                 >
                   View All
@@ -1405,7 +1405,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                   )}
                 </div>
                 <button
-                  onClick={() => router.push("/dashboard/expenses")}
+                  onClick={() => router.push("/expenses")}
                   className="px-5 py-2 border-t border-gray-100 flex items-center justify-center gap-1.5 text-xs font-medium text-gray-500 hover:text-gray-700 hover:bg-gray-50 transition-colors flex-shrink-0"
                 >
                   View All

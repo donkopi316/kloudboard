@@ -10,7 +10,6 @@ import {
   LayoutGrid,
   Inbox,
   CalendarDays,
-  FolderOpen,
   LineChart,
   Wallet,
   Users2,
@@ -25,6 +24,7 @@ import {
   Lock,
 } from "lucide-react";
 import { BoardIcon } from "@/components/icons/board-icon";
+import { KloudIcon } from "@/components/icons/kloud-icon";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDistanceToNow } from "date-fns";
@@ -79,14 +79,14 @@ const pageDefinitions: Array<{
   permissionKey?: PermissionKey;
 }> = [
     { id: "dashboard", title: "Dashboard", icon: LayoutGrid, path: "/dashboard", permissionKey: "page_dashboard" },
-    { id: "chats", title: "Chats", icon: Inbox, path: "/dashboard/chat", permissionKey: "page_chat" },
-    { id: "board", title: "Board", icon: BoardIcon, path: "/dashboard/board", permissionKey: "page_board" },
-    { id: "calendar", title: "Calendar", icon: CalendarDays, path: "/dashboard/calendar", permissionKey: "page_calendar" },
-    { id: "drive", title: "Drive", icon: FolderOpen, path: "/dashboard/drive", permissionKey: "page_drive" },
-    { id: "economy", title: "Economy", icon: LineChart, path: "/dashboard/economy", permissionKey: "page_economy" },
-    { id: "payouts", title: "Payouts", icon: Wallet, path: "/dashboard/payouts", permissionKey: "page_economy" },
-    { id: "members", title: "Members", icon: Users2, path: "/dashboard/team", permissionKey: "page_team" },
-    { id: "settings", title: "Settings", icon: SlidersHorizontal, path: "/dashboard/settings", permissionKey: "page_settings" },
+    { id: "chats", title: "Chats", icon: Inbox, path: "/chat", permissionKey: "page_chat" },
+    { id: "board", title: "Board", icon: BoardIcon, path: "/board", permissionKey: "page_board" },
+    { id: "calendar", title: "Calendar", icon: CalendarDays, path: "/calendar", permissionKey: "page_calendar" },
+    { id: "drive", title: "Drive", icon: KloudIcon, path: "/drive", permissionKey: "page_drive" },
+    { id: "economy", title: "Economy", icon: LineChart, path: "/economy", permissionKey: "page_economy" },
+    { id: "payouts", title: "Payouts", icon: Wallet, path: "/payouts", permissionKey: "page_economy" },
+    { id: "members", title: "Members", icon: Users2, path: "/team", permissionKey: "page_team" },
+    { id: "settings", title: "Settings", icon: SlidersHorizontal, path: "/settings", permissionKey: "page_settings" },
   ];
 
 export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: GlobalSearchModalProps) {
@@ -194,7 +194,7 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
       avatar: p.owner?.avatar_url,
       avatarFallback: p.owner?.full_name?.charAt(0).toUpperCase() || "?",
       time: formatDistanceToNow(new Date(p.updated_at), { addSuffix: true }),
-      path: `/dashboard/projects/${p.id}`,
+      path: `/projects/${p.id}`,
       category: "projects",
     }));
 
@@ -221,7 +221,7 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
         id: `page-${p.id}`,
         title: p.title,
         icon: p.icon,
-        path: p.id === "drive" && projectId ? `/dashboard/projects/${projectId}/drive` : p.path,
+        path: p.id === "drive" && projectId ? `/projects/${projectId}/drive` : p.path,
         category: "pages",
         inactive: isPageInactive(p),
       }));
@@ -252,7 +252,7 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
           title: f.name,
           subtitle: formatDistanceToNow(new Date(f.updated_at), { addSuffix: true }),
           icon: FileText,
-          path: projectId ? `/dashboard/projects/${projectId}/drive/doc/${f.id}` : "#",
+          path: projectId ? `/projects/${projectId}/drive/doc/${f.id}` : "#",
           category: "documents",
         })),
       });
@@ -271,7 +271,7 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
           subtitle: formatDistanceToNow(new Date(f.updated_at), { addSuffix: true }),
           icon: Image,
           image: f.url,
-          path: projectId ? `/dashboard/projects/${projectId}/drive?file=${f.id}&review=true` : "#",
+          path: projectId ? `/projects/${projectId}/drive?file=${f.id}&review=true` : "#",
           category: "images",
         })),
       });
@@ -289,7 +289,7 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
           title: f.name,
           subtitle: formatDistanceToNow(new Date(f.updated_at), { addSuffix: true }),
           icon: Video,
-          path: projectId ? `/dashboard/projects/${projectId}/drive?file=${f.id}&review=true` : "#",
+          path: projectId ? `/projects/${projectId}/drive?file=${f.id}&review=true` : "#",
           category: "videos",
         })),
       });
@@ -306,7 +306,7 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
           title: v.title,
           subtitle: v.stage?.name || "No stage",
           icon: BoardIcon,
-          path: `/dashboard/board?video=${v.id}`,
+          path: `/board?video=${v.id}`,
           category: "board-items",
         })),
       });
@@ -332,7 +332,7 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
           title: f.name,
           subtitle: formatDistanceToNow(new Date(f.updated_at), { addSuffix: true }),
           icon: File,
-          path: projectId ? `/dashboard/projects/${projectId}/drive` : "#",
+          path: projectId ? `/projects/${projectId}/drive` : "#",
           category: "files",
         })),
       });
@@ -612,21 +612,6 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
           )}
         </div>
 
-        {/* Footer */}
-        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center gap-4 text-xs text-gray-500">
-          <span className="flex items-center gap-1.5">
-            <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">↑↓</kbd>
-            <span>Navigate</span>
-          </span>
-          <span className="flex items-center gap-1.5">
-            <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">↵</kbd>
-            <span>Open</span>
-          </span>
-          <span className="ml-auto flex items-center gap-1.5">
-            <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">esc</kbd>
-            <span>Close</span>
-          </span>
-        </div>
       </DialogContent>
     </Dialog>
   );

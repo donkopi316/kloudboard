@@ -207,17 +207,16 @@ export function VideoCompletionModal({
       const data = await res.json();
 
       toast({
-        title: "Video completed",
+        title: "Card completed",
         description: `Created ${data.payout_lines?.length || 0} payout line(s) for approval`,
       });
 
       onComplete();
-      onOpenChange(false);
     } catch (error) {
       console.error("Error completing video:", error);
       toast({
         title: "Error",
-        description: error instanceof Error ? error.message : "Failed to complete video",
+        description: error instanceof Error ? error.message : "Failed to complete card",
         variant: "destructive",
       });
       setRecentError(true);
@@ -256,7 +255,7 @@ export function VideoCompletionModal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
-        <DialogTitle className="sr-only">Complete Item</DialogTitle>
+        <DialogTitle className="sr-only">Complete Card</DialogTitle>
 
         {/* Header */}
         <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
@@ -264,7 +263,7 @@ export function VideoCompletionModal({
             <Check className="h-4 w-4 text-blue-600" />
           </div>
           <div className="flex-1 min-w-0">
-            <h2 className="text-lg font-semibold text-gray-900">Complete Item</h2>
+            <h2 className="text-lg font-semibold text-gray-900">Complete Card</h2>
             <p className="text-sm text-gray-500 line-clamp-2">{videoTitle}</p>
           </div>
         </div>

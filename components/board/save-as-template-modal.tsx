@@ -38,7 +38,7 @@ import {
   Globe,
   Link,
   Copy,
-  Mail,
+
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Board, BoardVisibility } from "@/lib/types/video.types";
@@ -48,8 +48,8 @@ import { VisibilityBadge } from "@/components/board-templates/visibility-badge";
 interface MemberInfo {
   user_id: string;
   email: string;
-  full_name?: string | null;
-  avatar_url?: string | null;
+  full_name?: string;
+  avatar_url?: string;
 }
 
 interface SaveAsTemplateModalProps {
@@ -180,7 +180,7 @@ export function SaveAsTemplateModal({
   const fetchExistingTemplates = async () => {
     setLoadingTemplates(true);
     try {
-      const res = await apiFetch("/api/boards/templates");
+      const res = await apiFetch("/api/board-templates");
       if (res.ok) {
         const data = await res.json();
         setExistingTemplates(data.templates || []);
@@ -565,8 +565,8 @@ export function SaveAsTemplateModal({
                           </div>
                           <Avatar className="h-6 w-6 shrink-0">
                             <AvatarImage src={member.avatar_url || undefined} />
-                            <AvatarFallback className="flex items-center justify-center bg-gray-100 text-gray-600">
-                              <Mail className="h-3.5 w-3.5" />
+                            <AvatarFallback className="text-[9px] font-medium bg-gray-100 text-gray-600">
+                              {getMemberInitials(member)}
                             </AvatarFallback>
                           </Avatar>
                           <span className="text-sm text-gray-700 truncate">
@@ -586,7 +586,7 @@ export function SaveAsTemplateModal({
                 <div className="flex-1 flex items-center gap-2 h-9 px-3 rounded-lg border border-[#E4E7EB] bg-gray-50 min-w-0 overflow-hidden">
                   <Link className="h-3.5 w-3.5 text-gray-400 shrink-0" />
                   <span className="text-xs text-gray-500 truncate min-w-0">
-                    {board.share_url || `${typeof window !== "undefined" ? window.location.origin : ""}/t/${board.slug || board.id}`}
+                    {`${board.share_url || `${typeof window !== "undefined" ? window.location.origin : ""}/t/${board.slug || board.id}`}${board.affiliate_code ? `?via=${board.affiliate_code}` : ""}`}
                   </span>
                 </div>
                 <Button
@@ -595,7 +595,8 @@ export function SaveAsTemplateModal({
                   size="sm"
                   className="h-9 w-9 p-0 shrink-0"
                   onClick={() => {
-                    const url = board.share_url || `${typeof window !== "undefined" ? window.location.origin : ""}/t/${board.slug || board.id}`;
+                    const baseUrl = board.share_url || `${typeof window !== "undefined" ? window.location.origin : ""}/t/${board.slug || board.id}`;
+                    const url = `${baseUrl}${board.affiliate_code ? `?via=${board.affiliate_code}` : ""}`;
                     navigator.clipboard.writeText(url);
                     setCopied(true);
                     setTimeout(() => setCopied(false), 2000);

@@ -1,6 +1,7 @@
 "use client";
 
-import { FolderTree, Clock, Users, Star, Trash2, Upload, File, FileText, FileImage, FileVideo, FileAudio } from "lucide-react";
+import { useState, useRef } from "react";
+import { FolderTree, Clock, Users, Star, Trash2, Upload, File, FileText, FileImage, FileVideo, FileAudio, FolderInput } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { DriveFile } from "@/lib/types/drive.types";
@@ -19,8 +20,8 @@ interface DriveSidebarProps {
   onSectionChange: (section: DriveSection) => void;
   recentFiles?: RecentFile[];
   onOpenRecentFile?: (fileId: string) => void;
-  onUpload?: () => void;
-  onCreateFolder?: () => void;
+  onDropToRoot?: (fileId: string) => void;
+  onDropToTrash?: (fileId: string) => void;
 }
 
 function getFileIcon(mimeType?: string) {
@@ -54,11 +55,36 @@ export function DriveSidebar({
   onSectionChange,
   recentFiles = [],
   onOpenRecentFile,
-  // Optional actions; currently wired by parent for toolbar/new buttons.
-  // Kept optional so existing callers without these props continue to work.
-  onUpload: _onUpload,
-  onCreateFolder: _onCreateFolder,
+  onDropToRoot,
+  onDropToTrash,
 }: DriveSidebarProps) {
+  const [dragOverSection, setDragOverSection] = useState<string | null>(null);
+  const dragLeaveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const makeDropProps = (sectionKey: string) => {
+    if (!onDropToRoot) return {};
+    return {
+      onDragOver: (e: React.DragEvent) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        if (dragLeaveTimeout.current) {
+          clearTimeout(dragLeaveTimeout.current);
+          dragLeaveTimeout.current = null;
+        }
+        setDragOverSection(sectionKey);
+      },
+      onDragLeave: () => {
+        dragLeaveTimeout.current = setTimeout(() => setDragOverSection(null), 50);
+      },
+      onDrop: (e: React.DragEvent) => {
+        e.preventDefault();
+        setDragOverSection(null);
+        const fileId = e.dataTransfer.getData("text/plain");
+        if (fileId) onDropToRoot(fileId);
+      },
+    };
+  };
+
   return (
     <aside className="w-[340px] h-full flex-shrink-0 p-3 pr-0 bg-[#fbfbfb]">
       {/* Sidebar Card */}
@@ -74,22 +100,28 @@ export function DriveSidebar({
                 <button
                   onClick={() => onSectionChange('my-drive')}
                   className={cn(
-                    "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left cursor-pointer transition-all duration-150",
+                    "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left cursor-pointer transition-all duration-75",
                     activeSection === 'my-drive'
                       ? "bg-gray-100"
-                      : "hover:bg-gray-50"
+                      : "hover:bg-gray-50",
+                    dragOverSection === 'my-drive' && "ring-2 ring-primary/40 bg-primary/[0.08] border border-dashed border-primary/30 shadow-sm"
                   )}
+                  {...makeDropProps('my-drive')}
                 >
-                  <FolderTree size={16} className={cn("flex-shrink-0", activeSection === 'my-drive' ? "text-gray-700" : "text-gray-400")} />
+                  {dragOverSection === 'my-drive' ? (
+                    <FolderInput size={16} className="flex-shrink-0 text-primary animate-pulse" />
+                  ) : (
+                    <FolderTree size={16} className={cn("flex-shrink-0", activeSection === 'my-drive' ? "text-gray-700" : "text-gray-400")} />
+                  )}
                   <div className="flex-1 min-w-0">
                     <span className={cn(
                       "text-[13px] block leading-tight",
-                      activeSection === 'my-drive' ? "font-medium text-gray-900" : "text-gray-700"
+                      dragOverSection === 'my-drive' ? "font-medium text-primary" : activeSection === 'my-drive' ? "font-medium text-gray-900" : "text-gray-700"
                     )}>
-                      My Storage
+                      {dragOverSection === 'my-drive' ? "Move here" : "My Storage"}
                     </span>
-                    <span className={cn("text-[11px] block leading-tight mt-0.5", activeSection === 'my-drive' ? "text-gray-500" : "text-gray-400")}>
-                      Organized file structure
+                    <span className={cn("text-[11px] block leading-tight mt-0.5", dragOverSection === 'my-drive' ? "text-primary/60" : activeSection === 'my-drive' ? "text-gray-500" : "text-gray-400")}>
+                      {dragOverSection === 'my-drive' ? "Drop to move to root" : "Organized file structure"}
                     </span>
                   </div>
                 </button>
@@ -97,22 +129,28 @@ export function DriveSidebar({
                 <button
                   onClick={() => onSectionChange('kloudboard-uploads')}
                   className={cn(
-                    "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left cursor-pointer transition-all duration-150",
+                    "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left cursor-pointer transition-all duration-75",
                     activeSection === 'kloudboard-uploads'
                       ? "bg-gray-100"
-                      : "hover:bg-gray-50"
+                      : "hover:bg-gray-50",
+                    dragOverSection === 'kloudboard-uploads' && "ring-2 ring-primary/40 bg-primary/[0.08] border border-dashed border-primary/30 shadow-sm"
                   )}
+                  {...makeDropProps('kloudboard-uploads')}
                 >
-                  <Upload size={16} className={cn("flex-shrink-0", activeSection === 'kloudboard-uploads' ? "text-gray-700" : "text-gray-400")} />
+                  {dragOverSection === 'kloudboard-uploads' ? (
+                    <FolderInput size={16} className="flex-shrink-0 text-primary animate-pulse" />
+                  ) : (
+                    <Upload size={16} className={cn("flex-shrink-0", activeSection === 'kloudboard-uploads' ? "text-gray-700" : "text-gray-400")} />
+                  )}
                   <div className="flex-1 min-w-0">
                     <span className={cn(
                       "text-[13px] block leading-tight",
-                      activeSection === 'kloudboard-uploads' ? "font-medium text-gray-900" : "text-gray-700"
+                      dragOverSection === 'kloudboard-uploads' ? "font-medium text-primary" : activeSection === 'kloudboard-uploads' ? "font-medium text-gray-900" : "text-gray-700"
                     )}>
-                      All Uploads
+                      {dragOverSection === 'kloudboard-uploads' ? "Move here" : "All Uploads"}
                     </span>
-                    <span className={cn("text-[11px] block leading-tight mt-0.5", activeSection === 'kloudboard-uploads' ? "text-gray-500" : "text-gray-400")}>
-                      Quick uploads & attachments
+                    <span className={cn("text-[11px] block leading-tight mt-0.5", dragOverSection === 'kloudboard-uploads' ? "text-primary/60" : activeSection === 'kloudboard-uploads' ? "text-gray-500" : "text-gray-400")}>
+                      {dragOverSection === 'kloudboard-uploads' ? "Drop to move to root" : "Quick uploads & attachments"}
                     </span>
                   </div>
                 </button>
@@ -128,7 +166,7 @@ export function DriveSidebar({
                 <button
                   onClick={() => onSectionChange('starred')}
                   className={cn(
-                    "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left cursor-pointer transition-all duration-150",
+                    "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left cursor-pointer transition-all duration-75",
                     activeSection === 'starred'
                       ? "bg-gray-100"
                       : "hover:bg-gray-50"
@@ -146,7 +184,7 @@ export function DriveSidebar({
                 <button
                   onClick={() => onSectionChange('shared')}
                   className={cn(
-                    "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left cursor-pointer transition-all duration-150",
+                    "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left cursor-pointer transition-all duration-75",
                     activeSection === 'shared'
                       ? "bg-gray-100"
                       : "hover:bg-gray-50"
@@ -164,18 +202,38 @@ export function DriveSidebar({
                 <button
                   onClick={() => onSectionChange('trash')}
                   className={cn(
-                    "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left cursor-pointer transition-all duration-150",
+                    "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left cursor-pointer transition-all duration-75",
                     activeSection === 'trash'
                       ? "bg-gray-100"
-                      : "hover:bg-gray-50"
+                      : "hover:bg-gray-50",
+                    dragOverSection === 'trash' && "ring-2 ring-red-400/40 bg-red-50 border border-dashed border-red-300 shadow-sm"
                   )}
+                  onDragOver={(e) => {
+                    if (!onDropToTrash) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    if (dragLeaveTimeout.current) {
+                      clearTimeout(dragLeaveTimeout.current);
+                      dragLeaveTimeout.current = null;
+                    }
+                    setDragOverSection('trash');
+                  }}
+                  onDragLeave={() => {
+                    dragLeaveTimeout.current = setTimeout(() => setDragOverSection(null), 50);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragOverSection(null);
+                    const fileId = e.dataTransfer.getData("text/plain");
+                    if (fileId && onDropToTrash) onDropToTrash(fileId);
+                  }}
                 >
-                  <Trash2 size={16} className={cn("flex-shrink-0", activeSection === 'trash' ? "text-gray-700" : "text-gray-400")} />
+                  <Trash2 size={16} className={cn("flex-shrink-0", dragOverSection === 'trash' ? "text-red-500" : activeSection === 'trash' ? "text-gray-700" : "text-gray-400")} />
                   <span className={cn(
                     "text-[13px]",
-                    activeSection === 'trash' ? "font-medium text-gray-900" : "text-gray-700"
+                    dragOverSection === 'trash' ? "font-medium text-red-600" : activeSection === 'trash' ? "font-medium text-gray-900" : "text-gray-700"
                   )}>
-                    Trash
+                    {dragOverSection === 'trash' ? "Move to Trash" : "Trash"}
                   </span>
                 </button>
               </div>
@@ -197,7 +255,7 @@ export function DriveSidebar({
                     <button
                       key={file.id}
                       onClick={() => onOpenRecentFile?.(file.id)}
-                      className="w-full flex items-center gap-2.5 py-2 px-2 rounded-lg text-left cursor-pointer transition-all duration-150 hover:bg-gray-50"
+                      className="w-full flex items-center gap-2.5 py-2 px-2 rounded-lg text-left cursor-pointer transition-all duration-75 hover:bg-gray-50"
                     >
                       <div className="h-7 w-7 rounded-md bg-gray-100 flex items-center justify-center flex-shrink-0">
                         {getFileIcon(file.mime_type)}

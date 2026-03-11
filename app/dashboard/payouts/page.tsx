@@ -42,7 +42,8 @@ const PayoutsChart = NextDynamic(
 );
 import { useToast } from "@/hooks/use-toast";
 import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
-import { useAuth } from "@/contexts/auth-context";
+import { AuthProvider, useAuth } from "@/contexts/auth-context";
+import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { useMultiSelect } from "@/hooks/use-multi-select";
 import { SelectionToolbar } from "@/components/economy/selection-toolbar";
 import { AddPayoutModal, type PayoutFormData } from "@/components/economy/add-payout-modal";
@@ -179,13 +180,15 @@ type SortDir = "asc" | "desc";
 
 // ─── Page Component ──────────────────────────────────────────────────────────
 
-export default function PayoutsPage() {
+function PayoutsPageInner() {
   const router = useRouter();
   const { toast } = useToast();
-  const { user: authUser } = useAuth();
+  const { user: authUser, loading: authLoading } = useAuth();
+  const [currentProjectId, setCurrentProjectId] = useState<string>("");
+  const { can } = useProjectPermissions(currentProjectId || null);
+  const canAddPayout = can("economy_add_payout");
   const [payouts, setPayouts] = useState<PayoutEntry[]>([]);
   const [bonusModalOpen, setBonusModalOpen] = useState(false);
-  const [currentProjectId, setCurrentProjectId] = useState<string>("");
   const [chartRange, setChartRange] = useState<"6m" | "12m" | "all">("6m");
   const [confirmAction, setConfirmAction] = useState<{
     title: string;
@@ -392,7 +395,14 @@ export default function PayoutsPage() {
   const [sortDir, setSortDir] = useState<SortDir | null>(null);
 
   useEffect(() => {
-    if (!authUser) router.push("/login");
+    // Wait for auth to finish loading before deciding to redirect
+    if (authLoading) return;
+
+    if (!authUser) {
+      router.push("/login");
+      return;
+    }
+
     const savedProjectId = localStorage.getItem("selectedProjectId");
     if (savedProjectId) setCurrentProjectId(savedProjectId);
 
@@ -402,7 +412,7 @@ export default function PayoutsPage() {
     };
     window.addEventListener("projectChanged", handleProjectChange);
     return () => window.removeEventListener("projectChanged", handleProjectChange);
-  }, [authUser, router]);
+  }, [authUser, authLoading, router]);
 
   // Load payouts from backend for the current project (reusable so approve/deny can refetch)
   const loadPayouts = useCallback(async () => {
@@ -1071,7 +1081,7 @@ export default function PayoutsPage() {
       <PageNavbar
         title={
           <div className="flex items-center gap-1">
-            <Link href="/dashboard/economy" className="text-gray-400 hover:text-gray-600 transition-colors">
+            <Link href="/economy" className="text-gray-400 hover:text-gray-600 transition-colors">
               Economy
             </Link>
             <span className="text-gray-300 mx-0.5">/</span>
@@ -1144,14 +1154,16 @@ export default function PayoutsPage() {
                 )}
               </PopoverContent>
             </Popover>
-            <Button
-              size="sm"
-              className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
-              onClick={() => setBonusModalOpen(true)}
-            >
-              <Plus className="h-3 w-3" />
-              Add Payout
-            </Button>
+            {canAddPayout && (
+              <Button
+                size="sm"
+                className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
+                onClick={() => setBonusModalOpen(true)}
+              >
+                <Plus className="h-3 w-3" />
+                Add Payout
+              </Button>
+            )}
           </div>
         }
       />
@@ -2130,5 +2142,13 @@ export default function PayoutsPage() {
         </Dialog>
       </PageContent>
     </PageLayout>
+  );
+}
+
+export default function PayoutsPage() {
+  return (
+    <AuthProvider>
+      <PayoutsPageInner />
+    </AuthProvider>
   );
 }

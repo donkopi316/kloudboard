@@ -11,12 +11,16 @@ import {
 } from "react";
 import { Task } from "@/lib/types/task.types";
 
-const TASKS_STORAGE_KEY = "kloud_current_user_tasks";
+const TASKS_STORAGE_PREFIX = "kloud_tasks_";
 
-function loadTasksFromStorage(): Task[] {
-  if (typeof window === "undefined") return [];
+function getStorageKey(userId: string): string {
+  return `${TASKS_STORAGE_PREFIX}${userId}`;
+}
+
+function loadTasksFromStorage(userId: string): Task[] {
+  if (typeof window === "undefined" || !userId) return [];
   try {
-    const s = localStorage.getItem(TASKS_STORAGE_KEY);
+    const s = localStorage.getItem(getStorageKey(userId));
     if (!s) return [];
     const parsed = JSON.parse(s) as Task[];
     return Array.isArray(parsed) ? parsed : [];
@@ -25,10 +29,10 @@ function loadTasksFromStorage(): Task[] {
   }
 }
 
-function saveTasksToStorage(tasks: Task[]) {
-  if (typeof window === "undefined") return;
+function saveTasksToStorage(userId: string, tasks: Task[]) {
+  if (typeof window === "undefined" || !userId) return;
   try {
-    localStorage.setItem(TASKS_STORAGE_KEY, JSON.stringify(tasks));
+    localStorage.setItem(getStorageKey(userId), JSON.stringify(tasks));
   } catch { }
 }
 
@@ -76,24 +80,37 @@ export function TasksProvider({
 }) {
   const currentUserId = currentUserIdProp ?? "";
 
-  const [tasks, setTasks] = useState<Task[]>(() => {
-    const stored = loadTasksFromStorage();
-    if (stored.length > 0) {
-      nextId = getNextId(stored);
-      return stored;
-    }
-    return [];
-  });
+  const [tasks, setTasks] = useState<Task[]>([]);
 
-  useEffect(() => {
-    saveTasksToStorage(tasks);
-  }, [tasks]);
-
-  // Sync from localStorage when another tab updates the list (e.g. created task in Chat tab)
+  // One-time cleanup of old shared localStorage key
   useEffect(() => {
     if (typeof window === "undefined") return;
+    try { localStorage.removeItem("kloud_current_user_tasks"); } catch { }
+  }, []);
+
+  // Load tasks when userId is available
+  useEffect(() => {
+    if (!currentUserId) {
+      setTasks([]);
+      return;
+    }
+    const stored = loadTasksFromStorage(currentUserId);
+    nextId = getNextId(stored);
+    setTasks(stored);
+  }, [currentUserId]);
+
+  useEffect(() => {
+    if (currentUserId) {
+      saveTasksToStorage(currentUserId, tasks);
+    }
+  }, [tasks, currentUserId]);
+
+  // Sync from localStorage when another tab updates the list
+  useEffect(() => {
+    if (typeof window === "undefined" || !currentUserId) return;
+    const key = getStorageKey(currentUserId);
     const onStorage = (e: StorageEvent) => {
-      if (e.key === TASKS_STORAGE_KEY && e.newValue) {
+      if (e.key === key && e.newValue) {
         try {
           const parsed = JSON.parse(e.newValue) as Task[];
           if (Array.isArray(parsed)) {
@@ -105,7 +122,7 @@ export function TasksProvider({
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, []);
+  }, [currentUserId]);
 
   const getTasks = useCallback((): Task[] => tasks, [tasks]);
 

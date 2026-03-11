@@ -79,9 +79,10 @@ interface KanbanColumnProps {
   onDelete?: () => void;
   onVideoStatusChange?: (videoId: string, newStatus: string) => void;
   onVideoComplete?: (videoId: string) => void;
+  onVideoDelete?: (videoId: string) => void;
   isDragging?: boolean;
   activeVideo?: Video | null;
-  /** When false, column header is read-only (no rename/delete/reorder). */
+  isHighlighted?: boolean;
   canManageStages?: boolean;
 }
 
@@ -99,7 +100,7 @@ function GhostCard({ video }: { video: Video }) {
   );
 }
 
-function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, onAddItem, onRename, onDelete, onVideoStatusChange, onVideoComplete, isDragging, activeVideo, canManageStages = true }: KanbanColumnProps) {
+function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, onAddItem, onRename, onDelete, onVideoStatusChange, onVideoComplete, onVideoDelete, isDragging, activeVideo, isHighlighted, canManageStages }: KanbanColumnProps) {
   const {
     attributes,
     listeners,
@@ -157,8 +158,8 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
 
   if (isColumnDragging) {
     return (
-      <div ref={setNodeRef} style={columnStyle} className="px-3 flex-shrink-0 self-stretch">
-        <div className="flex flex-col h-full w-[340px] rounded-xl px-2.5 py-2.5 bg-blue-50/60 ring-2 ring-blue-400 ring-inset">
+      <div ref={setNodeRef} style={columnStyle} className="px-3 flex-shrink-0 self-start">
+        <div className="flex flex-col w-[340px] rounded-xl px-2.5 py-2.5 bg-blue-50/60 ring-2 ring-blue-400 ring-inset">
           {/* Header */}
           <div className="flex items-center gap-1.5 mb-2.5">
             <Circle className="h-[14px] w-[14px] text-blue-400 flex-shrink-0 stroke-[2]" />
@@ -182,15 +183,15 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
             ))}
             {videos.length === 0 && (
               <div className="flex items-center justify-center min-h-[100px] rounded-xl border border-dashed border-blue-200 bg-blue-50/30">
-                <span className="text-[11px] text-blue-400">No items</span>
+                <span className="text-[11px] text-blue-400">No cards</span>
               </div>
             )}
           </div>
-          {/* Add item button */}
+          {/* Add card button */}
           {onAddItem && (
             <div className="mt-2 w-full py-2 rounded-lg flex items-center justify-center gap-1.5 text-blue-400 opacity-50">
               <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-              <span className="text-[12px] font-medium">Add item</span>
+              <span className="text-[12px] font-medium">Add card</span>
             </div>
           )}
         </div>
@@ -199,7 +200,7 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
   }
 
   return (
-    <div ref={setNodeRef} style={columnStyle} className="px-3 flex-shrink-0 self-stretch">
+    <div ref={setNodeRef} style={columnStyle} className={`px-3 flex-shrink-0 ${isDragging && !isColumnDragging ? 'self-stretch' : 'self-start'}`}>
       <div
         className={`flex flex-col h-full w-[340px] rounded-xl px-2.5 py-2.5 transition-all duration-150 ${isOver && isDragging && !isDraggedFromThisColumn
           ? "bg-gray-100 ring-2 ring-gray-300 ring-inset"

@@ -1,11 +1,10 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { MessageSquare, X, Send, Command } from "lucide-react";
+import { Send, Command, ArrowRight, Check } from "lucide-react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { getAccessToken } from "@/lib/utils/token";
-import { createClient } from "@/lib/supabase/client";
 import {
   Popover,
   PopoverContent,
@@ -15,10 +14,12 @@ import { cn } from "@/lib/utils";
 
 interface FeedbackWidgetProps {
   sidebarMode?: "expandable" | "expanded" | "collapsed";
+  dark?: boolean;
 }
 
 export function FeedbackWidget({
   sidebarMode = "expanded",
+  dark = false,
 }: FeedbackWidgetProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
@@ -36,38 +37,9 @@ export function FeedbackWidget({
     setError(null);
 
     try {
-      const rawBase =
-        process.env.NEXT_PUBLIC_BACKEND_URL ||
-        process.env.NEXT_PUBLIC_BASE_URL ||
-        "http://localhost:5000/api"
-      const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
-
-      let token = getAccessToken();
-      if (!token) {
-        try {
-          const supabase = createClient();
-          const { data: { session } } = await supabase.auth.getSession();
-          token = session?.access_token ?? null;
-        } catch {
-          console.error("Error getting session token");
-        }
-      }
-
-      const headers: HeadersInit = {
-        "Content-Type": "application/json",
-      };
-      if (token) headers.Authorization = `Bearer ${token}`;
-
-      const url = `${base}/api/feedback`;
-      console.log("[FeedbackWidget] Submitting feedback:", {
-        url,
-        hasToken: !!token,
-      });
-
-      const response = await fetch(url, {
+      const response = await fetch("/api/feedback", {
         method: "POST",
-        credentials: "include",
-        headers,
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: feedback.trim(),
           pageUrl: window.location.href,
@@ -87,6 +59,9 @@ export function FeedbackWidget({
       }
 
       setIsSubmitted(true);
+
+      // Notify feedback page to refresh
+      window.dispatchEvent(new CustomEvent("feedbackSubmitted"));
 
       setTimeout(() => {
         setIsOpen(false);
@@ -164,33 +139,51 @@ export function FeedbackWidget({
       <PopoverTrigger asChild>
         <button
           type="button"
-          title={isCollapsed ? "Feedback" : undefined}
-          className="w-full flex items-center h-11 rounded-lg text-[13px] font-medium transition-colors cursor-pointer overflow-hidden text-gray-500 hover:bg-[#eeeeee] active:bg-[#e8e8e8]"
+          title="Feedback"
+          className={cn(
+            "flex items-center gap-2.5 rounded-lg text-[13px] font-medium transition-colors cursor-pointer overflow-hidden",
+            isCollapsed ? "h-10 w-10 justify-center" : "ml-auto h-10 px-3",
+            dark
+              ? "text-gray-400 hover:text-gray-200 hover:bg-white/[0.08] active:bg-white/[0.12]"
+              : "text-gray-500 hover:bg-[#eeeeee] active:bg-[#e8e8e8]"
+          )}
         >
-          <div className="w-11 h-11 flex items-center justify-center shrink-0 pointer-events-none">
-            <MessageSquare size={13} strokeWidth={1.75} className="text-current" />
-          </div>
-          <span
-            className={`truncate text-[13px] transition-all duration-200 pointer-events-none ${sidebarMode === "expanded"
-                ? "opacity-100 w-auto"
-                : "opacity-0 w-0 group-hover/sidebar:w-auto group-hover/sidebar:opacity-100"
-              }`}
-          >
-            Feedback
-          </span>
+          <svg width={isCollapsed ? "18" : "14"} height={isCollapsed ? "18" : "14"} viewBox="0 0 24 24" fill="currentColor" className={cn("shrink-0", isCollapsed ? "opacity-70" : "opacity-60")}>
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
+          {!isCollapsed && (
+            <span className="truncate text-[13px] pointer-events-none">
+              Give feedback
+            </span>
+          )}
         </button>
       </PopoverTrigger>
       <PopoverContent
-        className="w-80 p-4 popover-slide-content"
-        align="start"
+        className={cn(
+          "p-4 popover-slide-content",
+          dark
+            ? "w-[248px] border-white/[0.15] shadow-2xl shadow-black/50"
+            : "w-80"
+        )}
+        align="end"
         side="top"
         sideOffset={8}
+        collisionPadding={12}
+        style={dark ? { backgroundColor: "#30313f" } : undefined}
       >
         {isSubmitted ? (
-          <div className="py-8 text-center">
-            <div className="text-green-500 text-4xl mb-2">✓</div>
-            <p className="text-sm text-muted-foreground">
-              Thank you for your feedback!
+          <div className="py-6 text-center space-y-2">
+            <div className={cn(
+              "mx-auto h-10 w-10 rounded-full flex items-center justify-center",
+              dark ? "bg-green-500/20" : "bg-green-50"
+            )}>
+              <Check className="h-5 w-5 text-green-500" />
+            </div>
+            <p className={cn("text-sm font-medium", dark ? "text-gray-100" : "text-gray-900")}>
+              Feedback sent!
+            </p>
+            <p className={cn("text-xs", dark ? "text-gray-400" : "text-muted-foreground")}>
+              Thanks for helping us improve kloudboard.
             </p>
           </div>
         ) : (
@@ -200,36 +193,45 @@ export function FeedbackWidget({
               value={feedback}
               onChange={(e) => setFeedback(e.target.value)}
               onKeyDown={handleKeyDown}
-              className="min-h-[100px] resize-none bg-white border-[#D0D0D0] rounded-[10px] text-gray-900 focus-visible:ring-1 focus-visible:ring-[#D0D0D0] focus-visible:border-[#D0D0D0]"
+              className={cn(
+                "min-h-[100px] resize-none rounded-[10px]",
+                dark
+                  ? "bg-white/[0.06] border-white/[0.10] text-gray-100 placeholder:text-gray-500 focus-visible:ring-1 focus-visible:ring-white/20 focus-visible:border-white/20"
+                  : "bg-white border-[#D0D0D0] text-gray-900 focus-visible:ring-1 focus-visible:ring-[#D0D0D0] focus-visible:border-[#D0D0D0]"
+              )}
               autoFocus
             />
 
             {error && <p className="text-sm text-destructive">{error}</p>}
 
-            <div className="flex items-center justify-between">
-              <p className="text-xs text-[#bac2cb]">
-                Need help?{" "}
-                <a href="/contact" className="text-[#6b95f1] underline hover:text-[#5a85e0]">
-                  Contact us
-                </a>
-              </p>
+            <div className="flex flex-col gap-2.5">
               <Button
                 onClick={handleSubmit}
                 disabled={!feedback.trim() || isSubmitting}
                 size="sm"
-                className={`gap-2 rounded-md shadow-sm transition-colors ${feedback.trim()
-                    ? "bg-[#155dfc] text-white border border-[#155dfc] hover:bg-[#0f4fd8] hover:border-[#0f4fd8]"
-                    : "bg-[#90b0f4] text-white border border-[#90b0f4] hover:bg-[#7a9ee3] hover:border-[#7a9ee3]"
-                  }`}
+                className={cn(
+                  "w-full rounded-lg shadow-sm transition-colors",
+                  feedback.trim()
+                    ? "bg-white text-gray-900 hover:bg-gray-100"
+                    : "bg-white/20 text-gray-400 cursor-not-allowed"
+                )}
               >
-                Send
-                <kbd className={`pointer-events-none inline-flex h-4 select-none items-center gap-1 rounded px-1 font-mono text-[10px] font-medium opacity-100 ${feedback.trim()
-                    ? "bg-white/20 text-white"
-                    : "bg-white/20 text-white"
-                  }`}>
+                <span>Send feedback</span>
+                <kbd className="pointer-events-none inline-flex h-4 select-none items-center gap-0.5 rounded px-1 font-mono text-[10px] font-medium bg-gray-900/10 text-gray-500">
                   <Command className="h-2 w-2" />↵
                 </kbd>
               </Button>
+              <Link
+                href="/feedback"
+                onClick={() => handleOpenChange(false)}
+                className={cn(
+                  "text-xs font-medium transition-colors inline-flex items-center justify-center gap-1",
+                  dark ? "text-gray-300 hover:text-white" : "text-gray-500 hover:text-gray-700"
+                )}
+              >
+                View all feedback
+                <ArrowRight className="h-3 w-3" />
+              </Link>
             </div>
           </div>
         )}

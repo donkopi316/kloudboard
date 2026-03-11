@@ -102,11 +102,11 @@ export function PublicTemplatePage({
 
   const creatorInitials = template.creator_name
     ? template.creator_name
-        .split(" ")
-        .map((n) => n[0])
-        .join("")
-        .toUpperCase()
-        .slice(0, 2)
+      .split(" ")
+      .map((n) => n[0])
+      .join("")
+      .toUpperCase()
+      .slice(0, 2)
     : "?";
 
   const checklistItemCount = template.cards.reduce(

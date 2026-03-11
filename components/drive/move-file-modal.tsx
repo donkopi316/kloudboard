@@ -4,23 +4,21 @@ import { useState, useEffect } from "react";
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
-  DialogFooter,
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Folder, ChevronRight, Loader2, Upload } from "lucide-react";
+import { Folder, Loader2, FolderInput, HardDrive } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DriveFile } from "@/lib/types/drive.types";
+import { apiFetch } from "@/lib/api-client";
 
 interface MoveFileModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   file: DriveFile | null;
-  folders: DriveFile[];
-  isLoading?: boolean;
+  projectId: string;
   onMove: (fileId: string, destinationFolderId: string | null) => Promise<void>;
 }
 
@@ -28,26 +26,46 @@ export function MoveFileModal({
   open,
   onOpenChange,
   file,
-  folders,
-  isLoading = false,
+  projectId,
   onMove,
 }: MoveFileModalProps) {
-  const [selectedFolder, setSelectedFolder] = useState<string | null>(null);
+  const [selectedFolder, setSelectedFolder] = useState<string | null>("__root__");
   const [isMoving, setIsMoving] = useState(false);
+  const [allFolders, setAllFolders] = useState<DriveFile[]>([]);
+  const [loadingFolders, setLoadingFolders] = useState(false);
 
-  // Reset selection when modal opens
+  // Fetch all folders when modal opens
   useEffect(() => {
-    if (open) {
-      setSelectedFolder(null);
-    }
-  }, [open]);
+    if (!open || !projectId) return;
+    setSelectedFolder("__root__");
+    setLoadingFolders(true);
+
+    apiFetch(`/api/projects/${projectId}/drive/files?folders_only=true`)
+      .then(async (res) => {
+        if (res.ok) {
+          const data = await res.json();
+          setAllFolders(data.files || []);
+        }
+      })
+      .catch(() => {
+        // ignore
+      })
+      .finally(() => setLoadingFolders(false));
+  }, [open, projectId]);
 
   const handleMove = async () => {
     if (!file) return;
+    const destinationId = selectedFolder === "__root__" ? null : selectedFolder;
+
+    // Don't move to same location
+    if (destinationId === (file.parent_id ?? null)) {
+      onOpenChange(false);
+      return;
+    }
 
     setIsMoving(true);
     try {
-      await onMove(file.id, selectedFolder);
+      await onMove(file.id, destinationId);
       onOpenChange(false);
     } catch (error) {
       console.error("Error moving file:", error);
@@ -56,61 +74,68 @@ export function MoveFileModal({
     }
   };
 
-  // Filter out the current file if it's a folder (can't move folder into itself)
-  const availableFolders = folders.filter(
+  // Filter out the file itself (can't move folder into itself) and its current parent
+  const availableFolders = allFolders.filter(
     (f) => f.type === "folder" && f.id !== file?.id
   );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Move to folder</DialogTitle>
-          <DialogDescription>
-            Select a destination folder for "{file?.name}"
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+        <DialogTitle className="sr-only">Move to folder</DialogTitle>
+        <DialogDescription className="sr-only">
+          Select a destination folder for {file?.name}
+        </DialogDescription>
 
-        <div className="py-4">
-          {isLoading ? (
+        {/* Header */}
+        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+          <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
+            <FolderInput className="h-4 w-4 text-gray-500" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <h2 className="text-lg font-semibold text-gray-900">Move to folder</h2>
+            <p className="text-sm text-gray-500 truncate">
+              {file?.name}
+            </p>
+          </div>
+        </div>
+
+        {/* Content */}
+        <div className="px-5 py-4">
+          {loadingFolders ? (
             <div className="flex items-center justify-center py-8">
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             </div>
           ) : (
-            <ScrollArea className="h-[300px] pr-4">
-              <div className="space-y-1">
-                {/* Root / All Uploads option */}
+            <ScrollArea className="h-[300px]">
+              <div className="space-y-1 pr-3">
+                {/* Root option */}
                 <button
-                  onClick={() => setSelectedFolder(null)}
+                  onClick={() => setSelectedFolder("__root__")}
                   className={cn(
                     "w-full flex items-center gap-3 py-2.5 px-3 rounded-lg text-left transition-all duration-150",
-                    selectedFolder === null
-                      ? "bg-primary/10 border border-primary"
-                      : "hover:bg-accent border border-transparent"
+                    selectedFolder === "__root__"
+                      ? "bg-gray-100 border border-gray-200"
+                      : "hover:bg-gray-50 border border-transparent"
                   )}
                 >
                   <div className={cn(
-                    "h-9 w-9 rounded-lg flex items-center justify-center",
-                    selectedFolder === null ? "bg-primary/20" : "bg-muted"
+                    "h-8 w-8 rounded-lg flex items-center justify-center",
+                    selectedFolder === "__root__" ? "bg-gray-200" : "bg-gray-100"
                   )}>
-                    <Upload size={18} className={cn(
-                      selectedFolder === null ? "text-primary" : "text-muted-foreground"
-                    )} />
+                    <HardDrive size={16} className="text-gray-500" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <span className={cn(
                       "text-sm block font-medium",
-                      selectedFolder === null ? "text-primary" : "text-foreground"
+                      selectedFolder === "__root__" ? "text-gray-900" : "text-gray-700"
                     )}>
-                      All Uploads
+                      My Storage (root)
                     </span>
-                    <span className="text-xs text-muted-foreground">
-                      Root level (no folder)
+                    <span className="text-xs text-gray-400">
+                      No parent folder
                     </span>
                   </div>
-                  {selectedFolder === null && (
-                    <ChevronRight size={16} className="text-primary" />
-                  )}
                 </button>
 
                 {/* Folder list */}
@@ -121,40 +146,34 @@ export function MoveFileModal({
                     className={cn(
                       "w-full flex items-center gap-3 py-2.5 px-3 rounded-lg text-left transition-all duration-150",
                       selectedFolder === folder.id
-                        ? "bg-primary/10 border border-primary"
-                        : "hover:bg-accent border border-transparent"
+                        ? "bg-gray-100 border border-gray-200"
+                        : "hover:bg-gray-50 border border-transparent"
                     )}
                   >
                     <div className={cn(
-                      "h-9 w-9 rounded-lg flex items-center justify-center",
-                      selectedFolder === folder.id ? "bg-primary/20" : "bg-muted"
+                      "h-8 w-8 rounded-lg flex items-center justify-center",
+                      selectedFolder === folder.id ? "bg-primary/15" : "bg-gray-100"
                     )}>
-                      <Folder size={18} className={cn(
-                        selectedFolder === folder.id ? "text-primary" : "text-muted-foreground"
+                      <Folder size={16} className={cn(
+                        selectedFolder === folder.id ? "text-primary" : "text-gray-400"
                       )} fill="currentColor" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <span className={cn(
                         "text-sm block truncate",
-                        selectedFolder === folder.id ? "text-primary font-medium" : "text-foreground"
+                        selectedFolder === folder.id ? "font-medium text-gray-900" : "text-gray-700"
                       )}>
                         {folder.name}
                       </span>
                     </div>
-                    {selectedFolder === folder.id && (
-                      <ChevronRight size={16} className="text-primary" />
-                    )}
                   </button>
                 ))}
 
                 {availableFolders.length === 0 && (
-                  <div className="py-8 text-center">
-                    <Folder className="h-10 w-10 mx-auto text-muted-foreground/30 mb-2" />
-                    <p className="text-sm text-muted-foreground">
+                  <div className="py-6 text-center">
+                    <Folder className="h-8 w-8 mx-auto text-gray-200 mb-2" />
+                    <p className="text-sm text-gray-400">
                       No folders available
-                    </p>
-                    <p className="text-xs text-muted-foreground/60 mt-1">
-                      Create a folder first to organize your files
                     </p>
                   </div>
                 )}
@@ -163,23 +182,27 @@ export function MoveFileModal({
           )}
         </div>
 
-        <DialogFooter>
+        {/* Footer */}
+        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
           <Button
-            variant="outline"
+            type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => onOpenChange(false)}
             disabled={isMoving}
           >
             Cancel
           </Button>
           <Button
-            variant="dark"
+            size="sm"
+            className="bg-gray-900 text-white hover:bg-gray-800"
             onClick={handleMove}
-            disabled={isMoving || isLoading}
+            disabled={isMoving || loadingFolders}
           >
             {isMoving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
             Move here
           </Button>
-        </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );

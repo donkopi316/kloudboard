@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { tokenCall } from "@/lib/axios";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { apiFetch } from "@/lib/api-client";
 import { EconomyOverview, FreelancerWalletSummary, PayoutLineWithDetails } from "@/lib/types/economy.types";
 import {
@@ -9,6 +8,7 @@ import {
   getCachedEconomyData,
   setCachedEconomyData,
 } from "@/lib/economy/cache";
+import { createClient } from "@/lib/supabase/client";
 
 export type PayoutTab = "approvals" | "payout_queue" | "history";
 
@@ -78,34 +78,45 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
   const [pendingPayoutsCount, setPendingPayoutsCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
+  const supabase = useMemo(() => createClient(), []);
 
   const loadIncome = useCallback(async (): Promise<Income[]> => {
     if (!projectId) return [];
     try {
-      const { data } = await tokenCall.get(`/projects/${projectId}/economy/income`);
-      const incomeData = data?.data?.income || data?.income || [];
+      const { data, error } = await supabase
+        .from("income")
+        .select("*")
+        .eq("project_id", projectId)
+        .order("date", { ascending: false });
+      if (error) throw error;
+      const incomeData = (data || []) as Income[];
       setIncome(incomeData);
       return incomeData;
     } catch (error) {
-      console.error('Error loading income:', error);
+      console.error("Error loading income from Supabase:", error);
       setIncome([]);
       return [];
     }
-  }, [projectId]);
+  }, [projectId, supabase]);
 
   const loadExpenses = useCallback(async (): Promise<Expense[]> => {
     if (!projectId) return [];
     try {
-      const { data } = await tokenCall.get(`/projects/${projectId}/economy/expenses`);
-      const expensesData = data?.data?.expenses || data?.expenses || [];
+      const { data, error } = await supabase
+        .from("expenses")
+        .select("*")
+        .eq("project_id", projectId)
+        .order("date", { ascending: false });
+      if (error) throw error;
+      const expensesData = (data || []) as Expense[];
       setExpenses(expensesData);
       return expensesData;
     } catch (error) {
-      console.error('Error loading expenses:', error);
+      console.error("Error loading expenses from Supabase:", error);
       setExpenses([]);
       return [];
     }
-  }, [projectId]);
+  }, [projectId, supabase]);
 
   const loadOverview = useCallback(async (): Promise<{ overview?: EconomyOverview; wallet?: FreelancerWalletSummary }> => {
     if (!projectId) return {};
@@ -326,26 +337,28 @@ export function useEconomyData(projectId: string, userId?: string): UseEconomyDa
   const deleteIncome = useCallback(async (id: string): Promise<boolean> => {
     if (!projectId) return false;
     try {
-      await tokenCall.delete(`/projects/${projectId}/economy/income/${id}`);
+      const { error } = await supabase.from("income").delete().eq("id", id);
+      if (error) throw error;
       setIncome(prev => prev.filter(i => i.id !== id));
       return true;
     } catch (error) {
-      console.error('Error deleting income:', error);
+      console.error("Error deleting income from Supabase:", error);
       return false;
     }
-  }, [projectId]);
+  }, [projectId, supabase]);
 
   const deleteExpense = useCallback(async (id: string): Promise<boolean> => {
     if (!projectId) return false;
     try {
-      await tokenCall.delete(`/projects/${projectId}/economy/expenses/${id}`);
+      const { error } = await supabase.from("expenses").delete().eq("id", id);
+      if (error) throw error;
       setExpenses(prev => prev.filter(e => e.id !== id));
       return true;
     } catch (error) {
-      console.error('Error deleting expense:', error);
+      console.error("Error deleting expense from Supabase:", error);
       return false;
     }
-  }, [projectId]);
+  }, [projectId, supabase]);
 
   const approvePayouts = useCallback(async (ids: string[]): Promise<boolean> => {
     setActionLoading(true);

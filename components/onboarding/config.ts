@@ -79,4 +79,5 @@ export const PAYMENT_APP_OPTIONS: PaymentAppItem[] = [
   { id: "cashapp", name: "Cash App", iconName: "cashapp" },
   { id: "zelle", name: "Zelle", iconName: "zelle" },
   { id: "revolut", name: "Revolut", iconName: "revolut" },
+  { id: "wise", name: "Wise", iconName: "wise" },
 ];

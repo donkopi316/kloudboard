@@ -17,7 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2, Camera, X } from "lucide-react";
+import { Loader2, Camera, X, AlertTriangle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { createClient } from "@/lib/supabase/client";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -102,7 +102,7 @@ export function GeneralSection({
       if (!href || href.startsWith("http") || href.startsWith("#")) return;
 
       // Same page link, ignore
-      if (href === "/dashboard/settings" || href.startsWith("/dashboard/settings?section=general")) return;
+      if (href === "/settings" || href.startsWith("/settings?section=general")) return;
 
       e.preventDefault();
       e.stopPropagation();
@@ -504,48 +504,53 @@ export function GeneralSection({
         </div>
       </div>
 
-      {/* Danger Zone Card */}
-      <div className="border border-red-200 rounded-xl overflow-hidden bg-red-50/40">
-        <div className="px-6 py-4">
-          <h3 className="text-sm font-semibold text-red-600">Danger Zone</h3>
-        </div>
-        <div className="bg-white border-t border-red-200">
-          {isOwner ? (
-            <div className="flex items-center justify-between px-6 py-4">
+      {/* Danger Zone */}
+      <div className="border border-gray-200 rounded-xl overflow-hidden">
+        {isOwner ? (
+          <div className="flex items-center justify-between px-6 py-5">
+            <div className="flex items-center gap-4">
+              <div className="h-9 w-9 rounded-full bg-red-50 flex items-center justify-center shrink-0">
+                <AlertTriangle className="h-4 w-4 text-red-500" />
+              </div>
               <div>
-                <p className="text-sm font-medium text-gray-900">
-                  Delete project
-                </p>
+                <p className="text-sm font-medium text-gray-900">Delete project</p>
                 <p className="text-xs text-muted-foreground mt-0.5">
                   Permanently delete this project and all associated data
                 </p>
               </div>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={() => setShowDeleteDialog(true)}
-              >
-                Delete Project
-              </Button>
             </div>
-          ) : (
-            <div className="flex items-center justify-between px-6 py-4">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-red-600 hover:text-red-700 hover:bg-red-50"
+              onClick={() => setShowDeleteDialog(true)}
+            >
+              Delete
+            </Button>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between px-6 py-5">
+            <div className="flex items-center gap-4">
+              <div className="h-9 w-9 rounded-full bg-red-50 flex items-center justify-center shrink-0">
+                <AlertTriangle className="h-4 w-4 text-red-500" />
+              </div>
               <div>
                 <p className="text-sm font-medium text-gray-900">Leave project</p>
                 <p className="text-xs text-muted-foreground mt-0.5">
                   Leave this project and lose access to all content
                 </p>
               </div>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={() => setShowLeaveDialog(true)}
-              >
-                Leave Project
-              </Button>
             </div>
-          )}
-        </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-red-600 hover:text-red-700 hover:bg-red-50"
+              onClick={() => setShowLeaveDialog(true)}
+            >
+              Leave
+            </Button>
+          </div>
+        )}
       </div>
 
       <Dialog open={showRemoveLogoDialog} onOpenChange={setShowRemoveLogoDialog}>
@@ -613,25 +618,33 @@ export function GeneralSection({
       </Dialog>
 
       <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
-        <DialogContent className="bg-white">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-semibold text-[#DC2626]">
-              Delete Project
-            </DialogTitle>
-            <DialogDescription className="text-base text-gray-700 font-normal">
-              This action cannot be undone. This will permanently delete your
-              project and all associated data!
-            </DialogDescription>
-          </DialogHeader>
+        <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+          <DialogTitle className="sr-only">Delete Project</DialogTitle>
+          <DialogDescription className="sr-only">Confirm project deletion</DialogDescription>
 
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
+          {/* Header */}
+          <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+            <div className="h-9 w-9 rounded-full bg-red-50 flex items-center justify-center shrink-0">
+              <AlertTriangle className="h-4 w-4 text-red-500" />
+            </div>
+            <div className="flex-1">
+              <h2 className="text-lg font-semibold text-gray-900">Delete project</h2>
+              <p className="text-sm text-gray-500">This action cannot be undone</p>
+            </div>
+          </div>
+
+          {/* Content */}
+          <div className="px-5 py-4 space-y-4">
+            <p className="text-sm text-gray-600">
+              This will permanently delete <span className="font-medium text-gray-900">{project?.name}</span> and all associated data including videos, team members, expenses, income records, and chat messages.
+            </p>
+
+            <div className="space-y-1.5">
               <Label
                 htmlFor="delete-confirm"
-                className="text-base font-semibold text-gray-900"
+                className="text-xs text-muted-foreground"
               >
-                Type <span className="font-bold">{project?.name}</span> to
-                confirm
+                Type <span className="font-semibold text-gray-700">{project?.name}</span> to confirm
               </Label>
               <Input
                 id="delete-confirm"
@@ -639,14 +652,16 @@ export function GeneralSection({
                 onChange={(e) => setDeleteConfirmation(e.target.value)}
                 placeholder="Enter project name"
                 autoComplete="off"
-                className="h-11 border border-[#E4E7EB] rounded-lg placeholder:text-[#9CA3AF]"
+                className="h-10 border-[#E4E7EB] rounded-lg placeholder:text-[#9CA3AF]"
               />
             </div>
           </div>
 
-          <DialogFooter>
+          {/* Footer */}
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
             <Button
-              variant="outline"
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 setShowDeleteDialog(false);
                 setDeleteConfirmation("");
@@ -656,14 +671,15 @@ export function GeneralSection({
               Cancel
             </Button>
             <Button
-              variant="destructive"
+              size="sm"
+              className="bg-red-600 text-white hover:bg-red-700"
               onClick={handleDeleteProject}
               disabled={deleting || deleteConfirmation !== project?.name}
             >
               {deleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Delete Project
+              Delete project
             </Button>
-          </DialogFooter>
+          </div>
         </DialogContent>
       </Dialog>
 

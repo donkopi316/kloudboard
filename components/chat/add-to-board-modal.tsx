@@ -4,10 +4,8 @@ import { useState, useEffect } from "react";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
-  DialogHeader,
   DialogTitle,
-  DialogFooter,
+  DialogDescription,
 } from "@/components/ui/dialog";
 import { apiFetch, getBackendUrl } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
@@ -18,9 +16,9 @@ import {
   Loader2,
   Search,
   Video,
-  FileVideo,
   Check,
 } from "lucide-react";
+import { BoardIcon } from "@/components/icons/board-icon";
 import { cn } from "@/lib/utils";
 
 interface VideoCard {
@@ -89,19 +87,17 @@ export function AddToBoardModal({
     `#video${video.card_number}`.includes(searchQuery.toLowerCase())
   );
 
-  const handleAdd = async () => {
-    if (!selectedVideo) return;
-
+  const handleAdd = async (videoId: string) => {
     setSaving(true);
+    setSelectedVideo(videoId);
     try {
-      // Always use backend to fetch the file (avoids CORS/401 when URL is B2). Backend uses from-url and, for B2, getObjectBuffer.
       const fileUrl =
         attachment.url.startsWith("http://") || attachment.url.startsWith("https://")
           ? attachment.url
           : `${getBackendUrl()}${attachment.url.startsWith("/") ? "" : "/"}${attachment.url}`;
 
       const response = await apiFetch(
-        `/api/projects/${projectId}/videos/${selectedVideo}/attachments/from-url`,
+        `/api/projects/${projectId}/videos/${videoId}/attachments/from-url`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -120,10 +116,10 @@ export function AddToBoardModal({
         throw new Error(typeof message === "string" ? message : "Failed to add attachment");
       }
 
-      const selectedVideoData = videos.find((v) => v.id === selectedVideo);
+      const selectedVideoData = videos.find((v) => v.id === videoId);
 
       if (onAdded && selectedVideoData) {
-        onAdded(selectedVideo, selectedVideoData.title);
+        onAdded(videoId, selectedVideoData.title);
       } else {
         toast({
           title: "Added to Board",
@@ -147,13 +143,13 @@ export function AddToBoardModal({
   const getStatusColor = (status?: string) => {
     switch (status) {
       case "completed":
-        return "bg-green-100 text-green-700";
+        return "bg-green-50 text-green-700";
       case "in_progress":
-        return "bg-blue-100 text-blue-700";
+        return "bg-blue-50 text-blue-700";
       case "review":
-        return "bg-purple-100 text-purple-700";
+        return "bg-purple-50 text-purple-700";
       default:
-        return "bg-gray-100 text-gray-600";
+        return "bg-gray-100 text-gray-500";
     }
   };
 
@@ -164,42 +160,43 @@ export function AddToBoardModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <FileVideo className="h-5 w-5" />
-            Add to Board
-          </DialogTitle>
-          <DialogDescription>
-            Select a video card to add {attachment.name}
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+        <DialogTitle className="sr-only">Add to Board</DialogTitle>
+        <DialogDescription className="sr-only">Select a video card to attach the file</DialogDescription>
 
-        <div className="py-4">
-          <p className="text-sm text-muted-foreground mb-4">
-            Select a video card to add <strong>{attachment.name}</strong>
-          </p>
+        {/* Header */}
+        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+          <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
+            <BoardIcon size={16} strokeWidth={1.5} className="text-gray-500" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <h2 className="text-lg font-semibold text-gray-900">Add to Board</h2>
+            <p className="text-sm text-gray-500 truncate">{attachment.name}</p>
+          </div>
+        </div>
 
+        {/* Content */}
+        <div className="px-5 py-4 space-y-3">
           {/* Search */}
-          <div className="relative mb-4">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
             <Input
               placeholder="Search video cards..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9"
+              className="pl-9 h-10 rounded-lg border-[#E4E7EB] bg-white text-sm shadow-sm placeholder:text-[#9CA3AF] focus:ring-2 focus:ring-primary/20 focus:border-primary"
             />
           </div>
 
           {loading ? (
             <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
             </div>
           ) : (
-            <ScrollArea className="h-64 border rounded-lg">
-              <div className="p-2 space-y-1">
+            <ScrollArea className="h-56 rounded-lg border border-[#E4E7EB]">
+              <div className="p-1.5 space-y-0.5">
                 {filteredVideos.length === 0 ? (
-                  <p className="text-sm text-muted-foreground text-center py-4">
+                  <p className="text-sm text-gray-400 text-center py-6">
                     {searchQuery ? "No matching video cards" : "No video cards yet"}
                   </p>
                 ) : (
@@ -208,15 +205,16 @@ export function AddToBoardModal({
                     return (
                       <button
                         key={video.id}
-                        onClick={() => setSelectedVideo(video.id)}
+                        onClick={() => handleAdd(video.id)}
+                        disabled={saving}
                         className={cn(
                           "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors text-left",
-                          "hover:bg-muted/50",
-                          isSelected && "bg-primary/10 border border-primary/20"
+                          "hover:bg-gray-50",
+                          isSelected && saving && "bg-blue-50 opacity-70",
+                          saving && !isSelected && "opacity-50 cursor-not-allowed"
                         )}
                       >
-                        {/* Thumbnail or icon */}
-                        <div className="h-10 w-14 rounded bg-gray-100 flex items-center justify-center shrink-0 overflow-hidden">
+                        <div className="h-9 w-12 rounded-md bg-gray-100 flex items-center justify-center shrink-0 overflow-hidden">
                           {video.thumbnail_url ? (
                             <img
                               src={video.thumbnail_url}
@@ -224,28 +222,26 @@ export function AddToBoardModal({
                               className="h-full w-full object-cover"
                             />
                           ) : (
-                            <Video className="h-5 w-5 text-gray-400" />
+                            <Video className="h-4 w-4 text-gray-400" />
                           )}
                         </div>
 
-                        {/* Info */}
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-medium text-primary">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-medium text-blue-600">
                               #video{video.card_number}
                             </span>
                             <span className={cn("text-[10px] px-1.5 py-0.5 rounded-full font-medium", getStatusColor(video.status))}>
                               {formatStatus(video.status)}
                             </span>
                           </div>
-                          <p className="text-sm font-medium truncate mt-0.5">
+                          <p className="text-sm font-medium text-gray-900 truncate mt-0.5">
                             {video.title}
                           </p>
                         </div>
 
-                        {/* Selected indicator */}
-                        {isSelected && (
-                          <Check className="h-4 w-4 text-primary shrink-0" />
+                        {isSelected && saving && (
+                          <Loader2 className="h-4 w-4 animate-spin text-gray-400 shrink-0" />
                         )}
                       </button>
                     );
@@ -256,21 +252,12 @@ export function AddToBoardModal({
           )}
         </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+        {/* Footer */}
+        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end">
+          <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={handleAdd} disabled={saving || !selectedVideo}>
-            {saving ? (
-              <>
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                Adding...
-              </>
-            ) : (
-              "Add to Card"
-            )}
-          </Button>
-        </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );

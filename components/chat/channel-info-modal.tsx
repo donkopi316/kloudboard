@@ -357,6 +357,21 @@ export function ChannelInfoModal({
         }
       }
 
+      // Auto-provision default permissions for new member
+      if (channelDefaults && Object.keys(channelDefaults).length > 0) {
+        try {
+          await supabase
+            .from("channel_member_permissions")
+            .upsert({
+              channel_id: channel.id,
+              user_id: selectedMemberToInvite,
+              permissions: channelDefaults,
+            }, { onConflict: 'channel_id,user_id' });
+        } catch {
+          // Non-critical — permission table may not exist yet
+        }
+      }
+
       setLocalMemberIds(prev => [...prev, selectedMemberToInvite]);
 
       const invitedMember = teamMembers.find(tm => tm.user_id === selectedMemberToInvite);
@@ -1003,9 +1018,9 @@ function MemberItem({
       >
         <div className="relative flex-shrink-0">
           <Avatar className="h-8 w-8">
-            <AvatarImage src={member.avatar_url || undefined} />
-            <AvatarFallback className="flex items-center justify-center bg-gray-100 text-gray-500">
-              <Mail className="h-4 w-4" />
+            <AvatarImage src={undefined} />
+            <AvatarFallback className="text-[11px] font-medium bg-gray-100 text-gray-500">
+              {getInitials(member.full_name || member.email)}
             </AvatarFallback>
           </Avatar>
           <span className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white ${memberOnline ? "bg-emerald-500" : "bg-gray-300"
