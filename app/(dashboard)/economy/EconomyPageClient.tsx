@@ -78,6 +78,7 @@ export default function EconomyPageClient({
   const hasAdminView = can("economy_view_overview");
   const hasWalletView =
     can("economy_view_wallet") || (can("page_wallet") && !hasAdminView);
+  const isFreelancerTier = (tier as unknown as string) === "freelancer";
 
   // Sync active view with available permissions. Freelancers always land on My Earnings.
   useEffect(() => {
@@ -86,10 +87,10 @@ export default function EconomyPageClient({
       setActiveView("wallet");
     } else if (hasAdminView && !hasWalletView) {
       setActiveView("admin");
-    } else if (tier === "freelancer" && hasWalletView) {
+    } else if (isFreelancerTier && hasWalletView) {
       setActiveView("wallet");
     }
-  }, [hasAdminView, hasWalletView, permissionsLoading, tier]);
+  }, [hasAdminView, hasWalletView, permissionsLoading, isFreelancerTier]);
 
   useEffect(() => {
     if (!authUser) {
@@ -201,9 +202,9 @@ export default function EconomyPageClient({
   // Freelancers only see My Earnings (no Overview tab); admins with both see the toggle.
   // Owners always see the admin Economy view only (no My Earnings toggle).
   const showToggle =
-    hasAdminView && hasWalletView && tier !== "freelancer" && tier !== "owner";
+    hasAdminView && hasWalletView && !isFreelancerTier && tier !== "owner";
   const pageTitle =
-    tier === "freelancer" || !hasAdminView ? "My Earnings" : "Economy";
+    isFreelancerTier || !hasAdminView ? "My Earnings" : "Economy";
 
   return (
     <PageLayout>

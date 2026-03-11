@@ -60,6 +60,8 @@ interface RoomViewProps {
   getUserPresence?: (userId: string) => UserPresenceInfo | undefined;
   onChannelUpdated?: () => void;
   can?: (permission: string) => boolean;
+  /** Per-channel permission overrides for the current user (from project_members.permissions.channel_permissions). When set, chat actions (e.g. delete message) respect these. */
+  channelPermissions?: Record<string, Record<string, boolean>> | null;
 }
 
 export function RoomView({
@@ -72,6 +74,7 @@ export function RoomView({
   getUserPresence = () => undefined,
   onChannelUpdated,
   can = () => true,
+  channelPermissions = null,
 }: RoomViewProps) {
   const [messages, setMessages] = useState<ChannelMessageWithUser[]>([]);
   const [loading, setLoading] = useState(false);
@@ -102,12 +105,15 @@ export function RoomView({
     [can]
   );
 
+  const memberChannelOverrides = channel && channelPermissions?.[channel.id] ? channelPermissions[channel.id] : null;
+
   const { channelCan } = useChannelPermissions({
     channelId: channel?.id ?? null,
     projectId,
     userId,
     isOwner,
     globalCan: globalCanForChannel,
+    memberChannelOverrides: memberChannelOverrides ?? null,
   });
 
   const handleCardClick = useCallback(async (cardNumber: number) => {
@@ -144,7 +150,6 @@ export function RoomView({
     || 'Someone';
 
   useEffect(() => {
-    console.log('channel :>> ', channel);
     if (!channel) {
       setMessages([]);
       pendingOptimisticIdsRef.current = [];
@@ -178,16 +183,21 @@ export function RoomView({
 
       if (error) throw error;
 
-      const enrichedMessages = (data || []).map(msg => {
-        const member = teamMembers.find(tm => tm.user_id === msg.user_id);
-        return {
-          ...msg,
-          user_name: member?.full_name || member?.email?.split('@')[0] || "Unknown User",
-          user_email: member?.email,
-          user_role: member?.role,
-          user_avatar_url: member?.avatar_url || undefined,
-        };
-      });
+      const enrichedMessages: ChannelMessageWithUser[] = (data || []).map(
+        (msg) => {
+          const member = teamMembers.find((tm) => tm.user_id === msg.user_id);
+          return {
+            ...msg,
+            user_name:
+              member?.full_name ||
+              member?.email?.split("@")[0] ||
+              "Unknown User",
+            user_email: member?.email,
+            user_role: member?.role ?? undefined,
+            user_avatar_url: member?.avatar_url || undefined,
+          };
+        }
+      );
 
       setMessages(enrichedMessages);
 
@@ -239,18 +249,21 @@ export function RoomView({
   // Re-enrich messages when teamMembers updates (fixes "Unknown User" race condition)
   useEffect(() => {
     if (teamMembers.length === 0 || messages.length === 0) return;
-    const hasUnknown = messages.some(m => m.user_name === "Unknown User");
+    const hasUnknown = messages.some((m) => m.user_name === "Unknown User");
     if (!hasUnknown) return;
-    setMessages(prev =>
-      prev.map(msg => {
+    setMessages((prev) =>
+      prev.map((msg) => {
         if (msg.user_name !== "Unknown User") return msg;
-        const member = teamMembers.find(tm => tm.user_id === msg.user_id);
+        const member = teamMembers.find((tm) => tm.user_id === msg.user_id);
         if (!member) return msg;
         return {
           ...msg,
-          user_name: member.full_name || member.email?.split("@")[0] || "Unknown User",
+          user_name:
+            member.full_name ||
+            member.email?.split("@")[0] ||
+            "Unknown User",
           user_email: member.email,
-          user_role: member.role,
+          user_role: member.role ?? msg.user_role,
           user_avatar_url: member.avatar_url || undefined,
         };
       })
@@ -814,7 +827,12 @@ export function RoomView({
               loading={loading}
               userId={userId}
               projectId={projectId}
-              teamMembers={teamMembers}
+            teamMembers={teamMembers.map((m) => ({
+              ...m,
+              role: m.role ?? undefined,
+              full_name: m.full_name ?? undefined,
+              avatar_url: m.avatar_url ?? undefined,
+            }))}
               onEditMessage={handleEditMessage}
               onDeleteMessage={handleDeleteMessage}
               onReplyInThread={(message: ChannelMessageWithUser) => setThreadMessage(message)}
@@ -824,7 +842,7 @@ export function RoomView({
               isOnline={isOnline}
               getUserPresence={getUserPresence}
               channelCan={channelCan}
-              channelName={channel.name}
+              channelName={channel.name ?? undefined}
               lastReadAt={lastReadAtRef.current}
             />
           </div>

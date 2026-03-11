@@ -156,6 +156,11 @@ export function DashboardSidebar({
 
   const pathname = usePathname();
 
+  // Avoid hydration mismatch issues by only rendering sidebar after mount
+  useEffect(() => {
+    setHasMounted(true);
+  }, []);
+
   // Show "Bank Information Connected" at top when user has completed onboarding (persists across refresh)
   useEffect(() => {
     try {
@@ -275,7 +280,7 @@ export function DashboardSidebar({
       "/dashboard/board",
       "/dashboard/calendar",
       "/dashboard/drive",
-      "/dashboard/economy",
+      "/economy",
     ];
     routesToPrefetch.forEach((path) => {
       router.prefetch(path);
@@ -760,8 +765,8 @@ export function DashboardSidebar({
 
   return (
     <>
-      {/* Mobile Menu Button */}
-      <div className="lg:hidden fixed top-4 left-4 z-50">
+      {/* Global Sidebar Menu Button (for small screens) */}
+      <div className="fixed top-4 left-4 z-50 lg:hidden">
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           <SheetTrigger asChild>
             <Button variant="outline" size="icon">
@@ -781,10 +786,10 @@ export function DashboardSidebar({
         </Sheet>
       </div>
 
-      {/* Desktop Sidebar */}
+      {/* Sidebar (always rendered; no lg breakpoint) */}
       <aside
         className={cn(
-          "hidden lg:flex flex-col h-full shrink-0 transition-all duration-300 ease-in-out",
+          "flex flex-col h-full shrink-0 transition-all duration-300 ease-in-out",
           collapsed && "w-0 overflow-hidden opacity-0"
         )}
         style={collapsed ? undefined : { width: `${SIDEBAR_WIDTH}px` }}

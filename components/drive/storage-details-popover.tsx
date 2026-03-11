@@ -88,20 +88,15 @@ export function StorageDetailsPopover({
               </span>
             </div>
 
-            {teamCounts && teamCounts.admins > 0 && (
+            {teamCounts && teamCounts.members > 0 && (
               <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-700">{teamCounts.admins} Team member{teamCounts.admins > 1 ? 's' : ''}</span>
-                <span className="text-gray-500 text-sm">
-                  {teamCounts.admins} × 50 GB = {formatGb(teamCounts.admins * 50 * 1024 * 1024 * 1024)}
+                <span className="text-gray-700">
+                  {teamCounts.members} Team member
+                  {teamCounts.members > 1 ? "s" : ""}
                 </span>
-              </div>
-            )}
-
-            {teamCounts && teamCounts.freelancers > 0 && (
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-700">{teamCounts.freelancers} Freelancer{teamCounts.freelancers > 1 ? 's' : ''}</span>
                 <span className="text-gray-500 text-sm">
-                  {teamCounts.freelancers} × 50 GB = {formatGb(teamCounts.freelancers * 50 * 1024 * 1024 * 1024)}
+                  {teamCounts.members} × 50 GB ={" "}
+                  {formatGb(teamCounts.members * 50 * 1024 * 1024 * 1024)}
                 </span>
               </div>
             )}

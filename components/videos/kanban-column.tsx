@@ -83,6 +83,7 @@ interface KanbanColumnProps {
   isDragging?: boolean;
   activeVideo?: Video | null;
   isHighlighted?: boolean;
+  canManageStages?: boolean;
 }
 
 // Ghost card placeholder - clean drop target indicator
@@ -99,7 +100,7 @@ function GhostCard({ video }: { video: Video }) {
   );
 }
 
-export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick, onAddItem, onRename, onDelete, onVideoStatusChange, onVideoComplete, onVideoDelete, isDragging, activeVideo, isHighlighted }: KanbanColumnProps) {
+function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, onAddItem, onRename, onDelete, onVideoStatusChange, onVideoComplete, onVideoDelete, isDragging, activeVideo, isHighlighted, canManageStages }: KanbanColumnProps) {
   const {
     attributes,
     listeners,

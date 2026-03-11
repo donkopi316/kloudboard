@@ -1174,8 +1174,6 @@ export default function ProjectDrivePage() {
           <DriveSidebar
             activeSection={activeSection}
             onSectionChange={handleSectionChange}
-            onUpload={canUpload ? () => setUploadModalOpen(true) : undefined}
-            onCreateFolder={canCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
             recentFiles={recentFiles}
             onOpenRecentFile={handleOpenRecentFile}
             onDropToRoot={canManageFolders ? handleDropToRoot : undefined}

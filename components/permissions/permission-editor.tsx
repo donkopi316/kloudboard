@@ -27,8 +27,17 @@ import {
   PartialPermissions,
   isPermissionAvailableForTier,
 } from "@/lib/permissions";
+import {
+  CHANNEL_PERMISSION_KEYS,
+  CHANNEL_PERMISSION_META,
+  DEFAULT_CHANNEL_PERMISSIONS,
+  type ChannelPermissionKey,
+} from "@/lib/permissions/chat-channel-permissions";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+
+/** Re-export for backward compat; use canonical keys so chat page and permission editor stay in sync. */
+export const DEFAULT_CHANNEL_PERMS: Record<string, boolean> = DEFAULT_CHANNEL_PERMISSIONS as Record<string, boolean>;
 
 interface ChannelInfo {
   id: string;
@@ -36,28 +45,10 @@ interface ChannelInfo {
   type: string;
 }
 
-// Per-channel permission keys
-const CHANNEL_PERM_ITEMS = [
-  { key: "send_messages", label: "Send messages" },
-  { key: "send_attachments", label: "Send attachments" },
-  { key: "start_threads", label: "Start threads" },
-  { key: "delete_own_messages", label: "Delete own messages" },
-  { key: "delete_any_message", label: "Delete any message" },
-  { key: "mention_everyone", label: "Mention @everyone" },
-  { key: "pin_messages", label: "Pin messages" },
-  { key: "manage_channel", label: "Edit/delete channel" },
-] as const;
-
-export const DEFAULT_CHANNEL_PERMS: Record<string, boolean> = {
-  send_messages: true,
-  send_attachments: true,
-  start_threads: true,
-  delete_own_messages: true,
-  delete_any_message: false,
-  mention_everyone: false,
-  pin_messages: false,
-  manage_channel: false,
-};
+// Per-channel permission items derived from canonical chat-channel-permissions (same keys used on chat page)
+const CHANNEL_PERM_ITEMS: { key: ChannelPermissionKey; label: string }[] = CHANNEL_PERMISSION_KEYS.map(
+  (key) => ({ key, label: CHANNEL_PERMISSION_META[key].label })
+);
 
 interface PermissionEditorProps {
   permissions: Partial<Permissions>;
@@ -529,10 +520,14 @@ export function PermissionEditor({
                             ? 'Management'
                             : (section === 'viewing' ? 'Visibility' : 'Actions')}
                         </span>
-                        <div className="flex items-center gap-2 text-[11px]">
+                        <div className="flex items-center gap-2 text-[11px]" onClick={(e) => e.stopPropagation()}>
                           <button
                             type="button"
-                            onClick={() => toggleAllInSection(page, section, true)}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              toggleAllInSection(page, section, true);
+                            }}
                             disabled={disabled}
                             className="text-gray-900 hover:underline font-medium"
                           >
@@ -541,7 +536,11 @@ export function PermissionEditor({
                           <span className="text-gray-200">|</span>
                           <button
                             type="button"
-                            onClick={() => toggleAllInSection(page, section, false)}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              toggleAllInSection(page, section, false);
+                            }}
                             disabled={disabled}
                             className="text-gray-400 hover:text-gray-600 hover:underline"
                           >
@@ -568,10 +567,14 @@ export function PermissionEditor({
                       <span className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">
                         Channel Access
                       </span>
-                      <div className="flex items-center gap-2 text-[11px]">
+                      <div className="flex items-center gap-2 text-[11px]" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
-                          onClick={() => onBulkChannelToggle?.(true)}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            onBulkChannelToggle?.(true);
+                          }}
                           disabled={disabled}
                           className="text-gray-900 hover:underline font-medium"
                         >
@@ -580,7 +583,11 @@ export function PermissionEditor({
                         <span className="text-gray-200">|</span>
                         <button
                           type="button"
-                          onClick={() => onBulkChannelToggle?.(false)}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            onBulkChannelToggle?.(false);
+                          }}
                           disabled={disabled}
                           className="text-gray-400 hover:text-gray-600 hover:underline"
                         >

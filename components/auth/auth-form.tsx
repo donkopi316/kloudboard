@@ -87,8 +87,8 @@ export function AuthForm() {
         if (signUpData?.user && !signUpData?.session) {
           localStorage.setItem("justSignedUp", "true");
           // Track referral for FirstPromoter
-          if (typeof window !== "undefined" && window.fpr) {
-            window.fpr("referral", { email });
+          if (typeof window !== "undefined" && (window as any).fpr) {
+            (window as any).fpr("referral", { email });
           }
           toast({
             title: "Check your email",
@@ -98,8 +98,8 @@ export function AuthForm() {
         } else if (signUpData?.session) {
           localStorage.setItem("justSignedUp", "true");
           // Track referral for FirstPromoter
-          if (typeof window !== "undefined" && window.fpr) {
-            window.fpr("referral", { email });
+          if (typeof window !== "undefined" && (window as any).fpr) {
+            (window as any).fpr("referral", { email });
           }
           toast({
             title: "Success",

@@ -183,7 +183,7 @@ export function InboxView({ projectId, userId, teamMembers = [], onOpenMessage, 
     }
   };
 
-  const handleItemClick = async (item: InboxItem) => {
+  const markItemAsRead = async (item: InboxItem) => {
     if (!item.is_read) {
       const newUnreadItems = unreadItems.filter(i => i.id !== item.id);
       const newAllItems = allItems.map(i => i.id === item.id ? { ...i, is_read: true } : i);

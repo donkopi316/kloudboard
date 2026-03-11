@@ -46,6 +46,10 @@ export function VideoDetailModal({
   onSuccess,
   previewMode = false,
   previewVariant = 3,
+  can,
+  onOpenInBoard,
+  initialStages,
+  initialTeamMembers,
 }: VideoDetailModalProps) {
   const [video, setVideo] = useState<VideoWithDetails | null>(null);
   const [stages, setStages] = useState<KanbanStage[]>([]);
@@ -781,7 +785,7 @@ export function VideoDetailModal({
                           </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-48">
-                          {!video?.completed_at && can("board_complete_video") && (
+                          {!video?.completed_at && (!can || can("board_complete_video")) && (
                             <>
                               <DropdownMenuItem onClick={() => setShowCompletionModal(true)}>
                                 <CheckCircle2 className="h-4 w-4 mr-2" />
@@ -790,7 +794,7 @@ export function VideoDetailModal({
                               <DropdownMenuSeparator />
                             </>
                           )}
-                          {can("board_delete_video") && (
+                          {(!can || can("board_delete_video")) && (
                             <DropdownMenuItem
                               onClick={() => setShowDeleteConfirm(true)}
                               className="text-red-600 focus:text-red-600 focus:bg-red-50"

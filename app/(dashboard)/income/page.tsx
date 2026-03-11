@@ -23,6 +23,7 @@ import {
   MoreHorizontal,
   Percent,
   Ban,
+  Loader2,
 } from "lucide-react";
 import Link from "next/link";
 import { useToast } from "@/hooks/use-toast";
@@ -58,18 +59,10 @@ import {
 import { RevenueShareModal } from "@/components/economy/revenue-share-modal";
 import { CancelRecurringModal } from "@/components/economy/cancel-recurring-modal";
 import { expandRecurring, type WithVirtualMeta } from "@/lib/economy/recurring";
-import { fetchRevenueShareRules, updateRevenueShareRule } from "@/lib/economy/revenue-share";
+import { fetchRevenueShareRules, updateRevenueShareRule, applyRevenueShareRulesToExistingIncome } from "@/lib/economy/revenue-share";
 import type { RevenueShareRule } from "@/lib/types/revenue-share.types";
 import { apiFetch } from "@/lib/api-client";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-} from "recharts";
+import { IncomeChart } from "@/components/economy/income-chart";
 
 interface Income {
   id: string;
@@ -152,6 +145,7 @@ export default function IncomePage() {
   const [teamMembers, setTeamMembers] = useState<Array<{ user_id: string; email: string; full_name: string | null }>>([]);
   const [cancelTarget, setCancelTarget] = useState<Income | null>(null);
   const [expandedRecurringIds, setExpandedRecurringIds] = useState<Set<string>>(new Set());
+  const [applyingRevenueShare, setApplyingRevenueShare] = useState(false);
   const toggleRecurringExpand = useCallback((parentId: string) => {
     setExpandedRecurringIds(prev => {
       const next = new Set(prev);
@@ -299,6 +293,40 @@ export default function IncomePage() {
   const monthChange = lastMonthTotal > 0
     ? ((thisMonthTotal - lastMonthTotal) / lastMonthTotal) * 100
     : thisMonthTotal > 0 ? 100 : 0;
+
+  const handleApplyRevenueShareToExisting = useCallback(async () => {
+    if (!currentProjectId || !authUser?.id) return;
+    setApplyingRevenueShare(true);
+    try {
+      const result = await applyRevenueShareRulesToExistingIncome(supabase, currentProjectId, authUser.id);
+      if (result.errors.length > 0 && result.created === 0) {
+        toast({
+          title: "Could not generate expenses",
+          description: result.errors[0] || "Check that revenue share rules exist and are enabled.",
+          variant: "destructive",
+        });
+      } else if (result.created > 0) {
+        toast({
+          title: "Expenses generated",
+          description: `Created ${result.created} expense(s) from ${result.applied} income entries. Check Economy / Expenses.`,
+        });
+        window.dispatchEvent(new CustomEvent("economyDataChanged"));
+      } else {
+        toast({
+          title: "No new expenses",
+          description: "All income already has revenue share expenses, or no rules match.",
+        });
+      }
+    } catch (e) {
+      toast({
+        title: "Error",
+        description: e instanceof Error ? e.message : "Failed to apply revenue shares.",
+        variant: "destructive",
+      });
+    } finally {
+      setApplyingRevenueShare(false);
+    }
+  }, [currentProjectId, authUser?.id, supabase, toast]);
 
   // Split into recurring groups and one-time items for table display
   type ExpandedIncome = WithVirtualMeta<Income>;
@@ -541,10 +569,19 @@ export default function IncomePage() {
                 ) : (
                   <div className="py-1 max-h-56 overflow-y-auto">
                     {revenueShareRules.map((rule) => (
-                      <button
+                      <div
                         key={rule.id}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-gray-50 transition-colors text-left"
+                        role="button"
+                        tabIndex={0}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-gray-50 transition-colors text-left cursor-pointer"
                         onClick={() => { setSelectedRule(rule); setRevenueShareModalOpen(true); }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setSelectedRule(rule);
+                            setRevenueShareModalOpen(true);
+                          }
+                        }}
                       >
                         <Checkbox
                           checked={rule.is_enabled}
@@ -567,10 +604,25 @@ export default function IncomePage() {
                         <span className="text-[10px] font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded-full shrink-0">
                           {rule.percentage}%
                         </span>
-                      </button>
+                      </div>
                     ))}
                   </div>
                 )}
+                <div className="border-t border-gray-100 px-3 py-2.5">
+                  <button
+                    type="button"
+                    className="w-full flex items-center justify-center gap-2 h-8 rounded-lg text-xs font-medium bg-gray-100 hover:bg-gray-200 text-gray-700 disabled:opacity-50"
+                    onClick={() => handleApplyRevenueShareToExisting()}
+                    disabled={applyingRevenueShare || revenueShareRules.filter(r => r.is_enabled).length === 0}
+                  >
+                    {applyingRevenueShare ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    )}
+                    {applyingRevenueShare ? "Generating…" : "Generate expenses from existing income"}
+                  </button>
+                </div>
               </PopoverContent>
             </Popover>
             <Button
@@ -1000,8 +1052,7 @@ export default function IncomePage() {
                           );
                         })}
                       </div>
-                    );
-                  })}
+                    ))}
                   </div>
                 </div>
               )}

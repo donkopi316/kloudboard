@@ -69,6 +69,11 @@ import { KanbanStage } from "@/lib/types/video.types";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { useAuth } from "@/contexts/auth-context";
 import { FreelancerHomeView } from "@/components/dashboard/freelancer-home-view";
+import { DashboardHomeView } from "@/components/dashboard/dashboard-home-view";
+import type { ChartMetric, TimePeriod } from "@/components/dashboard/platform-analytics-chart";
+import { useKanbanData, useInvalidateKanban } from "@/hooks/use-kanban-data";
+import { useSocialConnections } from "@/hooks/use-social-connections";
+import { useNotificationsApi } from "@/hooks/use-notifications-api";
 
 interface KanbanVideo {
   id: string;
@@ -123,10 +128,12 @@ export default function DashboardPage() {
 
   const { user: authUser, loading: authLoading } = useAuth();
   const { can, loading: permissionsLoading, isOwner, tier } = useProjectPermissions(currentProjectId);
+  const isFreelancerTier = (tier as unknown as string) === "freelancer";
+  const isAdminTier = (tier as unknown as string) === "admin";
 
   const canSeeAnalytics =
     !!authUser &&
-    (tier !== "freelancer" &&
+    (!isFreelancerTier &&
       tier !== "guest" &&
       tier !== null &&
       (isOwner || can("economy_view_overview")));
@@ -180,7 +187,7 @@ export default function DashboardPage() {
   const hasAdminView =
     process.env.NODE_ENV === "development" && debugViewOverride === "owner"
       ? true
-      : tier === "freelancer" || tier === "guest" || tier === null
+      : isFreelancerTier || tier === "guest" || tier === null
         ? false
         : debugViewOverride === "freelancer"
           ? false
@@ -881,23 +888,17 @@ export default function DashboardPage() {
     ];
   }, [kanbanVideos, completedVideos, completedThisMonthForKPI]);
 
-  // Generate inbox items from kanban data.
-  // If not project owner, only include videos where the current user is an assignee.
-  const getInboxItems = (): InboxItem[] => {
+  // Generate inbox items from kanban data for the dashboard Inbox.
+  // We use all active kanban cards here (not just assigned ones) so the Inbox
+  // always reflects what you see in "My Cards" when no assignees are set.
+  const inboxItemsFromKanban = useMemo(() => {
     const items: InboxItem[] = [];
     const now = new Date();
     const threeDaysFromNow = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
 
-    const videosToConsider =
-      isOwner
-        ? kanbanVideos
-        : kanbanVideos.filter(
-          (v) =>
-            authUser?.id && v.assignees?.some((a) => a.user_id === authUser.id)
-        );
+    (kanbanVideos || []).forEach((video) => {
+      if (video.is_archived || (video as any).is_completed) return;
 
-    videosToConsider.forEach((video) => {
-      // Check for overdue videos
       if (video.due_date) {
         const dueDate = new Date(video.due_date);
         if (dueDate < now) {
@@ -914,14 +915,17 @@ export default function DashboardPage() {
             id: `due-soon-${video.id}`,
             type: "due_soon",
             title: video.title,
-            subtitle: `Due ${dueDate.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}`,
+            subtitle: `Due ${dueDate.toLocaleDateString("en-US", {
+              weekday: "short",
+              month: "short",
+              day: "numeric",
+            })}`,
             videoId: video.id,
             priority: 2,
           });
         }
       }
 
-      // Check for incomplete checklists
       if (video.checklist_stats && video.checklist_stats.total > 0) {
         const incomplete = video.checklist_stats.total - video.checklist_stats.completed;
         if (incomplete > 0) {
@@ -936,7 +940,6 @@ export default function DashboardPage() {
         }
       }
 
-      // Check for videos in review stage
       if (video.status?.toLowerCase().includes("review")) {
         items.push({
           id: `review-${video.id}`,
@@ -949,14 +952,11 @@ export default function DashboardPage() {
       }
     });
 
-    // Sort by priority
     return items.sort((a, b) => a.priority - b.priority);
-  };
+  }, [kanbanVideos]);
 
   // Merge kanban-based inbox items with deadline reminder notifications for the right column.
-  // Owners see all items; non-owners see only items for videos they're assigned to (notifications API already returns only current user's).
-  const inboxItems = useMemo(() => {
-    const kanban = getInboxItems();
+  const inboxItemsWithNotifications = useMemo(() => {
     const fromNotifications: InboxItem[] = deadlineReminderNotifications
       .map((n) => ({
         id: `notif-${n.id}`,
@@ -967,19 +967,26 @@ export default function DashboardPage() {
         priority: 2,
       }))
       .filter((item) => item.videoId);
-    return [...kanban, ...fromNotifications].sort((a, b) => a.priority - b.priority);
-  }, [kanbanVideos, deadlineReminderNotifications, isOwner, authUser?.id]);
+    return [...inboxItemsFromKanban, ...fromNotifications].sort((a, b) => a.priority - b.priority);
+  }, [inboxItemsFromKanban, deadlineReminderNotifications]);
 
   // Inbox items not yet dismissed by click; badge and list use this so count decreases when user clicks an item.
+  // Kanban-derived items should always reappear until the underlying card state changes.
   const visibleInboxItems = useMemo(
-    () => inboxItems.filter((item) => !dismissedInboxIds.has(item.id)),
-    [inboxItems, dismissedInboxIds]
+    () =>
+      inboxItemsWithNotifications.filter((item) =>
+        item.id.startsWith("notif-") ? !dismissedInboxIds.has(item.id) : true
+      ),
+    [inboxItemsWithNotifications, dismissedInboxIds]
   );
 
   const handleInboxItemClick = useCallback(
     (item: InboxItem) => {
       setDismissedInboxIds((prev) => {
-        const next = new Set(prev).add(item.id);
+        const next = new Set(prev);
+        if (item.id.startsWith("notif-")) {
+          next.add(item.id);
+        }
         persistDismissedInboxIds(next);
         return next;
       });
@@ -1005,7 +1012,7 @@ export default function DashboardPage() {
         actions={
           process.env.NODE_ENV === "development" &&
             !isOwner &&
-            tier === "admin"
+            isAdminTier
             ? (
               <div className="flex items-center gap-1 text-[11px]">
                 {(["owner", "freelancer"] as const).map((view) => (
@@ -1034,10 +1041,10 @@ export default function DashboardPage() {
           kanbanVideos={kanbanVideos}
           completedVideos={completedVideos}
           kanbanLoading={kanbanLoading}
-          inboxItems={visibleInboxItems}
           onInboxItemClick={handleInboxItemClick}
-          dismissedInboxIds={dismissedInboxIds}
-          onRefresh={() => invalidateKanban(currentProjectId)}
+          onRefresh={() => {
+            invalidateKanban(currentProjectId);
+          }}
         />
 
         {/* Owner/Admin only — social stats, analytics, platform performance */}
@@ -1188,6 +1195,14 @@ export default function DashboardPage() {
           </div>
         )}
       </PageContent>
+
+      <ConnectSocialsModal
+        open={showConnectModal}
+        onClose={() => setShowConnectModal(false)}
+        connections={connections}
+        onConnect={handleConnect}
+        onDisconnect={handleDisconnect}
+      />
     </PageLayout>
   );
 }

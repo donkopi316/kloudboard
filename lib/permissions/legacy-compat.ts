@@ -218,8 +218,11 @@ export function fromDbPermissions(
 }
 
 export function getDefaultLegacyPermissions(tier: RoleTier): LegacyDbPermissions {
+  const tierStr = tier as unknown as string;
   const isMember = tier === 'member' || tier === 'owner';
   const isGuest = tier === 'guest';
+  const isFreelancer = tierStr === 'freelancer';
+  const isAdmin = tier === 'owner' || tierStr === 'admin';
 
   return {
     role_tier: tier === 'owner' ? 'member' : tier as 'member' | 'guest',
@@ -290,7 +293,10 @@ export function validateTierRestrictions(
 ): { valid: boolean; violations: string[] } {
   const violations: string[] = [];
 
-  if (tier === 'freelancer') {
+  const tierStr = tier as unknown as string;
+  const isFreelancer = tierStr === 'freelancer';
+
+  if (isFreelancer) {
     const restrictedKeys: (keyof LegacyDbPermissions)[] = [
       'can_view_expenses',
       'can_view_income',
@@ -326,13 +332,16 @@ export function enforceTierCeiling(
   perms: Partial<LegacyDbPermissions>,
   tier: RoleTier
 ): Partial<LegacyDbPermissions> {
+  const tierStr = tier as unknown as string;
+  const isFreelancer = tierStr === 'freelancer';
+
   if (tier === 'member' || tier === 'owner') {
     return perms;
   }
 
   const restricted = { ...perms };
 
-  if (tier === 'freelancer') {
+  if (isFreelancer) {
     restricted.can_view_expenses = false;
     restricted.can_view_income = false;
     restricted.can_view_team = false;

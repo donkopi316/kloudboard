@@ -81,9 +81,7 @@ interface DashboardHomeViewProps {
   kanbanVideos: KanbanVideo[];
   completedVideos: KanbanVideo[];
   kanbanLoading: boolean;
-  inboxItems: InboxItem[];
   onInboxItemClick: (item: InboxItem) => void;
-  dismissedInboxIds: Set<string>;
   onRefresh?: () => void;
   // Platform analytics
   chartStats?: PlatformStat[];
@@ -375,9 +373,7 @@ export function DashboardHomeView({
   kanbanVideos,
   completedVideos,
   kanbanLoading,
-  inboxItems,
   onInboxItemClick,
-  dismissedInboxIds,
   onRefresh,
   chartStats = [],
   connectedPlatforms = [],
@@ -388,6 +384,7 @@ export function DashboardHomeView({
   const { tasks, addTask, toggleTask, deleteTask, editTask } = useTasks(userId ?? "");
   const [members, setMembers] = useState<TaskListMember[]>([]);
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
+  const [dismissedInboxIds, setDismissedInboxIds] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     if (!projectId) return;
@@ -411,12 +408,13 @@ export function DashboardHomeView({
     return () => { cancelled = true; };
   }, [projectId]);
 
-  // Filter cards assigned to current user
+  // Filter cards assigned to current user; if none are assigned, fall back to all cards
   const myCards = useMemo(() => {
     if (!userId) return kanbanVideos;
-    return kanbanVideos.filter((v) =>
+    const assigned = kanbanVideos.filter((v) =>
       v.assignees?.some((a) => a.user_id === userId),
     );
+    return assigned.length > 0 ? assigned : kanbanVideos;
   }, [kanbanVideos, userId]);
 
   // Completed cards this month assigned to current user
@@ -445,6 +443,72 @@ export function DashboardHomeView({
 
   // Active tasks count
   const activeTaskCount = useMemo(() => tasks.filter((t) => !t.completed).length, [tasks]);
+
+  // Build Inbox items directly from the same cards shown in My Cards (or all cards if none assigned).
+  const inboxItems: InboxItem[] = useMemo(() => {
+    const items: InboxItem[] = [];
+    const now = new Date();
+    const threeDaysFromNow = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
+    const sourceVideos = myCards.length > 0 ? myCards : kanbanVideos;
+
+    sourceVideos.forEach((video) => {
+      if ((video as any).is_archived || (video as any).is_completed) return;
+
+      if (video.due_date) {
+        const dueDate = new Date(video.due_date);
+        if (dueDate < now) {
+          items.push({
+            id: `overdue-${video.id}`,
+            type: "overdue",
+            title: video.title,
+            subtitle: `Overdue by ${Math.ceil((now.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24))} days`,
+            videoId: video.id,
+            priority: 1,
+          });
+        } else if (dueDate <= threeDaysFromNow) {
+          items.push({
+            id: `due-soon-${video.id}`,
+            type: "due_soon",
+            title: video.title,
+            subtitle: `Due ${dueDate.toLocaleDateString("en-US", {
+              weekday: "short",
+              month: "short",
+              day: "numeric",
+            })}`,
+            videoId: video.id,
+            priority: 2,
+          });
+        }
+      }
+
+      if (video.checklist_stats && video.checklist_stats.total > 0) {
+        const incomplete = video.checklist_stats.total - video.checklist_stats.completed;
+        if (incomplete > 0) {
+          items.push({
+            id: `checklist-${video.id}`,
+            type: "incomplete_checklist",
+            title: video.title,
+            subtitle: `${incomplete} of ${video.checklist_stats.total} tasks remaining`,
+            videoId: video.id,
+            priority: 3,
+          });
+        }
+      }
+
+      if (video.status?.toLowerCase().includes("review")) {
+        items.push({
+          id: `review-${video.id}`,
+          type: "needs_review",
+          title: video.title,
+          subtitle: "Waiting for review",
+          videoId: video.id,
+          priority: 4,
+        });
+      }
+    });
+
+    return items.sort((a, b) => a.priority - b.priority);
+  }, [myCards, kanbanVideos]);
 
   // Visible inbox items (not dismissed)
   const visibleInboxItems = useMemo(
@@ -733,7 +797,14 @@ export function DashboardHomeView({
                     <div
                       key={item.id}
                       className="px-3 py-2.5 hover:bg-gray-50 cursor-pointer transition-colors"
-                      onClick={() => onInboxItemClick(item)}
+                      onClick={() => {
+                        setDismissedInboxIds((prev) => {
+                          const next = new Set(prev);
+                          next.add(item.id);
+                          return next;
+                        });
+                        onInboxItemClick(item);
+                      }}
                     >
                       <div className="flex items-start gap-2.5">
                         <div className="mt-0.5 h-6 w-6 rounded-lg flex items-center justify-center shrink-0 bg-blue-50">

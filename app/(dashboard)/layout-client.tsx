@@ -69,7 +69,7 @@ export const usePresenceContext = () => useContext(PresenceContext);
 
 interface DashboardLayoutInnerProps {
   children: React.ReactNode;
-  initialProjects?: Array<{ id: string; name?: string; [key: string]: unknown }> | null;
+  initialProjects?: Array<{ id: string; name?: string;[key: string]: unknown }> | null;
   initialProjectId?: string | null;
 }
 
@@ -114,13 +114,14 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
   const { tier, loading: permissionsLoading } = useProjectPermissions(
     currentProjectId || null,
   );
+  const isFreelancerTier = (tier as unknown as string) === "freelancer";
   const projectsQuery = useProjectsQuery(user?.id ?? null, initialProjects ?? null);
 
   // Freelancers: show the dashboard home (My Cards, Inbox, etc.) as the first page when they enter the app.
-  // Do not redirect when they explicitly navigate to allowed pages (e.g. My Earnings at /dashboard/economy).
+  // Do not redirect when they explicitly navigate to allowed pages (e.g. My Earnings at /economy).
   useEffect(() => {
     if (authLoading || permissionsLoading || !currentProjectId) return;
-    if (tier !== "freelancer") return;
+    if (!isFreelancerTier) return;
     if (!pathname.startsWith("/dashboard")) return;
     if (typeof window === "undefined") return;
     const key = "freelancer_landing_done";
@@ -129,7 +130,7 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
       return;
     }
     // Allow freelancers to stay on My Earnings and other explicit nav targets
-    if (pathname === "/dashboard/economy") return;
+    if (pathname === "/economy") return;
     if (sessionStorage.getItem(key)) return;
     sessionStorage.setItem(key, "1");
     router.replace("/dashboard");
@@ -137,7 +138,7 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
     authLoading,
     permissionsLoading,
     currentProjectId,
-    tier,
+    isFreelancerTier,
     pathname,
     router,
   ]);
@@ -195,12 +196,12 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
 
     const savedProjectId =
       initialProjectId &&
-      projectsData.some((p: { id: string }) => p.id === initialProjectId)
+        projectsData.some((p: { id: string }) => p.id === initialProjectId)
         ? initialProjectId
         : localStorage.getItem("selectedProjectId");
     const resolvedProjectId =
       savedProjectId &&
-      projectsData.some((p: { id: string }) => p.id === savedProjectId)
+        projectsData.some((p: { id: string }) => p.id === savedProjectId)
         ? savedProjectId
         : projectsData[0].id;
 
@@ -358,7 +359,7 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
 interface DashboardLayoutClientProps {
   children: React.ReactNode;
   initialUser?: any | null;
-  initialProjects?: Array<{ id: string; name?: string; [key: string]: unknown }> | null;
+  initialProjects?: Array<{ id: string; name?: string;[key: string]: unknown }> | null;
   initialProjectId?: string | null;
 }
 

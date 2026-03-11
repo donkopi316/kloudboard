@@ -8,7 +8,7 @@ interface RouteContext {
   }>;
 }
 
-async function getAuthUser(request: NextRequest, supabase: Awaited<ReturnType<typeof createClient>>) {
+async function getAuthUser(request: NextRequest) {
   let user = null;
   const authHeader = request.headers.get("authorization");
 
@@ -30,7 +30,11 @@ async function getAuthUser(request: NextRequest, supabase: Awaited<ReturnType<ty
   }
 
   if (!user) {
-    const { data: { user: cookieUser }, error: authError } = await supabase.auth.getUser();
+    const supabase = createServiceClient();
+    const {
+      data: { user: cookieUser },
+      error: authError,
+    } = await supabase.auth.getUser();
     if (authError || !cookieUser) {
       return null;
     }

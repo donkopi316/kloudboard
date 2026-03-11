@@ -27,6 +27,7 @@ import { Loader2, Plus, Pencil, Users, UserCheck, User, SlidersHorizontal } from
 import { useToast } from "@/hooks/use-toast";
 import { ProjectPermissions } from "@/lib/types/team.types";
 import { PermissionEditor, DEFAULT_CHANNEL_PERMS } from "@/components/permissions";
+import { normalizeChannelPermissions } from "@/lib/permissions/chat-channel-permissions";
 import {
   PermissionKey,
   RoleTier,
@@ -127,8 +128,9 @@ export function TemplateManagementDialog({
       loadChannels().then((channelList) => {
         let chPerms: Record<string, Record<string, boolean>> = {};
         if (existingTemplate && isEditMode) {
-          // Load channel_permissions from stored template
-          const stored = (existingTemplate.permissions as any)?.channel_permissions as Record<string, Record<string, boolean>> | undefined;
+          // Load channel_permissions from stored template (normalize legacy short keys to full chat_* keys)
+          const raw = (existingTemplate.permissions as any)?.channel_permissions as Record<string, Record<string, boolean>> | undefined;
+          const stored = raw ? normalizeChannelPermissions(raw) : undefined;
           if (stored && channelList) {
             channelList.forEach(ch => {
               if (stored[ch.id]) {
@@ -163,8 +165,9 @@ export function TemplateManagementDialog({
       loadChannels().then((channelList) => {
         let chPerms: Record<string, Record<string, boolean>> = {};
         if (existingTemplate && isEditMode) {
-          // Load channel_permissions from stored template
-          const stored = (existingTemplate.permissions as any)?.channel_permissions as Record<string, Record<string, boolean>> | undefined;
+          // Load channel_permissions from stored template (normalize legacy short keys to full chat_* keys)
+          const raw = (existingTemplate.permissions as any)?.channel_permissions as Record<string, Record<string, boolean>> | undefined;
+          const stored = raw ? normalizeChannelPermissions(raw) : undefined;
           if (stored && channelList) {
             channelList.forEach(ch => {
               if (stored[ch.id]) {
@@ -184,11 +187,11 @@ export function TemplateManagementDialog({
         // Capture initial snapshot for unsaved changes detection
         const initName = (existingTemplate && isEditMode) ? existingTemplate.role : "";
         const initType = (existingTemplate && isEditMode)
-          ? ((existingTemplate.permissions as any).role_tier || 'freelancer')
-          : 'freelancer';
+          ? (((existingTemplate.permissions as any).role_tier as RoleTier) || 'member')
+          : 'member';
         const initPerms = (existingTemplate && isEditMode)
           ? fromDbPermissions(existingTemplate.permissions as any)
-          : getDefaultPermissions('freelancer');
+          : getDefaultPermissions('member');
         setInitialSnapshot(JSON.stringify({ templateName: initName, userType: initType, permissions: initPerms, channelPermissions: chPerms }));
       });
     }
@@ -214,21 +217,9 @@ export function TemplateManagementDialog({
       setTemplateName(existingTemplate.role);
       const newPerms = fromDbPermissions(existingTemplate.permissions as any);
       setPermissions(newPerms);
-      // Restore channel_permissions from template
-      const stored = (existingTemplate.permissions as any)?.channel_permissions as Record<string, Record<string, boolean>> | undefined;
-      if (stored) {
-        const merged: Record<string, Record<string, boolean>> = {};
-        channels.forEach(ch => {
-          if (stored[ch.id]) {
-            merged[ch.id] = { ...DEFAULT_CHANNEL_PERMS, ...stored[ch.id] };
-          } else {
-            merged[ch.id] = { ...DEFAULT_CHANNEL_PERMS };
-          }
-        });
-        setChannelPermissions(merged);
-      }
-      // Restore channel_permissions from template
-      const stored = (existingTemplate.permissions as any)?.channel_permissions as Record<string, Record<string, boolean>> | undefined;
+      // Restore channel_permissions from template (normalize legacy short keys to full chat_* keys)
+      const raw = (existingTemplate.permissions as any)?.channel_permissions as Record<string, Record<string, boolean>> | undefined;
+      const stored = raw ? normalizeChannelPermissions(raw) : undefined;
       if (stored) {
         const merged: Record<string, Record<string, boolean>> = {};
         channels.forEach(ch => {

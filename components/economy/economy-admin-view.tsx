@@ -1323,7 +1323,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                   )}
                 </div>
                 <button
-                  onClick={() => router.push("/dashboard/income")}
+                  onClick={() => router.push("/income")}
                   className="px-5 py-2 border-t border-gray-100 flex items-center justify-center gap-1.5 text-xs font-medium text-gray-500 hover:text-gray-700 hover:bg-gray-50 transition-colors flex-shrink-0"
                 >
                   View All
@@ -1405,7 +1405,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                   )}
                 </div>
                 <button
-                  onClick={() => router.push("/dashboard/expenses")}
+                  onClick={() => router.push("/expenses")}
                   className="px-5 py-2 border-t border-gray-100 flex items-center justify-center gap-1.5 text-xs font-medium text-gray-500 hover:text-gray-700 hover:bg-gray-50 transition-colors flex-shrink-0"
                 >
                   View All

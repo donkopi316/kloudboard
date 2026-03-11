@@ -21,6 +21,8 @@ export function useBoardTemplates() {
     setLoading(true);
     setError(null);
     try {
+      // Hit the Next.js API route that reads templates from Supabase
+      // and returns them in BoardTemplateListItem shape.
       const res = await apiFetch("/api/boards/templates");
       if (res.ok) {
         const data = await res.json();

@@ -376,6 +376,36 @@ export function FreelancerOnboardingModal({
     }
     setBankSubmitting(true);
     try {
+      // Ensure the Dots recipient exists before submitting compliance. The backend
+      // expects a recipient user (dots_user_id); if it's missing, compliance calls
+      // will fail with "Complete the previous step (recipient) first.".
+      try {
+        const ensureRes = await apiFetch("/api/onboarding/dots-recipient", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            countryCode: recipientCountryCode || undefined,
+            phoneNumber: (() => {
+              const dialCode = LINKABLE_COUNTRY_CODES.find(c => c.code === recipientCountryCode)?.dialCode || "1";
+              const nationalPart = recipientPhone.replace(/^\+\d+\s*/, "");
+              const nationalDigits = nationalPart.replace(/\D/g, "");
+              if (!nationalDigits) return undefined;
+              return `+${dialCode}${nationalDigits}`;
+            })(),
+          }),
+        });
+        const ensureData = await ensureRes.json().catch(() => ({}));
+        if (!ensureRes.ok) {
+          throw new Error(ensureData.message ?? ensureData.error ?? "Failed to create recipient");
+        }
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : "Something went wrong";
+        const friendly = formatPayoutErrorMessage(msg);
+        setBankError(friendly);
+        toast({ title: "Error", description: friendly, variant: "destructive" });
+        return;
+      }
+
       const payload =
         complianceType === "w9" || useW9Only
           ? {

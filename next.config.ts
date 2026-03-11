@@ -14,15 +14,7 @@ const nextConfig: NextConfig = {
     resolveAlias: {
       recharts: "recharts/lib/index.js",
     },
-    turbopackFileSystemCacheForDev: false,
-  },
-  // Force Turbopack to use the CJS bundle for recharts (its ESM barrel export
-  // is not parsed correctly by Turbopack, resulting in "module has no exports").
-  turbopack: {
-    resolveAlias: {
-      recharts: "recharts/lib/index.js",
-    },
-  },
+  }, 
   // Prevent trailing slash redirects that break Stripe webhooks
   skipTrailingSlashRedirect: true,
   // Configure allowed image domains

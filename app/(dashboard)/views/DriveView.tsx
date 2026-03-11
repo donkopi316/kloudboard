@@ -372,8 +372,6 @@ export default function DrivePage() {
           <DriveSidebar
             activeSection={activeSection}
             onSectionChange={setActiveSection}
-            onUpload={canUpload ? () => setUploadModalOpen(true) : undefined}
-            onCreateFolder={canCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
             recentFiles={recentFiles}
             onOpenRecentFile={handleOpenRecentFile}
           />

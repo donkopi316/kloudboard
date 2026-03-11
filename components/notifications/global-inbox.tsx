@@ -95,12 +95,12 @@ export function GlobalInbox() {
 
     const { data: sharedPreferences } = useNotificationPreferences(userId);
     const {
-      notifications: userNotifications,
-      unreadCount: sharedUnreadCount,
-      loading: notificationsLoading,
-      updateFromNewNotification,
-      markAllAsReadInState,
-      markOneAsReadInState,
+        notifications: userNotifications,
+        unreadCount: sharedUnreadCount,
+        loading: notificationsLoading,
+        updateFromNewNotification,
+        markAllAsReadInState,
+        markOneAsReadInState,
     } = useUserNotifications(userId);
 
     useEffect(() => {

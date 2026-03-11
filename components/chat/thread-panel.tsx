@@ -16,7 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { X, Smile, SmilePlus, MoreVertical, Copy, Pencil, Trash2 } from "lucide-react";
+import { X, Smile, SmilePlus, MoreVertical, Copy, Pencil, Trash2, MessageSquare } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { format } from "date-fns";
 import { apiFetch } from "@/lib/api-client";

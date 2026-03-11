@@ -924,7 +924,7 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
           open={uploadModalOpen}
           onOpenChange={setUploadModalOpen}
           projectId={getProjectId() || undefined}
-          parentId={currentFolder}
+          folders={files.filter((f) => f.type === "folder")}
           onUploadComplete={() => {
             // Defer refetch so it runs after modal close and list updates reliably
             requestAnimationFrame(() => {
@@ -973,7 +973,7 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
             open={!!moveFile}
             onOpenChange={(open) => !open && setMoveFile(null)}
             file={moveFile}
-            folders={files.filter((f) => f.type === "folder")}
+            projectId={currentProjectId}
             onMove={handleMove}
           />
         )}

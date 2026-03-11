@@ -66,7 +66,7 @@ export default function ChatPageClient({ initialProjectId }: ChatPageClientProps
   const router = useRouter();
   const supabase = createClient();
   const { user: authUser, loading: authLoading } = useAuth();
-  const { can, loading: permLoading } = useProjectPermissions(projectId);
+  const { can, channelPermissions, loading: permLoading } = useProjectPermissions(projectId);
   const loadedProjectIdRef = useRef<string | null>(null);
 
   const noChatAccess = !permLoading && !can("page_chat");
@@ -272,6 +272,16 @@ export default function ChatPageClient({ initialProjectId }: ChatPageClientProps
   if (!authUser) return <ChatSkeleton />;
   const userId = getCurrentUserId(authUser);
 
+  const normalizedTeamMembers = teamMembers.map((m) => ({
+    id: m.id,
+    user_id: m.user_id,
+    email: m.email,
+    role: m.role ?? undefined,
+    is_owner: m.is_owner,
+    full_name: m.full_name ?? undefined,
+    avatar_url: m.avatar_url ?? undefined,
+  }));
+
   return (
     <PageLayout>
       <PageNavbar title="Chat" />
@@ -280,8 +290,9 @@ export default function ChatPageClient({ initialProjectId }: ChatPageClientProps
           projectId={projectId}
           userId={authUser!.id}
           isOwner={isOwner}
-          teamMembers={teamMembers}
+          teamMembers={normalizedTeamMembers}
           can={(permission) => can(permission as PermissionKey)}
+          channelPermissions={channelPermissions ?? undefined}
         />
       </PageContentFullHeight>
     </PageLayout>

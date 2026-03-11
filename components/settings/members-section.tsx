@@ -33,6 +33,7 @@ import { ProjectMember, ProjectInvitation } from "@/lib/types/team.types";
 import { InviteMemberDialog } from "@/components/team/invite-member-dialog";
 import { TemplateManagementDialog } from "@/components/team/template-management-dialog";
 import { PermissionEditor, DEFAULT_CHANNEL_PERMS } from "@/components/permissions/permission-editor";
+import { normalizeChannelPermissions } from "@/lib/permissions/chat-channel-permissions";
 import { RoleTier, Permissions, PermissionKey, PartialPermissions } from "@/lib/permissions";
 import { getDefaultPermissions, sanitizeEconomyPermissions } from "@/lib/permissions/defaults";
 import { fromDbPermissions } from "@/lib/permissions/legacy-compat";
@@ -444,7 +445,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
 
   async function openEditDialog(member: ProjectMember) {
     setEditingMember(member);
-    const tier = (member.role_tier as RoleTier) || 'member';
+    const tier = apiRoleTierToUi(member.role_tier);
     setMemberTier(tier);
     setOriginalTier(tier);
 
@@ -465,14 +466,15 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
     setMemberPermissions(perms);
     setOriginalPermissions(perms);
 
-    // Load channels and channel permissions
+    // Load channels and channel permissions (normalize legacy short keys to full chat_* keys)
     const channelList = await loadChannels();
     const savedChannelPerms = (member as any).permissions?.channel_permissions as Record<string, Record<string, boolean>> | undefined;
     if (savedChannelPerms && channelList.length > 0) {
+      const normalized = normalizeChannelPermissions(savedChannelPerms);
       const merged: Record<string, Record<string, boolean>> = {};
       channelList.forEach(ch => {
-        if (savedChannelPerms[ch.id]) {
-          merged[ch.id] = { ...DEFAULT_CHANNEL_PERMS, ...savedChannelPerms[ch.id] };
+        if (normalized[ch.id]) {
+          merged[ch.id] = { ...DEFAULT_CHANNEL_PERMS, ...normalized[ch.id] };
         } else {
           merged[ch.id] = { ...DEFAULT_CHANNEL_PERMS };
         }
@@ -638,8 +640,19 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
     }
   }
 
+  // Synthetic owner: prepended by backend with id = user_id; they have no project_members row and cannot be updated here
+  const isSyntheticOwner = Boolean(editingMember?.is_owner && editingMember?.id === editingMember?.user_id);
+
   async function handleSaveMember() {
     if (!editingMember) return;
+    if (isSyntheticOwner) {
+      toast({
+        title: "Cannot update owner",
+        description: "Project owner settings cannot be changed via team member settings.",
+        variant: "destructive",
+      });
+      return;
+    }
 
     setSaving(true);
     try {
@@ -657,7 +670,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
         headers,
         credentials: "include",
         body: JSON.stringify({
-          role_tier: memberTier,
+          role_tier: uiRoleTierToApi(memberTier),
           permissions: { ...permissionsToSave, channel_permissions: channelPermissions },
         }),
       });
@@ -814,11 +827,27 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
     return `Expires in ${diffDays} days`;
   }
 
+  /** Map API role_tier (admin | freelancer | guest) to frontend RoleTier (member | guest) for permission editor. */
+  function apiRoleTierToUi(roleTier: string | undefined): RoleTier {
+    if (!roleTier) return 'member';
+    const t = roleTier.toLowerCase();
+    if (t === 'guest') return 'guest';
+    return 'member'; // admin, freelancer, or any other -> member (full permission toggles)
+  }
+
+  /** Map frontend RoleTier to API role_tier. Backend expects admin | freelancer | guest; sending 'member' is treated as freelancer and strips economy permissions. */
+  function uiRoleTierToApi(tier: RoleTier): 'admin' | 'freelancer' | 'guest' {
+    if (tier === 'guest') return 'guest';
+    return 'admin'; // member -> admin so economy permissions are preserved
+  }
+
   function getTierLabel(tier: string) {
-    switch (tier) {
+    switch (tier?.toLowerCase()) {
       case 'member': return 'Member';
       case 'guest': return 'Guest';
-      default: return tier;
+      case 'freelancer': return 'Member';
+      case 'admin': return 'Member';
+      default: return tier || 'Member';
     }
   }
 
@@ -1920,7 +1949,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
               <Button variant="ghost" size="sm" onClick={handleCloseDialog} disabled={saving}>
                 Cancel
               </Button>
-              <Button variant="dark" size="sm" onClick={handleSaveMember} disabled={saving}>
+              <Button variant="dark" size="sm" onClick={handleSaveMember} disabled={saving || isSyntheticOwner}>
                 {saving ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />

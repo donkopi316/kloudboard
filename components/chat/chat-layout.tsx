@@ -10,7 +10,7 @@ import { StartDMModal } from "./start-dm-modal";
 import { InboxView } from "./inbox-view";
 import { apiFetch } from "@/lib/api-client";
 import { useToast } from "@/hooks/use-toast";
-import { usePresenceContext } from "@/app/dashboard/layout-client";
+import { usePresenceContext } from "@/app/(dashboard)/layout-client";
 import {
   getChannelsCacheKey,
   getCachedChannels,
@@ -26,9 +26,9 @@ interface TeamMember {
   id: string;
   user_id: string;
   email?: string;
-  role?: string | null;
+  role?: string;
   is_owner?: boolean;
-  full_name?: string | null;
+  full_name?: string;
 }
 
 interface ChatLayoutProps {
@@ -37,6 +37,8 @@ interface ChatLayoutProps {
   isOwner: boolean;
   teamMembers: TeamMember[];
   can?: (permission: string) => boolean;
+  /** Per-channel permission overrides for the current user. Passed from useProjectPermissions so chat respects modal settings. */
+  channelPermissions?: Record<string, Record<string, boolean>> | null;
 }
 
 export function ChatLayout({
@@ -45,6 +47,7 @@ export function ChatLayout({
   isOwner,
   teamMembers,
   can = () => true,
+  channelPermissions = null,
 }: ChatLayoutProps) {
   const [channels, setChannels] = useState<ChatChannelWithMembers[]>([]);
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(() => {
@@ -403,6 +406,7 @@ export function ChatLayout({
           getUserPresence={getUserPresence}
           onChannelUpdated={loadChannels}
           can={can}
+          channelPermissions={channelPermissions}
         />
       )}
 

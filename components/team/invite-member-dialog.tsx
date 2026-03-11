@@ -34,6 +34,7 @@ import {
 import { UserPlus, Loader2, Save, Users, UserCheck, User } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { PermissionEditor, DEFAULT_CHANNEL_PERMS } from "@/components/permissions";
+import { normalizeChannelPermissions } from "@/lib/permissions/chat-channel-permissions";
 import { createClient } from "@/lib/supabase/client";
 import {
   PermissionKey,
@@ -188,10 +189,10 @@ export function InviteMemberDialog({
       const newPerms = fromDbPermissions(template.permissions);
       setPermissions(newPerms);
 
-      // Load channel_permissions from template if present
+      // Load channel_permissions from template if present (normalize legacy short keys to full chat_* keys)
       if (template.permissions?.channel_permissions) {
-        const templatePerms = template.permissions.channel_permissions as Record<string, Record<string, boolean>>;
-        // Merge with current channels: use template values for known channels, default perms for new ones
+        const raw = template.permissions.channel_permissions as Record<string, Record<string, boolean>>;
+        const templatePerms = normalizeChannelPermissions(raw);
         const merged: Record<string, Record<string, boolean>> = {};
         channels.forEach(ch => {
           if (templatePerms[ch.id]) {
@@ -318,8 +319,7 @@ export function InviteMemberDialog({
         body: JSON.stringify({
           email,
           user_type: userType,
-          permissions: dbPermissions,
-          channel_permissions: channelPermissions,
+          permissions: { ...dbPermissions, channel_permissions: channelPermissions },
         }),
       });
 
@@ -379,7 +379,7 @@ export function InviteMemberDialog({
     selectedTemplate !== "" ||
     saveAsTemplate ||
     templateName.trim() !== "" ||
-    userType !== 'freelancer' ||
+    userType !== 'member' ||
     JSON.stringify(permissions) !== JSON.stringify(defaultPermsForType) ||
     Object.keys(channelPermissions).length !== channels.length ||
     Object.values(channelPermissions).some(
@@ -397,8 +397,8 @@ export function InviteMemberDialog({
   function handleDiscardChanges() {
     setShowUnsavedWarning(false);
     setEmail("");
-    setUserType('freelancer');
-    setPermissions(getDefaultPermissions('freelancer'));
+    setUserType('member');
+    setPermissions(getDefaultPermissions('member'));
     setSelectedTemplate("");
     setSaveAsTemplate(false);
     setTemplateName("");

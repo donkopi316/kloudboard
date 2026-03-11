@@ -392,14 +392,17 @@ export function EditBoardModal({
             }
           }
         } catch (e) {
+          const message =
+            e instanceof Error && e.message
+              ? e.message
+              : "Failed to update column order";
           toast({
             title: "Error",
-            description: err.error || "Failed to remove member",
+            description: message,
             variant: "destructive",
           });
           return;
         }
-        setOriginalStageOrder(stages.map((s) => s.id));
       }
 
       // Save member changes if changed

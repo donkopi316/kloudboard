@@ -118,7 +118,16 @@ export function CreateTemplateModal({
 
       if (response.ok) {
         const data = await response.json();
-        setStages(data.stages || []);
+        const rawStages: KanbanStage[] = data.stages || [];
+        // Deduplicate stages by name to avoid showing duplicated columns
+        const seen = new Set<string>();
+        const uniqueStages = rawStages.filter((stage) => {
+          if (!stage?.name) return false;
+          if (seen.has(stage.name)) return false;
+          seen.add(stage.name);
+          return true;
+        });
+        setStages(uniqueStages);
       } else {
         console.error("Error fetching stages:", response.status, response.statusText);
       }
@@ -199,7 +208,8 @@ export function CreateTemplateModal({
         ? `/api/projects/${projectId}/templates/${template.id}`
         : `/api/projects/${projectId}/templates`;
 
-      const method = template ? "PUT" : "POST";
+      // Use PATCH for updates to match the API route implementation
+      const method = template ? "PATCH" : "POST";
 
       const headers: HeadersInit = {
         "Content-Type": "application/json",

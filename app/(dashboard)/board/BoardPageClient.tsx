@@ -89,7 +89,7 @@ function BoardPageContent() {
   const { user, loading: authLoading } = useAuth();
   const { projectId, loading: projectLoading } = useProject();
   const { can, isOwner, tier, loading: permissionsLoading } = useProjectPermissions(projectId || null);
-  const canManageBoardStructure = isOwner || tier === "admin";
+  const canManageBoardStructure = isOwner || tier === "owner";
   const { boardId, setBoard, boards, currentBoard, loading: boardLoading, refreshBoards, showDashboard, clearBoard } =
     useBoard(projectId);
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -107,9 +107,14 @@ function BoardPageContent() {
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
   const projectTeamQuery = useProjectTeam(projectId);
-  const projectMembers =
-    projectTeamQuery.data ??
-    [];
+  const projectMembers = projectTeamQuery.data ?? [];
+  const templateMembers: { user_id: string; email: string; full_name?: string; avatar_url?: string }[] =
+    projectMembers.map((m) => ({
+      user_id: m.user_id,
+      email: m.email,
+      full_name: m.full_name ?? undefined,
+      avatar_url: m.avatar_url ?? undefined,
+    }));
   const kanbanRef = useRef<KanbanBoardHandle>(null);
   const { toast } = useToast();
   const router = useRouter();
@@ -193,7 +198,7 @@ function BoardPageContent() {
     setSelectedVideoId(videoId);
     setDetailModalOpen(true);
   };
-  const handleManageTemplates = () => router.push("/dashboard/templates");
+  const handleManageTemplates = () => router.push("/templates");
   const handleSuccess = () => {
     if (projectId) {
       invalidateKanban(projectId);
@@ -533,7 +538,7 @@ function BoardPageContent() {
           projectId={projectId}
           board={currentBoard}
           onSuccess={() => {}}
-          members={projectMembers}
+          members={templateMembers}
         />
       )}
 

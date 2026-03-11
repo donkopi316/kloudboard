@@ -1,12 +1,20 @@
 "use client";
 
+import { useState, useEffect, useCallback } from "react";
 import { Loader2 } from "lucide-react";
 import { PRICING, IS_BETA } from "@/lib/pricing";
-import { useProjectTeamFull } from "@/hooks/use-project-team";
+import { apiFetch } from "@/lib/api-client";
+import { createClient } from "@/lib/supabase/client";
 
 interface BillingSectionProps {
   projectId: string;
 }
+
+type TeamMember = {
+  role_tier?: string | null;
+  is_owner?: boolean | null;
+  [key: string]: any;
+};
 
 export function BillingSection({ projectId }: BillingSectionProps) {
   const [members, setMembers] = useState<TeamMember[]>([]);
@@ -73,7 +81,7 @@ export function BillingSection({ projectId }: BillingSectionProps) {
   const membersList = members.filter(m => m.role_tier === 'member' && !m.is_owner);
   const guests = members.filter(m => m.role_tier === 'guest');
 
-  if (isLoading) {
+  if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />

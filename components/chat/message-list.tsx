@@ -247,7 +247,6 @@ import {
   Trash2,
   Reply,
   MessageSquareText,
-  MessageSquareText,
   Smile,
   Copy,
   Pin,
@@ -266,6 +265,10 @@ import {
   MessageSquare,
   Globe,
   Circle,
+  ChevronDown,
+  X,
+  Hash,
+  ChevronRight,
 } from "lucide-react";
 import { SaveToDriveModal } from "@/components/drive/save-to-drive-modal";
 import { AddToBoardModal } from "@/components/chat/add-to-board-modal";
@@ -924,6 +927,9 @@ export function MessageList({
   messagesEndRef,
   isOnline = () => false,
   getUserPresence = () => undefined,
+  channelCan = () => false,
+  channelName,
+  lastReadAt,
 }: MessageListProps) {
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [bulkReactions, setBulkReactions] = useState<
@@ -1931,22 +1937,6 @@ function MessageItem({
                 <TooltipContent side="top" className="text-xs">Find another reaction</TooltipContent>
               </Tooltip>
             </TooltipProvider>
-            <TooltipProvider delayDuration={200}>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-7 w-7 text-gray-800"
-                    >
-                      <Smile className="h-4 w-4" />
-                    </Button>
-                  </PopoverTrigger>
-                </TooltipTrigger>
-                <TooltipContent side="top" className="text-xs">Find another reaction</TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
             <PopoverContent
               className="w-full p-0 border-0"
               align="center"
@@ -1993,27 +1983,29 @@ function MessageItem({
               <DropdownMenuLabel>Actions</DropdownMenuLabel>
               <DropdownMenuGroup>
                 <DropdownMenuItem
-                  onClick={() => { navigator.clipboard.writeText(message.content); toast({ title: "Copied to clipboard" }); }}
+                  onClick={() => {
+                    navigator.clipboard.writeText(message.content);
+                    toast({ title: "Copied to clipboard" });
+                  }}
                 >
                   <Copy className="h-4 w-4 mr-2 text-gray-400" />
                   <span className="flex-1">Copy text</span>
-                  <kbd className="ml-auto text-[10px] font-medium text-gray-400 bg-gray-100 rounded px-1.5 py-0.5">C</kbd>
+                  <kbd className="ml-auto text-[10px] font-medium text-gray-400 bg-gray-100 rounded px-1.5 py-0.5">
+                    C
+                  </kbd>
                 </DropdownMenuItem>
-                {channelCan('chat_pin_messages') && (
-                  <DropdownMenuItem
-                    onClick={handlePinMessage}
-                    disabled={pinLoading}
-                  >
+                {channelCan("chat_pin_messages") && (
+                  <DropdownMenuItem onClick={handlePinMessage} disabled={pinLoading}>
                     <Pin className="h-4 w-4 mr-2 text-gray-400" />
                     {isPinned ? "Unpin message" : "Pin message"}
                   </DropdownMenuItem>
                 )}
-                <DropdownMenuItem
-                  onClick={() => onCreateTask?.(message)}
-                >
+                <DropdownMenuItem onClick={() => onCreateTask?.(message)}>
                   <ListTodo className="h-4 w-4 mr-2 text-gray-400" />
                   <span className="flex-1">Create task</span>
-                  <kbd className="ml-auto text-[10px] font-medium text-gray-400 bg-gray-100 rounded px-1.5 py-0.5">T</kbd>
+                  <kbd className="ml-auto text-[10px] font-medium text-gray-400 bg-gray-100 rounded px-1.5 py-0.5">
+                    T
+                  </kbd>
                 </DropdownMenuItem>
                 {isAttachment && (
                   <>
@@ -2050,17 +2042,14 @@ function MessageItem({
                       </>
                     )}
                     {!attachmentUrl && (
-                      <DropdownMenuItem
-                        disabled
-                        className="text-muted-foreground"
-                      >
+                      <DropdownMenuItem disabled className="text-muted-foreground">
                         <FolderOpen className="h-4 w-4 mr-2 text-gray-400" />
                         Loading attachment...
                       </DropdownMenuItem>
                     )}
                   </>
                 )}
-                {(isOwnMessage || channelCan('chat_delete_any_message')) && (
+                {(isOwnMessage || channelCan("chat_delete_any_message")) && (
                   <>
                     <DropdownMenuSeparator />
                     <DropdownMenuGroup>
@@ -2070,7 +2059,9 @@ function MessageItem({
                           Edit message
                         </DropdownMenuItem>
                       )}
-                      {(isOwnMessage ? channelCan('chat_delete_own_messages') : channelCan('chat_delete_any_message')) && (
+                      {(isOwnMessage
+                        ? channelCan("chat_delete_own_messages")
+                        : channelCan("chat_delete_any_message")) && (
                         <DropdownMenuItem
                           onClick={() => onDelete(message.id)}
                           className="text-red-600 focus:text-red-600 focus:bg-red-50"
@@ -2082,6 +2073,7 @@ function MessageItem({
                     </DropdownMenuGroup>
                   </>
                 )}
+              </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
