@@ -59,8 +59,8 @@ export default function MembersOverviewPage() {
     return email.substring(0, 2).toUpperCase();
   }
 
-  const memberCount = (totals as any).members ?? (totals.admins + totals.freelancers);
-  const totalMembers = memberCount + totals.guests;
+  const seatCount = totals.members;
+  const totalMembers = seatCount;
 
   function getTierBadge(tier: string, isOwner: boolean) {
     if (isOwner) {
@@ -155,7 +155,7 @@ export default function MembersOverviewPage() {
           <h2 className="text-xs font-medium text-gray-400 uppercase tracking-wider">Your projects</h2>
           {totalMembers > 0 && (
             <div className="flex items-center gap-3 text-xs text-gray-400">
-              <span><span className="font-medium text-gray-600">{memberCount}</span> members</span>
+              <span><span className="font-medium text-gray-600">{seatCount}</span> members</span>
               <span><span className="font-medium text-gray-600">{totals.guests}</span> guests</span>
             </div>
           )}

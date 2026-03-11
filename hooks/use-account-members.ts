@@ -32,13 +32,13 @@ export interface MembershipProject {
 export interface AccountMembersResult {
   ownedProjects: ProjectGroup[];
   memberProjects: MembershipProject[];
-  totals: { admins: number; freelancers: number; guests: number };
+  totals: { admins: number; freelancers: number; guests: number; members: number };
 }
 
 const emptyResult: AccountMembersResult = {
   ownedProjects: [],
   memberProjects: [],
-  totals: { admins: 0, freelancers: 0, guests: 0 },
+  totals: { admins: 0, freelancers: 0, guests: 0, members: 0 },
 };
 
 export function useAccountMembers() {
@@ -184,6 +184,12 @@ export function useAccountMembers() {
           }
         }
 
+        const uniqueMembers = new Set<string>([
+          ...uniqueAdmins,
+          ...uniqueFreelancers,
+          ...uniqueGuests,
+        ]);
+
         return {
           ownedProjects: projectGroups,
           memberProjects: memberProjectsList,
@@ -191,6 +197,7 @@ export function useAccountMembers() {
             admins: uniqueAdmins.size,
             freelancers: uniqueFreelancers.size,
             guests: uniqueGuests.size,
+            members: uniqueMembers.size,
           },
         };
       } catch (error) {

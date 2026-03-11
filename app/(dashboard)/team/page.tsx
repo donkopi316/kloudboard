@@ -10,7 +10,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Loader2, UserPlus, Crown, Trash2, Clock, Users, Mail, UserCheck } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { ProjectMember, ProjectInvitation } from "@/lib/types/team.types";
-import { InviteMemberDialog } from "@/components/team/invite-member-dialog";
+import { InviteMemberDialog, FREE_WORKSPACE_SEAT_LIMIT } from "@/components/team/invite-member-dialog";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { useAuth } from "@/contexts/auth-context";
 import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
@@ -234,6 +234,16 @@ export default function TeamPage() {
 
   const isOwner = permissions.is_owner;
   const canManageTeam = permissions.can_manage_team || isOwner;
+  const seatLimit = FREE_WORKSPACE_SEAT_LIMIT;
+  const billableSeatCount = members.filter((m) => !m.is_owner).length;
+  const billablePendingInvites = invitations.filter(
+    (invitation) => invitation.status === "pending",
+  ).length;
+  const isSeatLimitReached = billableSeatCount >= seatLimit;
+  const isSeatReservedByPendingInvite =
+    !isSeatLimitReached &&
+    billableSeatCount === seatLimit - 1 &&
+    billablePendingInvites > 0;
 
   return (
     <PageLayout>
@@ -461,6 +471,9 @@ export default function TeamPage() {
           onInviteSent={() => loadTeamData(currentProjectId)}
           open={inviteDialogOpen}
           onOpenChange={setInviteDialogOpen}
+          maxSeatsReached={isSeatLimitReached}
+          maxSeats={seatLimit}
+          {...({ seatReservedByPendingInvite: isSeatReservedByPendingInvite } as any)}
         />
       )}
     </PageLayout>

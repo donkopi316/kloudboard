@@ -30,7 +30,7 @@ import { Loader2, Trash2, ChevronRight, ChevronDown, DollarSign, Users, Briefcas
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { ProjectMember, ProjectInvitation } from "@/lib/types/team.types";
-import { InviteMemberDialog } from "@/components/team/invite-member-dialog";
+import { InviteMemberDialog, FREE_WORKSPACE_SEAT_LIMIT } from "@/components/team/invite-member-dialog";
 import { TemplateManagementDialog } from "@/components/team/template-management-dialog";
 import { PermissionEditor, DEFAULT_CHANNEL_PERMS } from "@/components/permissions/permission-editor";
 import { normalizeChannelPermissions } from "@/lib/permissions/chat-channel-permissions";
@@ -249,6 +249,17 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
   const [newRuleEndsMode, setNewRuleEndsMode] = useState<"never" | "on_date" | "after_count">("never");
   const [newRuleEndDate, setNewRuleEndDate] = useState<Date | undefined>(undefined);
   const [newRuleEndAfterCount, setNewRuleEndAfterCount] = useState(13);
+
+  const seatLimit = FREE_WORKSPACE_SEAT_LIMIT;
+  const billableSeatCount = members.filter((m) => !m.is_owner).length;
+  const billablePendingInvites = invitations.filter(
+    (invitation) => invitation.status === "pending",
+  ).length;
+  const isSeatLimitReached = billableSeatCount >= seatLimit;
+  const isSeatReservedByPendingInvite =
+    !isSeatLimitReached &&
+    billableSeatCount === seatLimit - 1 &&
+    billablePendingInvites > 0;
   const [scheduleDropdownOpen, setScheduleDropdownOpen] = useState(false);
   const [unitDropdownOpen, setUnitDropdownOpen] = useState(false);
   const [monthModeDropdownOpen, setMonthModeDropdownOpen] = useState(false);
@@ -914,6 +925,9 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
               <InviteMemberDialog
                 projectId={projectId}
                 onInviteSent={loadTeamData}
+                maxSeatsReached={isSeatLimitReached}
+                maxSeats={seatLimit}
+                {...({ seatReservedByPendingInvite: isSeatReservedByPendingInvite } as any)}
               />
             )}
           </div>
