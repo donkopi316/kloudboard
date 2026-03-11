@@ -168,7 +168,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
         }
       }
 
-      // 2) Documents shared with or by the user via document_shares
+      // 2) Documents explicitly shared with or by the user via document_shares
       const userEmailLower =
         user.email && typeof user.email === "string"
           ? String(user.email).toLowerCase()
@@ -192,6 +192,23 @@ export async function GET(request: NextRequest, context: RouteContext) {
           (userEmailLower && rowEmailLower === userEmailLower)
         ) {
           docIds.add(row.document_id as string);
+        }
+      });
+
+      // 3) Documents shared via link / project-wide (share_mode)
+      //    These should also surface in the "Shared" view, even if there is
+      //    no individual row in document_shares for the current user.
+      const { data: shareModeDocs } = await serviceClient
+        .from("drive_files")
+        .select("id, share_mode")
+        .eq("project_id", projectId)
+        .eq("type", "doc")
+        .eq("trashed", false)
+        .in("share_mode", ["project", "public"] as any);
+
+      (shareModeDocs || []).forEach((file: any) => {
+        if (file?.id) {
+          docIds.add(file.id as string);
         }
       });
 

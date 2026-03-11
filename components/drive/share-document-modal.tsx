@@ -39,6 +39,8 @@ interface ShareDocumentModalProps {
   documentId: string;
   documentName: string;
   projectId: string;
+  /** When false, only "People with access" is shown (read-only). Share button should be hidden for non-owners. */
+  canManageShare?: boolean;
 }
 
 interface ProjectMember {
@@ -71,6 +73,7 @@ export function ShareDocumentModal({
   documentId,
   documentName,
   projectId,
+  canManageShare = true,
 }: ShareDocumentModalProps) {
   const [shareMode, setShareMode] = useState<ShareMode>("private");
   const [shareToken, setShareToken] = useState<string | null>(null);
@@ -463,111 +466,113 @@ export function ShareDocumentModal({
           </div>
         ) : (
           <div className="min-w-0">
-            {/* Add people input */}
-            <div className="px-6 pb-4">
-              <div className="relative">
-                <Input
-                  ref={searchInputRef}
-                  value={memberSearch}
-                  onChange={(e) => {
-                    setMemberSearch(e.target.value);
-                    setMemberDropdownOpen(true);
-                  }}
-                  onFocus={() => setMemberDropdownOpen(true)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      if (canSubmitInvite) {
-                        addShareByEmail(memberSearch.trim());
-                      } else if (filteredMembers.length === 1) {
-                        addShareByMember(filteredMembers[0]);
-                      }
-                    }
-                    if (e.key === "Escape") {
-                      setMemberDropdownOpen(false);
-                    }
-                  }}
-                  placeholder="Add people or enter email..."
-                  className="h-10 text-sm border-[#E4E7EB] rounded-lg pr-8"
-                />
-                {memberSearch && (
-                  <button
-                    type="button"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                    onClick={() => {
-                      setMemberSearch("");
-                      setMemberDropdownOpen(false);
+            {/* Add people input — owner only */}
+            {canManageShare && (
+              <div className="px-6 pb-4">
+                <div className="relative">
+                  <Input
+                    ref={searchInputRef}
+                    value={memberSearch}
+                    onChange={(e) => {
+                      setMemberSearch(e.target.value);
+                      setMemberDropdownOpen(true);
                     }}
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                )}
+                    onFocus={() => setMemberDropdownOpen(true)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        if (canSubmitInvite) {
+                          addShareByEmail(memberSearch.trim());
+                        } else if (filteredMembers.length === 1) {
+                          addShareByMember(filteredMembers[0]);
+                        }
+                      }
+                      if (e.key === "Escape") {
+                        setMemberDropdownOpen(false);
+                      }
+                    }}
+                    placeholder="Add people or enter email..."
+                    className="h-10 text-sm border-[#E4E7EB] rounded-lg pr-8"
+                  />
+                  {memberSearch && (
+                    <button
+                      type="button"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      onClick={() => {
+                        setMemberSearch("");
+                        setMemberDropdownOpen(false);
+                      }}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
 
-                {/* Dropdown */}
-                {memberDropdownOpen && (
-                  <div
-                    ref={dropdownRef}
-                    className="absolute z-50 top-full left-0 right-0 mt-1 bg-white border border-[#E4E7EB] rounded-lg shadow-lg max-h-52 overflow-y-auto"
-                  >
-                    {showInviteOption && (
-                      <button
-                        type="button"
-                        className={`w-full flex items-center gap-3 px-3 py-2.5 transition-colors text-left ${canSubmitInvite ? "hover:bg-gray-50" : "opacity-60 cursor-default"}`}
-                        onClick={() => canSubmitInvite && addShareByEmail(memberSearch.trim())}
-                        disabled={saving || !canSubmitInvite}
-                      >
-                        <div className="h-8 w-8 rounded-full bg-blue-50 flex items-center justify-center shrink-0">
-                          <UserPlus className="h-4 w-4 text-blue-500" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="text-sm font-medium text-gray-700 truncate">
-                            Invite {memberSearch.trim()}
+                  {/* Dropdown */}
+                  {memberDropdownOpen && (
+                    <div
+                      ref={dropdownRef}
+                      className="absolute z-50 top-full left-0 right-0 mt-1 bg-white border border-[#E4E7EB] rounded-lg shadow-lg max-h-52 overflow-y-auto"
+                    >
+                      {showInviteOption && (
+                        <button
+                          type="button"
+                          className={`w-full flex items-center gap-3 px-3 py-2.5 transition-colors text-left ${canSubmitInvite ? "hover:bg-gray-50" : "opacity-60 cursor-default"}`}
+                          onClick={() => canSubmitInvite && addShareByEmail(memberSearch.trim())}
+                          disabled={saving || !canSubmitInvite}
+                        >
+                          <div className="h-8 w-8 rounded-full bg-blue-50 flex items-center justify-center shrink-0">
+                            <UserPlus className="h-4 w-4 text-blue-500" />
                           </div>
-                          <div className="text-xs text-gray-400">
-                            Send email invitation
-                          </div>
-                        </div>
-                      </button>
-                    )}
-
-                    {filteredMembers.map((member) => (
-                      <button
-                        key={member.user_id}
-                        type="button"
-                        className={`w-full flex items-center gap-3 px-3 py-2.5 hover:bg-gray-50 transition-colors text-left ${showInviteOption ? "border-t border-[#E4E7EB]" : ""}`}
-                        onClick={() => addShareByMember(member)}
-                        disabled={saving}
-                      >
-                        <Avatar className="h-8 w-8 shrink-0">
-                          <AvatarImage src={member.avatar_url} />
-                          <AvatarFallback className="text-xs bg-gray-100 text-gray-500">
-                            {getUserInitials(member)}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="min-w-0 flex-1">
-                          <div className="text-sm font-medium text-gray-700 truncate">
-                            {member.full_name || member.email}
-                          </div>
-                          {member.full_name && (
-                            <div className="text-xs text-gray-400 truncate">
-                              {member.email}
+                          <div className="min-w-0 flex-1">
+                            <div className="text-sm font-medium text-gray-700 truncate">
+                              Invite {memberSearch.trim()}
                             </div>
-                          )}
-                        </div>
-                      </button>
-                    ))}
+                            <div className="text-xs text-gray-400">
+                              Send email invitation
+                            </div>
+                          </div>
+                        </button>
+                      )}
 
-                    {filteredMembers.length === 0 && !showInviteOption && (
-                      <div className="px-3 py-4 text-sm text-gray-400 text-center">
-                        {memberSearch.trim()
-                          ? "No matching members — enter a full email to invite externally"
-                          : "All project members already have access"}
-                      </div>
-                    )}
-                  </div>
-                )}
+                      {filteredMembers.map((member) => (
+                        <button
+                          key={member.user_id}
+                          type="button"
+                          className={`w-full flex items-center gap-3 px-3 py-2.5 hover:bg-gray-50 transition-colors text-left ${showInviteOption ? "border-t border-[#E4E7EB]" : ""}`}
+                          onClick={() => addShareByMember(member)}
+                          disabled={saving}
+                        >
+                          <Avatar className="h-8 w-8 shrink-0">
+                            <AvatarImage src={member.avatar_url} />
+                            <AvatarFallback className="text-xs bg-gray-100 text-gray-500">
+                              {getUserInitials(member)}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-sm font-medium text-gray-700 truncate">
+                              {member.full_name || member.email}
+                            </div>
+                            {member.full_name && (
+                              <div className="text-xs text-gray-400 truncate">
+                                {member.email}
+                              </div>
+                            )}
+                          </div>
+                        </button>
+                      ))}
+
+                      {filteredMembers.length === 0 && !showInviteOption && (
+                        <div className="px-3 py-4 text-sm text-gray-400 text-center">
+                          {memberSearch.trim()
+                            ? "No matching members — enter a full email to invite externally"
+                            : "All project members already have access"}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* People with access */}
             <div className="px-6 pb-3">
@@ -619,41 +624,47 @@ export function ShareDocumentModal({
                         </div>
                       )}
                     </div>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button className="flex items-center gap-1 text-xs text-gray-600 hover:text-gray-900 rounded px-2 py-1 hover:bg-gray-100 transition-colors shrink-0">
-                          {getSharePermissionLabel(share)}
-                          <ChevronDown className="h-3 w-3" />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="min-w-[140px]">
-                        <DropdownMenuItem
-                          onSelect={() => updateSharePermission(share.id, "view")}
-                          className={!share.can_edit && !share.can_comment ? "font-medium" : ""}
-                        >
-                          Viewer
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onSelect={() => updateSharePermission(share.id, "comment")}
-                          className={!share.can_edit && share.can_comment ? "font-medium" : ""}
-                        >
-                          Commenter
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onSelect={() => updateSharePermission(share.id, "edit")}
-                          className={share.can_edit ? "font-medium" : ""}
-                        >
-                          Editor
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          onSelect={() => removeShare(share)}
-                          className="text-red-600 focus:text-red-600"
-                        >
-                          Remove access
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    {canManageShare ? (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button className="flex items-center gap-1 text-xs text-gray-600 hover:text-gray-900 rounded px-2 py-1 hover:bg-gray-100 transition-colors shrink-0">
+                            {getSharePermissionLabel(share)}
+                            <ChevronDown className="h-3 w-3" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="min-w-[140px]">
+                          <DropdownMenuItem
+                            onSelect={() => updateSharePermission(share.id, "view")}
+                            className={!share.can_edit && !share.can_comment ? "font-medium" : ""}
+                          >
+                            Viewer
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => updateSharePermission(share.id, "comment")}
+                            className={!share.can_edit && share.can_comment ? "font-medium" : ""}
+                          >
+                            Commenter
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => updateSharePermission(share.id, "edit")}
+                            className={share.can_edit ? "font-medium" : ""}
+                          >
+                            Editor
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onSelect={() => removeShare(share)}
+                            className="text-red-600 focus:text-red-600"
+                          >
+                            Remove access
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    ) : (
+                      <span className="text-xs text-gray-500 shrink-0">
+                        {getSharePermissionLabel(share)}
+                      </span>
+                    )}
                   </div>
                 ))}
 
@@ -665,58 +676,60 @@ export function ShareDocumentModal({
               </div>
             </div>
 
-            {/* General access */}
-            <div className="px-6 py-3 border-t border-[#E4E7EB]">
-              <p className="text-xs font-medium text-gray-500 mb-2">General access</p>
-              <div className="flex items-start gap-3">
-                <div className={`h-9 w-9 rounded-full ${getAccessIconBg()} flex items-center justify-center shrink-0 mt-0.5`}>
-                  {getAccessIcon()}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        className="flex items-center gap-1 text-sm font-medium text-gray-700 hover:text-gray-900 rounded px-1 -ml-1 py-0.5 hover:bg-gray-100 transition-colors"
-                        disabled={saving}
-                      >
-                        {getAccessLabel()}
-                        <ChevronDown className="h-3.5 w-3.5" />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start" className="min-w-[200px]">
-                      <DropdownMenuItem onSelect={() => updateShareMode("private")}>
-                        <Lock className="h-4 w-4 mr-2 text-gray-400" />
-                        <div>
-                          <div className={`text-sm ${displayMode === "private" ? "font-medium" : ""}`}>Private</div>
-                          <div className="text-xs text-gray-400">Only people with access</div>
-                        </div>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => updateShareMode("project")}>
-                        <Users className="h-4 w-4 mr-2 text-blue-500" />
-                        <div>
-                          <div className={`text-sm ${displayMode === "project" ? "font-medium" : ""}`}>Project members</div>
-                          <div className="text-xs text-gray-400">Anyone in this project</div>
-                        </div>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => updateShareMode("public")}>
-                        <Globe className="h-4 w-4 mr-2 text-green-500" />
-                        <div>
-                          <div className={`text-sm ${displayMode === "public" ? "font-medium" : ""}`}>Anyone with the link</div>
-                          <div className="text-xs text-gray-400">Anyone on the internet</div>
-                        </div>
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                  <p className="text-xs text-gray-400 mt-0.5 ml-1">{getAccessDescription()}</p>
+            {/* General access — owner only */}
+            {canManageShare && (
+              <div className="px-6 py-3 border-t border-[#E4E7EB]">
+                <p className="text-xs font-medium text-gray-500 mb-2">General access</p>
+                <div className="flex items-start gap-3">
+                  <div className={`h-9 w-9 rounded-full ${getAccessIconBg()} flex items-center justify-center shrink-0 mt-0.5`}>
+                    {getAccessIcon()}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          className="flex items-center gap-1 text-sm font-medium text-gray-700 hover:text-gray-900 rounded px-1 -ml-1 py-0.5 hover:bg-gray-100 transition-colors"
+                          disabled={saving}
+                        >
+                          {getAccessLabel()}
+                          <ChevronDown className="h-3.5 w-3.5" />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start" className="min-w-[200px]">
+                        <DropdownMenuItem onSelect={() => updateShareMode("private")}>
+                          <Lock className="h-4 w-4 mr-2 text-gray-400" />
+                          <div>
+                            <div className={`text-sm ${displayMode === "private" ? "font-medium" : ""}`}>Private</div>
+                            <div className="text-xs text-gray-400">Only people with access</div>
+                          </div>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => updateShareMode("project")}>
+                          <Users className="h-4 w-4 mr-2 text-blue-500" />
+                          <div>
+                            <div className={`text-sm ${displayMode === "project" ? "font-medium" : ""}`}>Project members</div>
+                            <div className="text-xs text-gray-400">Anyone in this project</div>
+                          </div>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => updateShareMode("public")}>
+                          <Globe className="h-4 w-4 mr-2 text-green-500" />
+                          <div>
+                            <div className={`text-sm ${displayMode === "public" ? "font-medium" : ""}`}>Anyone with the link</div>
+                            <div className="text-xs text-gray-400">Anyone on the internet</div>
+                          </div>
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                    <p className="text-xs text-gray-400 mt-0.5 ml-1">{getAccessDescription()}</p>
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
           </div>
         )}
 
         {/* Footer */}
         <div className="px-6 py-3 border-t border-[#E4E7EB] flex items-center gap-2 min-w-0">
-          {hasShareLink && (
+          {canManageShare && hasShareLink && (
             <>
               <Button
                 type="button"

@@ -56,6 +56,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth-context";
+import { cn } from "@/lib/utils";
 import { useSidebar } from "@/contexts/sidebar-context";
 import { ClientOnly } from "@/components/ui/client-only";
 import { GlobalInbox } from "@/components/notifications/global-inbox";
@@ -74,6 +75,7 @@ interface DriveFile {
   project_id: string;
   mime_type: string;
   updated_at: string;
+  uploaded_by?: string;
 }
 
 export default function DocumentPage() {
@@ -527,6 +529,10 @@ export default function DocumentPage() {
 
   const hasUnsavedChanges = saveStatus === "pending" || saveStatus === "saving" || saveStatus === "error";
 
+  const isDocumentOwner = Boolean(
+    file && authUser?.id && file.uploaded_by && file.uploaded_by === authUser.id
+  );
+
   const navigateWithGuard = useCallback((href: string) => {
     if (hasUnsavedChanges) {
       setPendingNavigation(href);
@@ -614,7 +620,7 @@ export default function DocumentPage() {
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="shrink-0 text-muted-foreground">
                 <path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
               </svg>
-              {isEditing ? (
+              {isEditing && isDocumentOwner ? (
                 <Input
                   value={documentName}
                   onChange={(e) => setDocumentName(e.target.value)}
@@ -630,12 +636,18 @@ export default function DocumentPage() {
                   autoFocus
                 />
               ) : (
-                <button
-                  onClick={() => setIsEditing(true)}
-                  className="text-foreground font-medium hover:bg-gray-100 px-1.5 -mx-0.5 rounded transition-colors truncate max-w-sm"
+                <span
+                  className={cn(
+                    "text-foreground font-medium truncate max-w-sm block",
+                    isDocumentOwner && "cursor-pointer hover:bg-gray-100 px-1.5 -mx-0.5 rounded transition-colors"
+                  )}
+                  onClick={() => isDocumentOwner && setIsEditing(true)}
+                  onKeyDown={(e) => isDocumentOwner && e.key === "Enter" && setIsEditing(true)}
+                  role={isDocumentOwner ? "button" : undefined}
+                  tabIndex={isDocumentOwner ? 0 : undefined}
                 >
                   {documentName}
-                </button>
+                </span>
               )}
             </nav>
 
@@ -656,14 +668,16 @@ export default function DocumentPage() {
               <MessageSquareText className="h-4 w-4" />
             </Button>
 
-            <Button
-              size="sm"
-              className="gap-1.5 h-8 text-xs bg-gray-900 text-white hover:bg-gray-800 rounded-lg"
-              onClick={() => setShareModalOpen(true)}
-            >
-              <Share2 className="h-3.5 w-3.5" />
-              Share
-            </Button>
+            {isDocumentOwner && (
+              <Button
+                size="sm"
+                className="gap-1.5 h-8 text-xs bg-gray-900 text-white hover:bg-gray-800 rounded-lg"
+                onClick={() => setShareModalOpen(true)}
+              >
+                <Share2 className="h-3.5 w-3.5" />
+                Share
+              </Button>
+            )}
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -688,17 +702,21 @@ export default function DocumentPage() {
                   <FileDown className="h-4 w-4 mr-2" />
                   Download as Word
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setIsEditing(true)}>
-                  <Pencil className="h-4 w-4 mr-2" />
-                  Rename
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => setDeleteDialogOpen(true)}
-                  className="text-red-600 focus:text-red-600 focus:bg-red-50"
-                >
-                  <Trash2 className="h-4 w-4 mr-2" />
-                  Delete document
-                </DropdownMenuItem>
+                {isDocumentOwner && (
+                  <>
+                    <DropdownMenuItem onClick={() => setIsEditing(true)}>
+                      <Pencil className="h-4 w-4 mr-2" />
+                      Rename
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => setDeleteDialogOpen(true)}
+                      className="text-red-600 focus:text-red-600 focus:bg-red-50"
+                    >
+                      <Trash2 className="h-4 w-4 mr-2" />
+                      Delete document
+                    </DropdownMenuItem>
+                  </>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
 
@@ -735,6 +753,7 @@ export default function DocumentPage() {
                 activeTabId={activeTabId}
                 headings={headings}
                 canDeleteTab={totalTabCount > 1}
+                canManageTabs={isDocumentOwner}
                 onSelectTab={handleSelectTab}
                 onAddTab={handleAddTab}
                 onAddSubtab={handleAddSubtab}
@@ -764,6 +783,7 @@ export default function DocumentPage() {
         documentId={fileId}
         documentName={documentName}
         projectId={projectId}
+        canManageShare={isDocumentOwner}
       />
 
       {savingOverlayOpen && (

@@ -243,7 +243,16 @@ export function CommentBubble({
 
       if (!response.ok) throw new Error("Failed to save comment");
 
-      const savedComment = await response.json();
+      const json = await response.json();
+      const row = json?.data ?? json;
+      const commentForCard = {
+        ...row,
+        user: row?.user ?? {
+          user_id: row?.user_id ?? "",
+          full_name: row?.user?.full_name,
+          avatar_url: row?.user?.avatar_url,
+        },
+      };
 
       // Clear preview before applying permanent mark
       clearSelectionPreview();
@@ -262,7 +271,7 @@ export function CommentBubble({
           `[data-comment-id="${markId}"]`
         ) as HTMLElement;
         if (highlightElement && onCommentCreated) {
-          onCommentCreated(savedComment, highlightElement);
+          onCommentCreated(commentForCard, highlightElement);
         }
       }, 50);
 
