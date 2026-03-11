@@ -740,6 +740,10 @@ function MembersPermissionsSubTab({
   updateMemberPermission: (userId: string, key: ChannelPermissionKey, value: boolean) => Promise<void>;
   updateMemberPermissions: (userId: string, permissions: ChannelMemberPermissions) => Promise<void>;
 }) {
+  const { toast } = useToast();
+  const [pendingByUser, setPendingByUser] = useState<Record<string, ChannelMemberPermissions>>({});
+  const [savingUserId, setSavingUserId] = useState<string | null>(null);
+
   // Default to first non-owner member, or first member
   const firstNonOwner = channelMembers.find(m => !m.is_owner);
   const [selectedUserId, setSelectedUserId] = useState<string>(
@@ -749,6 +753,57 @@ function MembersPermissionsSubTab({
   const selectedMember = channelMembers.find(m => m.user_id === selectedUserId);
   const isMemberOwner = selectedMember?.is_owner;
   const memberRow = memberOverrides.find(o => o.user_id === selectedUserId);
+
+  // Reset pending edits when the members or overrides change
+  useEffect(() => {
+    setPendingByUser({});
+  }, [channelMembers, memberOverrides, channelDefaults]);
+
+  const getWorkingPermissions = (userId: string): ChannelMemberPermissions => {
+    const base = memberOverrides.find(o => o.user_id === userId)?.permissions || {};
+    const pending = pendingByUser[userId];
+    return pending ? { ...base, ...pending } : { ...base };
+  };
+
+  const arePermissionsEqual = (
+    a: ChannelMemberPermissions,
+    b: ChannelMemberPermissions
+  ): boolean => {
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    for (const key of keys) {
+      if ((a as any)[key] !== (b as any)[key]) return false;
+    }
+    return true;
+  };
+
+  const workingPermsForSelected = selectedUserId
+    ? getWorkingPermissions(selectedUserId)
+    : {};
+
+  const originalPermsForSelected = memberRow?.permissions || {};
+  const isDirtyForSelected =
+    !!selectedUserId &&
+    !arePermissionsEqual(workingPermsForSelected, originalPermsForSelected);
+
+  const handleSaveForSelected = async () => {
+    if (!selectedUserId || !isDirtyForSelected) return;
+    const pending = workingPermsForSelected;
+    setSavingUserId(selectedUserId);
+    try {
+      await updateMemberPermissions(selectedUserId, pending);
+      setPendingByUser(prev => {
+        const next = { ...prev };
+        delete next[selectedUserId];
+        return next;
+      });
+      toast({
+        title: "Permissions saved",
+        description: "Channel permissions have been updated.",
+      });
+    } finally {
+      setSavingUserId(current => (current === selectedUserId ? null : current));
+    }
+  };
 
   return (
     <div>
@@ -808,7 +863,7 @@ function MembersPermissionsSubTab({
         ) : (
           <div className="space-y-3">
             {CHANNEL_PERMISSION_GROUPS.map((group) => {
-              const memberPerms = memberRow?.permissions || {};
+              const memberPerms = workingPermsForSelected;
               const allChecked = group.keys.every((key) => {
                 const hasExplicit = key in memberPerms;
                 return hasExplicit ? !!memberPerms[key] : (channelDefaults?.[key] ?? globalCan(key));
@@ -829,11 +884,14 @@ function MembersPermissionsSubTab({
                       <button
                         type="button"
                         onClick={() => {
-                          const updates: ChannelMemberPermissions = { ...(memberRow?.permissions || {}) };
-                          for (const key of group.keys) {
-                            updates[key] = true;
-                          }
-                          updateMemberPermissions(selectedUserId, updates);
+                          setPendingByUser(prev => {
+                            const base = getWorkingPermissions(selectedUserId);
+                            const updates: ChannelMemberPermissions = { ...base };
+                            for (const key of group.keys) {
+                              updates[key] = true;
+                            }
+                            return { ...prev, [selectedUserId]: updates };
+                          });
                         }}
                         className={cn(
                           "hover:underline font-medium",
@@ -847,11 +905,14 @@ function MembersPermissionsSubTab({
                       <button
                         type="button"
                         onClick={() => {
-                          const updates: ChannelMemberPermissions = { ...(memberRow?.permissions || {}) };
-                          for (const key of group.keys) {
-                            updates[key] = false;
-                          }
-                          updateMemberPermissions(selectedUserId, updates);
+                          setPendingByUser(prev => {
+                            const base = getWorkingPermissions(selectedUserId);
+                            const updates: ChannelMemberPermissions = { ...base };
+                            for (const key of group.keys) {
+                              updates[key] = false;
+                            }
+                            return { ...prev, [selectedUserId]: updates };
+                          });
                         }}
                         className={cn(
                           "hover:underline",
@@ -890,7 +951,14 @@ function MembersPermissionsSubTab({
                             <Checkbox
                               checked={currentValue}
                               onCheckedChange={(checked) => {
-                                updateMemberPermission(selectedUserId, key, checked === true);
+                                setPendingByUser(prev => {
+                                  const base = getWorkingPermissions(selectedUserId);
+                                  const updates: ChannelMemberPermissions = {
+                                    ...base,
+                                    [key]: checked === true,
+                                  };
+                                  return { ...prev, [selectedUserId]: updates };
+                                });
                               }}
                               className="h-3.5 w-3.5 shrink-0"
                             />
@@ -918,6 +986,19 @@ function MembersPermissionsSubTab({
                 </div>
               );
             })}
+            <div className="flex justify-end pt-2">
+              <Button
+                size="sm"
+                className="h-8 px-3 rounded-lg bg-black text-white hover:bg-black/90 disabled:bg-black/40 disabled:text-white/70"
+                disabled={!isDirtyForSelected || savingUserId === selectedUserId}
+                onClick={handleSaveForSelected}
+              >
+                {savingUserId === selectedUserId && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />
+                )}
+                Save Changes
+              </Button>
+            </div>
           </div>
         )}
       </div>

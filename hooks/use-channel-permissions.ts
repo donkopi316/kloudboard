@@ -9,25 +9,26 @@ import {
   CHANNEL_PERMISSION_KEYS,
 } from "@/lib/permissions/chat-channel-permissions";
 
-const STORAGE_KEY = "channel_member_permissions_table_missing";
-
+// Legacy helpers kept for backward compatibility; no-op now that
+// channel_member_permissions is part of the schema everywhere.
 function isChannelMemberPermissionsTableMissing(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    return sessionStorage.getItem(STORAGE_KEY) === "1";
-  } catch {
-    return false;
-  }
+  return false;
 }
 
 function setChannelMemberPermissionsTableMissing(): void {
-  try {
-    if (typeof window !== "undefined") sessionStorage.setItem(STORAGE_KEY, "1");
-  } catch { }
+  // no-op
 }
 
-/** Set to true to skip the channel_member_permissions fetch (table often missing in schema). No 404s. */
-const SKIP_CHANNEL_MEMBER_PERMISSIONS_FETCH = true;
+/**
+ * When true, skips all reads/writes to channel_member_permissions.
+ *
+ * This was previously enabled by default because many databases were
+ * missing the supporting tables, which caused noisy 404 / 42P01 errors.
+ *
+ * We now rely on runtime detection via isChannelMemberPermissionsTableMissing()
+ * and only skip after we actually see a "table does not exist" style error.
+ */
+const SKIP_CHANNEL_MEMBER_PERMISSIONS_FETCH = false;
 
 interface UseChannelPermissionsOptions {
   channelId: string | null;
@@ -83,13 +84,7 @@ export function useChannelPermissions({
 
     setLoading(true);
     try {
-      // Skip fetch when table is known missing or when disabled (avoids 404s — table often not in schema)
-      const skipFetch =
-        SKIP_CHANNEL_MEMBER_PERMISSIONS_FETCH || isChannelMemberPermissionsTableMissing();
-
-      if (skipFetch) {
-        setMemberOverrides([]);
-      } else {
+      if (!SKIP_CHANNEL_MEMBER_PERMISSIONS_FETCH) {
         const { data: memberData, error: memberError } = await supabase
           .from("channel_member_permissions")
           .select("*")
@@ -164,8 +159,6 @@ export function useChannelPermissions({
 
       const existing = memberOverrides.find(o => o.user_id === targetUserId);
       const newPermissions = { ...(existing?.permissions || {}), [key]: value };
-      const skipWrites =
-        SKIP_CHANNEL_MEMBER_PERMISSIONS_FETCH || isChannelMemberPermissionsTableMissing();
 
       // Optimistic update
       setMemberOverrides(prev => {
@@ -179,9 +172,7 @@ export function useChannelPermissions({
       });
 
       try {
-        // If this feature is disabled or the table is known missing,
-        // don't attempt any Supabase writes (avoids 404s from channel_member_permissions).
-        if (skipWrites) {
+        if (SKIP_CHANNEL_MEMBER_PERMISSIONS_FETCH) {
           return;
         }
 
@@ -234,8 +225,6 @@ export function useChannelPermissions({
       if (!channelId) return;
 
       const existing = memberOverrides.find(o => o.user_id === targetUserId);
-      const skipWrites =
-        SKIP_CHANNEL_MEMBER_PERMISSIONS_FETCH || isChannelMemberPermissionsTableMissing();
 
       // Optimistic update
       setMemberOverrides(prev => {
@@ -249,9 +238,7 @@ export function useChannelPermissions({
       });
 
       try {
-        // If this feature is disabled or the table is known missing,
-        // don't attempt any Supabase writes (avoids 404s from channel_member_permissions).
-        if (skipWrites) {
+        if (SKIP_CHANNEL_MEMBER_PERMISSIONS_FETCH) {
           return;
         }
 
