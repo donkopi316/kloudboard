@@ -507,7 +507,7 @@ export function RoomView({
       )
       .subscribe((status) => {
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          console.error("Message subscription error - status:", status);
+          console.warn("Message subscription issue - status:", status);
           toast({
             title: "Connection issue",
             description: "Chat may not update in real-time. Try refreshing.",
@@ -538,7 +538,7 @@ export function RoomView({
       })
       .subscribe((status) => {
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          console.error("Broadcast subscription error - status:", status);
+          console.warn("Broadcast subscription issue - status:", status);
           toast({
             title: "Connection issue",
             description: "Chat may not update in real-time. Try refreshing.",
@@ -591,7 +591,7 @@ export function RoomView({
       })
       .subscribe((status) => {
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          console.error("Typing subscription error - status:", status);
+          console.warn("Typing subscription issue - status:", status);
         }
       });
 
