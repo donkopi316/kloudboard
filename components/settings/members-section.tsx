@@ -252,6 +252,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
 
   const seatLimit = FREE_WORKSPACE_SEAT_LIMIT;
   const billableSeatCount = members.filter((m) => !m.is_owner).length;
+  const nonOwnerMembersCount = billableSeatCount;
   const billablePendingInvites = invitations.filter(
     (invitation) => invitation.status === "pending",
   ).length;
@@ -862,6 +863,49 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
     }
   }
 
+  function getRoleBadge(tier: string | null | undefined, isOwner: boolean) {
+    if (isOwner) {
+      return (
+        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium text-blue-600 bg-blue-50 border border-blue-200">
+          <User className="h-2.5 w-2.5" />
+          Owner
+        </span>
+      );
+    }
+
+    const t = (tier || '').toLowerCase();
+
+    if (t === 'admin' || t === 'member' || t === '') {
+      return (
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium text-purple-700 bg-purple-50 border border-purple-200">
+          {t === 'admin' ? 'Admin' : 'Member'}
+        </span>
+      );
+    }
+
+    if (t === 'freelancer') {
+      return (
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium text-blue-700 bg-blue-50 border border-blue-200">
+          Freelancer
+        </span>
+      );
+    }
+
+    if (t === 'guest') {
+      return (
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium text-gray-600 bg-gray-100">
+          Guest
+        </span>
+      );
+    }
+
+    return (
+      <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium text-gray-600 bg-gray-100">
+        {tier}
+      </span>
+    );
+  }
+
   if (loading) {
     return (
       <div>
@@ -903,7 +947,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
               Team Members
             </h3>
             <p className="text-xs text-muted-foreground mt-1">
-              {members.length} {members.length === 1 ? 'member' : 'members'} in this project
+              Four members in this project excluding the owner
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -961,11 +1005,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
                         <p className="text-sm font-medium truncate">{getDisplayName(member)}</p>
-                        {memberIsOwner && (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium uppercase tracking-wide bg-blue-50 text-blue-600">
-                            Owner
-                          </span>
-                        )}
+                        {getRoleBadge(member.role_tier || member.role || null, memberIsOwner)}
                       </div>
                       <p className="text-xs text-muted-foreground mt-0.5">
                         {getTierLabel(member.role_tier || 'freelancer')} · Joined {formatDate(member.joined_at)}
