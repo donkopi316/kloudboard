@@ -122,62 +122,127 @@ export async function GET(request: NextRequest, context: RouteContext) {
       usingServiceClient: true
     });
 
-    // Shared section: return only folders that are shared WITH the current user
+    // Shared section: return folders and documents that are shared WITH or BY the current user.
     if (sharedOnly) {
+      // 1) Folders shared with the current user (drive_folder_permissions)
       const { data: permRows, error: permError } = await serviceClient
         .from("drive_folder_permissions")
         .select("folder_id")
         .eq("project_id", projectId)
         .or(`user_id.eq.${user.id},user_id.is.null`);
 
-      if (permError || !permRows || permRows.length === 0) {
-        return NextResponse.json({ files: [] });
-      }
-
       const folderIds = [...new Set(
-        (permRows as { folder_id: string }[]).map((r) => r.folder_id).filter(Boolean)
+        (permRows as { folder_id: string }[] || [])
+          .map((r) => r.folder_id)
+          .filter(Boolean)
       )];
-      if (folderIds.length === 0) {
+
+      let sharedFolders: Record<string, unknown>[] = [];
+      if (!permError && folderIds.length > 0) {
+        const { data: sharedFolderFiles, error: sharedFolderError } = await serviceClient
+          .from("drive_files")
+          .select(`
+            id,
+            name,
+            type,
+            mime_type,
+            size,
+            storage_path,
+            uploaded_by,
+            starred,
+            trashed,
+            metadata,
+            created_at,
+            updated_at,
+            parent_id
+          `)
+          .eq("project_id", projectId)
+          .eq("type", "folder")
+          .eq("trashed", false)
+          .in("id", folderIds)
+          .order("type", { ascending: true })
+          .order("name", { ascending: true });
+
+        if (!sharedFolderError && sharedFolderFiles) {
+          sharedFolders = sharedFolderFiles as Record<string, unknown>[];
+        }
+      }
+
+      // 2) Documents shared with or by the user via document_shares
+      const userEmailLower =
+        user.email && typeof user.email === "string"
+          ? String(user.email).toLowerCase()
+          : null;
+
+      const { data: docShareRows } = await serviceClient
+        .from("document_shares")
+        .select("document_id, invited_by, user_id, email");
+
+      const docIds = new Set<string>();
+      (docShareRows || []).forEach((row: any) => {
+        if (!row?.document_id) return;
+        const rowEmailLower =
+          row.email && typeof row.email === "string"
+            ? (row.email as string).toLowerCase()
+            : null;
+
+        if (
+          row.user_id === user.id ||
+          row.invited_by === user.id ||
+          (userEmailLower && rowEmailLower === userEmailLower)
+        ) {
+          docIds.add(row.document_id as string);
+        }
+      });
+
+      let sharedDocs: Record<string, unknown>[] = [];
+      if (docIds.size > 0) {
+        const { data: sharedDocFiles, error: sharedDocError } = await serviceClient
+          .from("drive_files")
+          .select(`
+            id,
+            name,
+            type,
+            mime_type,
+            size,
+            storage_path,
+            uploaded_by,
+            starred,
+            trashed,
+            metadata,
+            created_at,
+            updated_at,
+            parent_id
+          `)
+          .eq("project_id", projectId)
+          .eq("trashed", false)
+          .in("id", Array.from(docIds));
+
+        if (!sharedDocError && sharedDocFiles) {
+          sharedDocs = (sharedDocFiles as Record<string, unknown>[]).map((file) => ({
+            ...file,
+            url: null as string | null,
+          }));
+        }
+      }
+
+      const combined = [...sharedFolders, ...sharedDocs];
+      if (combined.length === 0) {
         return NextResponse.json({ files: [] });
       }
 
-      const { data: sharedFiles, error: sharedError } = await serviceClient
-        .from("drive_files")
-        .select(`
-          id,
-          name,
-          type,
-          mime_type,
-          size,
-          storage_path,
-          uploaded_by,
-          starred,
-          trashed,
-          metadata,
-          created_at,
-          updated_at,
-          parent_id
-        `)
-        .eq("project_id", projectId)
-        .eq("type", "folder")
-        .eq("trashed", false)
-        .in("id", folderIds)
-        .order("type", { ascending: true })
-        .order("name", { ascending: true });
-
-      if (sharedError || !sharedFiles) {
-        return NextResponse.json({ files: [] });
-      }
-
-      const filesWithMeta = (sharedFiles as Record<string, unknown>[]).map((file) => ({
+      const filesWithMeta = combined.map((file) => ({
         ...file,
-        url: null as string | null,
+        url: (file as any).url ?? null,
         shared: true,
       }));
 
       const uploaderIds = [...new Set(
-        filesWithMeta.map((f: Record<string, unknown>) => f.uploaded_by as string | undefined).filter(Boolean)
+        filesWithMeta
+          .map((f: Record<string, unknown>) => f.uploaded_by as string | undefined)
+          .filter(Boolean)
       )] as string[];
+
       let userMap = new Map<string, { full_name?: string | null; email?: string | null }>();
       if (uploaderIds.length > 0) {
         const { data: users } = await serviceClient
@@ -185,11 +250,15 @@ export async function GET(request: NextRequest, context: RouteContext) {
           .select("id, full_name, email")
           .in("id", uploaderIds);
         userMap = new Map(
-          (users || []).map((u: { id: string; full_name?: string | null; email?: string | null }) => [u.id, u])
+          (users || []).map(
+            (u: { id: string; full_name?: string | null; email?: string | null }) => [u.id, u],
+          ),
         );
       }
+
       const displayName = (u: { full_name?: string | null; email?: string | null } | undefined) =>
         (u?.full_name as string) || (u?.email as string)?.split("@")[0] || null;
+
       const enriched = filesWithMeta.map((file: Record<string, unknown>) => {
         const u = file.uploaded_by ? userMap.get(String(file.uploaded_by)) : undefined;
         const name = u ? displayName(u) : null;

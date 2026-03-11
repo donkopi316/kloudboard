@@ -95,35 +95,58 @@ export function ShareDocumentModal({
       const headers: HeadersInit = {};
       if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
 
-      const res = await fetch(`/api/projects/${projectId}/drive/files/${documentId}`, {
+      // Kick off all network calls in parallel to reduce perceived latency
+      const filePromise = fetch(`/api/projects/${projectId}/drive/files/${documentId}`, {
         credentials: "include",
         headers,
       });
-      if (res.ok) {
-        const { file: doc } = await res.json();
+
+      const sharesPromise = supabase
+        .from("document_shares")
+        .select("*")
+        .eq("document_id", documentId);
+
+      const teamPromise = apiFetch(`/api/projects/${projectId}/team`);
+
+      const [fileRes, sharesResult, teamRes] = await Promise.all([
+        filePromise,
+        sharesPromise,
+        teamPromise,
+      ]);
+
+      // File / share mode
+      if (fileRes.ok) {
+        const { file: doc } = await fileRes.json();
         if (doc) {
           setShareMode((doc.share_mode as ShareMode) || "private");
           setShareToken(doc.share_token ?? null);
         }
       }
 
-      const { data: sharesData } = await supabase
-        .from("document_shares")
-        .select("*")
-        .eq("document_id", documentId);
+      // Shares
+      const { data: sharesData } = sharesResult as { data: any[] | null };
 
-      const teamRes = await apiFetch(`/api/projects/${projectId}/team`);
+      // Team members
       let members: { user_id: string; email: string; full_name?: string; avatar_url?: string }[] = [];
       if (teamRes.ok) {
         const teamData = await teamRes.json();
         const rawMembers = teamData?.data?.members ?? teamData?.members ?? [];
         members = Array.isArray(rawMembers)
-          ? rawMembers.map((m: { id?: string; user_id?: string; email?: string | null; full_name?: string | null; fullName?: string | null; avatar_url?: string | null }) => ({
+          ? rawMembers.map(
+            (m: {
+              id?: string;
+              user_id?: string;
+              email?: string | null;
+              full_name?: string | null;
+              fullName?: string | null;
+              avatar_url?: string | null;
+            }) => ({
               user_id: m.user_id ?? m.id ?? "",
               email: (m.email ?? "").trim(),
               full_name: (m.full_name ?? m.fullName ?? "").trim() || undefined,
               avatar_url: m.avatar_url ?? undefined,
-            }))
+            }),
+          )
           : [];
       }
       setProjectMembers(members);
@@ -191,19 +214,24 @@ export function ShareDocumentModal({
     }
   };
 
-  const removeShare = async (shareId: string) => {
+  const removeShare = async (share: DocumentShare) => {
     try {
       const { error } = await supabase
         .from("document_shares")
         .delete()
-        .eq("id", shareId);
+        .eq("id", share.id);
 
       if (error) throw error;
 
-      setShares((prev) => prev.filter((s) => s.id !== shareId));
+      // Optimistically remove this entry from local state
+      setShares((prev) => prev.filter((s) => s.id !== share.id));
       toast({ title: "Access removed" });
+
+      // Reload from server to ensure no stale duplicates remain
+      await loadShareSettings();
     } catch (error) {
       console.error("Error removing share:", error);
+      toast({ title: "Failed to remove access", variant: "destructive" });
     }
   };
 
@@ -619,7 +647,7 @@ export function ShareDocumentModal({
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
-                          onSelect={() => removeShare(share.id)}
+                          onSelect={() => removeShare(share)}
                           className="text-red-600 focus:text-red-600"
                         >
                           Remove access

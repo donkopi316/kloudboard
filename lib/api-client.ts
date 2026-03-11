@@ -33,6 +33,13 @@ export async function getAuthHeaders(): Promise<Record<string, string>> {
 function isNextApiPath(path: string): boolean {
   const p = path.startsWith("/") ? path : `/${path}`;
   const normalized = p.split("?")[0];
+  // Only treat specific drive routes as Next.js API routes (lists),
+  // and let more granular drive endpoints (e.g. folder permissions)
+  // hit the backend directly.
+  const isDriveFilesList =
+    /^\/api\/projects\/[^/]+\/drive\/files\/?$/.test(normalized);
+  const isDriveFoldersList =
+    /^\/api\/projects\/[^/]+\/drive\/folders\/?$/.test(normalized);
   return (
     normalized.includes("/member-permissions") ||
     // Board templates + related helpers
@@ -44,8 +51,9 @@ function isNextApiPath(path: string): boolean {
     // Project stages & templates
     /\/api\/projects\/[^/]+\/stages$/.test(normalized) ||
     /^\/api\/projects\/[^/]+\/templates(\/[^/]+)?$/.test(normalized) ||
-    // Project drive routes (files, folders, copy-from-url, duplicate, etc.)
-    (/^\/api\/projects\/[^/]+\/drive\//.test(normalized)) ||
+    // Project drive list routes (files, folders). Other drive routes go to backend.
+    isDriveFilesList ||
+    isDriveFoldersList ||
     normalized === "/api/notifications/self"
   );
 }
