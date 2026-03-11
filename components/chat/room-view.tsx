@@ -98,7 +98,6 @@ export function RoomView({
   const [newMessageCount, setNewMessageCount] = useState(0);
   const { addTask } = useTasks(userId);
   const loadMessagesInFlightRef = useRef(false);
-  const loadMessagesRef = useRef<(() => Promise<void>) | null>(null);
 
   const globalCanForChannel = useCallback(
     (key: ChannelPermissionKey) => can(key),
@@ -149,29 +148,13 @@ export function RoomView({
     || teamMembers.find(m => m.user_id === userId)?.email?.split('@')[0]
     || 'Someone';
 
-  useEffect(() => {
-    if (!channel) {
-      setMessages([]);
-      pendingOptimisticIdsRef.current = [];
-      lastReadAtRef.current = null;
-      setNewMessageCount(0);
-      return;
-    }
-
-    // Capture lastReadAt once when switching channels
-    const membership = channel.members?.find((m: any) => m.user_id === userId);
-    lastReadAtRef.current = membership?.last_read_at || null;
-
-    pendingOptimisticIdsRef.current = [];
-    setNewMessageCount(0);
-    loadMessages();
-  }, [channel?.id]);
-
-  const loadMessages = useCallback(async () => {
+  const loadMessages = useCallback(async (options?: { silent?: boolean }) => {
     if (!channel) return;
     if (loadMessagesInFlightRef.current) return;
     loadMessagesInFlightRef.current = true;
-    setLoading(true);
+    if (!options?.silent) {
+      setLoading(true);
+    }
     try {
       const { data, error } = await supabase
         .from("channel_messages")
@@ -242,7 +225,9 @@ export function RoomView({
       });
     } finally {
       loadMessagesInFlightRef.current = false;
-      setLoading(false);
+      if (!options?.silent) {
+        setLoading(false);
+      }
     }
   }, [channel, supabase, teamMembers, userId, toast]);
 
@@ -270,16 +255,22 @@ export function RoomView({
     );
   }, [teamMembers]);
 
-  loadMessagesRef.current = loadMessages;
-
   useEffect(() => {
     if (!channel) {
       setMessages([]);
       pendingOptimisticIdsRef.current = [];
+      lastReadAtRef.current = null;
+      setNewMessageCount(0);
       return;
     }
 
+    // Capture lastReadAt once when switching channels
+    const membership = channel.members?.find((m: any) => m.user_id === userId);
+    lastReadAtRef.current = membership?.last_read_at || null;
+
     pendingOptimisticIdsRef.current = [];
+    setNewMessageCount(0);
+
     const cacheKey = getMessagesCacheKey({
       projectId,
       channelId: channel.id,
@@ -288,9 +279,13 @@ export function RoomView({
     if (cached) {
       setMessages(cached);
       setLoading(false);
+      // Refresh in the background without showing a loading state
+      loadMessages({ silent: true });
+    } else {
+      // No cache yet – perform a full load with loading state
+      loadMessages();
     }
-    loadMessagesRef.current?.();
-  }, [channel?.id, projectId]);
+  }, [channel?.id, projectId, userId, loadMessages]);
 
   // Re-enrich messages when teamMembers updates (names/avatars can arrive late or change).
   // IMPORTANT: only depend on teamMembers to avoid setState -> effect -> setState loops.
