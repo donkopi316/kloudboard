@@ -505,10 +505,14 @@ export function RoomView({
           setMessages(prev => prev.filter(msg => msg.id !== deletedMessage.id));
         }
       )
-      .subscribe((status, err) => {
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          console.error('Message subscription error:', err);
-          toast({ title: "Connection issue", description: "Chat may not update in real-time. Try refreshing.", variant: "destructive" });
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error("Message subscription error - status:", status);
+          toast({
+            title: "Connection issue",
+            description: "Chat may not update in real-time. Try refreshing.",
+            variant: "destructive",
+          });
         }
       });
 
@@ -532,10 +536,14 @@ export function RoomView({
         };
         handleIncomingMessage(base);
       })
-      .subscribe((status, err) => {
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          console.error('Broadcast subscription error:', err);
-          toast({ title: "Connection issue", description: "Chat may not update in real-time. Try refreshing.", variant: "destructive" });
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error("Broadcast subscription error - status:", status);
+          toast({
+            title: "Connection issue",
+            description: "Chat may not update in real-time. Try refreshing.",
+            variant: "destructive",
+          });
         }
       });
 
@@ -581,9 +589,9 @@ export function RoomView({
           }
         }
       })
-      .subscribe((status, err) => {
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          console.error('Typing subscription error:', err);
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error("Typing subscription error - status:", status);
         }
       });
 
@@ -822,12 +830,12 @@ export function RoomView({
               loading={loading}
               userId={userId}
               projectId={projectId}
-            teamMembers={teamMembers.map((m) => ({
-              ...m,
-              role: m.role ?? undefined,
-              full_name: m.full_name ?? undefined,
-              avatar_url: m.avatar_url ?? undefined,
-            }))}
+              teamMembers={teamMembers.map((m) => ({
+                ...m,
+                role: m.role ?? undefined,
+                full_name: m.full_name ?? undefined,
+                avatar_url: m.avatar_url ?? undefined,
+              }))}
               onEditMessage={handleEditMessage}
               onDeleteMessage={handleDeleteMessage}
               onReplyInThread={(message: ChannelMessageWithUser) => setThreadMessage(message)}
