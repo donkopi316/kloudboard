@@ -31,6 +31,7 @@ import { EditorSideActions } from "@/components/drive/editor-side-actions";
 import { EmojiReactionIndicators } from "@/components/drive/emoji-reaction-indicators";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
+import { getSafeSession } from "@/lib/supabase/client";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -531,23 +532,47 @@ export function DocumentEditor({
         return null;
       }
 
+      if (!documentId) {
+        toast({
+          title: "Save document first",
+          description: "Please save the document before adding images.",
+          variant: "destructive",
+        });
+        return null;
+      }
+
+      const session = await getSafeSession();
+      if (!session?.access_token) {
+        toast({
+          title: "Not signed in",
+          description: "Please sign in to upload images.",
+          variant: "destructive",
+        });
+        return null;
+      }
+
       const formData = new FormData();
       formData.append("file", file);
 
-      const response = await fetch("/api/documents/images", {
+      const urlWithQuery = `/api/documents/images?documentId=${encodeURIComponent(documentId)}`;
+      const response = await fetch(urlWithQuery, {
         method: "POST",
         body: formData,
+        credentials: "include",
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
       });
 
       if (!response.ok) {
-        const error = await response.json();
+        const error = await response.json().catch(() => ({}));
         throw new Error(error.error || "Upload failed");
       }
 
       const { url } = await response.json();
       return url;
     },
-    [toast],
+    [toast, documentId],
   );
 
   useEffect(() => {
