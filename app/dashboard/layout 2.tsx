@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { cookies } from "next/headers";
-import DashboardLayoutClient from "./layout-client";
+import DashboardLayoutClient from "./layout-client 2";
 import { requireServerAuthUser } from "@/lib/auth-server";
 import { getServerProjects } from "@/lib/server-projects";
 

@@ -37,6 +37,10 @@ import {
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
+// DM and board access configuration types used across settings UI
+export type DmAccessMode = "none" | "all" | "specific";
+export type BoardAccessMode = "all" | "assigned" | "label";
+
 /** Re-export for backward compat; use canonical keys so chat page and permission editor stay in sync. */
 export const DEFAULT_CHANNEL_PERMS: Record<string, boolean> = DEFAULT_CHANNEL_PERMISSIONS as Record<string, boolean>;
 
@@ -83,12 +87,21 @@ interface PermissionEditorProps {
   dmAllowedMemberIds?: Set<string>;
   onDmMemberToggle?: (memberId: string, enabled: boolean) => void;
   /** Team members list for the DM member picker */
-  teamMembers?: TeamMemberBasic[];
+  teamMembers?: {
+    id: string;
+    email?: string;
+    full_name?: string;
+    avatar_url?: string | null;
+  }[];
   /** Board card visibility mode for guests */
   boardAccessMode?: BoardAccessMode;
   onBoardAccessModeChange?: (mode: BoardAccessMode) => void;
   /** Labels available on the board for filtering */
-  boardLabels?: BoardLabelInfo[];
+  boardLabels?: {
+    id: string;
+    name: string;
+    color: string;
+  }[];
   /** Label IDs the guest can see cards for (when mode is "label") */
   guestLabelIds?: Set<string>;
   onBoardLabelToggle?: (labelId: string, enabled: boolean) => void;
@@ -1058,14 +1071,18 @@ export function PermissionEditor({
                                 />
                                 <MessageCircle className="h-3.5 w-3.5 shrink-0 text-gray-400" />
                                 <div className="flex-1 min-w-0">
-                                  <span className={cn(
-                                    "text-[12px] leading-tight block truncate",
-                                    isAllowed ? "text-gray-900" : "text-gray-400"
-                                  )}>
-                                    {member.name || member.email}
+                                  <span
+                                    className={cn(
+                                      "text-[12px] leading-tight block truncate",
+                                      isAllowed ? "text-gray-900" : "text-gray-400",
+                                    )}
+                                  >
+                                    {member.full_name || member.email}
                                   </span>
-                                  {member.name && (
-                                    <span className="text-[10px] text-gray-300 truncate block">{member.email}</span>
+                                  {member.full_name && (
+                                    <span className="text-[10px] text-gray-300 truncate block">
+                                      {member.email}
+                                    </span>
                                   )}
                                 </div>
                               </label>

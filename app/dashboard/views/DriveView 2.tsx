@@ -374,8 +374,6 @@ export default function DrivePage() {
           <DriveSidebar
             activeSection={activeSection}
             onSectionChange={setActiveSection}
-            onUpload={() => setUploadModalOpen(true)}
-            onCreateFolder={() => setCreateFolderModalOpen(true)}
             recentFiles={recentFiles}
             onOpenRecentFile={handleOpenRecentFile}
           />
@@ -477,7 +475,7 @@ export default function DrivePage() {
         open={uploadModalOpen}
         onOpenChange={setUploadModalOpen}
         projectId={getProjectId() || undefined}
-        parentId={currentFolder}
+        folders={files.filter((f) => f.type === "folder")}
         onUploadComplete={() => {
           requestAnimationFrame(() => {
             fetchFiles();

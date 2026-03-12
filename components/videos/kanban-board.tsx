@@ -214,6 +214,12 @@ export interface GuestFilter {
   labelIds?: string[];
 }
 
+export interface KanbanCurrentUser {
+  id: string;
+  name: string;
+  avatar_url?: string | null;
+}
+
 interface KanbanBoardProps {
   projectId: string;
   boardId?: string;
@@ -229,6 +235,10 @@ interface KanbanBoardProps {
   onManageChecklists?: () => void;
   previewMode?: boolean;
   can?: (permission: string) => boolean;
+  /** Current logged-in user, used for guest views and ownership checks. */
+  currentUser?: KanbanCurrentUser;
+  /** Optional guest visibility filter; when provided, board hides cards the guest shouldn't see. */
+  guestFilter?: GuestFilter;
 }
 
 export interface KanbanBoardHandle {
@@ -248,6 +258,8 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   onManageChecklists,
   previewMode = false,
   can = () => true,
+  currentUser,
+  guestFilter,
 }, ref) {
   const [stages, setStages] = useState<KanbanStage[]>(initialStages?.length ? initialStages : []);
   const stagesRef = useRef(stages);

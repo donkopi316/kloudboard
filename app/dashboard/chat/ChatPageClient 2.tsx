@@ -28,9 +28,9 @@ interface TeamMember {
   id: string;
   user_id: string;
   email?: string;
-  role?: string | null;
+  role?: string;
   is_owner?: boolean;
-  full_name?: string | null;
+  full_name?: string;
   avatar_url?: string | null;
 }
 
@@ -96,9 +96,9 @@ export default function ChatPageClient({ initialProjectId }: ChatPageClientProps
               id: m.id,
               user_id: m.user_id || m.id,
               email: m.email ?? "",
-              full_name: m.full_name || m.name || null,
+              full_name: (m.full_name || m.name || "") as string,
               avatar_url: m.avatar_url || null,
-              role: m.role || null,
+              role: (m.role || "") as string,
               is_owner: m.is_owner || false,
             }));
           }
@@ -115,9 +115,9 @@ export default function ChatPageClient({ initialProjectId }: ChatPageClientProps
                   id: m.id,
                   user_id: m.user_id,
                   email: m.email ?? "",
-                  full_name: m.full_name || null,
+                  full_name: (m.full_name || "") as string,
                   avatar_url: m.avatar_url || null,
-                  role: m.role || null,
+                  role: (m.role || "") as string,
                   is_owner: false,
                 }));
               }
@@ -160,7 +160,7 @@ export default function ChatPageClient({ initialProjectId }: ChatPageClientProps
                 id: ownerData.id,
                 user_id: ownerData.id,
                 email: ownerData.email ?? "",
-                full_name: ownerData.full_name || null,
+                full_name: (ownerData.full_name || ownerData.email || "") as string,
                 avatar_url: ownerData.avatar_url || null,
                 role: "Owner",
                 is_owner: true,
@@ -206,7 +206,18 @@ export default function ChatPageClient({ initialProjectId }: ChatPageClientProps
     const cached = getCachedChatProjectData(cacheKey);
     if (cached) {
       setIsOwner(cached.isOwner);
-      setTeamMembers(cached.teamMembers);
+      // Normalize cached members to local TeamMember shape (no nulls for role/full_name)
+      setTeamMembers(
+        (cached.teamMembers || []).map((m) => ({
+          id: m.id,
+          user_id: m.user_id,
+          email: m.email,
+          full_name: (m.full_name || "") as string,
+          avatar_url: m.avatar_url ?? null,
+          role: (m.role || "") as string,
+          is_owner: m.is_owner,
+        })),
+      );
       setLoading(false);
     }
     loadProjectData(savedProjectId).finally(() => setLoading(false));

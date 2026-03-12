@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import ChatPageClient from "./ChatPageClient";
+import ChatPageClient from "./ChatPageClient 2";
 
 export default async function ChatPage() {
   const cookieStore = await cookies();

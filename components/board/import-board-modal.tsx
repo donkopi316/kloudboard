@@ -10,6 +10,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Upload,
   FileSpreadsheet,
   Loader2,
@@ -144,6 +151,10 @@ export function ImportBoardModal({
   const [selectedPlatformBoardId, setSelectedPlatformBoardId] = useState<string | null>(null);
   const [loadingPlatformBoards, setLoadingPlatformBoards] = useState(false);
   const [loadingBoardData, setLoadingBoardData] = useState(false);
+
+  // Preview step: choose whether to import into a new board or an existing one
+  const [importMode, setImportMode] = useState<"new" | "existing">("new");
+  const [targetBoardId, setTargetBoardId] = useState<string | null>(currentBoardId ?? null);
 
   // Upvoted "coming soon" platforms (localStorage-persisted)
   const [upvotedPlatforms, setUpvotedPlatforms] = useState<Set<string>>(() => {
@@ -1259,9 +1270,9 @@ export function ImportBoardModal({
                 size="sm"
                 className="bg-gray-900 text-white hover:bg-gray-800"
                 onClick={handleNextFromPreview}
-                disabled={!canAdvanceToMapping || loadingStages}
+                disabled={!boardName.trim() || !parsedBoard || loadingMapping}
               >
-                {loadingStages && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
+                {loadingMapping && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
                 Next
               </Button>
             )}
@@ -1269,7 +1280,7 @@ export function ImportBoardModal({
               <Button
                 size="sm"
                 className="bg-gray-900 text-white hover:bg-gray-800"
-                onClick={handleImport}
+                onClick={startImport}
               >
                 Import {parsedBoard?.cards.length} cards
               </Button>

@@ -33,7 +33,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { UserPlus, Loader2, Save, Users, UserCheck, User } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { PermissionEditor, DEFAULT_CHANNEL_PERMS } from "@/components/permissions";
+import {
+  PermissionEditor,
+  DEFAULT_CHANNEL_PERMS,
+} from "@/components/permissions";
+import type { DmAccessMode, BoardAccessMode } from "@/components/permissions";
 import { normalizeChannelPermissions } from "@/lib/permissions/chat-channel-permissions";
 import { createClient } from "@/lib/supabase/client";
 import {

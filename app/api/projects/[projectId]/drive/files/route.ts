@@ -112,11 +112,6 @@ export async function GET(request: NextRequest, context: RouteContext) {
           { status: 403 }
         );
       }
-      // Guests can only see files/folders explicitly granted to them
-      if (memberRow?.role_tier === "guest") {
-        guestFileIds = Array.isArray(perms.guest_file_ids) ? perms.guest_file_ids : [];
-        guestFolderIds = Array.isArray(perms.guest_folder_ids) ? perms.guest_folder_ids : [];
-      }
     }
 
     console.log(`[Drive Files GET] Query parameters:`, {
@@ -432,7 +427,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     }
 
     // Return list without signed URLs for speed; clients get URL on demand via GET /files/[fileId]?url=1
-    const filesWithMeta = filteredFiles.map((file: Record<string, unknown>) => ({
+    const filesWithMeta = (files || []).map((file: Record<string, unknown>) => ({
       ...file,
       url: null as string | null,
       shared:

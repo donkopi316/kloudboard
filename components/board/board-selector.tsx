@@ -19,6 +19,7 @@ interface BoardSelectorProps {
   onSelectBoard: (boardId: string) => void;
   onCreateBoard?: () => void;
   onEditBoard?: () => void;
+  onAddColumn?: () => void;
   onManageTemplates?: () => void;
   onDuplicateBoard?: () => void;
   onSaveAsTemplate?: () => void;
@@ -34,6 +35,7 @@ export function BoardSelector({
   onSelectBoard,
   onCreateBoard,
   onEditBoard,
+  onAddColumn,
   onManageTemplates,
   onDuplicateBoard,
   onSaveAsTemplate,
@@ -143,6 +145,12 @@ export function BoardSelector({
                 Edit board
               </DropdownMenuItem>
             )}
+            {onAddColumn && (
+              <DropdownMenuItem onClick={onAddColumn}>
+                <Plus size={16} strokeWidth={1.5} className="mr-2 opacity-60" />
+                Add column
+              </DropdownMenuItem>
+            )}
             {onManageTemplates && (
               <DropdownMenuItem onClick={onManageTemplates}>
                 <FileText size={16} strokeWidth={1.5} className="mr-2 opacity-60" />
@@ -187,7 +195,6 @@ export function BoardSelector({
           </div>
         )}
       </div>
-      )}
     </div>
   );
 }

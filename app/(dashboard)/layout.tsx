@@ -20,17 +20,35 @@ const OnboardingModal = dynamic(
 );
 
 const GlobalUploadPanel = dynamic(
-  () => import("@/components/drive/global-upload-panel").then((m) => ({ default: m.GlobalUploadPanel })),
-  { ssr: false }
+  () =>
+    import("@/components/drive/global-upload-panel").then((m) => ({
+      default: m.GlobalUploadPanel,
+    })),
+  { ssr: false },
 );
+
 const SupportBubble = dynamic(
-  () => import("@/components/support-bubble").then((m) => ({ default: m.SupportBubble })),
-  { ssr: false }
+  () =>
+    import("@/components/support-bubble").then((m) => ({
+      default: m.SupportBubble,
+    })),
+  { ssr: false },
+);
+
+const OnboardingChecklistWidget = dynamic(
+  () =>
+    import("@/components/onboarding-checklist").then((m) => ({
+      default: m.OnboardingChecklistWidget,
+    })),
+  { ssr: false },
 );
 
 const ChatInboxToastListener = dynamic(
-  () => import("@/components/chat/chat-inbox-toast-listener").then((m) => ({ default: m.ChatInboxToastListener })),
-  { ssr: false }
+  () =>
+    import("@/components/chat/chat-inbox-toast-listener").then((m) => ({
+      default: m.ChatInboxToastListener,
+    })),
+  { ssr: false },
 );
 
 interface UserPresenceInfo {

@@ -1005,8 +1005,6 @@ export default function ProjectDrivePage() {
           <DriveSidebar
             activeSection={activeSection}
             onSectionChange={handleSectionChange}
-            onUpload={canUpload ? () => setUploadModalOpen(true) : undefined}
-            onCreateFolder={canCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
             recentFiles={recentFiles}
             onOpenRecentFile={handleOpenRecentFile}
           />
@@ -1132,7 +1130,7 @@ export default function ProjectDrivePage() {
         open={uploadModalOpen}
         onOpenChange={setUploadModalOpen}
         projectId={projectId}
-        parentId={currentFolder}
+        folders={files.filter((f) => f.type === "folder")}
         onUploadComplete={() => {
           requestAnimationFrame(() => fetchFiles(false));
         }}
@@ -1230,7 +1228,7 @@ export default function ProjectDrivePage() {
         open={!!moveFile}
         onOpenChange={(open) => !open && setMoveFile(null)}
         file={moveFile}
-        folders={files.filter((f) => f.type === "folder")}
+        projectId={projectId}
         onMove={handleMove}
       />
       </PageLayout>

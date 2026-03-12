@@ -32,7 +32,12 @@ import { useToast } from "@/hooks/use-toast";
 import { ProjectMember, ProjectInvitation } from "@/lib/types/team.types";
 import { InviteMemberDialog, FREE_WORKSPACE_SEAT_LIMIT } from "@/components/team/invite-member-dialog";
 import { TemplateManagementDialog } from "@/components/team/template-management-dialog";
-import { PermissionEditor, DEFAULT_CHANNEL_PERMS } from "@/components/permissions/permission-editor";
+import {
+  PermissionEditor,
+  DEFAULT_CHANNEL_PERMS,
+  type DmAccessMode,
+  type BoardAccessMode,
+} from "@/components/permissions/permission-editor";
 import { normalizeChannelPermissions } from "@/lib/permissions/chat-channel-permissions";
 import { RoleTier, Permissions, PermissionKey, PartialPermissions } from "@/lib/permissions";
 import { getDefaultPermissions, sanitizeEconomyPermissions } from "@/lib/permissions/defaults";
@@ -305,6 +310,37 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
   const [boardLabels, setBoardLabels] = useState<{ id: string; name: string; color: string }[]>([]);
   const [guestLabelIds, setGuestLabelIds] = useState<Set<string>>(new Set());
   const [originalGuestLabelIds, setOriginalGuestLabelIds] = useState<Set<string>>(new Set());
+
+  const handleDriveItemToggle = (itemId: string, enabled: boolean) => {
+    setGuestFileIds((prev) => {
+      const next = new Set(prev);
+      if (enabled) next.add(itemId);
+      else next.delete(itemId);
+      return next;
+    });
+  };
+
+  const handleBulkDriveToggle = (enabled: boolean) => {
+    setGuestFileIds(enabled ? new Set(driveItems.map((i) => i.id)) : new Set());
+  };
+
+  const handleDmMemberToggle = (memberId: string, enabled: boolean) => {
+    setDmAllowedMemberIds((prev) => {
+      const next = new Set(prev);
+      if (enabled) next.add(memberId);
+      else next.delete(memberId);
+      return next;
+    });
+  };
+
+  const handleBoardLabelToggle = (labelId: string, enabled: boolean) => {
+    setGuestLabelIds((prev) => {
+      const next = new Set(prev);
+      if (enabled) next.add(labelId);
+      else next.delete(labelId);
+      return next;
+    });
+  };
 
   // Roles management
   const [showRolesDialog, setShowRolesDialog] = useState(false);

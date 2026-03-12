@@ -58,6 +58,9 @@ export interface UseProjectPermissionsResult {
   tier: RoleTier | null;
   /** Per-channel permission overrides for the current user (from project_members.permissions.channel_permissions). Used by chat to show/hide actions. */
   channelPermissions: Record<string, Record<string, boolean>> | null;
+  /** Board access configuration for guests/freelancers, derived from JSONB permissions. */
+  boardAccessMode?: "all" | "assigned" | "label";
+  guestLabelIds?: string[];
   refetch: () => Promise<void>;
 }
 
@@ -333,6 +336,8 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
     isOwner,
     tier,
     channelPermissions: channelPermissions ?? null,
+    boardAccessMode,
+    guestLabelIds,
     refetch: () => fetchPermissions(true),
   };
 }

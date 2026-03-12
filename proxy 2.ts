@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { updateSession } from "@/lib/supabase/proxy";
+import { updateSession } from "@/lib/supabase/proxy 2";
 
 const INBOX_PATH = /^\/api\/projects\/[^/]+\/chat\/inbox(?:\?|$|\/)/;
 const MARK_READ_BULK_PATH = /^\/api\/projects\/[^/]+\/chat\/inbox\/mark-read-bulk$/;

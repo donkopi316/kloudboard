@@ -1,9 +1,9 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 
-const DISCORD_WEBHOOK_URL = process.env.DISCORD_FEEDBACK_WEBHOOK_URL;
-const GITHUB_TOKEN = process.env.GITHUB_FEEDBACK_TOKEN;
-const GITHUB_REPO = process.env.GITHUB_FEEDBACK_REPO; // e.g. "kloudboard/kloudboard-frontend"
+const DISCORD_WEBHOOK_URL = process.env.NEXT_PUBLIC_DISCORD_FEEDBACK_WEBHOOK_URL;
+const GITHUB_TOKEN = process.env.NEXT_PUBLIC_GITHUB_FEEDBACK_TOKEN;
+const GITHUB_REPO = process.env.NEXT_PUBLIC_GITHUB_FEEDBACK_REPO; // e.g. "kloudboard/kloudboard-frontend"
 
 // Get all feedback posts
 export async function GET(request: NextRequest) {

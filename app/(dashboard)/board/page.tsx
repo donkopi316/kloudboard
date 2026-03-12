@@ -260,12 +260,15 @@ function BoardPageContent() {
     );
   }
 
-  // Build guest filter for card visibility
-  const guestFilter: GuestFilter | undefined = tier === "guest" ? {
-    mode: boardAccessMode,
-    userId: user?.id,
-    labelIds: guestLabelIds,
-  } : undefined;
+  // Build guest filter for card visibility (only when we have a concrete mode)
+  const guestFilter: GuestFilter | undefined =
+    tier === "guest" && boardAccessMode
+      ? {
+          mode: boardAccessMode,
+          userId: user?.id,
+          labelIds: guestLabelIds,
+        }
+      : undefined;
 
   const noBoardAccess = Boolean(projectId && !permissionsLoading && !can("page_board"));
 
@@ -434,7 +437,6 @@ function BoardPageContent() {
               onManageChecklists={handleManageTemplates}
               previewMode={previewMode}
               can={(permission) => can(permission as PermissionKey)}
-              currentUser={user ? { id: user.id, name: user.full_name || user.email?.split("@")[0] || "User", avatar_url: user.avatar_url } : undefined}
               guestFilter={guestFilter}
             />
           )}
