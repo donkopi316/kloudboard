@@ -13,8 +13,8 @@ const GlobalAiChatPanel = lazy(() =>
 
 const KLOUDIE_STORAGE_KEY = "kloudie-position";
 const SNAP_DISTANCE = 60; // px — how close to a corner before snapping
-const CORNER_PADDING = 20; // px — padding from edges when snapped
-const BUTTON_SIZE = 48;
+const CORNER_PADDING = 16; // px — padding from edges when snapped
+const BUTTON_SIZE = 52;
 
 function snapToCorner(x: number, y: number, w: number, h: number): { x: number; y: number } {
   const corners = [
@@ -40,12 +40,19 @@ function DraggableKloudie({ onClick }: { onClick: () => void }) {
   const hasDragged = useRef(false);
   const mainRef = useRef<HTMLElement | null>(null);
 
-  // Load saved position
+  // Always snap to the nearest corner based on current container size
+  const snapToNearestCorner = useCallback((p: { x: number; y: number }) => {
+    const main = document.querySelector("main");
+    if (!main) return p;
+    return snapToCorner(p.x, p.y, main.clientWidth, main.clientHeight);
+  }, []);
+
+  // Load saved position — always snap to a corner
   useEffect(() => {
     try {
       const saved = localStorage.getItem(KLOUDIE_STORAGE_KEY);
       if (saved) {
-        setPos(JSON.parse(saved));
+        setPos(snapToNearestCorner(JSON.parse(saved)));
         return;
       }
     } catch {}
@@ -53,7 +60,16 @@ function DraggableKloudie({ onClick }: { onClick: () => void }) {
     const main = document.querySelector("main");
     const h = main?.clientHeight ?? 600;
     setPos({ x: CORNER_PADDING, y: h - BUTTON_SIZE - CORNER_PADDING });
-  }, []);
+  }, [snapToNearestCorner]);
+
+  // Re-snap on window resize so button always stays in a corner
+  useEffect(() => {
+    const handleResize = () => {
+      setPos(prev => prev ? snapToNearestCorner(prev) : prev);
+    };
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, [snapToNearestCorner]);
 
   const getContainer = useCallback(() => {
     if (!mainRef.current) {
@@ -111,10 +127,10 @@ function DraggableKloudie({ onClick }: { onClick: () => void }) {
   return (
     <div
       className={cn(
-        "absolute z-30 h-12 w-12 rounded-full shadow-lg hover:shadow-xl cursor-grab active:cursor-grabbing select-none touch-none",
+        "absolute z-30 rounded-full shadow-lg hover:shadow-xl cursor-grab active:cursor-grabbing select-none touch-none",
         !isDragging && "transition-[left,top] duration-200 ease-out"
       )}
-      style={{ left: pos.x, top: pos.y }}
+      style={{ left: pos.x, top: pos.y, width: BUTTON_SIZE, height: BUTTON_SIZE }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -122,7 +138,8 @@ function DraggableKloudie({ onClick }: { onClick: () => void }) {
       <img
         src="/kloudie-white-hollow.png"
         alt="kloudie"
-        className="h-12 w-12 rounded-full bg-[#3478f2] p-2 pointer-events-none"
+        className="rounded-full bg-[#3478f2] p-1.5 pointer-events-none"
+        style={{ width: BUTTON_SIZE, height: BUTTON_SIZE }}
         draggable={false}
       />
     </div>

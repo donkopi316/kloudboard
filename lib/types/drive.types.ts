@@ -60,6 +60,30 @@ export interface FileReviewAnnotation {
   text_content?: string;
 }
 
+// Review sharing types
+export type ReviewShareMode = "private" | "project" | "public";
+
+export interface ReviewShare {
+  id: string;
+  file_id: string;
+  user_id?: string;
+  email?: string;
+  can_comment: boolean;
+  invited_by: string;
+  created_at: string;
+  user?: {
+    user_id: string;
+    email: string;
+    full_name?: string;
+    avatar_url?: string;
+  };
+}
+
+export interface GuestReviewer {
+  name: string;
+  email: string;
+}
+
 export type ViewMode = "grid" | "list";
 export type SortBy = "name" | "modified" | "size" | "type";
 export type SortOrder = "asc" | "desc";

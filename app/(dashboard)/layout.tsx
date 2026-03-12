@@ -20,23 +20,35 @@ const OnboardingModal = dynamic(
 );
 
 const GlobalUploadPanel = dynamic(
-  () => import("@/components/drive/global-upload-panel").then((m) => ({ default: m.GlobalUploadPanel })),
-  { ssr: false }
-);
-
-const OnboardingChecklistWidget = dynamic(
-  () => import("@/components/onboarding-checklist").then((m) => ({ default: m.OnboardingChecklistWidget })),
-  { ssr: false }
+  () =>
+    import("@/components/drive/global-upload-panel").then((m) => ({
+      default: m.GlobalUploadPanel,
+    })),
+  { ssr: false },
 );
 
 const SupportBubble = dynamic(
-  () => import("@/components/support-bubble").then((m) => ({ default: m.SupportBubble })),
-  { ssr: false }
+  () =>
+    import("@/components/support-bubble").then((m) => ({
+      default: m.SupportBubble,
+    })),
+  { ssr: false },
+);
+
+const OnboardingChecklistWidget = dynamic(
+  () =>
+    import("@/components/onboarding-checklist").then((m) => ({
+      default: m.OnboardingChecklistWidget,
+    })),
+  { ssr: false },
 );
 
 const ChatInboxToastListener = dynamic(
-  () => import("@/components/chat/chat-inbox-toast-listener").then((m) => ({ default: m.ChatInboxToastListener })),
-  { ssr: false }
+  () =>
+    import("@/components/chat/chat-inbox-toast-listener").then((m) => ({
+      default: m.ChatInboxToastListener,
+    })),
+  { ssr: false },
 );
 
 interface UserPresenceInfo {
@@ -117,7 +129,8 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
 
         if (projectsData) {
           setProjects(projectsData);
-          setIsFirstProject(projectsData.length === 0);
+          const hasProfile = !!user?.user_metadata?.full_name;
+          setIsFirstProject(projectsData.length === 0 && !hasProfile);
 
           if (projectsData.length === 0) {
             setShowOnboarding(true);
@@ -192,6 +205,8 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   }
 
   const handleOnboardingComplete = async (projectId: string) => {
+    const wasFirstProject = isFirstProject;
+
     try {
       const { data: projectsResponse } = await tokenCall.get("/projects");
       const projectsData =
@@ -211,10 +226,19 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     }
 
     setShowOnboarding(false);
+
+    // Show Discord modal only after first-time onboarding (profile + project setup)
+    if (wasFirstProject) {
+      try { localStorage.removeItem("showDiscordHighlight"); } catch { }
+      setTimeout(() => {
+        window.dispatchEvent(new CustomEvent("showDiscordModal"));
+      }, 800);
+    }
   };
 
   const handleOnboardingClose = () => {
-    if (!isFirstProject) {
+    // Only allow closing if user already has at least one project
+    if (!isFirstProject && projects.length > 0) {
       setShowOnboarding(false);
     }
   };

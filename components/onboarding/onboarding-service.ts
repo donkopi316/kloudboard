@@ -39,7 +39,11 @@ export class OnboardingService {
       .then((r) => { if (r.error) console.warn("project_members insert:", r.error.message); });
 
     if (isFirstProject) {
-      await this.saveOnboardingAnswers(user.id, project.id, formData);
+      try {
+        await this.saveOnboardingAnswers(user.id, project.id, formData);
+      } catch (e) {
+        console.warn("Failed to save onboarding answers (non-fatal):", e);
+      }
     }
 
     localStorage.setItem("selectedProjectId", project.id);

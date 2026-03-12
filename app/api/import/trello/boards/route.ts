@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 
-const TRELLO_API_KEY = process.env.NEXT_PUBLIC_TRELLO_API_KEY || "";
+const TRELLO_API_KEY = process.env.TRELLO_API_KEY || process.env.NEXT_PUBLIC_TRELLO_API_KEY || "";
 
 async function getAuthUser(request: NextRequest) {
   let user = null;

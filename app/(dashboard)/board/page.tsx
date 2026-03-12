@@ -16,7 +16,7 @@ import {
   AlertDialogFooter,
   AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
-import type { KanbanBoardHandle } from "@/components/videos/kanban-board";
+import type { KanbanBoardHandle, GuestFilter } from "@/components/videos/kanban-board";
 import { KanbanSkeleton } from "@/components/skeletons/kanban-skeleton";
 import { PageLayout, PageNavbar, PageContent, PageContentNoScroll } from "@/components/page-layout";
 import { BoardSelector } from "@/components/board/board-selector";
@@ -78,7 +78,7 @@ const BoardDashboard = dynamic(
 function BoardPageContent() {
   const { user, loading: authLoading } = useAuth();
   const { projectId, loading: projectLoading } = useProject();
-  const { can, loading: permissionsLoading } = useProjectPermissions(projectId || null);
+  const { can, loading: permissionsLoading, tier, boardAccessMode, guestLabelIds } = useProjectPermissions(projectId || null);
   const { boardId, setBoard, boards, currentBoard, loading: boardLoading, refreshBoards, showDashboard, clearBoard } = useBoard(projectId);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [createModalStatus, setCreateModalStatus] = useState<string | undefined>();
@@ -260,6 +260,16 @@ function BoardPageContent() {
     );
   }
 
+  // Build guest filter for card visibility (only when we have a concrete mode)
+  const guestFilter: GuestFilter | undefined =
+    tier === "guest" && boardAccessMode
+      ? {
+          mode: boardAccessMode,
+          userId: user?.id,
+          labelIds: guestLabelIds,
+        }
+      : undefined;
+
   const noBoardAccess = Boolean(projectId && !permissionsLoading && !can("page_board"));
 
   useEffect(() => {
@@ -277,31 +287,35 @@ function BoardPageContent() {
     return null;
   }
 
+  const isGuest = tier === "guest";
+
   if (showDashboard && !loading) {
     return (
       <PageLayout>
         <PageNavbar
           title="Board"
           actions={
-            <>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 gap-1.5 text-xs"
-                onClick={handleImportBoard}
-              >
-                <Upload className="h-3 w-3" />
-                Import
-              </Button>
-              <Button
-                size="sm"
-                className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
-                onClick={handleCreateBoard}
-              >
-                <Plus className="h-3 w-3" />
-                New board
-              </Button>
-            </>
+            !isGuest ? (
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 gap-1.5 text-xs"
+                  onClick={handleImportBoard}
+                >
+                  <Upload className="h-3 w-3" />
+                  Import
+                </Button>
+                <Button
+                  size="sm"
+                  className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
+                  onClick={handleCreateBoard}
+                >
+                  <Plus className="h-3 w-3" />
+                  New board
+                </Button>
+              </>
+            ) : undefined
           }
         />
         <PageContent className="px-0 py-0">
@@ -371,12 +385,12 @@ function BoardPageContent() {
               boards={boards}
               selectedBoardId={boardId}
               onSelectBoard={setBoard}
-              onCreateBoard={handleCreateBoard}
-              onEditBoard={handleEditBoard}
-              onManageTemplates={handleManageTemplates}
-              onDuplicateBoard={handleDuplicateBoard}
-              onSaveAsTemplate={handleSaveAsTemplate}
-              onDeleteBoard={handleOpenDeleteConfirm}
+              onCreateBoard={!isGuest ? handleCreateBoard : undefined}
+              onEditBoard={!isGuest ? handleEditBoard : undefined}
+              onManageTemplates={!isGuest ? handleManageTemplates : undefined}
+              onDuplicateBoard={!isGuest ? handleDuplicateBoard : undefined}
+              onSaveAsTemplate={!isGuest ? handleSaveAsTemplate : undefined}
+              onDeleteBoard={!isGuest ? handleOpenDeleteConfirm : undefined}
               loading={boardLoading}
               showTemplateHint={templateHint}
               onTemplateHintDismissed={() => setTemplateHint(false)}
@@ -385,12 +399,14 @@ function BoardPageContent() {
         }
         actions={
           <>
-            <Link href="/board/tracking">
-              <Button variant="ghost" size="sm" className="h-7 gap-1.5 text-xs">
-                <BarChart3 className="h-3 w-3" />
-                Tracking
-              </Button>
-            </Link>
+            {!isGuest && (
+              <Link href="/board/tracking">
+                <Button variant="ghost" size="sm" className="h-7 gap-1.5 text-xs">
+                  <BarChart3 className="h-3 w-3" />
+                  Tracking
+                </Button>
+              </Link>
+            )}
             {can("board_create_video") && (
               <Button
                 size="sm"
@@ -421,6 +437,7 @@ function BoardPageContent() {
               onManageChecklists={handleManageTemplates}
               previewMode={previewMode}
               can={(permission) => can(permission as PermissionKey)}
+              guestFilter={guestFilter}
             />
           )}
         </div>

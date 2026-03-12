@@ -30,6 +30,7 @@ import {
   LayoutList,
   ArrowRight,
   Plus,
+  Users,
 } from "lucide-react";
 import {
   SiTrello,
@@ -40,15 +41,20 @@ import {
   SiNotion,
 } from "react-icons/si";
 import { parseCsvContent } from "@/lib/csv/csv-parser";
-import { ParsedBoard, CsvSourceFormat, ColumnMapping, LabelMapping, MemberMappingEntry, MAPPING_VALUES } from "@/lib/csv/types";
+import { ParsedBoard, CsvSourceFormat, ColumnMapping, LabelMapping, MemberMappingEntry } from "@/lib/csv/types";
 import { apiFetch } from "@/lib/api-client";
-import { Board, KanbanStage } from "@/lib/types/video.types";
+import { Board } from "@/lib/types/video.types";
 import { TeamMemberInfo } from "@/lib/types/team.types";
 import {
   ImportMappingStep,
   buildLabelMappings,
-  buildMemberMappings,
+  buildColumnMappings,
 } from "@/components/board/import-mapping-step";
+import {
+  ImportMembersStep,
+  buildMemberMappings,
+  getMemberMappingErrors,
+} from "@/components/board/import-members-step";
 import { useToast } from "@/hooks/use-toast";
 import {
   IMPORT_PLATFORMS,
@@ -70,7 +76,7 @@ interface ImportBoardModalProps {
   onSuccess: (boardId: string) => void;
 }
 
-type Step = "source" | "upload" | "platform-boards" | "preview" | "mapping";
+type Step = "source" | "upload" | "platform-boards" | "preview" | "mapping" | "members";
 
 const FORMAT_LABELS: Record<CsvSourceFormat, string> = {
   trello: "Trello",
@@ -83,8 +89,9 @@ const STEP_SUBTITLES: Record<Step, string> = {
   source: "Choose where to import from",
   upload: "Upload a CSV from Trello, ClickUp, Notion, or any tool",
   "platform-boards": "Select a board to import",
-  preview: "Choose where to import your data",
-  mapping: "Map columns, labels and members",
+  preview: "Name your new board and review the data",
+  mapping: "Choose columns and labels to import",
+  members: "Map users from the previous workspace",
 };
 
 interface ImportProgress {
@@ -94,8 +101,6 @@ interface ImportProgress {
 }
 
 type ImportStatus = "importing" | "complete" | "error";
-
-const CREATE_NEW_VALUE = MAPPING_VALUES.CREATE_NEW;
 
 // Icon mapping for platform cards
 const PLATFORM_ICONS: Partial<Record<ImportSource, React.ComponentType<{ className?: string; style?: React.CSSProperties }>>> = {
@@ -125,18 +130,14 @@ export function ImportBoardModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
-  // Import target: null = create new board, string = existing board id
-  const [targetBoardId, setTargetBoardId] = useState<string | null>(null);
-  const [importMode, setImportMode] = useState<"new" | "existing">("new");
-
   // Mapping step state
   const [columnMappings, setColumnMappings] = useState<ColumnMapping[]>([]);
-  const [existingStages, setExistingStages] = useState<KanbanStage[]>([]);
-  const [loadingStages, setLoadingStages] = useState(false);
+  const [loadingMapping, setLoadingMapping] = useState(false);
   const [labelMappings, setLabelMappings] = useState<LabelMapping[]>([]);
   const [memberMappings, setMemberMappings] = useState<MemberMappingEntry[]>([]);
   const [existingLabels, setExistingLabels] = useState<{ id: string; name: string; color: string }[]>([]);
   const [existingMembers, setExistingMembers] = useState<TeamMemberInfo[]>([]);
+  const [showMemberValidation, setShowMemberValidation] = useState(false);
 
   // Progress panel state
   const [importStatus, setImportStatus] = useState<ImportStatus | null>(null);
@@ -150,6 +151,10 @@ export function ImportBoardModal({
   const [selectedPlatformBoardId, setSelectedPlatformBoardId] = useState<string | null>(null);
   const [loadingPlatformBoards, setLoadingPlatformBoards] = useState(false);
   const [loadingBoardData, setLoadingBoardData] = useState(false);
+
+  // Preview step: choose whether to import into a new board or an existing one
+  const [importMode, setImportMode] = useState<"new" | "existing">("new");
+  const [targetBoardId, setTargetBoardId] = useState<string | null>(currentBoardId ?? null);
 
   // Upvoted "coming soon" platforms (localStorage-persisted)
   const [upvotedPlatforms, setUpvotedPlatforms] = useState<Set<string>>(() => {
@@ -183,7 +188,6 @@ export function ImportBoardModal({
   const importDataRef = useRef<{
     parsedBoard: ParsedBoard;
     boardName: string;
-    targetBoardId: string | null;
     columnMappings: ColumnMapping[];
     labelMappings: LabelMapping[];
     memberMappings: MemberMappingEntry[];
@@ -196,14 +200,12 @@ export function ImportBoardModal({
     setBoardName("");
     setFileName("");
     setError(null);
-    setTargetBoardId(null);
-    setImportMode("new");
     setColumnMappings([]);
-    setExistingStages([]);
     setLabelMappings([]);
     setMemberMappings([]);
     setExistingLabels([]);
     setExistingMembers([]);
+    setShowMemberValidation(false);
     setPlatformBoards([]);
     setSelectedPlatformBoardId(null);
     setLoadingPlatformBoards(false);
@@ -244,7 +246,6 @@ export function ImportBoardModal({
       setStep("upload");
     } else if (source === "trello") {
       if (trelloToken) {
-        // Already have a token — go straight to board picker
         loadTrelloBoards(trelloToken);
       } else {
         openTrelloAuth();
@@ -298,7 +299,6 @@ export function ImportBoardModal({
 
     window.addEventListener("message", handleMessage);
 
-    // Poll for popup being closed without completing auth
     const poll = setInterval(() => {
       if (popup.closed) {
         clearInterval(poll);
@@ -316,7 +316,6 @@ export function ImportBoardModal({
       setPlatformBoards(boards);
     } catch (err: any) {
       setError(err.message || "Failed to load boards");
-      // Token may be expired — clear it so user can re-auth
       if (err.message?.includes("401") || err.message?.includes("Unauthorized")) {
         setTrelloToken(null);
       }
@@ -343,7 +342,7 @@ export function ImportBoardModal({
     }
   };
 
-  // --- CSV upload handlers (unchanged) ---
+  // --- CSV upload handlers ---
 
   const handleFile = useCallback((file: File) => {
     setError(null);
@@ -386,63 +385,17 @@ export function ImportBoardModal({
     [handleFile]
   );
 
-  // Fetch existing stages for a board (pure data — caller manages loading state)
-  const fetchStagesForBoard = async (boardId: string): Promise<KanbanStage[]> => {
-    try {
-      const res = await apiFetch(`/api/projects/${projectId}/stages?board_id=${boardId}`);
-      if (res.ok) {
-        const data = await res.json();
-        return (data.stages || []) as KanbanStage[];
-      }
-    } catch {
-      // silent
-    }
-    return [];
-  };
-
-  // Build initial column mappings with auto-matching
-  const buildColumnMappings = (
-    parsed: ParsedBoard,
-    stages: KanbanStage[]
-  ): ColumnMapping[] => {
-    return parsed.lists.map((listName) => {
-      const cardCount = parsed.cards.filter((c) => c.listName === listName).length;
-      const match = stages.find(
-        (s) => s.name.toLowerCase() === listName.toLowerCase()
-      );
-      if (match) {
-        return {
-          importedName: listName,
-          cardCount,
-          action: "map" as const,
-          targetStageId: match.id,
-          targetStageName: match.name,
-        };
-      }
-      return {
-        importedName: listName,
-        cardCount,
-        action: "create" as const,
-      };
-    });
-  };
-
-  // Advance from preview — always show mapping step
+  // Advance from preview to mapping — build column + label mappings
   const handleNextFromPreview = async () => {
-    if (!parsedBoard) return;
+    if (!parsedBoard || !boardName.trim()) return;
 
-    setLoadingStages(true);
+    setLoadingMapping(true);
 
     try {
-      // Fetch existing stages (if importing into existing board)
-      let stages: KanbanStage[] = [];
-      if (importMode === "existing" && targetBoardId) {
-        stages = await fetchStagesForBoard(targetBoardId);
-      }
-      setExistingStages(stages);
-      setColumnMappings(buildColumnMappings(parsedBoard, stages));
+      // Build column mappings (with auto-detected done column)
+      setColumnMappings(buildColumnMappings(parsedBoard));
 
-      // Fetch existing labels and team members in parallel
+      // Fetch existing labels in parallel with team members
       const [labelsRes, teamRes] = await Promise.all([
         apiFetch(`/api/projects/${projectId}/labels`).catch(() => null),
         apiFetch(`/api/projects/${projectId}/team`).catch(() => null),
@@ -466,51 +419,68 @@ export function ImportBoardModal({
       setMemberMappings(buildMemberMappings(parsedBoard, members));
       setStep("mapping");
     } finally {
-      setLoadingStages(false);
+      setLoadingMapping(false);
     }
   };
 
-  // Update a single column mapping
-  const updateMapping = (index: number, value: string) => {
-    setColumnMappings((prev) => {
-      const next = [...prev];
-      if (value === CREATE_NEW_VALUE) {
-        next[index] = {
-          ...next[index],
-          action: "create",
-          targetStageId: undefined,
-          targetStageName: undefined,
-        };
-      } else {
-        const stage = existingStages.find((s) => s.id === value);
-        next[index] = {
-          ...next[index],
-          action: "map",
-          targetStageId: value,
-          targetStageName: stage?.name,
-        };
-      }
-      return next;
-    });
+  // Advance from mapping to members step
+  const handleNextFromMapping = () => {
+    if (!parsedBoard) return;
+
+    // Check at least one column is included
+    const includedCount = columnMappings.filter((m) => m.included).length;
+    if (includedCount === 0) {
+      setError("Select at least one column to import");
+      return;
+    }
+
+    setError(null);
+
+    // If there are members to map, show the members step
+    if (parsedBoard.members.length > 0) {
+      setStep("members");
+    } else {
+      // No members — go straight to import
+      startImport();
+    }
   };
 
-  // Resolve imported list name to target stage name
-  const resolveStatus = (
-    listName: string,
-    mappings: ColumnMapping[]
-  ): string => {
-    const mapping = mappings.find((m) => m.importedName === listName);
-    if (mapping?.action === "map" && mapping.targetStageName) {
-      return mapping.targetStageName;
+  const startImport = () => {
+    if (!parsedBoard || importStartedRef.current) return;
+
+    // Validate member mappings
+    const memberErrors = getMemberMappingErrors(memberMappings);
+    if (memberErrors.length > 0) {
+      setShowMemberValidation(true);
+      return;
     }
-    return listName;
+
+    importStartedRef.current = true;
+    const name = boardName.trim();
+
+    if (!name) {
+      importStartedRef.current = false;
+      return;
+    }
+
+    // Save data for retry
+    importDataRef.current = {
+      parsedBoard,
+      boardName: name,
+      columnMappings,
+      labelMappings,
+      memberMappings,
+    };
+
+    // Close the modal and show progress panel
+    handleClose(false);
+    runImport(parsedBoard, name, columnMappings, labelMappings, memberMappings);
   };
 
   const runImport = async (
     board: ParsedBoard,
     name: string,
-    boardId: string | null,
-    mappings: ColumnMapping[],
+    colMappings: ColumnMapping[],
     lblMappings: LabelMapping[] = [],
     memMappings: MemberMappingEntry[] = []
   ) => {
@@ -518,70 +488,70 @@ export function ImportBoardModal({
     setImportError(null);
     setMinimized(false);
 
-    const columnsToCreate = mappings.filter((m) => m.action === "create");
+    const includedColumns = colMappings.filter((m) => m.included && !m.isDoneColumn);
+    const doneColumn = colMappings.find((m) => m.isDoneColumn);
     const labelsToCreate = lblMappings.filter((m) => m.action === "create");
     const membersToInvite = memMappings.filter((m) => m.action === "invite" && m.inviteEmail);
-    const needsNewBoard = boardId === null;
 
-    // Progress tracks board + columns + labels + invites + cards.
-    // Assignment pass runs after and shows as "Finalizing..." without numbered progress.
+    // Cards from included columns + done column cards
+    const includedColumnNames = new Set(includedColumns.map((c) => c.importedName));
+    if (doneColumn) includedColumnNames.add(doneColumn.importedName);
+    const cardsToImport = board.cards.filter((c) => includedColumnNames.has(c.listName));
+
+    // Progress: board + columns + labels + invites + cards + finalizing
     const totalSteps =
-      (needsNewBoard ? 1 : 0) +
-      columnsToCreate.length +
+      1 + // board creation
+      includedColumns.length +
       labelsToCreate.length +
       membersToInvite.length +
-      board.cards.length;
+      cardsToImport.length;
     let currentStep = 0;
 
     try {
-      let finalBoardId = boardId;
+      // Step 1: Create board
+      setProgress({ current: 0, total: totalSteps, label: "Creating board..." });
+      const boardRes = await apiFetch(`/api/projects/${projectId}/boards`, {
+        method: "POST",
+        body: JSON.stringify({
+          name: name.trim(),
+          description: `Imported from ${FORMAT_LABELS[board.format]} (${cardsToImport.length} cards)`,
+        }),
+      });
 
-      // Step 1: Create board if needed
-      if (needsNewBoard) {
-        setProgress({ current: 0, total: totalSteps, label: "Creating board..." });
-        const boardRes = await apiFetch(`/api/projects/${projectId}/boards`, {
-          method: "POST",
-          body: JSON.stringify({
-            name: name.trim(),
-            description: `Imported from ${FORMAT_LABELS[board.format]} (${board.cards.length} cards)`,
-          }),
-        });
-
-        if (!boardRes.ok) {
-          const err = await boardRes.json().catch(() => ({}));
-          throw new Error(err.error || "Failed to create board");
-        }
-
-        const boardData = await boardRes.json();
-        finalBoardId = boardData.board?.id || boardData.id;
-        currentStep++;
-        setProgress({ current: currentStep, total: totalSteps, label: "Board created" });
-
-        // Remove auto-created default stages so only imported columns remain
-        try {
-          const stagesRes = await apiFetch(
-            `/api/projects/${projectId}/stages?board_id=${finalBoardId}`
-          );
-          if (stagesRes.ok) {
-            const stagesData = await stagesRes.json();
-            const defaultStages = stagesData.stages || [];
-            for (const stage of defaultStages) {
-              await apiFetch(
-                `/api/projects/${projectId}/stages/${stage.id}`,
-                { method: "DELETE" }
-              );
-            }
-          }
-        } catch {
-          // Non-fatal — import can still proceed with extra columns
-        }
+      if (!boardRes.ok) {
+        const err = await boardRes.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to create board");
       }
 
-      // Step 2: Create columns
+      const boardData = await boardRes.json();
+      const finalBoardId = boardData.board?.id || boardData.id;
+      currentStep++;
+      setProgress({ current: currentStep, total: totalSteps, label: "Board created" });
+
+      // Remove auto-created default stages
+      try {
+        const stagesRes = await apiFetch(
+          `/api/projects/${projectId}/stages?board_id=${finalBoardId}`
+        );
+        if (stagesRes.ok) {
+          const stagesData = await stagesRes.json();
+          const defaultStages = stagesData.stages || [];
+          for (const stage of defaultStages) {
+            await apiFetch(
+              `/api/projects/${projectId}/stages/${stage.id}`,
+              { method: "DELETE" }
+            );
+          }
+        }
+      } catch {
+        // Non-fatal
+      }
+
+      // Step 2: Create columns (only included, non-done columns)
       const stageColors = ["#3B82F6", "#F59E0B", "#10B981", "#8B5CF6", "#EF4444", "#EC4899", "#6366F1", "#14B8A6"];
       let colorIndex = 0;
 
-      for (const mapping of columnsToCreate) {
+      for (const mapping of includedColumns) {
         setProgress({
           current: currentStep,
           total: totalSteps,
@@ -607,16 +577,14 @@ export function ImportBoardModal({
       }
 
       // Step 3: Create labels and build label ID map
-      const labelIdMap = new Map<string, string>(); // importedName -> labelId
+      const labelIdMap = new Map<string, string>();
 
-      // Pre-populate with mapped labels
       for (const lm of lblMappings) {
         if (lm.action === "map" && lm.targetLabelId) {
           labelIdMap.set(lm.importedName, lm.targetLabelId);
         }
       }
 
-      // Create new labels
       for (const lm of labelsToCreate) {
         setProgress({
           current: currentStep,
@@ -634,7 +602,7 @@ export function ImportBoardModal({
             labelIdMap.set(lm.importedName, created.id);
           }
         } catch {
-          // Non-fatal — label just won't be assigned
+          // Non-fatal
         }
 
         currentStep++;
@@ -646,65 +614,82 @@ export function ImportBoardModal({
       }
 
       // Step 4: Invite members and build member ID map
-      const memberIdMap = new Map<string, string>(); // importedName -> userId
+      const memberIdMap = new Map<string, string>();
 
-      // Pre-populate with mapped members
       for (const mm of memMappings) {
         if (mm.action === "map" && mm.targetUserId) {
           memberIdMap.set(mm.importedName, mm.targetUserId);
         }
       }
 
-      // Send invites (best-effort — endpoint may not exist yet)
+      let sentInvites = 0;
       for (const mm of membersToInvite) {
         setProgress({
           current: currentStep,
           total: totalSteps,
-          label: `Inviting: ${mm.inviteEmail}`,
+          label: `Sending invite to ${mm.inviteEmail}...`,
         });
 
         try {
-          await apiFetch(`/api/projects/${projectId}/team`, {
+          const res = await apiFetch(`/api/projects/${projectId}/team/invite`, {
             method: "POST",
             body: JSON.stringify({
               email: mm.inviteEmail,
               user_type: "member",
             }),
           });
+          if (res.ok) {
+            sentInvites++;
+            const data = await res.json();
+            // If the invite returns a user_id, map it for card assignment
+            if (data.invitation?.user_id) {
+              memberIdMap.set(mm.importedName, data.invitation.user_id);
+            }
+          }
         } catch {
-          // Non-fatal — invite endpoint may not be implemented yet
+          // Non-fatal — invite may fail but import continues
         }
 
         currentStep++;
         setProgress({
           current: currentStep,
           total: totalSteps,
-          label: `Invited: ${mm.inviteEmail}`,
+          label: `Invitation sent to ${mm.inviteEmail}`,
         });
       }
 
-      // Step 5: Create cards and capture IDs
+      // Step 5: Create cards
       const createdCards: { videoId: string; card: typeof board.cards[0] }[] = [];
+      const doneColumnName = doneColumn?.importedName;
 
-      for (let i = 0; i < board.cards.length; i++) {
-        const card = board.cards[i];
-        const resolvedStatus = resolveStatus(card.listName, mappings);
+      for (let i = 0; i < cardsToImport.length; i++) {
+        const card = cardsToImport[i];
+        const isFromDoneColumn = card.listName === doneColumnName;
+
         setProgress({
           current: currentStep,
           total: totalSteps,
-          label: `Importing card ${i + 1}/${board.cards.length}: ${card.title}`,
+          label: `Importing card ${i + 1}/${cardsToImport.length}: ${card.title}`,
         });
 
         try {
+          const body: Record<string, any> = {
+            title: card.title,
+            description: card.description || undefined,
+            status: isFromDoneColumn ? includedColumns[0]?.importedName || card.listName : card.listName,
+            due_date: card.dueDate || undefined,
+            board_id: finalBoardId,
+          };
+
+          // Mark cards from done column as completed
+          if (isFromDoneColumn) {
+            body.is_completed = true;
+            body.completed_at = new Date().toISOString();
+          }
+
           const res = await apiFetch(`/api/projects/${projectId}/videos`, {
             method: "POST",
-            body: JSON.stringify({
-              title: card.title,
-              description: card.description || undefined,
-              status: resolvedStatus,
-              due_date: card.dueDate || undefined,
-              board_id: finalBoardId,
-            }),
+            body: JSON.stringify(body),
           });
 
           if (res.ok) {
@@ -715,7 +700,7 @@ export function ImportBoardModal({
             }
           }
         } catch {
-          // Non-fatal — continue with other cards
+          // Non-fatal
         }
 
         currentStep++;
@@ -754,7 +739,7 @@ export function ImportBoardModal({
                   { method: "POST", body: JSON.stringify({ user_id: userId }) }
                 );
               } catch {
-                // Non-fatal — assignee endpoint may be stub
+                // Non-fatal
               }
             }
           }
@@ -764,9 +749,13 @@ export function ImportBoardModal({
       setImportStatus("complete");
       setProgress({ current: totalSteps, total: totalSteps, label: "Import complete" });
 
+      const toastParts = [`Imported ${cardsToImport.length} cards into "${name}"`];
+      if (sentInvites > 0) {
+        toastParts.push(`${sentInvites} invitation${sentInvites !== 1 ? "s" : ""} sent`);
+      }
       toast({
         title: "Import complete",
-        description: `Imported ${board.cards.length} cards into "${name}"`,
+        description: toastParts.join(". "),
       });
 
       onSuccess(finalBoardId!);
@@ -777,48 +766,11 @@ export function ImportBoardModal({
     }
   };
 
-  const handleImport = async () => {
-    if (!parsedBoard || importStartedRef.current) return;
-    importStartedRef.current = true;
-
-    const name =
-      importMode === "existing"
-        ? boards.find((b) => b.id === targetBoardId)?.name || boardName.trim()
-        : boardName.trim();
-
-    if (importMode === "new" && !name) {
-      importStartedRef.current = false;
-      return;
-    }
-
-    // Save data for retry
-    importDataRef.current = {
-      parsedBoard,
-      boardName: name,
-      targetBoardId: importMode === "existing" ? targetBoardId : null,
-      columnMappings,
-      labelMappings,
-      memberMappings,
-    };
-
-    // Close the modal and show progress panel
-    handleClose(false);
-    runImport(
-      parsedBoard,
-      name,
-      importMode === "existing" ? targetBoardId : null,
-      columnMappings,
-      labelMappings,
-      memberMappings
-    );
-  };
-
   const handleRetry = () => {
     if (importDataRef.current) {
       runImport(
         importDataRef.current.parsedBoard,
         importDataRef.current.boardName,
-        importDataRef.current.targetBoardId,
         importDataRef.current.columnMappings,
         importDataRef.current.labelMappings,
         importDataRef.current.memberMappings
@@ -830,7 +782,10 @@ export function ImportBoardModal({
 
   const handleBack = () => {
     setError(null);
-    if (step === "mapping") {
+    if (step === "members") {
+      setShowMemberValidation(false);
+      setStep("mapping");
+    } else if (step === "mapping") {
       setStep("preview");
     } else if (step === "preview") {
       if (importSource === "csv") {
@@ -852,15 +807,20 @@ export function ImportBoardModal({
     ? Math.round((progress.current / progress.total) * 100)
     : 0;
 
-  const canAdvanceToMapping =
-    importMode === "new" ? !!boardName.trim() : !!targetBoardId;
-
   const showBackButton = step !== "source";
+
+  // Count cards from included columns for the import button
+  const includedColumnNames = new Set(
+    columnMappings.filter((m) => m.included).map((m) => m.importedName)
+  );
+  const importableCardCount = parsedBoard
+    ? parsedBoard.cards.filter((c) => includedColumnNames.has(c.listName)).length
+    : 0;
 
   return (
     <>
       <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent className={`p-0 gap-0 overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl ${step === "mapping" ? "max-w-lg" : "max-w-md"}`}>
+        <DialogContent className={`p-0 gap-0 overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl ${step === "mapping" || step === "members" ? "max-w-lg" : "max-w-md"}`}>
           <DialogTitle className="sr-only">Import Board</DialogTitle>
           <DialogDescription className="sr-only">
             Import a board from another platform or upload a CSV file
@@ -898,8 +858,8 @@ export function ImportBoardModal({
                       disabled={!isAvailable}
                       onClick={() => handleSourceSelect(platform.id)}
                       className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg border text-left transition-colors ${isAvailable
-                          ? "border-[#E4E7EB] hover:border-gray-300 hover:bg-gray-50 cursor-pointer"
-                          : "border-[#E4E7EB] opacity-60 cursor-default"
+                        ? "border-[#E4E7EB] hover:border-gray-300 hover:bg-gray-50 cursor-pointer"
+                        : "border-[#E4E7EB] opacity-60 cursor-default"
                         }`}
                     >
                       <div
@@ -934,8 +894,8 @@ export function ImportBoardModal({
                             }
                           }}
                           className={`inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full shrink-0 cursor-pointer transition-colors ${isUpvoted
-                              ? "text-primary bg-primary/10 hover:bg-primary/15"
-                              : "text-gray-400 bg-gray-100 hover:bg-gray-200"
+                            ? "text-primary bg-primary/10 hover:bg-primary/15"
+                            : "text-gray-400 bg-gray-100 hover:bg-gray-200"
                             }`}
                         >
                           <ChevronUp className={`h-3 w-3 ${isUpvoted ? "text-primary" : "text-gray-400"}`} />
@@ -948,7 +908,7 @@ export function ImportBoardModal({
               </div>
             )}
 
-            {/* === CSV upload step (unchanged) === */}
+            {/* === CSV upload step === */}
             {step === "upload" && (
               <div className="space-y-4">
                 <div
@@ -960,8 +920,8 @@ export function ImportBoardModal({
                   onDrop={handleDrop}
                   onClick={() => fileInputRef.current?.click()}
                   className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors ${dragOver
-                      ? "border-blue-400 bg-blue-50"
-                      : "border-[#E4E7EB] hover:border-gray-300 hover:bg-gray-50"
+                    ? "border-blue-400 bg-blue-50"
+                    : "border-[#E4E7EB] hover:border-gray-300 hover:bg-gray-50"
                     }`}
                 >
                   <div className="h-10 w-10 rounded-lg bg-gray-100 flex items-center justify-center mx-auto mb-3">
@@ -1032,14 +992,14 @@ export function ImportBoardModal({
                           type="button"
                           onClick={() => setSelectedPlatformBoardId(board.id)}
                           className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border text-left transition-colors ${selectedPlatformBoardId === board.id
-                              ? "border-gray-900 bg-gray-50"
-                              : "border-[#E4E7EB] hover:border-gray-300 hover:bg-gray-50"
+                            ? "border-gray-900 bg-gray-50"
+                            : "border-[#E4E7EB] hover:border-gray-300 hover:bg-gray-50"
                             }`}
                         >
                           <div
                             className={`h-4 w-4 rounded-full border-2 shrink-0 flex items-center justify-center ${selectedPlatformBoardId === board.id
-                                ? "border-gray-900"
-                                : "border-gray-300"
+                              ? "border-gray-900"
+                              : "border-gray-300"
                               }`}
                           >
                             {selectedPlatformBoardId === board.id && (
@@ -1104,8 +1064,8 @@ export function ImportBoardModal({
                         setTargetBoardId(null);
                       }}
                       className={`px-3 py-2 rounded-lg border text-sm text-left transition-colors ${importMode === "new"
-                          ? "border-gray-900 bg-gray-50 text-gray-900 font-medium"
-                          : "border-[#E4E7EB] text-gray-500 hover:border-gray-300"
+                        ? "border-gray-900 bg-gray-50 text-gray-900 font-medium"
+                        : "border-[#E4E7EB] text-gray-500 hover:border-gray-300"
                         }`}
                     >
                       <div className="flex items-center gap-2">
@@ -1118,8 +1078,8 @@ export function ImportBoardModal({
                       onClick={() => setImportMode("existing")}
                       disabled={boards.length === 0}
                       className={`px-3 py-2 rounded-lg border text-sm text-left transition-colors ${importMode === "existing"
-                          ? "border-gray-900 bg-gray-50 text-gray-900 font-medium"
-                          : "border-[#E4E7EB] text-gray-500 hover:border-gray-300"
+                        ? "border-gray-900 bg-gray-50 text-gray-900 font-medium"
+                        : "border-[#E4E7EB] text-gray-500 hover:border-gray-300"
                         } disabled:opacity-40 disabled:cursor-not-allowed`}
                     >
                       <div className="flex items-center gap-2">
@@ -1183,7 +1143,7 @@ export function ImportBoardModal({
                 </div>
 
                 {/* Stats */}
-                <div className="grid grid-cols-3 gap-3">
+                <div className={`grid gap-3 ${parsedBoard.members.length > 0 ? "grid-cols-4" : "grid-cols-3"}`}>
                   <div className="bg-gray-50 rounded-lg px-3 py-2 text-center">
                     <div className="flex items-center justify-center gap-1.5 text-gray-400 mb-1">
                       <LayoutList className="h-3.5 w-3.5" />
@@ -1217,6 +1177,19 @@ export function ImportBoardModal({
                       {parsedBoard.labels.length === 1 ? "Label" : "Labels"}
                     </div>
                   </div>
+                  {parsedBoard.members.length > 0 && (
+                    <div className="bg-gray-50 rounded-lg px-3 py-2 text-center">
+                      <div className="flex items-center justify-center gap-1.5 text-gray-400 mb-1">
+                        <Users className="h-3.5 w-3.5" />
+                      </div>
+                      <div className="text-lg font-semibold text-gray-900">
+                        {parsedBoard.members.length}
+                      </div>
+                      <div className="text-[11px] text-gray-500">
+                        {parsedBoard.members.length === 1 ? "Member" : "Members"}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {error && (
@@ -1228,20 +1201,16 @@ export function ImportBoardModal({
               </div>
             )}
 
-            {/* === Mapping step === */}
+            {/* === Mapping step (columns + labels) === */}
             {step === "mapping" && parsedBoard && (
               <div className="space-y-4">
                 <ImportMappingStep
                   columnMappings={columnMappings}
-                  onColumnMappingChange={updateMapping}
-                  existingStages={existingStages}
+                  onColumnMappingsChange={setColumnMappings}
                   labelMappings={labelMappings}
                   onLabelMappingsChange={setLabelMappings}
-                  memberMappings={memberMappings}
-                  onMemberMappingsChange={setMemberMappings}
                   existingLabels={existingLabels}
-                  existingMembers={existingMembers}
-                  loading={loadingStages}
+                  loading={loadingMapping}
                 />
 
                 {error && (
@@ -1251,6 +1220,17 @@ export function ImportBoardModal({
                   </div>
                 )}
               </div>
+            )}
+
+            {/* === Members step === */}
+            {step === "members" && parsedBoard && (
+              <ImportMembersStep
+                memberMappings={memberMappings}
+                onMemberMappingsChange={setMemberMappings}
+                existingMembers={existingMembers}
+                projectId={projectId}
+                showValidation={showMemberValidation}
+              />
             )}
           </div>
 
@@ -1290,9 +1270,9 @@ export function ImportBoardModal({
                 size="sm"
                 className="bg-gray-900 text-white hover:bg-gray-800"
                 onClick={handleNextFromPreview}
-                disabled={!canAdvanceToMapping || loadingStages}
+                disabled={!boardName.trim() || !parsedBoard || loadingMapping}
               >
-                {loadingStages && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
+                {loadingMapping && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
                 Next
               </Button>
             )}
@@ -1300,7 +1280,7 @@ export function ImportBoardModal({
               <Button
                 size="sm"
                 className="bg-gray-900 text-white hover:bg-gray-800"
-                onClick={handleImport}
+                onClick={startImport}
               >
                 Import {parsedBoard?.cards.length} cards
               </Button>

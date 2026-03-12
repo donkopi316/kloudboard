@@ -17,7 +17,7 @@ import { CreateFolderModal } from "@/components/drive/create-folder-modal";
 import { CreateDocumentModal } from "@/components/drive/create-document-modal";
 import { RenameModal } from "@/components/drive/rename-modal";
 import { FilePreviewModal } from "@/components/drive/file-preview-modal";
-import { ReviewViewer } from "@/components/drive/review-viewer";
+// ReviewViewer now at dedicated route: /projects/[projectId]/drive/review/[fileId]
 import { isReviewable } from "@/lib/utils/file-types";
 import { FolderPermissionsDialog } from "@/components/drive/folder-permissions-dialog";
 import { StorageDetailsPopover } from "@/components/drive/storage-details-popover";
@@ -57,7 +57,8 @@ export default function ProjectDrivePage() {
   const searchParams = useSearchParams();
   const projectId = params.projectId as string;
   const { toast } = useToast();
-  const { can, loading: permissionsLoading } = useProjectPermissions(projectId);
+  const { can, tier, loading: permissionsLoading } = useProjectPermissions(projectId);
+  const isGuest = tier === "guest";
   const canAccessDrive =
     can("page_drive") && (can("drive_view_files") || can("drive_upload_files"));
   const canViewFiles = can("drive_view_files");
@@ -82,7 +83,7 @@ export default function ProjectDrivePage() {
   const [createFolderModalOpen, setCreateFolderModalOpen] = useState(false);
   const [createDocumentOpen, setCreateDocumentOpen] = useState(false);
   const [previewFile, setPreviewFile] = useState<DriveFile | null>(null);
-  const [reviewFile, setReviewFile] = useState<DriveFile | null>(null);
+  // Review now lives at /projects/[projectId]/drive/review/[fileId]
   const [renameFile, setRenameFile] = useState<DriveFile | null>(null);
   const [shareFolder, setShareFolder] = useState<DriveFile | null>(null);
   const [moveFile, setMoveFile] = useState<DriveFile | null>(null);
@@ -386,10 +387,7 @@ export default function ProjectDrivePage() {
           if (response.ok) {
             const data = await response.json();
             if (data.file) {
-              setReviewFile(data.file);
-              router.replace(`/projects/${projectId}/drive`, {
-                scroll: false,
-              });
+              router.replace(`/projects/${projectId}/drive/review/${data.file.id}`);
             }
           }
         } catch (error) {
@@ -465,7 +463,8 @@ export default function ProjectDrivePage() {
 
     const mimeType = file.mime_type ?? file.mimeType;
     if (isReviewable(mimeType)) {
-      setReviewFile(file);
+      router.push(`/projects/${projectId}/drive/review/${file.id}`);
+      return;
     } else {
       // Non-reviewable files: need URL to open (list no longer includes URLs)
       let url = file.url;
@@ -507,7 +506,10 @@ export default function ProjectDrivePage() {
           router.push(`/projects/${projectId}/drive/doc/${file.id}`);
           return;
         }
-        if (isReviewable(file.mime_type || file.mimeType)) setReviewFile(file);
+        if (isReviewable(file.mime_type || file.mimeType)) {
+          router.push(`/projects/${projectId}/drive/review/${file.id}`);
+          return;
+        }
         else setPreviewFile(file);
       } catch {
         toast({ title: "Could not open file", variant: "destructive" });
@@ -1138,7 +1140,7 @@ export default function ProjectDrivePage() {
           </div>
         }
         actions={
-          quota ? (
+          !isGuest && quota ? (
             <StorageDetailsPopover
               quota={quota}
               teamCounts={teamCounts}
@@ -1179,7 +1181,7 @@ export default function ProjectDrivePage() {
             onDropToRoot={canManageFolders ? handleDropToRoot : undefined}
           />
           <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
-            {quota && !bannerDismissed && warningLevel !== "ok" && (
+            {!isGuest && quota && !bannerDismissed && warningLevel !== "ok" && (
               <StorageLimitBanner
                 quota={quota}
                 warningLevel={warningLevel}
@@ -1261,7 +1263,7 @@ export default function ProjectDrivePage() {
                 onSelectAll={handleSelectAll}
                 onOpenFolder={handleOpenFolder}
                 onPreviewFile={handlePreviewFile}
-                onReviewFile={(file) => setReviewFile(file)}
+                onReviewFile={(file) => router.push(`/projects/${projectId}/drive/review/${file.id}`)}
                 onUpload={canUpload ? () => setUploadModalOpen(true) : undefined}
                 onCreateFolder={canCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
                 onDownload={canDownloadFiles ? handleDownload : undefined}
@@ -1348,13 +1350,7 @@ export default function ProjectDrivePage() {
         />
       )}
 
-      {reviewFile && (
-        <ReviewViewer
-          file={reviewFile}
-          projectId={projectId}
-          onClose={() => setReviewFile(null)}
-        />
-      )}
+      {/* ReviewViewer now lives at /projects/[projectId]/drive/review/[fileId] */}
 
       <RenameModal
         file={renameFile}
@@ -1363,7 +1359,7 @@ export default function ProjectDrivePage() {
         onRename={handleRename}
       />
 
-      {quota && (
+      {!isGuest && quota && (
         <StorageBlockedModal
           open={storageBlockedOpen}
           onOpenChange={setStorageBlockedOpen}

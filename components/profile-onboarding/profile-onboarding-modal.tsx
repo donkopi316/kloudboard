@@ -73,7 +73,6 @@ export function ProfileOnboardingModal({
           title: "You're all set!",
           description: "Your profile and project are ready.",
         });
-        try { localStorage.setItem("showDiscordHighlight", "true"); } catch {}
         onComplete(projectId);
       }
     } catch (error: any) {

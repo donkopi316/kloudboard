@@ -95,7 +95,6 @@ export function OnboardingModal({
         description: "Your project is ready. You can now start working.",
       });
 
-      try { localStorage.setItem("showDiscordHighlight", "true"); } catch {}
       onComplete(projectId);
     } catch (error: any) {
       toast({

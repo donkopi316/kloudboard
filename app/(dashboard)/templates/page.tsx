@@ -340,8 +340,8 @@ export default function TemplatesPage() {
         }
       />
 
-      <PageContent>
-        <div className="px-8 py-6">
+      <PageContent scrollable={false}>
+        <div className="h-full flex flex-col">
           <Tabs value={activeTab} onValueChange={setActiveTab}>
             <TabsList>
               <TabsTrigger value="templates">Templates</TabsTrigger>

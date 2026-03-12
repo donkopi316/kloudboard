@@ -31,7 +31,13 @@ export async function DELETE(
       return NextResponse.json({ error: "Feedback not found" }, { status: 404 });
     }
 
-    if (post.user_id !== user.id) {
+    const adminEmails = (process.env.NEXT_PUBLIC_ADMIN_EMAILS || "")
+      .split(",")
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean);
+    const isAdmin = adminEmails.includes(user.email?.toLowerCase() ?? "");
+
+    if (post.user_id !== user.id && !isAdmin) {
       return NextResponse.json({ error: "You can only delete your own feedback" }, { status: 403 });
     }
 

@@ -529,7 +529,7 @@ export function DashboardHomeView({
 
 
   return (
-    <div className="flex flex-col gap-3 h-[calc(100vh-6rem)]">
+    <div className="flex flex-col gap-3 h-full">
       {/* Stats row — matches content column widths */}
       <div className="grid grid-cols-[1fr_360px] gap-3 shrink-0">
         <div className="grid grid-cols-3 gap-3">

@@ -1,0 +1,185 @@
+"use client";
+
+import * as React from "react";
+import { Check, Plus, Loader2, Search, ChevronDown } from "lucide-react";
+import { cn } from "@/lib/utils";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Input } from "@/components/ui/input";
+
+export interface ComboboxOption {
+  value: string;
+  label: string;
+  color?: string;
+}
+
+interface CreatableComboboxProps {
+  options: ComboboxOption[];
+  value?: string;
+  onValueChange: (value: string) => void;
+  onCreate: (name: string) => Promise<ComboboxOption | null>;
+  placeholder?: string;
+  searchPlaceholder?: string;
+  emptyText?: string;
+  createText?: string;
+  disabled?: boolean;
+  className?: string;
+}
+
+export function CreatableCombobox({
+  options,
+  value,
+  onValueChange,
+  onCreate,
+  placeholder = "Select...",
+  searchPlaceholder = "Search or create...",
+  emptyText = "No results found",
+  createText = "Create",
+  disabled,
+  className,
+}: CreatableComboboxProps) {
+  const [open, setOpen] = React.useState(false);
+  const [search, setSearch] = React.useState("");
+  const [creating, setCreating] = React.useState(false);
+
+  const selectedOption = options.find((opt) => opt.value === value);
+
+  const filteredOptions = options.filter((opt) =>
+    opt.label.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const exactMatch = options.some(
+    (opt) => opt.label.toLowerCase() === search.toLowerCase()
+  );
+
+  const canCreate = search.trim() && !exactMatch;
+
+  const handleCreate = async () => {
+    if (!search.trim() || creating) return;
+
+    setCreating(true);
+    try {
+      const newOption = await onCreate(search.trim());
+      if (newOption) {
+        onValueChange(newOption.value);
+        setSearch("");
+        setOpen(false);
+      }
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && canCreate && !creating) {
+      e.preventDefault();
+      handleCreate();
+    }
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          role="combobox"
+          aria-expanded={open}
+          disabled={disabled}
+          className={cn(
+            "flex h-10 w-full items-center justify-between rounded-lg border border-[#E4E7EB] bg-white px-3.5 py-2 text-sm text-gray-900 shadow-sm transition-all duration-200 ring-offset-background focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:cursor-not-allowed disabled:opacity-50",
+            className
+          )}
+        >
+          {selectedOption ? (
+            <span className="truncate">{selectedOption.label}</span>
+          ) : (
+            <span className="text-[#9CA3AF]">{placeholder}</span>
+          )}
+          <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        className="w-[--radix-popover-trigger-width] p-0 border-[#E4E7EB] shadow-lg bg-white overflow-hidden"
+        align="start"
+      >
+        <Command shouldFilter={false} className="bg-white">
+          <div className="p-2 border-b border-[#E4E7EB]">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+              <Input
+                placeholder={searchPlaceholder}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={handleKeyDown}
+                className="pl-9 h-9 bg-gray-50"
+              />
+            </div>
+          </div>
+          <CommandList className="max-h-[200px] p-1">
+            {options.length === 0 && !search.trim() && (
+              <div className="py-3 px-2 text-center">
+                <p className="text-sm text-gray-500">No items yet</p>
+                <p className="text-xs text-gray-400 mt-0.5">Type and press Enter to create</p>
+              </div>
+            )}
+            {filteredOptions.length === 0 && search.trim() && !canCreate && (
+              <CommandEmpty className="py-3 text-center text-sm text-gray-500">{emptyText}</CommandEmpty>
+            )}
+            {filteredOptions.length > 0 && (
+              <CommandGroup className="p-0">
+                {filteredOptions.map((option) => (
+                  <CommandItem
+                    key={option.value}
+                    value={option.value}
+                    onSelect={() => {
+                      onValueChange(option.value);
+                      setSearch("");
+                      setOpen(false);
+                    }}
+                    className={cn(
+                      "rounded-md cursor-pointer transition-colors px-2 py-2",
+                      value === option.value
+                        ? "bg-[#ebebf0] font-medium"
+                        : "hover:bg-[#ebebf0]"
+                    )}
+                  >
+                    <Check
+                      className={cn(
+                        "mr-2 h-4 w-4 shrink-0",
+                        value === option.value ? "opacity-100" : "opacity-0"
+                      )}
+                    />
+                    {option.label}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            )}
+            {canCreate && (
+              <CommandItem
+                onSelect={handleCreate}
+                className="rounded-md cursor-pointer text-primary hover:bg-[#ebebf0] px-2 py-1.5 mt-1 border-t border-[#E4E7EB] pt-2"
+              >
+                {creating ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin shrink-0" />
+                ) : (
+                  <Plus className="mr-2 h-4 w-4 shrink-0" />
+                )}
+                {createText} "{search}"
+              </CommandItem>
+            )}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}

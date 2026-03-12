@@ -336,7 +336,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
         metadata,
         created_at,
         updated_at,
-        parent_id
+        parent_id,
+        share_token,
+        share_mode
       `)
       .eq("project_id", projectId);
 
@@ -596,6 +598,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         projectId,
       });
 
+      const docToken = `rv-${crypto.randomUUID().slice(0, 8)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
       const { data: driveFile, error: dbError } = await serviceClient
         .from("drive_files")
         .insert({
@@ -609,6 +612,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
           uploaded_by: user.id,
           trashed: false,
           document_content: documentContent,
+          share_token: docToken,
+          share_mode: "private",
         })
         .select()
         .single();
@@ -648,6 +653,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       uploaded_by: user.id
     });
 
+    const reviewToken = `rv-${crypto.randomUUID().slice(0, 8)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
     const { data: driveFile, error: dbError } = await serviceClient
       .from("drive_files")
       .insert({
@@ -660,6 +666,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
         storage_path: storagePath,
         uploaded_by: user.id,
         trashed: false,
+        share_token: reviewToken,
+        share_mode: "private",
       })
       .select()
       .single();

@@ -266,6 +266,12 @@ function HeroSection() {
           >
             Pricing
           </Link>
+          <Link
+            href="/roadmap"
+            className="text-sm text-white/90 hover:text-white transition-colors"
+          >
+            Roadmap
+          </Link>
           <a
             href="#features"
             className="text-sm text-white/90 hover:text-white transition-colors"
@@ -336,6 +342,13 @@ function HeroSection() {
             className="block px-6 py-4 text-gray-800 hover:bg-gray-100 border-b border-gray-100"
           >
             Pricing
+          </Link>
+          <Link
+            href="/roadmap"
+            onClick={() => setMobileMenuOpen(false)}
+            className="block px-6 py-4 text-gray-800 hover:bg-gray-100 border-b border-gray-100"
+          >
+            Roadmap
           </Link>
           <a
             href="#features"

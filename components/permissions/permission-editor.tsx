@@ -18,6 +18,7 @@ import {
   Wallet,
   Info,
   Hash,
+  MessageCircle,
 } from "lucide-react";
 import { BoardIcon } from "@/components/icons/board-icon";
 import {
@@ -36,6 +37,10 @@ import {
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
+// DM and board access configuration types used across settings UI
+export type DmAccessMode = "none" | "all" | "specific";
+export type BoardAccessMode = "all" | "assigned" | "label";
+
 /** Re-export for backward compat; use canonical keys so chat page and permission editor stay in sync. */
 export const DEFAULT_CHANNEL_PERMS: Record<string, boolean> = DEFAULT_CHANNEL_PERMISSIONS as Record<string, boolean>;
 
@@ -43,6 +48,14 @@ interface ChannelInfo {
   id: string;
   name: string;
   type: string;
+}
+
+interface DriveItemInfo {
+  id: string;
+  name: string;
+  type: "file" | "folder" | "doc";
+  mime_type?: string;
+  parent_id?: string | null;
 }
 
 // Per-channel permission items derived from canonical chat-channel-permissions (same keys used on chat page)
@@ -61,6 +74,37 @@ interface PermissionEditorProps {
   onChannelToggle?: (channelId: string, enabled: boolean) => void;
   onChannelPermChange?: (channelId: string, permKey: string, value: boolean) => void;
   onBulkChannelToggle?: (enabled: boolean) => void;
+  /** Drive files/folders available for guest access control */
+  driveItems?: DriveItemInfo[];
+  /** Set of file/folder IDs the guest has access to */
+  guestFileIds?: Set<string>;
+  onDriveItemToggle?: (itemId: string, enabled: boolean) => void;
+  onBulkDriveToggle?: (enabled: boolean) => void;
+  /** DM access control for guests */
+  dmAccessMode?: DmAccessMode;
+  onDmAccessModeChange?: (mode: DmAccessMode) => void;
+  /** Members the guest can DM (when mode is "specific") */
+  dmAllowedMemberIds?: Set<string>;
+  onDmMemberToggle?: (memberId: string, enabled: boolean) => void;
+  /** Team members list for the DM member picker */
+  teamMembers?: {
+    id: string;
+    email?: string;
+    full_name?: string;
+    avatar_url?: string | null;
+  }[];
+  /** Board card visibility mode for guests */
+  boardAccessMode?: BoardAccessMode;
+  onBoardAccessModeChange?: (mode: BoardAccessMode) => void;
+  /** Labels available on the board for filtering */
+  boardLabels?: {
+    id: string;
+    name: string;
+    color: string;
+  }[];
+  /** Label IDs the guest can see cards for (when mode is "label") */
+  guestLabelIds?: Set<string>;
+  onBoardLabelToggle?: (labelId: string, enabled: boolean) => void;
 }
 
 interface PermItem {
@@ -324,6 +368,150 @@ function PermissionGrid({
   );
 }
 
+function DriveAccessTree({
+  driveItems,
+  guestFileIds,
+  onDriveItemToggle,
+  onBulkDriveToggle,
+  disabled,
+}: {
+  driveItems: DriveItemInfo[];
+  guestFileIds?: Set<string>;
+  onDriveItemToggle: (itemId: string, enabled: boolean) => void;
+  onBulkDriveToggle?: (enabled: boolean) => void;
+  disabled: boolean;
+}) {
+  const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set());
+
+  // Build tree: root items + children grouped by parent_id
+  const childrenMap = new Map<string, DriveItemInfo[]>();
+  const rootItems: DriveItemInfo[] = [];
+
+  driveItems.forEach(item => {
+    if (!item.parent_id) {
+      rootItems.push(item);
+    } else {
+      const siblings = childrenMap.get(item.parent_id) || [];
+      siblings.push(item);
+      childrenMap.set(item.parent_id, siblings);
+    }
+  });
+
+  const sortItems = (items: DriveItemInfo[]) =>
+    [...items].sort((a, b) => {
+      if (a.type === 'folder' && b.type !== 'folder') return -1;
+      if (a.type !== 'folder' && b.type === 'folder') return 1;
+      return a.name.localeCompare(b.name);
+    });
+
+  const toggleFolder = (folderId: string) => {
+    setExpandedFolders(prev => {
+      const next = new Set(prev);
+      if (next.has(folderId)) next.delete(folderId);
+      else next.add(folderId);
+      return next;
+    });
+  };
+
+  const renderItem = (item: DriveItemInfo, depth: number, isLast: boolean) => {
+    const isEnabled = guestFileIds?.has(item.id) ?? false;
+    const isFolder = item.type === 'folder';
+    const children = isFolder ? sortItems(childrenMap.get(item.id) || []) : [];
+    const isOpen = expandedFolders.has(item.id);
+    const ItemIcon = isFolder ? FolderOpen : FileText;
+
+    return (
+      <div key={item.id}>
+        <div
+          className={cn(
+            "flex items-center gap-2 px-3 py-[9px] transition-colors hover:bg-gray-50",
+            !isLast && !isOpen && "border-b border-gray-100",
+            isFolder && isOpen && "border-b border-gray-100",
+          )}
+          style={{ paddingLeft: `${12 + depth * 20}px` }}
+        >
+          {isFolder && children.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => toggleFolder(item.id)}
+              className="p-0.5 -m-0.5 shrink-0"
+            >
+              {isOpen ? (
+                <ChevronDown className="h-3 w-3 text-gray-400" />
+              ) : (
+                <ChevronRight className="h-3 w-3 text-gray-400" />
+              )}
+            </button>
+          ) : (
+            <span className="w-4 shrink-0" />
+          )}
+          <label className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer">
+            <Checkbox
+              checked={isEnabled}
+              onCheckedChange={(checked) => onDriveItemToggle(item.id, checked === true)}
+              disabled={disabled}
+              className="h-3.5 w-3.5 shrink-0"
+            />
+            <ItemIcon className="h-3.5 w-3.5 shrink-0 text-gray-400" />
+            <span className={cn(
+              "text-[12px] leading-tight flex-1 truncate",
+              isEnabled ? "text-gray-900" : "text-gray-400"
+            )}>
+              {item.name}
+            </span>
+            <span className="text-[10px] text-gray-300 shrink-0">
+              {isFolder ? 'Folder' : item.type === 'doc' ? 'Doc' : 'File'}
+            </span>
+          </label>
+        </div>
+        {isFolder && isOpen && children.map((child, idx) =>
+          renderItem(child, depth + 1, idx === children.length - 1 && isLast)
+        )}
+      </div>
+    );
+  };
+
+  const sorted = sortItems(rootItems);
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">
+          File & Folder Access
+        </span>
+        <div className="flex items-center gap-2 text-[11px]">
+          <button
+            type="button"
+            onClick={() => onBulkDriveToggle?.(true)}
+            disabled={disabled}
+            className="text-gray-900 hover:underline font-medium"
+          >
+            Select all
+          </button>
+          <span className="text-gray-200">|</span>
+          <button
+            type="button"
+            onClick={() => onBulkDriveToggle?.(false)}
+            disabled={disabled}
+            className="text-gray-400 hover:text-gray-600 hover:underline"
+          >
+            Deselect all
+          </button>
+        </div>
+      </div>
+
+      <div className="rounded-lg border border-gray-100 overflow-hidden bg-gray-50/30 max-h-[280px] overflow-y-auto">
+        {sorted.map((item, idx) =>
+          renderItem(item, 0, idx === sorted.length - 1)
+        )}
+      </div>
+      <p className="text-[11px] text-gray-400 mt-1.5">
+        Select which files and folders this guest can access on the drive.
+      </p>
+    </div>
+  );
+}
+
 export function PermissionEditor({
   permissions,
   tier,
@@ -335,6 +523,20 @@ export function PermissionEditor({
   onChannelToggle,
   onChannelPermChange,
   onBulkChannelToggle,
+  driveItems,
+  guestFileIds,
+  onDriveItemToggle,
+  onBulkDriveToggle,
+  dmAccessMode,
+  onDmAccessModeChange,
+  dmAllowedMemberIds,
+  onDmMemberToggle,
+  teamMembers,
+  boardAccessMode,
+  onBoardAccessModeChange,
+  boardLabels,
+  guestLabelIds,
+  onBoardLabelToggle,
 }: PermissionEditorProps) {
   const [expandedPage, setExpandedPage] = useState<string | null>(null);
   const [expandedChannel, setExpandedChannel] = useState<string | null>(null);
@@ -560,6 +762,110 @@ export function PermissionEditor({
                   );
                 })}
 
+                {/* Board card visibility — only for Board page when guest */}
+                {page.id === 'board' && tier === 'guest' && onBoardAccessModeChange && (
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">
+                        Card Visibility
+                      </span>
+                    </div>
+
+                    <div className="rounded-lg border border-gray-100 overflow-hidden bg-gray-50/30">
+                      {([
+                        { value: "all" as const, label: "All cards", desc: "Can see every card on the board" },
+                        { value: "assigned" as const, label: "Assigned to them", desc: "Only cards where they are assigned" },
+                        { value: "label" as const, label: "By label", desc: "Only cards with specific labels" },
+                      ]).map((option, idx) => (
+                        <label
+                          key={option.value}
+                          className={cn(
+                            "flex items-center gap-2.5 px-3 py-[9px] cursor-pointer transition-colors hover:bg-gray-50",
+                            idx < 2 && "border-b border-gray-100",
+                          )}
+                        >
+                          <input
+                            type="radio"
+                            name="board-access-mode"
+                            checked={boardAccessMode === option.value}
+                            onChange={() => onBoardAccessModeChange(option.value)}
+                            disabled={disabled}
+                            className="h-3.5 w-3.5 shrink-0 accent-gray-900"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <span className={cn(
+                              "text-[12px] leading-tight block",
+                              boardAccessMode === option.value ? "text-gray-900" : "text-gray-400"
+                            )}>
+                              {option.label}
+                            </span>
+                            <span className="text-[10px] text-gray-300">{option.desc}</span>
+                          </div>
+                        </label>
+                      ))}
+                    </div>
+
+                    {/* Label picker — only when mode is "label" */}
+                    {boardAccessMode === "label" && boardLabels && boardLabels.length > 0 && onBoardLabelToggle && (
+                      <div className="mt-2">
+                        <div className="rounded-lg border border-gray-100 overflow-hidden bg-gray-50/30 max-h-[200px] overflow-y-auto">
+                          {boardLabels.map((label, idx) => {
+                            const isSelected = guestLabelIds?.has(label.id) ?? false;
+                            const isLast = idx === boardLabels.length - 1;
+                            return (
+                              <label
+                                key={label.id}
+                                className={cn(
+                                  "flex items-center gap-2.5 px-3 py-[9px] cursor-pointer transition-colors hover:bg-gray-50",
+                                  !isLast && "border-b border-gray-100",
+                                )}
+                              >
+                                <Checkbox
+                                  checked={isSelected}
+                                  onCheckedChange={(checked) => onBoardLabelToggle(label.id, checked === true)}
+                                  disabled={disabled}
+                                  className="h-3.5 w-3.5 shrink-0"
+                                />
+                                <span
+                                  className="h-2.5 w-2.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: label.color || '#9CA3AF' }}
+                                />
+                                <span className={cn(
+                                  "text-[12px] leading-tight flex-1 truncate",
+                                  isSelected ? "text-gray-900" : "text-gray-400"
+                                )}>
+                                  {label.name}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {boardAccessMode === "label" && (!boardLabels || boardLabels.length === 0) && (
+                      <p className="text-[11px] text-gray-400 mt-2">
+                        No labels found. Create labels on the board first.
+                      </p>
+                    )}
+
+                    <p className="text-[11px] text-gray-400 mt-1.5">
+                      Control which cards this guest can see on the board.
+                    </p>
+                  </div>
+                )}
+
+                {/* Per-file/folder access — only for Drive page when guest */}
+                {page.id === 'drive' && tier === 'guest' && driveItems && driveItems.length > 0 && onDriveItemToggle && (
+                  <DriveAccessTree
+                    driveItems={driveItems}
+                    guestFileIds={guestFileIds}
+                    onDriveItemToggle={onDriveItemToggle}
+                    onBulkDriveToggle={onBulkDriveToggle}
+                    disabled={disabled}
+                  />
+                )}
+
                 {/* Per-channel permissions — only for Chat page */}
                 {page.id === 'chat' && channels && channels.length > 0 && onChannelToggle && (
                   <div>
@@ -696,6 +1002,99 @@ export function PermissionEditor({
                         );
                       })}
                     </div>
+                  </div>
+                )}
+
+                {/* DM access — only for Chat page when guest */}
+                {page.id === 'chat' && tier === 'guest' && onDmAccessModeChange && (
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">
+                        Direct Messages
+                      </span>
+                    </div>
+
+                    <div className="rounded-lg border border-gray-100 overflow-hidden bg-gray-50/30">
+                      {([
+                        { value: "none" as const, label: "No direct messages", desc: "Cannot DM anyone" },
+                        { value: "all" as const, label: "All members", desc: "Can DM any team member" },
+                        { value: "specific" as const, label: "Specific members", desc: "Choose who they can DM" },
+                      ]).map((option, idx) => (
+                        <label
+                          key={option.value}
+                          className={cn(
+                            "flex items-center gap-2.5 px-3 py-[9px] cursor-pointer transition-colors hover:bg-gray-50",
+                            idx < 2 && "border-b border-gray-100",
+                          )}
+                        >
+                          <input
+                            type="radio"
+                            name="dm-access-mode"
+                            checked={dmAccessMode === option.value}
+                            onChange={() => onDmAccessModeChange(option.value)}
+                            disabled={disabled}
+                            className="h-3.5 w-3.5 shrink-0 accent-gray-900"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <span className={cn(
+                              "text-[12px] leading-tight block",
+                              dmAccessMode === option.value ? "text-gray-900" : "text-gray-400"
+                            )}>
+                              {option.label}
+                            </span>
+                            <span className="text-[10px] text-gray-300">{option.desc}</span>
+                          </div>
+                        </label>
+                      ))}
+                    </div>
+
+                    {/* Specific member picker */}
+                    {dmAccessMode === "specific" && teamMembers && teamMembers.length > 0 && onDmMemberToggle && (
+                      <div className="mt-2">
+                        <div className="rounded-lg border border-gray-100 overflow-hidden bg-gray-50/30 max-h-[200px] overflow-y-auto">
+                          {teamMembers.map((member, idx) => {
+                            const isAllowed = dmAllowedMemberIds?.has(member.id) ?? false;
+                            const isLast = idx === teamMembers.length - 1;
+                            return (
+                              <label
+                                key={member.id}
+                                className={cn(
+                                  "flex items-center gap-2.5 px-3 py-[9px] cursor-pointer transition-colors hover:bg-gray-50",
+                                  !isLast && "border-b border-gray-100",
+                                )}
+                              >
+                                <Checkbox
+                                  checked={isAllowed}
+                                  onCheckedChange={(checked) => onDmMemberToggle(member.id, checked === true)}
+                                  disabled={disabled}
+                                  className="h-3.5 w-3.5 shrink-0"
+                                />
+                                <MessageCircle className="h-3.5 w-3.5 shrink-0 text-gray-400" />
+                                <div className="flex-1 min-w-0">
+                                  <span
+                                    className={cn(
+                                      "text-[12px] leading-tight block truncate",
+                                      isAllowed ? "text-gray-900" : "text-gray-400",
+                                    )}
+                                  >
+                                    {member.full_name || member.email}
+                                  </span>
+                                  {member.full_name && (
+                                    <span className="text-[10px] text-gray-300 truncate block">
+                                      {member.email}
+                                    </span>
+                                  )}
+                                </div>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <p className="text-[11px] text-gray-400 mt-1.5">
+                      Control whether this guest can send direct messages to team members.
+                    </p>
                   </div>
                 )}
               </div>

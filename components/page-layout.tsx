@@ -129,7 +129,10 @@ export function PageContent({
   className = "",
   scrollable = true,
 }: PageContentProps) {
-  const overflowClass = scrollable ? "overflow-auto" : "overflow-hidden";
+  // scrollable=false: no scroll on desktop (content should fit), allow scroll on small screens
+  const overflowClass = scrollable
+    ? "overflow-auto"
+    : "overflow-y-auto lg:overflow-hidden";
 
   return (
     <div className={cn("flex-1 px-8 pt-4 pb-6", overflowClass, className)}>
