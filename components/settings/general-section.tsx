@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch, getAuthHeaders } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
@@ -25,12 +26,18 @@ interface GeneralSectionProps {
   project: any;
   onUpdate: () => void;
   isOwner: boolean;
+  /** Optional ref the parent can use to trigger save (e.g. from navbar Save button). */
+  saveRef?: React.MutableRefObject<{ save: () => Promise<void> } | null>;
+  /** Called when hasUnsavedChanges changes so parent can show navbar Save button. */
+  onHasUnsavedChangesChange?: (hasUnsaved: boolean) => void;
 }
 
 export function GeneralSection({
   project,
   onUpdate,
   isOwner,
+  saveRef,
+  onHasUnsavedChangesChange,
 }: GeneralSectionProps) {
   const originalName = project?.name || "";
   const originalDescription = project?.description || "";
@@ -56,6 +63,21 @@ export function GeneralSection({
   const supabase = createClient();
   const router = useRouter();
   const { user } = useAuth();
+  const queryClient = useQueryClient();
+
+  // Notify parent when unsaved changes state changes (for navbar Save button visibility)
+  useEffect(() => {
+    onHasUnsavedChangesChange?.(hasUnsavedChanges);
+  }, [hasUnsavedChanges, onHasUnsavedChangesChange]);
+
+  // Expose save to parent (e.g. for navbar Save button)
+  useEffect(() => {
+    if (!saveRef) return;
+    saveRef.current = { save: handleSave };
+    return () => {
+      if (saveRef) saveRef.current = null;
+    };
+  }, [saveRef, projectName, projectDescription, originalName, originalDescription, project?.id]);
 
   // Browser tab close / refresh protection
   useEffect(() => {
@@ -150,6 +172,7 @@ export function GeneralSection({
           description: "Project logo updated",
         });
         onUpdate();
+        await queryClient.invalidateQueries({ queryKey: ["projects"] });
       } else {
         const error = await res.json().catch(() => ({}));
         toast({
@@ -190,6 +213,7 @@ export function GeneralSection({
           description: "Project logo removed",
         });
         onUpdate();
+        await queryClient.invalidateQueries({ queryKey: ["projects"] });
       } else {
         const error = await res.json().catch(() => ({}));
         toast({
@@ -229,6 +253,8 @@ export function GeneralSection({
         description: "Your project settings have been updated successfully",
       });
       onUpdate();
+      // Invalidate projects query so the sidebar and layout show the new project name without refresh
+      await queryClient.invalidateQueries({ queryKey: ["projects"] });
     } catch (error: any) {
       toast({
         title: "Error",

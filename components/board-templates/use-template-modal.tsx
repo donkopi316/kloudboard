@@ -53,7 +53,9 @@ export function UseTemplateModal({
       if (result) {
         toast({ title: "Board created from template" });
         onOpenChange(false);
-        router.push("/board");
+        // Select the new board so the board page shows it when we navigate
+        localStorage.setItem(`selectedBoardId_${projectId}`, result.id);
+        router.push(`/dashboard/board?board=${encodeURIComponent(result.id)}`);
       } else {
         toast({
           title: "Error",
@@ -116,13 +118,13 @@ export function UseTemplateModal({
 
           {/* Footer */}
           <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
-              <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" size="sm" disabled={loading || !name.trim()} className="bg-gray-900 text-white hover:bg-gray-800">
-                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Create Board
-              </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" disabled={loading || !name.trim()} className="bg-gray-900 text-white hover:bg-gray-800">
+              {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Create Board
+            </Button>
           </div>
         </form>
       </DialogContent>

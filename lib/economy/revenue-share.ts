@@ -93,6 +93,8 @@ export async function applyRevenueShareRules(
       }
 
       const amount = Math.round((income.amount * rule.percentage) / 100 * 100) / 100;
+      const categoryId =
+        (rule.category_ids.length > 0 ? rule.category_ids[0] : null) ?? income.category_id ?? null;
 
       const expenseData: Record<string, unknown> = {
         user_id: userId,
@@ -104,9 +106,13 @@ export async function applyRevenueShareRules(
         is_recurring: false,
         revenue_share_rule_id: rule.id,
         source_income_id: income.id,
+        category_id: categoryId,
       };
 
       if (rule.assigned_to) {
+        // In the current schema, `expenses.assigned_to` is an array column
+        // (e.g. ["<uuid>"]). Keep using a single‑element array so the type
+        // matches existing rows and inserts succeed.
         expenseData.assigned_to = [rule.assigned_to];
       }
 
@@ -120,6 +126,74 @@ export async function applyRevenueShareRules(
     } catch (err) {
       result.errors.push(`Rule "${rule.name}": ${err instanceof Error ? err.message : "Unknown error"}`);
     }
+  }
+
+  return result;
+}
+
+/** Income row minimal shape needed for applyRevenueShareRules */
+export interface IncomeForRevenueShare {
+  id: string;
+  name: string;
+  amount: number;
+  date: string;
+  category_id: string | null;
+}
+
+/**
+ * Apply revenue share rules to existing income that does not yet have generated expenses.
+ * Use this to backfill expenses for income that was added before rules existed or before the feature was used.
+ */
+export async function applyRevenueShareRulesToExistingIncome(
+  supabase: SupabaseClient,
+  projectId: string,
+  userId: string
+): Promise<{ applied: number; created: number; errors: string[] }> {
+  const result = { applied: 0, created: 0, errors: [] as string[] };
+
+  const { data: incomeRows, error: incomeError } = await supabase
+    .from("income")
+    .select("id, name, amount, date, category_id")
+    .eq("project_id", projectId)
+    .order("date", { ascending: false });
+
+  if (incomeError) {
+    result.errors.push(`Failed to load income: ${incomeError.message}`);
+    return result;
+  }
+  if (!incomeRows?.length) return result;
+
+  const { data: existingExpenses, error: expError } = await supabase
+    .from("expenses")
+    .select("source_income_id")
+    .eq("project_id", projectId)
+    .not("source_income_id", "is", null);
+
+  if (expError) {
+    result.errors.push(`Failed to load existing expenses: ${expError.message}`);
+    return result;
+  }
+
+  const incomeIdsWithExpenses = new Set(
+    (existingExpenses || []).map((e: { source_income_id: string }) => e.source_income_id).filter(Boolean)
+  );
+
+  for (const row of incomeRows as IncomeForRevenueShare[]) {
+    if (incomeIdsWithExpenses.has(row.id)) continue;
+
+    const shareResult = await applyRevenueShareRules(supabase, projectId, userId, {
+      id: row.id,
+      name: row.name,
+      amount: Number(row.amount),
+      date: row.date,
+      category_id: row.category_id ?? null,
+    });
+
+    if (shareResult.created > 0) {
+      result.applied++;
+      result.created += shareResult.created;
+    }
+    result.errors.push(...shareResult.errors);
   }
 
   return result;

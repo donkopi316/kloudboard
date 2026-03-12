@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
-import { apiFetch } from "@/lib/api-client";
 import { useStorageQuota } from "@/hooks/use-storage-quota";
 import { WorkspaceUsagePopover, type WorkspaceUsage } from "@/components/dashboard/workspace-usage-popover";
+import { FREE_WORKSPACE_SEAT_LIMIT } from "@/components/team/invite-member-dialog";
+import { useAccountMembers } from "@/hooks/use-account-members";
 
 export function WorkspaceUsageButton() {
   const [projectId, setProjectId] = useState<string | null>(null);
@@ -24,29 +25,14 @@ export function WorkspaceUsageButton() {
 
   const { quota: storageQuota } = useStorageQuota(projectId);
 
-  const [seatCount, setSeatCount] = useState(0);
-  useEffect(() => {
-    if (!projectId) return;
-    let cancelled = false;
-    apiFetch(`/api/projects/${projectId}/team`, { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : { members: [] }))
-      .then((data) => {
-        if (cancelled) return;
-        const members = data?.data?.members ?? data?.members ?? [];
-        const nonGuestMembers = Array.isArray(members)
-          ? members.filter((m: { role_tier?: string }) => m.role_tier !== "guest")
-          : members;
-        setSeatCount(nonGuestMembers.length);
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, [projectId]);
+  const { data: accountMembers } = useAccountMembers();
+  const seatCount = accountMembers?.totals.members ?? 0;
 
   const usage: WorkspaceUsage = useMemo(() => {
     // TODO: read from Stripe subscription
     const plan = "free" as WorkspaceUsage["plan"];
     const isPro = plan === "pro" || plan === "enterprise";
-    const seatLimit = isPro ? Infinity : 5;
+    const seatLimit = isPro ? Infinity : FREE_WORKSPACE_SEAT_LIMIT;
     const aiTokenLimit = isPro ? 10_000 : 1_000;
 
     const extraPacks = storageQuota?.extraPacks ?? 0;

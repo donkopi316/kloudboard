@@ -1,26 +1,20 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-
-import { apiFetch } from "@/lib/api-client";
-import { Loader2, CreditCard } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { PRICING, IS_BETA } from "@/lib/pricing";
+import { apiFetch } from "@/lib/api-client";
 import { createClient } from "@/lib/supabase/client";
 
 interface BillingSectionProps {
   projectId: string;
 }
 
-interface TeamMember {
-  id: string;
-  user_id: string;
-  email: string;
-  role: string;
-  user_type: string;
-  role_tier: string;
-  is_owner: boolean;
-  joined_at: string;
-}
+type TeamMember = {
+  role_tier?: string | null;
+  is_owner?: boolean | null;
+  [key: string]: any;
+};
 
 export function BillingSection({ projectId }: BillingSectionProps) {
   const [members, setMembers] = useState<TeamMember[]>([]);
@@ -84,8 +78,14 @@ export function BillingSection({ projectId }: BillingSectionProps) {
     loadMembers();
   }, [loadMembers]);
 
-  const membersList = members.filter(m => m.role_tier === 'member' && !m.is_owner);
-  const guests = members.filter(m => m.role_tier === 'guest');
+  // Billable members are all non-owner users except guests.
+  // This keeps the "Members" count in sync with the Team page,
+  // where admins and regular members are all treated as team members,
+  // while guests are non-billable.
+  const billableMembers = members.filter(
+    (m) => !m.is_owner && m.role_tier !== "guest",
+  );
+  const guests = members.filter((m) => m.role_tier === "guest");
 
   if (loading) {
     return (
@@ -109,7 +109,7 @@ export function BillingSection({ projectId }: BillingSectionProps) {
       {/* Current Plan */}
       <div className="py-6">
         <div className="flex gap-8">
-          <div className="w-44 flex-shrink-0 pt-0.5">
+          <div className="w-44 shrink-0 pt-0.5">
             <h3 className="text-sm font-medium text-foreground">Current Plan</h3>
             <p className="text-xs text-muted-foreground mt-1">
               Your current subscription
@@ -132,7 +132,7 @@ export function BillingSection({ projectId }: BillingSectionProps) {
       {/* Usage */}
       <div className="py-6">
         <div className="flex gap-8">
-          <div className="w-44 flex-shrink-0 pt-0.5">
+          <div className="w-44 shrink-0 pt-0.5">
             <h3 className="text-sm font-medium text-foreground">Usage</h3>
             <p className="text-xs text-muted-foreground mt-1">
               Current seat usage
@@ -141,7 +141,7 @@ export function BillingSection({ projectId }: BillingSectionProps) {
           <div className="flex-1">
             <div className="border border-gray-200 rounded-xl overflow-hidden">
               {[
-                { label: 'Members', count: membersList.length, limit: IS_BETA ? 'Unlimited' : `${PRICING.FREE_MEMBERS} included` },
+                { label: 'Members', count: billableMembers.length, limit: IS_BETA ? 'Unlimited' : `${PRICING.FREE_MEMBERS} included` },
                 { label: 'Guests', count: guests.length, limit: 'Unlimited' },
               ].map(({ label, count, limit }, index) => (
                 <div key={label} className={`flex items-center justify-between py-3.5 px-4 ${index < 1 ? 'border-b border-gray-100' : ''}`}>

@@ -14,7 +14,7 @@ const nextConfig: NextConfig = {
     resolveAlias: {
       recharts: "recharts/lib/index.js",
     },
-  },
+  }, 
   // Prevent trailing slash redirects that break Stripe webhooks
   skipTrailingSlashRedirect: true,
   // Configure allowed image domains
@@ -47,7 +47,7 @@ const nextConfig: NextConfig = {
     ],
   },
   // Proxy API requests to backend. Exclude paths that have Next.js API route handlers
-  // (member-permissions, stages) so they are handled by this app and don't 404 on the backend.
+  // (member-permissions, stages, permissions) so they are handled by this app.
   async rewrites() {
     const backendUrl =
       process.env.NEXT_PUBLIC_BACKEND_URL ||
@@ -57,9 +57,9 @@ const nextConfig: NextConfig = {
     return {
       fallback: [
         {
-          // Exclude only GET list: projects/:id/member-permissions and projects/:id/stages (not stages/:stageId)
+          // Exclude: member-permissions, stages, and permissions (list + by-role PATCH)
           source:
-            "/api/:path((?!projects\\/[^/]+\\/member-permissions(?:$|\\/))(?!projects\\/[^/]+\\/stages$).*)",
+            "/api/:path((?!projects\\/[^/]+\\/member-permissions(?:$|\\/))(?!projects\\/[^/]+\\/stages$)(?!projects\\/[^/]+\\/permissions(?:$|\\/)).*)",
           destination: `${base}/api/:path`,
         },
       ],

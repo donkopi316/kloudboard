@@ -122,23 +122,22 @@ export function BoardSelector({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {/* Settings menu — hidden when no management callbacks */}
-      {(onEditBoard || onManageTemplates || onDuplicateBoard || onSaveAsTemplate || onDeleteBoard) && (
-        <div className="relative">
-          <DropdownMenu onOpenChange={(open) => { if (open && hintVisible) dismissHint(); }}>
-            <DropdownMenuTrigger asChild>
-              <button
-                className={cn(
-                  "p-1 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors",
-                  hintVisible && "ring-2 ring-gray-900 ring-offset-2 text-gray-600"
-                )}
-                disabled={loading}
-              >
-                <MoreHorizontal className="h-4 w-4" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-48 shadow-sm border-[#E4E7EB]">
-              {onEditBoard && selectedBoard && (
+      {/* Settings menu */}
+      <div className="relative">
+        <DropdownMenu onOpenChange={(open) => { if (open && hintVisible) dismissHint(); }}>
+          <DropdownMenuTrigger asChild>
+            <button
+              className={cn(
+                "p-1 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors",
+                hintVisible && "ring-2 ring-gray-900 ring-offset-2 text-gray-600"
+              )}
+              disabled={loading}
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-48 shadow-sm border-[#E4E7EB]">
+            {onEditBoard && selectedBoard && (
               <DropdownMenuItem onClick={onEditBoard}>
                 <Pencil size={16} strokeWidth={1.5} className="mr-2 opacity-60" />
                 Edit board
@@ -174,20 +173,20 @@ export function BoardSelector({
           </DropdownMenuContent>
         </DropdownMenu>
 
-          {/* Template hint tooltip */}
-          {hintVisible && (
-            <div
-              className="absolute top-full left-1/2 -translate-x-1/2 mt-2.5 z-50 animate-in fade-in slide-in-from-top-1 duration-300"
-              onClick={dismissHint}
-            >
-              <div className="relative bg-gray-900 text-white text-xs font-medium px-3 py-2 rounded-lg shadow-lg whitespace-nowrap cursor-pointer">
-                {/* Arrow */}
-                <div className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-gray-900 rotate-45" />
-                Click here, then &quot;Save as template&quot;
-              </div>
+        {/* Template hint tooltip */}
+        {hintVisible && (
+          <div
+            className="absolute top-full left-1/2 -translate-x-1/2 mt-2.5 z-50 animate-in fade-in slide-in-from-top-1 duration-300"
+            onClick={dismissHint}
+          >
+            <div className="relative bg-gray-900 text-white text-xs font-medium px-3 py-2 rounded-lg shadow-lg whitespace-nowrap cursor-pointer">
+              {/* Arrow */}
+              <div className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-gray-900 rotate-45" />
+              Click here, then &quot;Save as template&quot;
             </div>
-          )}
-        </div>
+          </div>
+        )}
+      </div>
       )}
     </div>
   );

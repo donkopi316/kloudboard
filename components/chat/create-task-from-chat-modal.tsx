@@ -33,6 +33,7 @@ import { ListTodo, Sparkles, Loader2, CalendarIcon, ChevronsUpDown, Check } from
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
+import { apiFetch } from "@/lib/api-client";
 
 const formSchema = z.object({
   title: z.string().min(1, "Title is required"),
@@ -47,7 +48,7 @@ interface TeamMember {
   id: string;
   user_id: string;
   email?: string;
-  full_name?: string;
+  full_name?: string | null;
   avatar_url?: string | null;
 }
 
@@ -73,6 +74,7 @@ export function CreateTaskFromChatModal({
   const [aiLoading, setAiLoading] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [assigneeOpen, setAssigneeOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const { toast } = useToast();
 
   const form = useForm<FormData>({
@@ -118,6 +120,7 @@ export function CreateTaskFromChatModal({
       if (!response.ok) throw new Error("AI endpoint unavailable");
 
       const data = await response.json();
+
       if (data.title) form.setValue("title", data.title);
       if (data.description) form.setValue("description", data.description);
       if (data.deadline) form.setValue("deadline", data.deadline);
@@ -132,25 +135,70 @@ export function CreateTaskFromChatModal({
     }
   };
 
-  const onSubmit = (data: FormData) => {
+  const onSubmit = async (data: FormData) => {
+    setIsSubmitting(true);
     const assignee = teamMembers.find((m) => m.user_id === data.assigned_to);
-    onTaskCreated(
-      data.title,
-      data.deadline || undefined,
-      assignee
-        ? {
+
+    let googleSyncError: string | null = null;
+    try {
+      const res = await apiFetch(`/api/projects/${projectId}/tasks/from-chat`, {
+        method: "POST",
+        body: JSON.stringify({
+          title: data.title,
+          description: data.description,
+          deadline: data.deadline || undefined,
+          assignedToUserId: data.assigned_to || undefined,
+          contextMessages: surroundingMessages.map((m) => ({
+            content: m.content,
+            user_name: m.user_name,
+            created_at: m.created_at,
+          })),
+          sourceMessageId: message.id,
+        }),
+      });
+
+      if (res.ok) {
+        const payload = await res.json().catch(() => ({}));
+        if (payload.googleError) {
+          googleSyncError = payload.googleError as string;
+        }
+      } else {
+        googleSyncError = "Failed to sync task to Google Tasks";
+      }
+
+      onTaskCreated(
+        data.title,
+        data.deadline || undefined,
+        assignee
+          ? {
             id: assignee.user_id,
             name: assignee.full_name || assignee.email?.split("@")[0] || "User",
             avatar: assignee.avatar_url,
           }
-        : undefined,
-    );
-    toast({
-      title: "Task created",
-      description: `"${data.title}" has been added to your tasks`,
-    });
-    form.reset();
-    onOpenChange(false);
+          : undefined,
+      );
+
+      if (googleSyncError) {
+        toast({
+          title: "Task created (partial sync)",
+          description: `${data.title}" was created in Kloudboard, but Google Tasks sync failed: ${googleSyncError}`,
+          variant: "destructive",
+        });
+      } else {
+        toast({
+          title: "Task created",
+          description: `"${data.title}" has been added to your tasks and Google Tasks`,
+        });
+      }
+
+      form.reset();
+      onOpenChange(false);
+    } catch (err) {
+      console.error("[CreateTaskFromChatModal] tasks/from-chat error", err);
+      googleSyncError = "Failed to sync task to Google Tasks";
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -379,8 +427,14 @@ export function CreateTaskFromChatModal({
             <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" size="sm" className="bg-gray-900 text-white hover:bg-gray-800">
-              Create Task
+            <Button
+              type="submit"
+              size="sm"
+              className="bg-gray-900 text-white hover:bg-gray-800 gap-2"
+              disabled={isSubmitting}
+            >
+              {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              {isSubmitting ? "Creating..." : "Create Task"}
             </Button>
           </div>
         </form>

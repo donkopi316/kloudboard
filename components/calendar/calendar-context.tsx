@@ -40,7 +40,7 @@ interface CalendarContextType {
     filters: CalendarFilters;
     setFilters: React.Dispatch<React.SetStateAction<CalendarFilters>>;
     events: CalendarEvent[];
-    setEvents: (events: CalendarEvent[]) => void;
+    setEvents: React.Dispatch<React.SetStateAction<CalendarEvent[]>>;
     navigatePrevious: () => void;
     navigateNext: () => void;
     navigateToday: () => void;
@@ -63,7 +63,9 @@ export function CalendarProvider({ children }: { children: React.ReactNode }) {
         videos: true,
         meetings: true,
         reminders: true,
-        expenses: true,
+        // Expenses are off by default to avoid loading
+        // heavy economy data unless the user explicitly enables it.
+        expenses: false,
         subscriptions: true,
     });
 

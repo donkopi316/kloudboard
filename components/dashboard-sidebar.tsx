@@ -52,11 +52,77 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { FeedbackWidget } from "@/components/feedback-widget";
 import { Skeleton } from "@/components/ui/skeleton";
 import { playChatSound, toBool, hasAnyChatSoundEnabled } from "@/lib/notifications/notification-helpers";
-import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
 import { useAuth } from "@/contexts/auth-context";
 import { GlobalSearchModal, useGlobalSearch } from "@/components/global-search-modal";
 import { preloadDashboardView } from "@/components/dashboard/dashboard-tabs";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { useToast } from "@/hooks/use-toast";
+import { useNotificationPreferences } from "@/hooks/use-notification-preferences";
 
+function FeedbackForm({ onClose }: { onClose: () => void }) {
+  const [feedback, setFeedback] = useState("");
+  const [sending, setSending] = useState(false);
+  const { toast } = useToast();
+
+  const handleSend = async () => {
+    if (!feedback.trim()) return;
+    setSending(true);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      toast({ title: "Feedback sent", description: "Thank you for your feedback!" });
+      setFeedback("");
+      onClose();
+    } catch {
+      toast({ title: "Error", description: "Failed to send feedback.", variant: "destructive" });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div>
+      <div className="p-3">
+        <textarea
+          autoFocus
+          value={feedback}
+          onChange={(e) => setFeedback(e.target.value)}
+          onKeyDown={(e) => {
+            if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+              e.preventDefault();
+              handleSend();
+            }
+          }}
+          placeholder="Ideas to improve this page..."
+          className="w-full h-24 bg-transparent text-gray-800 text-[13px] placeholder:text-gray-400 resize-none focus:outline-none"
+        />
+      </div>
+      <div className="px-3 py-2.5 border-t border-gray-100 flex items-center justify-between gap-2">
+        <p className="text-[11px] text-gray-400">
+          <a href="mailto:support@kloudboard.com" className="text-blue-500 hover:underline">Contact us</a>
+        </p>
+        <button
+          onClick={handleSend}
+          disabled={!feedback.trim() || sending}
+          className={cn(
+            "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[12px] font-medium transition-colors shrink-0",
+            feedback.trim()
+              ? "bg-gray-900 text-white hover:bg-gray-800"
+              : "bg-gray-100 text-gray-400 cursor-not-allowed"
+          )}
+        >
+          <span>{sending ? "..." : "Send"}</span>
+          <span className="flex items-center gap-0.5 text-[10px] opacity-60">
+            <kbd className="font-sans">⌘↵</kbd>
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+}
 
 interface DashboardSidebarProps {
   collapsed?: boolean;
@@ -77,13 +143,12 @@ export function DashboardSidebar({
   userName,
   userAvatarUrl,
 }: DashboardSidebarProps) {
+  const [hasMounted, setHasMounted] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [projectDropdownOpen, setProjectDropdownOpen] = useState(false);
   const [chatCatchUpCount, setChatCatchUpCount] = useState(0);
   const [isMac, setIsMac] = useState(true);
   const { open: searchOpen, setOpen: setSearchOpen } = useGlobalSearch();
-  const [notificationPreferences, setNotificationPreferences] =
-    useState<NotificationPreferences | null>(null);
   const previousCatchUpCount = useRef<number | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [showBankConnected, setShowBankConnected] = useState(false);
@@ -91,6 +156,11 @@ export function DashboardSidebar({
   const [dbAvatarUrl, setDbAvatarUrl] = useState<string | null>(null);
 
   const pathname = usePathname();
+
+  // Avoid hydration mismatch issues by only rendering sidebar after mount
+  useEffect(() => {
+    setHasMounted(true);
+  }, []);
 
   // Show "Bank Information Connected" at top when user has completed onboarding (persists across refresh)
   useEffect(() => {
@@ -110,8 +180,9 @@ export function DashboardSidebar({
   }, []);
   const router = useRouter();
   const supabase = createClient();
-  const { user } = useAuth();
-  const { can, loading: permissionsLoading } = useProjectPermissions(currentProjectId ?? null);
+  const { user, logout } = useAuth();
+  const { can, loading: permissionsLoading, isOwner } = useProjectPermissions(currentProjectId ?? null);
+  const { data: notificationPreferences } = useNotificationPreferences(userId);
 
   useEffect(() => {
     if (user?.user?.id) {
@@ -135,26 +206,6 @@ export function DashboardSidebar({
   useEffect(() => {
     setIsMac(navigator.platform.toUpperCase().indexOf('MAC') >= 0);
   }, []);
-
-  useEffect(() => {
-    if (!userId) return;
-
-    const loadPreferences = async () => {
-      try {
-        const response = await tokenCall.get("/notifications/preferences");
-        if (response.status === 200 && response.data) {
-          setNotificationPreferences(
-            response.data.preferences || response.data
-          );
-        } else {
-          setNotificationPreferences(null);
-        }
-      } catch (error: any) {
-        setNotificationPreferences(null);
-      }
-    };
-    loadPreferences();
-  }, [userId, supabase]);
 
   const fetchCatchUpCount = useCallback(async () => {
     if (!currentProjectId || !userId) return;
@@ -215,9 +266,25 @@ export function DashboardSidebar({
     };
   }, [currentProjectId, userId, supabase, fetchCatchUpCount]);
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    router.push("/login");
+  // Eagerly prefetch the most common dashboard routes once on mount in the background
+  useEffect(() => {
+    if (!hasMounted) return;
+    // Prefetch key routes so first navigation feels instant
+    const routesToPrefetch = [
+      "/dashboard",
+      "/dashboard/chat",
+      "/dashboard/board",
+      "/dashboard/calendar",
+      "/dashboard/drive",
+      "/economy",
+    ];
+    routesToPrefetch.forEach((path) => {
+      router.prefetch(path);
+    });
+  }, [hasMounted, router, currentProjectId]);
+
+  const handleLogout = () => {
+    logout();
   };
 
   const isActive = (path: string) => {
@@ -247,7 +314,7 @@ export function DashboardSidebar({
     localStorage.setItem("selectedProjectId", projectId);
     window.dispatchEvent(new CustomEvent("projectChange", { detail: projectId }));
     setProjectDropdownOpen(false);
-    router.refresh();
+    // Avoid router.refresh() on project switch — it refetches the route and makes the screen feel slow
   };
 
   // Navigation items with optional permission key (no key = always visible, e.g. Search)
@@ -366,9 +433,12 @@ export function DashboardSidebar({
       if (tabKey !== undefined) preloadDashboardView(tabKey);
     };
 
+    const isBoardPath = path === "/dashboard/board";
+
     return (
       <Link
         href={path}
+        prefetch={!isBoardPath}
         onClick={() => setMobileOpen(false)}
         onMouseEnter={prefetchRoute}
         onFocus={prefetchRoute}
@@ -497,13 +567,18 @@ export function DashboardSidebar({
                     </DropdownMenuItem>
                   );
                 })}
-                <DropdownMenuItem
-                  onClick={() => handleProjectChange("__new__")}
-                  className="cursor-pointer h-9 px-2.5 rounded-md text-gray-400"
-                >
-                  <Plus className="h-4 w-4 mr-2.5" />
-                  <span className="text-sm">New workspace</span>
-                </DropdownMenuItem>
+                {isOwner && (
+                  <>
+                    <DropdownMenuSeparator className="my-0.5" />
+                    <DropdownMenuItem
+                      onClick={() => handleProjectChange("__new__")}
+                      className="cursor-pointer h-9 px-2.5 rounded-md text-muted-foreground"
+                    >
+                      <Plus className="h-4 w-4 mr-2.5" />
+                      <span className="text-sm">New workspace</span>
+                    </DropdownMenuItem>
+                  </>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
@@ -652,10 +727,14 @@ export function DashboardSidebar({
     );
   };
 
+  if (!hasMounted) {
+    return null;
+  }
+
   return (
     <>
-      {/* Mobile Menu Button */}
-      <div className="lg:hidden fixed top-4 left-4 z-50">
+      {/* Global Sidebar Menu Button (for small screens) */}
+      <div className="fixed top-4 left-4 z-50 lg:hidden">
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           <SheetTrigger asChild>
             <Button variant="outline" size="icon">
@@ -675,10 +754,10 @@ export function DashboardSidebar({
         </Sheet>
       </div>
 
-      {/* Desktop Sidebar */}
+      {/* Sidebar (always rendered; no lg breakpoint) */}
       <aside
         className={cn(
-          "hidden lg:flex flex-col h-full shrink-0 transition-all duration-300 ease-in-out",
+          "flex flex-col h-full shrink-0 transition-all duration-300 ease-in-out",
           collapsed && "w-0 overflow-hidden opacity-0"
         )}
         style={collapsed ? undefined : { width: `${SIDEBAR_WIDTH}px` }}

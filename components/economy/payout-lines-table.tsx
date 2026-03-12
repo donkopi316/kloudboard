@@ -30,15 +30,46 @@ interface PayoutLinesTableProps {
   viewType: "approvals" | "payout_queue" | "history";
   canApprove?: boolean;
   canPayout?: boolean;
+  /** When true, hides the freelancer column (used for My Earnings / wallet view). */
+  hideFreelancerColumn?: boolean;
+  /** When true, do not render an outer border around the table (used inside already-bordered cards). */
+  borderless?: boolean;
 }
 
-const statusConfig: Record<PayoutLineStatus, { label: string; color: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
-  pending_approval: { label: "Pending", color: "bg-gray-100 text-gray-700", variant: "secondary" },
-  approved_unpaid: { label: "Approved", color: "bg-blue-50 text-blue-700", variant: "default" },
-  pending_payout: { label: "Processing", color: "bg-blue-50 text-blue-700", variant: "default" },
-  link_sent: { label: "Link sent", color: "bg-blue-50 text-blue-700", variant: "default" },
-  denied: { label: "Denied", color: "bg-gray-100 text-gray-500", variant: "secondary" },
-  paid: { label: "Paid", color: "bg-gray-900 text-white", variant: "default" },
+const statusConfig: Record<
+  PayoutLineStatus,
+  { label: string; color: string; variant: "default" | "secondary" | "destructive" | "outline" }
+> = {
+  pending_approval: {
+    label: "Pending",
+    color: "bg-gray-100 text-gray-700 hover:!bg-gray-100 cursor-default",
+    variant: "secondary",
+  },
+  approved_unpaid: {
+    label: "Approved",
+    color: "bg-blue-50 text-blue-700 hover:!bg-blue-50 cursor-default",
+    variant: "default",
+  },
+  pending_payout: {
+    label: "Processing",
+    color: "bg-blue-50 text-blue-700 hover:!bg-blue-50 cursor-default",
+    variant: "default",
+  },
+  link_sent: {
+    label: "Link sent",
+    color: "bg-blue-50 text-blue-700 hover:!bg-blue-50 cursor-default",
+    variant: "default",
+  },
+  denied: {
+    label: "Denied",
+    color: "bg-gray-100 text-gray-500 hover:!bg-gray-100 cursor-default",
+    variant: "secondary",
+  },
+  paid: {
+    label: "Paid",
+    color: "bg-gray-900 text-white hover:!bg-gray-900 cursor-default",
+    variant: "default",
+  },
 };
 
 export function PayoutLinesTable({
@@ -56,6 +87,8 @@ export function PayoutLinesTable({
   viewType,
   canApprove = true,
   canPayout = true,
+  hideFreelancerColumn = false,
+  borderless = false,
 }: PayoutLinesTableProps) {
   const [editingLine, setEditingLine] = useState<PayoutLineWithDetails | null>(null);
   const [editAmount, setEditAmount] = useState("");
@@ -126,9 +159,9 @@ export function PayoutLinesTable({
   }
 
   return (
-    <div className="border rounded-lg overflow-hidden">
+    <div className={borderless ? "rounded-lg overflow-hidden" : "border rounded-lg overflow-hidden"}>
       <Table>
-        <TableHeader>
+        <TableHeader className={borderless ? "[&_tr]:border-b-0" : undefined}>
           <TableRow className="bg-muted/50">
             {showActions && (
               <TableHead className="w-12">
@@ -138,7 +171,7 @@ export function PayoutLinesTable({
                 />
               </TableHead>
             )}
-            <TableHead>Freelancer</TableHead>
+            {!hideFreelancerColumn && <TableHead>Freelancer</TableHead>}
             <TableHead>Project</TableHead>
             <TableHead className="text-right">Amount</TableHead>
             <TableHead>Status</TableHead>
@@ -146,11 +179,15 @@ export function PayoutLinesTable({
             {showActions && <TableHead className="w-12"></TableHead>}
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody className={borderless ? "[&_tr]:border-0" : undefined}>
           {payoutLines.map((line) => {
             const status = statusConfig[line.status];
             return (
-              <TableRow key={line.id} className="group">
+              <TableRow
+                key={line.id}
+                data-no-hover={borderless ? "true" : undefined}
+                className="group"
+              >
                 {showActions && (
                   <TableCell>
                     <Checkbox
@@ -159,28 +196,30 @@ export function PayoutLinesTable({
                     />
                   </TableCell>
                 )}
-                <TableCell>
-                  <div className="flex items-center gap-3">
-                    <Avatar className="h-8 w-8">
-                      {line.freelancer?.avatar_url && (
-                        <AvatarImage src={line.freelancer.avatar_url} />
-                      )}
-                      <AvatarFallback className="text-xs">
-                        {getInitials(line.freelancer_name, line.freelancer_email)}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div>
-                      <p className="font-medium text-sm">
-                        {line.freelancer_name || line.freelancer_email}
-                      </p>
-                      {line.freelancer_name && (
-                        <p className="text-xs text-muted-foreground">
-                          {line.freelancer_email}
+                {!hideFreelancerColumn && (
+                  <TableCell>
+                    <div className="flex items-center gap-3">
+                      <Avatar className="h-8 w-8">
+                        {line.freelancer?.avatar_url && (
+                          <AvatarImage src={line.freelancer.avatar_url} />
+                        )}
+                        <AvatarFallback className="text-xs">
+                          {getInitials(line.freelancer_name, line.freelancer_email)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div>
+                        <p className="font-medium text-sm">
+                          {line.freelancer_name || line.freelancer_email}
                         </p>
-                      )}
+                        {line.freelancer_name && (
+                          <p className="text-xs text-muted-foreground">
+                            {line.freelancer_email}
+                          </p>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                </TableCell>
+                  </TableCell>
+                )}
                 <TableCell>
                   <button
                     onClick={() => line.video_id && onViewVideo(line.video_id)}

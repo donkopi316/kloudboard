@@ -36,7 +36,7 @@ import { SimpleTooltip } from "@/components/ui/tooltip";
 import {
   Hash, Users, Calendar, User, Crown,
   UserPlus, UserMinus, Pencil, Check, X, Loader2, Globe, ChevronDown,
-  Lock, MoreHorizontal, Info,
+  Lock, MoreHorizontal, Info, Mail,
 } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
@@ -60,9 +60,9 @@ interface TeamMember {
   id: string;
   user_id: string;
   email?: string;
-  role?: string;
+  role?: string | null;
   is_owner?: boolean;
-  full_name?: string;
+  full_name?: string | null;
   avatar_url?: string | null;
 }
 
@@ -271,18 +271,90 @@ export function ChannelInfoModal({
     try {
       const { error } = await supabase
         .from("channel_members")
-        .insert({
-          channel_id: channel.id,
-          user_id: selectedMemberToInvite,
-        });
+        .upsert(
+          {
+            channel_id: channel.id,
+            user_id: selectedMemberToInvite,
+            joined_at: new Date().toISOString(),
+          },
+          { onConflict: "channel_id,user_id" }
+        );
 
       if (error) {
         const errMsg = error.message || "";
+
+        // Table missing / migrations not applied
         if (errMsg.includes("does not exist") || error.code === "42P01") {
-          toast({ title: "Feature unavailable", description: "Chat tables not yet set up", variant: "destructive" });
+          toast({
+            title: "Feature unavailable",
+            description: "Chat tables not yet set up",
+            variant: "destructive",
+          });
           return;
         }
-        throw error;
+
+        // Already a member (unique constraint / conflict)
+        if (
+          error.code === "23505" || // unique_violation
+          error.code === "PGRST116" || // PostgREST conflict
+          /duplicate key value/.test(errMsg)
+        ) {
+          const invitedMember = teamMembers.find(tm => tm.user_id === selectedMemberToInvite);
+          toast({
+            title: "Already a member",
+            description: `${invitedMember?.full_name || invitedMember?.email?.split("@")[0] || "This user"
+              } is already in this channel.`,
+          });
+
+          // Ensure local state reflects membership so the UI is consistent
+          setLocalMemberIds(prev =>
+            prev.includes(selectedMemberToInvite) ? prev : [...prev, selectedMemberToInvite]
+          );
+          setSelectedMemberToInvite("");
+          onChannelUpdated?.();
+          refetchPermissions();
+          return;
+        }
+
+        // Row-level security / permissions issue
+        if (
+          error.code === "42501" ||
+          /row-level security policy/.test(errMsg) ||
+          /violates row-level security/.test(errMsg)
+        ) {
+          toast({
+            title: "Cannot add member",
+            description:
+              "Your database permissions don’t allow adding members to this channel. Make sure the channel creator or project owner is a member and RLS policies are applied.",
+            variant: "destructive",
+          });
+          return;
+        }
+
+        // Any other error: show a generic message, but don't bubble up to the outer
+        // catch (which would show "Failed to add member" again).
+        console.error("Unexpected error inviting member:", error);
+        toast({
+          title: "Error",
+          description: "Something went wrong while adding this member.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      // Auto-provision default permissions for new member
+      if (channelDefaults && Object.keys(channelDefaults).length > 0) {
+        try {
+          await supabase
+            .from("channel_member_permissions")
+            .upsert({
+              channel_id: channel.id,
+              user_id: selectedMemberToInvite,
+              permissions: channelDefaults,
+            }, { onConflict: 'channel_id,user_id' });
+        } catch {
+          // Non-critical — permission table may not exist yet
+        }
       }
 
       // Auto-provision default permissions for new member
@@ -668,6 +740,10 @@ function MembersPermissionsSubTab({
   updateMemberPermission: (userId: string, key: ChannelPermissionKey, value: boolean) => Promise<void>;
   updateMemberPermissions: (userId: string, permissions: ChannelMemberPermissions) => Promise<void>;
 }) {
+  const { toast } = useToast();
+  const [pendingByUser, setPendingByUser] = useState<Record<string, ChannelMemberPermissions>>({});
+  const [savingUserId, setSavingUserId] = useState<string | null>(null);
+
   // Default to first non-owner member, or first member
   const firstNonOwner = channelMembers.find(m => !m.is_owner);
   const [selectedUserId, setSelectedUserId] = useState<string>(
@@ -677,6 +753,57 @@ function MembersPermissionsSubTab({
   const selectedMember = channelMembers.find(m => m.user_id === selectedUserId);
   const isMemberOwner = selectedMember?.is_owner;
   const memberRow = memberOverrides.find(o => o.user_id === selectedUserId);
+
+  // Reset pending edits when the members or overrides change
+  useEffect(() => {
+    setPendingByUser({});
+  }, [channelMembers, memberOverrides, channelDefaults]);
+
+  const getWorkingPermissions = (userId: string): ChannelMemberPermissions => {
+    const base = memberOverrides.find(o => o.user_id === userId)?.permissions || {};
+    const pending = pendingByUser[userId];
+    return pending ? { ...base, ...pending } : { ...base };
+  };
+
+  const arePermissionsEqual = (
+    a: ChannelMemberPermissions,
+    b: ChannelMemberPermissions
+  ): boolean => {
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    for (const key of keys) {
+      if ((a as any)[key] !== (b as any)[key]) return false;
+    }
+    return true;
+  };
+
+  const workingPermsForSelected = selectedUserId
+    ? getWorkingPermissions(selectedUserId)
+    : {};
+
+  const originalPermsForSelected = memberRow?.permissions || {};
+  const isDirtyForSelected =
+    !!selectedUserId &&
+    !arePermissionsEqual(workingPermsForSelected, originalPermsForSelected);
+
+  const handleSaveForSelected = async () => {
+    if (!selectedUserId || !isDirtyForSelected) return;
+    const pending = workingPermsForSelected;
+    setSavingUserId(selectedUserId);
+    try {
+      await updateMemberPermissions(selectedUserId, pending);
+      setPendingByUser(prev => {
+        const next = { ...prev };
+        delete next[selectedUserId];
+        return next;
+      });
+      toast({
+        title: "Permissions saved",
+        description: "Channel permissions have been updated.",
+      });
+    } finally {
+      setSavingUserId(current => (current === selectedUserId ? null : current));
+    }
+  };
 
   return (
     <div>
@@ -702,11 +829,13 @@ function MembersPermissionsSubTab({
               >
                 <Avatar className="h-4 w-4 flex-shrink-0">
                   <AvatarImage src={member.avatar_url || undefined} />
-                  <AvatarFallback className={cn(
-                    "text-[7px] font-medium",
-                    isSelected ? "bg-gray-700 text-gray-300" : "bg-gray-200 text-gray-500"
-                  )}>
-                    {getInitials(getMemberName(member))}
+                  <AvatarFallback
+                    className={cn(
+                      "flex items-center justify-center",
+                      isSelected ? "bg-gray-700 text-gray-300" : "bg-gray-200 text-gray-500"
+                    )}
+                  >
+                    <Mail className="h-3 w-3" />
                   </AvatarFallback>
                 </Avatar>
                 <span className="truncate max-w-[80px]">
@@ -734,7 +863,7 @@ function MembersPermissionsSubTab({
         ) : (
           <div className="space-y-3">
             {CHANNEL_PERMISSION_GROUPS.map((group) => {
-              const memberPerms = memberRow?.permissions || {};
+              const memberPerms = workingPermsForSelected;
               const allChecked = group.keys.every((key) => {
                 const hasExplicit = key in memberPerms;
                 return hasExplicit ? !!memberPerms[key] : (channelDefaults?.[key] ?? globalCan(key));
@@ -755,11 +884,14 @@ function MembersPermissionsSubTab({
                       <button
                         type="button"
                         onClick={() => {
-                          const updates: ChannelMemberPermissions = { ...(memberRow?.permissions || {}) };
-                          for (const key of group.keys) {
-                            updates[key] = true;
-                          }
-                          updateMemberPermissions(selectedUserId, updates);
+                          setPendingByUser(prev => {
+                            const base = getWorkingPermissions(selectedUserId);
+                            const updates: ChannelMemberPermissions = { ...base };
+                            for (const key of group.keys) {
+                              updates[key] = true;
+                            }
+                            return { ...prev, [selectedUserId]: updates };
+                          });
                         }}
                         className={cn(
                           "hover:underline font-medium",
@@ -773,11 +905,14 @@ function MembersPermissionsSubTab({
                       <button
                         type="button"
                         onClick={() => {
-                          const updates: ChannelMemberPermissions = { ...(memberRow?.permissions || {}) };
-                          for (const key of group.keys) {
-                            updates[key] = false;
-                          }
-                          updateMemberPermissions(selectedUserId, updates);
+                          setPendingByUser(prev => {
+                            const base = getWorkingPermissions(selectedUserId);
+                            const updates: ChannelMemberPermissions = { ...base };
+                            for (const key of group.keys) {
+                              updates[key] = false;
+                            }
+                            return { ...prev, [selectedUserId]: updates };
+                          });
                         }}
                         className={cn(
                           "hover:underline",
@@ -816,7 +951,14 @@ function MembersPermissionsSubTab({
                             <Checkbox
                               checked={currentValue}
                               onCheckedChange={(checked) => {
-                                updateMemberPermission(selectedUserId, key, checked === true);
+                                setPendingByUser(prev => {
+                                  const base = getWorkingPermissions(selectedUserId);
+                                  const updates: ChannelMemberPermissions = {
+                                    ...base,
+                                    [key]: checked === true,
+                                  };
+                                  return { ...prev, [selectedUserId]: updates };
+                                });
                               }}
                               className="h-3.5 w-3.5 shrink-0"
                             />
@@ -844,6 +986,19 @@ function MembersPermissionsSubTab({
                 </div>
               );
             })}
+            <div className="flex justify-end pt-2">
+              <Button
+                size="sm"
+                className="h-8 px-3 rounded-lg bg-black text-white hover:bg-black/90 disabled:bg-black/40 disabled:text-white/70"
+                disabled={!isDirtyForSelected || savingUserId === selectedUserId}
+                onClick={handleSaveForSelected}
+              >
+                {savingUserId === selectedUserId && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />
+                )}
+                Save Changes
+              </Button>
+            </div>
           </div>
         )}
       </div>
@@ -944,9 +1099,9 @@ function MemberItem({
       >
         <div className="relative flex-shrink-0">
           <Avatar className="h-8 w-8">
-            <AvatarImage src={member.avatar_url || undefined} />
+            <AvatarImage src={undefined} />
             <AvatarFallback className="text-[11px] font-medium bg-gray-100 text-gray-500">
-              {getInitials(getMemberName(member))}
+              {getInitials(member.full_name || member.email)}
             </AvatarFallback>
           </Avatar>
           <span className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white ${memberOnline ? "bg-emerald-500" : "bg-gray-300"

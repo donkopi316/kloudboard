@@ -23,7 +23,7 @@ export function BottleneckChart({ data }: BottleneckChartProps) {
           Bottleneck Analysis
         </h3>
         <div className="flex items-center justify-center h-32 text-sm text-gray-400">
-          No active cards to analyze
+          No completed cards to analyze
         </div>
       </div>
     );
@@ -62,7 +62,7 @@ export function BottleneckChart({ data }: BottleneckChartProps) {
               boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
               fontSize: 12,
             }}
-            formatter={(value) => [`${value}d avg`, "Avg card age"]}
+            formatter={(value) => [`${value}d avg`, "Time in stage"]}
           />
           <Bar dataKey="avgDays" radius={[0, 4, 4, 0]} barSize={20}>
             {data.map((entry, index) => (

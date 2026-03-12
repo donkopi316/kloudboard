@@ -27,6 +27,14 @@ interface VideoDetailModalProps {
   previewVariant?: 1 | 2 | 3; // 1: minimal, 2: with checklist, 3: full (checklist + attachments)
   /** When provided, renders an "Open in Board" button in the header. */
   onOpenInBoard?: () => void;
+  /** Permission check; when not provided, all actions are allowed (e.g. preview). */
+  can?: (permission: string) => boolean;
+  /**
+   * Optional pre-fetched data from parent views (board, dashboard)
+   * so we don't refetch the same resources when opening the modal.
+   */
+  initialStages?: KanbanStage[];
+  initialTeamMembers?: any[];
 }
 
 
@@ -38,7 +46,10 @@ export function VideoDetailModal({
   onSuccess,
   previewMode = false,
   previewVariant = 3,
+  can,
   onOpenInBoard,
+  initialStages,
+  initialTeamMembers,
 }: VideoDetailModalProps) {
   const [video, setVideo] = useState<VideoWithDetails | null>(null);
   const [stages, setStages] = useState<KanbanStage[]>([]);
@@ -72,17 +83,27 @@ export function VideoDetailModal({
         setTeamMembers([]);
       } else {
         fetchVideo();
-        fetchStages();
-        fetchTeamMembers();
+        if (initialStages && initialStages.length > 0) {
+          setStages(initialStages);
+        } else {
+          fetchStages();
+        }
+        if (initialTeamMembers && initialTeamMembers.length > 0) {
+          setTeamMembers(initialTeamMembers);
+        } else {
+          fetchTeamMembers();
+        }
       }
     }
-  }, [open, videoId, projectId, previewMode, previewVariant]);
+  }, [open, videoId, projectId, previewMode, previewVariant, initialStages, initialTeamMembers]);
 
   const fetchVideo = async () => {
     if (!videoId) return;
 
     try {
-      const response = await apiFetch(`/api/projects/${projectId}/videos/${videoId}`);
+      const response = await apiFetch(
+        `/api/projects/${projectId}/videos/${videoId}/details`,
+      );
       if (response.ok) {
         const data = await response.json();
         setVideo(data.video);
@@ -620,14 +641,14 @@ export function VideoDetailModal({
                   </div>
                 </div>
                 {/* Right column skeleton */}
-                <div className="w-[340px] border-l border-gray-100 bg-gray-50/50 flex-shrink-0 p-5 space-y-4">
+                <div className="w-[340px] border-l border-gray-100 bg-gray-50/50 shrink-0 p-5 space-y-4">
                   <div className="flex gap-1 bg-gray-100 rounded-lg p-1">
                     <div className="flex-1 h-7 bg-white rounded-md animate-pulse" />
                     <div className="flex-1 h-7 bg-transparent rounded-md" />
                   </div>
                   {[1, 2, 3].map((i) => (
                     <div key={i} className="flex gap-2.5">
-                      <div className="h-6 w-6 rounded-full bg-gray-200/60 animate-pulse flex-shrink-0" />
+                      <div className="h-6 w-6 rounded-full bg-gray-200/60 animate-pulse shrink-0" />
                       <div className="flex-1 space-y-1.5">
                         <div className="h-3 w-3/4 bg-gray-200/60 rounded animate-pulse" />
                         <div className="h-2.5 w-1/4 bg-gray-200/60 rounded animate-pulse" />
@@ -644,14 +665,13 @@ export function VideoDetailModal({
             <div className="px-6 pt-5 pb-4 border-b border-gray-100">
               <div className="flex items-center gap-3">
                 {/* Status pill */}
-                <div className="relative flex-shrink-0" ref={statusDropdownRef}>
+                <div className="relative shrink-0" ref={statusDropdownRef}>
                   <button
                     onClick={() => setShowStatusDropdown(!showStatusDropdown)}
-                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border shadow-sm transition-all ${
-                      video.completed_at
-                        ? "border-green-200 bg-green-50 hover:bg-green-100"
-                        : "border-gray-200 bg-white hover:bg-gray-50"
-                    }`}
+                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border shadow-sm transition-all ${video.completed_at
+                      ? "border-green-200 bg-green-50 hover:bg-green-100"
+                      : "border-gray-200 bg-white hover:bg-gray-50"
+                      }`}
                   >
                     {video.completed_at && (
                       <CheckCircle2 className="h-3.5 w-3.5 text-green-600 fill-green-100" />
@@ -711,7 +731,7 @@ export function VideoDetailModal({
                     <button
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={handleTitleSave}
-                      className="p-1.5 rounded-lg text-green-600 hover:bg-green-50 transition-colors flex-shrink-0"
+                      className="p-1.5 rounded-lg text-green-600 hover:bg-green-50 transition-colors shrink-0"
                     >
                       <Check className="h-4 w-4" strokeWidth={2.5} />
                     </button>
@@ -722,7 +742,7 @@ export function VideoDetailModal({
                         setEditingTitleValue(video.title);
                         setIsEditingTitle(false);
                       }}
-                      className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors flex-shrink-0"
+                      className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors shrink-0"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -741,13 +761,13 @@ export function VideoDetailModal({
                       {video.title}
                     </h1>
                     {!previewMode && (
-                      <Pencil className="h-3.5 w-3.5 text-gray-300 group-hover/title:text-gray-500 opacity-0 group-hover/title:opacity-100 transition-all flex-shrink-0" />
+                      <Pencil className="h-3.5 w-3.5 text-gray-300 group-hover/title:text-gray-500 opacity-0 group-hover/title:opacity-100 transition-all shrink-0" />
                     )}
                   </div>
                 )}
 
                 {/* Actions */}
-                <div className="flex items-center gap-1 flex-shrink-0 ml-auto">
+                <div className="flex items-center gap-1 shrink-0 ml-auto">
                   {onOpenInBoard && (
                     <button
                       onClick={() => onOpenInBoard()}
@@ -765,7 +785,7 @@ export function VideoDetailModal({
                           </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-48">
-                          {!video?.completed_at && (
+                          {!video?.completed_at && (!can || can("board_complete_video")) && (
                             <>
                               <DropdownMenuItem onClick={() => setShowCompletionModal(true)}>
                                 <CheckCircle2 className="h-4 w-4 mr-2" />
@@ -774,13 +794,15 @@ export function VideoDetailModal({
                               <DropdownMenuSeparator />
                             </>
                           )}
-                          <DropdownMenuItem
-                            onClick={() => setShowDeleteConfirm(true)}
-                            className="text-red-600 focus:text-red-600 focus:bg-red-50"
-                          >
-                            <Trash2 className="h-4 w-4 mr-2" />
-                            Delete
-                          </DropdownMenuItem>
+                          {(!can || can("board_delete_video")) && (
+                            <DropdownMenuItem
+                              onClick={() => setShowDeleteConfirm(true)}
+                              className="text-red-600 focus:text-red-600 focus:bg-red-50"
+                            >
+                              <Trash2 className="h-4 w-4 mr-2" />
+                              Delete
+                            </DropdownMenuItem>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </>
@@ -805,14 +827,19 @@ export function VideoDetailModal({
                     <VideoMetadataSection
                       projectId={projectId}
                       videoId={video.id}
+                      videoTitle={video.title}
                       dueDate={video.due_date}
                       currentStatus={video.status}
                       onUpdate={handleVideoUpdated}
+                      can={can}
+                      initialAssignedLabels={video.labels as any[] | null}
+                      initialAssignees={video.assignees as any[] | null}
+                      initialTeamMembers={teamMembers}
                     />
 
                     {/* Description row */}
                     <div className="flex items-start min-h-[28px] mt-2 pt-2 border-t border-gray-200/60">
-                      <span className="text-[12px] text-gray-500 w-[72px] flex-shrink-0 pt-1">Description</span>
+                      <span className="text-[12px] text-gray-500 w-[72px] shrink-0 pt-1">Description</span>
                       <div className="flex-1">
                         {isEditingDescription ? (
                           <div className="space-y-2">
@@ -925,14 +952,14 @@ export function VideoDetailModal({
                                     >
                                       <button
                                         onClick={() => handleToggleChecklistItem(item)}
-                                        className="flex-shrink-0"
+                                        className="shrink-0"
                                       >
                                         <div className={`w-[18px] h-[18px] rounded flex items-center justify-center transition-all ${item.is_completed
                                           ? 'bg-blue-500'
                                           : 'border-2 border-gray-300 hover:border-blue-400'
                                           }`}>
                                           {item.is_completed && (
-                                            <Check className="h-3 w-3 text-white stroke-[3]" />
+                                            <Check className="h-3 w-3 text-white stroke-3" />
                                           )}
                                         </div>
                                       </button>
@@ -1011,7 +1038,7 @@ export function VideoDetailModal({
                 </div>
 
                 {/* Right Column - Activity/Chat + Attachment Preview */}
-                <div className="w-[340px] border-l border-gray-100 bg-gray-50/50 flex-shrink-0 flex flex-col">
+                <div className="w-[340px] border-l border-gray-100 bg-gray-50/50 shrink-0 flex flex-col">
                   {/* Tab Header */}
                   <div className="px-5 pt-4 pb-3 border-b border-gray-100">
                     <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-1">
@@ -1049,35 +1076,10 @@ export function VideoDetailModal({
                       mode={activeRightTab}
                       activityRefreshKey={activityRefreshKey}
                       teamMembers={teamMembers}
+                      initialComments={video.comments}
+                      initialActivity={video.activity}
                     />
                   </div>
-
-                  {/* Attachment preview - bottom right */}
-                  {(() => {
-                    const imageExts = ["jpg", "jpeg", "png", "gif", "webp", "svg", "bmp", "ico"];
-                    const isImage = (a: { file_url?: string; file_type?: string; name?: string }) =>
-                      a.file_type === "image" ||
-                      (typeof a.file_type === "string" && a.file_type.startsWith("image/")) ||
-                      (a.file_url && imageExts.some((ext) => a.file_url!.toLowerCase().includes(`.${ext}`))) ||
-                      (a.name && imageExts.some((ext) => a.name!.toLowerCase().endsWith(`.${ext}`)));
-                    const firstImage = video.attachments?.find(isImage) ?? video.attachments?.[0];
-                    if (!firstImage || !projectId || !videoId) return null;
-                    const apiUrl = `/api/projects/${projectId}/videos/${videoId}/attachments/${firstImage.id}/image`;
-                    const directUrl = firstImage.file_url && (firstImage.file_url.startsWith("http://") || firstImage.file_url.startsWith("https://"))
-                      ? firstImage.file_url
-                      : null;
-                    return (
-                      <div className="p-4 pt-0 flex justify-end">
-                        <div className="w-[200px] h-[140px] rounded-lg overflow-hidden border border-gray-200 bg-white shadow-sm flex items-center justify-center">
-                          <img
-                            src={directUrl || apiUrl}
-                            alt={firstImage.name || "Attachment"}
-                            className="w-full h-full object-contain"
-                          />
-                        </div>
-                      </div>
-                    );
-                  })()}
                 </div>
               </div>
             </div>

@@ -27,6 +27,7 @@ import { Loader2, Plus, Pencil, Users, UserCheck, User, SlidersHorizontal } from
 import { useToast } from "@/hooks/use-toast";
 import { ProjectPermissions } from "@/lib/types/team.types";
 import { PermissionEditor, DEFAULT_CHANNEL_PERMS } from "@/components/permissions";
+import { normalizeChannelPermissions } from "@/lib/permissions/chat-channel-permissions";
 import {
   PermissionKey,
   RoleTier,
@@ -37,9 +38,11 @@ import {
 } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/client";
 
+export type TemplateSavedPayload = { role: string; permissions: ProjectPermissions };
+
 interface TemplateManagementDialogProps {
   projectId: string;
-  onSaved: () => void | Promise<void>;
+  onSaved: (updated?: TemplateSavedPayload) => void | Promise<void>;
   existingTemplate?: {
     role: string;
     permissions: ProjectPermissions;
@@ -125,8 +128,9 @@ export function TemplateManagementDialog({
       loadChannels().then((channelList) => {
         let chPerms: Record<string, Record<string, boolean>> = {};
         if (existingTemplate && isEditMode) {
-          // Load channel_permissions from stored template
-          const stored = (existingTemplate.permissions as any)?.channel_permissions as Record<string, Record<string, boolean>> | undefined;
+          // Load channel_permissions from stored template (normalize legacy short keys to full chat_* keys)
+          const raw = (existingTemplate.permissions as any)?.channel_permissions as Record<string, Record<string, boolean>> | undefined;
+          const stored = raw ? normalizeChannelPermissions(raw) : undefined;
           if (stored && channelList) {
             channelList.forEach(ch => {
               if (stored[ch.id]) {
@@ -157,13 +161,50 @@ export function TemplateManagementDialog({
   }, [open, projectId, loadChannels, existingTemplate, isEditMode]);
 
   useEffect(() => {
-    if (existingTemplate && isEditMode) {
+    if (open && projectId) {
+      loadChannels().then((channelList) => {
+        let chPerms: Record<string, Record<string, boolean>> = {};
+        if (existingTemplate && isEditMode) {
+          // Load channel_permissions from stored template (normalize legacy short keys to full chat_* keys)
+          const raw = (existingTemplate.permissions as any)?.channel_permissions as Record<string, Record<string, boolean>> | undefined;
+          const stored = raw ? normalizeChannelPermissions(raw) : undefined;
+          if (stored && channelList) {
+            channelList.forEach(ch => {
+              if (stored[ch.id]) {
+                chPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS, ...stored[ch.id] };
+              } else {
+                chPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS };
+              }
+            });
+          } else if (channelList) {
+            channelList.forEach(ch => { chPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS }; });
+          }
+        } else if (channelList) {
+          channelList.forEach(ch => { chPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS }; });
+        }
+        setChannelPermissions(chPerms);
+
+        // Capture initial snapshot for unsaved changes detection
+        const initName = (existingTemplate && isEditMode) ? existingTemplate.role : "";
+        const initType = (existingTemplate && isEditMode)
+          ? (((existingTemplate.permissions as any).role_tier as RoleTier) || 'member')
+          : 'member';
+        const initPerms = (existingTemplate && isEditMode)
+          ? fromDbPermissions(existingTemplate.permissions as any)
+          : getDefaultPermissions('member');
+        setInitialSnapshot(JSON.stringify({ templateName: initName, userType: initType, permissions: initPerms, channelPermissions: chPerms }));
+      });
+    }
+  }, [open, projectId, loadChannels, existingTemplate, isEditMode]);
+
+  useEffect(() => {
+    if (open && existingTemplate && isEditMode) {
       setTemplateName(existingTemplate.role);
       const newPerms = fromDbPermissions(existingTemplate.permissions as any);
       setPermissions(newPerms);
       setUserType((existingTemplate.permissions as any).role_tier || 'member');
     }
-  }, [existingTemplate, isEditMode]);
+  }, [open, existingTemplate, isEditMode]);
 
   useEffect(() => {
     if (!isEditMode) {
@@ -176,8 +217,9 @@ export function TemplateManagementDialog({
       setTemplateName(existingTemplate.role);
       const newPerms = fromDbPermissions(existingTemplate.permissions as any);
       setPermissions(newPerms);
-      // Restore channel_permissions from template
-      const stored = (existingTemplate.permissions as any)?.channel_permissions as Record<string, Record<string, boolean>> | undefined;
+      // Restore channel_permissions from template (normalize legacy short keys to full chat_* keys)
+      const raw = (existingTemplate.permissions as any)?.channel_permissions as Record<string, Record<string, boolean>> | undefined;
+      const stored = raw ? normalizeChannelPermissions(raw) : undefined;
       if (stored) {
         const merged: Record<string, Record<string, boolean>> = {};
         channels.forEach(ch => {
@@ -274,7 +316,11 @@ export function TemplateManagementDialog({
           description: `"${templateName}" has been ${isEditMode ? 'updated' : 'saved'} successfully`,
         });
         resetForm();
-        await Promise.resolve(onSaved());
+        if (isEditMode && existingTemplate && data.permissions) {
+          await Promise.resolve(onSaved({ role: existingTemplate.role, permissions: data.permissions }));
+        } else {
+          await Promise.resolve(onSaved());
+        }
         setOpen(false);
       } else {
         const description = data.details
@@ -388,11 +434,10 @@ export function TemplateManagementDialog({
                       type="button"
                       onClick={() => setUserType(type)}
                       disabled={loading}
-                      className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-lg text-sm transition-all ${
-                        isActive
+                      className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-lg text-sm transition-all ${isActive
                           ? 'bg-white shadow-sm font-medium text-gray-900'
                           : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
-                      }`}
+                        }`}
                     >
                       <Icon className={`h-3.5 w-3.5 ${isActive ? 'text-gray-900' : 'text-gray-400'}`} />
                       {label}

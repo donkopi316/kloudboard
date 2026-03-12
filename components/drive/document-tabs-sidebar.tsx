@@ -31,6 +31,8 @@ interface DocumentTabsSidebarProps {
   activeTabId: string;
   headings: HeadingEntry[];
   canDeleteTab: boolean;
+  /** When false, add/rename/delete/duplicate/move tabs and subtabs are hidden (view-only). */
+  canManageTabs?: boolean;
   onSelectTab: (tabId: string) => void;
   onAddTab: () => void;
   onAddSubtab: (parentId: string) => void;
@@ -63,6 +65,7 @@ export function DocumentTabsSidebar({
   activeTabId,
   headings,
   canDeleteTab,
+  canManageTabs = true,
   onSelectTab,
   onAddTab,
   onAddSubtab,
@@ -113,13 +116,15 @@ export function DocumentTabsSidebar({
         <span className="text-sm font-medium text-gray-700">
           Document tabs
         </span>
-        <button
-          onClick={onAddTab}
-          className="h-7 w-7 flex items-center justify-center rounded-full hover:bg-black/5 transition-colors"
-          title="Add tab"
-        >
-          <Plus className="h-4 w-4 text-gray-500" />
-        </button>
+        {canManageTabs && (
+          <button
+            onClick={onAddTab}
+            className="h-7 w-7 flex items-center justify-center rounded-full hover:bg-black/5 transition-colors"
+            title="Add tab"
+          >
+            <Plus className="h-4 w-4 text-gray-500" />
+          </button>
+        )}
       </div>
 
       {/* Tab list */}
@@ -134,6 +139,7 @@ export function DocumentTabsSidebar({
             activeTabId={activeTabId}
             renamingTabId={renamingTabId}
             canDeleteTab={canDeleteTab}
+            canManageTabs={canManageTabs}
             onSelectTab={onSelectTab}
             onAddSubtab={onAddSubtab}
             onRenameTab={onRenameTab}
@@ -159,6 +165,7 @@ interface TabItemProps {
   activeTabId: string;
   renamingTabId: string | null;
   canDeleteTab: boolean;
+  canManageTabs: boolean;
   onSelectTab: (tabId: string) => void;
   onAddSubtab: (parentId: string) => void;
   onRenameTab: (tabId: string, newName: string) => void;
@@ -177,6 +184,7 @@ function TabItem({
   activeTabId,
   renamingTabId,
   canDeleteTab,
+  canManageTabs,
   onSelectTab,
   onAddSubtab,
   onRenameTab,
@@ -187,7 +195,7 @@ function TabItem({
   setRenamingTabId,
 }: TabItemProps) {
   const isActive = tab.id === activeTabId;
-  const isRenaming = renamingTabId === tab.id;
+  const isRenaming = canManageTabs && renamingTabId === tab.id;
   const hasChildren = tab.children.length > 0;
   const renameInputRef = useRef<HTMLInputElement>(null);
   const [renameValue, setRenameValue] = useState(tab.name);
@@ -264,8 +272,8 @@ function TabItem({
           </span>
         )}
 
-        {/* Actions menu — vertical dots like Google Docs */}
-        {!isRenaming && (
+        {/* Actions menu — vertical dots like Google Docs (owner only) */}
+        {canManageTabs && !isRenaming && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -335,6 +343,7 @@ function TabItem({
             activeTabId={activeTabId}
             renamingTabId={renamingTabId}
             canDeleteTab={canDeleteTab}
+            canManageTabs={canManageTabs}
             onSelectTab={onSelectTab}
             onAddSubtab={onAddSubtab}
             onRenameTab={onRenameTab}

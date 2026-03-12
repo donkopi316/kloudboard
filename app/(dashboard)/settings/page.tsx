@@ -2,8 +2,10 @@
 
 export const dynamic = "force-dynamic";
 
-import { Suspense, useEffect, useState, useCallback } from "react";
+import { Suspense, useEffect, useState, useCallback, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { SettingsLayout } from "@/components/settings/settings-layout";
@@ -22,6 +24,10 @@ import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-ro
 function SettingsPageContent() {
   const [currentProject, setCurrentProject] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [generalSaveSaving, setGeneralSaveSaving] = useState(false);
+  const [generalHasUnsavedChanges, setGeneralHasUnsavedChanges] = useState(false);
+  const hasLoadedRef = useRef(false);
+  const generalSaveRef = useRef<{ save: () => Promise<void> } | null>(null);
   const router = useRouter();
   const supabase = createClient();
   const searchParams = useSearchParams();
@@ -56,6 +62,10 @@ function SettingsPageContent() {
         }
         return;
       }
+      if (hasLoadedRef.current) {
+        return;
+      }
+      hasLoadedRef.current = true;
       await loadProjectData();
     }
     if (!authLoading) {
@@ -92,26 +102,75 @@ function SettingsPageContent() {
     return null;
   }
 
+  const handleNavbarSave = async () => {
+    const ref = generalSaveRef.current;
+    if (!ref || !generalHasUnsavedChanges || generalSaveSaving) return;
+    setGeneralSaveSaving(true);
+    try {
+      await ref.save();
+    } finally {
+      setGeneralSaveSaving(false);
+    }
+  };
+
   const renderSection = () => {
     if (!currentProject) return null;
 
     switch (section) {
       case "general":
-        return <GeneralSection project={currentProject} onUpdate={loadProjectData} isOwner={isOwner} />;
+        return (
+          <GeneralSection
+            project={currentProject}
+            onUpdate={loadProjectData}
+            isOwner={isOwner}
+            saveRef={generalSaveRef}
+            onHasUnsavedChangesChange={setGeneralHasUnsavedChanges}
+          />
+        );
       case "members":
         return can("team_view_members") ? <MembersSection projectId={currentProject.id} isOwner={isOwner} canInviteMembers={isOwner || (permissions?.can_manage_team ?? false)} /> : null;
       case "billing":
         return can("settings_manage_billing") ? <BillingSection projectId={currentProject.id} /> : null;
 
       default:
-        return <GeneralSection project={currentProject} onUpdate={loadProjectData} isOwner={isOwner} />;
+        return (
+          <GeneralSection
+            project={currentProject}
+            onUpdate={loadProjectData}
+            isOwner={isOwner}
+            saveRef={generalSaveRef}
+            onHasUnsavedChangesChange={setGeneralHasUnsavedChanges}
+          />
+        );
     }
   };
+
+  const showNavbarSave =
+    section === "general" && generalHasUnsavedChanges && isOwner;
 
   return (
     <PageLayout>
       <PageNavbar
         title="Settings"
+        actions={
+          showNavbarSave ? (
+            <Button
+              size="sm"
+              variant="dark"
+              onClick={handleNavbarSave}
+              disabled={generalSaveSaving}
+            >
+              {generalSaveSaving ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                "Save"
+              )}
+            </Button>
+          ) : null
+        }
       />
 
       <PageContentFullHeight>

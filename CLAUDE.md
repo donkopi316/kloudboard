@@ -1,52 +1,11 @@
-# Kloudboard Frontend — CLAUDE.md
+# Kloudboard Frontend Development Guide
 
-## Stack
-Next.js 16 (App Router, Turbopack) | React 19 | TypeScript | Tailwind CSS | shadcn/ui | Supabase | React Hook Form + Zod
+## Form Components Convention
 
-## Design System
+When creating forms in modals or pages, always use React Hook Form with Zod validation and the shadcn Field components for consistent UI.
 
-**Style**: Modern SaaS — neutral palette, one accent (`primary` = `#2563EB`), 8px grid, generous white space.
+### Required Pattern
 
-| Token | Value |
-|-------|-------|
-| Border | `border-[#E4E7EB]` |
-| Primary button | `bg-gray-900 text-white hover:bg-gray-800` |
-| Input | `h-10 rounded-lg border-[#E4E7EB] bg-white px-3.5 py-2 text-sm shadow-sm` |
-| Focus ring | `focus:ring-2 focus:ring-primary/20 focus:border-primary` |
-| Placeholder | `placeholder:text-[#9CA3AF]` |
-| Spacing | `space-y-4` vertical, `grid grid-cols-2 gap-3` two-col |
-
-### Design Principles
-1. **Restraint over decoration** — white space is a feature
-2. **Typography carries hierarchy** — weight contrast, not color overload
-3. **One accent color** — neutral palette first, then one confident moment
-4. **8px grid** — tight gaps group related elements; generous gaps separate sections
-5. **Accessibility** — WCAG AA contrast, focus indicators, semantic HTML, keyboard nav
-
-### Component Rules
-
-| Component | Rule |
-|-----------|------|
-| Button | Verb-first labels; one primary per section |
-| Card | Shadow OR border, not both |
-| Modal | Trap focus; X + Cancel + Escape to close; no keyboard hints (only global search uses those) |
-| Form | Single column; labels above inputs; inline validation on blur |
-| Toast | Auto-dismiss 4-6s; undo for destructive ops |
-| Loading | Skeletons > spinners; show spinner only after 300ms |
-| Empty state | Illustration + headline + CTA |
-| Dropdown | 7+/-2 items; destructive actions last in red |
-
-### Never Generate
-- Modal inside modal (use drawer)
-- Disabled submit with no explanation
-- Spinners for predictable layouts
-- Placeholder-only fields (always use visible labels)
-- Equal-weight buttons
-- Body text below 12px
-
-## Code Patterns
-
-### Forms (React Hook Form + Zod + Field)
 ```tsx
 const schema = z.object({ name: z.string().min(1, "Required") });
 type FormData = z.infer<typeof schema>;

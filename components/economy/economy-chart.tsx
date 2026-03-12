@@ -1,6 +1,6 @@
-"use client";
+ "use client";
 
-import { useMemo, ReactNode } from "react";
+import { useEffect, useMemo, ReactNode, useState } from "react";
 import {
   AreaChart,
   Area,
@@ -51,6 +51,11 @@ export function EconomyChart({
   headerAction,
   timeFilter,
 }: EconomyChartProps) {
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    setReady(true);
+  }, []);
   const chartData = useMemo(() => {
     const monthlyData: Record<string, { income: number; expenses: number }> =
       {};
@@ -128,6 +133,20 @@ export function EconomyChart({
     }
     return null;
   };
+
+  if (!ready) {
+    return (
+      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+        <div className="px-6 py-5 flex items-center justify-between border-b border-gray-100">
+          <div className="h-6 w-32 rounded-full bg-gray-100 animate-pulse" />
+          <div className="h-8 w-24 rounded-full bg-gray-100 animate-pulse" />
+        </div>
+        <div className="p-6">
+          <div className="h-[280px] w-full rounded-xl bg-gray-50 animate-pulse" />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">

@@ -12,8 +12,8 @@ import { apiFetch } from "@/lib/api-client";
 export interface BoardMember {
   user_id: string;
   email: string;
-  full_name?: string;
-  avatar_url?: string;
+  full_name?: string | null;
+  avatar_url?: string | null;
 }
 
 interface BoardDashboardProps {
@@ -56,8 +56,8 @@ export function BoardDashboard({
               const ids = (data.members || []).map((m: { user_id: string }) => m.user_id);
               return [board.id, new Set<string>(ids)] as [string, Set<string>];
             }
-          } catch {
-            // silent
+          } catch (err) {
+            console.warn(`Failed to fetch members for board ${board.id}:`, err);
           }
           return [board.id, new Set<string>()] as [string, Set<string>];
         })

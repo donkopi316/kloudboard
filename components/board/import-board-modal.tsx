@@ -846,11 +846,10 @@ export function ImportBoardModal({
                       type="button"
                       disabled={!isAvailable}
                       onClick={() => handleSourceSelect(platform.id)}
-                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg border text-left transition-colors ${
-                        isAvailable
-                          ? "border-[#E4E7EB] hover:border-gray-300 hover:bg-gray-50 cursor-pointer"
-                          : "border-[#E4E7EB] opacity-60 cursor-default"
-                      }`}
+                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg border text-left transition-colors ${isAvailable
+                        ? "border-[#E4E7EB] hover:border-gray-300 hover:bg-gray-50 cursor-pointer"
+                        : "border-[#E4E7EB] opacity-60 cursor-default"
+                        }`}
                     >
                       <div
                         className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0"
@@ -883,11 +882,10 @@ export function ImportBoardModal({
                               toggleUpvote(platform.id, e as unknown as React.MouseEvent);
                             }
                           }}
-                          className={`inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full shrink-0 cursor-pointer transition-colors ${
-                            isUpvoted
-                              ? "text-primary bg-primary/10 hover:bg-primary/15"
-                              : "text-gray-400 bg-gray-100 hover:bg-gray-200"
-                          }`}
+                          className={`inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full shrink-0 cursor-pointer transition-colors ${isUpvoted
+                            ? "text-primary bg-primary/10 hover:bg-primary/15"
+                            : "text-gray-400 bg-gray-100 hover:bg-gray-200"
+                            }`}
                         >
                           <ChevronUp className={`h-3 w-3 ${isUpvoted ? "text-primary" : "text-gray-400"}`} />
                           {isUpvoted ? "Requested" : "Coming soon"}
@@ -910,11 +908,10 @@ export function ImportBoardModal({
                   onDragLeave={() => setDragOver(false)}
                   onDrop={handleDrop}
                   onClick={() => fileInputRef.current?.click()}
-                  className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors ${
-                    dragOver
-                      ? "border-blue-400 bg-blue-50"
-                      : "border-[#E4E7EB] hover:border-gray-300 hover:bg-gray-50"
-                  }`}
+                  className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors ${dragOver
+                    ? "border-blue-400 bg-blue-50"
+                    : "border-[#E4E7EB] hover:border-gray-300 hover:bg-gray-50"
+                    }`}
                 >
                   <div className="h-10 w-10 rounded-lg bg-gray-100 flex items-center justify-center mx-auto mb-3">
                     <FileSpreadsheet className="h-5 w-5 text-gray-400" />
@@ -983,18 +980,16 @@ export function ImportBoardModal({
                           key={board.id}
                           type="button"
                           onClick={() => setSelectedPlatformBoardId(board.id)}
-                          className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border text-left transition-colors ${
-                            selectedPlatformBoardId === board.id
-                              ? "border-gray-900 bg-gray-50"
-                              : "border-[#E4E7EB] hover:border-gray-300 hover:bg-gray-50"
-                          }`}
+                          className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border text-left transition-colors ${selectedPlatformBoardId === board.id
+                            ? "border-gray-900 bg-gray-50"
+                            : "border-[#E4E7EB] hover:border-gray-300 hover:bg-gray-50"
+                            }`}
                         >
                           <div
-                            className={`h-4 w-4 rounded-full border-2 shrink-0 flex items-center justify-center ${
-                              selectedPlatformBoardId === board.id
-                                ? "border-gray-900"
-                                : "border-gray-300"
-                            }`}
+                            className={`h-4 w-4 rounded-full border-2 shrink-0 flex items-center justify-center ${selectedPlatformBoardId === board.id
+                              ? "border-gray-900"
+                              : "border-gray-300"
+                              }`}
                           >
                             {selectedPlatformBoardId === board.id && (
                               <div className="h-2 w-2 rounded-full bg-gray-900" />
@@ -1045,19 +1040,81 @@ export function ImportBoardModal({
             {/* === Preview step === */}
             {step === "preview" && parsedBoard && (
               <div className="space-y-4">
-                {/* Board name */}
+                {/* Import mode selector */}
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-gray-500">
-                    Board name
+                    Import into
                   </label>
-                  <Input
-                    value={boardName}
-                    onChange={(e) => setBoardName(e.target.value)}
-                    placeholder="Enter board name"
-                    className="h-9 text-sm"
-                    autoFocus
-                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setImportMode("new");
+                        setTargetBoardId(null);
+                      }}
+                      className={`px-3 py-2 rounded-lg border text-sm text-left transition-colors ${importMode === "new"
+                        ? "border-gray-900 bg-gray-50 text-gray-900 font-medium"
+                        : "border-[#E4E7EB] text-gray-500 hover:border-gray-300"
+                        }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <Plus className="h-3.5 w-3.5" />
+                        New board
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setImportMode("existing")}
+                      disabled={boards.length === 0}
+                      className={`px-3 py-2 rounded-lg border text-sm text-left transition-colors ${importMode === "existing"
+                        ? "border-gray-900 bg-gray-50 text-gray-900 font-medium"
+                        : "border-[#E4E7EB] text-gray-500 hover:border-gray-300"
+                        } disabled:opacity-40 disabled:cursor-not-allowed`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <LayoutList className="h-3.5 w-3.5" />
+                        Existing board
+                      </div>
+                    </button>
+                  </div>
                 </div>
+
+                {/* New board name or existing board selector */}
+                {importMode === "new" ? (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-gray-500">
+                      Board name
+                    </label>
+                    <Input
+                      value={boardName}
+                      onChange={(e) => setBoardName(e.target.value)}
+                      placeholder="Enter board name"
+                      className="h-9 text-sm"
+                      autoFocus
+                    />
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-gray-500">
+                      Select board
+                    </label>
+                    <Select
+                      value={targetBoardId || ""}
+                      onValueChange={(v) => setTargetBoardId(v)}
+                    >
+                      <SelectTrigger className="h-9 rounded-lg border-[#E4E7EB] bg-white shadow-sm text-sm">
+                        <SelectValue placeholder="Choose a board..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {boards.map((b) => (
+                          <SelectItem key={b.id} value={b.id}>
+                            {b.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
 
                 {/* Source badge */}
                 <div className="flex items-center gap-2 text-[11px] text-gray-400">
@@ -1168,64 +1225,55 @@ export function ImportBoardModal({
 
           {/* Footer */}
           <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
-              {showBackButton && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleBack}
-                >
-                  Back
-                </Button>
-              )}
+            {showBackButton && (
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                onClick={() => handleClose(false)}
+                onClick={handleBack}
               >
-                Cancel
+                Back
               </Button>
-              {step === "platform-boards" && (
-                <Button
-                  size="sm"
-                  className="bg-gray-900 text-white hover:bg-gray-800"
-                  onClick={handlePlatformBoardSelect}
-                  disabled={!selectedPlatformBoardId || loadingBoardData}
-                >
-                  {loadingBoardData && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
-                  Next
-                </Button>
-              )}
-              {step === "preview" && (
-                <Button
-                  size="sm"
-                  className="bg-gray-900 text-white hover:bg-gray-800"
-                  onClick={handleNextFromPreview}
-                  disabled={!boardName.trim() || loadingMapping}
-                >
-                  {loadingMapping && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
-                  Next
-                </Button>
-              )}
-              {step === "mapping" && (
-                <Button
-                  size="sm"
-                  className="bg-gray-900 text-white hover:bg-gray-800"
-                  onClick={handleNextFromMapping}
-                >
-                  {parsedBoard && parsedBoard.members.length > 0 ? "Next" : `Import ${importableCardCount} cards`}
-                </Button>
-              )}
-              {step === "members" && (
-                <Button
-                  size="sm"
-                  className="bg-gray-900 text-white hover:bg-gray-800"
-                  onClick={startImport}
-                >
-                  Import {importableCardCount} cards
-                </Button>
-              )}
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => handleClose(false)}
+            >
+              Cancel
+            </Button>
+            {step === "platform-boards" && (
+              <Button
+                size="sm"
+                className="bg-gray-900 text-white hover:bg-gray-800"
+                onClick={handlePlatformBoardSelect}
+                disabled={!selectedPlatformBoardId || loadingBoardData}
+              >
+                {loadingBoardData && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
+                Next
+              </Button>
+            )}
+            {step === "preview" && (
+              <Button
+                size="sm"
+                className="bg-gray-900 text-white hover:bg-gray-800"
+                onClick={handleNextFromPreview}
+                disabled={!canAdvanceToMapping || loadingStages}
+              >
+                {loadingStages && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
+                Next
+              </Button>
+            )}
+            {step === "mapping" && (
+              <Button
+                size="sm"
+                className="bg-gray-900 text-white hover:bg-gray-800"
+                onClick={handleImport}
+              >
+                Import {parsedBoard?.cards.length} cards
+              </Button>
+            )}
           </div>
         </DialogContent>
       </Dialog>

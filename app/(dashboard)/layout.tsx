@@ -211,7 +211,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
 
     // Show Discord modal only after first-time onboarding (profile + project setup)
     if (wasFirstProject) {
-      try { localStorage.removeItem("showDiscordHighlight"); } catch {}
+      try { localStorage.removeItem("showDiscordHighlight"); } catch { }
       setTimeout(() => {
         window.dispatchEvent(new CustomEvent("showDiscordModal"));
       }, 800);
@@ -229,30 +229,38 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     <PresenceContext.Provider value={{ isOnline, getUserPresence }}>
       <UploadProvider>
         <TasksProvider currentUserId={user ? getCurrentUserId(user) : undefined}>
-        <ActiveChatChannelProvider>
-          <DashboardLayout
-            userEmail={user?.email || ""}
-            userName={user?.user_metadata?.full_name || ""}
-            userAvatarUrl={user?.user_metadata?.avatar_url || ""}
-            projects={projects}
-            currentProjectId={currentProjectId}
-          >
-            {children}
-          </DashboardLayout>
+          <ActiveChatChannelProvider>
+            <DashboardLayout
+              userEmail={user?.email || ""}
+              userName={user?.user_metadata?.full_name || ""}
+              userAvatarUrl={user?.user_metadata?.avatar_url || ""}
+              projects={projects}
+              currentProjectId={currentProjectId}
+            >
+              {children}
+            </DashboardLayout>
 
-          <OnboardingModal
-            open={showOnboarding}
-            onClose={isFirstProject || projects.length === 0 ? undefined : handleOnboardingClose}
-            onComplete={handleOnboardingComplete}
-            isFirstProject={isFirstProject}
-          />
+            <OnboardingModal
+              open={showOnboarding}
+              onClose={isFirstProject ? undefined : handleOnboardingClose}
+              onComplete={handleOnboardingComplete}
+              isFirstProject={isFirstProject}
+            />
 
-          <GlobalUploadPanel />
+            <GlobalUploadPanel />
 
-          <SupportBubble />
+            <SupportBubble />
 
-          <ChatInboxToastListener />
-        </ActiveChatChannelProvider>
+            <OnboardingChecklistWidget
+              projectId={currentProjectId || ""}
+              isOwner={
+                isFirstProject ||
+                projects.length === 0 ||
+                !projects.some((p: { user_id?: string }) => p.user_id && user?.id && p.user_id !== user.id)
+              }
+            />
+            <ChatInboxToastListener />
+          </ActiveChatChannelProvider>
         </TasksProvider>
       </UploadProvider>
     </PresenceContext.Provider>

@@ -21,9 +21,9 @@ interface TeamMember {
   id: string;
   user_id: string;
   email?: string;
-  role?: string;
+  role?: string | null;
   is_owner?: boolean;
-  full_name?: string;
+  full_name?: string | null;
   avatar_url?: string | null;
 }
 
@@ -81,14 +81,21 @@ export function RoomHeader({
           .select("is_starred")
           .eq("channel_id", channel.id)
           .eq("user_id", userId)
-          .single();
+          .maybeSingle();
 
         if (error) {
-          if (error.code === 'PGRST116' || error.message?.includes('column') || error.message?.includes('406')) {
+          const tableOrColumnMissing =
+            error.code === 'PGRST116' ||
+            error.code === 'PGRST205' ||
+            error.code === '42P01' ||
+            error.message?.includes('column') ||
+            error.message?.includes('406') ||
+            error.message?.includes('does not exist') ||
+            error.message?.includes('Could not find the table');
+          if (tableOrColumnMissing) {
             if (typeof window !== 'undefined') {
               localStorage.setItem(CACHE_KEY, 'false');
             }
-            console.warn("is_starred column not available, defaulting to false");
             setStarred(false);
             return;
           }
@@ -121,12 +128,12 @@ export function RoomHeader({
         .eq("user_id", userId);
 
       if (error) {
-        // Check if it's a missing table error
-        const errMsg = error.message || "";
-        if (errMsg.includes("does not exist") || error.code === "42P01") {
-          console.warn("channel_members table doesn't exist yet");
-          return;
-        }
+        const tableMissing =
+          error.message?.includes("does not exist") ||
+          error.message?.includes("Could not find the table") ||
+          error.code === "42P01" ||
+          error.code === "PGRST205";
+        if (tableMissing) return;
         throw error;
       }
 

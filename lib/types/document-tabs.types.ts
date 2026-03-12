@@ -118,6 +118,47 @@ export function duplicateTab(tab: DocumentTab): DocumentTab {
   };
 }
 
+const B2_DOCUMENT_IMAGES_BUCKET = "kloudboard-document-images";
+
+/**
+ * Rewrite B2 direct image URLs to the backend serve URL so img tags work (B2 bucket is private).
+ * Call with document content and documentId when loading content for the editor.
+ */
+export function rewriteDocumentImageUrls(content: any, documentId: string): any {
+  if (!content || !documentId) return content;
+
+  if (content.type === "image" && content.attrs?.src) {
+    const src = content.attrs.src as string;
+    if (
+      src.includes("backblazeb2.com") &&
+      src.includes(`${B2_DOCUMENT_IMAGES_BUCKET}/`)
+    ) {
+      const keyMatch = src.split(`${B2_DOCUMENT_IMAGES_BUCKET}/`)[1];
+      if (keyMatch) {
+        const key = decodeURIComponent(keyMatch.split("?")[0]);
+        return {
+          ...content,
+          attrs: {
+            ...content.attrs,
+            src: `/api/documents/images/serve?documentId=${encodeURIComponent(documentId)}&key=${encodeURIComponent(key)}`,
+          },
+        };
+      }
+    }
+  }
+
+  if (Array.isArray(content.content)) {
+    return {
+      ...content,
+      content: content.content.map((node: any) =>
+        rewriteDocumentImageUrls(node, documentId),
+      ),
+    };
+  }
+
+  return content;
+}
+
 /** Extract H1/H2/H3 headings from TipTap JSON for a TOC */
 export function extractHeadings(content: any): HeadingEntry[] {
   const headings: HeadingEntry[] = [];

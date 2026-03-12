@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateObject } from "ai";
-import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 import type { LanguageModel } from "ai";
+import { metaLlama, metaLlamaModelName } from "@/lib/llm/meta-llama";
 
 const taskSchema = z.object({
   title: z.string().describe("Short task title derived from the message"),
@@ -40,16 +40,15 @@ export async function POST(request: NextRequest) {
   const context = (body.context ?? []) as Array<{ content: string; user_name?: string; created_at?: string }>;
   const teamMembers = (body.team_members ?? []) as Array<{ id: string; name?: string }>;
 
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) {
-    return fallbackFromMessage(message);
-  }
-
   try {
+    // If Meta Llama is not configured, fall back to a simple heuristic.
+    if (!process.env.OPENROUTER_API_KEY) {
+      return fallbackFromMessage(message);
+    }
     const contextBlock = context.length
       ? context
-          .map((m: { content: string; user_name?: string }) => `- ${m.user_name ?? "Someone"}: ${m.content}`)
-          .join("\n")
+        .map((m: { content: string; user_name?: string }) => `- ${m.user_name ?? "Someone"}: ${m.content}`)
+        .join("\n")
       : "No additional context.";
     const membersBlock =
       teamMembers.length > 0
@@ -57,27 +56,36 @@ export async function POST(request: NextRequest) {
         : "No team members listed.";
 
     const { object } = await generateObject({
-      model: openai("gpt-4o-mini") as LanguageModel,
+      model: metaLlama(metaLlamaModelName) as LanguageModel,
       schema: taskSchema,
-      prompt: `You are a task extraction assistant. Given a chat message and optional context, extract or infer a single task.
+      prompt: `You are a task extraction assistant. Given a chat message and nearby conversation, extract or infer exactly one actionable task.
 
 Chat message to turn into a task:
 "${message}"
 
-Recent conversation context:
+Recent conversation context (chronological):
 ${contextBlock}
 
-Team members (use the exact "id" as assigned_to if you assign someone; only assign if the message clearly implies who should do it):
+Team members (id => display name):
 ${membersBlock}
 
-Rules:
-- title: Required. One short, clear task title (e.g. "Review design mockups" or "Send meeting notes to Don").
-- description: Optional. Only if there is extra detail worth keeping.
-- deadline: Optional. Only if a date or time is mentioned or strongly implied. Use YYYY-MM-DD.
-- assigned_to: Optional. Only if the message clearly indicates who should do the task. Use exactly one of the team member IDs from the list above, or leave empty.`,
+Your job:
+- Understand what work needs to be done from the message + context.
+- Write a clear, short task title.
+- Optionally expand into a description that includes the key instructions and important context so someone can do the task without reading the entire chat.
+- Infer a deadline only when a date or time is explicitly mentioned or obviously implied.
+- Infer an assignee only when it is clear who should own the task.
+
+Output rules:
+- title: Required. One short, specific task title (e.g. "Prepare Cloud assignment brief for Jane" or "Send meeting notes to Don").
+- description: Optional but recommended. Summarize the work and include crucial details from the chat, but do NOT include entire transcripts.
+- deadline: Optional. Only if dates or phrases like "by Friday" or "tomorrow" appear. Convert to YYYY-MM-DD in the user's likely timezone; otherwise leave empty.
+- assigned_to: Optional. Only set if the message clearly indicates the responsible person. Use exactly one of the team member IDs from the list above (the part before the colon), otherwise leave empty.`,
     });
 
     const title = (object.title && object.title.trim()) || message.slice(0, 80).trim() || "New task";
+
+    // Return only the task fields; keep OpenRouter config server-side.
     return NextResponse.json({
       title,
       description: object.description ?? "",

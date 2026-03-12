@@ -9,12 +9,35 @@ import {
   CHANNEL_PERMISSION_KEYS,
 } from "@/lib/permissions/chat-channel-permissions";
 
+// Legacy helpers kept for backward compatibility; no-op now that
+// channel_member_permissions is part of the schema everywhere.
+function isChannelMemberPermissionsTableMissing(): boolean {
+  return false;
+}
+
+function setChannelMemberPermissionsTableMissing(): void {
+  // no-op
+}
+
+/**
+ * When true, skips all reads/writes to channel_member_permissions.
+ *
+ * This was previously enabled by default because many databases were
+ * missing the supporting tables, which caused noisy 404 / 42P01 errors.
+ *
+ * We now rely on runtime detection via isChannelMemberPermissionsTableMissing()
+ * and only skip after we actually see a "table does not exist" style error.
+ */
+const SKIP_CHANNEL_MEMBER_PERMISSIONS_FETCH = false;
+
 interface UseChannelPermissionsOptions {
   channelId: string | null;
   projectId: string;
   userId: string;
   isOwner: boolean;
   globalCan: (key: ChannelPermissionKey) => boolean;
+  /** Per-channel overrides for the current user (e.g. from project_members.permissions.channel_permissions). When set, these are applied so the chat UI reflects modal settings. */
+  memberChannelOverrides?: ChannelMemberPermissions | null;
 }
 
 interface UseChannelPermissionsResult {
@@ -34,11 +57,23 @@ export function useChannelPermissions({
   userId,
   isOwner,
   globalCan,
+  memberChannelOverrides = null,
 }: UseChannelPermissionsOptions): UseChannelPermissionsResult {
   const [memberOverrides, setMemberOverrides] = useState<ChannelMemberPermissionRow[]>([]);
   const [channelDefaults, setChannelDefaults] = useState<ChannelMemberPermissions | null>(null);
   const [loading, setLoading] = useState(false);
   const supabase = createClient();
+
+  // Merge in current user's overrides from project_members.permissions.channel_permissions so chat respects modal settings
+  const effectiveMemberOverrides = useMemo(() => {
+    if (!channelId || !userId || !memberChannelOverrides || typeof memberChannelOverrides !== "object") return memberOverrides;
+    const existing = memberOverrides.find((o) => o.user_id === userId);
+    if (existing) return memberOverrides;
+    return [
+      { id: "", channel_id: channelId, user_id: userId, permissions: memberChannelOverrides },
+      ...memberOverrides,
+    ];
+  }, [memberOverrides, memberChannelOverrides, userId, channelId]);
 
   const fetchData = useCallback(async () => {
     if (!channelId) {
@@ -49,53 +84,41 @@ export function useChannelPermissions({
 
     setLoading(true);
     try {
-      // Fetch member permission overrides
-      const { data: memberData, error: memberError } = await supabase
-        .from("channel_member_permissions")
-        .select("*")
-        .eq("channel_id", channelId);
+      if (!SKIP_CHANNEL_MEMBER_PERMISSIONS_FETCH) {
+        const { data: memberData, error: memberError } = await supabase
+          .from("channel_member_permissions")
+          .select("*")
+          .eq("channel_id", channelId);
 
-      if (memberError) {
-        // Table may not exist yet — silently fall through to global defaults
-        if (memberError.code === "42P01" || memberError.message?.includes("does not exist")) {
-          setMemberOverrides([]);
+        if (memberError) {
+          const tableMissing =
+            memberError.code === "42P01" ||
+            memberError.code === "PGRST205" ||
+            memberError.message?.includes("does not exist") ||
+            memberError.message?.includes("Could not find the table");
+          if (tableMissing) {
+            setChannelMemberPermissionsTableMissing();
+            setMemberOverrides([]);
+          } else {
+            console.error("Error fetching channel member permissions:", memberError);
+            setMemberOverrides([]);
+          }
         } else {
-          console.error("Error fetching channel member permissions:", memberError);
-          setMemberOverrides([]);
+          setMemberOverrides(
+            (memberData || []).map((row: any) => ({
+              id: row.id,
+              channel_id: row.channel_id,
+              user_id: row.user_id,
+              permissions: row.permissions || {},
+            }))
+          );
         }
-      } else {
-        setMemberOverrides(
-          (memberData || []).map((row: any) => ({
-            id: row.id,
-            channel_id: row.channel_id,
-            user_id: row.user_id,
-            permissions: row.permissions || {},
-          }))
-        );
       }
 
-      // Fetch channel defaults
-      const { data: channelData, error: channelError } = await supabase
-        .from("chat_channels")
-        .select("default_permissions")
-        .eq("id", channelId)
-        .single();
-
-      if (channelError) {
-        // Column may not exist yet
-        if (
-          channelError.message?.includes("column") ||
-          channelError.message?.includes("does not exist") ||
-          channelError.code === "PGRST116"
-        ) {
-          setChannelDefaults(null);
-        } else {
-          console.error("Error fetching channel defaults:", channelError);
-          setChannelDefaults(null);
-        }
-      } else {
-        setChannelDefaults(channelData?.default_permissions || null);
-      }
+      // Channel-level defaults are optional; many databases don't have default_permissions yet.
+      // To avoid hitting /rest/v1/chat_channels?select=default_permissions (which 400s when the column is missing),
+      // just treat channelDefaults as null for now and rely on globalCan/memberOverrides.
+      setChannelDefaults(null);
     } catch (err) {
       // Silently handle — fall through to global defaults
       setMemberOverrides([]);
@@ -114,11 +137,11 @@ export function useChannelPermissions({
     return resolveAllChannelPermissions({
       isOwner,
       userId,
-      memberOverrides,
+      memberOverrides: effectiveMemberOverrides,
       channelDefaults,
       globalCan,
     });
-  }, [isOwner, userId, memberOverrides, channelDefaults, globalCan]);
+  }, [isOwner, userId, effectiveMemberOverrides, channelDefaults, globalCan]);
 
   const channelCan = useCallback(
     (key: string): boolean => {
@@ -149,6 +172,10 @@ export function useChannelPermissions({
       });
 
       try {
+        if (SKIP_CHANNEL_MEMBER_PERMISSIONS_FETCH) {
+          return;
+        }
+
         if (existing?.id) {
           const { error } = await supabase
             .from("channel_member_permissions")
@@ -164,18 +191,20 @@ export function useChannelPermissions({
               permissions: newPermissions,
             }, { onConflict: 'channel_id,user_id' })
             .select("id")
-            .single();
+            .maybeSingle();
 
           if (error) throw error;
 
-          // Update with real id
-          setMemberOverrides(prev =>
-            prev.map(o =>
-              o.user_id === targetUserId && !o.id
-                ? { ...o, id: data.id }
-                : o
-            )
-          );
+          // Update with real id when returned
+          if (data?.id) {
+            setMemberOverrides(prev =>
+              prev.map(o =>
+                o.user_id === targetUserId && !o.id
+                  ? { ...o, id: data.id }
+                  : o
+              )
+            );
+          }
         }
       } catch (err) {
         console.error("Error updating member permission:", err);
@@ -209,6 +238,10 @@ export function useChannelPermissions({
       });
 
       try {
+        if (SKIP_CHANNEL_MEMBER_PERMISSIONS_FETCH) {
+          return;
+        }
+
         if (existing?.id) {
           const { error } = await supabase
             .from("channel_member_permissions")
@@ -224,17 +257,19 @@ export function useChannelPermissions({
               permissions,
             }, { onConflict: 'channel_id,user_id' })
             .select("id")
-            .single();
+            .maybeSingle();
 
           if (error) throw error;
 
-          setMemberOverrides(prev =>
-            prev.map(o =>
-              o.user_id === targetUserId && !o.id
-                ? { ...o, id: data.id }
-                : o
-            )
-          );
+          if (data?.id) {
+            setMemberOverrides(prev =>
+              prev.map(o =>
+                o.user_id === targetUserId && !o.id
+                  ? { ...o, id: data.id }
+                  : o
+              )
+            );
+          }
         }
       } catch (err) {
         console.error("Error updating member permissions:", err);

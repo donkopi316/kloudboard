@@ -118,7 +118,7 @@ export const VideoCard = React.memo(function VideoCard({
   const [showStatusDropdown, setShowStatusDropdown] = useState(false);
   const [thumbnailObjectUrl, setThumbnailObjectUrl] = useState<string | null>(null);
   const [thumbnailLoadFailed, setThumbnailLoadFailed] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  const statusContainerRef = useRef<HTMLDivElement>(null);
 
   // Context menu state
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
@@ -180,19 +180,11 @@ export const VideoCard = React.memo(function VideoCard({
   const hasImages = imageAttachments.length > 0;
   const showPreview = video.show_preview !== false && hasImages; // Default to showing preview if there are images
 
-  // Use direct file_url when available for instant display (no fetch delay)
-  const firstAttachment = imageAttachments[0];
-  const directImageUrl = firstAttachment?.file_url && (firstAttachment.file_url.startsWith("http://") || firstAttachment.file_url.startsWith("https://"))
-    ? firstAttachment.file_url
-    : null;
-
-  // Load thumbnail via Next.js API route (same-origin, no CORS); skip fetch when direct URL works
+  // First attachment id for caching / proxy route
   const firstAttachmentId = imageAttachments[0]?.id;
-  const [directUrlFailed, setDirectUrlFailed] = useState(false);
-  const useDirectUrl = !!directImageUrl && !directUrlFailed;
 
   useEffect(() => {
-    if (!hasImages || !firstAttachmentId || !projectId || !video.id || useDirectUrl) return;
+    if (!hasImages || !firstAttachmentId || !projectId || !video.id) return;
     const cached = getAttachmentImageUrl(projectId, video.id, firstAttachmentId);
     if (cached) {
       setThumbnailObjectUrl(cached);
@@ -217,17 +209,7 @@ export const VideoCard = React.memo(function VideoCard({
         if (!cancelled) setThumbnailLoadFailed(true);
       });
     return () => { cancelled = true; };
-  }, [projectId, video.id, hasImages, firstAttachmentId, useDirectUrl]);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setShowStatusDropdown(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+  }, [projectId, video.id, hasImages, firstAttachmentId]);
 
   const handleStatusClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -242,17 +224,21 @@ export const VideoCard = React.memo(function VideoCard({
   };
 
   // Resolve the image URL for a given attachment
-  const getImageSrc = useCallback((attachment: { id: string; file_url: string }, index: number) => {
-    const directUrl = attachment.file_url?.startsWith("http") ? attachment.file_url : null;
-    if (directUrl) return directUrl;
-    if (index === 0 && thumbnailObjectUrl) return thumbnailObjectUrl;
-    if (projectId && video.id) {
-      const cached = getAttachmentImageUrl(projectId, video.id, attachment.id);
-      if (cached) return cached;
-      return `/api/projects/${projectId}/videos/${video.id}/attachments/${attachment.id}/image`;
-    }
-    return null;
-  }, [thumbnailObjectUrl, projectId, video.id]);
+  const getImageSrc = useCallback(
+    (attachment: { id: string; file_url: string }, index: number) => {
+      // Prefer cached blob URL when available for the first image
+      if (index === 0 && thumbnailObjectUrl) return thumbnailObjectUrl;
+      if (projectId && video.id) {
+        const cached = getAttachmentImageUrl(projectId, video.id, attachment.id);
+        if (cached) return cached;
+        // Always route via our authenticated proxy to avoid CORS / auth issues
+        return `/api/projects/${projectId}/videos/${video.id}/attachments/${attachment.id}/image`;
+      }
+      // Fallback to raw file_url if we don't have project context
+      return attachment.file_url || null;
+    },
+    [thumbnailObjectUrl, projectId, video.id]
+  );
 
   const hasLabels = video.labels && video.labels.length > 0 && video.labels.some(l => l.label);
 
@@ -296,14 +282,6 @@ export const VideoCard = React.memo(function VideoCard({
                       alt={attachment.name || `Attachment ${index + 1}`}
                       className="w-full h-full object-cover"
                       loading="lazy"
-                      onError={(e) => {
-                        const el = e.target as HTMLImageElement;
-                        // Hide the broken image, show a placeholder instead
-                        el.style.display = "none";
-                        if (el.parentElement) {
-                          el.parentElement.classList.add("flex", "items-center", "justify-center");
-                        }
-                      }}
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center">
@@ -327,7 +305,21 @@ export const VideoCard = React.memo(function VideoCard({
       <div className="px-3 py-2.5 flex flex-col flex-1">
         {/* Main row: status + title + labels + assignees + complete */}
         <div className="flex items-center gap-2 min-w-0">
-          <div className="relative shrink-0" ref={dropdownRef}>
+          <div
+            className="relative shrink-0"
+            ref={statusContainerRef}
+            tabIndex={-1}
+            onBlur={(e) => {
+              if (
+                statusContainerRef.current &&
+                e.relatedTarget instanceof Node &&
+                statusContainerRef.current.contains(e.relatedTarget)
+              ) {
+                return;
+              }
+              setShowStatusDropdown(false);
+            }}
+          >
             <SimpleTooltip content="Change status" side="top">
               <button
                 onClick={(e) => {

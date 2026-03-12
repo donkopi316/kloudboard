@@ -10,7 +10,12 @@ import { StartDMModal } from "./start-dm-modal";
 import { InboxView } from "./inbox-view";
 import { apiFetch } from "@/lib/api-client";
 import { useToast } from "@/hooks/use-toast";
-import { usePresenceContext } from "@/app/(dashboard)/layout";
+import { usePresenceContext } from "@/app/(dashboard)/layout-client";
+import {
+  getChannelsCacheKey,
+  getCachedChannels,
+  setCachedChannels,
+} from "@/lib/chat/cache";
 import { useActiveChatChannel } from "@/contexts/active-chat-channel-context";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
@@ -32,6 +37,8 @@ interface ChatLayoutProps {
   isOwner: boolean;
   teamMembers: TeamMember[];
   can?: (permission: string) => boolean;
+  /** Per-channel permission overrides for the current user. Passed from useProjectPermissions so chat respects modal settings. */
+  channelPermissions?: Record<string, Record<string, boolean>> | null;
 }
 
 export function ChatLayout({
@@ -40,6 +47,7 @@ export function ChatLayout({
   isOwner,
   teamMembers,
   can = () => true,
+  channelPermissions = null,
 }: ChatLayoutProps) {
   const [channels, setChannels] = useState<ChatChannelWithMembers[]>([]);
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(() => {
@@ -59,64 +67,73 @@ export function ChatLayout({
   const [unreadInboxCount, setUnreadInboxCount] = useState(0);
   const { toast } = useToast();
   const supabase = createClient();
+  const selectedChannelIdRef = useRef(selectedChannelId);
+  selectedChannelIdRef.current = selectedChannelId;
+  const loadChannelsInFlightRef = useRef(false);
+  const loadChannelsRefreshNeededRef = useRef(false);
+  const loadChannelsDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadChannels = useCallback(async () => {
+    if (loadChannelsInFlightRef.current) {
+      loadChannelsRefreshNeededRef.current = true;
+      return;
+    }
+    loadChannelsInFlightRef.current = true;
     try {
-      // Try with members join first
-      let data: any[] | null = null;
-      let fetchError: any = null;
-
-      try {
-        const result = await supabase
+      // Run channels and inbox queries in parallel for faster loading
+      const [channelsResult, inboxResult] = await Promise.all([
+        supabase
           .from("chat_channels")
-          .select(`
-            *,
-            members:channel_members(
-              id,
-              user_id,
-              last_read_at,
-              joined_at,
-              is_starred
-            )
-          `)
+          .select("*")
           .eq("project_id", projectId)
-          .order("created_at", { ascending: true });
-
-        data = result.data;
-        fetchError = result.error;
-      } catch (e) {
-        fetchError = e;
-      }
-
-      // If join fails (table doesn't exist), try without members
-      if (fetchError) {
-        const errMsg = fetchError?.message || "";
-        if (errMsg.includes("does not exist") || errMsg.includes("406") || fetchError?.code === "42P01") {
-          const result = await supabase
-            .from("chat_channels")
-            .select("*")
+          .order("created_at", { ascending: true }),
+        Promise.resolve(
+          supabase
+            .from("chat_inbox")
+            .select("channel_id, type")
+            .eq("user_id", userId)
             .eq("project_id", projectId)
-            .order("created_at", { ascending: true });
-          data = (result.data || []).map((c: any) => ({ ...c, members: [] }));
-          fetchError = result.error;
+            .eq("read", false)
+        ).catch(() => ({ data: [] as any[], error: null })),
+      ]);
+
+      const baseChannels = (channelsResult.data || []).map((c: any) => ({
+        ...c,
+        members: c.members ?? [],
+      }));
+      if (channelsResult.error) throw channelsResult.error;
+
+      // Enrich channels with members from channel_members (if table exists).
+      let channelsWithMembers = baseChannels;
+      const channelIds = baseChannels.map((c: any) => c.id).filter(Boolean);
+      if (channelIds.length > 0) {
+        try {
+          const membersResult = await supabase
+            .from("channel_members")
+            .select("id, channel_id, user_id, last_read_at, joined_at, is_starred")
+            .in("channel_id", channelIds);
+
+          if (!membersResult.error && membersResult.data) {
+            const membersByChannel = new Map<string, any[]>();
+            (membersResult.data as any[]).forEach((m: any) => {
+              const list = membersByChannel.get(m.channel_id) || [];
+              list.push(m);
+              membersByChannel.set(m.channel_id, list);
+            });
+
+            channelsWithMembers = baseChannels.map((channel: any) => ({
+              ...channel,
+              members: membersByChannel.get(channel.id) || [],
+            }));
+          }
+        } catch {
+          // channel_members table may not exist yet; fall back to channels without members
+          channelsWithMembers = baseChannels;
         }
       }
 
-      if (fetchError) throw fetchError;
-
-      // Try to get inbox data, but it's OK if table doesn't exist
-      let inboxData: any[] = [];
-      try {
-        const inboxResult = await supabase
-          .from("chat_inbox")
-          .select("channel_id, type")
-          .eq("user_id", userId)
-          .eq("project_id", projectId)
-          .eq("read", false);
-        inboxData = inboxResult.data || [];
-      } catch (e) {
-        // chat_inbox table may not exist
-      }
+      // Use inbox data from parallel query
+      const inboxData: any[] = inboxResult.data || [];
 
       const unreadByChannel = new Map<string, number>();
       let totalUnread = 0;
@@ -129,15 +146,31 @@ export function ChatLayout({
       });
       setUnreadInboxCount(totalUnread);
 
-      const channelsWithUnread = (data || []).map((channel) => ({
+      // Filter channels to only show ones where the current user is a member
+      // This prevents showing DMs between other users
+      const userChannels = (channelsWithMembers || []).filter((channel) => {
+        // For DM channels, only show if the current user is a member
+        if (channel.type === 'dm') {
+          return channel.members?.some((m: any) => m.user_id === userId);
+        }
+        // For regular channels, show all (or you could also filter by membership)
+        return true;
+      });
+
+      const channelsWithUnread = userChannels.map((channel) => ({
         ...channel,
-        members: channel.members,
         unread_count: unreadByChannel.get(channel.id) || 0,
       }));
 
+      const cacheKey = getChannelsCacheKey({ projectId, userId });
+      setCachedChannels(cacheKey, {
+        channels: channelsWithUnread,
+        unreadInboxCount: totalUnread,
+      });
+
       setChannels(channelsWithUnread);
 
-      if (!selectedChannelId && channelsWithUnread.length > 0) {
+      if (!selectedChannelIdRef.current && channelsWithUnread.length > 0) {
         setSelectedChannelId(channelsWithUnread[0].id);
       }
     } catch (error) {
@@ -148,13 +181,25 @@ export function ChatLayout({
         variant: "destructive",
       });
     } finally {
+      loadChannelsInFlightRef.current = false;
       setLoading(false);
+      if (loadChannelsRefreshNeededRef.current) {
+        loadChannelsRefreshNeededRef.current = false;
+        queueMicrotask(() => loadChannels());
+      }
     }
-  }, [projectId, userId, selectedChannelId, supabase, toast]);
+  }, [projectId, userId, supabase, toast]);
 
   useEffect(() => {
+    const cacheKey = getChannelsCacheKey({ projectId, userId });
+    const cached = getCachedChannels(cacheKey);
+    if (cached) {
+      setChannels(cached.channels);
+      setUnreadInboxCount(cached.unreadInboxCount);
+      setLoading(false);
+    }
     loadChannels();
-  }, [loadChannels]);
+  }, [loadChannels, projectId, userId]);
 
   useEffect(() => {
     if (selectedChannelId) {
@@ -168,6 +213,14 @@ export function ChatLayout({
   }, [selectedChannelId, setActiveChatChannelId]);
 
   useEffect(() => {
+    const debouncedLoadChannels = () => {
+      if (loadChannelsDebounceRef.current) clearTimeout(loadChannelsDebounceRef.current);
+      loadChannelsDebounceRef.current = setTimeout(() => {
+        loadChannelsDebounceRef.current = null;
+        loadChannels();
+      }, 600);
+    };
+
     const channelSubscription = supabase
       .channel(`rocketchat_channels_${projectId}`)
       .on(
@@ -178,9 +231,7 @@ export function ChatLayout({
           table: "chat_channels",
           filter: `project_id=eq.${projectId}`,
         },
-        () => {
-          loadChannels();
-        }
+        debouncedLoadChannels
       )
       .on(
         "postgres_changes",
@@ -190,13 +241,13 @@ export function ChatLayout({
           table: "chat_inbox",
           filter: `user_id=eq.${userId}`,
         },
-        () => {
-          loadChannels();
-        }
+        debouncedLoadChannels
       )
       .subscribe();
 
     return () => {
+      if (loadChannelsDebounceRef.current) clearTimeout(loadChannelsDebounceRef.current);
+      loadChannelsDebounceRef.current = null;
       channelSubscription.unsubscribe();
     };
   }, [projectId, userId, loadChannels, supabase]);
@@ -334,6 +385,12 @@ export function ChatLayout({
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <InboxView
             projectId={projectId}
+            userId={userId}
+            teamMembers={teamMembers.map((m) => ({
+              user_id: m.user_id,
+              full_name: m.full_name || undefined,
+              email: m.email,
+            }))}
             onOpenMessage={handleInboxMessageOpen}
             onInboxRead={loadChannels}
           />
@@ -349,6 +406,7 @@ export function ChatLayout({
           getUserPresence={getUserPresence}
           onChannelUpdated={loadChannels}
           can={can}
+          channelPermissions={channelPermissions}
         />
       )}
 

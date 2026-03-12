@@ -2,16 +2,16 @@
 
 import { Suspense } from "react";
 import Link from "next/link";
-import { Trello, FolderPlus } from "lucide-react";
+import { ArrowLeft, Trello, FolderPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
+import { BoardSelector } from "@/components/board/board-selector";
 import { useAuth } from "@/hooks/use-auth";
 import { useProject } from "@/hooks/use-project";
 import { useBoard } from "@/hooks/use-board";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { PageAccessDenied } from "@/components/page-access-denied";
 import { TrackingView } from "@/components/board-tracking/tracking-view";
-import { TrackingSkeleton } from "@/components/board-tracking/tracking-skeleton";
 
 function TrackingPageContent() {
   const { user, loading: authLoading } = useAuth();
@@ -67,20 +67,31 @@ function TrackingPageContent() {
               Board
             </Link>
             <span className="text-gray-300 mx-0.5">/</span>
-            <Link
-              href="/board"
-              className="text-gray-400 hover:text-gray-600 transition-colors font-medium truncate max-w-[180px]"
-            >
-              {currentBoard?.name || "Board"}
-            </Link>
+            <BoardSelector
+              boards={boards}
+              selectedBoardId={boardId}
+              onSelectBoard={setBoard}
+              onCreateBoard={() => { }}
+              loading={boardLoading}
+            />
             <span className="text-gray-300 mx-0.5">/</span>
-            <span className="font-semibold text-[#1a2530]">Tracking</span>
+            <span className="text-[13px] font-semibold text-[#1a2530]">Tracking</span>
           </div>
+        }
+        actions={
+          <Link href="/board">
+            <Button variant="ghost" size="sm" className="h-7 gap-1.5 text-xs">
+              <ArrowLeft className="h-3 w-3" />
+              Back to board
+            </Button>
+          </Link>
         }
       />
       <PageContent scrollable={false}>
         {loading ? (
-          <TrackingSkeleton />
+          <div className="flex items-center justify-center h-64">
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+          </div>
         ) : boardId ? (
           <TrackingView projectId={projectId!} boardId={boardId} />
         ) : (
@@ -102,7 +113,9 @@ export default function TrackingPage() {
         <PageLayout>
           <PageNavbar title="Tracking" />
           <PageContent>
-            <TrackingSkeleton />
+            <div className="flex items-center justify-center h-64">
+              <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+            </div>
           </PageContent>
         </PageLayout>
       }

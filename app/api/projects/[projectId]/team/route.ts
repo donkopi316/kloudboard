@@ -1,13 +1,17 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 
 interface RouteContext {
   params: Promise<{ projectId: string }>;
 }
 
-async function ensureProjectMember(projectId: string, request: NextRequest) {
+type AuthResult =
+  | { error: NextResponse }
+  | { ok: true; documentOnly?: boolean };
+
+async function ensureProjectAccess(projectId: string, request: NextRequest): Promise<AuthResult> {
   const supabase = await createClient();
-  let user = null;
+  let user: { id: string; email?: string } | null = null;
   const authHeader = request.headers.get("authorization");
   if (authHeader?.startsWith("Bearer ")) {
     const token = authHeader.replace("Bearer ", "").trim();
@@ -19,26 +23,57 @@ async function ensureProjectMember(projectId: string, request: NextRequest) {
       );
       const { data: { user: u }, error } = await client.auth.getUser(token);
       if (!error && u) user = u;
-    } catch {}
+    } catch { }
   }
   if (!user) {
     const { data: { user: cookieUser }, error } = await supabase.auth.getUser();
     if (error || !cookieUser) return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
     user = cookieUser;
   }
-  const { data: project } = await supabase.from("projects").select("user_id").eq("id", projectId).single();
+
+  const serviceClient = createServiceClient();
+  const { data: project } = await serviceClient.from("projects").select("user_id").eq("id", projectId).single();
   if (!project) return { error: NextResponse.json({ error: "Project not found" }, { status: 404 }) };
   const isOwner = project.user_id === user.id;
-  const { data: membership } = await supabase.from("project_members").select("id").eq("project_id", projectId).eq("user_id", user.id).maybeSingle();
-  if (!isOwner && !membership) return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
-  return {};
+  const { data: membership } = await serviceClient
+    .from("project_members")
+    .select("id")
+    .eq("project_id", projectId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (isOwner || membership) return { ok: true };
+
+  // User is not a project member — allow if they have access to any document in this project via document_shares
+  const { data: projectDocs } = await serviceClient
+    .from("drive_files")
+    .select("id")
+    .eq("project_id", projectId)
+    .eq("trashed", false);
+  const docIds = (projectDocs || []).map((d: { id: string }) => d.id);
+  if (docIds.length === 0) return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+
+  const { data: shares } = await serviceClient
+    .from("document_shares")
+    .select("user_id, email")
+    .in("document_id", docIds);
+  const userEmailLower = user.email && typeof user.email === "string" ? user.email.toLowerCase() : null;
+  const hasDocAccess = (shares || []).some(
+    (r: { user_id?: string; email?: string }) =>
+      r.user_id === user.id ||
+      (userEmailLower && r.email && r.email.toLowerCase() === userEmailLower)
+  );
+  if (hasDocAccess) return { ok: true, documentOnly: true };
+
+  return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
 }
 
 export async function GET(request: NextRequest, context: RouteContext) {
   try {
     const { projectId } = await context.params;
-    const auth = await ensureProjectMember(projectId, request);
-    if (auth.error) return auth.error;
+    const auth = await ensureProjectAccess(projectId, request);
+    if ("error" in auth) return auth.error;
+    if (auth.documentOnly) return NextResponse.json({ members: [] });
 
     const supabase = await createClient();
 

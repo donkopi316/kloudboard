@@ -9,16 +9,14 @@ import {
 } from "@/components/ui/popover";
 import { NotificationCenter } from "./notification-center";
 import { createClient } from "@/lib/supabase/client";
-import { normalCall } from "@/lib/axios";
-import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
 import { playChatSound, hasAnyChatSoundEnabled } from "@/lib/notifications/notification-helpers";
+import { useNotificationPreferences } from "@/hooks/use-notification-preferences";
 
 export function NotificationBell() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
-  const [preferences, setPreferences] =
-    useState<NotificationPreferences | null>(null);
   const supabase = createClient();
+  const { data: preferences } = useNotificationPreferences();
 
   const fetchUnreadCount = async (playSound = false) => {
     try {
@@ -33,16 +31,14 @@ export function NotificationBell() {
         const data = await response.json();
         const newCount = data.unreadCount ?? data.count ?? 0;
 
-        if (playSound && newCount > unreadCount) {
-          try {
-            const prefsResponse = await normalCall.get("/notifications/preferences");
-            const freshPrefs = prefsResponse.data?.preferences;
-
-            if (freshPrefs && hasAnyChatSoundEnabled(freshPrefs)) {
-              console.log("[Sound] NotificationBell: playing (unread count increased)");
-              playChatSound(freshPrefs, { forChat: true });
-            }
-          } catch {}
+        if (
+          playSound &&
+          newCount > unreadCount &&
+          preferences &&
+          hasAnyChatSoundEnabled(preferences)
+        ) {
+          console.log("[Sound] NotificationBell: playing (unread count increased)");
+          playChatSound(preferences, { forChat: true });
         }
 
         setUnreadCount(newCount);
@@ -51,26 +47,6 @@ export function NotificationBell() {
       setUnreadCount(0);
     }
   };
-
-  useEffect(() => {
-    const loadPreferences = async () => {
-      try {
-        const response = await normalCall.get("/notifications/preferences");
-
-        if (response.status === 404) {
-          setPreferences(null);
-          return;
-        }
-
-        if (response.status === 200) {
-          setPreferences(response.data.preferences);
-        }
-      } catch {
-        setPreferences(null);
-      }
-    };
-    loadPreferences();
-  }, []);
 
   useEffect(() => {
     fetchUnreadCount(false);

@@ -118,7 +118,9 @@ export function CommentsPanel({ documentId, onClose }: CommentsPanelProps) {
           </div>
         ) : (
           <div className="px-2 pb-2 space-y-0.5">
-            {comments.map((comment) => (
+            {comments.map((comment) => {
+              const user = comment.user ?? { user_id: (comment as any).user_id, full_name: undefined, avatar_url: undefined };
+              return (
               <button
                 key={comment.id}
                 onClick={() => scrollToComment(comment.mark_id)}
@@ -127,13 +129,13 @@ export function CommentsPanel({ documentId, onClose }: CommentsPanelProps) {
                 {/* Author + time */}
                 <div className="flex items-center gap-2.5 mb-1.5">
                   <Avatar className="w-7 h-7">
-                    <AvatarImage src={comment.user.avatar_url} />
+                    <AvatarImage src={user.avatar_url} />
                     <AvatarFallback className="text-[10px] bg-blue-100 text-blue-700 font-medium">
-                      {getInitials(comment.user.full_name)}
+                      {getInitials(user.full_name)}
                     </AvatarFallback>
                   </Avatar>
                   <span className="text-sm font-medium text-gray-900 truncate">
-                    {comment.user.full_name || "Unknown"}
+                    {user.full_name || "Unknown"}
                   </span>
                   <span className="text-xs text-gray-400 shrink-0 ml-auto">
                     {formatTime(comment.created_at)}
@@ -157,7 +159,8 @@ export function CommentsPanel({ documentId, onClose }: CommentsPanelProps) {
                   </p>
                 )}
               </button>
-            ))}
+            );
+            })}
           </div>
         )}
       </div>

@@ -123,6 +123,7 @@ export interface VideoWithDetails extends Video {
   comments?: VideoComment[];
   attachments?: VideoAttachment[];
   comment_count?: number;
+  activity?: VideoActivityLog[];
 }
 
 export interface TemplateWithItems extends VideoTemplate {

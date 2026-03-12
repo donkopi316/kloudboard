@@ -69,7 +69,7 @@ export function BoardCard({ board, onSelect, onSettings, members = [], stats }: 
       tabIndex={0}
       onClick={() => onSelect(board.id)}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(board.id); } }}
-      className="text-left w-full h-full rounded-lg border border-[#E4E7EB] hover:border-gray-300 hover:shadow-md transition-all duration-150 group bg-white overflow-hidden cursor-pointer"
+      className="text-left w-full rounded-lg border border-[#E4E7EB] hover:border-gray-300 hover:shadow-md transition-all duration-150 group bg-white overflow-hidden cursor-pointer"
     >
       <div className="flex h-full">
         {/* Color accent strip */}

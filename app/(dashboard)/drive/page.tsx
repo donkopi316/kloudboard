@@ -157,6 +157,8 @@ function DrivePageContent() {
 
       if (activeSection === "trash") {
         params.set("trashed", "true");
+      } else if (activeSection === "shared") {
+        params.set("shared", "true");
       } else if (activeSection === "kloudboard-uploads") {
         params.set("all_files", "true");
       } else if (activeSection === "starred") {
@@ -196,16 +198,15 @@ function DrivePageContent() {
       const data = await response.json();
       console.log('[Drive] Files fetched:', data.files?.length || 0, 'files');
 
-      const mappedFiles: DriveFile[] = (data.files || []).map(
-        (file: any) => ({
-          ...file,
-          mimeType: file.mime_type,
-          modifiedAt: new Date(file.updated_at),
-          modifiedBy: "You",
-          owner: "You",
-          shared: false,
-        })
-      );
+      const mappedFiles: DriveFile[] = (data.files || []).map((file: any) => ({
+        ...file,
+        mimeType: file.mime_type,
+        modifiedAt: new Date(file.updated_at),
+        modifiedBy: "You",
+        owner: "You",
+        // Preserve backend "shared" flag so Shared section works
+        shared: file.shared === true,
+      }));
 
       console.log('[Drive] Mapped files:', mappedFiles.length, 'files');
       setFiles(mappedFiles);

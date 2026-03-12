@@ -31,8 +31,8 @@ export function ShareTemplatePopover({
   const { toast } = useToast();
 
   const shareUrl = template.share_url
-    ? `${template.share_url}${template.affiliate_code ? `?via=${template.affiliate_code}` : ""}`
-    : `${typeof window !== "undefined" ? window.location.origin : ""}/t/${template.slug}${template.affiliate_code ? `?via=${template.affiliate_code}` : ""}`;
+    ? `${template.share_url}${template.affiliate_code ? `?ref=${template.affiliate_code}` : ""}`
+    : `${typeof window !== "undefined" ? window.location.origin : ""}/t/${template.slug}${template.affiliate_code ? `?ref=${template.affiliate_code}` : ""}`;
 
   const handleCopy = async () => {
     try {
@@ -132,8 +132,8 @@ export function ShareTemplatePopover({
                   )}
                 </Button>
               </div>
-              <p className="text-[11px] text-gray-400 leading-relaxed">
-                You earn <span className="text-gray-500 font-medium">50% lifetime commission</span> from anyone who signs up through this link.
+              <p className="text-[11px] text-gray-400">
+                Anyone with this link can preview and use this template
               </p>
             </div>
           )}

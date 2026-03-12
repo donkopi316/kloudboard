@@ -279,7 +279,7 @@ export default function EconomyPage() {
               walletPayoutLines={walletPayoutLines}
               completedVideos={completedVideos}
               loading={dataLoading}
-              onViewVideo={(id) => router.push(`/board?video=${id}`)}
+              onViewVideo={(id) => router.push(`/dashboard/board?video=${id}`)}
               can={can}
             />
           </div>

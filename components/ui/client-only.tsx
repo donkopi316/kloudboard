@@ -14,12 +14,10 @@ export function ClientOnly({
   children: React.ReactNode;
   fallback?: React.ReactNode;
 }) {
-  const [mounted, setMounted] = React.useState(false);
-
-  React.useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  if (!mounted) return <>{fallback}</>;
+  // Render fallback during server-side render to avoid mismatches,
+  // and render children immediately on the client.
+  if (typeof window === "undefined") {
+    return <>{fallback}</>;
+  }
   return <>{children}</>;
 }
