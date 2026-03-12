@@ -92,7 +92,7 @@ export async function POST(request: NextRequest) {
     // Use service client to bypass RLS
     const service = createServiceClient();
 
-    // 1. Save to database (primary, awaited work)
+    // 1. Save to database
     const { data, error } = await service
       .from("feedback")
       .insert({
@@ -116,96 +116,72 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 2. Kick off secondary work in the background
+    // Auto-vote for the author
     if (data) {
-      // Auto-vote for the author (non-blocking)
-      (async () => {
-        try {
-          await service.from("feedback_votes").insert({
-            feedback_id: data.id,
-            user_id: user.id,
-          });
-        } catch (err) {
-          console.error("Error auto-voting for feedback:", err);
-        }
-      })();
+      await service.from("feedback_votes").insert({
+        feedback_id: data.id,
+        user_id: user.id,
+      });
     }
 
-    (async () => {
-      const tasks: Promise<unknown>[] = [];
-
-      // Send to Discord
-      if (DISCORD_WEBHOOK_URL) {
-        const fields: { name: string; value: string; inline?: boolean }[] = [
-          { name: "Message", value: message.trim() },
-        ];
-        if (user.email) {
-          fields.push({ name: "User", value: user.email, inline: true });
-        }
-        if (pageUrl) {
-          fields.push({ name: "Page", value: pageUrl, inline: true });
-        }
-
-        tasks.push(
-          fetch(DISCORD_WEBHOOK_URL, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              content: "<@&1441705385160609843>",
-              embeds: [
-                {
-                  title: "New Feedback",
-                  color: 0x155dfc,
-                  fields,
-                  timestamp: new Date().toISOString(),
-                },
-              ],
-            }),
-          })
-        );
+    // 2. Send to Discord (fire-and-forget)
+    if (DISCORD_WEBHOOK_URL) {
+      const fields: { name: string; value: string; inline?: boolean }[] = [
+        { name: "Message", value: message.trim() },
+      ];
+      if (user.email) {
+        fields.push({ name: "User", value: user.email, inline: true });
+      }
+      if (pageUrl) {
+        fields.push({ name: "Page", value: pageUrl, inline: true });
       }
 
-      // Create GitHub issue
-      if (GITHUB_TOKEN && GITHUB_REPO) {
-        const issueTitle = title?.trim() || message.trim().slice(0, 80);
-        const issueBody = [
-          message.trim(),
-          "",
-          "---",
-          `**User:** ${user.email || "anonymous"}`,
-          pageUrl ? `**Page:** ${pageUrl}` : "",
-          `**Feedback ID:** ${data?.id || "unknown"}`,
-        ]
-          .filter(Boolean)
-          .join("\n");
-
-        tasks.push(
-          fetch(`https://api.github.com/repos/${GITHUB_REPO}/issues`, {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${GITHUB_TOKEN}`,
-              "Content-Type": "application/json",
-              Accept: "application/vnd.github+json",
+      fetch(DISCORD_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          content: "<@&1441705385160609843>",
+          embeds: [
+            {
+              title: "New Feedback",
+              color: 0x155dfc,
+              fields,
+              timestamp: new Date().toISOString(),
             },
-            body: JSON.stringify({
-              title: `[Feedback] ${issueTitle}`,
-              body: issueBody,
-              labels: ["feedback", "user-submitted"],
-            }),
-          })
-        );
-      }
+          ],
+        }),
+      }).catch((err) => console.error("Discord webhook error:", err));
+    }
 
-      if (tasks.length > 0) {
-        try {
-          await Promise.allSettled(tasks);
-        } catch (err) {
-          console.error("Error in feedback background tasks:", err);
-        }
-      }
-    })();
+    // 3. Create GitHub Issue (fire-and-forget)
+    if (GITHUB_TOKEN && GITHUB_REPO) {
+      const issueTitle = title?.trim() || message.trim().slice(0, 80);
+      const issueBody = [
+        message.trim(),
+        "",
+        "---",
+        `**User:** ${user.email || "anonymous"}`,
+        pageUrl ? `**Page:** ${pageUrl}` : "",
+        `**Feedback ID:** ${data?.id || "unknown"}`,
+      ]
+        .filter(Boolean)
+        .join("\n");
 
-    // Respond to the client as soon as the main record is saved
+      fetch(`https://api.github.com/repos/${GITHUB_REPO}/issues`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${GITHUB_TOKEN}`,
+          "Content-Type": "application/json",
+          Accept: "application/vnd.github+json",
+        },
+        body: JSON.stringify({
+          title: `[Feedback] ${issueTitle}`,
+          body: issueBody,
+          labels: ["feedback", "user-submitted"],
+        }),
+      }).catch((err) => console.error("GitHub issue creation error:", err));
+    }
+
     return NextResponse.json({ success: true, data }, { status: 201 });
   } catch (error) {
     console.error("Error in feedback API:", error);
