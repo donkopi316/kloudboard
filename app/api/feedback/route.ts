@@ -124,7 +124,10 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // 2. Send to Discord (fire-and-forget)
+    // Prepare async side-effects so they run in parallel
+    const sideEffects: Promise<unknown>[] = [];
+
+    // 2. Send to Discord
     if (DISCORD_WEBHOOK_URL) {
       const fields: { name: string; value: string; inline?: boolean }[] = [
         { name: "Message", value: message.trim() },
@@ -136,24 +139,28 @@ export async function POST(request: NextRequest) {
         fields.push({ name: "Page", value: pageUrl, inline: true });
       }
 
-      fetch(DISCORD_WEBHOOK_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          content: "<@&1441705385160609843>",
-          embeds: [
-            {
-              title: "New Feedback",
-              color: 0x155dfc,
-              fields,
-              timestamp: new Date().toISOString(),
-            },
-          ],
-        }),
-      }).catch((err) => console.error("Discord webhook error:", err));
+      sideEffects.push(
+        fetch(DISCORD_WEBHOOK_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            content: "<@&1441705385160609843>",
+            embeds: [
+              {
+                title: "New Feedback",
+                color: 0x155dfc,
+                fields,
+                timestamp: new Date().toISOString(),
+              },
+            ],
+          }),
+        }).catch((err) => {
+          console.error("Discord webhook error:", err);
+        })
+      );
     }
 
-    // 3. Create GitHub Issue (fire-and-forget)
+    // 3. Create GitHub Issue
     if (GITHUB_TOKEN && GITHUB_REPO) {
       const issueTitle = title?.trim() || message.trim().slice(0, 80);
       const issueBody = [
@@ -167,19 +174,29 @@ export async function POST(request: NextRequest) {
         .filter(Boolean)
         .join("\n");
 
-      fetch(`https://api.github.com/repos/${GITHUB_REPO}/issues`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${GITHUB_TOKEN}`,
-          "Content-Type": "application/json",
-          Accept: "application/vnd.github+json",
-        },
-        body: JSON.stringify({
-          title: `[Feedback] ${issueTitle}`,
-          body: issueBody,
-          labels: ["feedback", "user-submitted"],
-        }),
-      }).catch((err) => console.error("GitHub issue creation error:", err));
+      sideEffects.push(
+        fetch(`https://api.github.com/repos/${GITHUB_REPO}/issues`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${GITHUB_TOKEN}`,
+            "Content-Type": "application/json",
+            Accept: "application/vnd.github+json",
+          },
+          body: JSON.stringify({
+            title: `[Feedback] ${issueTitle}`,
+            body: issueBody,
+            labels: ["feedback", "user-submitted"],
+          }),
+        }).catch((err) => {
+          console.error("GitHub issue creation error:", err);
+        })
+      );
+    }
+
+    // Wait for all side-effects to complete before responding so that
+    // serverless environments don't delay or drop these requests.
+    if (sideEffects.length > 0) {
+      await Promise.all(sideEffects);
     }
 
     return NextResponse.json({ success: true, data }, { status: 201 });
