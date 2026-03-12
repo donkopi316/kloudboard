@@ -40,6 +40,11 @@ export function MarketingFooter() {
                   </Link>
                 </li>
                 <li>
+                  <Link href="/roadmap" className="text-sm text-white/90 hover:text-white transition-colors">
+                    Roadmap
+                  </Link>
+                </li>
+                <li>
                   <Link href="/blog" className="text-sm text-white/90 hover:text-white transition-colors">
                     Blog
                   </Link>

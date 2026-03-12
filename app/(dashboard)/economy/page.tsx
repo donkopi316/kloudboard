@@ -113,7 +113,7 @@ export default function EconomyPage() {
           ) : undefined
         }
       />
-      <PageContent>
+      <PageContent scrollable={false}>
         {activeView === "admin" && hasAdminView ? (
           <EconomyAdminView projectId={currentProjectId} can={can} />
         ) : (

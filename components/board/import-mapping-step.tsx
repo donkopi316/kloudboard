@@ -8,7 +8,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Input } from "@/components/ui/input";
 import {
   Collapsible,
   CollapsibleTrigger,
@@ -19,15 +18,15 @@ import {
   ArrowRight,
   Plus,
   Tag,
-  Users,
   LayoutList,
   Loader2,
+  Check,
+  CircleCheck,
 } from "lucide-react";
-import type { ColumnMapping, LabelMapping, MemberMappingEntry } from "@/lib/csv/types";
+import { Checkbox } from "@/components/ui/checkbox";
+import type { ColumnMapping, LabelMapping } from "@/lib/csv/types";
 import type { ParsedBoard } from "@/lib/csv/types";
-import { MAPPING_VALUES } from "@/lib/csv/types";
-import type { KanbanStage } from "@/lib/types/video.types";
-import type { TeamMemberInfo } from "@/lib/types/team.types";
+import { MAPPING_VALUES, DONE_COLUMN_PATTERNS } from "@/lib/csv/types";
 
 const LABEL_COLORS = [
   "#3B82F6", "#EF4444", "#10B981", "#F59E0B", "#8B5CF6",
@@ -36,46 +35,42 @@ const LABEL_COLORS = [
 
 interface ImportMappingStepProps {
   columnMappings: ColumnMapping[];
-  onColumnMappingChange: (index: number, value: string) => void;
-  existingStages: KanbanStage[];
+  onColumnMappingsChange: (mappings: ColumnMapping[]) => void;
   labelMappings: LabelMapping[];
   onLabelMappingsChange: (mappings: LabelMapping[]) => void;
-  memberMappings: MemberMappingEntry[];
-  onMemberMappingsChange: (mappings: MemberMappingEntry[]) => void;
   existingLabels: { id: string; name: string; color: string }[];
-  existingMembers: TeamMemberInfo[];
   loading?: boolean;
 }
 
 export function ImportMappingStep({
   columnMappings,
-  onColumnMappingChange,
-  existingStages,
+  onColumnMappingsChange,
   labelMappings,
   onLabelMappingsChange,
-  memberMappings,
-  onMemberMappingsChange,
   existingLabels,
-  existingMembers,
   loading,
 }: ImportMappingStepProps) {
   const [columnsOpen, setColumnsOpen] = useState(true);
   const [labelsOpen, setLabelsOpen] = useState(true);
-  const [membersOpen, setMembersOpen] = useState(true);
 
   const hasLabels = labelMappings.length > 0;
-  const hasMembers = memberMappings.length > 0;
+
+  const updateColumnMapping = (index: number, update: Partial<ColumnMapping>) => {
+    const next = [...columnMappings];
+    // If setting isDoneColumn, clear it from all others first
+    if (update.isDoneColumn) {
+      for (let i = 0; i < next.length; i++) {
+        if (i !== index) next[i] = { ...next[i], isDoneColumn: false };
+      }
+    }
+    next[index] = { ...next[index], ...update };
+    onColumnMappingsChange(next);
+  };
 
   const updateLabelMapping = (index: number, update: Partial<LabelMapping>) => {
     const next = [...labelMappings];
     next[index] = { ...next[index], ...update };
     onLabelMappingsChange(next);
-  };
-
-  const updateMemberMapping = (index: number, update: Partial<MemberMappingEntry>) => {
-    const next = [...memberMappings];
-    next[index] = { ...next[index], ...update };
-    onMemberMappingsChange(next);
   };
 
   if (loading) {
@@ -87,20 +82,18 @@ export function ImportMappingStep({
   }
 
   // Summary counts
-  const newCols = columnMappings.filter((m) => m.action === "create").length;
-  const mappedCols = columnMappings.filter((m) => m.action === "map").length;
+  const includedCols = columnMappings.filter((m) => m.included).length;
+  const skippedCols = columnMappings.length - includedCols;
+  const doneCol = columnMappings.find((m) => m.isDoneColumn);
   const newLabels = labelMappings.filter((m) => m.action === "create").length;
   const mappedLabels = labelMappings.filter((m) => m.action === "map").length;
-  const inviteMembers = memberMappings.filter((m) => m.action === "invite").length;
-  const mappedMembers = memberMappings.filter((m) => m.action === "map").length;
 
   const summaryParts: string[] = [];
-  if (newCols > 0) summaryParts.push(`${newCols} new column${newCols !== 1 ? "s" : ""}`);
-  if (mappedCols > 0) summaryParts.push(`${mappedCols} mapped column${mappedCols !== 1 ? "s" : ""}`);
+  if (includedCols > 0) summaryParts.push(`${includedCols} column${includedCols !== 1 ? "s" : ""} included`);
+  if (skippedCols > 0) summaryParts.push(`${skippedCols} skipped`);
+  if (doneCol) summaryParts.push(`"${doneCol.importedName}" = completed cards`);
   if (newLabels > 0) summaryParts.push(`${newLabels} new label${newLabels !== 1 ? "s" : ""}`);
   if (mappedLabels > 0) summaryParts.push(`${mappedLabels} mapped label${mappedLabels !== 1 ? "s" : ""}`);
-  if (inviteMembers > 0) summaryParts.push(`${inviteMembers} invite${inviteMembers !== 1 ? "s" : ""}`);
-  if (mappedMembers > 0) summaryParts.push(`${mappedMembers} mapped member${mappedMembers !== 1 ? "s" : ""}`);
 
   return (
     <div className="space-y-3">
@@ -114,12 +107,34 @@ export function ImportMappingStep({
           <ChevronDown className={`h-3.5 w-3.5 text-gray-400 transition-transform ${columnsOpen ? "" : "-rotate-90"}`} />
         </CollapsibleTrigger>
         <CollapsibleContent>
-          <div className="space-y-1.5 mt-1.5 max-h-[30vh] overflow-y-auto">
+          <p className="text-[11px] text-gray-400 mt-1 mb-2">
+            Choose which columns to import. If your previous workspace had a column for completed cards, mark it below — those cards will be imported as completed in Kloudboard.
+          </p>
+          <div className="space-y-1.5 max-h-[30vh] overflow-y-auto">
             {columnMappings.map((mapping, index) => (
               <div
                 key={mapping.importedName}
-                className="flex items-center gap-2.5 p-2 rounded-lg bg-gray-50 border border-[#E4E7EB]"
+                className={`flex items-center gap-2.5 p-2.5 rounded-lg border transition-colors ${
+                  !mapping.included
+                    ? "bg-gray-50/50 border-[#E4E7EB] opacity-50"
+                    : mapping.isDoneColumn
+                      ? "bg-green-50/50 border-green-200"
+                      : "bg-gray-50 border-[#E4E7EB]"
+                }`}
               >
+                {/* Include checkbox */}
+                <Checkbox
+                  checked={mapping.included}
+                  onCheckedChange={(checked) =>
+                    updateColumnMapping(index, {
+                      included: !!checked,
+                      isDoneColumn: !checked ? false : mapping.isDoneColumn,
+                    })
+                  }
+                  className="shrink-0"
+                />
+
+                {/* Column info */}
                 <div className="flex-1 min-w-0">
                   <span className="text-sm text-gray-700 font-medium truncate block">
                     {mapping.importedName}
@@ -128,30 +143,22 @@ export function ImportMappingStep({
                     {mapping.cardCount} {mapping.cardCount === 1 ? "card" : "cards"}
                   </span>
                 </div>
-                <ArrowRight className="h-3 w-3 text-gray-300 shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <Select
-                    value={mapping.action === "map" && mapping.targetStageId ? mapping.targetStageId : MAPPING_VALUES.CREATE_NEW}
-                    onValueChange={(v) => onColumnMappingChange(index, v)}
+
+                {/* Done column toggle */}
+                {mapping.included && (
+                  <button
+                    type="button"
+                    onClick={() => updateColumnMapping(index, { isDoneColumn: !mapping.isDoneColumn })}
+                    className={`shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                      mapping.isDoneColumn
+                        ? "bg-green-100 text-green-700 border border-green-200"
+                        : "bg-white text-gray-400 border border-[#E4E7EB] hover:text-gray-600 hover:border-gray-300"
+                    }`}
                   >
-                    <SelectTrigger className="h-7 text-xs rounded-md border-[#E4E7EB] bg-white">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={MAPPING_VALUES.CREATE_NEW}>
-                        <span className="flex items-center gap-1.5">
-                          <Plus className="h-3 w-3" />
-                          Create new
-                        </span>
-                      </SelectItem>
-                      {existingStages.map((stage) => (
-                        <SelectItem key={stage.id} value={stage.id}>
-                          {stage.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                    <CircleCheck className="h-3 w-3" />
+                    {mapping.isDoneColumn ? "Completed column" : "Mark as completed column"}
+                  </button>
+                )}
               </div>
             ))}
           </div>
@@ -239,94 +246,6 @@ export function ImportMappingStep({
         </Collapsible>
       )}
 
-      {/* Members section */}
-      {hasMembers && (
-        <Collapsible open={membersOpen} onOpenChange={setMembersOpen}>
-          <CollapsibleTrigger className="flex items-center gap-2 w-full text-left py-1.5">
-            <Users className="h-3.5 w-3.5 text-gray-400" />
-            <span className="text-xs font-medium text-gray-500 flex-1">
-              Members ({memberMappings.length})
-            </span>
-            <ChevronDown className={`h-3.5 w-3.5 text-gray-400 transition-transform ${membersOpen ? "" : "-rotate-90"}`} />
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <div className="space-y-1.5 mt-1.5 max-h-[30vh] overflow-y-auto">
-              {memberMappings.map((mapping, index) => (
-                <div
-                  key={mapping.importedName}
-                  className="p-2 rounded-lg bg-gray-50 border border-[#E4E7EB] space-y-1.5"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex-1 min-w-0">
-                      <span className="text-sm text-gray-700 font-medium truncate block">
-                        {mapping.importedName}
-                      </span>
-                      <span className="text-[11px] text-gray-400">
-                        {mapping.cardCount} {mapping.cardCount === 1 ? "card" : "cards"}
-                      </span>
-                    </div>
-                    <ArrowRight className="h-3 w-3 text-gray-300 shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <Select
-                        value={
-                          mapping.action === "map" && mapping.targetUserId
-                            ? mapping.targetUserId
-                            : mapping.action === "skip"
-                              ? MAPPING_VALUES.SKIP
-                              : MAPPING_VALUES.INVITE
-                        }
-                        onValueChange={(v) => {
-                          if (v === MAPPING_VALUES.INVITE) {
-                            updateMemberMapping(index, { action: "invite", targetUserId: undefined, targetUserName: undefined });
-                          } else if (v === MAPPING_VALUES.SKIP) {
-                            updateMemberMapping(index, { action: "skip", targetUserId: undefined, targetUserName: undefined, inviteEmail: undefined });
-                          } else {
-                            const member = existingMembers.find((m) => m.user_id === v);
-                            updateMemberMapping(index, {
-                              action: "map",
-                              targetUserId: v,
-                              targetUserName: member?.full_name || member?.email || undefined,
-                              inviteEmail: undefined,
-                            });
-                          }
-                        }}
-                      >
-                        <SelectTrigger className="h-7 text-xs rounded-md border-[#E4E7EB] bg-white">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={MAPPING_VALUES.INVITE}>Invite to project</SelectItem>
-                          <SelectItem value={MAPPING_VALUES.SKIP}>Skip</SelectItem>
-                          {existingMembers.map((member) => (
-                            <SelectItem key={member.user_id} value={member.user_id}>
-                              <span className="truncate">{member.full_name || member.email}</span>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                  {mapping.action === "invite" && (
-                    <Input
-                      type="email"
-                      placeholder="Email address to invite"
-                      value={mapping.inviteEmail || ""}
-                      onChange={(e) => updateMemberMapping(index, { inviteEmail: e.target.value })}
-                      className="h-7 text-xs rounded-md border-[#E4E7EB]"
-                    />
-                  )}
-                </div>
-              ))}
-            </div>
-            {memberMappings.some((m) => m.action === "invite") && (
-              <p className="text-[11px] text-gray-400 mt-2">
-                Invited members will be assigned to their cards once they accept
-              </p>
-            )}
-          </CollapsibleContent>
-        </Collapsible>
-      )}
-
       {/* Summary bar */}
       <div className="flex items-center flex-wrap gap-x-3 gap-y-1 text-[11px] text-gray-500 pt-1">
         {summaryParts.map((part, i) => (
@@ -369,36 +288,19 @@ export function buildLabelMappings(
   });
 }
 
-// Helper to build initial member mappings with auto-matching
-// Unmatched members default to "invite" so users are prompted to add them
-export function buildMemberMappings(
-  parsed: ParsedBoard,
-  existingMembers: TeamMemberInfo[]
-): MemberMappingEntry[] {
-  return parsed.members.map((memberName) => {
-    const cardCount = parsed.cards.filter((c) => c.members.includes(memberName)).length;
-    const nameLower = memberName.toLowerCase();
-    const match = existingMembers.find(
-      (m) =>
-        m.full_name?.toLowerCase() === nameLower ||
-        m.email?.toLowerCase() === nameLower
+// Helper to build initial column mappings with done-column auto-detection
+export function buildColumnMappings(parsed: ParsedBoard): ColumnMapping[] {
+  return parsed.lists.map((listName) => {
+    const cardCount = parsed.cards.filter((c) => c.listName === listName).length;
+    const nameLower = listName.toLowerCase().trim();
+    const isDone = DONE_COLUMN_PATTERNS.some(
+      (pattern) => nameLower === pattern || nameLower.includes(pattern)
     );
-    if (match) {
-      return {
-        importedName: memberName,
-        cardCount,
-        action: "map" as const,
-        targetUserId: match.user_id,
-        targetUserName: match.full_name || match.email,
-      };
-    }
-    // Default to invite — pre-fill email if name looks like one
-    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(memberName);
     return {
-      importedName: memberName,
+      importedName: listName,
       cardCount,
-      action: "invite" as const,
-      inviteEmail: isEmail ? memberName : undefined,
+      included: true,
+      isDoneColumn: isDone,
     };
   });
 }

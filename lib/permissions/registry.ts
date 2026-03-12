@@ -13,7 +13,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     label: 'Video Board',
     description: 'Access the video production board',
     category: 'navigation',
-    minTier: 'member',
+    minTier: 'guest',
     isPageAccess: true,
     order: 2,
   },
@@ -69,7 +69,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     label: 'Drive',
     description: 'Access file storage',
     category: 'navigation',
-    minTier: 'member',
+    minTier: 'guest',
     isPageAccess: true,
     order: 8,
   },
@@ -160,7 +160,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View all videos on the board',
     category: 'board',
     parent: 'page_board',
-    minTier: 'member',
+    minTier: 'guest',
     order: 1,
   },
   board_view_assigned_only: {
@@ -168,7 +168,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Only view videos assigned to you',
     category: 'board',
     parent: 'page_board',
-    minTier: 'member',
+    minTier: 'guest',
     order: 2,
   },
   board_create_video: {
@@ -257,7 +257,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View video activity and history log',
     category: 'board',
     parent: 'page_board',
-    minTier: 'member',
+    minTier: 'guest',
     order: 13,
   },
   board_add_comments: {
@@ -830,7 +830,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'View files in storage',
     category: 'drive',
     parent: 'page_drive',
-    minTier: 'member',
+    minTier: 'guest',
     order: 1,
   },
   drive_upload_files: {
@@ -846,7 +846,7 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     description: 'Download files',
     category: 'drive',
     parent: 'page_drive',
-    minTier: 'member',
+    minTier: 'guest',
     order: 3,
   },
   drive_delete_files: {

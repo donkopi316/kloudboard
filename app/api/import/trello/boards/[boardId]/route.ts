@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 
-const TRELLO_API_KEY = process.env.NEXT_PUBLIC_TRELLO_API_KEY || "";
+const TRELLO_API_KEY = process.env.TRELLO_API_KEY || process.env.NEXT_PUBLIC_TRELLO_API_KEY || "";
 
 interface RouteContext {
   params: Promise<{ boardId: string }>;
@@ -119,12 +119,18 @@ export async function GET(request: NextRequest, context: RouteContext) {
       dueDate: card.due || undefined,
     }));
 
-    // Collect unique labels & members
+    // Collect unique labels
     const allLabels = [
       ...new Set(cards.flatMap((c) => c.labels)),
     ];
+
+    // Include ALL board members (not just those assigned to cards)
+    // so the user can map/invite everyone from the previous workspace
     const allMembers = [
-      ...new Set(cards.flatMap((c) => c.members)),
+      ...new Set([
+        ...Array.from(membersById.values()),
+        ...cards.flatMap((c) => c.members),
+      ]),
     ];
 
     const parsedBoard = {

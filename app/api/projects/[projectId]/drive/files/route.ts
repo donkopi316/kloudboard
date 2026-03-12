@@ -23,6 +23,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const starredOnly = searchParams.get("starred") === "true";
     const trashedOnly = searchParams.get("trashed") === "true";
     const foldersOnly = searchParams.get("folders_only") === "true";
+    const allItems = searchParams.get("all") === "true";
 
     console.log(`[Drive Files GET] Request params:`, {
       projectId,
@@ -122,16 +123,24 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Not a project member" }, { status: 403 });
     }
 
+    // For non-owners: check drive permissions and detect guest file restrictions
+    let guestFileIds: string[] | null = null;
+    let guestFolderIds: string[] | null = null;
     if (!isOwner && membership) {
       const { data: memberRow } = await serviceClient
         .from("project_members")
-        .select("permissions")
+        .select("permissions, role_tier")
         .eq("project_id", projectId)
         .eq("user_id", user.id)
         .maybeSingle();
-      const perms = (memberRow?.permissions as Record<string, boolean> | null) ?? {};
+      const perms = (memberRow?.permissions as Record<string, any> | null) ?? {};
       if (perms.drive_view_files !== true) {
         return NextResponse.json({ error: "You do not have permission to view drive files" }, { status: 403 });
+      }
+      // Guests can only see files/folders explicitly granted to them
+      if (memberRow?.role_tier === "guest") {
+        guestFileIds = Array.isArray(perms.guest_file_ids) ? perms.guest_file_ids : [];
+        guestFolderIds = Array.isArray(perms.guest_folder_ids) ? perms.guest_folder_ids : [];
       }
     }
 
@@ -157,11 +166,16 @@ export async function GET(request: NextRequest, context: RouteContext) {
         metadata,
         created_at,
         updated_at,
-        parent_id
+        parent_id,
+        share_token,
+        share_mode
       `)
       .eq("project_id", projectId);
 
-    if (foldersOnly) {
+    if (allItems) {
+      query = query.eq("trashed", false);
+      console.log(`[Drive Files GET] Returning all files and folders`);
+    } else if (foldersOnly) {
       query = query.eq("trashed", false).eq("type", "folder");
       console.log(`[Drive Files GET] Filtering for all folders only`);
     } else if (trashedOnly) {
@@ -231,8 +245,15 @@ export async function GET(request: NextRequest, context: RouteContext) {
       }
     }
 
+    // Guest file filtering: only show files/folders explicitly granted
+    let filteredFiles = files || [];
+    if (guestFileIds !== null || guestFolderIds !== null) {
+      const allowedIds = new Set([...(guestFileIds || []), ...(guestFolderIds || [])]);
+      filteredFiles = filteredFiles.filter((f: any) => allowedIds.has(f.id));
+    }
+
     // Return list without signed URLs for speed; clients get URL on demand via GET /files/[fileId]?url=1
-    const filesWithMeta = (files || []).map((file: Record<string, unknown>) => ({
+    const filesWithMeta = filteredFiles.map((file: Record<string, unknown>) => ({
       ...file,
       url: null as string | null,
     }));
@@ -424,6 +445,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         projectId,
       });
 
+      const docToken = `rv-${crypto.randomUUID().slice(0, 8)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
       const { data: driveFile, error: dbError } = await serviceClient
         .from("drive_files")
         .insert({
@@ -437,6 +459,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
           uploaded_by: user.id,
           trashed: false,
           document_content: documentContent,
+          share_token: docToken,
+          share_mode: "private",
         })
         .select()
         .single();
@@ -476,6 +500,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       uploaded_by: user.id
     });
 
+    const reviewToken = `rv-${crypto.randomUUID().slice(0, 8)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
     const { data: driveFile, error: dbError } = await serviceClient
       .from("drive_files")
       .insert({
@@ -488,6 +513,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
         storage_path: storagePath,
         uploaded_by: user.id,
         trashed: false,
+        share_token: reviewToken,
+        share_mode: "private",
       })
       .select()
       .single();

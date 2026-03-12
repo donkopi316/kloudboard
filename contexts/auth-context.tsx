@@ -45,7 +45,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     // Don't redirect to login on invite page — allow unauthenticated users to view the invite
     if (!pathname?.startsWith("/invite")) {
-      router.push("/login");
+      // For share pages, redirect to login with return URL so they come back after auth
+      const redirect = pathname?.startsWith("/share") ? `?redirect=${encodeURIComponent(pathname)}` : "";
+      router.push(`/login${redirect}`);
     }
   };
 

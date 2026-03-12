@@ -2,6 +2,8 @@ import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 
 const DISCORD_WEBHOOK_URL = process.env.DISCORD_FEEDBACK_WEBHOOK_URL;
+const GITHUB_TOKEN = process.env.GITHUB_FEEDBACK_TOKEN;
+const GITHUB_REPO = process.env.GITHUB_FEEDBACK_REPO; // e.g. "kloudboard/kloudboard-frontend"
 
 // Get all feedback posts
 export async function GET(request: NextRequest) {
@@ -149,6 +151,35 @@ export async function POST(request: NextRequest) {
           ],
         }),
       }).catch((err) => console.error("Discord webhook error:", err));
+    }
+
+    // 3. Create GitHub Issue (fire-and-forget)
+    if (GITHUB_TOKEN && GITHUB_REPO) {
+      const issueTitle = title?.trim() || message.trim().slice(0, 80);
+      const issueBody = [
+        message.trim(),
+        "",
+        "---",
+        `**User:** ${user.email || "anonymous"}`,
+        pageUrl ? `**Page:** ${pageUrl}` : "",
+        `**Feedback ID:** ${data?.id || "unknown"}`,
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      fetch(`https://api.github.com/repos/${GITHUB_REPO}/issues`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${GITHUB_TOKEN}`,
+          "Content-Type": "application/json",
+          Accept: "application/vnd.github+json",
+        },
+        body: JSON.stringify({
+          title: `[Feedback] ${issueTitle}`,
+          body: issueBody,
+          labels: ["feedback", "user-submitted"],
+        }),
+      }).catch((err) => console.error("GitHub issue creation error:", err));
     }
 
     return NextResponse.json({ success: true, data }, { status: 201 });

@@ -83,8 +83,8 @@ export default function TasksView() {
   return (
     <PageLayout>
       <PageNavbar title={breadcrumb} />
-      <PageContent>
-        <div className="max-w-xl mx-auto">
+      <PageContent scrollable={false}>
+        <div className="max-w-xl mx-auto h-full">
           <TaskList
             activeTasks={activeTasks}
             completedTasks={completedTasks}

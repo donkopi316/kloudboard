@@ -79,14 +79,17 @@ export default function AnalyticsPage() {
     twitter: "X (Twitter)",
   };
 
-  const loadConnections = useCallback(async () => {
+  const loadConnections = useCallback(async (projectId?: string) => {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) {
         setConnections([]);
         return;
       }
-      const response = await apiFetch("/api/social/connections", {
+      const url = projectId
+        ? `/api/social/connections?projectId=${encodeURIComponent(projectId)}`
+        : "/api/social/connections";
+      const response = await apiFetch(url, {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
       if (!response.ok) {
@@ -129,7 +132,16 @@ export default function AnalyticsPage() {
     if (savedProjectId) {
       setCurrentProjectId(savedProjectId);
     }
-    loadConnections();
+    loadConnections(savedProjectId || undefined);
+
+    const handleProjectChange = (event: Event) => {
+      const customEvent = event as CustomEvent<string>;
+      const newProjectId = customEvent.detail;
+      setCurrentProjectId(newProjectId);
+      loadConnections(newProjectId);
+    };
+    window.addEventListener("projectChange", handleProjectChange);
+    return () => window.removeEventListener("projectChange", handleProjectChange);
   }, [loadConnections]);
 
   const handleConnect = async (platform: SocialPlatform) => {
@@ -184,7 +196,7 @@ export default function AnalyticsPage() {
                 title: "Account connected!",
                 description: `Your ${event.data.platform} account has been connected.`,
               });
-              loadConnections();
+              loadConnections(currentProjectId || undefined);
             }
           }
         };
@@ -193,7 +205,7 @@ export default function AnalyticsPage() {
           if (popup.closed) {
             clearInterval(poll);
             window.removeEventListener("message", handleMessage);
-            loadConnections();
+            loadConnections(currentProjectId || undefined);
           }
         }, 300);
         return;
@@ -256,7 +268,7 @@ export default function AnalyticsPage() {
         description: `Your ${platform} account has been disconnected.`,
       });
 
-      await loadConnections();
+      await loadConnections(currentProjectId || undefined);
     } catch (error) {
       toast({
         title: "Error",
@@ -419,10 +431,10 @@ export default function AnalyticsPage() {
           ) : null
         }
       />
-      <PageContent>
-        <div className="space-y-4">
+      <PageContent scrollable={false}>
+        <div className="flex flex-col h-full gap-4">
           {/* KPI Stat Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 flex-shrink-0">
             {kpiData.map((kpi) => {
               const isActive = activeMetric === kpi.key;
               const isPositive = kpi.pctChange !== null && kpi.pctChange >= 0;
@@ -480,7 +492,7 @@ export default function AnalyticsPage() {
 
           {/* Platform Details */}
           {hasConnections && (
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex-shrink-0">
               <div className="px-6 py-5 border-b border-gray-100">
                 <h3 className="text-base font-semibold flex items-center gap-3">
                   <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">

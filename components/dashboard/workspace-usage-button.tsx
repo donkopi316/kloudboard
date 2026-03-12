@@ -33,7 +33,10 @@ export function WorkspaceUsageButton() {
       .then((data) => {
         if (cancelled) return;
         const members = data?.data?.members ?? data?.members ?? [];
-        setSeatCount(members.length);
+        const nonGuestMembers = Array.isArray(members)
+          ? members.filter((m: { role_tier?: string }) => m.role_tier !== "guest")
+          : members;
+        setSeatCount(nonGuestMembers.length);
       })
       .catch(() => {});
     return () => { cancelled = true; };

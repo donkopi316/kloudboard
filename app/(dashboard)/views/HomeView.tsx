@@ -111,6 +111,7 @@ export default function DashboardPage() {
   const [refreshingAll, setRefreshingAll] = useState(false);
   const [initialFetchDone, setInitialFetchDone] = useState(false);
   const [currentProjectId, setCurrentProjectId] = useState<string>("");
+  const currentProjectIdRef = useRef<string>("");
   const [kanbanStages, setKanbanStages] = useState<KanbanStage[]>([]);
   const [kanbanVideos, setKanbanVideos] = useState<KanbanVideo[]>([]);
   const [completedVideos, setCompletedVideos] = useState<KanbanVideo[]>([]);
@@ -138,7 +139,10 @@ export default function DashboardPage() {
         return;
       }
 
-      const response = await apiFetch(`/api/social/${platform}/auth`, {
+      const authUrl = currentProjectIdRef.current
+        ? `/api/social/${platform}/auth?projectId=${encodeURIComponent(currentProjectIdRef.current)}`
+        : `/api/social/${platform}/auth`;
+      const response = await apiFetch(authUrl, {
         method: "GET",
         headers: {
           Authorization: `Bearer ${session.access_token}`,
@@ -186,7 +190,7 @@ export default function DashboardPage() {
                 title: "Account connected!",
                 description: `Your ${event.data.platform} account has been connected.`,
               });
-              loadConnections();
+              loadConnections(currentProjectIdRef.current || undefined);
             }
           }
         };
@@ -195,7 +199,7 @@ export default function DashboardPage() {
           if (popup.closed) {
             clearInterval(poll);
             window.removeEventListener("message", handleMessage);
-            loadConnections();
+            loadConnections(currentProjectIdRef.current || undefined);
           }
         }, 300);
         return;
@@ -247,14 +251,17 @@ export default function DashboardPage() {
     twitter: "X (Twitter)",
   };
 
-  const loadConnections = useCallback(async () => {
+  const loadConnections = useCallback(async (projectId?: string) => {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) {
         setConnections([]);
         return;
       }
-      const response = await apiFetch("/api/social/connections", {
+      const url = projectId
+        ? `/api/social/connections?projectId=${encodeURIComponent(projectId)}`
+        : "/api/social/connections";
+      const response = await apiFetch(url, {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
       if (!response.ok) {
@@ -288,6 +295,9 @@ export default function DashboardPage() {
           console.log("[Social] Latest stats per connection:", latestStats);
           setStats(latestStats);
         }
+      } else {
+        setAllHistoricalStats([]);
+        setStats({});
       }
     } catch (err) {
       console.error("Error loading connections:", err);
@@ -358,11 +368,12 @@ export default function DashboardPage() {
         const savedProjectId = localStorage.getItem("selectedProjectId");
         if (savedProjectId) {
           setCurrentProjectId(savedProjectId);
+          currentProjectIdRef.current = savedProjectId;
         }
 
         await Promise.all([
           savedProjectId ? loadKanbanData(savedProjectId) : Promise.resolve(),
-          loadConnections(),
+          loadConnections(savedProjectId || undefined),
         ]);
       } catch (error: any) {
         if (
@@ -383,13 +394,17 @@ export default function DashboardPage() {
     // Listen for project changes
     const handleProjectChange = (event: Event) => {
       const customEvent = event as CustomEvent<string>;
-      setCurrentProjectId(customEvent.detail);
-      loadKanbanData(customEvent.detail);
+      const newProjectId = customEvent.detail;
+      setCurrentProjectId(newProjectId);
+      currentProjectIdRef.current = newProjectId;
+      setSelectedPlatformsForStats([]);
+      loadKanbanData(newProjectId);
+      loadConnections(newProjectId);
     };
-    window.addEventListener("projectChanged", handleProjectChange);
+    window.addEventListener("projectChange", handleProjectChange);
 
     return () => {
-      window.removeEventListener("projectChanged", handleProjectChange);
+      window.removeEventListener("projectChange", handleProjectChange);
     };
   }, [router, authUser, loadConnections, loadKanbanData]);
 
@@ -428,7 +443,7 @@ export default function DashboardPage() {
         title: "YouTube connected!",
         description: "Your YouTube channel has been successfully connected.",
       });
-      loadConnections().then(() => {
+      loadConnections(currentProjectIdRef.current || undefined).then(() => {
         fetchStatsForPlatform("youtube");
       });
       router.replace("/dashboard", { scroll: false });
@@ -454,7 +469,7 @@ export default function DashboardPage() {
         title: "X (Twitter) connected!",
         description: "Your X (Twitter) account has been successfully connected.",
       });
-      loadConnections().then(() => {
+      loadConnections(currentProjectIdRef.current || undefined).then(() => {
         fetchStatsForPlatform("twitter");
       });
       router.replace("/dashboard", { scroll: false });
@@ -505,7 +520,7 @@ export default function DashboardPage() {
 
       setRefreshingPlatform(connectedPlatform);
       fetchStatsForPlatform(connectedPlatform).then(async (success) => {
-        await loadConnections();
+        await loadConnections(currentProjectIdRef.current || undefined);
         if (success) {
           toast({
             title: "Stats updated",
@@ -528,7 +543,7 @@ export default function DashboardPage() {
 
   // Refresh connections when Connect modal opens so Connect/Disconnect state is up to date
   useEffect(() => {
-    if (showConnectModal) loadConnections();
+    if (showConnectModal) loadConnections(currentProjectIdRef.current || undefined);
   }, [showConnectModal, loadConnections]);
 
   const handleDisconnect = async (platform: SocialPlatform) => {
@@ -571,7 +586,7 @@ export default function DashboardPage() {
         description: `Your ${platform} account has been disconnected and all data has been deleted.`,
       });
 
-      await loadConnections();
+      await loadConnections(currentProjectIdRef.current || undefined);
     } catch (error) {
       console.error("Error disconnecting:", error);
       toast({
@@ -636,7 +651,7 @@ export default function DashboardPage() {
         });
       }
 
-      await loadConnections();
+      await loadConnections(currentProjectIdRef.current || undefined);
       console.log(`[Social Refresh] Connections reloaded after refresh`);
     } catch (err) {
       console.error(`[Social Refresh] Error refreshing ${displayName}:`, err);
@@ -689,7 +704,7 @@ export default function DashboardPage() {
         }),
       );
 
-      await loadConnections();
+      await loadConnections(currentProjectIdRef.current || undefined);
 
       if (failed.length > 0) {
         toast({
@@ -1057,7 +1072,7 @@ export default function DashboardPage() {
       <PageNavbar
         title="Dashboard"
       />
-      <PageContent>
+      <PageContent scrollable={false}>
         <DashboardHomeView
           userId={authUser?.id}
           projectId={currentProjectId}

@@ -66,6 +66,7 @@ import {
   Slash,
   Type,
   Sparkles,
+  UserPlus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDistanceToNow } from "date-fns";
@@ -101,6 +102,7 @@ import {
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
 import { SaveToDriveModal } from "@/components/drive/save-to-drive-modal";
+import { ShareReviewModal } from "@/components/drive/share-review-modal";
 import { ReviewAIBar } from "@/components/drive/review-ai-bar";
 import { useAiPanel } from "@/contexts/ai-panel-context";
 import { GlobalAiChatPanel } from "@/components/ai-chat-panel";
@@ -182,6 +184,10 @@ interface ReviewViewerProps {
     videoId: string;
     videoTitle?: string;
   };
+  /** Guest mode for external reviewers — limited tools, no annotations */
+  guestMode?: boolean;
+  /** Guest reviewer identity (name/email) for unauthenticated reviewers */
+  guestReviewer?: { name: string; email: string };
 }
 
 type DrawingTool = "freehand" | "circle" | "rectangle" | "arrow" | "line" | null;
@@ -202,6 +208,8 @@ export function ReviewViewer({
   channelId,
   messageId,
   videoContext,
+  guestMode = false,
+  guestReviewer,
 }: ReviewViewerProps) {
   const { toast } = useToast();
   const fileMimeType = file.mimeType || file.mime_type;
@@ -267,6 +275,9 @@ export function ReviewViewer({
   const [showDrawingTools, setShowDrawingTools] = useState(false);
   const [showDiscardDialog, setShowDiscardDialog] = useState(false);
   const [showSaveToDrive, setShowSaveToDrive] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
+  const [reviewShareToken, setReviewShareToken] = useState<string | null>(null);
+  const [shareLinkCopied, setShareLinkCopied] = useState(false);
   const [pendingModeSwitch, setPendingModeSwitch] = useState<(() => void) | null>(null);
   const [savingReview, setSavingReview] = useState(false);
 
@@ -628,27 +639,27 @@ export function ReviewViewer({
           break;
         case "f":
           if (!e.ctrlKey && !e.metaKey) {
-            if (hasAnnotations) selectDrawingTool("freehand");
+            if (hasAnnotations && !guestMode) selectDrawingTool("freehand");
             else toggleFullscreen();
           }
           break;
         case "c":
-          if (!e.ctrlKey && !e.metaKey && hasAnnotations) {
+          if (!e.ctrlKey && !e.metaKey && hasAnnotations && !guestMode) {
             selectDrawingTool("circle");
           }
           break;
         case "r":
-          if (!e.ctrlKey && !e.metaKey && hasAnnotations) {
+          if (!e.ctrlKey && !e.metaKey && hasAnnotations && !guestMode) {
             selectDrawingTool("rectangle");
           }
           break;
         case "a":
-          if (!e.ctrlKey && !e.metaKey && hasAnnotations) {
+          if (!e.ctrlKey && !e.metaKey && hasAnnotations && !guestMode) {
             selectDrawingTool("arrow");
           }
           break;
         case "l":
-          if (hasAnnotations) selectDrawingTool("line");
+          if (hasAnnotations && !guestMode) selectDrawingTool("line");
           break;
         case "Escape":
           if (showDiscardDialog) {
@@ -855,6 +866,46 @@ export function ReviewViewer({
   useEffect(() => {
     fetchReviews();
   }, [fetchReviews]);
+
+  // Load or auto-create review share token for inline link preview
+  useEffect(() => {
+    if (guestMode || viewOnly) return;
+    (async () => {
+      try {
+        const headers = await getAuthHeaders();
+        const res = await fetch(`/api/projects/${projectId}/drive/files/${file.id}`, {
+          credentials: "include",
+          headers,
+        });
+        if (!res.ok) return;
+        const { file: doc } = await res.json();
+
+        if (doc?.share_token) {
+          setReviewShareToken(doc.share_token);
+          return;
+        }
+
+        // Auto-generate a share token so the link is always available
+        const token = `rv-${file.id.slice(0, 8)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+        const patchHeaders = await getAuthHeaders();
+        patchHeaders["Content-Type"] = "application/json";
+        const patchRes = await fetch(`/api/projects/${projectId}/drive/files/${file.id}`, {
+          method: "PATCH",
+          credentials: "include",
+          headers: patchHeaders,
+          body: JSON.stringify({
+            share_mode: "private",
+            share_token: token,
+          }),
+        });
+        if (patchRes.ok) {
+          setReviewShareToken(token);
+        }
+      } catch {
+        // non-critical, ignore
+      }
+    })();
+  }, [projectId, file.id, guestMode, viewOnly, getAuthHeaders]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -1511,6 +1562,13 @@ export function ReviewViewer({
               strokeWidth: 3,
               points: a.points,
             })) : undefined,
+            // Guest reviewer identity for external reviewers
+            ...(guestMode && guestReviewer ? {
+              guest_reviewer: {
+                name: guestReviewer.name,
+                email: guestReviewer.email,
+              },
+            } : {}),
           }),
         }
       );
@@ -1911,22 +1969,79 @@ export function ReviewViewer({
         {/* Main content card */}
         <div className="flex-1 flex flex-col min-w-0 rounded-2xl overflow-hidden shadow-lg bg-white">
           <div className="flex items-center justify-between border-b border-[#E4E7EB] px-5 py-3 bg-white">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <Button
               variant="ghost"
               size="icon"
               onClick={handleClose}
-              className="text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+              className="text-gray-500 hover:text-gray-900 hover:bg-gray-100 shrink-0"
             >
               <X className="h-5 w-5" />
             </Button>
-            <div>
+            <div className="shrink-0">
               <h2 className="text-sm font-semibold truncate max-w-[300px] text-gray-900">{file.name}</h2>
               <p className="text-[11px] text-gray-400 mt-0.5">
                 {getReviewLabel(fileMimeType)}
                 {zoom !== 1 && ` · ${Math.round(zoom * 100)}%`}
               </p>
             </div>
+
+            {/* Share review — link preview + copy + settings */}
+            {!guestMode && !viewOnly && (
+              <>
+                <div className="h-5 w-px bg-gray-200 shrink-0" />
+                <div className="flex items-center h-8 rounded-lg border border-[#E4E7EB] overflow-hidden shrink-0">
+                  {/* Link preview */}
+                  <div className="flex items-center gap-1.5 px-2.5 h-full min-w-0 max-w-[300px]">
+                    <Link2 className="h-3.5 w-3.5 text-gray-400 shrink-0" />
+                    {reviewShareToken ? (
+                      <span className="text-xs text-gray-500 truncate">
+                        {typeof window !== "undefined" ? `${window.location.host}/share/review/${reviewShareToken}` : ""}
+                      </span>
+                    ) : (
+                      <span className="h-3 w-32 rounded bg-gray-100 animate-pulse" />
+                    )}
+                  </div>
+                  <div className="w-px h-4 bg-[#E4E7EB]" />
+                  {/* Copy button */}
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        onClick={() => {
+                          if (!reviewShareToken) return;
+                          const url = `${window.location.origin}/share/review/${reviewShareToken}`;
+                          navigator.clipboard.writeText(url);
+                          setShareLinkCopied(true);
+                          setTimeout(() => setShareLinkCopied(false), 2000);
+                        }}
+                        disabled={!reviewShareToken}
+                        className="flex items-center justify-center w-8 h-full hover:bg-gray-50 transition-colors disabled:opacity-40"
+                      >
+                        {shareLinkCopied ? (
+                          <Check className="h-3.5 w-3.5 text-green-500" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5 text-gray-400" />
+                        )}
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>Copy link</TooltipContent>
+                  </Tooltip>
+                  <div className="w-px h-4 bg-[#E4E7EB]" />
+                  {/* Share settings */}
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        onClick={() => setShowShareModal(true)}
+                        className="flex items-center justify-center w-8 h-full hover:bg-gray-50 transition-colors"
+                      >
+                        <UserPlus className="h-3.5 w-3.5 text-gray-500" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>Share settings</TooltipContent>
+                  </Tooltip>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -2448,21 +2563,23 @@ export function ReviewViewer({
                   </div>
                 )}
 
-                {isVideo && <ReviewAIBar aiChatOpen={showAiChat} onToggleAiChat={toggleAiChat} />}
-                {!isVideo && (
+                {!guestMode && isVideo && <ReviewAIBar aiChatOpen={showAiChat} onToggleAiChat={toggleAiChat} />}
+                {!guestMode && !isVideo && (
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <button
-                        className={cn(
-                          "absolute right-4 top-1/2 -translate-y-1/2 z-20 h-10 w-10 flex items-center justify-center rounded-full bg-white shadow-[0_1px_3px_1px_rgba(0,0,0,0.08),0_1px_2px_rgba(0,0,0,0.04)] transition-colors",
-                          showAiChat ? "bg-blue-50 text-blue-600" : "hover:bg-blue-50 text-[#444746]"
-                        )}
+                        className="absolute right-4 top-1/2 -translate-y-1/2 z-20 h-12 w-12 rounded-full shadow-lg hover:shadow-xl transition-shadow"
                         onClick={toggleAiChat}
                       >
-                        <Sparkles className="h-5 w-5" />
+                        <img
+                          src="/kloudie-white-hollow.png"
+                          alt="Kloudie"
+                          className="h-12 w-12 rounded-full bg-[#3478f2] p-2 pointer-events-none"
+                          draggable={false}
+                        />
                       </button>
                     </TooltipTrigger>
-                    <TooltipContent side="left" className="text-xs">AI Features</TooltipContent>
+                    <TooltipContent side="left" className="text-xs">Kloudie AI</TooltipContent>
                   </Tooltip>
                 )}
               </div>
@@ -2923,14 +3040,24 @@ export function ReviewViewer({
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-48 bg-white border-[#E4E7EB]">
-                    <DropdownMenuItem onClick={handleCopyComments}>
-                      <Copy className="h-4 w-4 mr-2" />
-                      Copy Comments
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={handleExportComments}>
-                      <FileSpreadsheet className="h-4 w-4 mr-2" />
-                      Export as CSV
-                    </DropdownMenuItem>
+                    {!guestMode && (
+                      <>
+                        <DropdownMenuItem onClick={handleCopyComments}>
+                          <Copy className="h-4 w-4 mr-2" />
+                          Copy Comments
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={handleExportComments}>
+                          <FileSpreadsheet className="h-4 w-4 mr-2" />
+                          Export as CSV
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                    {guestMode && (
+                      <DropdownMenuItem onClick={handleCopyComments}>
+                        <Copy className="h-4 w-4 mr-2" />
+                        Copy Comments
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
@@ -3199,10 +3326,12 @@ export function ReviewViewer({
                                     <Reply className="h-4 w-4 mr-2" />
                                     Reply
                                   </DropdownMenuItem>
-                                  <DropdownMenuItem onClick={() => startEditComment(comment)}>
-                                    <Pencil className="h-4 w-4 mr-2" />
-                                    Edit
-                                  </DropdownMenuItem>
+                                  {!guestMode && (
+                                    <DropdownMenuItem onClick={() => startEditComment(comment)}>
+                                      <Pencil className="h-4 w-4 mr-2" />
+                                      Edit
+                                    </DropdownMenuItem>
+                                  )}
                                   <DropdownMenuItem onClick={() => {
                                     navigator.clipboard.writeText(`${window.location.href}#comment-${comment.id}`);
                                     toast({ title: "Link copied" });
@@ -3210,41 +3339,47 @@ export function ReviewViewer({
                                     <Link2 className="h-4 w-4 mr-2" />
                                     Copy Link
                                   </DropdownMenuItem>
-                                  <DropdownMenuSeparator />
-                                  <DropdownMenuItem
-                                    onClick={() => handleDeleteComment(comment.id)}
-                                    className="text-destructive focus:text-destructive"
-                                  >
-                                    <Trash2 className="h-4 w-4 mr-2" />
-                                    Delete
-                                  </DropdownMenuItem>
+                                  {!guestMode && (
+                                    <>
+                                      <DropdownMenuSeparator />
+                                      <DropdownMenuItem
+                                        onClick={() => handleDeleteComment(comment.id)}
+                                        className="text-destructive focus:text-destructive"
+                                      >
+                                        <Trash2 className="h-4 w-4 mr-2" />
+                                        Delete
+                                      </DropdownMenuItem>
+                                    </>
+                                  )}
                                 </DropdownMenuContent>
                               </DropdownMenu>
 
-                              {/* Resolve checkmark */}
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <button
-                                    className={cn(
-                                      "h-6 w-6 rounded flex items-center justify-center transition-colors",
-                                      comment.resolved
-                                        ? "text-green-400 bg-green-500/20"
-                                        : "text-gray-400 hover:text-green-400 hover:bg-green-500/20"
-                                    )}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleToggleResolve(comment.id);
-                                    }}
-                                  >
-                                    {comment.resolved ? (
-                                      <CheckCircle2 className="h-3.5 w-3.5" />
-                                    ) : (
-                                      <Check className="h-3.5 w-3.5" />
-                                    )}
-                                  </button>
-                                </TooltipTrigger>
-                                <TooltipContent>{comment.resolved ? "Reopen" : "Resolve"}</TooltipContent>
-                              </Tooltip>
+                              {/* Resolve checkmark — hidden for guest reviewers */}
+                              {!guestMode && (
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <button
+                                      className={cn(
+                                        "h-6 w-6 rounded flex items-center justify-center transition-colors",
+                                        comment.resolved
+                                          ? "text-green-400 bg-green-500/20"
+                                          : "text-gray-400 hover:text-green-400 hover:bg-green-500/20"
+                                      )}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleToggleResolve(comment.id);
+                                      }}
+                                    >
+                                      {comment.resolved ? (
+                                        <CheckCircle2 className="h-3.5 w-3.5" />
+                                      ) : (
+                                        <Check className="h-3.5 w-3.5" />
+                                      )}
+                                    </button>
+                                  </TooltipTrigger>
+                                  <TooltipContent>{comment.resolved ? "Reopen" : "Resolve"}</TooltipContent>
+                                </Tooltip>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -3463,33 +3598,35 @@ export function ReviewViewer({
                   {/* Annotation tools — left side */}
                   {hasAnnotations && (
                     <>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <button
-                            className={cn(
-                              "h-7 w-7 shrink-0 rounded-md flex items-center justify-center transition-all",
-                              showDrawingTools || drawingTool
-                                ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
-                                : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
-                            )}
-                            onClick={() => {
-                              if (showDrawingTools) {
-                                closeDrawingTools();
-                              } else {
-                                guardModeSwitch(() => {
-                                  setIsPlacingMarker(false);
-                                  setCommentMarker(null);
-                                  setShowDrawingTools(true);
-                                  if (!drawingTool) setDrawingTool("freehand");
-                                });
-                              }
-                            }}
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent>Draw</TooltipContent>
-                      </Tooltip>
+                      {!guestMode && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              className={cn(
+                                "h-7 w-7 shrink-0 rounded-md flex items-center justify-center transition-all",
+                                showDrawingTools || drawingTool
+                                  ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
+                                  : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
+                              )}
+                              onClick={() => {
+                                if (showDrawingTools) {
+                                  closeDrawingTools();
+                                } else {
+                                  guardModeSwitch(() => {
+                                    setIsPlacingMarker(false);
+                                    setCommentMarker(null);
+                                    setShowDrawingTools(true);
+                                    if (!drawingTool) setDrawingTool("freehand");
+                                  });
+                                }
+                              }}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>Draw</TooltipContent>
+                        </Tooltip>
+                      )}
 
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -3593,15 +3730,17 @@ export function ReviewViewer({
         </div>
         </div>
 
-        {/* AI Panel — same structure as dashboard-layout.tsx */}
-        <div className={cn(
-          "shrink-0 transition-all duration-300 ease-in-out overflow-hidden",
-          showAiChat ? "w-[340px] ml-2" : "w-0 ml-0"
-        )}>
-          <div className="w-[340px] h-full rounded-2xl overflow-hidden bg-white shadow-[0_8px_40px_-8px_rgba(0,0,0,0.12),0_0_0_1px_rgba(0,0,0,0.04)]">
-            <GlobalAiChatPanel />
+        {/* AI Panel — same structure as dashboard-layout.tsx (hidden for guests) */}
+        {!guestMode && (
+          <div className={cn(
+            "shrink-0 transition-all duration-300 ease-in-out overflow-hidden",
+            showAiChat ? "w-[340px] ml-2" : "w-0 ml-0"
+          )}>
+            <div className="w-[340px] h-full rounded-2xl overflow-hidden bg-white shadow-[0_8px_40px_-8px_rgba(0,0,0,0.12),0_0_0_1px_rgba(0,0,0,0.04)]">
+              <GlobalAiChatPanel />
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {viewOnly && (
@@ -3728,6 +3867,18 @@ export function ReviewViewer({
               setSavingReview(false);
             }
           }}
+        />
+      )}
+
+      {/* Share Review Modal */}
+      {!guestMode && !viewOnly && (
+        <ShareReviewModal
+          isOpen={showShareModal}
+          onClose={() => setShowShareModal(false)}
+          fileId={file.id}
+          fileName={file.name}
+          projectId={projectId}
+          onShareTokenChange={setReviewShareToken}
         />
       )}
     </TooltipProvider>

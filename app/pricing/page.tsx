@@ -13,15 +13,13 @@ import {
   Users,
   FolderOpen,
   Sparkles,
-  Shield,
-  Headphones,
-  CreditCard,
   ChevronDown,
-  Minus,
 } from "lucide-react";
 import { useAuth } from "@/contexts/auth-context";
 import { MarketingFooter } from "@/components/marketing-footer";
 import Image from "next/image";
+import { getIcon } from "@/components/onboarding/utils";
+import { PenLine } from "lucide-react";
 
 function useAnimatedPrice(target: number, duration = 400) {
   const [value, setValue] = useState(target);
@@ -36,7 +34,6 @@ function useAnimatedPrice(target: number, duration = 400) {
     const tick = (now: number) => {
       const elapsed = now - startTime;
       const progress = Math.min(elapsed / duration, 1);
-      // ease-out cubic
       const eased = 1 - Math.pow(1 - progress, 3);
       setValue(Math.round(start + diff * eased));
       if (progress < 1) {
@@ -55,11 +52,12 @@ export default function PricingPage() {
   const [isAnnual, setIsAnnual] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const router = useRouter();
   const { user } = useAuth();
 
-  const monthlyPrice = 10;
-  const annualTotalPrice = 100;
+  const monthlyPrice = 20;
+  const annualTotalPrice = 180;
   const animatedPrice = useAnimatedPrice(isAnnual ? annualTotalPrice : monthlyPrice);
 
   const handleGetStarted = () => {
@@ -75,88 +73,103 @@ export default function PricingPage() {
   };
 
   return (
-    <div className="h-screen overflow-y-auto bg-white">
-      {/* Nav */}
-      <header className="sticky top-0 z-50 bg-[#2563eb]">
-        <div className="max-w-6xl mx-auto px-6 h-14 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2">
-            <Image
-              src="/logo-inverted.png"
-              alt="kloudboard"
-              width={26}
-              height={26}
-              className="object-contain"
-            />
-            <span className="text-sm font-semibold text-white">
-              kloudboard
-            </span>
+    <div className="h-screen overflow-y-auto bg-[#F0F2F8] flex flex-col min-h-screen">
+      {/* Nav — matches hero: text logo, simple links */}
+      <nav className="w-full px-6 md:px-12 lg:px-16 py-6 flex items-center justify-between">
+        <Link href="/" className="text-xl font-bold text-gray-900 tracking-tight">
+          kloudboard
+        </Link>
+
+        <div className="hidden sm:flex items-center gap-8">
+          <Link href="/" className="text-sm text-gray-500 hover:text-gray-900 transition-colors">
+            Home
           </Link>
-
-          <nav className="flex items-center gap-6">
-            <Link
-              href="/blog"
-              className="text-sm text-white/80 hover:text-white transition-colors hidden sm:block"
-            >
-              Blog
-            </Link>
-            <Link
-              href="/pricing"
-              className="text-sm font-medium text-white hidden sm:block"
-            >
-              Pricing
-            </Link>
-            <Link
-              href={user ? "/dashboard" : "/login?mode=signup"}
-              className="text-sm font-medium bg-white text-[#2563eb] px-3.5 py-1.5 rounded-lg hover:bg-white/90 transition-colors"
-            >
-              {user ? "Dashboard" : "Get started"}
-            </Link>
-          </nav>
+          <Link href="/#features" className="text-sm text-gray-500 hover:text-gray-900 transition-colors">
+            Features
+          </Link>
+          <Link href="/pricing" className="text-sm font-medium text-gray-900 transition-colors">
+            Pricing
+          </Link>
+          <Link href="/#faq" className="text-sm text-gray-500 hover:text-gray-900 transition-colors">
+            FAQ&apos;s
+          </Link>
         </div>
-      </header>
 
-      {/* Header */}
-      <section className="pt-20 pb-6 md:pt-28 md:pb-8 text-center px-6">
-        <h1 className="text-4xl md:text-5xl font-bold text-gray-900 tracking-tight">
+        <button
+          className="sm:hidden w-8 h-8 flex items-center justify-center text-gray-700"
+          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+        >
+          {mobileMenuOpen ? (
+            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          ) : (
+            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          )}
+        </button>
+      </nav>
+
+      {/* Mobile menu */}
+      {mobileMenuOpen && (
+        <div className="sm:hidden absolute top-16 left-4 right-4 z-50 bg-white shadow-lg rounded-xl overflow-hidden border border-gray-200">
+          <Link href="/" onClick={() => setMobileMenuOpen(false)} className="block px-6 py-4 text-gray-700 hover:bg-gray-50 border-b border-gray-100">
+            Home
+          </Link>
+          <Link href="/#features" onClick={() => setMobileMenuOpen(false)} className="block px-6 py-4 text-gray-700 hover:bg-gray-50 border-b border-gray-100">
+            Features
+          </Link>
+          <Link href="/pricing" onClick={() => setMobileMenuOpen(false)} className="block px-6 py-4 text-gray-900 font-medium hover:bg-gray-50 border-b border-gray-100">
+            Pricing
+          </Link>
+          <Link href="/#faq" onClick={() => setMobileMenuOpen(false)} className="block px-6 py-4 text-gray-700 hover:bg-gray-50">
+            FAQ&apos;s
+          </Link>
+        </div>
+      )}
+
+      {/* Header + toggle */}
+      <div className="pt-10 md:pt-14 pb-8 md:pb-10 px-6 text-center">
+        <h1 className="text-4xl md:text-5xl font-bold text-gray-900 tracking-tight mb-3">
           Pricing
         </h1>
-        <p className="text-base text-gray-500 mt-4 max-w-md mx-auto">
-          Start for free. Upgrade to get the capacity that exactly matches your
-          team&apos;s needs.
+        <p className="text-base text-gray-500 max-w-md mx-auto mb-8 text-balance">
+          Start free, pay as you scale.
         </p>
-      </section>
 
-      {/* Billing toggle */}
-      <div className="flex justify-center pt-6 pb-14 md:pb-16">
-        <div className="inline-flex items-center p-1 bg-gray-100 rounded-full">
-          <button
-            onClick={() => setIsAnnual(false)}
-            className={`px-5 py-2 rounded-full text-sm font-medium transition-all ${
-              !isAnnual
-                ? "bg-white text-gray-900 shadow-sm"
-                : "text-gray-500 hover:text-gray-700"
-            }`}
-          >
-            Monthly
-          </button>
-          <button
-            onClick={() => setIsAnnual(true)}
-            className={`px-5 py-2 rounded-full text-sm font-medium transition-all ${
-              isAnnual
-                ? "bg-white text-gray-900 shadow-sm"
-                : "text-gray-500 hover:text-gray-700"
-            }`}
-          >
-            Annual <span className="text-xs text-blue-600">· 2 months free</span>
-          </button>
+        {/* Billing toggle */}
+        <div className="flex justify-center">
+          <div className="inline-flex items-center p-1 bg-white rounded-full shadow-sm border border-gray-200">
+            <button
+              onClick={() => setIsAnnual(false)}
+              className={`px-5 py-2 rounded-full text-sm font-medium transition-all ${
+                !isAnnual
+                  ? "bg-gray-900 text-white shadow-sm"
+                  : "text-gray-500 hover:text-gray-700"
+              }`}
+            >
+              Monthly
+            </button>
+            <button
+              onClick={() => setIsAnnual(true)}
+              className={`px-5 py-2 rounded-full text-sm font-medium transition-all ${
+                isAnnual
+                  ? "bg-gray-900 text-white shadow-sm"
+                  : "text-gray-500 hover:text-gray-700"
+              }`}
+            >
+              Annual <span className={`text-xs ${isAnnual ? "text-blue-300" : "text-blue-500"}`}>· 3 months free</span>
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Pricing cards */}
-      <section className="px-6 pb-28 md:pb-36">
+      <section className="px-6 pb-20 md:pb-28">
         <div className="max-w-5xl mx-auto grid md:grid-cols-3 gap-4 items-stretch">
           {/* Free */}
-          <div className="border border-[#E4E7EB] bg-white rounded-2xl px-8 py-10 flex flex-col">
+          <div className="bg-white rounded-2xl px-8 py-10 flex flex-col shadow-sm border border-white">
             <h3 className="text-xl font-bold text-gray-900">Free</h3>
             <p className="text-sm text-gray-500 mt-2 leading-relaxed min-h-[40px]">
               For small teams getting started
@@ -171,14 +184,14 @@ export default function PricingPage() {
               No credit card required
             </p>
 
-            <Button
-              className="w-full h-[46px] rounded-lg text-sm font-semibold bg-gray-900 text-white hover:bg-gray-800 mt-8"
+            <button
+              className="w-full h-[46px] rounded-full text-sm font-semibold bg-gray-900 text-white hover:bg-gray-800 mt-8 transition-colors"
               onClick={handleGetStarted}
             >
               Get Started Free
-            </Button>
+            </button>
 
-            <div className="mt-10 pt-8 border-t border-[#E4E7EB] flex-1">
+            <div className="mt-10 pt-8 border-t border-gray-100 flex-1">
               <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-5">
                 Key features:
               </p>
@@ -192,7 +205,7 @@ export default function PricingPage() {
           </div>
 
           {/* Pro */}
-          <div className="border-2 border-gray-900 bg-white rounded-2xl px-8 py-10 flex flex-col relative z-10">
+          <div className="bg-white rounded-2xl px-8 py-10 flex flex-col relative z-10 shadow-lg ring-2 ring-gray-900">
             <div className="absolute -top-3.5 left-1/2 -translate-x-1/2">
               <span className="bg-gray-900 text-white text-[11px] font-semibold px-4 py-1.5 rounded-full tracking-wide">
                 Best value
@@ -202,8 +215,8 @@ export default function PricingPage() {
             <div className="flex items-center justify-between">
               <h3 className="text-xl font-bold text-gray-900">Pro</h3>
               {isAnnual && (
-                <span className="text-[11px] font-semibold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full">
-                  Save $20
+                <span className="text-[11px] font-semibold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-full">
+                  Save 25%
                 </span>
               )}
             </div>
@@ -227,22 +240,22 @@ export default function PricingPage() {
                 : "Billed monthly, cancel anytime"}
             </p>
 
-            <Button
-              className="w-full h-[46px] rounded-lg text-sm font-semibold bg-gray-900 text-white hover:bg-gray-800 mt-8"
+            <button
+              className="w-full h-[46px] rounded-full text-sm font-semibold bg-gray-900 text-white hover:bg-gray-800 mt-8 transition-colors disabled:opacity-50"
               onClick={handleUpgrade}
               disabled={checkoutLoading}
             >
               {checkoutLoading ? (
-                <>
+                <span className="flex items-center justify-center">
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   Processing...
-                </>
+                </span>
               ) : (
                 "Upgrade to Pro"
               )}
-            </Button>
+            </button>
 
-            <div className="mt-10 pt-8 border-t border-gray-200 flex-1">
+            <div className="mt-10 pt-8 border-t border-gray-100 flex-1">
               <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-5">
                 Everything in Free +
               </p>
@@ -251,11 +264,10 @@ export default function PricingPage() {
                 <FeatureRow text="Unlimited projects" highlighted />
                 <FeatureRow text="+50 GB storage per seat" highlighted />
                 <FeatureRow text="+10,000 AI tokens per seat/mo" highlighted comingSoon />
-
                 <FeatureRow text="Priority support" highlighted />
               </ul>
 
-              <div className="mt-8 pt-6 border-t border-gray-200">
+              <div className="mt-8 pt-6 border-t border-gray-100">
                 <p className="text-[13px] text-gray-900 font-medium mb-4">
                   Top-ups:
                 </p>
@@ -277,7 +289,7 @@ export default function PricingPage() {
           </div>
 
           {/* Enterprise */}
-          <div className="border border-[#E4E7EB] bg-white rounded-2xl px-8 py-10 flex flex-col">
+          <div className="bg-white rounded-2xl px-8 py-10 flex flex-col shadow-sm border border-white">
             <h3 className="text-xl font-bold text-gray-900">Enterprise</h3>
             <p className="text-sm text-gray-500 mt-2 leading-relaxed min-h-[40px]">
               Built for large orgs needing flexibility, scale, and governance.
@@ -290,14 +302,14 @@ export default function PricingPage() {
             </div>
             <p className="text-[13px] text-gray-400 mt-2">Flexible plans</p>
 
-            <Button
-              className="w-full h-[46px] rounded-lg text-sm font-semibold bg-gray-900 text-white hover:bg-gray-800 mt-8"
+            <button
+              className="w-full h-[46px] rounded-full text-sm font-semibold bg-gray-900 text-white hover:bg-gray-800 mt-8 transition-colors"
               onClick={() => router.push("/contact")}
             >
               Book a demo
-            </Button>
+            </button>
 
-            <div className="mt-10 pt-8 border-t border-[#E4E7EB] flex-1">
+            <div className="mt-10 pt-8 border-t border-gray-100 flex-1">
               <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-5">
                 Everything in Pro +
               </p>
@@ -311,10 +323,98 @@ export default function PricingPage() {
         </div>
       </section>
 
+      {/* Replace your tool stack */}
+      <section className="px-6 pb-20 md:pb-28">
+        <div className="max-w-3xl mx-auto">
+          <h2 className="text-3xl md:text-[2.75rem] font-bold text-gray-900 text-center mb-3 tracking-tight leading-tight">
+            Replace your entire tool stack
+          </h2>
+          <p className="text-sm text-gray-500 text-center max-w-lg mx-auto mb-3">
+            Stop paying for 6+ separate subscriptions. kloudboard bundles
+            everything your team needs into one platform.
+          </p>
+          <p className="text-xs text-gray-400 text-center mb-14">
+            Prices shown are the cheapest available plan for each tool.
+          </p>
+
+          <div className="bg-white rounded-2xl overflow-hidden shadow-sm">
+            <div className="divide-y divide-gray-100">
+              {replacedTools.map((tool, i) => (
+                <div
+                  key={tool.name}
+                  className="flex items-center justify-between px-6 py-4"
+                >
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div className="h-9 w-9 rounded-lg bg-gray-50 flex items-center justify-center shrink-0">
+                      <ToolIcon tool={tool} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-gray-900">
+                        {tool.name}
+                      </p>
+                      <p className="text-xs text-gray-400">{tool.use}</p>
+                    </div>
+                  </div>
+                  <p className="text-sm font-semibold text-gray-900 shrink-0 ml-4">
+                    {tool.price}
+                    <span className="text-xs font-normal text-gray-400">
+                      {" "}/user/mo
+                    </span>
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div className="border-t border-gray-100 px-6 py-5 bg-gray-50 flex items-center justify-between">
+              <p className="text-sm font-semibold text-gray-900">
+                Total cost per user
+              </p>
+              <p className="text-lg font-bold text-red-500 line-through decoration-red-400/60">
+                $130+
+                <span className="text-sm font-normal text-gray-400 no-underline">
+                  {" "}/user/mo
+                </span>
+              </p>
+            </div>
+          </div>
+
+          {/* kloudboard row */}
+          <div className="mt-4 rounded-2xl bg-gray-900 px-6 py-6 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
+                <Image
+                  src="/logo-inverted.png"
+                  alt="kloudboard"
+                  width={20}
+                  height={20}
+                  className="object-contain"
+                />
+              </div>
+              <div>
+                <p className="text-base font-semibold text-white">
+                  kloudboard
+                </p>
+                <p className="text-sm text-white/60">
+                  All of the above, one platform
+                </p>
+              </div>
+            </div>
+            <div className="text-right">
+              <p className="text-3xl font-bold text-white">
+                $20
+                <span className="text-base font-normal text-white/50">
+                  /user/mo
+                </span>
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* How it works */}
-      <section className="px-6 pb-28 md:pb-36">
+      <section className="px-6 pb-20 md:pb-28">
         <div className="max-w-5xl mx-auto">
-          <h2 className="text-2xl md:text-3xl font-bold text-gray-900 text-center mb-3">
+          <h2 className="text-3xl md:text-[2.75rem] font-bold text-gray-900 text-center mb-3 tracking-tight leading-tight">
             How pricing works
           </h2>
           <p className="text-sm text-gray-500 text-center max-w-lg mx-auto mb-14">
@@ -322,8 +422,8 @@ export default function PricingPage() {
             exists once.
           </p>
 
-          <div className="grid sm:grid-cols-3 gap-6">
-            <div className="bg-white rounded-2xl border border-[#E4E7EB] p-8">
+          <div className="grid sm:grid-cols-3 gap-4">
+            <div className="bg-white rounded-2xl p-8 shadow-sm">
               <div className="h-12 w-12 rounded-xl bg-gray-900 flex items-center justify-center mb-6">
                 <Users className="h-5 w-5 text-white" />
               </div>
@@ -334,7 +434,7 @@ export default function PricingPage() {
                 Each seat is one person. Add or remove anytime — Free includes 5, Pro is unlimited.
               </p>
             </div>
-            <div className="bg-white rounded-2xl border border-[#E4E7EB] p-8">
+            <div className="bg-white rounded-2xl p-8 shadow-sm">
               <div className="h-12 w-12 rounded-xl bg-gray-900 flex items-center justify-center mb-6">
                 <FolderOpen className="h-5 w-5 text-white" />
               </div>
@@ -345,7 +445,7 @@ export default function PricingPage() {
                 Storage is shared across the workspace. Pro adds 50 GB per seat. Top up 1 TB for $10/mo.
               </p>
             </div>
-            <div className="bg-white rounded-2xl border border-[#E4E7EB] p-8">
+            <div className="bg-white rounded-2xl p-8 shadow-sm">
               <div className="h-12 w-12 rounded-xl bg-gray-900 flex items-center justify-center mb-6">
                 <Sparkles className="h-5 w-5 text-white" />
               </div>
@@ -359,8 +459,8 @@ export default function PricingPage() {
           </div>
 
           {/* Example */}
-          <div className="mt-8 bg-gray-50 rounded-2xl border border-[#E4E7EB] overflow-hidden">
-            <div className="px-8 py-5 border-b border-[#E4E7EB]">
+          <div className="mt-6 bg-white rounded-2xl overflow-hidden shadow-sm">
+            <div className="px-8 py-5 border-b border-gray-100">
               <span className="text-sm font-semibold text-gray-900">
                 Example
               </span>
@@ -368,13 +468,13 @@ export default function PricingPage() {
                 — 7 Pro seats on monthly billing
               </span>
             </div>
-            <div className="grid sm:grid-cols-3 divide-x divide-[#E4E7EB]">
+            <div className="grid sm:grid-cols-3 divide-x divide-gray-100">
               <div className="px-8 py-6">
                 <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
                   Monthly cost
                 </p>
                 <p className="text-3xl font-bold text-gray-900 tracking-tight">
-                  $70
+                  $140
                   <span className="text-base font-normal text-gray-400">/mo</span>
                 </p>
               </div>
@@ -383,7 +483,7 @@ export default function PricingPage() {
                   Total storage
                 </p>
                 <p className="text-3xl font-bold text-gray-900 tracking-tight">360 GB</p>
-                <p className="text-xs text-gray-400 mt-1">10 base + 7 × 50 GB</p>
+                <p className="text-xs text-gray-400 mt-1">10 base + 7 x 50 GB</p>
               </div>
               <div className="px-8 py-6">
                 <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
@@ -393,7 +493,7 @@ export default function PricingPage() {
                   70k
                   <span className="text-base font-normal text-gray-400">/mo</span>
                 </p>
-                <p className="text-xs text-gray-400 mt-1">7 × 10,000 tokens</p>
+                <p className="text-xs text-gray-400 mt-1">7 x 10,000 tokens</p>
               </div>
             </div>
           </div>
@@ -401,131 +501,86 @@ export default function PricingPage() {
       </section>
 
       {/* Compare plans */}
-      <section className="px-6 pb-28 md:pb-36">
-        <div className="max-w-6xl mx-auto">
-          <h2 className="text-2xl md:text-3xl font-bold text-gray-900 text-center mb-14">
+      <section className="px-6 pb-20 md:pb-28">
+        <div className="max-w-5xl mx-auto">
+          <h2 className="text-3xl md:text-[2.75rem] font-bold text-gray-900 text-center mb-14 tracking-tight leading-tight">
             Compare plans
           </h2>
 
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-[#E4E7EB]">
-                  <th className="text-left px-6 py-5 text-[13px] font-medium text-gray-400 w-[40%]">
-                    Platform
-                  </th>
-                  <th className="text-left px-6 py-5 text-[13px] font-semibold text-gray-900 w-[20%]">
-                    Free
-                  </th>
-                  <th className="text-left px-6 py-5 text-[13px] font-semibold text-gray-900 w-[20%]">
-                    Pro
-                  </th>
-                  <th className="text-left px-6 py-5 text-[13px] font-semibold text-gray-900 w-[20%]">
-                    Enterprise
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {/* Usage section */}
-                <CompareSectionHeader label="Usage" />
-                <CompareRow
-                  feature="Workspace seats"
-                  free="5"
-                  pro="Unlimited"
-                  enterprise="Unlimited"
-                  striped
-                />
-                <CompareRow
-                  feature="Projects"
-                  free="3"
-                  pro="Unlimited"
-                  enterprise="Unlimited"
-                />
-                <CompareRow
-                  feature="Storage pool"
-                  free="10 GB"
-                  pro="+50 GB/seat"
-                  enterprise="Custom"
-                  striped
-                />
-                <CompareRow
-                  feature="AI token pool"
-                  free="1,000"
-                  pro="+10k/seat/mo"
-                  enterprise="Custom"
-                />
+          <div className="bg-white rounded-2xl overflow-hidden shadow-sm">
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-gray-100">
+                    <th className="text-left px-6 py-5 text-[13px] font-medium text-gray-400 w-[40%]">
+                      Platform
+                    </th>
+                    <th className="text-left px-6 py-5 text-[13px] font-semibold text-gray-900 w-[20%]">
+                      Free
+                    </th>
+                    <th className="text-left px-6 py-5 text-[13px] font-semibold text-gray-900 w-[20%]">
+                      Pro
+                    </th>
+                    <th className="text-left px-6 py-5 text-[13px] font-semibold text-gray-900 w-[20%]">
+                      Enterprise
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <CompareSectionHeader label="Usage" />
+                  <CompareRow feature="Workspace seats" free="5" pro="Unlimited" enterprise="Unlimited" striped />
+                  <CompareRow feature="Projects" free="3" pro="Unlimited" enterprise="Unlimited" />
+                  <CompareRow feature="Storage pool" free="10 GB" pro="+50 GB/seat" enterprise="Custom" striped />
+                  <CompareRow feature="AI token pool" free="1,000" pro="+10k/seat/mo" enterprise="Custom" />
 
-                {/* Features section */}
-                <CompareSectionHeader label="Features" />
-                <CompareRow
-                  feature="Private projects"
-                  free={true}
-                  pro={true}
-                  enterprise={true}
-                  striped
-                />
-                <CompareRow
-                  feature="Member permissions"
-                  free={true}
-                  pro={true}
-                  enterprise={true}
-                />
-                <CompareRow
-                  feature="Payments"
-                  free={true}
-                  pro={true}
-                  enterprise={true}
-                  striped
-                />
-                <CompareRow
-                  feature="Storage top-ups"
-                  free={false}
-                  pro={true}
-                  enterprise={true}
-                />
-                <CompareRow
-                  feature="Token top-ups"
-                  free={false}
-                  pro={true}
-                  enterprise={true}
-                  striped
-                />
+                  <CompareSectionHeader label="Features" />
+                  <CompareRow feature="Private projects" free={true} pro={true} enterprise={true} striped />
+                  <CompareRow feature="Member permissions" free={true} pro={true} enterprise={true} />
+                  <CompareRow feature="Payments" free={true} pro={true} enterprise={true} striped />
+                  <CompareRow feature="Storage top-ups" free={false} pro={true} enterprise={true} />
+                  <CompareRow feature="Token top-ups" free={false} pro={true} enterprise={true} striped />
 
-                {/* Support section */}
-                <CompareSectionHeader label="Support" />
-                <CompareRow
-                  feature="Priority support"
-                  free={false}
-                  pro={true}
-                  enterprise={true}
-                  striped
-                />
-                <CompareRow
-                  feature="Dedicated Slack channel"
-                  free={false}
-                  pro={false}
-                  enterprise={true}
-                />
-                <CompareRow
-                  feature="Custom integrations"
-                  free={false}
-                  pro={false}
-                  enterprise={true}
-                  striped
-                />
-              </tbody>
-            </table>
+                  <CompareSectionHeader label="Support" />
+                  <CompareRow feature="Priority support" free={false} pro={true} enterprise={true} striped />
+                  <CompareRow feature="Dedicated Slack channel" free={false} pro={false} enterprise={true} />
+                  <CompareRow feature="Custom integrations" free={false} pro={false} enterprise={true} striped />
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>
 
+      {/* CTA section */}
+      <section className="relative px-6 pb-20 md:pb-28 overflow-hidden">
+        {/* Warm gradient glow */}
+        <div className="absolute -bottom-32 -right-32 w-[600px] h-[400px] rounded-full bg-gradient-to-tl from-orange-200/40 via-amber-100/30 to-transparent blur-3xl pointer-events-none" />
+
+        <div className="max-w-3xl mx-auto bg-white rounded-2xl p-10 md:p-16 text-center relative shadow-sm">
+          <h2 className="text-3xl md:text-[2.75rem] font-bold text-gray-900 tracking-tight leading-tight mb-4">
+            <span className="font-light">Ready to</span>{" "}
+            <span className="font-semibold">get started?</span>
+          </h2>
+          <p className="text-gray-500 max-w-md mx-auto mb-8 text-balance">
+            Join creative teams already using kloudboard to manage projects, pay their team, and communicate — all in one place.
+          </p>
+          <Link
+            href={user ? "/dashboard" : "/login?mode=signup"}
+            className="inline-flex items-center gap-2 bg-gray-900 text-white hover:bg-gray-800 font-semibold px-8 py-3.5 rounded-full text-base transition-colors"
+          >
+            Get Early Access
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+      </section>
+
       {/* FAQ */}
-      <section className="px-6 pb-28 md:pb-36">
+      <section className="px-6 pb-20 md:pb-28">
         <div className="max-w-2xl mx-auto">
-          <h2 className="text-2xl md:text-3xl font-bold text-gray-900 text-center mb-14">
+          <h2 className="text-3xl md:text-[2.75rem] font-bold text-gray-900 text-center mb-14 tracking-tight leading-tight">
             Frequently asked questions
           </h2>
-          <div className="border-t border-[#E4E7EB]">
+          <div className="bg-white rounded-2xl overflow-hidden shadow-sm">
             {faqs.map((faq, i) => (
               <FaqItem
                 key={i}
@@ -533,6 +588,7 @@ export default function PricingPage() {
                 a={faq.a}
                 isOpen={openFaq === i}
                 onToggle={() => setOpenFaq(openFaq === i ? null : i)}
+                isLast={i === faqs.length - 1}
               />
             ))}
           </div>
@@ -542,6 +598,21 @@ export default function PricingPage() {
       <MarketingFooter />
     </div>
   );
+}
+
+function ToolIcon({ tool }: { tool: (typeof replacedTools)[number] }) {
+  if (tool.iconName) {
+    const icon = getIcon(tool.iconName, tool.customIcon);
+    if (icon) {
+      return (
+        <svg role="img" viewBox="0 0 24 24" className="h-4 w-4" fill="#1f2937">
+          <path d={icon.path} />
+        </svg>
+      );
+    }
+  }
+  if (tool.lucideIcon === "pen-line") return <PenLine className="h-4 w-4 text-gray-700" />;
+  return null;
 }
 
 function FeatureRow({
@@ -556,7 +627,7 @@ function FeatureRow({
   return (
     <li className="flex items-center gap-3">
       <Check
-        className={`h-4 w-4 shrink-0 ${highlighted ? "text-blue-600" : "text-gray-400"}`}
+        className={`h-4 w-4 shrink-0 ${highlighted ? "text-blue-500" : "text-gray-400"}`}
       />
       <span className="text-[13px] text-gray-600">{text}</span>
       {comingSoon && (
@@ -573,19 +644,21 @@ function FaqItem({
   a,
   isOpen,
   onToggle,
+  isLast,
 }: {
   q: string;
   a: string;
   isOpen: boolean;
   onToggle: () => void;
+  isLast?: boolean;
 }) {
   return (
-    <div className="border-b border-[#E4E7EB]">
+    <div className={isLast ? "" : "border-b border-gray-100"}>
       <button
         onClick={onToggle}
-        className="w-full flex items-center justify-between py-5 text-left group"
+        className="w-full flex items-center justify-between px-6 py-5 text-left group"
       >
-        <span className="text-sm font-medium text-gray-900 pr-4 group-hover:text-blue-600 transition-colors">
+        <span className="text-sm font-medium text-gray-900 pr-4 group-hover:text-gray-600 transition-colors">
           {q}
         </span>
         <ChevronDown
@@ -595,7 +668,7 @@ function FaqItem({
         />
       </button>
       {isOpen && (
-        <p className="text-sm text-gray-500 leading-relaxed pb-5 pr-8">{a}</p>
+        <p className="text-sm text-gray-500 leading-relaxed px-6 pb-5 pr-12">{a}</p>
       )}
     </div>
   );
@@ -604,7 +677,7 @@ function FaqItem({
 function CompareSectionHeader({ label }: { label: string }) {
   return (
     <tr>
-      <td colSpan={4} className="px-6 pt-10 pb-3 border-b border-[#E4E7EB]">
+      <td colSpan={4} className="px-6 pt-8 pb-3 border-b border-gray-100">
         <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
           {label}
         </span>
@@ -631,7 +704,7 @@ function CompareRow({
       return val ? (
         <Check className="h-4 w-4 text-gray-900" />
       ) : (
-        <span className="text-gray-300">—</span>
+        <span className="text-gray-300">&mdash;</span>
       );
     }
     return (
@@ -641,7 +714,7 @@ function CompareRow({
     );
   };
 
-  const bg = striped ? "bg-gray-50/70" : "bg-white";
+  const bg = striped ? "bg-gray-50/50" : "bg-white";
 
   return (
     <tr className={bg}>
@@ -655,6 +728,23 @@ function CompareRow({
   );
 }
 
+const replacedTools: {
+  name: string;
+  use: string;
+  price: string;
+  iconName?: string;
+  customIcon?: boolean;
+  lucideIcon?: "pen-line";
+}[] = [
+  { name: "Notion / Monday", use: "Project management & client portals", price: "$36", iconName: "notion" },
+  { name: "Frame.io", use: "Video review & approval", price: "$15", iconName: "frameio", customIcon: true },
+  { name: "DocuSign", use: "Contracts & e-signatures", price: "$15", lucideIcon: "pen-line" },
+  { name: "Slack", use: "Team messaging & client comms", price: "$9", iconName: "slack" },
+  { name: "Google Drive / Dropbox", use: "Cloud file storage — per TB", price: "$12", iconName: "googledrive" },
+  { name: "ChatGPT / Claude", use: "AI assistant & content generation", price: "$25", iconName: "openai" },
+  { name: "Loom", use: "Screen recording & async video", price: "$18", iconName: "loom" },
+];
+
 const faqs = [
   {
     q: "Can I stay on the Free plan forever?",
@@ -662,7 +752,7 @@ const faqs = [
   },
   {
     q: "How does per-seat billing work?",
-    a: "Each person in your workspace is one seat. On the Pro plan, every seat costs $10/mo or $100/year (~$8/mo), plus 50 GB storage and 10,000 AI tokens to the shared pool. No double billing — a user is counted once regardless of how many projects they're in.",
+    a: "Each person in your workspace is one seat. On the Pro plan, every seat costs $20/mo or $180/year ($15/mo — 25% off), plus 50 GB storage and 10,000 AI tokens to the shared pool. No double billing — a user is counted once regardless of how many projects they're in.",
   },
   {
     q: "What happens to unused AI tokens?",

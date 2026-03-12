@@ -214,17 +214,19 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
       >
         {/* Column header - Linear style */}
         <div className="flex items-center gap-1.5 mb-2.5 group">
-          <button
-            type="button"
-            className="p-0.5 -ml-1 cursor-grab active:cursor-grabbing text-gray-300 hover:text-gray-500 opacity-0 group-hover:opacity-100 transition-opacity touch-none"
-            {...attributes}
-            {...listeners}
-          >
-            <GripVertical className="h-3.5 w-3.5" />
-          </button>
+          {onRename && (
+            <button
+              type="button"
+              className="p-0.5 -ml-1 cursor-grab active:cursor-grabbing text-gray-300 hover:text-gray-500 opacity-0 group-hover:opacity-100 transition-opacity touch-none"
+              {...attributes}
+              {...listeners}
+            >
+              <GripVertical className="h-3.5 w-3.5" />
+            </button>
+          )}
           <Circle className="h-[14px] w-[14px] text-gray-400 flex-shrink-0 stroke-[2]" />
 
-        {isEditing ? (
+        {isEditing && onRename ? (
           <div className="flex items-center gap-1">
             <input
               ref={inputRef}
@@ -252,15 +254,15 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
           </div>
         ) : (
           <span
-            className="text-[13px] font-medium text-gray-700 cursor-pointer hover:text-gray-900"
-            onClick={() => setIsEditing(true)}
+            className={`text-[13px] font-medium text-gray-700 ${onRename ? 'cursor-pointer hover:text-gray-900' : ''}`}
+            onClick={onRename ? () => setIsEditing(true) : undefined}
           >
             {stage.name}
           </span>
         )}
 
-        {/* Pencil icon - shows on hover */}
-        {!isEditing && (
+        {/* Pencil icon - shows on hover (only when editable) */}
+        {!isEditing && onRename && (
           <button
             type="button"
             onClick={() => setIsEditing(true)}
@@ -275,37 +277,41 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
           <span className="text-[11px] text-gray-400 tabular-nums opacity-0 group-hover:opacity-100 transition-opacity">
             {videos.length}
           </span>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                className="p-1 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors opacity-0 group-hover:opacity-100"
-              >
-                <MoreHorizontal className="h-4 w-4" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem onClick={() => setIsEditing(true)}>
-                <Pencil className="h-4 w-4 mr-2" />
-                Rename column
-              </DropdownMenuItem>
-              {onAddItem && (
-                <DropdownMenuItem onClick={() => onAddItem(stage.name)}>
-                  <Plus className="h-4 w-4 mr-2" />
-                  Add card
-                </DropdownMenuItem>
-              )}
-              {onDelete && (
-                <DropdownMenuItem
-                  onClick={() => setShowDeleteDialog(true)}
-                  className="text-red-600 focus:text-red-600 focus:bg-red-50"
+          {(onRename || onAddItem || onDelete) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className="p-1 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors opacity-0 group-hover:opacity-100"
                 >
-                  <Trash2 className="h-4 w-4 mr-2" />
-                  Delete column
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
+                  <MoreHorizontal className="h-4 w-4" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                {onRename && (
+                  <DropdownMenuItem onClick={() => setIsEditing(true)}>
+                    <Pencil className="h-4 w-4 mr-2" />
+                    Rename column
+                  </DropdownMenuItem>
+                )}
+                {onAddItem && (
+                  <DropdownMenuItem onClick={() => onAddItem(stage.name)}>
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add card
+                  </DropdownMenuItem>
+                )}
+                {onDelete && (
+                  <DropdownMenuItem
+                    onClick={() => setShowDeleteDialog(true)}
+                    className="text-red-600 focus:text-red-600 focus:bg-red-50"
+                  >
+                    <Trash2 className="h-4 w-4 mr-2" />
+                    Delete column
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </div>
 

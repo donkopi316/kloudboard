@@ -32,7 +32,7 @@ import { useToast } from "@/hooks/use-toast";
 import { ProjectMember, ProjectInvitation } from "@/lib/types/team.types";
 import { InviteMemberDialog } from "@/components/team/invite-member-dialog";
 import { TemplateManagementDialog } from "@/components/team/template-management-dialog";
-import { PermissionEditor, DEFAULT_CHANNEL_PERMS } from "@/components/permissions/permission-editor";
+import { PermissionEditor, DEFAULT_CHANNEL_PERMS, type DmAccessMode, type BoardAccessMode } from "@/components/permissions/permission-editor";
 import { RoleTier, Permissions, PermissionKey, PartialPermissions } from "@/lib/permissions";
 import { getDefaultPermissions, sanitizeEconomyPermissions } from "@/lib/permissions/defaults";
 import { fromDbPermissions } from "@/lib/permissions/legacy-compat";
@@ -275,6 +275,24 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
   const [channelPermissions, setChannelPermissions] = useState<Record<string, Record<string, boolean>>>({});
   const [originalChannelPermissions, setOriginalChannelPermissions] = useState<Record<string, Record<string, boolean>>>({});
 
+  // Guest drive file access
+  const [driveItems, setDriveItems] = useState<{ id: string; name: string; type: "file" | "folder" | "doc"; mime_type?: string; parent_id?: string | null }[]>([]);
+  const [guestFileIds, setGuestFileIds] = useState<Set<string>>(new Set());
+  const [originalGuestFileIds, setOriginalGuestFileIds] = useState<Set<string>>(new Set());
+
+  // Guest DM access
+  const [dmAccessMode, setDmAccessMode] = useState<DmAccessMode>("none");
+  const [originalDmAccessMode, setOriginalDmAccessMode] = useState<DmAccessMode>("none");
+  const [dmAllowedMemberIds, setDmAllowedMemberIds] = useState<Set<string>>(new Set());
+  const [originalDmAllowedMemberIds, setOriginalDmAllowedMemberIds] = useState<Set<string>>(new Set());
+
+  // Guest board access
+  const [boardAccessMode, setBoardAccessMode] = useState<BoardAccessMode>("assigned");
+  const [originalBoardAccessMode, setOriginalBoardAccessMode] = useState<BoardAccessMode>("assigned");
+  const [boardLabels, setBoardLabels] = useState<{ id: string; name: string; color: string }[]>([]);
+  const [guestLabelIds, setGuestLabelIds] = useState<Set<string>>(new Set());
+  const [originalGuestLabelIds, setOriginalGuestLabelIds] = useState<Set<string>>(new Set());
+
   // Roles management
   const [showRolesDialog, setShowRolesDialog] = useState(false);
   const [roleTemplates, setRoleTemplates] = useState<any[]>([]);
@@ -344,6 +362,47 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
     }
   }, [supabase, projectId]);
 
+  const loadDriveItems = useCallback(async () => {
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch(`/api/projects/${projectId}/drive/files?all=true`, {
+        credentials: "include",
+        headers,
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      const items = (data.files || []).map((f: any) => ({
+        id: f.id,
+        name: f.name,
+        type: f.type as "file" | "folder" | "doc",
+        mime_type: f.mime_type,
+        parent_id: f.parent_id,
+      }));
+      setDriveItems(items);
+      return items;
+    } catch (error) {
+      console.error("Error loading drive items:", error);
+      return [];
+    }
+  }, [projectId, getAuthHeaders]);
+
+  const loadBoardLabels = useCallback(async () => {
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch(`/api/projects/${projectId}/labels`, {
+        credentials: "include",
+        headers,
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      setBoardLabels((data.labels || data || []).map((l: any) => ({
+        id: l.id, name: l.name, color: l.color,
+      })));
+    } catch (error) {
+      console.error("Error loading board labels:", error);
+    }
+  }, [projectId, getAuthHeaders]);
+
   const permissionsChanged = () => {
     const currentKeys = Object.keys(memberPermissions) as PermissionKey[];
     const originalKeys = Object.keys(originalPermissions) as PermissionKey[];
@@ -357,11 +416,24 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
     return false;
   };
 
+  const guestFileIdsChanged = () => {
+    if (guestFileIds.size !== originalGuestFileIds.size) return true;
+    for (const id of guestFileIds) {
+      if (!originalGuestFileIds.has(id)) return true;
+    }
+    return false;
+  };
+
   const hasUnsavedChanges = editingMember && (
     memberTier !== originalTier ||
     JSON.stringify(payoutRules) !== JSON.stringify(originalPayoutRules) ||
     permissionsChanged() ||
-    JSON.stringify(channelPermissions) !== JSON.stringify(originalChannelPermissions)
+    JSON.stringify(channelPermissions) !== JSON.stringify(originalChannelPermissions) ||
+    guestFileIdsChanged() ||
+    dmAccessMode !== originalDmAccessMode ||
+    (() => { if (dmAllowedMemberIds.size !== originalDmAllowedMemberIds.size) return true; for (const id of dmAllowedMemberIds) { if (!originalDmAllowedMemberIds.has(id)) return true; } return false; })() ||
+    boardAccessMode !== originalBoardAccessMode ||
+    (() => { if (guestLabelIds.size !== originalGuestLabelIds.size) return true; for (const id of guestLabelIds) { if (!originalGuestLabelIds.has(id)) return true; } return false; })()
   );
 
   const loadTeamData = useCallback(async () => {
@@ -470,11 +542,8 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
     setOriginalTier(tier);
 
     const savedPermissions = (member as any).permissions;
-    // Guest permissions are fixed: only chat send + delete own. Always use defaults for Guest.
     let perms: Partial<Permissions>;
-    if (tier === 'guest') {
-      perms = getDefaultPermissions('guest');
-    } else if (savedPermissions && Object.keys(savedPermissions).length > 0) {
+    if (savedPermissions && Object.keys(savedPermissions).length > 0) {
       perms = isLegacyPermissions(savedPermissions as Record<string, unknown>)
         ? fromDbPermissions(savedPermissions as Parameters<typeof fromDbPermissions>[0])
         : (savedPermissions as Partial<Permissions>);
@@ -505,6 +574,51 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
       channelList.forEach(ch => { defaultPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS }; });
       setChannelPermissions(defaultPerms);
       setOriginalChannelPermissions(defaultPerms);
+    }
+
+    // Load drive items for guest file access
+    if (tier === 'guest') {
+      await loadDriveItems();
+      const savedFileIds = (member as any).permissions?.guest_file_ids as string[] | undefined;
+      const savedFolderIds = (member as any).permissions?.guest_folder_ids as string[] | undefined;
+      const ids = new Set([...(savedFileIds || []), ...(savedFolderIds || [])]);
+      setGuestFileIds(ids);
+      setOriginalGuestFileIds(ids);
+    } else {
+      setDriveItems([]);
+      setGuestFileIds(new Set());
+      setOriginalGuestFileIds(new Set());
+    }
+
+    // Load DM access settings for guests
+    if (tier === 'guest') {
+      const savedDmMode = ((member as any).permissions?.dm_access_mode as DmAccessMode) || "none";
+      const savedDmMembers = (member as any).permissions?.dm_allowed_member_ids as string[] | undefined;
+      setDmAccessMode(savedDmMode);
+      setOriginalDmAccessMode(savedDmMode);
+      setDmAllowedMemberIds(new Set(savedDmMembers || []));
+      setOriginalDmAllowedMemberIds(new Set(savedDmMembers || []));
+    } else {
+      setDmAccessMode("none");
+      setOriginalDmAccessMode("none");
+      setDmAllowedMemberIds(new Set());
+      setOriginalDmAllowedMemberIds(new Set());
+    }
+
+    // Load board access settings for guests
+    if (tier === 'guest') {
+      await loadBoardLabels();
+      const savedBoardMode = ((member as any).permissions?.board_access_mode as BoardAccessMode) || "assigned";
+      const savedLabelIds = (member as any).permissions?.guest_label_ids as string[] | undefined;
+      setBoardAccessMode(savedBoardMode);
+      setOriginalBoardAccessMode(savedBoardMode);
+      setGuestLabelIds(new Set(savedLabelIds || []));
+      setOriginalGuestLabelIds(new Set(savedLabelIds || []));
+    } else {
+      setBoardAccessMode("assigned");
+      setOriginalBoardAccessMode("assigned");
+      setGuestLabelIds(new Set());
+      setOriginalGuestLabelIds(new Set());
     }
 
     try {
@@ -620,6 +734,28 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
   function handleTierChange(newTier: RoleTier) {
     setMemberTier(newTier);
     setMemberPermissions(getDefaultPermissions(newTier));
+
+    if (newTier === 'guest' && driveItems.length === 0) {
+      loadDriveItems();
+      setGuestFileIds(new Set());
+      setOriginalGuestFileIds(new Set());
+    } else if (newTier !== 'guest') {
+      setGuestFileIds(new Set());
+      setOriginalGuestFileIds(new Set());
+    }
+
+    if (newTier === 'guest' && boardLabels.length === 0) {
+      loadBoardLabels();
+      setBoardAccessMode("assigned");
+      setOriginalBoardAccessMode("assigned");
+      setGuestLabelIds(new Set());
+      setOriginalGuestLabelIds(new Set());
+    } else if (newTier !== 'guest') {
+      setBoardAccessMode("assigned");
+      setOriginalBoardAccessMode("assigned");
+      setGuestLabelIds(new Set());
+      setOriginalGuestLabelIds(new Set());
+    }
   }
 
   function handlePermissionChange(key: PermissionKey, value: boolean) {
@@ -659,6 +795,44 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
     }
   }
 
+  function handleDriveItemToggle(itemId: string, enabled: boolean) {
+    setGuestFileIds(prev => {
+      const next = new Set(prev);
+      if (enabled) {
+        next.add(itemId);
+      } else {
+        next.delete(itemId);
+      }
+      return next;
+    });
+  }
+
+  function handleBulkDriveToggle(enabled: boolean) {
+    if (enabled) {
+      setGuestFileIds(new Set(driveItems.map(item => item.id)));
+    } else {
+      setGuestFileIds(new Set());
+    }
+  }
+
+  function handleBoardLabelToggle(labelId: string, enabled: boolean) {
+    setGuestLabelIds(prev => {
+      const next = new Set(prev);
+      if (enabled) next.add(labelId);
+      else next.delete(labelId);
+      return next;
+    });
+  }
+
+  function handleDmMemberToggle(memberId: string, enabled: boolean) {
+    setDmAllowedMemberIds(prev => {
+      const next = new Set(prev);
+      if (enabled) next.add(memberId);
+      else next.delete(memberId);
+      return next;
+    });
+  }
+
   async function handleSaveMember() {
     if (!editingMember) return;
 
@@ -666,10 +840,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
     try {
       const headers = await getAuthHeaders();
 
-      // Guest permissions are fixed: only chat send + delete own. Always enforce correct defaults.
-      const rawPermissions = memberTier === 'guest'
-        ? getDefaultPermissions('guest')
-        : memberPermissions;
+      const rawPermissions = memberPermissions;
       // When Economy is disabled, force all economy-related keys to false so project_members.permissions in Supabase has no Economy permissions set to true.
       const permissionsToSave = sanitizeEconomyPermissions(rawPermissions);
 
@@ -679,7 +850,18 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
         credentials: "include",
         body: JSON.stringify({
           role_tier: memberTier,
-          permissions: { ...permissionsToSave, channel_permissions: channelPermissions },
+          permissions: {
+            ...permissionsToSave,
+            channel_permissions: channelPermissions,
+            ...(memberTier === 'guest' ? {
+              guest_file_ids: Array.from(guestFileIds).filter(id => driveItems.find(i => i.id === id && i.type !== 'folder')),
+              guest_folder_ids: Array.from(guestFileIds).filter(id => driveItems.find(i => i.id === id && i.type === 'folder')),
+              dm_access_mode: dmAccessMode,
+              dm_allowed_member_ids: dmAccessMode === 'specific' ? Array.from(dmAllowedMemberIds) : [],
+              board_access_mode: boardAccessMode,
+              guest_label_ids: boardAccessMode === 'label' ? Array.from(guestLabelIds) : [],
+            } : {}),
+          },
         }),
       });
 
@@ -1122,6 +1304,27 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                   onChannelToggle={handleChannelToggle}
                   onChannelPermChange={handleChannelPermChange}
                   onBulkChannelToggle={handleBulkChannelToggle}
+                  driveItems={driveItems}
+                  guestFileIds={guestFileIds}
+                  onDriveItemToggle={handleDriveItemToggle}
+                  onBulkDriveToggle={handleBulkDriveToggle}
+                  dmAccessMode={dmAccessMode}
+                  onDmAccessModeChange={setDmAccessMode}
+                  dmAllowedMemberIds={dmAllowedMemberIds}
+                  onDmMemberToggle={handleDmMemberToggle}
+                  teamMembers={members
+                    .filter(m => m.id !== editingMember?.id && m.id !== currentUserId)
+                    .map(m => ({
+                      id: m.id,
+                      name: m.full_name || '',
+                      email: m.email || '',
+                      avatar_url: m.avatar_url,
+                    }))}
+                  boardAccessMode={boardAccessMode}
+                  onBoardAccessModeChange={setBoardAccessMode}
+                  boardLabels={boardLabels}
+                  guestLabelIds={guestLabelIds}
+                  onBoardLabelToggle={handleBoardLabelToggle}
                 />
               </TabsContent>
 

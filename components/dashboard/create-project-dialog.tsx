@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
+import { PLAN_LIMITS } from "@/lib/pricing";
 
 interface CreateProjectDialogProps {
   children: React.ReactNode;
@@ -42,6 +43,22 @@ export function CreateProjectDialog({ children }: CreateProjectDialogProps) {
 
       if (!user) throw new Error("Not authenticated");
 
+      // Enforce free plan project limit
+      const { count, error: countError } = await supabase
+        .from("projects")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", user.id);
+
+      if (!countError && count !== null && count >= PLAN_LIMITS.free.projects) {
+        toast({
+          title: "Project limit reached",
+          description: `Free plan allows ${PLAN_LIMITS.free.projects} projects. Upgrade to Pro for unlimited projects.`,
+          variant: "destructive",
+        });
+        setLoading(false);
+        return;
+      }
+
       const { data, error } = await supabase
         .from("projects")
         .insert({
@@ -61,7 +78,7 @@ export function CreateProjectDialog({ children }: CreateProjectDialogProps) {
           project_id: data.id,
           user_id: user.id,
           role: "Owner",
-          role_tier: "admin",
+          role_tier: "member",
         })
         .then((r) => { if (r.error) console.warn("project_members insert:", r.error.message); });
 

@@ -16,7 +16,7 @@ interface ProjectMember {
   email: string;
   display_name?: string;
   role: string;
-  role_tier: 'owner' | 'member' | 'guest';
+  role_tier: 'member' | 'guest';
   is_owner: boolean;
   joined_at: string;
   project_id: string;

@@ -4,6 +4,7 @@ export type SocialPlatform = 'youtube' | 'instagram' | 'tiktok' | 'facebook' | '
 export interface SocialConnection {
   id: string;
   user_id: string;
+  project_id?: string;
   platform: SocialPlatform;
   access_token: string | null;
   refresh_token: string | null;

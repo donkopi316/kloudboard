@@ -41,7 +41,9 @@ function isNextApiPath(path: string): boolean {
   return (
     normalized.includes("/member-permissions") ||
     /\/api\/projects\/[^/]+\/stages(\/[^/]+)?$/.test(normalized) ||
-    normalized === "/api/notifications/self"
+    normalized === "/api/notifications/self" ||
+    normalized.startsWith("/api/import/") ||
+    normalized.startsWith("/api/email/")
   );
 }
 

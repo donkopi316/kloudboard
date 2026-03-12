@@ -44,6 +44,8 @@ export interface UseProjectPermissionsResult {
   can: (key: PermissionKey) => boolean;
   isOwner: boolean;
   tier: RoleTier | null;
+  boardAccessMode: "all" | "assigned" | "label";
+  guestLabelIds: string[];
   refetch: () => Promise<void>;
 }
 
@@ -238,6 +240,10 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
     return helpers.can(key);
   };
 
+  // Guest board config — extracted from JSONB permissions
+  const boardAccessMode = (jsonbPermissions as any)?.board_access_mode as "all" | "assigned" | "label" | undefined;
+  const guestLabelIds = (jsonbPermissions as any)?.guest_label_ids as string[] | undefined;
+
   return {
     permissions,
     perms,
@@ -247,6 +253,8 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
     can,
     isOwner,
     tier,
+    boardAccessMode: boardAccessMode ?? "assigned",
+    guestLabelIds: guestLabelIds ?? [],
     refetch: () => fetchPermissions(true),
   };
 }

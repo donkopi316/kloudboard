@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef, type ComponentType } from "re
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { DiscordModal } from "@/components/discord-modal";
 import {
   Sheet,
   SheetContent,
@@ -86,7 +87,7 @@ export function DashboardSidebar({
   const previousCatchUpCount = useRef<number | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [showBankConnected, setShowBankConnected] = useState(false);
-  const [showDiscordHighlight, setShowDiscordHighlight] = useState(false);
+  const [showDiscordModal, setShowDiscordModal] = useState(false);
   const [dbAvatarUrl, setDbAvatarUrl] = useState<string | null>(null);
 
   const pathname = usePathname();
@@ -100,18 +101,13 @@ export function DashboardSidebar({
     } catch { }
   }, []);
 
-  // Show Discord highlight after onboarding/invite accept — wait until sidebar data is loaded
+  // Show Discord modal after onboarding/invite accept
+  // Listen for layout telling us to show Discord modal (after first project onboarding)
   useEffect(() => {
-    if (!userEmail) return; // sidebar still loading
-    try {
-      if (localStorage.getItem("showDiscordHighlight") !== "true") return;
-      localStorage.removeItem("showDiscordHighlight");
-    } catch { return; }
-    // Brief pause after sidebar is ready so the user can orient
-    const showTimer = setTimeout(() => setShowDiscordHighlight(true), 1200);
-    const hideTimer = setTimeout(() => setShowDiscordHighlight(false), 13200);
-    return () => { clearTimeout(showTimer); clearTimeout(hideTimer); };
-  }, [userEmail]);
+    const handler = () => setShowDiscordModal(true);
+    window.addEventListener("showDiscordModal", handler);
+    return () => window.removeEventListener("showDiscordModal", handler);
+  }, []);
   const router = useRouter();
   const supabase = createClient();
   const { user } = useAuth();
@@ -586,47 +582,19 @@ export function DashboardSidebar({
             <Gift className="h-4 w-4 shrink-0 text-gray-400" />
           </a>
 
-          {/* Discord link — card-like row */}
-          <div className="relative">
-            {/* Spotlight overlay — dims the whole page, click anywhere to dismiss */}
-            {showDiscordHighlight && (
-              <div className="fixed inset-0 z-[60] bg-black/50 animate-in fade-in duration-300" onClick={() => setShowDiscordHighlight(false)} />
-            )}
-
-            <a
-              href="https://discord.gg/XZh4aYH4D7"
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => setShowDiscordHighlight(false)}
-              className={cn(
-                "flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.04] px-3.5 py-3 transition-colors hover:bg-white/[0.08]",
-                showDiscordHighlight && "relative z-[61] shadow-[0_0_0_4px_rgba(255,255,255,0.15)]"
-              )}
-            >
-              <div className="min-w-0">
-                <p className="text-[13px] font-medium text-gray-200 truncate">Join Discord</p>
-                <p className="text-[11px] text-gray-500 truncate">Connect with creators</p>
-              </div>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" className="shrink-0 text-gray-400">
-                <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.095 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.095 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" />
-              </svg>
-            </a>
-
-            {/* Kloudie callout — positioned to the right of the sidebar */}
-            {showDiscordHighlight && (
-              <div className="fixed left-[280px] bottom-[56px] z-[62] animate-in fade-in slide-in-from-left-2 duration-300">
-                <div className="relative bg-white rounded-2xl px-5 py-4 shadow-xl border border-[#E4E7EB] max-w-[240px] ml-2">
-                  <p className="text-[13px] font-semibold text-gray-900 leading-snug">Join our Discord!</p>
-                  <p className="text-[12px] text-gray-500 mt-0.5 leading-relaxed">Connect with other creators and get help.</p>
-                  {/* Arrow */}
-                  <div className="absolute right-full top-1/2 -translate-y-1/2">
-                    <div className="w-0 h-0 border-t-[8px] border-t-transparent border-b-[8px] border-b-transparent border-r-[8px] border-r-[#E4E7EB]" />
-                    <div className="absolute top-[1px] left-[1.5px] w-0 h-0 border-t-[7px] border-t-transparent border-b-[7px] border-b-transparent border-r-[7px] border-r-white" />
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
+          {/* Discord link — opens modal */}
+          <button
+            onClick={() => setShowDiscordModal(true)}
+            className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.04] px-3.5 py-3 transition-colors hover:bg-white/[0.08] w-full text-left"
+          >
+            <div className="min-w-0">
+              <p className="text-[13px] font-medium text-gray-200 truncate">Join Discord</p>
+              <p className="text-[11px] text-gray-500 truncate">Connect with creators</p>
+            </div>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" className="shrink-0 text-gray-400">
+              <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.095 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.095 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" />
+            </svg>
+          </button>
 
           {/* Bottom row: Avatar + Give feedback */}
           <div className="flex items-center gap-1.5 pt-1.5">
@@ -720,6 +688,9 @@ export function DashboardSidebar({
 
       {/* Global Search Modal */}
       <GlobalSearchModal open={searchOpen} onOpenChange={setSearchOpen} currentProjectId={currentProjectId} />
+
+      {/* Discord Modal */}
+      <DiscordModal open={showDiscordModal} onClose={() => setShowDiscordModal(false)} />
     </>
   );
 }

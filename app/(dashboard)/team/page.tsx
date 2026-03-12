@@ -238,12 +238,12 @@ export default function TeamPage() {
   return (
     <PageLayout>
       <PageNavbar title="Team" />
-      <PageContent>
-        <div className="space-y-6">
+      <PageContent scrollable={false}>
+        <div className="flex flex-col h-full gap-4">
           {/* Main Grid Layout */}
-          <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 flex-1 min-h-0">
             {/* Left Column - Stats + Members (3/4 width) */}
-            <div className="lg:col-span-3 space-y-4">
+            <div className="lg:col-span-3 flex flex-col gap-4 min-h-0">
               {/* Stats Cards */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
@@ -284,8 +284,8 @@ export default function TeamPage() {
               </div>
 
               {/* Members List */}
-              <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-                <div className="px-6 py-5 flex items-center justify-between border-b border-gray-100">
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex-1 min-h-0 flex flex-col">
+                <div className="px-6 py-5 flex items-center justify-between border-b border-gray-100 flex-shrink-0">
                   <h3 className="text-base font-semibold flex items-center gap-3">
                     <div className="h-8 w-8 rounded-xl bg-gray-100 flex items-center justify-center">
                       <Users className="h-4 w-4 text-foreground" />
@@ -303,7 +303,7 @@ export default function TeamPage() {
                     </Button>
                   )}
                 </div>
-                <div className="p-4">
+                <div className="p-4 flex-1 min-h-0 overflow-y-auto">
                   {members.length === 0 ? (
                     <div className="text-center py-12">
                       <div className="h-12 w-12 rounded-2xl bg-gray-100 flex items-center justify-center mx-auto mb-3">

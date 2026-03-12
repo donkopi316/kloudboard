@@ -222,14 +222,15 @@ export function FeedbackWidget({
                 </kbd>
               </Button>
               <Link
-                href="/feedback"
+                href="/roadmap"
+                target="_blank"
                 onClick={() => handleOpenChange(false)}
                 className={cn(
                   "text-xs font-medium transition-colors inline-flex items-center justify-center gap-1",
                   dark ? "text-gray-300 hover:text-white" : "text-gray-500 hover:text-gray-700"
                 )}
               >
-                View all feedback
+                View roadmap
                 <ArrowRight className="h-3 w-3" />
               </Link>
             </div>

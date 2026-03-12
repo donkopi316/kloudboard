@@ -105,6 +105,17 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "File not found" }, { status: 404 });
     }
 
+    // Backfill share_token for existing files that don't have one
+    if (!file.share_token && file.type !== "folder") {
+      const token = `rv-${fileId.slice(0, 8)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      await serviceClient
+        .from("drive_files")
+        .update({ share_token: token, share_mode: file.share_mode || "private" })
+        .eq("id", fileId);
+      file.share_token = token;
+      if (!file.share_mode) file.share_mode = "private";
+    }
+
     let url: string | null = null;
     if (includeUrl && file.type !== "folder" && file.storage_path) {
       try {

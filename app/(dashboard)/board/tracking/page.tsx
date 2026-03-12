@@ -78,7 +78,7 @@ function TrackingPageContent() {
           </div>
         }
       />
-      <PageContent>
+      <PageContent scrollable={false}>
         {loading ? (
           <TrackingSkeleton />
         ) : boardId ? (

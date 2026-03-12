@@ -1,13 +1,28 @@
 
 export const IS_BETA = true;
 
-export const PRICING = {
-  FREE_MEMBERS: IS_BETA ? Infinity : 2,
+export const PLAN_LIMITS = {
+  free: {
+    seats: 5,
+    projects: 3,
+    storageGB: 10,
+    aiTokens: 1_000,
+  },
+  pro: {
+    seats: Infinity,
+    projects: Infinity,
+    storageGBPerSeat: 50,
+    aiTokensPerSeat: 10_000,
+  },
+} as const;
 
-  MEMBER_MONTHLY: 10,
+export const PRICING = {
+  FREE_MEMBERS: IS_BETA ? Infinity : PLAN_LIMITS.free.seats,
+
+  MEMBER_MONTHLY: 20,
   GUEST_MONTHLY: 0,
 
-  MEMBER_ANNUAL: 100,
+  MEMBER_ANNUAL: 180,
   GUEST_ANNUAL: 0,
 } as const;
 

@@ -33,7 +33,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { UserPlus, Loader2, Save, Users, UserCheck, User } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { PermissionEditor, DEFAULT_CHANNEL_PERMS } from "@/components/permissions";
+import { PermissionEditor, DEFAULT_CHANNEL_PERMS, type DmAccessMode, type BoardAccessMode } from "@/components/permissions";
 import { createClient } from "@/lib/supabase/client";
 import {
   PermissionKey,
@@ -42,6 +42,7 @@ import {
   fromDbPermissions,
   toDbPermissions,
 } from "@/lib/permissions";
+import { PLAN_LIMITS } from "@/lib/pricing";
 
 interface TemplateData {
   role: string;
@@ -51,6 +52,7 @@ interface TemplateData {
 
 interface InviteMemberDialogProps {
   projectId: string;
+  projectName?: string;
   onInviteSent: () => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -58,6 +60,7 @@ interface InviteMemberDialogProps {
 
 export function InviteMemberDialog({
   projectId,
+  projectName,
   onInviteSent,
   open: controlledOpen,
   onOpenChange
@@ -82,6 +85,17 @@ export function InviteMemberDialog({
   const [channels, setChannels] = useState<{ id: string; name: string; type: string }[]>([]);
   const [channelPermissions, setChannelPermissions] = useState<Record<string, Record<string, boolean>>>({});
   const [showUnsavedWarning, setShowUnsavedWarning] = useState(false);
+
+  // Guest drive & DM state
+  const [driveItems, setDriveItems] = useState<{ id: string; name: string; type: "file" | "folder" | "doc"; mime_type?: string; parent_id?: string | null }[]>([]);
+  const [guestFileIds, setGuestFileIds] = useState<Set<string>>(new Set());
+  const [dmAccessMode, setDmAccessMode] = useState<DmAccessMode>("none");
+  const [dmAllowedMemberIds, setDmAllowedMemberIds] = useState<Set<string>>(new Set());
+  const [teamMembersForDm, setTeamMembersForDm] = useState<{ id: string; name: string; email: string; avatar_url?: string }[]>([]);
+  // Guest board access state
+  const [boardAccessMode, setBoardAccessMode] = useState<BoardAccessMode>("assigned");
+  const [boardLabels, setBoardLabels] = useState<{ id: string; name: string; color: string }[]>([]);
+  const [guestLabelIds, setGuestLabelIds] = useState<Set<string>>(new Set());
   const { toast } = useToast();
   const supabase = createClient();
 
@@ -242,6 +256,98 @@ export function InviteMemberDialog({
     }
   }, [channels]);
 
+  const loadDriveItems = useCallback(async () => {
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch(`/api/projects/${projectId}/drive/files?all=true`, {
+        credentials: "include",
+        headers,
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      setDriveItems((data.files || []).map((f: any) => ({
+        id: f.id, name: f.name, type: f.type, mime_type: f.mime_type, parent_id: f.parent_id,
+      })));
+    } catch (error) {
+      console.error("Error loading drive items:", error);
+    }
+  }, [projectId, getAuthHeaders]);
+
+  const loadTeamMembersForDm = useCallback(async () => {
+    try {
+      const res = await apiFetch(`/api/projects/${projectId}/team`, { credentials: "include" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const members = data?.data?.members ?? data?.members ?? [];
+      setTeamMembersForDm(Array.isArray(members) ? members.map((m: any) => ({
+        id: m.id || m.user_id || "",
+        name: m.full_name || "",
+        email: m.email || "",
+        avatar_url: m.avatar_url,
+      })) : []);
+    } catch (error) {
+      console.error("Error loading team members for DM:", error);
+    }
+  }, [projectId]);
+
+  const loadBoardLabels = useCallback(async () => {
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch(`/api/projects/${projectId}/labels`, {
+        credentials: "include",
+        headers,
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      setBoardLabels((data.labels || data || []).map((l: any) => ({
+        id: l.id, name: l.name, color: l.color,
+      })));
+    } catch (error) {
+      console.error("Error loading board labels:", error);
+    }
+  }, [projectId, getAuthHeaders]);
+
+  // Load drive items, team members, and board labels when switching to guest
+  useEffect(() => {
+    if (userType === 'guest' && open) {
+      loadDriveItems();
+      loadTeamMembersForDm();
+      loadBoardLabels();
+    }
+  }, [userType, open, loadDriveItems, loadTeamMembersForDm, loadBoardLabels]);
+
+  const handleDriveItemToggle = useCallback((itemId: string, enabled: boolean) => {
+    setGuestFileIds(prev => {
+      const next = new Set(prev);
+      if (enabled) next.add(itemId);
+      else next.delete(itemId);
+      return next;
+    });
+  }, []);
+
+  const handleBulkDriveToggle = useCallback((enabled: boolean) => {
+    if (enabled) setGuestFileIds(new Set(driveItems.map(i => i.id)));
+    else setGuestFileIds(new Set());
+  }, [driveItems]);
+
+  const handleDmMemberToggle = useCallback((memberId: string, enabled: boolean) => {
+    setDmAllowedMemberIds(prev => {
+      const next = new Set(prev);
+      if (enabled) next.add(memberId);
+      else next.delete(memberId);
+      return next;
+    });
+  }, []);
+
+  const handleBoardLabelToggle = useCallback((labelId: string, enabled: boolean) => {
+    setGuestLabelIds(prev => {
+      const next = new Set(prev);
+      if (enabled) next.add(labelId);
+      else next.delete(labelId);
+      return next;
+    });
+  }, []);
+
   const handleSaveAsTemplate = useCallback(async () => {
     if (!templateName.trim()) {
       toast({
@@ -304,7 +410,43 @@ export function InviteMemberDialog({
 
     setLoading(true);
     try {
+      // Enforce free plan seat limit
+      if (userType === 'member') {
+        const teamRes = await fetch(`/api/projects/${projectId}/team`, {
+          headers: await getAuthHeaders(),
+        });
+        if (teamRes.ok) {
+          const teamData = await teamRes.json();
+          const memberCount = (teamData.members || []).filter(
+            (m: any) => m.role_tier !== 'guest'
+          ).length;
+          if (memberCount >= PLAN_LIMITS.free.seats) {
+            toast({
+              title: "Seat limit reached",
+              description: `Free plan allows ${PLAN_LIMITS.free.seats} workspace seats. Upgrade to Pro for unlimited seats.`,
+              variant: "destructive",
+            });
+            setLoading(false);
+            return;
+          }
+        }
+      }
+
       const dbPermissions = toDbPermissions(permissions, userType);
+
+      // Add guest-specific permissions
+      if (userType === 'guest') {
+        (dbPermissions as any).channel_permissions = channelPermissions;
+        (dbPermissions as any).guest_file_ids = Array.from(guestFileIds).filter(id => driveItems.find(i => i.id === id && i.type !== 'folder'));
+        (dbPermissions as any).guest_folder_ids = Array.from(guestFileIds).filter(id => driveItems.find(i => i.id === id && i.type === 'folder'));
+        (dbPermissions as any).dm_access_mode = dmAccessMode;
+        (dbPermissions as any).dm_allowed_member_ids = dmAccessMode === 'specific' ? Array.from(dmAllowedMemberIds) : [];
+        (dbPermissions as any).board_access_mode = boardAccessMode;
+        (dbPermissions as any).guest_label_ids = boardAccessMode === 'label' ? Array.from(guestLabelIds) : [];
+      } else {
+        (dbPermissions as any).channel_permissions = channelPermissions;
+      }
+
       const rawBase =
         process.env.NEXT_PUBLIC_BACKEND_URL ||
         process.env.NEXT_PUBLIC_BASE_URL ||
@@ -319,7 +461,6 @@ export function InviteMemberDialog({
           email,
           user_type: userType,
           permissions: dbPermissions,
-          channel_permissions: channelPermissions,
         }),
       });
 
@@ -331,15 +472,15 @@ export function InviteMemberDialog({
         try {
           await navigator.clipboard.writeText(inviteLink);
           toast({
-            title: "Invitation created!",
-            description: `Invitation link copied to clipboard. Share it with ${email}`,
+            title: "Invitation sent!",
+            description: `Invitation email sent and link copied to clipboard`,
             duration: 5000,
           });
         } catch (clipboardError) {
           toast({
-            title: "Invitation created!",
-            description: `Invitation link: ${inviteLink}`,
-            duration: 10000,
+            title: "Invitation sent!",
+            description: `Invitation email sent to ${email}`,
+            duration: 5000,
           });
         }
 
@@ -353,6 +494,11 @@ export function InviteMemberDialog({
         const resetPerms: Record<string, Record<string, boolean>> = {};
         channels.forEach(ch => { resetPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS }; });
         setChannelPermissions(resetPerms);
+        setGuestFileIds(new Set());
+        setDmAccessMode("none");
+        setDmAllowedMemberIds(new Set());
+        setBoardAccessMode("assigned");
+        setGuestLabelIds(new Set());
         setOpen(false);
         onInviteSent();
       } else {
@@ -405,6 +551,11 @@ export function InviteMemberDialog({
     const resetPerms: Record<string, Record<string, boolean>> = {};
     channels.forEach(ch => { resetPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS }; });
     setChannelPermissions(resetPerms);
+    setGuestFileIds(new Set());
+    setDmAccessMode("none");
+    setDmAllowedMemberIds(new Set());
+    setBoardAccessMode("assigned");
+    setGuestLabelIds(new Set());
     setOpen(false);
   }
 
@@ -515,30 +666,32 @@ export function InviteMemberDialog({
             </div>
 
             {/* Permissions */}
-            {isGuest ? (
-              <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-gray-50 border border-gray-100">
-                <User className="h-5 w-5 text-gray-400 shrink-0" />
-                <div>
-                  <p className="text-[13px] font-medium text-gray-700">Guest permissions are fixed</p>
-                  <p className="text-xs text-gray-400 mt-0.5">
-                    Guests can only view content and send messages in invited channels.
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <PermissionEditor
-                permissions={permissions}
-                tier={userType}
-                onChange={handlePermissionChange}
-                onBulkChange={handleBulkPermissionChange}
-                disabled={loading}
-                channels={channels}
-                channelPermissions={channelPermissions}
-                onChannelToggle={handleChannelToggle}
-                onChannelPermChange={handleChannelPermChange}
-                onBulkChannelToggle={handleBulkChannelToggle}
-              />
-            )}
+            <PermissionEditor
+              permissions={permissions}
+              tier={userType}
+              onChange={handlePermissionChange}
+              onBulkChange={handleBulkPermissionChange}
+              disabled={loading}
+              channels={channels}
+              channelPermissions={channelPermissions}
+              onChannelToggle={handleChannelToggle}
+              onChannelPermChange={handleChannelPermChange}
+              onBulkChannelToggle={handleBulkChannelToggle}
+              driveItems={driveItems}
+              guestFileIds={guestFileIds}
+              onDriveItemToggle={handleDriveItemToggle}
+              onBulkDriveToggle={handleBulkDriveToggle}
+              dmAccessMode={dmAccessMode}
+              onDmAccessModeChange={setDmAccessMode}
+              dmAllowedMemberIds={dmAllowedMemberIds}
+              onDmMemberToggle={handleDmMemberToggle}
+              teamMembers={teamMembersForDm}
+              boardAccessMode={boardAccessMode}
+              onBoardAccessModeChange={setBoardAccessMode}
+              boardLabels={boardLabels}
+              guestLabelIds={guestLabelIds}
+              onBoardLabelToggle={handleBoardLabelToggle}
+            />
 
             {/* Save as template */}
             {!isGuest && (

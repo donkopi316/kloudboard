@@ -60,6 +60,12 @@ export function AuthForm() {
       const pendingToken = localStorage.getItem("pendingInvitation");
       if (pendingToken) return `/invite/${pendingToken}`;
     } catch {}
+    // Support redirect query param (e.g. from /share/review links)
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const redirect = params.get("redirect");
+      if (redirect?.startsWith("/")) return redirect;
+    } catch {}
     return "/dashboard";
   };
 

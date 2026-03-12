@@ -66,10 +66,11 @@ function CompletionDropZone({
 
   return (
     <>
-      {/* Soft bottom glow */}
+      {/* Soft bottom glow — offset for sidebar so it centers in content area */}
       <div
-        className="fixed inset-x-0 bottom-0 z-40 pointer-events-none transition-all duration-500 ease-out"
+        className="fixed bottom-0 right-0 z-40 pointer-events-none transition-all duration-500 ease-out"
         style={{
+          left: "272px",
           height: isOver ? "240px" : "160px",
           background: isOver
             ? "radial-gradient(ellipse 80% 100% at 50% 100%, rgba(59,130,246,0.18) 0%, transparent 70%)"
@@ -77,10 +78,11 @@ function CompletionDropZone({
         }}
       />
 
-      {/* Drop zone — tall hitbox */}
+      {/* Drop zone — tall hitbox, offset for sidebar */}
       <div
         ref={setNodeRef}
-        className="fixed bottom-0 left-0 right-0 z-50 h-[320px]"
+        className="fixed bottom-0 right-0 z-50 h-[320px]"
+        style={{ left: "272px" }}
       >
         {/* Floating pill label */}
         <div
@@ -238,6 +240,12 @@ interface Video {
   comment_count?: number;
 }
 
+export interface GuestFilter {
+  mode: "all" | "assigned" | "label";
+  userId?: string;
+  labelIds?: string[];
+}
+
 interface KanbanBoardProps {
   projectId: string;
   boardId?: string;
@@ -255,6 +263,8 @@ interface KanbanBoardProps {
   can?: (permission: string) => boolean;
   /** Current user info for cursor presence */
   currentUser?: { id: string; name: string; avatar_url?: string };
+  /** Guest card visibility filter — when set, only matching cards are shown */
+  guestFilter?: GuestFilter;
 }
 
 export interface KanbanBoardHandle {
@@ -276,6 +286,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   previewMode = false,
   can = () => true,
   currentUser,
+  guestFilter,
 }, ref) {
   const [stages, setStages] = useState<KanbanStage[]>(initialStages?.length ? initialStages : []);
   const stagesRef = useRef(stages);
@@ -527,6 +538,10 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   }));
 
   const canMoveVideos = can("board_move_video");
+  const canManageStages = can("board_manage_stages");
+  const canCreateVideos = can("board_create_video");
+  const canDeleteVideos = can("board_delete_video");
+  const canCompleteVideos = can("board_complete_video");
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -940,7 +955,23 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   );
 
   const getVideosForStage = (stageName: string) => {
-    return videos.filter((v) => v.status === stageName);
+    let filtered = videos.filter((v) => v.status === stageName);
+    if (guestFilter && guestFilter.mode !== "all") {
+      filtered = filtered.filter((v) => {
+        if (guestFilter.mode === "assigned") {
+          return v.assignees?.some(
+            (a) => a.user_id === guestFilter.userId || a.user?.id === guestFilter.userId
+          );
+        }
+        if (guestFilter.mode === "label" && guestFilter.labelIds?.length) {
+          return v.labels?.some(
+            (l) => guestFilter.labelIds!.includes(l.label?.id ?? l.id)
+          );
+        }
+        return false;
+      });
+    }
+    return filtered;
   };
 
   if (loading) {
@@ -1022,14 +1053,14 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                         projectId={projectId}
                         stage={stage}
                         videos={stageVideos}
-                        allStages={stages.map(s => ({ id: s.id, name: s.name }))}
+                        allStages={canMoveVideos ? stages.map(s => ({ id: s.id, name: s.name })) : undefined}
                         onVideoClick={onEditVideo}
-                        onAddItem={(stageName) => onCreateVideo(stageName)}
-                        onRename={(newName) => renameColumn(stage.id, newName)}
-                        onDelete={() => deleteColumn(stage.id, stage.name)}
-                        onVideoStatusChange={handleVideoStatusChange}
-                        onVideoDelete={handleVideoDelete}
-                        onVideoComplete={(videoId) => {
+                        onAddItem={canCreateVideos ? (stageName) => onCreateVideo(stageName) : undefined}
+                        onRename={canManageStages ? (newName) => renameColumn(stage.id, newName) : undefined}
+                        onDelete={canManageStages ? () => deleteColumn(stage.id, stage.name) : undefined}
+                        onVideoStatusChange={canMoveVideos ? handleVideoStatusChange : undefined}
+                        onVideoDelete={canDeleteVideos ? handleVideoDelete : undefined}
+                        onVideoComplete={canCompleteVideos ? (videoId) => {
                           const video = videos.find(v => v.id === videoId);
                           if (video) {
                             if (video.is_completed) {
@@ -1043,7 +1074,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                             setVideoToComplete(video);
                             setCompletionModalOpen(true);
                           }
-                        }}
+                        } : undefined}
                         isDragging={isDragging && !activeStage}
                         activeVideo={activeVideo}
                         isHighlighted={highlightedColumnId === stage.id}
@@ -1073,7 +1104,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
               )}
 
               {/* Add Column Button */}
-              {!previewMode && !creatingColumn && (
+              {!previewMode && !creatingColumn && canManageStages && (
                 <div className="flex-shrink-0 pr-3 self-start pt-1">
                   <button
                     onClick={createColumnInstantly}
@@ -1169,10 +1200,12 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
               </div>
 
               { }
-              <CompletionDropZone
-                isOver={isOverCompletionZone}
-                isDragging={isDragging && !activeStage}
-              />
+              {canCompleteVideos && (
+                <CompletionDropZone
+                  isOver={isOverCompletionZone}
+                  isDragging={isDragging && !activeStage}
+                />
+              )}
 
               <DragOverlay
                 dropAnimation={isOverCompletionZone ? null : {
