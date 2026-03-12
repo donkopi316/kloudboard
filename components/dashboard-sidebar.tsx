@@ -272,10 +272,10 @@ export function DashboardSidebar({
     // Prefetch key routes so first navigation feels instant
     const routesToPrefetch = [
       "/dashboard",
-      "/dashboard/chat",
-      "/dashboard/board",
-      "/dashboard/calendar",
-      "/dashboard/drive",
+      "/chat",
+      "/board",
+      "/calendar",
+      currentProjectId ? `/projects/${currentProjectId}/drive` : "/drive",
       "/economy",
     ];
     routesToPrefetch.forEach((path) => {
