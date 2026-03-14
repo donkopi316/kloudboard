@@ -12,23 +12,63 @@ try {
 
 // Standalone: copy public and .next/static into .next/standalone for deployment
 const standalone = path.join(root, ".next", "standalone");
-if (!fs.existsSync(standalone)) process.exit(0);
+if (!fs.existsSync(standalone)) {
+  console.log("[standalone-postbuild] .next/standalone not found, skipping.");
+  process.exit(0);
+}
 
-// Next.js may emit the app nested under a path (e.g. .next/standalone/Documents/.../app).
-// Amplify expects server.js and server trace files at artifact root. Flatten if nested.
+// Find the app dir under standalone: must have server.js AND .next/server (excludes node_modules/next/...)
 function findNestedApp(dir) {
   const entries = fs.readdirSync(dir, { withFileTypes: true });
   for (const e of entries) {
     if (!e.isDirectory()) continue;
     const sub = path.join(dir, e.name);
-    if (fs.existsSync(path.join(sub, "server.js"))) return sub;
-    const deep = findNestedApp(sub);
-    if (deep) return deep;
+    const hasServerJs = fs.existsSync(path.join(sub, "server.js"));
+    const hasNextServer = fs.existsSync(path.join(sub, ".next", "server"));
+    if (hasServerJs && hasNextServer) return sub;
+    if (e.name !== "node_modules" && !e.name.startsWith(".")) {
+      const deep = findNestedApp(sub);
+      if (deep) return deep;
+    }
   }
   return null;
 }
+
+// Find file/dir under dir (breadth-first). Skip node_modules and hidden dirs.
+function findInTree(dir, name) {
+  const queue = [dir];
+  while (queue.length) {
+    const current = queue.shift();
+    const entries = fs.readdirSync(current, { withFileTypes: true });
+    for (const e of entries) {
+      const full = path.join(current, e.name);
+      if (e.name === name) return full;
+      if (e.isDirectory() && !e.name.startsWith(".") && e.name !== "node_modules")
+        queue.push(full);
+    }
+  }
+  return null;
+}
+
+// Find .next/server under standalone (Next server trace output)
+function findNextServerDir(dir) {
+  const nextDir = path.join(dir, ".next");
+  if (fs.existsSync(nextDir)) {
+    const s = path.join(nextDir, "server");
+    if (fs.existsSync(s) && fs.statSync(s).isDirectory()) return s;
+  }
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  for (const e of entries) {
+    if (!e.isDirectory() || e.name.startsWith(".") || e.name === "node_modules") continue;
+    const found = findNextServerDir(path.join(dir, e.name));
+    if (found) return found;
+  }
+  return null;
+}
+
 const nestedApp = findNestedApp(standalone);
 if (nestedApp) {
+  console.log("[standalone-postbuild] Flattening nested app from:", path.relative(root, nestedApp));
   const moveToRoot = (name) => {
     const src = path.join(nestedApp, name);
     const dest = path.join(standalone, name);
@@ -57,7 +97,6 @@ if (nestedApp) {
   mergeDir(".next");
   moveToRoot("node_modules");
   fs.rmSync(nestedApp, { recursive: true, force: true });
-  // Remove leftover empty parent dirs (e.g. Documents/Workspace/kloud-new)
   let dir = path.dirname(nestedApp);
   while (dir !== standalone && fs.existsSync(dir)) {
     try {
@@ -68,6 +107,25 @@ if (nestedApp) {
     } catch (_) {
       break;
     }
+  }
+}
+
+// Fallback: ensure server.js and .next/server exist at artifact root (Amplify checks for "server trace files")
+if (!fs.existsSync(path.join(standalone, "server.js"))) {
+  const serverJs = findInTree(standalone, "server.js");
+  if (serverJs && fs.statSync(serverJs).isFile()) {
+    console.log("[standalone-postbuild] Copying server.js from:", path.relative(root, serverJs));
+    fs.copyFileSync(serverJs, path.join(standalone, "server.js"));
+  }
+}
+const standaloneNext = path.join(standalone, ".next");
+const serverDir = path.join(standaloneNext, "server");
+if (!fs.existsSync(serverDir)) {
+  const foundServer = findNextServerDir(standalone);
+  if (foundServer) {
+    console.log("[standalone-postbuild] Copying .next/server from:", path.relative(root, foundServer));
+    fs.mkdirSync(standaloneNext, { recursive: true });
+    fs.cpSync(foundServer, serverDir, { recursive: true });
   }
 }
 
