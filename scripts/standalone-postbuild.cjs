@@ -179,11 +179,18 @@ if (!hasServerJs || !hasServerDir) {
 console.log("[standalone-postbuild] OK: server.js and .next/server present at artifact root.");
 
 // With baseDirectory: .next, artifact must stay under Amplify's ~230MB limit.
-// Keep standalone/ (132MB). Amplify checks for "server trace files" at .next/server; the real
-// .next/server is 143MB and would exceed the limit. Symlinks are not preserved in Amplify's artifact.
-// So we create a minimal .next/server with manifest files + placeholder dirs so validation passes.
+// Keep standalone/ (132MB). Amplify checks for "server trace files" in .next — that can mean
+// .next/server and/or the Node File Trace .nft.json files. We keep .nft.json and build a minimal
+// .next/server (manifests + placeholder dirs); symlinks are not preserved in the artifact.
 const nextDir = path.join(root, ".next");
-const keepInNext = ["standalone", "BUILD_ID", "required-server-files.json", "required-server-files.js"];
+const keepInNext = [
+  "standalone",
+  "BUILD_ID",
+  "required-server-files.json",
+  "required-server-files.js",
+  "next-server.js.nft.json",
+  "next-minimal-server.js.nft.json",
+];
 const serverSource = path.join(nextDir, "standalone", ".next", "server");
 try {
   const entries = fs.readdirSync(nextDir, { withFileTypes: true });
