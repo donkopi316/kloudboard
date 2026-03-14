@@ -31,26 +31,26 @@ export async function generateMetadata({
 
   if (!template) {
     return {
-      title: "Template Not Found | kloudboard",
+      title: "Template Not Found | Kloudboard",
     };
   }
 
   return {
-    title: `${template.name} | kloudboard Template`,
+    title: `${template.name} | Kloudboard Template`,
     description:
-      template.description || `Use the ${template.name} board template on kloudboard.`,
+      template.description || `Use the ${template.name} board template on Kloudboard.`,
     openGraph: {
-      title: `${template.name} | kloudboard Template`,
+      title: `${template.name} | Kloudboard Template`,
       description:
-        template.description || `Use the ${template.name} board template on kloudboard.`,
+        template.description || `Use the ${template.name} board template on Kloudboard.`,
       type: "website",
       ...(template.thumbnail_url ? { images: [template.thumbnail_url] } : {}),
     },
     twitter: {
       card: "summary_large_image",
-      title: `${template.name} | kloudboard Template`,
+      title: `${template.name} | Kloudboard Template`,
       description:
-        template.description || `Use the ${template.name} board template on kloudboard.`,
+        template.description || `Use the ${template.name} board template on Kloudboard.`,
     },
   };
 }
@@ -60,12 +60,11 @@ export default async function Page({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ via?: string; ref?: string }>;
+  searchParams: Promise<{ ref?: string }>;
 }) {
   const { slug } = await params;
-  const { via, ref } = await searchParams;
-  const refCode = via || ref;
+  const { ref } = await searchParams;
   const template = await fetchTemplate(slug);
 
-  return <PublicTemplatePage template={template} slug={slug} refCode={refCode} />;
+  return <PublicTemplatePage template={template} slug={slug} refCode={ref} />;
 }

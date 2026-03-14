@@ -13,13 +13,25 @@ import {
   sanitizeEconomyPermissions,
 } from "@/lib/permissions";
 import { fromDbPermissions } from "@/lib/permissions/legacy-compat";
+import { normalizeChannelPermissions } from "@/lib/permissions/chat-channel-permissions";
 import { useAuth } from "@/contexts/auth-context";
+import { getAccessToken } from "@/lib/utils/token";
 
 const CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes
-const permissionsCache = new Map<
+type CachedPerms = {
+  permissions: UserProjectPermissions | null;
+  jsonbPermissions: Partial<Permissions> | null;
+  channelPermissions: Record<string, Record<string, boolean>> | null;
+  ts: number;
+};
+const permissionsCache = new Map<string, CachedPerms>();
+
+// Track in-flight permission requests so multiple callers share a single network roundtrip
+const inFlightPermissions = new Map<
   string,
-  { permissions: UserProjectPermissions | null; jsonbPermissions: Partial<Permissions> | null; ts: number }
+  Promise<{ permissions: UserProjectPermissions | null; jsonbPermissions: Partial<Permissions> | null; channelPermissions: Record<string, Record<string, boolean>> | null }>
 >();
+
 function cacheKey(projectId: string, userId: string) {
   return `${projectId}:${userId}`;
 }
@@ -54,6 +66,7 @@ export interface UseProjectPermissionsResult {
 export function useProjectPermissions(projectId: string | null): UseProjectPermissionsResult {
   const [permissions, setPermissions] = useState<UserProjectPermissions | null>(null);
   const [jsonbPermissions, setJsonbPermissions] = useState<Partial<Permissions> | null>(null);
+  const [channelPermissions, setChannelPermissions] = useState<Record<string, Record<string, boolean>> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const supabase = createClient();
@@ -72,97 +85,163 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
       return;
     }
 
-    const key = cacheKey(projectId, userId);
-    const cached = !forceRefresh && permissionsCache.get(key);
-    if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
-      setPermissions(cached.permissions);
-      setJsonbPermissions(cached.jsonbPermissions);
-      setError(null);
-      setLoading(false);
-      return;
-    }
-
     try {
       setLoading(true);
       setError(null);
 
-      const [rpcResult, memberResult, apiResult] = await Promise.all([
-        supabase.rpc("get_user_project_permissions", {
-          p_project_id: projectId,
-          p_user_id: userId,
-        }),
-        supabase
-          .from("project_members")
-          .select("permissions, role_tier")
-          .eq("project_id", projectId)
-          .eq("user_id", userId)
-          .maybeSingle(),
-        (async () => {
-          try {
-            const { data: session } = await supabase.auth.getSession();
-            const token = session?.session?.access_token;
-            const res = await fetch(`/api/projects/${projectId}/member-permissions`, {
-              credentials: "include",
-              headers: token ? { Authorization: `Bearer ${token}` } : {},
-            });
-            if (!res.ok) return null;
-            const json = await res.json();
-            return json as { isOwner?: boolean; permissions?: Record<string, boolean> | null };
-          } catch {
-            return null;
-          }
-        })(),
-      ]);
+      const key = cacheKey(projectId, userId);
 
-      const { data: rpcData, error: permError } = rpcResult;
-      const { data: memberData, error: memberError } = memberResult;
-
-      // When RPC fails (e.g., user not in project, RLS blocks), use project_members and API as fallbacks
-      if (permError && !memberData && !apiResult) {
-        const msg = permError?.message ?? permError?.code ?? "Unknown";
-        console.warn("Permissions RPC failed, no fallback data:", msg);
-        setError("Failed to fetch permissions");
+      // Serve from TTL cache when available
+      const cached = !forceRefresh && permissionsCache.get(key);
+      if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+        setPermissions(cached.permissions);
+        setJsonbPermissions(cached.jsonbPermissions);
+        setChannelPermissions(cached.channelPermissions ?? null);
+        setError(null);
         setLoading(false);
         return;
       }
 
-      const data = permError ? null : rpcData;
-      if (data && data.length > 0) {
-        setPermissions(data[0]);
-      } else {
-        setPermissions(null);
+      // Reuse an in-flight request when possible so we don't spam the API
+      let promise = inFlightPermissions.get(key);
+      if (!promise || forceRefresh) {
+        const loadPromise = (async () => {
+          try {
+            const [rpcResult, memberResult, apiResult] = await Promise.all([
+              supabase.rpc("get_user_project_permissions", {
+                p_project_id: projectId,
+                p_user_id: userId,
+              }),
+              supabase
+                .from("project_members")
+                .select("permissions, role_tier")
+                .eq("project_id", projectId)
+                .eq("user_id", userId)
+                .maybeSingle(),
+              (async () => {
+                try {
+                  // Use app token first (set by auth context); fallback to Supabase session so API receives a valid Bearer token
+                  const appToken = getAccessToken();
+                  const { data: session } = await supabase.auth.getSession();
+                  const sessionToken = session?.session?.access_token;
+                  const token = appToken ?? sessionToken;
+                  const res = await fetch(`/api/projects/${projectId}/member-permissions`, {
+                    credentials: "include",
+                    headers: token ? { Authorization: `Bearer ${token}` } : {},
+                  });
+                  if (!res.ok) return null;
+                  const json = await res.json();
+                  return json as { isOwner?: boolean; permissions?: Record<string, boolean> | null };
+                } catch {
+                  return null;
+                }
+              })(),
+            ]);
+
+            const { data: rpcData, error: permError } = rpcResult;
+            const { data: memberData, error: memberError } = memberResult;
+
+            // When RPC fails (e.g., user not in project, RLS blocks), use project_members and API as fallbacks
+            if (permError && !memberData && !apiResult) {
+              const msg = permError?.message ?? permError?.code ?? "Unknown";
+              console.warn("Permissions RPC failed, no fallback data:", msg);
+              throw new Error(msg || "Failed to fetch permissions");
+            }
+
+            const data = permError ? null : rpcData;
+            const selectedPermissions = data && data.length > 0 ? (data[0] as UserProjectPermissions) : null;
+
+            const apiPermissions = apiResult?.permissions;
+            const memberPerms = memberData?.permissions;
+            const hasApiPerms =
+              apiPermissions != null &&
+              typeof apiPermissions === "object" &&
+              Object.keys(apiPermissions).length > 0;
+            const hasMemberPerms =
+              !memberError &&
+              memberData &&
+              memberPerms != null &&
+              typeof memberPerms === "object" &&
+              Object.keys(memberPerms).length > 0;
+
+            const tierFromMember = memberData?.role_tier as RoleTier | undefined;
+            const tierFromRpc =
+              data?.[0] != null ? (data[0] as { role_tier?: string }).role_tier : undefined;
+            const effectiveTier = (tierFromMember ?? tierFromRpc ?? "freelancer") as RoleTier;
+            const effectiveTierStr = effectiveTier as unknown as string;
+            const isFreelancerTier = effectiveTierStr === "freelancer";
+            const isGuestTier = effectiveTierStr === "guest";
+
+            let resolvedJsonb: Partial<Permissions> | null;
+            if (hasApiPerms) {
+              resolvedJsonb = toResolvedPerms(apiPermissions as Record<string, unknown>);
+            } else if (hasMemberPerms) {
+              resolvedJsonb = toResolvedPerms(memberPerms as Record<string, unknown>);
+            } else {
+              resolvedJsonb =
+                effectiveTier !== "owner"
+                  ? (getDefaultPermissions(effectiveTier) as Partial<Permissions>)
+                  : null;
+            }
+
+            // Freelancer/guest must never have Economy access; sanitize so stale DB values don't grant it
+            if ((isFreelancerTier || isGuestTier) && resolvedJsonb != null) {
+              resolvedJsonb = sanitizeEconomyPermissions(resolvedJsonb);
+            }
+
+            // Freelancers always get dashboard home access so they land on the freelancer dashboard, not chat
+            if (isFreelancerTier && resolvedJsonb != null) {
+              resolvedJsonb = {
+                ...resolvedJsonb,
+                page_dashboard: true,
+                dashboard_view_stats: true,
+                dashboard_view_inbox: true,
+                dashboard_view_platforms: true,
+                dashboard_refresh_stats: true,
+              };
+            }
+
+            // Extract and normalize per-channel overrides (from member modal) so chat can enforce them
+            const rawPerms = hasApiPerms ? (apiPermissions as Record<string, unknown>) : hasMemberPerms ? (memberPerms as Record<string, unknown>) : null;
+            const channelPermsRaw = rawPerms && typeof rawPerms === "object" && "channel_permissions" in rawPerms
+              ? (rawPerms as { channel_permissions?: Record<string, Record<string, boolean>> }).channel_permissions
+              : undefined;
+            const channelPerms = channelPermsRaw && typeof channelPermsRaw === "object" && Object.keys(channelPermsRaw).length > 0
+              ? normalizeChannelPermissions(channelPermsRaw)
+              : null;
+
+            const result = {
+              permissions: selectedPermissions,
+              jsonbPermissions: resolvedJsonb,
+              channelPermissions: channelPerms,
+            };
+
+            permissionsCache.set(key, {
+              ...result,
+              ts: Date.now(),
+            });
+
+            return result;
+          } finally {
+            // Ensure we always clear the in-flight entry even on error
+            if (!forceRefresh) {
+              inFlightPermissions.delete(key);
+            } else {
+              inFlightPermissions.delete(key);
+            }
+          }
+        })();
+
+        inFlightPermissions.set(key, loadPromise);
+        promise = loadPromise;
       }
 
-      const apiPermissions = apiResult?.permissions;
-      const memberPerms = memberData?.permissions;
-      const hasApiPerms = apiPermissions != null && typeof apiPermissions === "object" && Object.keys(apiPermissions).length > 0;
-      const hasMemberPerms = !memberError && memberData && memberPerms != null && typeof memberPerms === "object" && Object.keys(memberPerms).length > 0;
+      const result = await promise;
 
-      const tierFromMember = memberData?.role_tier as RoleTier | undefined;
-      const tierFromRpc = data?.[0] != null ? (data[0] as { role_tier?: string }).role_tier : undefined;
-      const effectiveTier = (tierFromMember ?? tierFromRpc ?? "member") as RoleTier;
-
-      let resolvedJsonb: Partial<Permissions> | null;
-      if (hasApiPerms) {
-        resolvedJsonb = toResolvedPerms(apiPermissions as Record<string, unknown>);
-      } else if (hasMemberPerms) {
-        resolvedJsonb = toResolvedPerms(memberPerms as Record<string, unknown>);
-      } else {
-        resolvedJsonb = effectiveTier !== "owner" ? (getDefaultPermissions(effectiveTier) as Partial<Permissions>) : null;
-      }
-
-      // Guest must never have Economy access; sanitize so stale DB values don't grant it
-      if (effectiveTier === "guest" && resolvedJsonb != null) {
-        resolvedJsonb = sanitizeEconomyPermissions(resolvedJsonb);
-      }
-
-      setJsonbPermissions(resolvedJsonb);
-      permissionsCache.set(key, {
-        permissions: data?.[0] ?? null,
-        jsonbPermissions: resolvedJsonb,
-        ts: Date.now(),
-      });
-
+      setPermissions(result.permissions);
+      setJsonbPermissions(result.jsonbPermissions);
+      setChannelPermissions(result.channelPermissions ?? null);
+      setError(null);
       setLoading(false);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

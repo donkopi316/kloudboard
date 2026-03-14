@@ -3,6 +3,7 @@
 export const dynamic = "force-dynamic";
 
 import { useEffect, useState, useMemo, useCallback } from "react";
+import NextDynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
@@ -22,9 +23,20 @@ import {
   MoreHorizontal,
   Percent,
   Ban,
+  Loader2,
 } from "lucide-react";
 import Link from "next/link";
 import { useToast } from "@/hooks/use-toast";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { IncomeModal } from "@/components/income-modal";
 import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
 import { useAuth } from "@/contexts/auth-context";
@@ -47,18 +59,10 @@ import {
 import { RevenueShareModal } from "@/components/economy/revenue-share-modal";
 import { CancelRecurringModal } from "@/components/economy/cancel-recurring-modal";
 import { expandRecurring, type WithVirtualMeta } from "@/lib/economy/recurring";
-import { fetchRevenueShareRules, updateRevenueShareRule } from "@/lib/economy/revenue-share";
+import { fetchRevenueShareRules, updateRevenueShareRule, applyRevenueShareRulesToExistingIncome } from "@/lib/economy/revenue-share";
 import type { RevenueShareRule } from "@/lib/types/revenue-share.types";
 import { apiFetch } from "@/lib/api-client";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-} from "recharts";
+import { IncomeChart } from "@/components/economy/income-chart";
 
 interface Income {
   id: string;
@@ -129,6 +133,7 @@ export default function IncomePage() {
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedIncome, setSelectedIncome] = useState<Income | null>(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [filterCategory, setFilterCategory] = useState<string | null>(null);
   const [filterRecurring, setFilterRecurring] = useState<"all" | "recurring" | "one_time">("all");
   const [filterYear, setFilterYear] = useState<string | null>(null);
@@ -140,6 +145,7 @@ export default function IncomePage() {
   const [teamMembers, setTeamMembers] = useState<Array<{ user_id: string; email: string; full_name: string | null }>>([]);
   const [cancelTarget, setCancelTarget] = useState<Income | null>(null);
   const [expandedRecurringIds, setExpandedRecurringIds] = useState<Set<string>>(new Set());
+  const [applyingRevenueShare, setApplyingRevenueShare] = useState(false);
   const toggleRecurringExpand = useCallback((parentId: string) => {
     setExpandedRecurringIds(prev => {
       const next = new Set(prev);
@@ -288,6 +294,40 @@ export default function IncomePage() {
     ? ((thisMonthTotal - lastMonthTotal) / lastMonthTotal) * 100
     : thisMonthTotal > 0 ? 100 : 0;
 
+  const handleApplyRevenueShareToExisting = useCallback(async () => {
+    if (!currentProjectId || !authUser?.id) return;
+    setApplyingRevenueShare(true);
+    try {
+      const result = await applyRevenueShareRulesToExistingIncome(supabase, currentProjectId, authUser.id);
+      if (result.errors.length > 0 && result.created === 0) {
+        toast({
+          title: "Could not generate expenses",
+          description: result.errors[0] || "Check that revenue share rules exist and are enabled.",
+          variant: "destructive",
+        });
+      } else if (result.created > 0) {
+        toast({
+          title: "Expenses generated",
+          description: `Created ${result.created} expense(s) from ${result.applied} income entries. Check Economy / Expenses.`,
+        });
+        window.dispatchEvent(new CustomEvent("economyDataChanged"));
+      } else {
+        toast({
+          title: "No new expenses",
+          description: "All income already has revenue share expenses, or no rules match.",
+        });
+      }
+    } catch (e) {
+      toast({
+        title: "Error",
+        description: e instanceof Error ? e.message : "Failed to apply revenue shares.",
+        variant: "destructive",
+      });
+    } finally {
+      setApplyingRevenueShare(false);
+    }
+  }, [currentProjectId, authUser?.id, supabase, toast]);
+
   // Split into recurring groups and one-time items for table display
   type ExpandedIncome = WithVirtualMeta<Income>;
   const today = new Date().toISOString().split("T")[0];
@@ -419,12 +459,14 @@ export default function IncomePage() {
   }, [supabase, currentProjectId]);
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Delete this income entry?")) return;
     const { error } = await supabase.from("income").delete().eq("id", id);
     if (!error) {
       setIncome(income.filter(i => i.id !== id));
       toast({ title: "Income deleted" });
+    } else {
+      toast({ title: "Error", description: "Failed to delete income entry.", variant: "destructive" });
     }
+    setDeleteConfirmId(null);
   };
 
   const handleCancelRecurring = async (effectiveDate: string) => {
@@ -527,10 +569,19 @@ export default function IncomePage() {
                 ) : (
                   <div className="py-1 max-h-56 overflow-y-auto">
                     {revenueShareRules.map((rule) => (
-                      <button
+                      <div
                         key={rule.id}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-gray-50 transition-colors text-left"
+                        role="button"
+                        tabIndex={0}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-gray-50 transition-colors text-left cursor-pointer"
                         onClick={() => { setSelectedRule(rule); setRevenueShareModalOpen(true); }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setSelectedRule(rule);
+                            setRevenueShareModalOpen(true);
+                          }
+                        }}
                       >
                         <Checkbox
                           checked={rule.is_enabled}
@@ -553,10 +604,25 @@ export default function IncomePage() {
                         <span className="text-[10px] font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded-full shrink-0">
                           {rule.percentage}%
                         </span>
-                      </button>
+                      </div>
                     ))}
                   </div>
                 )}
+                <div className="border-t border-gray-100 px-3 py-2.5">
+                  <button
+                    type="button"
+                    className="w-full flex items-center justify-center gap-2 h-8 rounded-lg text-xs font-medium bg-gray-100 hover:bg-gray-200 text-gray-700 disabled:opacity-50"
+                    onClick={() => handleApplyRevenueShareToExisting()}
+                    disabled={applyingRevenueShare || revenueShareRules.filter(r => r.is_enabled).length === 0}
+                  >
+                    {applyingRevenueShare ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    )}
+                    {applyingRevenueShare ? "Generating…" : "Generate expenses from existing income"}
+                  </button>
+                </div>
               </PopoverContent>
             </Popover>
             <Button
@@ -660,11 +726,10 @@ export default function IncomePage() {
                     <button
                       key={opt.key}
                       onClick={() => setFilterRecurring(opt.key)}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
-                        filterRecurring === opt.key
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${filterRecurring === opt.key
                           ? "bg-white text-gray-900 shadow-sm"
                           : "text-gray-400 hover:text-gray-600"
-                      }`}
+                        }`}
                     >
                       {opt.label}
                     </button>
@@ -716,37 +781,7 @@ export default function IncomePage() {
 
                 {/* Chart */}
                 <div className="px-6 py-5">
-                  <ResponsiveContainer width="100%" height={180}>
-                    <BarChart data={monthlyData} barSize={32}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
-                      <XAxis
-                        dataKey="label"
-                        axisLine={false}
-                        tickLine={false}
-                        tick={{ fontSize: 11, fill: "#9ca3af" }}
-                      />
-                      <YAxis
-                        axisLine={false}
-                        tickLine={false}
-                        tick={{ fontSize: 11, fill: "#9ca3af" }}
-                        tickFormatter={(v) => v === 0 ? "0" : `$${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`}
-                        width={45}
-                      />
-                      <Tooltip
-                        cursor={{ fill: "rgba(0,0,0,0.03)" }}
-                        contentStyle={{
-                          backgroundColor: "#fff",
-                          border: "1px solid #e5e7eb",
-                          borderRadius: "10px",
-                          padding: "8px 12px",
-                          boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
-                          fontSize: "12px",
-                        }}
-                        formatter={(value: number | undefined) => [formatCurrency(value ?? 0), "Income"]}
-                      />
-                      <Bar dataKey="amount" fill="#2563EB" radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
+                  <IncomeChart data={monthlyData} />
                 </div>
               </div>
 
@@ -788,58 +823,181 @@ export default function IncomePage() {
 
                   {/* Rows */}
                   <div className="flex-1 min-h-0 overflow-y-auto">
-                  {/* Recurring Subscriptions */}
-                  {recurringGroups.length > 0 && (
-                    <div>
-                      <div className="px-5 pt-2 pb-1">
-                        <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">
-                          Subscriptions ({recurringGroups.length})
-                        </span>
-                      </div>
-                      {recurringGroups.map(({ parent, occurrences }) => {
-                        const isExpanded = expandedRecurringIds.has(parent.id);
-                        const category = categories.find(c => c.id === parent.category_id);
-                        const isCancelled = !!parent.recurring_cancelled_at;
-                        const selected = isSelected(parent.id);
-                        const totalAmount = occurrences.reduce((s, o) => s + o.amount, 0);
-                        const latestDate = occurrences[occurrences.length - 1]?.date || parent.date;
+                    {/* Recurring Subscriptions */}
+                    {recurringGroups.length > 0 && (
+                      <div>
+                        <div className="px-5 pt-2 pb-1">
+                          <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">
+                            Subscriptions ({recurringGroups.length})
+                          </span>
+                        </div>
+                        {recurringGroups.map(({ parent, occurrences }) => {
+                          const isExpanded = expandedRecurringIds.has(parent.id);
+                          const category = categories.find(c => c.id === parent.category_id);
+                          const isCancelled = !!parent.recurring_cancelled_at;
+                          const selected = isSelected(parent.id);
+                          const totalAmount = occurrences.reduce((s, o) => s + o.amount, 0);
+                          const latestDate = occurrences[occurrences.length - 1]?.date || parent.date;
 
-                        return (
-                          <div key={parent.id}>
-                            {/* Parent row */}
+                          return (
+                            <div key={parent.id}>
+                              {/* Parent row */}
+                              <div
+                                className={`grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-3 hover:bg-gray-50/50 transition-colors border-b border-gray-50 cursor-pointer ${selected ? "bg-gray-50/50" : ""
+                                  }`}
+                                onClick={(e) => {
+                                  if (selectedCount > 0) {
+                                    toggleItem(parent.id, e);
+                                  } else {
+                                    toggleRecurringExpand(parent.id);
+                                  }
+                                }}
+                              >
+                                <div className="w-5" onClick={(e) => e.stopPropagation()}>
+                                  <Checkbox checked={selected} onCheckedChange={() => toggleItem(parent.id)} />
+                                </div>
+
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-2">
+                                    <ChevronRight className={`h-3 w-3 text-gray-400 transition-transform shrink-0 ${isExpanded ? "rotate-90" : ""}`} />
+                                    <p className="text-[13px] font-medium text-gray-900 truncate">{parent.name}</p>
+                                    {isCancelled ? (
+                                      <span className="text-[10px] font-medium text-red-500 bg-red-50 px-1.5 py-0.5 rounded-full flex-shrink-0 flex items-center gap-0.5">
+                                        <Ban className="h-2.5 w-2.5" />
+                                        Cancelled
+                                      </span>
+                                    ) : (
+                                      <span className="text-[10px] font-medium text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded-full flex-shrink-0">
+                                        {formatIntervalLabel(parent.recurring_interval || "monthly")} &middot; {occurrences.length} payments
+                                      </span>
+                                    )}
+                                  </div>
+                                  {parent.client_name && (
+                                    <p className="text-[11px] text-gray-400 mt-0.5 truncate pl-5">{parent.client_name}</p>
+                                  )}
+                                </div>
+
+                                <div className="w-24">
+                                  {category ? (
+                                    <span
+                                      className="text-[10px] font-medium px-1.5 py-0.5 rounded-full inline-block"
+                                      style={{ backgroundColor: `${category.color}15`, color: category.color }}
+                                    >
+                                      {category.name}
+                                    </span>
+                                  ) : (
+                                    <span className="text-[11px] text-gray-300">-</span>
+                                  )}
+                                </div>
+
+                                <p className="text-[13px] font-semibold text-gray-900 tabular-nums w-16 text-right">
+                                  {formatCurrency(parent.amount)}
+                                </p>
+
+                                <p className="text-[12px] text-gray-400 w-16 text-right tabular-nums">
+                                  {formatDate(latestDate)}
+                                </p>
+
+                                <div className="w-8" onClick={(e) => e.stopPropagation()}>
+                                  <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                      <Button variant="ghost" size="icon" className="h-7 w-7 text-gray-400 hover:text-gray-700">
+                                        <MoreHorizontal className="h-4 w-4" />
+                                      </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end" className="min-w-[140px]">
+                                      <DropdownMenuItem onClick={() => { setSelectedIncome(parent); setIsModalOpen(true); }}>
+                                        <Pencil className="h-4 w-4 mr-2" />
+                                        Edit
+                                      </DropdownMenuItem>
+                                      {!isCancelled && (
+                                        <DropdownMenuItem
+                                          className="text-red-600 focus:text-red-600"
+                                          onClick={() => setCancelTarget(parent)}
+                                        >
+                                          <Ban className="h-4 w-4 mr-2" />
+                                          Cancel Recurring
+                                        </DropdownMenuItem>
+                                      )}
+                                      {isCancelled && (
+                                        <DropdownMenuItem onClick={() => handleUndoCancel(parent.id)}>
+                                          <RefreshCw className="h-4 w-4 mr-2" />
+                                          Reactivate
+                                        </DropdownMenuItem>
+                                      )}
+                                      <DropdownMenuItem
+                                        className="text-red-600 focus:text-red-600"
+                                        onClick={() => handleDelete(parent.id)}
+                                      >
+                                        <Trash2 className="h-4 w-4 mr-2" />
+                                        Delete
+                                      </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                  </DropdownMenu>
+                                </div>
+                              </div>
+
+                              {/* Expanded occurrences */}
+                              {isExpanded && (
+                                <div className="bg-gray-50/50 border-b border-gray-100">
+                                  {occurrences.map((occ) => {
+                                    const isPaid = occ.date <= today;
+                                    return (
+                                      <div key={occ.id} className="flex items-center gap-4 pl-14 pr-5 py-2 text-xs">
+                                        <span className="text-gray-400 w-6 text-right tabular-nums">#{occ._occurrenceNumber}</span>
+                                        <span className="text-gray-600 w-24">{formatDate(occ.date)}</span>
+                                        <span className="text-gray-900 font-medium tabular-nums">{formatCurrency(occ.amount)}</span>
+                                        <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full ${isPaid ? "bg-emerald-50 text-emerald-600" : "bg-gray-100 text-gray-500"
+                                          }`}>
+                                          {isPaid ? "Paid" : "Upcoming"}
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
+                                  <div className="flex items-center gap-4 pl-14 pr-5 py-2 text-xs border-t border-gray-100">
+                                    <span className="text-gray-400 w-6" />
+                                    <span className="text-gray-500 font-medium w-24">Total</span>
+                                    <span className="text-gray-900 font-semibold tabular-nums">{formatCurrency(totalAmount)}</span>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* One-time payments by month */}
+                    {oneTimeByMonth.map((group, groupIndex) => (
+                      <div key={group.key}>
+                        <div className={`px-5 pb-1 ${(groupIndex > 0 || recurringGroups.length > 0) ? "pt-3" : "pt-2"}`}>
+                          <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">{group.label}</span>
+                        </div>
+                        {group.items.map((item) => {
+                          const category = categories.find(c => c.id === item.category_id);
+                          const selected = isSelected(item.id);
+                          return (
                             <div
-                              className={`grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-3 hover:bg-gray-50/50 transition-colors border-b border-gray-50 cursor-pointer ${
-                                selected ? "bg-gray-50/50" : ""
-                              }`}
+                              key={item.id}
+                              className={`grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-3 hover:bg-gray-50/50 transition-colors border-b border-gray-50 last:border-b-0 cursor-pointer ${selected ? "bg-gray-50/50" : ""
+                                }`}
                               onClick={(e) => {
                                 if (selectedCount > 0) {
-                                  toggleItem(parent.id, e);
+                                  toggleItem(item.id, e);
                                 } else {
-                                  toggleRecurringExpand(parent.id);
+                                  setSelectedIncome(item);
+                                  setIsModalOpen(true);
                                 }
                               }}
                             >
                               <div className="w-5" onClick={(e) => e.stopPropagation()}>
-                                <Checkbox checked={selected} onCheckedChange={() => toggleItem(parent.id)} />
+                                <Checkbox checked={selected} onCheckedChange={() => toggleItem(item.id)} />
                               </div>
 
                               <div className="min-w-0">
-                                <div className="flex items-center gap-2">
-                                  <ChevronRight className={`h-3 w-3 text-gray-400 transition-transform shrink-0 ${isExpanded ? "rotate-90" : ""}`} />
-                                  <p className="text-[13px] font-medium text-gray-900 truncate">{parent.name}</p>
-                                  {isCancelled ? (
-                                    <span className="text-[10px] font-medium text-red-500 bg-red-50 px-1.5 py-0.5 rounded-full flex-shrink-0 flex items-center gap-0.5">
-                                      <Ban className="h-2.5 w-2.5" />
-                                      Cancelled
-                                    </span>
-                                  ) : (
-                                    <span className="text-[10px] font-medium text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded-full flex-shrink-0">
-                                      {formatIntervalLabel(parent.recurring_interval || "monthly")} &middot; {occurrences.length} payments
-                                    </span>
-                                  )}
-                                </div>
-                                {parent.client_name && (
-                                  <p className="text-[11px] text-gray-400 mt-0.5 truncate pl-5">{parent.client_name}</p>
+                                <p className="text-[13px] font-medium text-gray-900 truncate">{item.name}</p>
+                                {item.client_name && (
+                                  <p className="text-[11px] text-gray-400 mt-0.5 truncate">{item.client_name}</p>
                                 )}
                               </div>
 
@@ -857,43 +1015,32 @@ export default function IncomePage() {
                               </div>
 
                               <p className="text-[13px] font-semibold text-gray-900 tabular-nums w-16 text-right">
-                                {formatCurrency(parent.amount)}
+                                {formatCurrency(item.amount)}
                               </p>
 
                               <p className="text-[12px] text-gray-400 w-16 text-right tabular-nums">
-                                {formatDate(latestDate)}
+                                {formatDate(item.date)}
                               </p>
 
                               <div className="w-8" onClick={(e) => e.stopPropagation()}>
                                 <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
-                                    <Button variant="ghost" size="icon" className="h-7 w-7 text-gray-400 hover:text-gray-700">
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-7 w-7 text-gray-400 hover:text-gray-700"
+                                    >
                                       <MoreHorizontal className="h-4 w-4" />
                                     </Button>
                                   </DropdownMenuTrigger>
                                   <DropdownMenuContent align="end" className="min-w-[140px]">
-                                    <DropdownMenuItem onClick={() => { setSelectedIncome(parent); setIsModalOpen(true); }}>
+                                    <DropdownMenuItem onClick={() => { setSelectedIncome(item); setIsModalOpen(true); }}>
                                       <Pencil className="h-4 w-4 mr-2" />
                                       Edit
                                     </DropdownMenuItem>
-                                    {!isCancelled && (
-                                      <DropdownMenuItem
-                                        className="text-red-600 focus:text-red-600"
-                                        onClick={() => setCancelTarget(parent)}
-                                      >
-                                        <Ban className="h-4 w-4 mr-2" />
-                                        Cancel Recurring
-                                      </DropdownMenuItem>
-                                    )}
-                                    {isCancelled && (
-                                      <DropdownMenuItem onClick={() => handleUndoCancel(parent.id)}>
-                                        <RefreshCw className="h-4 w-4 mr-2" />
-                                        Reactivate
-                                      </DropdownMenuItem>
-                                    )}
                                     <DropdownMenuItem
                                       className="text-red-600 focus:text-red-600"
-                                      onClick={() => handleDelete(parent.id)}
+                                      onClick={() => setDeleteConfirmId(item.id)}
                                     >
                                       <Trash2 className="h-4 w-4 mr-2" />
                                       Delete
@@ -902,121 +1049,10 @@ export default function IncomePage() {
                                 </DropdownMenu>
                               </div>
                             </div>
-
-                            {/* Expanded occurrences */}
-                            {isExpanded && (
-                              <div className="bg-gray-50/50 border-b border-gray-100">
-                                {occurrences.map((occ) => {
-                                  const isPaid = occ.date <= today;
-                                  return (
-                                    <div key={occ.id} className="flex items-center gap-4 pl-14 pr-5 py-2 text-xs">
-                                      <span className="text-gray-400 w-6 text-right tabular-nums">#{occ._occurrenceNumber}</span>
-                                      <span className="text-gray-600 w-24">{formatDate(occ.date)}</span>
-                                      <span className="text-gray-900 font-medium tabular-nums">{formatCurrency(occ.amount)}</span>
-                                      <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full ${
-                                        isPaid ? "bg-emerald-50 text-emerald-600" : "bg-gray-100 text-gray-500"
-                                      }`}>
-                                        {isPaid ? "Paid" : "Upcoming"}
-                                      </span>
-                                    </div>
-                                  );
-                                })}
-                                <div className="flex items-center gap-4 pl-14 pr-5 py-2 text-xs border-t border-gray-100">
-                                  <span className="text-gray-400 w-6" />
-                                  <span className="text-gray-500 font-medium w-24">Total</span>
-                                  <span className="text-gray-900 font-semibold tabular-nums">{formatCurrency(totalAmount)}</span>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* One-time payments by month */}
-                  {oneTimeByMonth.map((group, groupIndex) => (
-                    <div key={group.key}>
-                      <div className={`px-5 pb-1 ${(groupIndex > 0 || recurringGroups.length > 0) ? "pt-3" : "pt-2"}`}>
-                        <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">{group.label}</span>
+                          );
+                        })}
                       </div>
-                      {group.items.map((item) => {
-                        const category = categories.find(c => c.id === item.category_id);
-                        const selected = isSelected(item.id);
-                        return (
-                          <div
-                            key={item.id}
-                            className={`grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-3 hover:bg-gray-50/50 transition-colors border-b border-gray-50 last:border-b-0 cursor-pointer ${
-                              selected ? "bg-gray-50/50" : ""
-                            }`}
-                            onClick={(e) => {
-                              if (selectedCount > 0) {
-                                toggleItem(item.id, e);
-                              } else {
-                                setSelectedIncome(item);
-                                setIsModalOpen(true);
-                              }
-                            }}
-                          >
-                            <div className="w-5" onClick={(e) => e.stopPropagation()}>
-                              <Checkbox checked={selected} onCheckedChange={() => toggleItem(item.id)} />
-                            </div>
-
-                            <div className="min-w-0">
-                              <p className="text-[13px] font-medium text-gray-900 truncate">{item.name}</p>
-                              {item.client_name && (
-                                <p className="text-[11px] text-gray-400 mt-0.5 truncate">{item.client_name}</p>
-                              )}
-                            </div>
-
-                            <div className="w-24">
-                              {category ? (
-                                <span
-                                  className="text-[10px] font-medium px-1.5 py-0.5 rounded-full inline-block"
-                                  style={{ backgroundColor: `${category.color}15`, color: category.color }}
-                                >
-                                  {category.name}
-                                </span>
-                              ) : (
-                                <span className="text-[11px] text-gray-300">-</span>
-                              )}
-                            </div>
-
-                            <p className="text-[13px] font-semibold text-gray-900 tabular-nums w-16 text-right">
-                              {formatCurrency(item.amount)}
-                            </p>
-
-                            <p className="text-[12px] text-gray-400 w-16 text-right tabular-nums">
-                              {formatDate(item.date)}
-                            </p>
-
-                            <div className="w-8" onClick={(e) => e.stopPropagation()}>
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button variant="ghost" size="icon" className="h-7 w-7 text-gray-400 hover:text-gray-700">
-                                    <MoreHorizontal className="h-4 w-4" />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="min-w-[140px]">
-                                  <DropdownMenuItem onClick={() => { setSelectedIncome(item); setIsModalOpen(true); }}>
-                                    <Pencil className="h-4 w-4 mr-2" />
-                                    Edit
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem
-                                    className="text-red-600 focus:text-red-600"
-                                    onClick={() => handleDelete(item.id)}
-                                  >
-                                    <Trash2 className="h-4 w-4 mr-2" />
-                                    Delete
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ))}
+                    ))}
                   </div>
                 </div>
               )}
@@ -1063,6 +1099,26 @@ export default function IncomePage() {
           onClearSelection={clearSelection}
           formatCurrency={formatCurrency}
         />
+
+        <AlertDialog open={!!deleteConfirmId} onOpenChange={(open) => { if (!open) setDeleteConfirmId(null); }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete income entry</AlertDialogTitle>
+              <AlertDialogDescription>
+                Are you sure you want to delete this income entry? This action cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-red-600 hover:bg-red-700 text-white"
+                onClick={() => deleteConfirmId && handleDelete(deleteConfirmId)}
+              >
+                Delete
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </PageContent>
     </PageLayout>
   );

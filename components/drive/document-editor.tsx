@@ -31,6 +31,7 @@ import { EditorSideActions } from "@/components/drive/editor-side-actions";
 import { EmojiReactionIndicators } from "@/components/drive/emoji-reaction-indicators";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
+import { getSafeSession } from "@/lib/supabase/client";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -511,7 +512,7 @@ export function DocumentEditor({
         clearTimeout(saveTimeoutRef.current);
       }
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const uploadImage = useCallback(
@@ -534,23 +535,47 @@ export function DocumentEditor({
         return null;
       }
 
+      if (!documentId) {
+        toast({
+          title: "Save document first",
+          description: "Please save the document before adding images.",
+          variant: "destructive",
+        });
+        return null;
+      }
+
+      const session = await getSafeSession();
+      if (!session?.access_token) {
+        toast({
+          title: "Not signed in",
+          description: "Please sign in to upload images.",
+          variant: "destructive",
+        });
+        return null;
+      }
+
       const formData = new FormData();
       formData.append("file", file);
 
-      const response = await fetch("/api/documents/images", {
+      const urlWithQuery = `/api/documents/images?documentId=${encodeURIComponent(documentId)}`;
+      const response = await fetch(urlWithQuery, {
         method: "POST",
         body: formData,
+        credentials: "include",
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
       });
 
       if (!response.ok) {
-        const error = await response.json();
+        const error = await response.json().catch(() => ({}));
         throw new Error(error.error || "Upload failed");
       }
 
       const { url } = await response.json();
       return url;
     },
-    [toast],
+    [toast, documentId],
   );
 
   useEffect(() => {
@@ -763,372 +788,372 @@ export function DocumentEditor({
       {/* Toolbar wrapper for correct JSX structure */}
       {!readOnly && (
       <div className="bg-[#f8f9fa] px-3 py-1.5">
-      <div className="bg-white rounded-full px-2.5 py-0.5 flex flex-wrap items-center gap-0.5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] border border-black/[0.06]">
-        <ToolbarButton
-          onClick={() => editor.chain().focus().undo().run()}
-          disabled={!editor.can().undo()}
-          title="Undo (Ctrl+Z)"
-        >
-          <Undo className="size-4" />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => editor.chain().focus().redo().run()}
-          disabled={!editor.can().redo()}
-          title="Redo (Ctrl+Y)"
-        >
-          <Redo className="size-4" />
-        </ToolbarButton>
-        <Separator orientation="vertical" className="h-4 bg-gray-300/40 mx-1" />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              className="h-7 w-24 flex items-center justify-between rounded-full hover:bg-gray-100 px-2 text-[12px] text-gray-700"
-            >
-              <span
-                className="truncate"
-                style={{ fontFamily: currentFontFamily }}
-              >
-                {currentFontFamily}
-              </span>
-              <ChevronDown className="size-3 shrink-0 ml-1 text-gray-400" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="w-40">
-            {FONT_FAMILIES.map((font) => (
-              <DropdownMenuItem
-                key={font.value}
-                onSelect={() =>
-                  editor.chain().focus().setFontFamily(font.value).run()
-                }
-                style={{ fontFamily: font.value }}
-                className={cn(
-                  currentFontFamily === font.value && "bg-gray-100",
-                )}
-              >
-                {font.name}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <Separator orientation="vertical" className="h-4 bg-gray-300/40 mx-1" />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              className="h-7 min-w-[4.5rem] flex items-center justify-between rounded-full hover:bg-gray-100 px-2 text-[12px] text-gray-700"
-            >
-              <span className="truncate">{currentHeading}</span>
-              <ChevronDown className="size-3 shrink-0 ml-1 text-gray-400" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent>
-            <DropdownMenuItem
-              onSelect={() => editor.chain().focus().setParagraph().run()}
-            >
-              Normal
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() =>
-                editor.chain().focus().toggleHeading({ level: 1 }).run()
-              }
-              className="text-2xl font-bold"
-            >
-              Heading 1
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() =>
-                editor.chain().focus().toggleHeading({ level: 2 }).run()
-              }
-              className="text-xl font-bold"
-            >
-              Heading 2
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() =>
-                editor.chain().focus().toggleHeading({ level: 3 }).run()
-              }
-              className="text-lg font-bold"
-            >
-              Heading 3
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <Separator orientation="vertical" className="h-4 bg-gray-300/40 mx-1" />
-        <div
-          className="flex items-center h-7 rounded-full border border-black/[0.06] overflow-hidden"
-          onMouseDown={(e) =>
-            e.target === e.currentTarget && e.preventDefault()
-          }
-        >
-          <button
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => updateFontSize(fontSize - 1)}
-            title="Decrease font size"
-            className="h-full px-1 flex items-center justify-center hover:bg-gray-100 transition-colors"
+        <div className="bg-white rounded-full px-2.5 py-0.5 flex flex-wrap items-center gap-0.5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] border border-black/[0.06]">
+          <ToolbarButton
+            onClick={() => editor.chain().focus().undo().run()}
+            disabled={!editor.can().undo()}
+            title="Undo (Ctrl+Z)"
           >
-            <Minus className="size-3 text-gray-500" />
-          </button>
-          <input
-            type="text"
-            value={inputFontSize}
-            onChange={(e) => setInputFontSize(e.target.value)}
-            onBlur={() => {
-              updateFontSize(parseInt(inputFontSize) || 16);
-              editor.commands.focus();
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
+            <Undo className="size-4" />
+          </ToolbarButton>
+          <ToolbarButton
+            onClick={() => editor.chain().focus().redo().run()}
+            disabled={!editor.can().redo()}
+            title="Redo (Ctrl+Y)"
+          >
+            <Redo className="size-4" />
+          </ToolbarButton>
+          <Separator orientation="vertical" className="h-4 bg-gray-300/40 mx-1" />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                className="h-7 w-24 flex items-center justify-between rounded-full hover:bg-gray-100 px-2 text-[12px] text-gray-700"
+              >
+                <span
+                  className="truncate"
+                  style={{ fontFamily: currentFontFamily }}
+                >
+                  {currentFontFamily}
+                </span>
+                <ChevronDown className="size-3 shrink-0 ml-1 text-gray-400" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="w-40">
+              {FONT_FAMILIES.map((font) => (
+                <DropdownMenuItem
+                  key={font.value}
+                  onSelect={() =>
+                    editor.chain().focus().setFontFamily(font.value).run()
+                  }
+                  style={{ fontFamily: font.value }}
+                  className={cn(
+                    currentFontFamily === font.value && "bg-gray-100",
+                  )}
+                >
+                  {font.name}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Separator orientation="vertical" className="h-4 bg-gray-300/40 mx-1" />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                className="h-7 min-w-[4.5rem] flex items-center justify-between rounded-full hover:bg-gray-100 px-2 text-[12px] text-gray-700"
+              >
+                <span className="truncate">{currentHeading}</span>
+                <ChevronDown className="size-3 shrink-0 ml-1 text-gray-400" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuItem
+                onSelect={() => editor.chain().focus().setParagraph().run()}
+              >
+                Normal
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() =>
+                  editor.chain().focus().toggleHeading({ level: 1 }).run()
+                }
+                className="text-2xl font-bold"
+              >
+                Heading 1
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() =>
+                  editor.chain().focus().toggleHeading({ level: 2 }).run()
+                }
+                className="text-xl font-bold"
+              >
+                Heading 2
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() =>
+                  editor.chain().focus().toggleHeading({ level: 3 }).run()
+                }
+                className="text-lg font-bold"
+              >
+                Heading 3
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Separator orientation="vertical" className="h-4 bg-gray-300/40 mx-1" />
+          <div
+            className="flex items-center h-7 rounded-full border border-black/[0.06] overflow-hidden"
+            onMouseDown={(e) =>
+              e.target === e.currentTarget && e.preventDefault()
+            }
+          >
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => updateFontSize(fontSize - 1)}
+              title="Decrease font size"
+              className="h-full px-1 flex items-center justify-center hover:bg-gray-100 transition-colors"
+            >
+              <Minus className="size-3 text-gray-500" />
+            </button>
+            <input
+              type="text"
+              value={inputFontSize}
+              onChange={(e) => setInputFontSize(e.target.value)}
+              onBlur={() => {
                 updateFontSize(parseInt(inputFontSize) || 16);
                 editor.commands.focus();
-              }
-            }}
-            className="h-full w-7 text-[12px] text-center border-x border-black/[0.06] bg-transparent focus:outline-none text-gray-700"
-          />
-          <button
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => updateFontSize(fontSize + 1)}
-            title="Increase font size"
-            className="h-full px-1 flex items-center justify-center hover:bg-gray-100 transition-colors"
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  updateFontSize(parseInt(inputFontSize) || 16);
+                  editor.commands.focus();
+                }
+              }}
+              className="h-full w-7 text-[12px] text-center border-x border-black/[0.06] bg-transparent focus:outline-none text-gray-700"
+            />
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => updateFontSize(fontSize + 1)}
+              title="Increase font size"
+              className="h-full px-1 flex items-center justify-center hover:bg-gray-100 transition-colors"
+            >
+              <Plus className="size-3 text-gray-500" />
+            </button>
+          </div>
+          <Separator orientation="vertical" className="h-4 bg-gray-300/40 mx-1" />
+          <ToolbarButton
+            onClick={() => editor && editor.chain().focus().toggleBold().run()}
+            isActive={!!editor && editor.isActive("bold")}
+            title="Bold (Ctrl+B)"
           >
-            <Plus className="size-3 text-gray-500" />
-          </button>
-        </div>
-        <Separator orientation="vertical" className="h-4 bg-gray-300/40 mx-1" />
-        <ToolbarButton
-          onClick={() => editor && editor.chain().focus().toggleBold().run()}
-          isActive={!!editor && editor.isActive("bold")}
-          title="Bold (Ctrl+B)"
-        >
-          <Bold className="size-4" />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() => editor && editor.chain().focus().toggleItalic().run()}
-          isActive={!!editor && editor.isActive("italic")}
-          title="Italic (Ctrl+I)"
-        >
-          <Italic className="size-4" />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() =>
-            editor && editor.chain().focus().toggleUnderline().run()
-          }
-          isActive={!!editor && editor.isActive("underline")}
-          title="Underline (Ctrl+U)"
-        >
-          <UnderlineIcon className="size-4" />
-        </ToolbarButton>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              className="h-7 min-w-7 flex flex-col items-center justify-center rounded-full hover:bg-gray-100 px-1 gap-0.5"
-            >
-              <Type className="size-3.5" />
-              <div
-                className="h-0.5 w-3.5 rounded-full"
-                style={{
-                  backgroundColor:
-                    editor.getAttributes("textStyle").color || "#000",
-                }}
-              />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="p-2 w-auto">
-            <div className="grid grid-cols-10 gap-1">
-              {COLORS.map((color) => (
-                <button
-                  type="button"
-                  key={color}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    editor.chain().focus().setColor(color).run();
+            <Bold className="size-4" />
+          </ToolbarButton>
+          <ToolbarButton
+            onClick={() => editor && editor.chain().focus().toggleItalic().run()}
+            isActive={!!editor && editor.isActive("italic")}
+            title="Italic (Ctrl+I)"
+          >
+            <Italic className="size-4" />
+          </ToolbarButton>
+          <ToolbarButton
+            onClick={() =>
+              editor && editor.chain().focus().toggleUnderline().run()
+            }
+            isActive={!!editor && editor.isActive("underline")}
+            title="Underline (Ctrl+U)"
+          >
+            <UnderlineIcon className="size-4" />
+          </ToolbarButton>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                className="h-7 min-w-7 flex flex-col items-center justify-center rounded-full hover:bg-gray-100 px-1 gap-0.5"
+              >
+                <Type className="size-3.5" />
+                <div
+                  className="h-0.5 w-3.5 rounded-full"
+                  style={{
+                    backgroundColor:
+                      editor.getAttributes("textStyle").color || "#000",
                   }}
-                  className="h-5 w-5 rounded-md border border-black/[0.06] hover:scale-110 hover:shadow-sm transition-all cursor-pointer"
-                  style={{ backgroundColor: color }}
                 />
-              ))}
-            </div>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              className="h-7 min-w-7 flex items-center justify-center rounded-full hover:bg-gray-100 px-1"
-            >
-              <Highlighter className="size-4" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="p-2 w-auto">
-            <div className="grid grid-cols-10 gap-1">
-              {COLORS.slice(0, 20).map((color) => (
-                <button
-                  type="button"
-                  key={color}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    editor.chain().focus().toggleHighlight({ color }).run();
-                  }}
-                  className="h-5 w-5 rounded-md border border-black/[0.06] hover:scale-110 hover:shadow-sm transition-all cursor-pointer"
-                  style={{ backgroundColor: color }}
-                />
-              ))}
-            </div>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <Separator orientation="vertical" className="h-4 bg-gray-300/40 mx-1" />
-        <ToolbarButton
-          onClick={setLink}
-          isActive={!!editor && editor.isActive("link")}
-          title="Insert link (Ctrl+K)"
-        >
-          <LinkIcon className="size-4" />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={triggerImageUpload}
-          disabled={isUploadingImage}
-          title="Insert image"
-        >
-          {isUploadingImage ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <ImageIcon className="size-4" />
-          )}
-        </ToolbarButton>
-        <Separator orientation="vertical" className="h-4 bg-gray-300/40 mx-1" />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              className="h-7 min-w-7 flex items-center justify-center rounded-full hover:bg-gray-100 px-1"
-            >
-              <AlignLeft className="size-4" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent>
-            <DropdownMenuItem
-              onSelect={() => editor.chain().focus().setTextAlign("left").run()}
-            >
-              <AlignLeft className="size-4 mr-2" /> Left
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() =>
-                editor.chain().focus().setTextAlign("center").run()
-              }
-            >
-              <AlignCenter className="size-4 mr-2" /> Center
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() =>
-                editor.chain().focus().setTextAlign("right").run()
-              }
-            >
-              <AlignRight className="size-4 mr-2" /> Right
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() =>
-                editor.chain().focus().setTextAlign("justify").run()
-              }
-            >
-              <AlignJustify className="size-4 mr-2" /> Justify
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              className="h-7 min-w-7 flex items-center justify-center rounded-full hover:bg-gray-100 px-1"
-              title="Line spacing"
-            >
-              <ListCollapse className="size-4" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent>
-            {LINE_HEIGHTS.map((lh) => (
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="p-2 w-auto">
+              <div className="grid grid-cols-10 gap-1">
+                {COLORS.map((color) => (
+                  <button
+                    type="button"
+                    key={color}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      editor.chain().focus().setColor(color).run();
+                    }}
+                    className="h-5 w-5 rounded-md border border-black/[0.06] hover:scale-110 hover:shadow-sm transition-all cursor-pointer"
+                    style={{ backgroundColor: color }}
+                  />
+                ))}
+              </div>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                className="h-7 min-w-7 flex items-center justify-center rounded-full hover:bg-gray-100 px-1"
+              >
+                <Highlighter className="size-4" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="p-2 w-auto">
+              <div className="grid grid-cols-10 gap-1">
+                {COLORS.slice(0, 20).map((color) => (
+                  <button
+                    type="button"
+                    key={color}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      editor.chain().focus().toggleHighlight({ color }).run();
+                    }}
+                    className="h-5 w-5 rounded-md border border-black/[0.06] hover:scale-110 hover:shadow-sm transition-all cursor-pointer"
+                    style={{ backgroundColor: color }}
+                  />
+                ))}
+              </div>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Separator orientation="vertical" className="h-4 bg-gray-300/40 mx-1" />
+          <ToolbarButton
+            onClick={setLink}
+            isActive={!!editor && editor.isActive("link")}
+            title="Insert link (Ctrl+K)"
+          >
+            <LinkIcon className="size-4" />
+          </ToolbarButton>
+          <ToolbarButton
+            onClick={triggerImageUpload}
+            disabled={isUploadingImage}
+            title="Insert image"
+          >
+            {isUploadingImage ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <ImageIcon className="size-4" />
+            )}
+          </ToolbarButton>
+          <Separator orientation="vertical" className="h-4 bg-gray-300/40 mx-1" />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                className="h-7 min-w-7 flex items-center justify-center rounded-full hover:bg-gray-100 px-1"
+              >
+                <AlignLeft className="size-4" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
               <DropdownMenuItem
-                key={lh.value}
+                onSelect={() => editor.chain().focus().setTextAlign("left").run()}
+              >
+                <AlignLeft className="size-4 mr-2" /> Left
+              </DropdownMenuItem>
+              <DropdownMenuItem
                 onSelect={() =>
-                  editor.chain().focus().setLineHeight(lh.value).run()
+                  editor.chain().focus().setTextAlign("center").run()
                 }
               >
-                {lh.label}
+                <AlignCenter className="size-4 mr-2" /> Center
               </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <Separator orientation="vertical" className="h-4 bg-gray-300/40 mx-1" />
-        <ToolbarButton
-          onClick={() =>
-            editor && editor.chain().focus().toggleBulletList().run()
-          }
-          isActive={!!editor && editor.isActive("bulletList")}
-          title="Bullet list"
-        >
-          <List className="size-4" />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() =>
-            editor && editor.chain().focus().toggleOrderedList().run()
-          }
-          isActive={!!editor && editor.isActive("orderedList")}
-          title="Numbered list"
-        >
-          <ListOrdered className="size-4" />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() =>
-            editor && editor.chain().focus().toggleTaskList().run()
-          }
-          isActive={!!editor && editor.isActive("taskList")}
-          title="Checklist"
-        >
-          <ListTodo className="size-4" />
-        </ToolbarButton>
-        <Separator orientation="vertical" className="h-4 bg-gray-300/40 mx-1" />
-        <ToolbarButton
-          onClick={insertTable}
-          disabled={!!editor && editor.isActive("table")}
-          title="Insert table"
-        >
-          <TableIcon className="size-4" />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() =>
-            editor && editor.chain().focus().toggleBlockquote().run()
-          }
-          isActive={!!editor && editor.isActive("blockquote")}
-          title="Quote"
-        >
-          <Quote className="size-4" />
-        </ToolbarButton>
-        <ToolbarButton
-          onClick={() =>
-            editor && editor.chain().focus().toggleCodeBlock().run()
-          }
-          isActive={!!editor && editor.isActive("codeBlock")}
-          title="Code block"
-        >
-          <Code className="size-4" />
-        </ToolbarButton>
-        <Separator orientation="vertical" className="h-4 bg-gray-300/40 mx-1" />
-        <ToolbarButton
-          onClick={() => editor && editor.chain().focus().unsetAllMarks().clearNodes().run()}
-          title="Clear formatting"
-        >
-          <RemoveFormatting className="size-4" />
-        </ToolbarButton>
-      </div>
+              <DropdownMenuItem
+                onSelect={() =>
+                  editor.chain().focus().setTextAlign("right").run()
+                }
+              >
+                <AlignRight className="size-4 mr-2" /> Right
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() =>
+                  editor.chain().focus().setTextAlign("justify").run()
+                }
+              >
+                <AlignJustify className="size-4 mr-2" /> Justify
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                className="h-7 min-w-7 flex items-center justify-center rounded-full hover:bg-gray-100 px-1"
+                title="Line spacing"
+              >
+                <ListCollapse className="size-4" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              {LINE_HEIGHTS.map((lh) => (
+                <DropdownMenuItem
+                  key={lh.value}
+                  onSelect={() =>
+                    editor.chain().focus().setLineHeight(lh.value).run()
+                  }
+                >
+                  {lh.label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Separator orientation="vertical" className="h-4 bg-gray-300/40 mx-1" />
+          <ToolbarButton
+            onClick={() =>
+              editor && editor.chain().focus().toggleBulletList().run()
+            }
+            isActive={!!editor && editor.isActive("bulletList")}
+            title="Bullet list"
+          >
+            <List className="size-4" />
+          </ToolbarButton>
+          <ToolbarButton
+            onClick={() =>
+              editor && editor.chain().focus().toggleOrderedList().run()
+            }
+            isActive={!!editor && editor.isActive("orderedList")}
+            title="Numbered list"
+          >
+            <ListOrdered className="size-4" />
+          </ToolbarButton>
+          <ToolbarButton
+            onClick={() =>
+              editor && editor.chain().focus().toggleTaskList().run()
+            }
+            isActive={!!editor && editor.isActive("taskList")}
+            title="Checklist"
+          >
+            <ListTodo className="size-4" />
+          </ToolbarButton>
+          <Separator orientation="vertical" className="h-4 bg-gray-300/40 mx-1" />
+          <ToolbarButton
+            onClick={insertTable}
+            disabled={!!editor && editor.isActive("table")}
+            title="Insert table"
+          >
+            <TableIcon className="size-4" />
+          </ToolbarButton>
+          <ToolbarButton
+            onClick={() =>
+              editor && editor.chain().focus().toggleBlockquote().run()
+            }
+            isActive={!!editor && editor.isActive("blockquote")}
+            title="Quote"
+          >
+            <Quote className="size-4" />
+          </ToolbarButton>
+          <ToolbarButton
+            onClick={() =>
+              editor && editor.chain().focus().toggleCodeBlock().run()
+            }
+            isActive={!!editor && editor.isActive("codeBlock")}
+            title="Code block"
+          >
+            <Code className="size-4" />
+          </ToolbarButton>
+          <Separator orientation="vertical" className="h-4 bg-gray-300/40 mx-1" />
+          <ToolbarButton
+            onClick={() => editor && editor.chain().focus().unsetAllMarks().clearNodes().run()}
+            title="Clear formatting"
+          >
+            <RemoveFormatting className="size-4" />
+          </ToolbarButton>
+        </div>
       </div>
       )}
       <div
@@ -1144,33 +1169,33 @@ export function DocumentEditor({
           )}
           <div className={cn("flex-1 py-12 transition-all duration-300 ease-in-out", leftPanel ? "px-4" : "px-6")}>
             <div className="max-w-204 mx-auto bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.04),0_1px_4px_rgba(0,0,0,0.06),0_4px_16px_rgba(0,0,0,0.04)] rounded-lg min-h-264 print:shadow-none print:border-0 relative overflow-visible">
-          <EditorContent editor={editor} />
-          {documentId && currentUserId && (
-            <CommentBubble
-              editor={editor as any}
-              documentId={documentId as string}
-              currentUserId={currentUserId as string}
-              currentUserName={currentUserName}
-              currentUserAvatar={currentUserAvatar}
-              teamMembers={teamMembers}
-              onCommentCreated={(comment, element) => {
-                commentCardRef.current?.showComment(comment, element);
-              }}
-            />
-          )}
-          {documentId && currentUserId && (
-            <CommentCard
-              ref={commentCardRef}
-              editor={editor as any}
-              documentId={documentId as string}
-              currentUserId={currentUserId as string}
-            />
-          )}
-          {/* Side actions (AI, Comment, Emoji) — floating right of page */}
-          {editor && <EditorSideActions editor={editor} />}
-          {/* Emoji reaction indicators — floating right of page */}
-          {editor && !rightPanelOpen && <EmojiReactionIndicators editor={editor} />}
-        </div>
+              <EditorContent editor={editor} />
+              {documentId && currentUserId && (
+                <CommentBubble
+                  editor={editor as any}
+                  documentId={documentId as string}
+                  currentUserId={currentUserId as string}
+                  currentUserName={currentUserName}
+                  currentUserAvatar={currentUserAvatar}
+                  teamMembers={teamMembers}
+                  onCommentCreated={(comment, element) => {
+                    commentCardRef.current?.showComment(comment, element);
+                  }}
+                />
+              )}
+              {documentId && currentUserId && (
+                <CommentCard
+                  ref={commentCardRef}
+                  editor={editor as any}
+                  documentId={documentId as string}
+                  currentUserId={currentUserId as string}
+                />
+              )}
+              {/* Side actions (AI, Comment, Emoji) — floating right of page */}
+              {editor && <EditorSideActions editor={editor} />}
+              {/* Emoji reaction indicators — floating right of page */}
+              {editor && !rightPanelOpen && <EmojiReactionIndicators editor={editor} />}
+            </div>
           </div>
           {/* Right panel (comments) — animated column */}
           <div

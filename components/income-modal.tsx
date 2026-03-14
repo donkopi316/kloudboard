@@ -409,17 +409,24 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
               title: "Income added",
               description: `Recorded and ${shareResult.created} revenue share expense${shareResult.created > 1 ? "s" : ""} auto-created.`,
             });
+          } else if (shareResult.errors.length > 0) {
+            toast({
+              title: "Income added",
+              description: `Recorded. Revenue share expenses could not be created: ${shareResult.errors[0]}`,
+              variant: "destructive",
+            });
           } else {
             toast({
               title: "Income added",
               description: "Your income entry has been recorded.",
             });
           }
-        } catch {
+        } catch (err) {
           // Non-fatal — income was already saved
           toast({
             title: "Income added",
-            description: "Your income entry has been recorded.",
+            description: err instanceof Error ? `Recorded. ${err.message}` : "Your income entry has been recorded.",
+            variant: "destructive",
           });
         }
       } else {

@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { createClient } from "@/lib/supabase/client";
 import { Loader2 } from "lucide-react";
+import { uploadBoardImage } from "@/lib/supabase/upload-board-image";
 
 interface CreateBoardModalProps {
   open: boolean;
@@ -32,6 +33,9 @@ export function CreateBoardModal({
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [loading, setLoading] = useState(false);
+  const [color, setColor] = useState("#4F46E5");
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const { toast } = useToast();
 
   const getAuthHeaders = async (): Promise<Record<string, string>> => {
@@ -68,6 +72,8 @@ export function CreateBoardModal({
         body: JSON.stringify({
           name: name.trim(),
           description: description.trim() || undefined,
+          color: color || undefined,
+          image_url: imageUrl || undefined,
         }),
       });
 
@@ -79,6 +85,8 @@ export function CreateBoardModal({
         });
         setName("");
         setDescription("");
+        setColor("#4F46E5");
+        setImageUrl(null);
         onOpenChange(false);
         onSuccess(data.board?.id || data.id);
       } else {
@@ -104,8 +112,37 @@ export function CreateBoardModal({
     if (!newOpen) {
       setName("");
       setDescription("");
+      setColor("#4F46E5");
+      setImageUrl(null);
     }
     onOpenChange(newOpen);
+  };
+
+  const handleImageChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setUploadingImage(true);
+    try {
+      const { url } = await uploadBoardImage(file);
+      setImageUrl(url);
+      toast({
+        title: "Image uploaded",
+        description: "Your board cover image has been uploaded.",
+      });
+    } catch (error: any) {
+      console.error("Failed to upload board image:", error);
+      toast({
+        title: "Image upload failed",
+        description: error?.message || "There was a problem uploading the image.",
+        variant: "destructive",
+      });
+      setImageUrl(null);
+    } finally {
+      setUploadingImage(false);
+      // Reset the input so user can select the same file again if needed
+      event.target.value = "";
+    }
   };
 
   return (
@@ -146,6 +183,61 @@ export function CreateBoardModal({
             />
           </div>
 
+          {/* Visual settings */}
+          <div className="space-y-3">
+            <div className="space-y-2">
+              <Label className="text-sm font-medium">Board color</Label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={color}
+                  onChange={(e) => setColor(e.target.value)}
+                  disabled={loading}
+                  className="h-8 w-8 rounded-md border border-gray-200 bg-transparent cursor-pointer"
+                  aria-label="Board color"
+                />
+                <span className="text-xs text-gray-500">
+                  Used for accents and activity tags.
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="boardImage" className="text-sm font-medium">
+                Cover image <span className="text-gray-400 font-normal ml-1">(optional)</span>
+              </Label>
+              <div className="space-y-2">
+                <input
+                  id="boardImage"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleImageChange}
+                  disabled={loading || uploadingImage}
+                  className="block w-full text-xs text-gray-500 file:mr-4 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-gray-900 file:text-white hover:file:bg-gray-800"
+                />
+                {imageUrl && (
+                  <div className="flex items-center gap-3">
+                    <div className="h-10 w-16 rounded-md overflow-hidden bg-gray-100 border border-gray-200">
+                      <img
+                        src={imageUrl}
+                        alt="Board cover preview"
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setImageUrl(null)}
+                      className="text-xs text-gray-500 hover:text-gray-700 underline"
+                      disabled={loading}
+                    >
+                      Remove image
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
           <div className="flex justify-end gap-3 pt-2">
             <Button
               type="button"
@@ -155,9 +247,15 @@ export function CreateBoardModal({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={loading || !name.trim()} className="bg-gray-900 text-white hover:bg-gray-800">
-              {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Create
+            <Button
+              type="submit"
+              disabled={loading || uploadingImage || !name.trim()}
+              className="bg-gray-900 text-white hover:bg-gray-800"
+            >
+              {(loading || uploadingImage) && (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              )}
+              {uploadingImage ? "Uploading..." : "Create"}
             </Button>
           </div>
         </form>

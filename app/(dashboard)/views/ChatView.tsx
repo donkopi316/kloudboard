@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { ChatLayout } from "@/components/chat/chat-layout";
@@ -21,9 +21,9 @@ interface TeamMember {
   id: string;
   user_id: string;
   email?: string;
-  role?: string;
+  role?: string | null;
   is_owner?: boolean;
-  full_name?: string;
+  full_name?: string | null;
   avatar_url?: string | null;
 }
 
@@ -41,7 +41,8 @@ export default function ChatPage() {
   const supabase = createClient();
   const { user: authUser, loading: authLoading } = useAuth();
 
-  const { can, loading: permLoading } = useProjectPermissions(projectId);
+  const { can, channelPermissions, loading: permLoading } = useProjectPermissions(projectId);
+  const loadedProjectIdRef = useRef<string | null>(null);
 
   const loadData = useCallback(async () => {
     if (!authUser?.id) {
@@ -65,7 +66,7 @@ export default function ChatPage() {
       .from("projects")
       .select("*")
       .eq("id", savedProjectId)
-      .single();
+      .maybeSingle();
 
     if (project && authUser?.id) {
       const isProjectOwner = project.user_id === authUser.id;
@@ -102,6 +103,9 @@ export default function ChatPage() {
   useEffect(() => {
     if (!authLoading) {
       if (authUser?.id) {
+        const savedProjectId = localStorage.getItem("selectedProjectId");
+        if (savedProjectId && loadedProjectIdRef.current === savedProjectId) return;
+        if (savedProjectId) loadedProjectIdRef.current = savedProjectId;
         loadData();
       } else if (!authUser) {
         router.push("/login");
@@ -116,7 +120,7 @@ export default function ChatPage() {
       .from("projects")
       .select("*")
       .eq("id", projectIdToLoad)
-      .single();
+      .maybeSingle();
 
     if (project && authUser?.id) {
       const isProjectOwner = project.user_id === authUser.id;
@@ -148,8 +152,8 @@ export default function ChatPage() {
     const handleProjectChange = (event: Event) => {
       const customEvent = event as CustomEvent<string>;
       const newProjectId = customEvent.detail;
+      loadedProjectIdRef.current = newProjectId;
       setProjectId(newProjectId);
-
       loadProjectData(newProjectId);
     };
 
@@ -240,6 +244,16 @@ export default function ChatPage() {
   if (!authUser) return <ChatSkeleton />;
   const userId = getCurrentUserId(authUser);
 
+  const normalizedTeamMembers = teamMembers.map((m) => ({
+    id: m.id,
+    user_id: m.user_id,
+    email: m.email,
+    role: m.role ?? undefined,
+    is_owner: m.is_owner,
+    full_name: m.full_name ?? undefined,
+    avatar_url: m.avatar_url ?? undefined,
+  }));
+
   return (
     <PageLayout>
       <PageNavbar title="Chat" />
@@ -248,8 +262,9 @@ export default function ChatPage() {
           projectId={projectId}
           userId={userId}
           isOwner={isOwner}
-          teamMembers={teamMembers}
+          teamMembers={normalizedTeamMembers}
           can={(permission) => can(permission as PermissionKey)}
+          channelPermissions={channelPermissions ?? undefined}
         />
       </PageContentFullHeight>
     </PageLayout>

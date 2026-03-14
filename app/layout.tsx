@@ -1,12 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 import { Analytics } from "@vercel/analytics/react";
 import { ConsoleFilter } from "@/components/console-filter";
-
-const inter = Inter({ subsets: ["latin"] });
+import { Providers } from "./providers";
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -110,13 +108,19 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="h-full">
-      <body className={`${inter.className} antialiased bg-background text-foreground`}>
-        <Script src="/fprmain.js" strategy="beforeInteractive" />
-        <Script src="https://cdn.firstpromoter.com/fpr.js" strategy="afterInteractive" />
+      <body className="antialiased bg-background text-foreground">
+        {process.env.NEXT_PUBLIC_FIRSTPROMOTER_ENABLED === "true" && (
+          <>
+            <Script src="/fprmain.js" strategy="beforeInteractive" />
+            <Script src="https://cdn.firstpromoter.com/fpr.js" strategy="afterInteractive" />
+          </>
+        )}
         <ConsoleFilter />
-        {children}
-        <Toaster />
-        <Analytics />
+        <Providers>
+          {children}
+          <Toaster />
+          <Analytics />
+        </Providers>
       </body>
     </html>
   );

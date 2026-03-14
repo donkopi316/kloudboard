@@ -43,7 +43,7 @@ import { useBoardTemplates } from "@/hooks/use-board-templates";
 import { UseTemplateModal } from "@/components/board-templates/use-template-modal";
 import { VisibilityBadge } from "@/components/board-templates/visibility-badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import type { BoardTemplateListItem } from "@/lib/types/board-template.types";
+import type { BoardTemplateListItem, MarketplaceTemplateItem } from "@/lib/types/board-template.types";
 
 function formatRelativeDate(dateString: string): string {
   const date = new Date(dateString);
@@ -76,6 +76,7 @@ export default function TemplatesPage() {
   const [pendingDelete, setPendingDelete] = useState<{ type: "checklist" | "board"; template: any } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [useTemplateModal, setUseTemplateModal] = useState<{ id: string; name: string } | null>(null);
+  const [openMenuForId, setOpenMenuForId] = useState<string | null>(null);
   const router = useRouter();
   const supabase = createClient();
   const { toast } = useToast();
@@ -87,6 +88,9 @@ export default function TemplatesPage() {
     loading: boardTemplatesLoading,
     fetchTemplates: fetchBoardTemplates,
     deleteTemplate: deleteBoardTemplate,
+    marketplaceTemplates,
+    marketplaceLoading,
+    fetchMarketplaceTemplates,
   } = useBoardTemplates();
 
   useEffect(() => {
@@ -103,6 +107,7 @@ export default function TemplatesPage() {
         setProjectId(savedProjectId);
         fetchTemplates(savedProjectId);
         fetchBoardTemplates();
+        fetchMarketplaceTemplates();
       }
 
       setLoading(false);
@@ -121,6 +126,7 @@ export default function TemplatesPage() {
       if (newProjectId) {
         fetchTemplates(newProjectId);
         fetchBoardTemplates();
+        fetchMarketplaceTemplates();
       }
     };
 
@@ -407,7 +413,12 @@ export default function TemplatesPage() {
                           >
                             <LayoutTemplate className="h-3.5 w-3.5" />
                           </button>
-                          <DropdownMenu>
+                          <DropdownMenu
+                            open={openMenuForId === template.id}
+                            onOpenChange={(open) =>
+                              setOpenMenuForId(open ? template.id : null)
+                            }
+                          >
                             <DropdownMenuTrigger asChild>
                               <button
                                 onClick={(e) => e.stopPropagation()}
@@ -418,19 +429,33 @@ export default function TemplatesPage() {
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-40">
                               <DropdownMenuItem
-                                onClick={() => router.push(`/templates/${template.id}`)}
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  router.push(`/templates/${template.id}`);
+                                }}
                               >
                                 <Eye className="h-4 w-4 mr-2" />
                                 Preview
                               </DropdownMenuItem>
                               <DropdownMenuItem
-                                onClick={() => setUseTemplateModal({ id: template.id, name: template.name })}
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setOpenMenuForId(null);
+                                  setUseTemplateModal({ id: template.id, name: template.name });
+                                }}
                               >
                                 <LayoutTemplate className="h-4 w-4 mr-2" />
                                 Use template
                               </DropdownMenuItem>
                               <DropdownMenuItem
-                                onClick={() => handleDeleteTemplate(template, "board")}
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setOpenMenuForId(null);
+                                  handleDeleteTemplate(template, "board");
+                                }}
                                 className="text-red-600 focus:text-red-600"
                               >
                                 <Trash2 className="h-4 w-4 mr-2" />
@@ -482,15 +507,79 @@ export default function TemplatesPage() {
                 <p className="text-sm text-gray-500 mt-0.5">Discover and use templates shared by others.</p>
               </div>
 
-              <div className="mt-5 flex flex-col items-center justify-center py-16 border border-dashed border-[#E4E7EB] rounded-xl">
-                <div className="h-11 w-11 rounded-xl bg-gray-100 flex items-center justify-center mb-3">
-                  <Globe className="h-5 w-5 text-gray-400" />
+              {marketplaceLoading ? (
+                <div className="mt-5">
+                  <TemplatesSkeleton />
                 </div>
-                <h3 className="text-sm font-semibold text-gray-900 mb-1">Coming soon</h3>
-                <p className="text-xs text-gray-500 text-center max-w-xs">
-                  Browse and use templates shared by others to get started faster.
-                </p>
-              </div>
+              ) : marketplaceTemplates.length === 0 ? (
+                <div className="mt-5 flex flex-col items-center justify-center py-16 border border-dashed border-[#E4E7EB] rounded-xl">
+                  <div className="h-11 w-11 rounded-xl bg-gray-100 flex items-center justify-center mb-3">
+                    <Globe className="h-5 w-5 text-gray-400" />
+                  </div>
+                  <h3 className="text-sm font-semibold text-gray-900 mb-1">Coming soon</h3>
+                  <p className="text-xs text-gray-500 text-center max-w-xs">
+                    Browse and use templates shared by others to get started faster.
+                  </p>
+                </div>
+              ) : (
+                <div className="mt-4">
+                  {/* Table header (same layout as My Templates) */}
+                  <div className="grid grid-cols-[1fr_180px_180px_140px] gap-4 px-5 pb-3 border-b border-[#E4E7EB]">
+                    <span className="text-[13px] font-medium text-gray-500">Name</span>
+                    <span className="text-[13px] font-medium text-gray-500">Last Updated</span>
+                    <span className="text-[13px] font-medium text-gray-500">Created By</span>
+                    <span className="text-[13px] font-medium text-gray-500">Created</span>
+                  </div>
+
+                  {/* Table rows */}
+                  {marketplaceTemplates.map((template: MarketplaceTemplateItem) => (
+                    <div
+                      key={template.id}
+                      className="grid grid-cols-[1fr_180px_180px_140px] gap-4 px-5 py-3.5 border-b border-[#E4E7EB] last:border-b-0 hover:bg-gray-50/60 transition-colors cursor-pointer group"
+                      onClick={() => router.push(`/templates/${template.id}`)}
+                    >
+                      {/* Name + visibility badge */}
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="text-sm text-gray-900 truncate">
+                          {template.name}
+                        </span>
+                        <VisibilityBadge visibility="marketplace" />
+                      </div>
+
+                      {/* Last updated (no updated_at in marketplace item yet, so use created_at as a proxy) */}
+                      <div className="flex items-center">
+                        <span className="text-sm text-gray-500">
+                          Updated {formatRelativeDate(template.created_at).toLowerCase()}
+                        </span>
+                      </div>
+
+                      {/* Created by */}
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Avatar className="h-7 w-7 shrink-0">
+                          {template.creator_avatar_url && (
+                            <AvatarImage src={template.creator_avatar_url} />
+                          )}
+                          <AvatarFallback className="text-[10px] font-medium bg-gray-100 text-gray-600">
+                            {template.creator_name
+                              ? template.creator_name.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2)
+                              : "?"}
+                          </AvatarFallback>
+                        </Avatar>
+                        <span className="text-sm text-gray-700 truncate">
+                          {template.creator_name || "Unknown"}
+                        </span>
+                      </div>
+
+                      {/* Created */}
+                      <div className="flex items-center">
+                        <span className="text-sm text-gray-500">
+                          {formatRelativeDate(template.created_at)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </TabsContent>
 
             {/* Tab 2: Checklist Templates */}

@@ -33,7 +33,12 @@ import {
 } from "@/components/ui/alert-dialog";
 import { UserPlus, Loader2, Save, Users, UserCheck, User } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { PermissionEditor, DEFAULT_CHANNEL_PERMS, type DmAccessMode, type BoardAccessMode } from "@/components/permissions";
+import {
+  PermissionEditor,
+  DEFAULT_CHANNEL_PERMS,
+} from "@/components/permissions";
+import type { DmAccessMode, BoardAccessMode } from "@/components/permissions";
+import { normalizeChannelPermissions } from "@/lib/permissions/chat-channel-permissions";
 import { createClient } from "@/lib/supabase/client";
 import {
   PermissionKey,
@@ -50,12 +55,20 @@ interface TemplateData {
   permissions: any;
 }
 
+export const FREE_WORKSPACE_SEAT_LIMIT = 5;
+
 interface InviteMemberDialogProps {
   projectId: string;
   projectName?: string;
   onInviteSent: () => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** When true, invitations are disabled because the workspace seat limit is reached. */
+  maxSeatsReached?: boolean;
+  /** The numeric seat limit to reference in messages (defaults to FREE_WORKSPACE_SEAT_LIMIT). */
+  maxSeats?: number;
+  /** When true, the last remaining seat is reserved by a pending invitation. */
+  seatReservedByPendingInvite?: boolean;
 }
 
 export function InviteMemberDialog({
@@ -63,7 +76,10 @@ export function InviteMemberDialog({
   projectName,
   onInviteSent,
   open: controlledOpen,
-  onOpenChange
+  onOpenChange,
+  maxSeatsReached = false,
+  maxSeats,
+  seatReservedByPendingInvite = false,
 }: InviteMemberDialogProps) {
   const [internalOpen, setInternalOpen] = useState(false);
   const isControlled = controlledOpen !== undefined;
@@ -98,6 +114,8 @@ export function InviteMemberDialog({
   const [guestLabelIds, setGuestLabelIds] = useState<Set<string>>(new Set());
   const { toast } = useToast();
   const supabase = createClient();
+
+  const seatLimit = maxSeats ?? FREE_WORKSPACE_SEAT_LIMIT;
 
   const getAuthHeaders = useCallback(async () => {
     try {
@@ -202,10 +220,10 @@ export function InviteMemberDialog({
       const newPerms = fromDbPermissions(template.permissions);
       setPermissions(newPerms);
 
-      // Load channel_permissions from template if present
+      // Load channel_permissions from template if present (normalize legacy short keys to full chat_* keys)
       if (template.permissions?.channel_permissions) {
-        const templatePerms = template.permissions.channel_permissions as Record<string, Record<string, boolean>>;
-        // Merge with current channels: use template values for known channels, default perms for new ones
+        const raw = template.permissions.channel_permissions as Record<string, Record<string, boolean>>;
+        const templatePerms = normalizeChannelPermissions(raw);
         const merged: Record<string, Record<string, boolean>> = {};
         channels.forEach(ch => {
           if (templatePerms[ch.id]) {
@@ -460,7 +478,7 @@ export function InviteMemberDialog({
         body: JSON.stringify({
           email,
           user_type: userType,
-          permissions: dbPermissions,
+          permissions: { ...dbPermissions, channel_permissions: channelPermissions },
         }),
       });
 
@@ -645,7 +663,7 @@ export function InviteMemberDialog({
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[13px] font-medium transition-all ${userType === 'member'
                     ? 'bg-white text-gray-900 shadow-sm'
                     : 'text-gray-500 hover:text-gray-700'
-                  }`}
+                    }`}
                 >
                   <Users className="h-3.5 w-3.5" />
                   Member
@@ -657,7 +675,7 @@ export function InviteMemberDialog({
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[13px] font-medium transition-all ${userType === 'guest'
                     ? 'bg-white text-gray-900 shadow-sm'
                     : 'text-gray-500 hover:text-gray-700'
-                  }`}
+                    }`}
                 >
                   <User className="h-3.5 w-3.5" />
                   Guest
@@ -734,26 +752,45 @@ export function InviteMemberDialog({
 
         {/* Footer */}
 
-        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-between shrink-0">
-          {hasUnsavedChanges ? (
+        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between shrink-0">
+          {hasUnsavedChanges && !maxSeatsReached && !seatReservedByPendingInvite ? (
             <p className="text-xs text-amber-600 font-medium">Unsaved changes</p>
           ) : (
             <div />
           )}
-          <div className="flex items-center gap-2">
-            <Button type="button" variant="ghost" size="sm" onClick={handleCloseDialog} disabled={loading}>
-              Cancel
-            </Button>
-            <Button type="button" variant="dark" size="sm" onClick={handleInvite} disabled={loading}>
-              {loading ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Sending...
-                </>
-              ) : (
-                "Send Invitation"
-              )}
-            </Button>
+          <div className="flex flex-col items-stretch sm:flex-row sm:items-center sm:gap-2">
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="ghost" size="sm" onClick={handleCloseDialog} disabled={loading}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="dark"
+                size="sm"
+                onClick={handleInvite}
+                disabled={loading || maxSeatsReached || seatReservedByPendingInvite}
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Sending...
+                  </>
+                ) : (
+                  "Send Invitation"
+                )}
+              </Button>
+            </div>
+            {maxSeatsReached && !seatReservedByPendingInvite && (
+              <p className="mt-2 text-xs text-red-600 sm:mt-0 sm:ml-3">
+                You’ve reached the free plan limit of {seatLimit} team members. Remove a member or upgrade your
+                workspace to add more.
+              </p>
+            )}
+            {seatReservedByPendingInvite && (
+              <p className="mt-2 text-xs text-amber-500 sm:mt-0 sm:ml-3">
+                There is currently one user in a pending state.
+              </p>
+            )}
           </div>
         </div>
       </DialogContent>

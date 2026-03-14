@@ -220,7 +220,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     if (dbError) {
       console.error("[copy-from-url] DB insert error:", dbError);
-      await deleteFromB2(B2_BUCKETS.DRIVE_FILES, storagePath).catch(() => {});
+      await deleteFromB2(B2_BUCKETS.DRIVE_FILES, storagePath).catch(() => { });
       return NextResponse.json(
         { error: "Failed to create file record" },
         { status: 500 }

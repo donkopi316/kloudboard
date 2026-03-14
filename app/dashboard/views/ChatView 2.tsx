@@ -21,9 +21,9 @@ interface TeamMember {
   id: string;
   user_id: string;
   email?: string;
-  role?: string | null;
+  role?: string;
   is_owner?: boolean;
-  full_name?: string | null;
+  full_name?: string;
   avatar_url?: string | null;
 }
 
@@ -94,7 +94,16 @@ export default function ChatPage() {
       }
 
       const { members: membersWithNames } = await membersResponse.json();
-      setTeamMembers(membersWithNames || []);
+      const normalized: TeamMember[] = (membersWithNames || []).map((m: any) => ({
+        id: m.id,
+        user_id: m.user_id || m.id,
+        email: m.email ?? "",
+        full_name: (m.full_name || m.name || "") as string,
+        avatar_url: m.avatar_url ?? null,
+        role: (m.role || "") as string,
+        is_owner: m.is_owner ?? false,
+      }));
+      setTeamMembers(normalized);
     }
 
     setLoading(false);

@@ -28,8 +28,21 @@ import {
   PartialPermissions,
   isPermissionAvailableForTier,
 } from "@/lib/permissions";
+import {
+  CHANNEL_PERMISSION_KEYS,
+  CHANNEL_PERMISSION_META,
+  DEFAULT_CHANNEL_PERMISSIONS,
+  type ChannelPermissionKey,
+} from "@/lib/permissions/chat-channel-permissions";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+
+// DM and board access configuration types used across settings UI
+export type DmAccessMode = "none" | "all" | "specific";
+export type BoardAccessMode = "all" | "assigned" | "label";
+
+/** Re-export for backward compat; use canonical keys so chat page and permission editor stay in sync. */
+export const DEFAULT_CHANNEL_PERMS: Record<string, boolean> = DEFAULT_CHANNEL_PERMISSIONS as Record<string, boolean>;
 
 interface ChannelInfo {
   id: string;
@@ -45,44 +58,10 @@ interface DriveItemInfo {
   parent_id?: string | null;
 }
 
-// Per-channel permission keys
-const CHANNEL_PERM_ITEMS = [
-  { key: "send_messages", label: "Send messages" },
-  { key: "send_attachments", label: "Send attachments" },
-  { key: "start_threads", label: "Start threads" },
-  { key: "delete_own_messages", label: "Delete own messages" },
-  { key: "delete_any_message", label: "Delete any message" },
-  { key: "mention_everyone", label: "Mention @everyone" },
-  { key: "pin_messages", label: "Pin messages" },
-  { key: "manage_channel", label: "Edit/delete channel" },
-] as const;
-
-export const DEFAULT_CHANNEL_PERMS: Record<string, boolean> = {
-  send_messages: true,
-  send_attachments: true,
-  start_threads: true,
-  delete_own_messages: true,
-  delete_any_message: false,
-  mention_everyone: false,
-  pin_messages: false,
-  manage_channel: false,
-};
-
-export type DmAccessMode = "none" | "all" | "specific";
-export type BoardAccessMode = "all" | "assigned" | "label";
-
-interface BoardLabelInfo {
-  id: string;
-  name: string;
-  color: string;
-}
-
-interface TeamMemberBasic {
-  id: string;
-  name: string;
-  email: string;
-  avatar_url?: string | null;
-}
+// Per-channel permission items derived from canonical chat-channel-permissions (same keys used on chat page)
+const CHANNEL_PERM_ITEMS: { key: ChannelPermissionKey; label: string }[] = CHANNEL_PERMISSION_KEYS.map(
+  (key) => ({ key, label: CHANNEL_PERMISSION_META[key].label })
+);
 
 interface PermissionEditorProps {
   permissions: Partial<Permissions>;
@@ -108,12 +87,21 @@ interface PermissionEditorProps {
   dmAllowedMemberIds?: Set<string>;
   onDmMemberToggle?: (memberId: string, enabled: boolean) => void;
   /** Team members list for the DM member picker */
-  teamMembers?: TeamMemberBasic[];
+  teamMembers?: {
+    id: string;
+    email?: string;
+    full_name?: string;
+    avatar_url?: string | null;
+  }[];
   /** Board card visibility mode for guests */
   boardAccessMode?: BoardAccessMode;
   onBoardAccessModeChange?: (mode: BoardAccessMode) => void;
   /** Labels available on the board for filtering */
-  boardLabels?: BoardLabelInfo[];
+  boardLabels?: {
+    id: string;
+    name: string;
+    color: string;
+  }[];
   /** Label IDs the guest can see cards for (when mode is "label") */
   guestLabelIds?: Set<string>;
   onBoardLabelToggle?: (labelId: string, enabled: boolean) => void;
@@ -157,13 +145,13 @@ const PAGES: PageConfig[] = [
     icon: BoardIcon,
     accessKey: "page_board",
     permissions: [
-      { key: "board_create_video", label: "Create new cards", description: "Add new cards to the board in any stage", section: "actions" },
-      { key: "board_edit_video", label: "Edit card details", description: "Modify titles, descriptions, labels, and other card fields", section: "actions" },
-      { key: "board_delete_video", label: "Delete cards", description: "Permanently remove cards from the board", section: "actions" },
-      { key: "board_move_video", label: "Move between stages", description: "Drag or move cards from one stage column to another", section: "actions" },
-      { key: "board_assign_members", label: "Assign team members", description: "Add or remove team members assigned to board cards", section: "actions" },
-      { key: "board_complete_video", label: "Mark as complete", description: "Mark cards as finished and move them to the completed state", section: "actions" },
-      { key: "board_archive_video", label: "Archive cards", description: "Archive cards to remove them from the active board view", section: "actions" },
+      { key: "board_create_video", label: "Create new items", description: "Add new cards to the board in any stage", section: "actions" },
+      { key: "board_edit_video", label: "Edit item details", description: "Modify titles, descriptions, labels, and other item fields", section: "actions" },
+      { key: "board_delete_video", label: "Delete items", description: "Permanently remove items from the board", section: "actions" },
+      { key: "board_move_video", label: "Move between stages", description: "Drag or move items from one stage column to another", section: "actions" },
+      { key: "board_assign_members", label: "Assign team members", description: "Add or remove team members assigned to board items", section: "actions" },
+      { key: "board_complete_video", label: "Mark as complete", description: "Mark items as finished and move them to the completed state", section: "actions" },
+      { key: "board_archive_video", label: "Archive items", description: "Archive items to remove them from the active board view", section: "actions" },
       { key: "board_duplicate_video", label: "Duplicate items", description: "Create a copy of an existing board item", section: "actions" },
       { key: "board_set_deadlines", label: "Set deadlines", description: "Add or change due dates on board items", section: "actions" },
       { key: "board_set_priority", label: "Set priority", description: "Set the priority level (low, medium, high) on items", section: "actions" },
@@ -734,10 +722,14 @@ export function PermissionEditor({
                             ? 'Management'
                             : (section === 'viewing' ? 'Visibility' : 'Actions')}
                         </span>
-                        <div className="flex items-center gap-2 text-[11px]">
+                        <div className="flex items-center gap-2 text-[11px]" onClick={(e) => e.stopPropagation()}>
                           <button
                             type="button"
-                            onClick={() => toggleAllInSection(page, section, true)}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              toggleAllInSection(page, section, true);
+                            }}
                             disabled={disabled}
                             className="text-gray-900 hover:underline font-medium"
                           >
@@ -746,7 +738,11 @@ export function PermissionEditor({
                           <span className="text-gray-200">|</span>
                           <button
                             type="button"
-                            onClick={() => toggleAllInSection(page, section, false)}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              toggleAllInSection(page, section, false);
+                            }}
                             disabled={disabled}
                             className="text-gray-400 hover:text-gray-600 hover:underline"
                           >
@@ -877,10 +873,14 @@ export function PermissionEditor({
                       <span className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">
                         Channel Access
                       </span>
-                      <div className="flex items-center gap-2 text-[11px]">
+                      <div className="flex items-center gap-2 text-[11px]" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
-                          onClick={() => onBulkChannelToggle?.(true)}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            onBulkChannelToggle?.(true);
+                          }}
                           disabled={disabled}
                           className="text-gray-900 hover:underline font-medium"
                         >
@@ -889,7 +889,11 @@ export function PermissionEditor({
                         <span className="text-gray-200">|</span>
                         <button
                           type="button"
-                          onClick={() => onBulkChannelToggle?.(false)}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            onBulkChannelToggle?.(false);
+                          }}
                           disabled={disabled}
                           className="text-gray-400 hover:text-gray-600 hover:underline"
                         >
@@ -1067,14 +1071,18 @@ export function PermissionEditor({
                                 />
                                 <MessageCircle className="h-3.5 w-3.5 shrink-0 text-gray-400" />
                                 <div className="flex-1 min-w-0">
-                                  <span className={cn(
-                                    "text-[12px] leading-tight block truncate",
-                                    isAllowed ? "text-gray-900" : "text-gray-400"
-                                  )}>
-                                    {member.name || member.email}
+                                  <span
+                                    className={cn(
+                                      "text-[12px] leading-tight block truncate",
+                                      isAllowed ? "text-gray-900" : "text-gray-400",
+                                    )}
+                                  >
+                                    {member.full_name || member.email}
                                   </span>
-                                  {member.name && (
-                                    <span className="text-[10px] text-gray-300 truncate block">{member.email}</span>
+                                  {member.full_name && (
+                                    <span className="text-[10px] text-gray-300 truncate block">
+                                      {member.email}
+                                    </span>
                                   )}
                                 </div>
                               </label>

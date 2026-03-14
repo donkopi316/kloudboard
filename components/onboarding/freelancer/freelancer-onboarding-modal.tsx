@@ -84,6 +84,12 @@ interface FreelancerOnboardingModalProps {
   initialStep?: number;
   onComplete: () => void;
   onAcceptInvitation: () => Promise<void>;
+  /** Optional: when true, hide Profile/Schedule/Join tabs and use this modal only for selecting a payout method (used from My Earnings). */
+  payoutOnly?: boolean;
+  /** Optional: notify caller when a payout method has been successfully connected (used to update My Earnings pill immediately). */
+  onPayoutMethodConnected?: (method: "bank" | "paypal" | "venmo" | "cashapp") => void;
+  /** Optional: called when the user closes the modal (e.g. X button or Escape). Parent should set open to false. */
+  onClose?: () => void;
 }
 
 const TOTAL_STEPS = 4;
@@ -96,6 +102,9 @@ export function FreelancerOnboardingModal({
   initialStep,
   onComplete,
   onAcceptInvitation,
+  payoutOnly = false,
+  onPayoutMethodConnected,
+  onClose,
 }: FreelancerOnboardingModalProps) {
   // initialStep: 1|2 = Profile/Schedule, 3 = Bank, 4 = Join
   const [step, setStep] = useState(initialStep ?? 1);
@@ -121,6 +130,7 @@ export function FreelancerOnboardingModal({
   const [complianceW8ben, setComplianceW8ben] = useState({ countryOfCitizenship: "", name: "", dateOfBirth: "", taxId: "", signature: "", addressLine1: "", city: "", postalCode: "", country: "" });
   const [bankDetails, setBankDetails] = useState({ routingNumber: "", accountNumber: "", accountType: "checking" as "checking" | "savings", accountHolderName: "" });
   const [joining, setJoining] = useState(false);
+  const [nextLoading, setNextLoading] = useState(false);
   const [payoutMethodView, setPayoutMethodView] = useState<"select" | "bank" | "paypal" | "venmo" | "cashapp">("select");
   const [selectedPayout, setSelectedPayout] = useState<"bank" | "paypal" | "venmo" | "cashapp" | null>(null);
   const [altPayoutDetails, setAltPayoutDetails] = useState({ paypalEmail: "", venmoPhone: "", cashTag: "" });
@@ -366,6 +376,36 @@ export function FreelancerOnboardingModal({
     }
     setBankSubmitting(true);
     try {
+      // Ensure the Dots recipient exists before submitting compliance. The backend
+      // expects a recipient user (dots_user_id); if it's missing, compliance calls
+      // will fail with "Complete the previous step (recipient) first.".
+      try {
+        const ensureRes = await apiFetch("/api/onboarding/dots-recipient", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            countryCode: recipientCountryCode || undefined,
+            phoneNumber: (() => {
+              const dialCode = LINKABLE_COUNTRY_CODES.find(c => c.code === recipientCountryCode)?.dialCode || "1";
+              const nationalPart = recipientPhone.replace(/^\+\d+\s*/, "");
+              const nationalDigits = nationalPart.replace(/\D/g, "");
+              if (!nationalDigits) return undefined;
+              return `+${dialCode}${nationalDigits}`;
+            })(),
+          }),
+        });
+        const ensureData = await ensureRes.json().catch(() => ({}));
+        if (!ensureRes.ok) {
+          throw new Error(ensureData.message ?? ensureData.error ?? "Failed to create recipient");
+        }
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : "Something went wrong";
+        const friendly = formatPayoutErrorMessage(msg);
+        setBankError(friendly);
+        toast({ title: "Error", description: friendly, variant: "destructive" });
+        return;
+      }
+
       const payload =
         complianceType === "w9" || useW9Only
           ? {
@@ -498,6 +538,12 @@ export function FreelancerOnboardingModal({
       if (!res.ok) throw new Error(data.message ?? data.error ?? "Failed to add bank account");
       setBankCompleted(true);
       toast({ title: "Bank details connected", description: "You can proceed to the next step." });
+
+      // In payout-only mode (from My Earnings), immediately close and notify parent so UI updates.
+      if (payoutOnly && onPayoutMethodConnected) {
+        onPayoutMethodConnected("bank");
+        onComplete();
+      }
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "Something went wrong";
       const friendly = formatPayoutErrorMessage(msg);
@@ -532,6 +578,11 @@ export function FreelancerOnboardingModal({
       if (!res.ok) throw new Error(data.message ?? data.error ?? "Failed to add PayPal");
       setBankCompleted(true);
       toast({ title: "PayPal connected", description: "You can receive payouts via PayPal." });
+
+      if (payoutOnly && onPayoutMethodConnected) {
+        onPayoutMethodConnected("paypal");
+        onComplete();
+      }
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "Something went wrong";
       const friendly = formatPayoutErrorMessage(msg);
@@ -566,6 +617,11 @@ export function FreelancerOnboardingModal({
       if (!res.ok) throw new Error(data.message ?? data.error ?? "Failed to add Venmo");
       setBankCompleted(true);
       toast({ title: "Venmo connected", description: "You can receive payouts via Venmo." });
+
+      if (payoutOnly && onPayoutMethodConnected) {
+        onPayoutMethodConnected("venmo");
+        onComplete();
+      }
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "Something went wrong";
       const friendly = formatPayoutErrorMessage(msg);
@@ -586,16 +642,46 @@ export function FreelancerOnboardingModal({
     }
   }, [onAcceptInvitation, onComplete]);
 
+  const handleSaveSchedule = useCallback(async () => {
+    try {
+      const res = await apiFetch("/api/users/profile-onboarding", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          timezone,
+          availability,
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.message ?? data.error ?? "Failed to save schedule");
+      }
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : "Failed to save schedule";
+      toast({
+        title: "Error",
+        description: msg,
+        variant: "destructive",
+      });
+      throw e;
+    }
+  }, [timezone, availability, toast]);
+
   const handleNext = () => {
     if (step === 1 && step1Valid) {
-      if (profileSubStep === 1) {
-        // Save name and create Dots recipient in parallel
-        Promise.all([handleSaveName(), handleRecipientSubmit()]);
-      }
-      // profileSubStep 2 (verification) is handled by handleVerifySubmit
-    }
-    else if (step === 2) setStep(3);
-    else if (step === 3) setStep(4);
+      handleSaveName().then(() => setStep(2));
+    } else if (step === 2) {
+      setNextLoading(true);
+      const minSpinnerMs = 400;
+      const start = Date.now();
+      handleSaveSchedule()
+        .then(() => setStep(3))
+        .finally(() => {
+          const elapsed = Date.now() - start;
+          const remaining = Math.max(0, minSpinnerMs - elapsed);
+          setTimeout(() => setNextLoading(false), remaining);
+        });
+    } else if (step === 3) setStep(4);
     else if (step === 4) handleJoinProject();
   };
 
@@ -668,9 +754,9 @@ export function FreelancerOnboardingModal({
   }, [payoutMethodView, altPayoutDetails, toast]);
 
   return (
-    <Dialog open={open} onOpenChange={() => { }}>
+    <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose?.(); }}>
       <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl max-h-[85vh] flex flex-col" onPointerDownOutside={(e) => e.preventDefault()}>
-        <DialogTitle className="sr-only">Complete your profile</DialogTitle>
+        <DialogTitle className="sr-only">{payoutOnly ? "Complete Payout Method" : "Complete your profile"}</DialogTitle>
         <DialogDescription className="sr-only">Finish onboarding steps</DialogDescription>
 
         {/* Header */}
@@ -704,14 +790,16 @@ export function FreelancerOnboardingModal({
 
         {/* Tabs — Profile → Schedule (timezone/hours) → Payout Method → Join */}
         <Tabs value={String(step)} onValueChange={(v) => setStep(Number(v))} className="flex-1 flex flex-col min-h-0">
-          <div className="sr-only">
-            <TabsList>
-              <TabsTrigger value="1">Profile</TabsTrigger>
-              <TabsTrigger value="2">Schedule</TabsTrigger>
-              <TabsTrigger value="3">Payout Method</TabsTrigger>
-              <TabsTrigger value="4">Join</TabsTrigger>
-            </TabsList>
-          </div>
+          {!payoutOnly && (
+            <div className="px-5 pt-4 shrink-0">
+              <TabsList className="w-full h-auto p-1 grid grid-cols-4 gap-1">
+                <TabsTrigger value="1" className="py-2 text-sm" disabled={step < 1}>Profile</TabsTrigger>
+                <TabsTrigger value="2" className="py-2 text-sm" disabled={step < 2}>Schedule</TabsTrigger>
+                <TabsTrigger value="3" className="py-2 text-sm" disabled={step < 3}>Payout Method</TabsTrigger>
+                <TabsTrigger value="4" className="py-2 text-sm" disabled={step < 4}>Join</TabsTrigger>
+              </TabsList>
+            </div>
+          )}
 
           <div className="flex-1 min-h-0 overflow-y-auto h-[380px] px-6 py-5 border-t border-gray-100">
             {/* Step 1: Profile — sub-step 1: name/avatar/country/phone, sub-step 2: verify phone */}

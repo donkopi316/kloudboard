@@ -1,5 +1,6 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
+import { ensureProjectAccess } from "@/lib/api-project-permissions";
 
 interface RouteContext {
   params: Promise<{
@@ -9,7 +10,7 @@ interface RouteContext {
 
 async function ensureAuthAndProjectAccess(
   request: NextRequest,
-  projectId: string
+  projectId: string,
 ): Promise<{ error: NextResponse } | null> {
   const supabase = await createClient();
   let user = null;
@@ -78,18 +79,33 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
     const serviceClient = createServiceClient();
     const boardId = request.nextUrl.searchParams.get("board_id");
+    const limitParam = request.nextUrl.searchParams.get("limit");
+    const limit =
+      limitParam != null && !Number.isNaN(Number(limitParam))
+        ? Math.min(1000, Math.max(1, Number(limitParam)))
+        : null;
 
     let videos: any[] | null = null;
     let error: any = null;
 
     // Try with board_id filter first; fall back to unfiltered if column doesn't exist yet
     if (boardId) {
-      const result = await serviceClient
+      let query = serviceClient
         .from("videos")
-        .select("*")
+        .select(
+          "id, project_id, board_id, template_id, title, description, status, script_id, video_url, thumbnail_url, publish_date, custom_fields, order_index, due_date, is_archived, archived_at, completed_at, cover_image_url, created_at, updated_at",
+        )
         .eq("project_id", projectId)
         .or(`board_id.eq.${boardId},board_id.is.null`)
+        .order("status")
+        .order("order_index", { ascending: true })
         .order("created_at", { ascending: false });
+
+      if (limit) {
+        query = query.limit(limit);
+      }
+
+      const result = await query;
 
       if (result.error && result.error.message?.includes("board_id")) {
         // board_id column doesn't exist yet — fall back to unfiltered
@@ -97,6 +113,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
           .from("videos")
           .select("*")
           .eq("project_id", projectId)
+          .order("status")
+          .order("order_index", { ascending: true })
           .order("created_at", { ascending: false });
         videos = fallback.data;
         error = fallback.error;
@@ -105,11 +123,21 @@ export async function GET(request: NextRequest, context: RouteContext) {
         error = result.error;
       }
     } else {
-      const result = await serviceClient
+      let query = serviceClient
         .from("videos")
-        .select("*")
+        .select(
+          "id, project_id, board_id, template_id, title, description, status, script_id, video_url, thumbnail_url, publish_date, custom_fields, order_index, due_date, is_archived, archived_at, completed_at, cover_image_url, created_at, updated_at",
+        )
         .eq("project_id", projectId)
+        .order("status")
+        .order("order_index", { ascending: true })
         .order("created_at", { ascending: false });
+
+      if (limit) {
+        query = query.limit(limit);
+      }
+
+      const result = await query;
       videos = result.data;
       error = result.error;
     }
@@ -293,11 +321,26 @@ export async function POST(
       status = stages?.[0]?.name || null;
     }
 
+    const finalStatus = status || "add";
+    const { data: maxRow } = await serviceClient
+      .from("videos")
+      .select("order_index")
+      .eq("project_id", projectId)
+      .eq("status", finalStatus)
+      .order("order_index", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const nextOrderIndex =
+      maxRow?.order_index != null && typeof maxRow.order_index === "number"
+        ? maxRow.order_index + 1
+        : 0;
+
     const insertPayload: Record<string, unknown> = {
       project_id: projectId,
       title,
       description,
-      status: status || "add",
+      status: finalStatus,
+      order_index: nextOrderIndex,
     };
     if (template_id) insertPayload.template_id = template_id;
     if (due_date) insertPayload.due_date = due_date;

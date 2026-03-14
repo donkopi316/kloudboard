@@ -106,7 +106,7 @@ export default function ChatPage() {
         );
         if (!ownerInList) {
           // Try multiple tables to find owner profile
-          let ownerData: { id: string; full_name?: string; avatar_url?: string; email?: string } | null = null;
+          let ownerData: { id: string; full_name?: string | null; avatar_url?: string | null; email?: string } | null = null;
           for (const table of ["users", "profiles"]) {
             try {
               const { data } = await supabase
@@ -127,8 +127,8 @@ export default function ChatPage() {
               id: ownerData.id,
               user_id: ownerData.id,
               email: ownerData.email ?? "",
-              full_name: ownerData.full_name || null,
-              avatar_url: ownerData.avatar_url || null,
+              full_name: ownerData.full_name || undefined,
+              avatar_url: ownerData.avatar_url ?? null,
               role: "Owner",
               is_owner: true,
             });
@@ -233,3 +233,4 @@ export default function ChatPage() {
     </div>
   );
 }
+

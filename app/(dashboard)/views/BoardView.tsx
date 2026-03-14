@@ -13,14 +13,17 @@ import { PageLayout, PageNavbar, PageToolbar, PageContentNoScroll } from "@/comp
 import { ManageColumnsModal } from "@/components/board/manage-columns-modal";
 import { useAuth } from "@/hooks/use-auth";
 import { useProject } from "@/hooks/use-project";
+import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { useToast } from "@/hooks/use-toast";
 import { createClient } from "@/lib/supabase/client";
 import { apiFetch } from "@/lib/api-client";
+import type { PermissionKey } from "@/lib/permissions/types";
 import type { KanbanStage } from "@/lib/types/video.types";
 
 export default function BoardPage() {
   const { user, loading: authLoading } = useAuth();
   const { projectId, loading: projectLoading } = useProject();
+  const { can, loading: permissionsLoading } = useProjectPermissions(projectId ?? null);
   const { toast } = useToast();
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
@@ -37,7 +40,7 @@ export default function BoardPage() {
   const searchParams = useSearchParams();
   const supabase = createClient();
 
-  const loading = authLoading || projectLoading;
+  const loading = authLoading || projectLoading || permissionsLoading;
 
   useEffect(() => {
     setRefreshKey(prev => prev + 1);
@@ -219,15 +222,17 @@ export default function BoardPage() {
       <PageToolbar>
         <div className="flex items-center justify-between w-full">
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setManageColumnsOpen(true)}
-              className="bg-white !rounded-[5px]"
-            >
-              <Layout className="h-4 w-4 mr-2" />
-              Manage Columns
-            </Button>
+            {can("board_manage_stages" as PermissionKey) && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setManageColumnsOpen(true)}
+                className="bg-white !rounded-[5px]"
+              >
+                <Layout className="h-4 w-4 mr-2" />
+                Manage Columns
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
@@ -238,14 +243,16 @@ export default function BoardPage() {
               Templates
             </Button>
           </div>
-          <Button
-            onClick={handleCreateVideo}
-            size="sm"
-            className="bg-[#2463eb] text-white hover:bg-[#4a7cf5] !rounded-[5px]"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            New Item
-          </Button>
+          {can("board_create_video" as PermissionKey) && (
+            <Button
+              onClick={handleCreateVideo}
+              size="sm"
+              className="bg-[#2463eb] text-white hover:bg-[#4a7cf5] !rounded-[5px]"
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              New Item
+            </Button>
+          )}
         </div>
       </PageToolbar>
 
@@ -261,8 +268,9 @@ export default function BoardPage() {
               initialStages={boardStages.length > 0 ? boardStages : undefined}
               onCreateVideo={handleCreateVideo}
               onEditVideo={handleEditVideo}
-              onManageStages={() => setManageColumnsOpen(true)}
+              onManageStages={can("board_manage_stages" as PermissionKey) ? () => setManageColumnsOpen(true) : undefined}
               onManageChecklists={handleManageTemplates}
+              can={(permission) => can(permission as PermissionKey)}
             />
           )}
         </div>
@@ -288,6 +296,9 @@ export default function BoardPage() {
           videoId={selectedVideoId}
           projectId={projectId}
           onSuccess={handleSuccess}
+          initialStages={boardStages}
+          initialTeamMembers={boardTeamMembers}
+          can={(permission) => can(permission as PermissionKey)}
         />
       )}
 

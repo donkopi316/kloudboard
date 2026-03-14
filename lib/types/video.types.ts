@@ -6,6 +6,7 @@ export interface Board {
   name: string;
   description?: string;
   color?: string;
+  image_url?: string;
   is_default?: boolean;
   order_index: number;
   created_by?: string;
@@ -123,6 +124,7 @@ export interface VideoWithDetails extends Video {
   comments?: VideoComment[];
   attachments?: VideoAttachment[];
   comment_count?: number;
+  activity?: VideoActivityLog[];
 }
 
 export interface TemplateWithItems extends VideoTemplate {

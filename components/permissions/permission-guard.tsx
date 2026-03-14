@@ -92,8 +92,10 @@ export function RequireAdmin({ fallback = null, children }: RequireAdminProps) {
   const { projectId } = useProject();
   const { tier, isOwner, loading } = useProjectPermissions(projectId);
 
+  const isAdminTier = (tier as unknown as string) === 'admin';
+
   if (loading) return null;
-  if (!isOwner && tier !== 'admin') return <>{fallback}</>;
+  if (!isOwner && !isAdminTier) return <>{fallback}</>;
 
   return <>{children}</>;
 }

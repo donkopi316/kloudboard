@@ -46,7 +46,9 @@ export async function PATCH(
       user = cookieUser;
     }
 
-    const { data: project } = await supabase
+    const serviceClient = createServiceClient();
+
+    const { data: project } = await serviceClient
       .from("projects")
       .select("user_id")
       .eq("id", projectId)
@@ -60,7 +62,7 @@ export async function PATCH(
     }
 
     const isOwner = project.user_id === user.id;
-    const { data: membership } = await supabase
+    const { data: membership } = await serviceClient
       .from("project_members")
       .select("id")
       .eq("project_id", projectId)
@@ -76,28 +78,42 @@ export async function PATCH(
       );
     }
 
+    const { data: existingTemplate } = await serviceClient
+      .from("video_templates")
+      .select("created_by, visibility")
+      .eq("id", templateId)
+      .eq("project_id", projectId)
+      .maybeSingle();
+
+    const vis = (existingTemplate?.visibility ?? "private").toLowerCase();
+    // Older templates may not have created_by set; in that case, allow project members/owners
+    if (vis === "private" && existingTemplate?.created_by && existingTemplate.created_by !== user.id) {
+      return NextResponse.json(
+        { error: "Only the template creator can update this template" },
+        { status: 403 }
+      );
+    }
+
     const body = await request.json();
     const { name, description, checklist_items } = body;
 
-    const serviceClient = createServiceClient();
-
-    const updateData: any = {};
+    const updateData: Record<string, unknown> = {};
     if (name !== undefined) updateData.name = name?.trim();
-    if (description !== undefined) updateData.description = description?.trim() || null;
+    if (description !== undefined)
+      updateData.description = description?.trim() || null;
     updateData.updated_at = new Date().toISOString();
 
-    const { data: template, error: templateError } = await serviceClient
+    // Perform the update without requiring a returned row; avoid "no rows" errors
+    const { error: templateError } = await serviceClient
       .from("video_templates")
       .update(updateData)
       .eq("id", templateId)
-      .eq("project_id", projectId)
-      .select()
-      .single();
+      .eq("project_id", projectId);
 
     if (templateError) {
       console.error("Error updating template:", templateError);
       return NextResponse.json(
-        { error: "Failed to update template" },
+        { error: templateError.message || "Failed to update template" },
         { status: 500 }
       );
     }
@@ -189,7 +205,9 @@ export async function DELETE(
       user = cookieUser;
     }
 
-    const { data: project } = await supabase
+    const serviceClient = createServiceClient();
+
+    const { data: project } = await serviceClient
       .from("projects")
       .select("user_id")
       .eq("id", projectId)
@@ -203,7 +221,7 @@ export async function DELETE(
     }
 
     const isOwner = project.user_id === user.id;
-    const { data: membership } = await supabase
+    const { data: membership } = await serviceClient
       .from("project_members")
       .select("id")
       .eq("project_id", projectId)
@@ -219,7 +237,21 @@ export async function DELETE(
       );
     }
 
-    const serviceClient = createServiceClient();
+    const { data: existingTemplate } = await serviceClient
+      .from("video_templates")
+      .select("created_by, visibility")
+      .eq("id", templateId)
+      .eq("project_id", projectId)
+      .maybeSingle();
+
+    const vis = (existingTemplate?.visibility ?? "private").toLowerCase();
+    // Allow deleting older templates that don't have created_by set, as long as user is in the project
+    if (vis === "private" && existingTemplate?.created_by && existingTemplate.created_by !== user.id) {
+      return NextResponse.json(
+        { error: "Only the template creator can delete this template" },
+        { status: 403 }
+      );
+    }
 
     const { error: deleteError } = await serviceClient
       .from("video_templates")

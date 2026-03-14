@@ -15,6 +15,8 @@ import { BillingSection } from "@/components/settings/billing-section";
 
 import { PageLayout, PageNavbar, PageContentFullHeight } from "@/components/page-layout";
 import { useAuth } from "@/contexts/auth-context";
+import type { PermissionKey } from "@/lib/permissions/types";
+
 export default function SettingsPage() {
   const [currentProject, setCurrentProject] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -23,7 +25,7 @@ export default function SettingsPage() {
   const searchParams = useSearchParams();
   const section = searchParams.get("section") || "general";
   const { user: authUser, loading: authLoading } = useAuth();
-  const { permissions, loading: permissionsLoading } = useProjectPermissions(currentProject?.id || "");
+  const { permissions, loading: permissionsLoading, can } = useProjectPermissions(currentProject?.id || "");
 
   const loadProjectData = useCallback(async () => {
     const savedProjectId = localStorage.getItem("selectedProjectId");
@@ -99,7 +101,11 @@ export default function SettingsPage() {
         {authLoading || loading || permissionsLoading ? (
           <SettingsSkeleton />
         ) : (
-          <SettingsLayout currentSection={section} isOwner={isOwner}>
+          <SettingsLayout
+            currentSection={section}
+            isOwner={isOwner}
+            can={(key: PermissionKey) => can(key)}
+          >
             {renderSection()}
           </SettingsLayout>
         )}

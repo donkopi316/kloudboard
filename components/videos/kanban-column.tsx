@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, memo } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { KanbanStage } from "@/lib/types/video.types";
@@ -83,6 +83,7 @@ interface KanbanColumnProps {
   isDragging?: boolean;
   activeVideo?: Video | null;
   isHighlighted?: boolean;
+  canManageStages?: boolean;
 }
 
 // Ghost card placeholder - clean drop target indicator
@@ -93,14 +94,13 @@ function GhostCard({ video }: { video: Video }) {
 
   return (
     <div
-      className={`rounded-xl border border-dashed border-blue-300/60 bg-blue-50/30 transition-all ${
-        hasImages ? 'min-h-[180px]' : 'min-h-[72px]'
-      }`}
+      className={`rounded-xl border border-dashed border-blue-300/60 bg-blue-50/30 transition-all ${hasImages ? 'min-h-[180px]' : 'min-h-[72px]'
+        }`}
     />
   );
 }
 
-export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick, onAddItem, onRename, onDelete, onVideoStatusChange, onVideoComplete, onVideoDelete, isDragging, activeVideo, isHighlighted }: KanbanColumnProps) {
+function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, onAddItem, onRename, onDelete, onVideoStatusChange, onVideoComplete, onVideoDelete, isDragging, activeVideo, isHighlighted, canManageStages }: KanbanColumnProps) {
   const {
     attributes,
     listeners,
@@ -136,7 +136,7 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
 
   const handleSubmit = () => {
     const trimmedName = editName.trim();
-    if (trimmedName && trimmedName !== stage.name && onRename) {
+    if (trimmedName && trimmedName !== stage.name && canManageStages && onRename) {
       onRename(trimmedName);
     } else {
       setEditName(stage.name);
@@ -171,13 +171,13 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
             </span>
           </div>
           {/* Cards - rendered with reduced opacity */}
-          <div className="space-y-1.5 opacity-50">
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 opacity-50">
             {videos.map((video) => (
               <SortableVideoCard
                 key={video.id}
                 projectId={projectId}
                 video={video}
-                onClick={() => {}}
+                onClick={() => { }}
                 stages={allStages}
               />
             ))}
@@ -202,19 +202,16 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
   return (
     <div ref={setNodeRef} style={columnStyle} className={`px-3 flex-shrink-0 ${isDragging && !isColumnDragging ? 'self-stretch' : 'self-start'}`}>
       <div
-        className={`flex flex-col w-[340px] rounded-xl px-2.5 py-2.5 transition-all duration-500 ${
-          isHighlighted
-            ? "bg-blue-50/80"
-            : isOver && isDragging && !isDraggedFromThisColumn
-              ? "bg-gray-100 ring-2 ring-gray-300 ring-inset"
-              : "bg-gray-100/80"
-        }`}
+        className={`flex flex-col h-full w-[340px] rounded-xl px-2.5 py-2.5 transition-all duration-150 ${isOver && isDragging && !isDraggedFromThisColumn
+          ? "bg-gray-100 ring-2 ring-gray-300 ring-inset"
+          : "bg-gray-100/80"
+          }`}
         onMouseEnter={() => setIsColumnHovered(true)}
         onMouseLeave={() => setIsColumnHovered(false)}
       >
         {/* Column header - Linear style */}
         <div className="flex items-center gap-1.5 mb-2.5 group">
-          {onRename && (
+          {canManageStages && (
             <button
               type="button"
               className="p-0.5 -ml-1 cursor-grab active:cursor-grabbing text-gray-300 hover:text-gray-500 opacity-0 group-hover:opacity-100 transition-opacity touch-none"
@@ -226,58 +223,57 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
           )}
           <Circle className="h-[14px] w-[14px] text-gray-400 flex-shrink-0 stroke-[2]" />
 
-        {isEditing && onRename ? (
-          <div className="flex items-center gap-1">
-            <input
-              ref={inputRef}
-              type="text"
-              value={editName}
-              onChange={(e) => setEditName(e.target.value)}
-              onKeyDown={handleKeyDown}
-              onBlur={() => {
-                setEditName(stage.name);
-                setIsEditing(false);
-              }}
-              className="text-[13px] font-medium text-gray-900 bg-white border-2 border-gray-900 rounded px-2 py-1 outline-none min-w-0 w-auto shadow-sm"
-            />
+          {isEditing ? (
+            <div className="flex items-center gap-1">
+              <input
+                ref={inputRef}
+                type="text"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                onKeyDown={handleKeyDown}
+                onBlur={() => {
+                  setEditName(stage.name);
+                  setIsEditing(false);
+                }}
+                className="text-[13px] font-medium text-gray-900 bg-white border-2 border-gray-900 rounded px-2 py-1 outline-none min-w-0 w-auto shadow-sm"
+              />
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  handleSubmit();
+                }}
+                className="p-1.5 bg-gray-900 text-white rounded hover:bg-gray-800 transition-colors"
+                title="Save"
+              >
+                <Check className="h-3 w-3" />
+              </button>
+            </div>
+          ) : (
+            <span
+              className={`text-[13px] font-medium text-gray-700 ${canManageStages ? "cursor-pointer hover:text-gray-900" : ""}`}
+              onClick={() => canManageStages && setIsEditing(true)}
+            >
+              {stage.name}
+            </span>
+          )}
+
+          {/* Pencil icon - shows on hover */}
+          {!isEditing && canManageStages && (
             <button
               type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                handleSubmit();
-              }}
-              className="p-1.5 bg-gray-900 text-white rounded hover:bg-gray-800 transition-colors"
-              title="Save"
+              onClick={() => setIsEditing(true)}
+              className="p-0.5 text-gray-400 hover:text-gray-600 transition-colors opacity-0 group-hover:opacity-100"
             >
-              <Check className="h-3 w-3" />
+              <Pencil className="h-[12px] w-[12px]" />
             </button>
-          </div>
-        ) : (
-          <span
-            className={`text-[13px] font-medium text-gray-700 ${onRename ? 'cursor-pointer hover:text-gray-900' : ''}`}
-            onClick={onRename ? () => setIsEditing(true) : undefined}
-          >
-            {stage.name}
-          </span>
-        )}
+          )}
 
-        {/* Pencil icon - shows on hover (only when editable) */}
-        {!isEditing && onRename && (
-          <button
-            type="button"
-            onClick={() => setIsEditing(true)}
-            className="p-0.5 text-gray-400 hover:text-gray-600 transition-colors opacity-0 group-hover:opacity-100"
-          >
-            <Pencil className="h-[12px] w-[12px]" />
-          </button>
-        )}
-
-        {/* Right side actions - count + menu */}
-        <div className="flex items-center gap-1.5 ml-auto">
-          <span className="text-[11px] text-gray-400 tabular-nums opacity-0 group-hover:opacity-100 transition-opacity">
-            {videos.length}
-          </span>
-          {(onRename || onAddItem || onDelete) && (
+          {/* Right side actions - count + menu */}
+          <div className="flex items-center gap-1.5 ml-auto">
+            <span className="text-[11px] text-gray-400 tabular-nums opacity-0 group-hover:opacity-100 transition-opacity">
+              {videos.length}
+            </span>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
@@ -288,7 +284,7 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
-                {onRename && (
+                {canManageStages && (
                   <DropdownMenuItem onClick={() => setIsEditing(true)}>
                     <Pencil className="h-4 w-4 mr-2" />
                     Rename column
@@ -297,64 +293,65 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
                 {onAddItem && (
                   <DropdownMenuItem onClick={() => onAddItem(stage.name)}>
                     <Plus className="h-4 w-4 mr-2" />
-                    Add card
+                    Add item
                   </DropdownMenuItem>
                 )}
-                {onDelete && (
-                  <DropdownMenuItem
-                    onClick={() => setShowDeleteDialog(true)}
-                    className="text-red-600 focus:text-red-600 focus:bg-red-50"
-                  >
-                    <Trash2 className="h-4 w-4 mr-2" />
-                    Delete column
-                  </DropdownMenuItem>
+                {canManageStages && onDelete && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={() => setShowDeleteDialog(true)}
+                      className="text-red-600 focus:text-red-600 focus:bg-red-50"
+                    >
+                      <Trash2 className="h-4 w-4 mr-2" />
+                      Delete column
+                    </DropdownMenuItem>
+                  </>
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
+          </div>
+        </div>
+
+        {/* Cards container */}
+        <div
+          className="flex-1 min-h-0 overflow-y-auto space-y-1.5 rounded-lg"
+        >
+          {videos.map((video) => (
+            <SortableVideoCard
+              key={video.id}
+              projectId={projectId}
+              video={video}
+              onClick={() => onVideoClick(video.id)}
+              stages={allStages}
+              onStatusChange={(newStatus) => onVideoStatusChange?.(video.id, newStatus)}
+              onComplete={onVideoComplete ? () => onVideoComplete(video.id) : undefined}
+            />
+          ))}
+
+          {/* Drop placeholder - ghost card showing where it will land */}
+          {isOver && isDragging && !isDraggedFromThisColumn && activeVideo && (
+            <GhostCard video={activeVideo} />
+          )}
+
+          {videos.length === 0 && !isOver && (
+            <div className="flex items-center justify-center min-h-[100px] rounded-xl border border-dashed border-gray-200 bg-gray-50/50">
+              <span className="text-[11px] text-gray-400">No items</span>
+            </div>
           )}
         </div>
-      </div>
 
-      {/* Cards container */}
-      <div
-        className="space-y-1.5 rounded-lg"
-      >
-        {videos.map((video) => (
-          <SortableVideoCard
-            key={video.id}
-            projectId={projectId}
-            video={video}
-            onClick={() => onVideoClick(video.id)}
-            stages={allStages}
-            onStatusChange={(newStatus) => onVideoStatusChange?.(video.id, newStatus)}
-            onComplete={onVideoComplete ? () => onVideoComplete(video.id) : undefined}
-            onDelete={onVideoDelete ? () => onVideoDelete(video.id) : undefined}
-          />
-        ))}
-
-        {/* Drop placeholder - ghost card showing where it will land */}
-        {isOver && isDragging && !isDraggedFromThisColumn && activeVideo && (
-          <GhostCard video={activeVideo} />
+        {/* Add item button */}
+        {onAddItem && (
+          <button
+            type="button"
+            onClick={() => onAddItem(stage.name)}
+            className="mt-2 w-full py-2 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-200/70 flex items-center justify-center gap-1.5 transition-colors flex-shrink-0"
+          >
+            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+            <span className="text-[12px] font-medium">Add item</span>
+          </button>
         )}
-
-        {videos.length === 0 && !isOver && (
-          <div className="flex items-center justify-center min-h-[100px] rounded-xl border border-dashed border-gray-200 bg-gray-50/50">
-            <span className="text-[11px] text-gray-400">No cards</span>
-          </div>
-        )}
-      </div>
-
-      {/* Add card button */}
-      {onAddItem && (
-        <button
-          type="button"
-          onClick={() => onAddItem(stage.name)}
-          className="mt-2 w-full py-2 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-200/70 flex items-center justify-center gap-1.5 transition-colors flex-shrink-0"
-        >
-          <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-          <span className="text-[12px] font-medium">Add card</span>
-        </button>
-      )}
 
         {/* Delete confirmation dialog */}
         <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
@@ -388,3 +385,5 @@ export function KanbanColumn({ projectId, stage, videos, allStages, onVideoClick
     </div>
   );
 }
+
+export const KanbanColumn = memo(KanbanColumnInner);

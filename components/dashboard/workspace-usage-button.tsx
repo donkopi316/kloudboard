@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
-import { apiFetch } from "@/lib/api-client";
 import { useStorageQuota } from "@/hooks/use-storage-quota";
 import { WorkspaceUsagePopover, type WorkspaceUsage } from "@/components/dashboard/workspace-usage-popover";
+import { FREE_WORKSPACE_SEAT_LIMIT } from "@/components/team/invite-member-dialog";
+import { useAccountMembers } from "@/hooks/use-account-members";
 
 export function WorkspaceUsageButton() {
   const [projectId, setProjectId] = useState<string | null>(null);
@@ -36,7 +37,7 @@ export function WorkspaceUsageButton() {
         // The team endpoint already includes the owner in the members list
         setSeatCount(Array.isArray(members) ? members.length : 1);
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => { cancelled = true; };
   }, [projectId]);
 
@@ -44,7 +45,7 @@ export function WorkspaceUsageButton() {
     // TODO: read from Stripe subscription
     const plan = "free" as WorkspaceUsage["plan"];
     const isPro = plan === "pro" || plan === "enterprise";
-    const seatLimit = isPro ? Infinity : 5;
+    const seatLimit = isPro ? Infinity : FREE_WORKSPACE_SEAT_LIMIT;
     const aiTokenLimit = isPro ? 10_000 : 1_000;
 
     const extraPacks = storageQuota?.extraPacks ?? 0;

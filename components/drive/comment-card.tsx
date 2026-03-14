@@ -12,6 +12,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 
 interface Reply {
@@ -198,14 +199,14 @@ export const CommentCard = forwardRef<CommentCardRef, CommentCardProps>(
 
   const handleResolve = async () => {
     if (!activeComment) return;
-    
+
     setIsSubmitting(true);
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/documents/${documentId}/comments/${activeComment.id}`,
         { method: "DELETE" }
       );
-      
+
       if (!response.ok) throw new Error("Failed to resolve comment");
 
       const { doc, tr } = editor.state;
@@ -230,10 +231,10 @@ export const CommentCard = forwardRef<CommentCardRef, CommentCardProps>(
 
   const handleEdit = async () => {
     if (!activeComment || !editText.trim()) return;
-    
+
     setIsSubmitting(true);
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/documents/${documentId}/comments/${activeComment.id}`,
         {
           method: "PATCH",
@@ -241,7 +242,7 @@ export const CommentCard = forwardRef<CommentCardRef, CommentCardProps>(
           body: JSON.stringify({ content: editText.trim() }),
         }
       );
-      
+
       if (!response.ok) throw new Error("Failed to update comment");
 
       setActiveComment({ ...activeComment, content: editText.trim() });
@@ -257,14 +258,14 @@ export const CommentCard = forwardRef<CommentCardRef, CommentCardProps>(
 
   const handleDelete = async () => {
     if (!activeComment) return;
-    
+
     setIsSubmitting(true);
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/documents/${documentId}/comments/${activeComment.id}`,
         { method: "DELETE" }
       );
-      
+
       if (!response.ok) throw new Error("Failed to delete comment");
 
       const { doc, tr } = editor.state;
@@ -289,30 +290,39 @@ export const CommentCard = forwardRef<CommentCardRef, CommentCardProps>(
 
   const handleReply = async () => {
     if (!activeComment || !replyText.trim()) return;
-    
+
     setIsSubmitting(true);
     try {
-      const response = await fetch(
-        `/api/documents/${documentId}/comments/${activeComment.id}`,
+      const response = await apiFetch(
+        `/api/documents/${documentId}/comments/${activeComment.id}/replies`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ content: replyText.trim() }),
         }
       );
-      
+
       if (!response.ok) throw new Error("Failed to add reply");
-      
-      const newReply = await response.json();
-      
+
+      const json = await response.json();
+      const row = json?.data ?? json;
+      const newReply: Reply = {
+        ...row,
+        user: row?.user ?? {
+          user_id: row?.user_id ?? "",
+          full_name: undefined,
+          avatar_url: undefined,
+        },
+      };
+
       const updatedComment = {
         ...activeComment,
         replies: [...(activeComment.replies || []), newReply],
       };
       setActiveComment(updatedComment);
-      
+
       commentCacheRef.current.set(activeComment.mark_id, updatedComment);
-      
+
       setReplyText("");
     } catch (error) {
       console.error("Error adding reply:", error);
@@ -324,7 +334,8 @@ export const CommentCard = forwardRef<CommentCardRef, CommentCardProps>(
 
   if (!activeComment) return null;
 
-  const isOwner = activeComment.user.user_id === currentUserId;
+  const user = activeComment.user ?? { user_id: (activeComment as any).user_id, full_name: undefined, avatar_url: undefined };
+  const isOwner = user.user_id === currentUserId;
 
   return (
     <div
@@ -336,14 +347,14 @@ export const CommentCard = forwardRef<CommentCardRef, CommentCardProps>(
       <div className="flex items-center justify-between px-4 pt-4 pb-2">
         <div className="flex items-center gap-2.5">
           <Avatar className="w-8 h-8">
-            <AvatarImage src={activeComment.user.avatar_url} />
+            <AvatarImage src={user.avatar_url} />
             <AvatarFallback className="text-xs bg-blue-100 text-blue-700 font-medium">
-              {getUserInitials(activeComment.user.full_name)}
+              {getUserInitials(user.full_name)}
             </AvatarFallback>
           </Avatar>
           <div>
             <div className="text-sm font-medium text-gray-900">
-              {activeComment.user.full_name || "Unknown"}
+              {user.full_name || "Unknown"}
             </div>
             <div className="text-xs text-gray-400">
               {formatTime(activeComment.created_at)}
@@ -429,18 +440,20 @@ export const CommentCard = forwardRef<CommentCardRef, CommentCardProps>(
       {/* Replies */}
       {activeComment.replies && activeComment.replies.length > 0 && (
         <div className="px-4 pb-3 space-y-3 border-t border-gray-100 pt-3">
-          {activeComment.replies.map((reply) => (
+          {activeComment.replies.map((reply) => {
+            const replyUser = reply.user ?? { user_id: (reply as any).user_id, full_name: undefined, avatar_url: undefined };
+            return (
             <div key={reply.id} className="flex gap-2.5">
               <Avatar className="w-6 h-6 shrink-0 mt-0.5">
-                <AvatarImage src={reply.user.avatar_url} />
+                <AvatarImage src={replyUser.avatar_url} />
                 <AvatarFallback className="text-[10px] bg-blue-100 text-blue-700 font-medium">
-                  {getUserInitials(reply.user.full_name)}
+                  {getUserInitials(replyUser.full_name)}
                 </AvatarFallback>
               </Avatar>
               <div className="flex-1 min-w-0">
                 <div className="flex items-baseline gap-2">
                   <span className="text-xs font-medium text-gray-900 truncate">
-                    {reply.user.full_name || "Unknown"}
+                    {replyUser.full_name || "Unknown"}
                   </span>
                   <span className="text-[10px] text-gray-400 shrink-0">
                     {formatTime(reply.created_at)}
@@ -449,7 +462,8 @@ export const CommentCard = forwardRef<CommentCardRef, CommentCardProps>(
                 <p className="text-sm text-gray-600">{reply.content}</p>
               </div>
             </div>
-          ))}
+          );
+          })}
         </div>
       )}
 

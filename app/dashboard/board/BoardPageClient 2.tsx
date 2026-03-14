@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState, useRef } from "react";
+import { Suspense, useEffect, useState, useRef, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import Link from "next/link";
@@ -89,7 +89,7 @@ function BoardPageContent() {
   const { user, loading: authLoading } = useAuth();
   const { projectId, loading: projectLoading } = useProject();
   const { can, isOwner, tier, loading: permissionsLoading } = useProjectPermissions(projectId || null);
-  const canManageBoardStructure = isOwner || tier === "admin";
+  const canManageBoardStructure = isOwner || tier === "member";
   const { boardId, setBoard, boards, currentBoard, loading: boardLoading, refreshBoards, showDashboard, clearBoard } =
     useBoard(projectId);
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -110,6 +110,17 @@ function BoardPageContent() {
   const projectMembers =
     projectTeamQuery.data ??
     [];
+
+  const templateMembers = useMemo(
+    () =>
+      projectMembers.map((m) => ({
+        user_id: m.user_id,
+        email: m.email,
+        full_name: m.full_name ?? undefined,
+        avatar_url: m.avatar_url ?? undefined,
+      })),
+    [projectMembers],
+  );
   const kanbanRef = useRef<KanbanBoardHandle>(null);
   const { toast } = useToast();
   const router = useRouter();
@@ -357,7 +368,7 @@ function BoardPageContent() {
         />
 
         {dashboardEditBoardObj && (
-            <EditBoardModal
+          <EditBoardModal
             open={!!dashboardEditBoard}
             onOpenChange={(open) => {
               if (!open) {
@@ -522,8 +533,8 @@ function BoardPageContent() {
           onOpenChange={setSaveAsTemplateModalOpen}
           projectId={projectId}
           board={currentBoard}
-          onSuccess={() => {}}
-          members={projectMembers}
+          onSuccess={() => { }}
+          members={templateMembers}
         />
       )}
 

@@ -171,7 +171,7 @@ export function DashboardHomeView({
           })),
         );
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => { cancelled = true; };
   }, [projectId]);
 
@@ -561,11 +561,10 @@ export function DashboardHomeView({
                     <button
                       key={kpi.key}
                       onClick={() => setActiveMetric(kpi.key)}
-                      className={`bg-white rounded-xl border px-3 py-3 text-left transition-all hover:shadow-sm ${
-                        isActive
+                      className={`bg-white rounded-xl border px-3 py-3 text-left transition-all hover:shadow-sm ${isActive
                           ? "border-gray-900 ring-1 ring-gray-900/10 shadow-sm"
                           : "border-gray-200 hover:border-gray-300"
-                      }`}
+                        }`}
                     >
                       <div className="flex items-center gap-1.5 mb-1.5">
                         <span className={`text-gray-400 ${isActive ? "text-gray-600" : ""}`}>
@@ -578,9 +577,8 @@ export function DashboardHomeView({
                           {kpi.formattedValue}
                         </span>
                         {kpi.pctChange !== null && (
-                          <span className={`text-[10px] font-medium flex items-center gap-0.5 leading-none mb-0.5 ${
-                            isPositive ? "text-emerald-600" : "text-red-500"
-                          }`}>
+                          <span className={`text-[10px] font-medium flex items-center gap-0.5 leading-none mb-0.5 ${isPositive ? "text-emerald-600" : "text-red-500"
+                            }`}>
                             {isPositive ? <ArrowUpRight size={10} /> : <ArrowDownRight size={10} />}
                             {Math.abs(kpi.pctChange).toFixed(1)}%
                           </span>

@@ -84,8 +84,9 @@ export const PLATFORM_CONFIGS: Record<SocialPlatform, PlatformConfig> = {
     bgColor: 'bg-gray-50',
     borderColor: 'border-gray-200',
     description: 'Connect your TikTok to track followers, views, and engagement',
-    metrics: ['followers', 'views', 'likes', 'videos'],
-    hasRevenue: false,
+    metrics: ['followers', 'views', 'likes', 'videos', 'revenue'],
+    hasRevenue: true,
+    revenueIsEstimated: true,
   },
   facebook: {
     id: 'facebook',

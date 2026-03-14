@@ -564,8 +564,6 @@ export default function DrivePage() {
           <DriveSidebar
             activeSection={activeSection}
             onSectionChange={handleSectionChange}
-            onUpload={() => setUploadModalOpen(true)}
-            onCreateFolder={() => setCreateFolderModalOpen(true)}
           />
 
           <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
@@ -628,6 +626,7 @@ export default function DrivePage() {
               )}
 
               <DriveContent
+                projectId={currentProjectId || "preview-project"}
                 files={filteredFiles}
                 viewMode={viewMode}
                 selectedItems={selectedItems}
@@ -656,7 +655,10 @@ export default function DrivePage() {
         open={uploadModalOpen}
         onOpenChange={setUploadModalOpen}
         projectId={getProjectId() || undefined}
-        parentId={currentFolder}
+        folders={files.filter((f) => f.type === "folder")}
+        onUploadComplete={() => {
+          requestAnimationFrame(() => fetchFiles());
+        }}
         onStorageLimitHit={() => setStorageBlockedOpen(true)}
       />
 

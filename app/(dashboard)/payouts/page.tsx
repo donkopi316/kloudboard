@@ -44,6 +44,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
 import { useAuth } from "@/contexts/auth-context";
+import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { useMultiSelect } from "@/hooks/use-multi-select";
 import { SelectionToolbar } from "@/components/economy/selection-toolbar";
 import { AddPayoutModal, type PayoutFormData } from "@/components/economy/add-payout-modal";
@@ -172,9 +173,11 @@ export default function PayoutsPage() {
   const router = useRouter();
   const { toast } = useToast();
   const { user: authUser } = useAuth();
+  const [currentProjectId, setCurrentProjectId] = useState<string>("");
+  const { can } = useProjectPermissions(currentProjectId || null);
+  const canAddPayout = can("economy_add_payout");
   const [payouts, setPayouts] = useState<PayoutEntry[]>([]);
   const [bonusModalOpen, setBonusModalOpen] = useState(false);
-  const [currentProjectId, setCurrentProjectId] = useState<string>("");
   const [chartRange, setChartRange] = useState<"6m" | "12m" | "all">("6m");
   const [confirmAction, setConfirmAction] = useState<{
     title: string;
@@ -816,14 +819,16 @@ export default function PayoutsPage() {
                 )}
               </PopoverContent>
             </Popover>
-            <Button
-              size="sm"
-              className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
-              onClick={() => setBonusModalOpen(true)}
-            >
-              <Plus className="h-3 w-3" />
-              Add Payout
-            </Button>
+            {canAddPayout && (
+              <Button
+                size="sm"
+                className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
+                onClick={() => setBonusModalOpen(true)}
+              >
+                <Plus className="h-3 w-3" />
+                Add Payout
+              </Button>
+            )}
           </div>
         }
       />
@@ -845,8 +850,8 @@ export default function PayoutsPage() {
                       key={range}
                       onClick={() => setChartRange(range)}
                       className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${chartRange === range
-                          ? "bg-white text-gray-900 shadow-sm"
-                          : "text-gray-400 hover:text-gray-600"
+                        ? "bg-white text-gray-900 shadow-sm"
+                        : "text-gray-400 hover:text-gray-600"
                         }`}
                     >
                       {range === "all" ? "All" : range.toUpperCase()}
@@ -982,8 +987,8 @@ export default function PayoutsPage() {
                     key={key}
                     onClick={() => handleTabChange(key)}
                     className={`px-4 py-3 text-[13px] font-medium border-b-2 transition-colors -mb-px ${viewTab === key
-                        ? "border-gray-900 text-gray-900"
-                        : "border-transparent text-gray-400 hover:text-gray-600"
+                      ? "border-gray-900 text-gray-900"
+                      : "border-transparent text-gray-400 hover:text-gray-600"
                       }`}
                   >
                     {label}
@@ -1014,8 +1019,8 @@ export default function PayoutsPage() {
                 <Popover>
                   <PopoverTrigger asChild>
                     <button className={`flex items-center gap-1 h-8 px-3 rounded-lg text-xs font-medium transition-colors ${filterStatuses.size > 0
-                        ? "bg-gray-900 text-white"
-                        : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                      ? "bg-gray-900 text-white"
+                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
                       }`}>
                       Status
                       {filterStatuses.size > 0 ? (
@@ -1051,8 +1056,8 @@ export default function PayoutsPage() {
                 <Popover>
                   <PopoverTrigger asChild>
                     <button className={`flex items-center gap-1 h-8 px-3 rounded-lg text-xs font-medium transition-colors ${filterMembers.size > 0
-                        ? "bg-gray-900 text-white"
-                        : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                      ? "bg-gray-900 text-white"
+                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
                       }`}>
                       Member
                       {filterMembers.size > 0 ? (
@@ -1091,8 +1096,8 @@ export default function PayoutsPage() {
                 <Popover>
                   <PopoverTrigger asChild>
                     <button className={`flex items-center gap-1 h-8 px-3 rounded-lg text-xs font-medium transition-colors ${filterDateRange?.from
-                        ? "bg-gray-900 text-white"
-                        : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                      ? "bg-gray-900 text-white"
+                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
                       }`}>
                       {filterDateRange?.from
                         ? activePresetLabel || `${format(filterDateRange.from, "MMM d")}${filterDateRange.to ? ` – ${format(filterDateRange.to, "MMM d")}` : ""}`
@@ -1110,8 +1115,8 @@ export default function PayoutsPage() {
                             key={preset.label}
                             onClick={() => setFilterDateRange({ from: preset.from, to: preset.to })}
                             className={`px-2.5 py-1.5 rounded-md text-[12px] font-medium text-left transition-colors ${activePresetLabel === preset.label
-                                ? "bg-gray-900 text-white"
-                                : "text-gray-600 hover:bg-gray-100"
+                              ? "bg-gray-900 text-white"
+                              : "text-gray-600 hover:bg-gray-100"
                               }`}
                           >
                             {preset.label}
@@ -1535,8 +1540,8 @@ export default function PayoutsPage() {
                         key={tab}
                         onClick={() => setDetailTab(tab)}
                         className={`px-4 py-2.5 text-[13px] font-medium border-b-2 transition-colors -mb-px ${detailTab === tab
-                            ? "border-gray-900 text-gray-900"
-                            : "border-transparent text-gray-400 hover:text-gray-600"
+                          ? "border-gray-900 text-gray-900"
+                          : "border-transparent text-gray-400 hover:text-gray-600"
                           }`}
                       >
                         {tab === "details" ? "Details" : "History"}

@@ -2,6 +2,10 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: false,
+  // Reduce deploy size: no source maps in production (saves tens of MB)
+  productionBrowserSourceMaps: false,
+  // Standalone output: minimal deploy bundle for platforms with size limits (e.g. Amplify 230MB)
+  output: "standalone",
   experimental: {
     serverActions: {
       bodySizeLimit: "100mb",
@@ -47,7 +51,7 @@ const nextConfig: NextConfig = {
     ],
   },
   // Proxy API requests to backend. Exclude paths that have Next.js API route handlers
-  // (member-permissions, stages) so they are handled by this app and don't 404 on the backend.
+  // (member-permissions, stages, permissions) so they are handled by this app.
   async rewrites() {
     const backendUrl =
       process.env.NEXT_PUBLIC_BACKEND_URL ||
@@ -56,9 +60,9 @@ const nextConfig: NextConfig = {
     return {
       fallback: [
         {
-          // Exclude only GET list: projects/:id/member-permissions and projects/:id/stages (not stages/:stageId)
+          // Exclude: member-permissions, stages, and permissions (list + by-role PATCH)
           source:
-            "/api/:path((?!projects\\/[^/]+\\/member-permissions(?:$|\\/))(?!projects\\/[^/]+\\/stages$).*)",
+            "/api/:path((?!projects\\/[^/]+\\/member-permissions(?:$|\\/))(?!projects\\/[^/]+\\/stages$)(?!projects\\/[^/]+\\/permissions(?:$|\\/)).*)",
           destination: `${base}/api/:path`,
         },
       ],

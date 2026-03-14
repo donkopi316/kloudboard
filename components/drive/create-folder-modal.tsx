@@ -73,7 +73,7 @@ export function CreateFolderModal({
         return;
       }
 
-      const response = await apiFetch(`/api/projects/${projectId}/drive/files`, {
+      const response = await apiFetch(`/api/projects/${projectId}/drive/folders`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

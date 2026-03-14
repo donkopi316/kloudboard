@@ -19,6 +19,7 @@ interface BoardSelectorProps {
   onSelectBoard: (boardId: string) => void;
   onCreateBoard?: () => void;
   onEditBoard?: () => void;
+  onAddColumn?: () => void;
   onManageTemplates?: () => void;
   onDuplicateBoard?: () => void;
   onSaveAsTemplate?: () => void;
@@ -34,6 +35,7 @@ export function BoardSelector({
   onSelectBoard,
   onCreateBoard,
   onEditBoard,
+  onAddColumn,
   onManageTemplates,
   onDuplicateBoard,
   onSaveAsTemplate,
@@ -67,10 +69,31 @@ export function BoardSelector({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
-            className="flex items-center gap-1 px-1 py-0.5 -mx-1 rounded-md text-[13px] font-semibold text-[#1a2530] hover:bg-gray-100 transition-colors disabled:opacity-50"
+            className="flex items-center gap-2 px-1 py-0.5 -mx-1 rounded-md text-[13px] font-semibold text-[#1a2530] hover:bg-gray-100 transition-colors disabled:opacity-50"
             disabled={loading}
           >
-            <span className="max-w-[180px] truncate">{displayName}</span>
+            {selectedBoard?.image_url ? (
+              <span className="h-5 w-5 rounded-sm overflow-hidden border border-gray-200 bg-gray-100 shrink-0">
+                <img
+                  src={selectedBoard.image_url}
+                  alt={`${selectedBoard.name} cover`}
+                  className="w-full h-full object-cover"
+                />
+              </span>
+            ) : (
+              <span
+                className="h-5 w-5 rounded-sm flex items-center justify-center shrink-0"
+                style={{
+                  backgroundColor: selectedBoard?.color
+                    ? `${selectedBoard.color}18`
+                    : "#f3f4f6",
+                  color: selectedBoard?.color || "#9ca3af",
+                }}
+              >
+                <BoardIcon size={12} strokeWidth={1.5} />
+              </span>
+            )}
+            <span className="max-w-[160px] truncate">{displayName}</span>
             <ChevronDown className="h-3 w-3 text-gray-400" />
           </button>
         </DropdownMenuTrigger>
@@ -91,21 +114,31 @@ export function BoardSelector({
                   onClick={() => onSelectBoard(board.id)}
                   className={`flex items-center gap-2.5 py-2 ${isSelected ? "bg-gray-50" : ""}`}
                 >
-                  <div
-                    className="h-5 w-5 rounded flex items-center justify-center flex-shrink-0"
-                    style={{
-                      backgroundColor: board.color ? `${board.color}18` : "#f3f4f6",
-                      color: board.color || "#9ca3af",
-                    }}
-                  >
-                    <BoardIcon
-                      size={12}
-                      strokeWidth={1.5}
-                    />
-                  </div>
+                  {board.image_url ? (
+                    <div className="h-5 w-5 rounded-sm overflow-hidden border border-gray-200 bg-gray-100 shrink-0">
+                      <img
+                        src={board.image_url}
+                        alt={`${board.name} cover`}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  ) : (
+                    <div
+                      className="h-5 w-5 rounded flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor: board.color ? `${board.color}18` : "#f3f4f6",
+                        color: board.color || "#9ca3af",
+                      }}
+                    >
+                      <BoardIcon
+                        size={12}
+                        strokeWidth={1.5}
+                      />
+                    </div>
+                  )}
                   <span className="flex-1 truncate text-[13px]">{board.name}</span>
                   {isSelected && (
-                    <Check className="h-3.5 w-3.5 text-gray-500 flex-shrink-0" />
+                    <Check className="h-3.5 w-3.5 text-gray-500 shrink-0" />
                   )}
                 </DropdownMenuItem>
               );
@@ -113,7 +146,7 @@ export function BoardSelector({
           )}
           {onCreateBoard && (
             <DropdownMenuItem onClick={onCreateBoard} className="gap-2.5 py-2 text-gray-500">
-              <div className="h-5 w-5 rounded bg-gray-100 flex items-center justify-center flex-shrink-0">
+              <div className="h-5 w-5 rounded bg-gray-100 flex items-center justify-center shrink-0">
                 <Plus className="h-3 w-3 text-gray-400" />
               </div>
               <span className="text-[13px]">New board</span>
@@ -122,26 +155,31 @@ export function BoardSelector({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {/* Settings menu — hidden when no management callbacks */}
-      {(onEditBoard || onManageTemplates || onDuplicateBoard || onSaveAsTemplate || onDeleteBoard) && (
-        <div className="relative">
-          <DropdownMenu onOpenChange={(open) => { if (open && hintVisible) dismissHint(); }}>
-            <DropdownMenuTrigger asChild>
-              <button
-                className={cn(
-                  "p-1 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors",
-                  hintVisible && "ring-2 ring-gray-900 ring-offset-2 text-gray-600"
-                )}
-                disabled={loading}
-              >
-                <MoreHorizontal className="h-4 w-4" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-48 shadow-sm border-[#E4E7EB]">
-              {onEditBoard && selectedBoard && (
+      {/* Settings menu */}
+      <div className="relative">
+        <DropdownMenu onOpenChange={(open) => { if (open && hintVisible) dismissHint(); }}>
+          <DropdownMenuTrigger asChild>
+            <button
+              className={cn(
+                "p-1 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors",
+                hintVisible && "ring-2 ring-gray-900 ring-offset-2 text-gray-600"
+              )}
+              disabled={loading}
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-48 shadow-sm border-[#E4E7EB]">
+            {onEditBoard && selectedBoard && (
               <DropdownMenuItem onClick={onEditBoard}>
                 <Pencil size={16} strokeWidth={1.5} className="mr-2 opacity-60" />
                 Edit board
+              </DropdownMenuItem>
+            )}
+            {onAddColumn && (
+              <DropdownMenuItem onClick={onAddColumn}>
+                <Plus size={16} strokeWidth={1.5} className="mr-2 opacity-60" />
+                Add column
               </DropdownMenuItem>
             )}
             {onManageTemplates && (
@@ -174,21 +212,20 @@ export function BoardSelector({
           </DropdownMenuContent>
         </DropdownMenu>
 
-          {/* Template hint tooltip */}
-          {hintVisible && (
-            <div
-              className="absolute top-full left-1/2 -translate-x-1/2 mt-2.5 z-50 animate-in fade-in slide-in-from-top-1 duration-300"
-              onClick={dismissHint}
-            >
-              <div className="relative bg-gray-900 text-white text-xs font-medium px-3 py-2 rounded-lg shadow-lg whitespace-nowrap cursor-pointer">
-                {/* Arrow */}
-                <div className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-gray-900 rotate-45" />
-                Click here, then &quot;Save as template&quot;
-              </div>
+        {/* Template hint tooltip */}
+        {hintVisible && (
+          <div
+            className="absolute top-full left-1/2 -translate-x-1/2 mt-2.5 z-50 animate-in fade-in slide-in-from-top-1 duration-300"
+            onClick={dismissHint}
+          >
+            <div className="relative bg-gray-900 text-white text-xs font-medium px-3 py-2 rounded-lg shadow-lg whitespace-nowrap cursor-pointer">
+              {/* Arrow */}
+              <div className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-gray-900 rotate-45" />
+              Click here, then &quot;Save as template&quot;
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

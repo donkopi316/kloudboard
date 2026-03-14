@@ -3,6 +3,8 @@ import { google } from "googleapis";
 const SCOPES = [
   "https://www.googleapis.com/auth/calendar",
   "https://www.googleapis.com/auth/calendar.events",
+  // Needed for creating tasks from chat in Google Tasks
+  "https://www.googleapis.com/auth/tasks",
 ];
 
 interface GoogleTokens {

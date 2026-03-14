@@ -1,5 +1,6 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
+import { ensureProjectAccess } from "@/lib/api-project-permissions";
 import {
   B2_BUCKETS,
   uploadToB2,
@@ -22,8 +23,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const searchQuery = searchParams.get("q");
     const starredOnly = searchParams.get("starred") === "true";
     const trashedOnly = searchParams.get("trashed") === "true";
-    const foldersOnly = searchParams.get("folders_only") === "true";
-    const allItems = searchParams.get("all") === "true";
+    const sharedOnly = searchParams.get("shared") === "true";
+    const allFilesOnly = searchParams.get("all_files") === "true";
 
     console.log(`[Drive Files GET] Request params:`, {
       projectId,
@@ -31,6 +32,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
       searchQuery,
       starredOnly,
       trashedOnly,
+      sharedOnly,
+      allFilesOnly,
       url: request.url
     });
 
@@ -94,53 +97,20 @@ export async function GET(request: NextRequest, context: RouteContext) {
       }
     }
 
-    // Use service client for membership check so RLS does not block invited members
-    // (e.g. project_members row inserted by backend on invite accept).
+    // Use shared project access helper so membership checks are consistent.
+    const accessResult = await ensureProjectAccess(projectId, user.id);
+    if ("error" in accessResult) return accessResult.error;
+
+    const access = accessResult.ok;
     const serviceClient = createServiceClient();
 
-    const { data: membership } = await serviceClient
-      .from("project_members")
-      .select("id")
-      .eq("project_id", projectId)
-      .eq("user_id", user.id)
-      .maybeSingle();
-
-    const { data: project, error: projectError } = await serviceClient
-      .from("projects")
-      .select("user_id")
-      .eq("id", projectId)
-      .single();
-
-    if (projectError) {
-      console.error("Error checking project:", projectError);
-      return NextResponse.json({ error: "Project not found" }, { status: 404 });
-    }
-
-    const isOwner = project.user_id === user.id;
-    const isMember = !!membership;
-
-    if (!isOwner && !isMember) {
-      return NextResponse.json({ error: "Not a project member" }, { status: 403 });
-    }
-
-    // For non-owners: check drive permissions and detect guest file restrictions
-    let guestFileIds: string[] | null = null;
-    let guestFolderIds: string[] | null = null;
-    if (!isOwner && membership) {
-      const { data: memberRow } = await serviceClient
-        .from("project_members")
-        .select("permissions, role_tier")
-        .eq("project_id", projectId)
-        .eq("user_id", user.id)
-        .maybeSingle();
-      const perms = (memberRow?.permissions as Record<string, any> | null) ?? {};
-      if (perms.drive_view_files !== true) {
-        return NextResponse.json({ error: "You do not have permission to view drive files" }, { status: 403 });
-      }
-      // Guests can only see files/folders explicitly granted to them
-      if (memberRow?.role_tier === "guest") {
-        guestFileIds = Array.isArray(perms.guest_file_ids) ? perms.guest_file_ids : [];
-        guestFolderIds = Array.isArray(perms.guest_folder_ids) ? perms.guest_folder_ids : [];
+    if (!access.isOwner) {
+      const perms = access.permissions ?? {};
+      if ((perms as any).drive_view_files !== true) {
+        return NextResponse.json(
+          { error: "You do not have permission to view drive files" },
+          { status: 403 }
+        );
       }
     }
 
@@ -148,8 +118,208 @@ export async function GET(request: NextRequest, context: RouteContext) {
       projectId,
       parentId: parentId || null,
       searchQuery: searchQuery || null,
+      sharedOnly,
       usingServiceClient: true
     });
+
+    // Shared section: return folders and documents that are shared WITH or BY the current user.
+    if (sharedOnly) {
+      // 1) Folders shared with the current user (drive_folder_permissions)
+      const { data: permRows, error: permError } = await serviceClient
+        .from("drive_folder_permissions")
+        .select("folder_id")
+        .eq("project_id", projectId)
+        .or(`user_id.eq.${user.id},user_id.is.null`);
+
+      const folderIds = [...new Set(
+        (permRows as { folder_id: string }[] || [])
+          .map((r) => r.folder_id)
+          .filter(Boolean)
+      )];
+
+      let sharedFolders: Record<string, unknown>[] = [];
+      if (!permError && folderIds.length > 0) {
+        const { data: sharedFolderFiles, error: sharedFolderError } = await serviceClient
+          .from("drive_files")
+          .select(`
+            id,
+            name,
+            type,
+            mime_type,
+            size,
+            storage_path,
+            uploaded_by,
+            starred,
+            trashed,
+            metadata,
+            created_at,
+            updated_at,
+            parent_id
+          `)
+          .eq("project_id", projectId)
+          .eq("type", "folder")
+          .eq("trashed", false)
+          .in("id", folderIds)
+          .order("type", { ascending: true })
+          .order("name", { ascending: true });
+
+        if (!sharedFolderError && sharedFolderFiles) {
+          sharedFolders = sharedFolderFiles as Record<string, unknown>[];
+        }
+      }
+
+      // 2) Documents explicitly shared with or by the user via document_shares
+      const userEmailLower =
+        user.email && typeof user.email === "string"
+          ? String(user.email).toLowerCase()
+          : null;
+
+      const { data: docShareRows } = await serviceClient
+        .from("document_shares")
+        .select("document_id, invited_by, user_id, email");
+
+      const docIds = new Set<string>();
+      (docShareRows || []).forEach((row: any) => {
+        if (!row?.document_id) return;
+        const rowEmailLower =
+          row.email && typeof row.email === "string"
+            ? (row.email as string).toLowerCase()
+            : null;
+
+        if (
+          row.user_id === user.id ||
+          row.invited_by === user.id ||
+          (userEmailLower && rowEmailLower === userEmailLower)
+        ) {
+          docIds.add(row.document_id as string);
+        }
+      });
+
+      // 3) Documents shared via link / project-wide (share_mode)
+      //    These should also surface in the "Shared" view, even if there is
+      //    no individual row in document_shares for the current user.
+      const { data: shareModeDocs } = await serviceClient
+        .from("drive_files")
+        .select("id, share_mode")
+        .eq("project_id", projectId)
+        .eq("type", "doc")
+        .eq("trashed", false)
+        .in("share_mode", ["project", "public"] as any);
+
+      (shareModeDocs || []).forEach((file: any) => {
+        if (file?.id) {
+          docIds.add(file.id as string);
+        }
+      });
+
+      let sharedDocs: Record<string, unknown>[] = [];
+      if (docIds.size > 0) {
+        const { data: sharedDocFiles, error: sharedDocError } = await serviceClient
+          .from("drive_files")
+          .select(`
+            id,
+            name,
+            type,
+            mime_type,
+            size,
+            storage_path,
+            uploaded_by,
+            starred,
+            trashed,
+            metadata,
+            created_at,
+            updated_at,
+            parent_id
+          `)
+          .eq("project_id", projectId)
+          .eq("trashed", false)
+          .in("id", Array.from(docIds));
+
+        if (!sharedDocError && sharedDocFiles) {
+          sharedDocs = (sharedDocFiles as Record<string, unknown>[]).map((file) => ({
+            ...file,
+            url: null as string | null,
+          }));
+        }
+      }
+
+      const combined = [...sharedFolders, ...sharedDocs];
+      if (combined.length === 0) {
+        return NextResponse.json({ files: [] });
+      }
+
+      const filesWithMeta = combined.map((file) => ({
+        ...file,
+        url: (file as any).url ?? null,
+        shared: true,
+      }));
+
+      const uploaderIds = [...new Set(
+        filesWithMeta
+          .map((f: Record<string, unknown>) => f.uploaded_by as string | undefined)
+          .filter(Boolean)
+      )] as string[];
+
+      let userMap = new Map<string, { full_name?: string | null; email?: string | null }>();
+      if (uploaderIds.length > 0) {
+        const { data: users } = await serviceClient
+          .from("users")
+          .select("id, full_name, email")
+          .in("id", uploaderIds);
+        userMap = new Map(
+          (users || []).map(
+            (u: { id: string; full_name?: string | null; email?: string | null }) => [u.id, u],
+          ),
+        );
+      }
+
+      const displayName = (u: { full_name?: string | null; email?: string | null } | undefined) =>
+        (u?.full_name as string) || (u?.email as string)?.split("@")[0] || null;
+
+      const enriched = filesWithMeta.map((file: Record<string, unknown>) => {
+        const u = file.uploaded_by ? userMap.get(String(file.uploaded_by)) : undefined;
+        const name = u ? displayName(u) : null;
+        return {
+          ...file,
+          owner: name ?? undefined,
+          uploader: u ? { full_name: u.full_name ?? undefined, email: u.email ?? undefined } : undefined,
+        };
+      });
+
+      return NextResponse.json({ files: enriched });
+    }
+
+    // When listing a specific folder, verify the current user can access it
+    const normalizedParentId = parentId && parentId.trim() ? parentId.trim() : null;
+    if (normalizedParentId) {
+      const { data: parentFolder } = await serviceClient
+        .from("drive_files")
+        .select("id, uploaded_by")
+        .eq("id", normalizedParentId)
+        .eq("project_id", projectId)
+        .eq("type", "folder")
+        .maybeSingle();
+
+      if (!parentFolder) {
+        return NextResponse.json({ files: [] });
+      }
+
+      const isOwnerOfFolder = parentFolder.uploaded_by === user.id;
+      if (!isOwnerOfFolder) {
+        const { data: permRow } = await serviceClient
+          .from("drive_folder_permissions")
+          .select("id")
+          .eq("folder_id", normalizedParentId)
+          .eq("project_id", projectId)
+          .or(`user_id.eq.${user.id},user_id.is.null`)
+          .limit(1)
+          .maybeSingle();
+
+        if (!permRow) {
+          return NextResponse.json({ files: [] });
+        }
+      }
+    }
 
     let query = serviceClient
       .from("drive_files")
@@ -172,34 +342,29 @@ export async function GET(request: NextRequest, context: RouteContext) {
       `)
       .eq("project_id", projectId);
 
-    if (allItems) {
-      query = query.eq("trashed", false);
-      console.log(`[Drive Files GET] Returning all files and folders`);
-    } else if (foldersOnly) {
-      query = query.eq("trashed", false).eq("type", "folder");
-      console.log(`[Drive Files GET] Filtering for all folders only`);
-    } else if (trashedOnly) {
-      query = query.eq("trashed", true);
-      console.log(`[Drive Files GET] Filtering for trashed files only`);
+    if (trashedOnly) {
+      query = query.eq("trashed", true).eq("uploaded_by", user.id);
+      console.log(`[Drive Files GET] Filtering for trashed files only (own)`);
     } else {
       query = query.eq("trashed", false);
-      if (starredOnly) {
-        query = query.eq("starred", true);
-        query = query.eq("type", "file");
-        console.log(`[Drive Files GET] Filtering for starred files only`);
+      if (allFilesOnly) {
+        query = query.eq("type", "file").eq("uploaded_by", user.id);
+        console.log(`[Drive Files GET] All files (own only)`);
+      } else if (starredOnly) {
+        query = query.eq("starred", true).eq("type", "file").eq("uploaded_by", user.id);
+        console.log(`[Drive Files GET] Filtering for starred files only (own)`);
       } else if (searchQuery && searchQuery.trim()) {
-        query = query.ilike("name", `%${searchQuery.trim()}%`);
-        query = query.eq("type", "file");
-        query = query.limit(80);
+        query = query
+          .ilike("name", `%${searchQuery.trim()}%`)
+          .eq("uploaded_by", user.id)
+          .limit(80);
+        console.log(`[Drive Files GET] Search (own files only)`);
+      } else if (normalizedParentId) {
+        query = query.eq("parent_id", normalizedParentId);
+        console.log(`[Drive Files GET] Filtering by parent_id: ${normalizedParentId}`);
       } else {
-        const normalizedParentId = parentId && parentId.trim() ? parentId.trim() : null;
-        if (normalizedParentId) {
-          query = query.eq("parent_id", normalizedParentId);
-          console.log(`[Drive Files GET] Filtering by parent_id: ${normalizedParentId}`);
-        } else {
-          query = query.is("parent_id", null);
-          console.log(`[Drive Files GET] Filtering for root files (parent_id is null)`);
-        }
+        query = query.is("parent_id", null).eq("uploaded_by", user.id);
+        console.log(`[Drive Files GET] Root files (own only)`);
       }
     }
 
@@ -245,17 +410,30 @@ export async function GET(request: NextRequest, context: RouteContext) {
       }
     }
 
-    // Guest file filtering: only show files/folders explicitly granted
-    let filteredFiles = files || [];
-    if (guestFileIds !== null || guestFolderIds !== null) {
-      const allowedIds = new Set([...(guestFileIds || []), ...(guestFolderIds || [])]);
-      filteredFiles = filteredFiles.filter((f: any) => allowedIds.has(f.id));
+    // Determine which folders are shared so UI can show Share/Unshare correctly
+    const folderIds = (files || [])
+      .filter((f: any) => f.type === "folder")
+      .map((f: any) => f.id);
+    let sharedFolderIds = new Set<string>();
+    if (folderIds.length > 0) {
+      const { data: permRows } = await serviceClient
+        .from("drive_folder_permissions")
+        .select("folder_id")
+        .eq("project_id", projectId)
+        .in("folder_id", folderIds);
+      sharedFolderIds = new Set(
+        (permRows || []).map((r: any) => r.folder_id).filter(Boolean)
+      );
     }
 
     // Return list without signed URLs for speed; clients get URL on demand via GET /files/[fileId]?url=1
-    const filesWithMeta = filteredFiles.map((file: Record<string, unknown>) => ({
+    const filesWithMeta = (files || []).map((file: Record<string, unknown>) => ({
       ...file,
       url: null as string | null,
+      shared:
+        (file.type as string | undefined) === "folder"
+          ? sharedFolderIds.has(String(file.id))
+          : (file as any).shared ?? false,
     }));
 
     const uploaderIds = [...new Set(
@@ -322,45 +500,20 @@ export async function POST(request: NextRequest, context: RouteContext) {
       user = cookieUser;
     }
 
-    // Use service client for membership check so RLS does not block invited members
-    // (e.g. project_members row inserted by backend on invite accept).
+    // Use shared project access helper and permissions instead of duplicating queries.
+    const accessResult = await ensureProjectAccess(projectId, user.id);
+    if ("error" in accessResult) return accessResult.error;
+
+    const access = accessResult.ok;
     const serviceClient = createServiceClient();
 
-    const { data: membership } = await serviceClient
-      .from("project_members")
-      .select("id")
-      .eq("project_id", projectId)
-      .eq("user_id", user.id)
-      .maybeSingle();
-
-    const { data: projectAccess, error: projectAccessError } = await serviceClient
-      .from("projects")
-      .select("user_id")
-      .eq("id", projectId)
-      .single();
-
-    if (projectAccessError) {
-      console.error("Error checking project:", projectAccessError);
-      return NextResponse.json({ error: "Project not found" }, { status: 404 });
-    }
-
-    const isOwner = projectAccess.user_id === user.id;
-    const isMember = !!membership;
-
-    if (!isOwner && !isMember) {
-      return NextResponse.json({ error: "Not a project member" }, { status: 403 });
-    }
-
-    if (!isOwner && membership) {
-      const { data: memberRow } = await serviceClient
-        .from("project_members")
-        .select("permissions")
-        .eq("project_id", projectId)
-        .eq("user_id", user.id)
-        .maybeSingle();
-      const perms = (memberRow?.permissions as Record<string, boolean> | null) ?? {};
-      if (perms.drive_upload_files !== true) {
-        return NextResponse.json({ error: "You do not have permission to upload files" }, { status: 403 });
+    if (!access.isOwner) {
+      const perms = access.permissions ?? {};
+      if ((perms as any).drive_upload_files !== true) {
+        return NextResponse.json(
+          { error: "You do not have permission to upload files" },
+          { status: 403 }
+        );
       }
     }
 
@@ -533,32 +686,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
       parent_id: driveFile?.parent_id
     });
 
-    const { data: verifyFile, error: verifyError } = await serviceClient
-      .from("drive_files")
-      .select("*")
-      .eq("id", driveFile.id)
-      .single();
-
-    if (verifyError || !verifyFile) {
-      console.error("[Drive Files POST] Verification query failed:", verifyError);
-    } else {
-      console.log(`[Drive Files POST] Verification successful - file exists in DB:`, {
-        id: verifyFile.id,
-        name: verifyFile.name,
-        project_id: verifyFile.project_id,
-        parent_id: verifyFile.parent_id,
-        trashed: verifyFile.trashed
-      });
-    }
-
-    const signedUrl = await getSignedDownloadUrl(
-      B2_BUCKETS.DRIVE_FILES,
-      storagePath,
-      3600
-    );
-
+    // For uploads from the Drive UI we don't need a signed URL immediately.
+    // The client will fetch URLs on demand via GET /drive/files/[fileId]?url=1.
+    // Skipping the verification query and signed URL generation makes the API
+    // return faster so the "Uploading…" state is shorter.
     return NextResponse.json({
-      file: { ...driveFile, url: signedUrl },
+      file: { ...driveFile, url: null },
     }, { status: 201 });
   } catch (error) {
     console.error("Error in drive files POST:", error);

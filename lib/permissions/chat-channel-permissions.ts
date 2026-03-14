@@ -30,6 +30,47 @@ export const CHANNEL_PERMISSION_META: Record<ChannelPermissionKey, { label: stri
   chat_manage_channels: { label: 'Edit/delete channel', description: 'Rename, update description, or delete this channel' },
 };
 
+/** Default values for channel permissions (used in permission editor and when enabling a channel for a member). */
+export const DEFAULT_CHANNEL_PERMISSIONS: Record<ChannelPermissionKey, boolean> = {
+  chat_send_messages: true,
+  chat_send_attachments: true,
+  chat_start_threads: true,
+  chat_delete_own_messages: true,
+  chat_delete_any_message: false,
+  chat_mention_everyone: false,
+  chat_pin_messages: false,
+  chat_manage_channels: false,
+};
+
+/** Legacy short keys used in older saved channel_permissions; map to canonical ChannelPermissionKey. */
+const SHORT_KEY_TO_FULL: Record<string, ChannelPermissionKey> = {
+  send_messages: 'chat_send_messages',
+  send_attachments: 'chat_send_attachments',
+  start_threads: 'chat_start_threads',
+  delete_own_messages: 'chat_delete_own_messages',
+  delete_any_message: 'chat_delete_any_message',
+  mention_everyone: 'chat_mention_everyone',
+  pin_messages: 'chat_pin_messages',
+  manage_channel: 'chat_manage_channels',
+  manage_channels: 'chat_manage_channels',
+};
+
+/** Normalize channel_permissions from legacy short keys to canonical full keys. */
+export function normalizeChannelPermissions(
+  perChannel: Record<string, Record<string, boolean>>
+): Record<string, Record<ChannelPermissionKey, boolean>> {
+  const out: Record<string, Record<string, boolean>> = {};
+  for (const [channelId, perms] of Object.entries(perChannel)) {
+    const normalized: Record<string, boolean> = { ...DEFAULT_CHANNEL_PERMISSIONS };
+    for (const [key, value] of Object.entries(perms)) {
+      const fullKey = SHORT_KEY_TO_FULL[key] ?? (CHANNEL_PERMISSION_KEYS.includes(key as ChannelPermissionKey) ? key : null);
+      if (fullKey) (normalized as Record<string, boolean>)[fullKey] = value;
+    }
+    out[channelId] = normalized as Record<ChannelPermissionKey, boolean>;
+  }
+  return out as Record<string, Record<ChannelPermissionKey, boolean>>;
+}
+
 /** Per-member permission overrides — partial map of key → boolean */
 export type ChannelMemberPermissions = Partial<Record<ChannelPermissionKey, boolean>>;
 

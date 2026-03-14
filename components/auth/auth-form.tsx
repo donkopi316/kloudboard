@@ -93,8 +93,8 @@ export function AuthForm() {
         if (signUpData?.user && !signUpData?.session) {
           localStorage.setItem("justSignedUp", "true");
           // Track referral for FirstPromoter
-          if (typeof window !== "undefined" && window.fpr) {
-            window.fpr("referral", { email });
+          if (typeof window !== "undefined" && (window as any).fpr) {
+            (window as any).fpr("referral", { email });
           }
           toast({
             title: "Check your email",
@@ -104,8 +104,8 @@ export function AuthForm() {
         } else if (signUpData?.session) {
           localStorage.setItem("justSignedUp", "true");
           // Track referral for FirstPromoter
-          if (typeof window !== "undefined" && window.fpr) {
-            window.fpr("referral", { email });
+          if (typeof window !== "undefined" && (window as any).fpr) {
+            (window as any).fpr("referral", { email });
           }
           toast({
             title: "Success",
@@ -140,23 +140,25 @@ export function AuthForm() {
           );
         }
 
+        const expectedUserId = data.data.session?.user?.id;
         let verifySession = null;
-        let retries = 5;
-        while (retries > 0) {
+        const backoffDelays = [100, 200, 400, 800, 1600];
+        for (let i = 0; i < backoffDelays.length; i++) {
           const {
             data: { session },
-            error: verifyError,
           } = await supabase.auth.getSession();
 
-          if (session?.access_token === accessToken) {
+          if (
+            session?.access_token === accessToken &&
+            (!expectedUserId || session?.user?.id === expectedUserId)
+          ) {
             verifySession = session;
             break;
           }
 
-          if (retries > 1) {
-            await new Promise((resolve) => setTimeout(resolve, 200));
+          if (i < backoffDelays.length - 1) {
+            await new Promise((resolve) => setTimeout(resolve, backoffDelays[i]));
           }
-          retries--;
         }
 
         if (!verifySession || verifySession.access_token !== accessToken) {

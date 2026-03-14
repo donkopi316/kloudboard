@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { toPng } from "html-to-image";
 import { TrendingUp, Clock, CheckCircle2, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -134,9 +133,10 @@ export default function ExportBoardPage() {
 
   const handleExport = async () => {
     if (!componentRef.current) return;
-    
+
     setExporting(true);
     try {
+      const { toPng } = await import("html-to-image");
       const dataUrl = await toPng(componentRef.current, {
         pixelRatio: scale,
         backgroundColor: 'transparent',

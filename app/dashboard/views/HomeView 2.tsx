@@ -113,8 +113,7 @@ export default function DashboardPage() {
 
   const canSeeAnalytics =
     !!authUser &&
-    (tier !== "freelancer" &&
-      tier !== "guest" &&
+    (tier !== "guest" &&
       tier !== null &&
       (isOwner || can("economy_view_overview")));
 
@@ -160,14 +159,14 @@ export default function DashboardPage() {
     console.log("[Perf] DashboardPage mount");
   }, []);
 
-  // Debug: toggle between owner and freelancer view from the navbar (dev only, owners/admins only)
+  // Debug: toggle between owner and guest/freelancer view from the navbar (dev only, owners/admins only)
   const [debugViewOverride, setDebugViewOverride] = useState<"owner" | "freelancer" | null>(null);
-  // Show only the freelancer dashboard (My Cards, Inbox, My Tasks, etc.) unless we know the user is owner/admin.
-  // When tier is unknown (null) or freelancer/guest, never show owner-only content (Platform Analytics, Connect platform, etc.).
+  // Show only the freelancer-style dashboard (My Cards, Inbox, My Tasks, etc.) unless we know the user is owner/admin.
+  // When tier is unknown (null) or guest, never show owner-only content (Platform Analytics, Connect platform, etc.).
   const hasAdminView =
     process.env.NODE_ENV === "development" && debugViewOverride === "owner"
       ? true
-      : tier === "freelancer" || tier === "guest" || tier === null
+      : tier === "guest" || tier === null
         ? false
         : debugViewOverride === "freelancer"
           ? false
@@ -879,7 +878,7 @@ export default function DashboardPage() {
         actions={
           process.env.NODE_ENV === "development" &&
             !isOwner &&
-            tier === "admin"
+            tier === "member"
             ? (
               <div className="flex items-center gap-1 text-[11px]">
                 {(["owner", "freelancer"] as const).map((view) => (
@@ -908,9 +907,7 @@ export default function DashboardPage() {
           kanbanVideos={kanbanVideos}
           completedVideos={completedVideos}
           kanbanLoading={kanbanLoading}
-          inboxItems={visibleInboxItems}
           onInboxItemClick={handleInboxItemClick}
-          dismissedInboxIds={dismissedInboxIds}
           onRefresh={() => invalidateKanban(currentProjectId)}
         />
 

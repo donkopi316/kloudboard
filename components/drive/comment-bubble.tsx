@@ -7,6 +7,7 @@ import { Editor } from "@tiptap/react";
 import { useToast } from "@/hooks/use-toast";
 import { selectionPreviewKey } from "@/lib/tiptap/selection-preview";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Loader2 } from "lucide-react";
 
 interface TeamMember {
   id: string;
@@ -227,49 +228,66 @@ export function CommentBubble({
   const submitComment = async () => {
     if (!commentText.trim() || !selectionInfo) return;
 
-    setIsSubmitting(true);
-    try {
-      const markId = `comment-${Date.now()}-${Math.random().toString(36).substring(7)}`;
+    // Capture current values so we can use them after async boundaries
+    const text = commentText.trim();
+    const selection = selectionInfo;
+    const markId = `comment-${Date.now()}-${Math.random().toString(36).substring(7)}`;
 
+    setIsSubmitting(true);
+
+    // Optimistic UI: immediately apply the comment mark and close the input
+    clearSelectionPreview();
+    editor
+      .chain()
+      .focus()
+      .setTextSelection({ from: selection.from, to: selection.to })
+      .setComment(markId)
+      .run();
+
+    const optimisticComment = {
+      id: markId,
+      mark_id: markId,
+      quoted_text: selection.text,
+      content: text,
+      created_at: new Date().toISOString(),
+      user: {
+        user_id: currentUserId,
+        full_name: currentUserName,
+        avatar_url: currentUserAvatar,
+      },
+    };
+
+    setTimeout(() => {
+      const highlightElement = editor.view.dom.querySelector(
+        `[data-comment-id="${markId}"]`
+      ) as HTMLElement | null;
+      if (highlightElement && onCommentCreated) {
+        onCommentCreated(optimisticComment, highlightElement);
+      }
+    }, 0);
+
+    setCommentText("");
+    setShowInput(false);
+    setSelectionInfo(null);
+    setMentionOpen(false);
+
+    try {
       const response = await apiFetch(`/api/documents/${documentId}/comments`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          content: commentText.trim(),
+          content: text,
           markId,
-          quotedText: selectionInfo.text,
+          quotedText: selection.text,
         }),
       });
 
-      if (!response.ok) throw new Error("Failed to save comment");
+      if (!response.ok) {
+        throw new Error("Failed to save comment");
+      }
 
-      const savedComment = await response.json();
-
-      // Clear preview before applying permanent mark
-      clearSelectionPreview();
-
-      editor
-        .chain()
-        .focus()
-        .setTextSelection({ from: selectionInfo.from, to: selectionInfo.to })
-        .setComment(markId)
-        .run();
-
-      toast({ title: "Comment added" });
-
-      setTimeout(() => {
-        const highlightElement = editor.view.dom.querySelector(
-          `[data-comment-id="${markId}"]`
-        ) as HTMLElement;
-        if (highlightElement && onCommentCreated) {
-          onCommentCreated(savedComment, highlightElement);
-        }
-      }, 50);
-
-      setCommentText("");
-      setShowInput(false);
-      setSelectionInfo(null);
-      setMentionOpen(false);
+      // If the server returns richer data (e.g. with database ID), we could
+      // propagate it to any caches here in the future.
     } catch (error) {
       console.error("Error adding comment:", error);
       toast({ title: "Failed to add comment", variant: "destructive" });
@@ -397,13 +415,20 @@ export function CommentBubble({
               <button
                 onClick={submitComment}
                 disabled={!commentText.trim() || isSubmitting}
-                className={`px-4 py-1.5 text-sm font-medium rounded-full transition-colors ${
+                className={`inline-flex items-center justify-center gap-1.5 px-4 py-1.5 text-sm font-medium rounded-full transition-colors ${
                   commentText.trim()
                     ? "bg-gray-900 text-white hover:bg-gray-800"
                     : "text-gray-400 bg-gray-100 cursor-not-allowed"
                 } disabled:opacity-60`}
               >
-                Comment
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Commenting...</span>
+                  </>
+                ) : (
+                  "Comment"
+                )}
               </button>
             </div>
           </div>

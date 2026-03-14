@@ -114,6 +114,127 @@ import {
   hasSpatialSupport,
 } from "@/lib/utils/file-types";
 
+const REVIEW_KLOUDIE_BUTTON_SIZE = 48;
+const REVIEW_KLOUDIE_PADDING = 16;
+
+interface DraggableReviewKloudieProps {
+  containerRef: { current: HTMLDivElement | null };
+  onClick: (e?: React.PointerEvent | React.MouseEvent) => void;
+}
+
+function DraggableReviewKloudie({ containerRef, onClick }: DraggableReviewKloudieProps) {
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const dragRef = useRef<{ startX: number; startY: number; originX: number; originY: number } | null>(null);
+  const hasDragged = useRef(false);
+
+  // Initial position – right middle of the container
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const rect = container.getBoundingClientRect();
+    const x = rect.width - REVIEW_KLOUDIE_BUTTON_SIZE - REVIEW_KLOUDIE_PADDING;
+    const y = rect.height / 2 - REVIEW_KLOUDIE_BUTTON_SIZE / 2;
+    setPos({ x, y });
+  }, [containerRef]);
+
+  // Reposition on resize so it stays inside bounds
+  useEffect(() => {
+    function handleResize() {
+      setPos(prev => {
+        const container = containerRef.current;
+        if (!container || !prev) return prev;
+        const w = container.clientWidth;
+        const h = container.clientHeight;
+        const x = Math.min(
+          Math.max(REVIEW_KLOUDIE_PADDING, prev.x),
+          w - REVIEW_KLOUDIE_BUTTON_SIZE - REVIEW_KLOUDIE_PADDING
+        );
+        const y = Math.min(
+          Math.max(REVIEW_KLOUDIE_PADDING, prev.y),
+          h - REVIEW_KLOUDIE_BUTTON_SIZE - REVIEW_KLOUDIE_PADDING
+        );
+        return { x, y };
+      });
+    }
+
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, [containerRef]);
+
+  const handlePointerDown = (e: React.PointerEvent) => {
+    if (!pos) return;
+    e.stopPropagation(); // Prevent container from starting pan so cloud and image move independently
+    hasDragged.current = false;
+    dragRef.current = { startX: e.clientX, startY: e.clientY, originX: pos.x, originY: pos.y };
+    if (e.target && (e.target as HTMLElement).setPointerCapture) {
+      (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    }
+  };
+
+  const handlePointerMove = (e: any) => {
+    if (!dragRef.current) return;
+    const dx = e.clientX - dragRef.current.startX;
+    const dy = e.clientY - dragRef.current.startY;
+
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+      hasDragged.current = true;
+    }
+
+    const container = containerRef.current;
+    if (!container) return;
+
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+
+    const nextX = Math.min(
+      Math.max(REVIEW_KLOUDIE_PADDING, dragRef.current.originX + dx),
+      w - REVIEW_KLOUDIE_BUTTON_SIZE - REVIEW_KLOUDIE_PADDING
+    );
+    const nextY = Math.min(
+      Math.max(REVIEW_KLOUDIE_PADDING, dragRef.current.originY + dy),
+      h - REVIEW_KLOUDIE_BUTTON_SIZE - REVIEW_KLOUDIE_PADDING
+    );
+
+    setPos({ x: nextX, y: nextY });
+  };
+
+  const handlePointerUp = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+
+    if (!hasDragged.current) {
+      onClick(event);
+    }
+  };
+
+  if (!pos) return null;
+
+  return (
+    <button
+      type="button"
+      data-review-kloudie
+      className="absolute z-20 rounded-full shadow-lg hover:shadow-xl transition-shadow cursor-grab active:cursor-grabbing select-none touch-none"
+      style={{
+        left: pos.x,
+        top: pos.y,
+        width: REVIEW_KLOUDIE_BUTTON_SIZE,
+        height: REVIEW_KLOUDIE_BUTTON_SIZE,
+      }}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+    >
+      <img
+        src="/kloudie-white-hollow.png"
+        alt="Kloudie"
+        className="h-full w-full rounded-full bg-[#3478f2] p-2 pointer-events-none"
+        draggable={false}
+      />
+    </button>
+  );
+}
+
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
     <kbd className="inline-flex items-center justify-center h-5 min-w-[20px] px-1.5 text-[10px] font-medium bg-gray-100 border border-[#E4E7EB] rounded text-gray-500">
@@ -173,6 +294,12 @@ interface ReviewViewerProps {
     mimeType?: string;
     mime_type?: string;
     url?: string;
+    /**
+     * Optional original source URL to use when copying this file into Drive.
+     * For example, a raw B2 chat-attachment URL, while `url` may be a proxied
+     * API route used only for displaying the media in the browser.
+     */
+    sourceUrlForDrive?: string;
   };
   projectId: string;
   onClose: () => void;
@@ -370,6 +497,13 @@ export function ReviewViewer({
 
   const displayUrl = file.url || resolvedMediaUrl;
 
+  // When the reviewed file changes, reset zoom/pan so each asset opens in a sensible fit view
+  useEffect(() => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setFitMode("fit");
+  }, [file.id, fileMimeType]);
+
   const localComments = viewOnly ? comments.filter(c => c.id.startsWith("local-")) : [];
   const hasUnsavedChanges = annotations.length > 0 || newComment.trim().length > 0 || localComments.length > 0;
 
@@ -528,8 +662,21 @@ export function ReviewViewer({
   const isMac = typeof window !== "undefined" && navigator.platform.includes("Mac");
   const modKey = isMac ? "⌘" : "Ctrl";
 
-  const handleZoomIn = () => { setZoom((z) => Math.min(z * 1.25, 5)); setCommentMarker(null); setPinComment(""); };
-  const handleZoomOut = () => { setZoom((z) => Math.max(z / 1.25, 0.25)); setCommentMarker(null); setPinComment(""); };
+  const clampZoom = (value: number) => Math.min(5, Math.max(0.25, value));
+
+  const setZoomClamped = (updater: (z: number) => number) => {
+    setZoom((prev) => clampZoom(updater(prev)));
+    setCommentMarker(null);
+    setPinComment("");
+  };
+
+  const handleZoomIn = () => {
+    setZoomClamped((z) => z * 1.25);
+  };
+
+  const handleZoomOut = () => {
+    setZoomClamped((z) => z / 1.25);
+  };
   const handleResetView = () => {
     setPan({ x: 0, y: 0 });
     setFitMode("fit");
@@ -549,6 +696,8 @@ export function ReviewViewer({
 
   const handlePanStart = (e: React.MouseEvent) => {
     if (drawingTool || isPlacingMarker || commentMarker) return;
+    // Don't start pan when interaction started on the draggable Kloudie button (they move independently)
+    if (e.target instanceof HTMLElement && e.target.closest("[data-review-kloudie]")) return;
     setIsPanning(true);
     setPanStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
   };
@@ -562,49 +711,22 @@ export function ReviewViewer({
     setIsPanning(false);
   };
 
-  // Custom wheel/trackpad zoom — intercept pinch-to-zoom so the browser doesn't page-zoom
-  // Zooms toward cursor position instead of center
+  // Wheel zoom: use non-passive listener so preventDefault() works (stops "Unable to preventDefault inside passive event listener").
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    const handler = (e: WheelEvent) => {
-      // ctrlKey is set for pinch-to-zoom on trackpad
-      if (!e.ctrlKey && !e.metaKey) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!isImage && !isVideo) return;
       e.preventDefault();
-      const rect = el.getBoundingClientRect();
-      const cursorX = e.clientX - rect.left - rect.width / 2;
-      const cursorY = e.clientY - rect.top - rect.height / 2;
-      const delta = -e.deltaY;
-      const factor = delta > 0 ? 1.25 : 1 / 1.25;
-      setZoom((prevZoom) => {
-        const newZoom = Math.min(Math.max(prevZoom * factor, 0.25), 5);
-        const scale = newZoom / prevZoom;
-        setPan((p) => ({
-          x: cursorX - scale * (cursorX - p.x),
-          y: cursorY - scale * (cursorY - p.y),
-        }));
-        return newZoom;
-      });
+      const direction = e.deltaY < 0 ? 1 : -1;
+      const step = 1.15;
+      setZoomClamped((current) =>
+        direction > 0 ? current * step : current / step
+      );
     };
-    el.addEventListener("wheel", handler, { passive: false });
-    return () => el.removeEventListener("wheel", handler);
-  }, []);
-
-  // Recalculate rendered image size when container resizes
-  useEffect(() => {
-    const container = containerRef.current;
-    const img = imageRef.current;
-    if (!container || !img || !isImage) return;
-    const observer = new ResizeObserver(() => {
-      if (!img.naturalWidth || !img.naturalHeight) return;
-      const availW = container.clientWidth - 64;
-      const availH = container.clientHeight - 64;
-      const fitScale = Math.min(availW / img.naturalWidth, availH / img.naturalHeight, 1);
-      setRenderedImageSize({ w: img.naturalWidth * fitScale, h: img.naturalHeight * fitScale });
-    });
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, [isImage]);
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [isImage, isVideo]);
 
   const clearCommentSelection = useCallback(() => {
     setSelectedComment(null);
@@ -931,7 +1053,7 @@ export function ReviewViewer({
         // Auto-generate a share token so the link is always available
         const token = `rv-${file.id.slice(0, 8)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
         const patchHeaders = await getAuthHeaders();
-        patchHeaders["Content-Type"] = "application/json";
+        (patchHeaders as Record<string, string>)["Content-Type"] = "application/json";
         const patchRes = await fetch(`/api/projects/${projectId}/drive/files/${file.id}`, {
           method: "PATCH",
           credentials: "include",
@@ -1193,7 +1315,7 @@ export function ReviewViewer({
       setRegionStart(null);
       // If the drawn region is too small (just a click), discard it
       if (!commentMarker || !commentMarker.width || !commentMarker.height ||
-          (commentMarker.width < 1 && commentMarker.height < 1)) {
+        (commentMarker.width < 1 && commentMarker.height < 1)) {
         setCommentMarker(null);
         // Stay in placing mode so user can try again
         return;
@@ -1607,13 +1729,6 @@ export function ReviewViewer({
               strokeWidth: 3,
               points: a.points,
             })) : undefined,
-            // Guest reviewer identity for external reviewers
-            ...(guestMode && guestReviewer ? {
-              guest_reviewer: {
-                name: guestReviewer.name,
-                email: guestReviewer.email,
-              },
-            } : {}),
           }),
         }
       );
@@ -1997,8 +2112,8 @@ export function ReviewViewer({
             }}
           >
             <svg width="28" height="36" viewBox="0 0 28 36" fill="none">
-              <path d="M14 0C6.268 0 0 6.268 0 14c0 10.5 14 22 14 22s14-11.5 14-22C28 6.268 21.732 0 14 0z" fill="#111827"/>
-              <circle cx="14" cy="13" r="4" fill="white"/>
+              <path d="M14 0C6.268 0 0 6.268 0 14c0 10.5 14 22 14 22s14-11.5 14-22C28 6.268 21.732 0 14 0z" fill="#111827" />
+              <circle cx="14" cy="13" r="4" fill="white" />
             </svg>
           </div>
         )}
@@ -2014,444 +2129,293 @@ export function ReviewViewer({
         {/* Main content card */}
         <div className="flex-1 flex flex-col min-w-0 rounded-2xl overflow-hidden shadow-lg bg-white">
           <div className="flex items-center justify-between border-b border-[#E4E7EB] px-5 py-3 bg-white">
-          <div className="flex items-center gap-3 min-w-0">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={handleClose}
-              className="text-gray-500 hover:text-gray-900 hover:bg-gray-100 shrink-0"
-            >
-              <X className="h-5 w-5" />
-            </Button>
-            <div className="shrink-0">
-              <h2 className="text-sm font-semibold truncate max-w-[300px] text-gray-900">{file.name}</h2>
-              <p className="text-[11px] text-gray-400 mt-0.5">
-                {getReviewLabel(fileMimeType)}
-                {zoom !== 1 && ` · ${Math.round(zoom * 100)}%`}
-              </p>
+            <div className="flex items-center gap-3 min-w-0">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={handleClose}
+                className="text-gray-500 hover:text-gray-900 hover:bg-gray-100 shrink-0"
+              >
+                <X className="h-5 w-5" />
+              </Button>
+              <div className="shrink-0">
+                <h2 className="text-sm font-semibold truncate max-w-[300px] text-gray-900">{file.name}</h2>
+                <p className="text-[11px] text-gray-400 mt-0.5">
+                  {getReviewLabel(fileMimeType)}
+                  {zoom !== 1 && ` · ${Math.round(zoom * 100)}%`}
+                </p>
+              </div>
+
+              {/* Share review — link preview + copy + settings */}
+              {!guestMode && !viewOnly && (
+                <>
+                  <div className="h-5 w-px bg-gray-200 shrink-0" />
+                  <div className="flex items-center h-8 rounded-lg border border-[#E4E7EB] overflow-hidden shrink-0">
+                    {/* Link preview */}
+                    <div className="flex items-center gap-1.5 px-2.5 h-full min-w-0 max-w-[300px]">
+                      <Link2 className="h-3.5 w-3.5 text-gray-400 shrink-0" />
+                      {reviewShareToken ? (
+                        <span className="text-xs text-gray-500 truncate">
+                          {typeof window !== "undefined" ? `${window.location.host}/share/review/${reviewShareToken}` : ""}
+                        </span>
+                      ) : (
+                        <span className="h-3 w-32 rounded bg-gray-100 animate-pulse" />
+                      )}
+                    </div>
+                    <div className="w-px h-4 bg-[#E4E7EB]" />
+                    {/* Copy button */}
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          onClick={() => {
+                            if (!reviewShareToken) return;
+                            const url = `${window.location.origin}/share/review/${reviewShareToken}`;
+                            navigator.clipboard.writeText(url);
+                            setShareLinkCopied(true);
+                            setTimeout(() => setShareLinkCopied(false), 2000);
+                          }}
+                          disabled={!reviewShareToken}
+                          className="flex items-center justify-center w-8 h-full hover:bg-gray-50 transition-colors disabled:opacity-40"
+                        >
+                          {shareLinkCopied ? (
+                            <Check className="h-3.5 w-3.5 text-green-500" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5 text-gray-400" />
+                          )}
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>Copy link</TooltipContent>
+                    </Tooltip>
+                    <div className="w-px h-4 bg-[#E4E7EB]" />
+                    {/* Share settings */}
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          onClick={() => setShowShareModal(true)}
+                          className="flex items-center justify-center w-8 h-full hover:bg-gray-50 transition-colors"
+                        >
+                          <UserPlus className="h-3.5 w-3.5 text-gray-500" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>Share settings</TooltipContent>
+                    </Tooltip>
+                  </div>
+                </>
+              )}
             </div>
 
-            {/* Share review — link preview + copy + settings */}
-            {!guestMode && !viewOnly && (
-              <>
-                <div className="h-5 w-px bg-gray-200 shrink-0" />
-                <div className="flex items-center h-8 rounded-lg border border-[#E4E7EB] overflow-hidden shrink-0">
-                  {/* Link preview */}
-                  <div className="flex items-center gap-1.5 px-2.5 h-full min-w-0 max-w-[300px]">
-                    <Link2 className="h-3.5 w-3.5 text-gray-400 shrink-0" />
-                    {reviewShareToken ? (
-                      <span className="text-xs text-gray-500 truncate">
-                        {typeof window !== "undefined" ? `${window.location.host}/share/review/${reviewShareToken}` : ""}
-                      </span>
-                    ) : (
-                      <span className="h-3 w-32 rounded bg-gray-100 animate-pulse" />
-                    )}
-                  </div>
-                  <div className="w-px h-4 bg-[#E4E7EB]" />
-                  {/* Copy button */}
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button
-                        onClick={() => {
-                          if (!reviewShareToken) return;
-                          const url = `${window.location.origin}/share/review/${reviewShareToken}`;
-                          navigator.clipboard.writeText(url);
-                          setShareLinkCopied(true);
-                          setTimeout(() => setShareLinkCopied(false), 2000);
-                        }}
-                        disabled={!reviewShareToken}
-                        className="flex items-center justify-center w-8 h-full hover:bg-gray-50 transition-colors disabled:opacity-40"
-                      >
-                        {shareLinkCopied ? (
-                          <Check className="h-3.5 w-3.5 text-green-500" />
-                        ) : (
-                          <Copy className="h-3.5 w-3.5 text-gray-400" />
-                        )}
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent>Copy link</TooltipContent>
-                  </Tooltip>
-                  <div className="w-px h-4 bg-[#E4E7EB]" />
-                  {/* Share settings */}
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button
-                        onClick={() => setShowShareModal(true)}
-                        className="flex items-center justify-center w-8 h-full hover:bg-gray-50 transition-colors"
-                      >
-                        <UserPlus className="h-3.5 w-3.5 text-gray-500" />
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent>Share settings</TooltipContent>
-                  </Tooltip>
-                </div>
-              </>
-            )}
-          </div>
+            <div className="flex items-center gap-2">
+              {hasAnnotations && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setShowAnnotations(!showAnnotations)}
+                      className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+                    >
+                      {showAnnotations ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>{showAnnotations ? "Hide Annotations" : "Show Annotations"}</TooltipContent>
+                </Tooltip>
+              )}
 
-          <div className="flex items-center gap-2">
-            {hasAnnotations && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
                     variant="ghost"
                     size="icon"
-                    onClick={() => setShowAnnotations(!showAnnotations)}
+                    onClick={handleDownload}
                     className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
                   >
-                    {showAnnotations ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                    <Download className="h-4 w-4" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>{showAnnotations ? "Hide Annotations" : "Show Annotations"}</TooltipContent>
+                <TooltipContent>Download</TooltipContent>
               </Tooltip>
-            )}
 
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={handleDownload}
-                  className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
-                >
-                  <Download className="h-4 w-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Download</TooltipContent>
-            </Tooltip>
-
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={toggleFullscreen}
-                  className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
-                >
-                  {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{isFullscreen ? "Exit Fullscreen" : "Fullscreen"}</TooltipContent>
-            </Tooltip>
-
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-                  className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
-                >
-                  <MessageSquare className="h-4 w-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{sidebarCollapsed ? "Show Comments" : "Hide Comments"}</TooltipContent>
-            </Tooltip>
-
-            {viewOnly && hasUnsavedChanges && (
-              <Button
-                onClick={() => setShowSaveToDrive(true)}
-                size="sm"
-                variant="outline"
-                className="gap-2 border-[#E4E7EB] text-gray-900 hover:bg-gray-100"
-              >
-                <Check className="h-4 w-4" />
-                Save Review
-              </Button>
-            )}
-
-            <Dialog open={showDiscardDialog} onOpenChange={setShowDiscardDialog}>
-              <DialogContent className="max-w-md">
-                <DialogHeader>
-                  <DialogTitle>
-                    {viewOnly ? "Save your review?" : "Discard unsaved changes?"}
-                  </DialogTitle>
-                </DialogHeader>
-                <p className="text-sm text-muted-foreground py-2">
-                  You have {annotations.length > 0 && `${annotations.length} annotation${annotations.length !== 1 ? 's' : ''}`}
-                  {annotations.length > 0 && newComment.trim() && ' and '}
-                  {newComment.trim() && 'a comment draft'}
-                  {viewOnly
-                    ? '. Save to Drive to keep your review and share it with your team.'
-                    : ' that will be lost.'}
-                </p>
-                <div className="flex justify-end gap-2 pt-2">
+              <Tooltip>
+                <TooltipTrigger asChild>
                   <Button
-                    variant="destructive"
-                    onClick={() => {
-                      setShowDiscardDialog(false);
-                      setAnnotations([]);
-                      setNewComment("");
-                      setAnnotationHistory([]);
-                      setHistoryIndex(-1);
-                      onClose();
-                    }}
+                    variant="ghost"
+                    size="icon"
+                    onClick={toggleFullscreen}
+                    className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
                   >
-                    Discard
+                    {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
                   </Button>
+                </TooltipTrigger>
+                <TooltipContent>{isFullscreen ? "Exit Fullscreen" : "Fullscreen"}</TooltipContent>
+              </Tooltip>
+
+              <Tooltip>
+                <TooltipTrigger asChild>
                   <Button
-                    variant="outline"
-                    onClick={() => setShowDiscardDialog(false)}
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+                    className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
                   >
-                    Continue editing
+                    <MessageSquare className="h-4 w-4" />
                   </Button>
-                  {viewOnly && (
+                </TooltipTrigger>
+                <TooltipContent>{sidebarCollapsed ? "Show Comments" : "Hide Comments"}</TooltipContent>
+              </Tooltip>
+
+              {viewOnly && hasUnsavedChanges && (
+                <Button
+                  onClick={() => setShowSaveToDrive(true)}
+                  size="sm"
+                  variant="outline"
+                  className="gap-2 border-[#E4E7EB] text-gray-900 hover:bg-gray-100"
+                >
+                  <Check className="h-4 w-4" />
+                  Save Review
+                </Button>
+              )}
+
+              <Dialog open={showDiscardDialog} onOpenChange={setShowDiscardDialog}>
+                <DialogContent className="max-w-md">
+                  <DialogHeader>
+                    <DialogTitle>
+                      {viewOnly ? "Save your review?" : "Discard unsaved changes?"}
+                    </DialogTitle>
+                  </DialogHeader>
+                  <p className="text-sm text-muted-foreground py-2">
+                    You have {annotations.length > 0 && `${annotations.length} annotation${annotations.length !== 1 ? 's' : ''}`}
+                    {annotations.length > 0 && newComment.trim() && ' and '}
+                    {newComment.trim() && 'a comment draft'}
+                    {viewOnly
+                      ? '. Save to Drive to keep your review and share it with your team.'
+                      : ' that will be lost.'}
+                  </p>
+                  <div className="flex justify-end gap-2 pt-2">
                     <Button
+                      variant="destructive"
                       onClick={() => {
                         setShowDiscardDialog(false);
-                        setShowSaveToDrive(true);
+                        setAnnotations([]);
+                        setNewComment("");
+                        setAnnotationHistory([]);
+                        setHistoryIndex(-1);
+                        onClose();
                       }}
                     >
-                      Save to Drive
+                      Discard
                     </Button>
-                  )}
-                </div>
-              </DialogContent>
-            </Dialog>
-
-            {/* Mode switch confirmation modal */}
-            <AlertDialog open={!!pendingModeSwitch} onOpenChange={(open) => { if (!open) cancelModeSwitch(); }}>
-              <AlertDialogContent className="max-w-sm">
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Discard current markup?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    Switching tools will discard your unsaved annotations. This action cannot be undone.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel onClick={cancelModeSwitch}>Cancel</AlertDialogCancel>
-                  <AlertDialogAction
-                    className="bg-red-600 text-white hover:bg-red-700"
-                    onClick={confirmModeSwitch}
-                  >
-                    Discard
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          </div>
-        </div>
-
-        <div className="flex flex-1 min-h-0">
-          <div className="flex flex-1 flex-col min-h-0 min-w-0">
-            <div
-              ref={containerRef}
-              className={cn(
-                "relative flex-1 overflow-hidden bg-white",
-                !drawingTool && zoom > 1 && "cursor-grab",
-                isPanning && "cursor-grabbing"
-              )}
-              onMouseDown={!drawingTool && zoom > 1 ? handlePanStart : undefined}
-              onMouseMove={isPanning ? handlePanMove : undefined}
-              onMouseUp={handlePanEnd}
-              onMouseLeave={handlePanEnd}
-            >
-              <div className="absolute inset-0 flex items-center justify-center p-8">
-                <div
-                  className="relative flex items-center justify-center transition-transform duration-100 max-h-full max-w-full"
-                  style={{
-                    transform: `scale(${zoom}) translate(${pan.x / zoom}px, ${pan.y / zoom}px)`,
-                  }}
-                >
-                  {!displayUrl && !isText && (
-                    <div className="flex flex-col items-center justify-center gap-2 text-gray-400">
-                      <Loader2 className="h-10 w-10 animate-spin" />
-                      <span className="text-sm">Loading…</span>
-                    </div>
-                  )}
-                  {isVideo && displayUrl && (
-                    <>
-                      {/* Video — pointer-events disabled during annotation mode */}
-                      <video
-                        ref={videoRef}
-                        src={displayUrl}
-                        className={cn(
-                          "max-h-full max-w-full object-contain rounded-lg shadow-2xl",
-                          isAnnotationMode && "pointer-events-none"
-                        )}
-                        onClick={!isAnnotationMode ? togglePlayPause : undefined}
-                        onPlay={() => {
-                          // Safety: prevent video from playing during annotation mode
-                          // (unless play was intentionally triggered via the play button)
-                          if (intentionalPlayRef.current) {
-                            intentionalPlayRef.current = false;
-                            return;
-                          }
-                          if (isAnnotationMode && videoRef.current) {
-                            videoRef.current.pause();
-                          }
+                    <Button
+                      variant="outline"
+                      onClick={() => setShowDiscardDialog(false)}
+                    >
+                      Continue editing
+                    </Button>
+                    {viewOnly && (
+                      <Button
+                        onClick={() => {
+                          setShowDiscardDialog(false);
+                          setShowSaveToDrive(true);
                         }}
-                      />
-                      {/* Frozen frame overlays the paused video when annotating */}
-                      {frozenFrame && (
-                        <img
-                          src={frozenFrame}
-                          alt="Video frame"
-                          className="absolute inset-0 h-full w-full object-contain select-none rounded-lg z-[5]"
-                          draggable={false}
-                        />
-                      )}
-                      {/* Click-blocking overlay when annotation tools are active but canvas has pointer-events-none */}
-                      {isAnnotationMode && (
-                        <div className="absolute inset-0 z-[6]" />
-                      )}
-                      {/* Annotation canvas — always rendered, pointer-events toggled by tool state */}
-                      {showAnnotations && (
-                        <canvas
-                          ref={canvasRef}
-                          className={cn(
-                            "absolute inset-0 h-full w-full z-10",
-                            drawingTool ? "cursor-crosshair" : "",
-                            !markerCursor && isPlacingMarker && markerMode === "click" ? "cursor-none" : !markerCursor && isPlacingMarker ? "cursor-crosshair" : "",
-                            !drawingTool && !isPlacingMarker && !commentMarker && "pointer-events-none"
-                          )}
-                          style={
-                            commentMarker && !drawingTool && markerCursor
-                              ? { cursor: markerCursor }
-                              : undefined
-                          }
-                          draggable={false}
-                          onDragStart={(e) => e.preventDefault()}
-                          onMouseDown={handleCanvasMouseDown}
-                          onMouseMove={(e) => {
-                            handleCanvasMouseMove(e);
-                            if (isPlacingMarker && markerMode === "click") {
-                              setPinCursorPos({ x: e.clientX, y: e.clientY });
-                            }
-                          }}
-                          onMouseUp={handleCanvasMouseUp}
-                          onMouseLeave={() => {
-                            handleCanvasMouseUp();
-                            setPinCursorPos(null);
-                          }}
-                        />
-                      )}
-                      {/* Inline pin comment popup for video */}
-                      {commentMarker && !commentMarker.width && !commentMarker.height && !isDrawingRegion && markerMode !== "region" && (() => {
-                        const flipH = commentMarker.x > 70;
-                        const flipV = commentMarker.y > 75;
-                        return (
-                        <div
-                          className="absolute z-20 pointer-events-auto origin-top-left"
-                          style={{
-                            left: `${commentMarker.x}%`,
-                            top: `${commentMarker.y}%`,
-                            transform: `scale(${1 / zoom})`,
-                          }}
-                        >
-                          {/* Pin icon */}
-                          <div className="absolute -translate-x-1/2 -translate-y-full drop-shadow-md">
-                            <svg width="32" height="40" viewBox="0 0 32 40" fill="none">
-                              <path d="M16 0C7.163 0 0 7.163 0 16c0 12 16 24 16 24s16-12 16-24C32 7.163 24.837 0 16 0z" fill="#111827"/>
-                              <circle cx="16" cy="15" r="5" fill="white"/>
-                            </svg>
-                          </div>
-                          {/* Comment input card */}
-                          <div
-                            className="absolute w-[280px] bg-white rounded-xl shadow-[0_8px_30px_-4px_rgba(0,0,0,0.15),0_0_0_1px_rgba(0,0,0,0.06)] overflow-hidden"
-                            style={{
-                              ...(flipH ? { right: 4, left: "auto" } : { left: 20 }),
-                              ...(flipV ? { bottom: 4, top: "auto" } : { top: 4 }),
-                            }}
-                            onClick={(e) => e.stopPropagation()}
-                            onMouseDown={(e) => e.stopPropagation()}
-                          >
-                            <div className="px-3.5 pt-3 pb-1.5 flex items-center gap-2">
-                              <MapPin className="h-3.5 w-3.5 text-gray-400" />
-                              <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wide">Pin comment</span>
-                            </div>
-                            <div className="px-3.5 pb-2">
-                              <Textarea
-                                placeholder="Write a comment..."
-                                value={pinComment}
-                                onChange={(e) => setPinComment(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter" && !e.shiftKey) {
-                                    e.preventDefault();
-                                    handleAddComment(pinComment);
-                                  }
-                                  if (e.key === "Escape") {
-                                    e.stopPropagation();
-                                    setCommentMarker(null);
-                                    setPinComment("");
-                                    setIsPlacingMarker(true);
-                                  }
-                                }}
-                                autoFocus
-                                rows={2}
-                                className="w-full resize-none border-none shadow-none bg-transparent text-[13px] text-gray-900 placeholder:text-gray-400 p-0 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 min-h-0 leading-relaxed"
-                              />
-                            </div>
-                            <div className="px-3 py-2.5 border-t border-[#E4E7EB] bg-gray-50/50 flex items-center justify-end gap-2">
-                              <button
-                                className="h-7 px-2.5 text-[12px] font-medium text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
-                                onClick={() => {
-                                  setCommentMarker(null);
-                                  setPinComment("");
-                                  setIsPlacingMarker(true);
-                                }}
-                              >
-                                Cancel
-                              </button>
-                              <button
-                                className="h-7 px-3 flex items-center gap-1.5 rounded-md bg-gray-900 hover:bg-gray-800 text-white text-[12px] font-medium transition-colors disabled:opacity-40"
-                                onClick={() => handleAddComment(pinComment)}
-                                disabled={submitting}
-                              >
-                                {submitting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
-                                Send
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                        );
-                      })()}
-                      {/* Region marker overlay for video */}
-                      {commentMarker && commentMarker.width && commentMarker.height && !isDrawingRegion && (
-                        <div
-                          className="absolute z-20 pointer-events-none"
-                          style={{
-                            left: `${commentMarker.x}%`,
-                            top: `${commentMarker.y}%`,
-                            width: `${commentMarker.width}%`,
-                            height: `${commentMarker.height}%`,
-                          }}
-                        />
-                      )}
-                    </>
-                  )}
-                  {isImage && displayUrl && (
-                    <>
-                      <div className="relative" style={renderedImageSize ? { width: renderedImageSize.w, height: renderedImageSize.h } : undefined}>
-                        <img
-                          ref={imageRef}
+                      >
+                        Save to Drive
+                      </Button>
+                    )}
+                  </div>
+                </DialogContent>
+              </Dialog>
+
+              {/* Mode switch confirmation modal */}
+              <AlertDialog open={!!pendingModeSwitch} onOpenChange={(open) => { if (!open) cancelModeSwitch(); }}>
+                <AlertDialogContent className="max-w-sm">
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Discard current markup?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Switching tools will discard your unsaved annotations. This action cannot be undone.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel onClick={cancelModeSwitch}>Cancel</AlertDialogCancel>
+                    <AlertDialogAction
+                      className="bg-red-600 text-white hover:bg-red-700"
+                      onClick={confirmModeSwitch}
+                    >
+                      Discard
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </div>
+          </div>
+
+          <div className="flex flex-1 min-h-0">
+            <div className="flex flex-1 flex-col min-h-0 min-w-0">
+              <div
+                ref={containerRef}
+                className={cn(
+                  "relative flex-1 overflow-hidden bg-white",
+                  !drawingTool && zoom > 1 && "cursor-grab",
+                  isPanning && "cursor-grabbing"
+                )}
+                onMouseDown={!drawingTool && zoom > 1 ? handlePanStart : undefined}
+                onMouseMove={isPanning ? handlePanMove : undefined}
+                onMouseUp={handlePanEnd}
+                onMouseLeave={handlePanEnd}
+              >
+                <div className="absolute inset-0 flex items-center justify-center p-8">
+                  <div
+                    className="relative flex items-center justify-center transition-transform duration-100 max-h-full max-w-full"
+                    style={{
+                      transform: `scale(${zoom}) translate(${pan.x / zoom}px, ${pan.y / zoom}px)`,
+                    }}
+                  >
+                    {!displayUrl && !isText && (
+                      <div className="flex flex-col items-center justify-center gap-2 text-gray-400">
+                        <Loader2 className="h-10 w-10 animate-spin" />
+                        <span className="text-sm">Loading…</span>
+                      </div>
+                    )}
+                    {isVideo && displayUrl && (
+                      <>
+                        {/* Video — pointer-events disabled during annotation mode */}
+                        <video
+                          ref={videoRef}
                           src={displayUrl}
-                          alt={file.name}
-                          className="block w-full h-full select-none rounded-lg shadow-2xl"
-                          draggable={false}
-                          onLoad={(e) => {
-                            const img = e.currentTarget;
-                            const container = containerRef.current;
-                            if (!container) return;
-                            // Available space (container minus padding)
-                            const availW = container.clientWidth - 64;
-                            const availH = container.clientHeight - 64;
-                            const natW = img.naturalWidth;
-                            const natH = img.naturalHeight;
-                            // Fit image to available space maintaining aspect ratio
-                            const fitScale = Math.min(availW / natW, availH / natH, 1);
-                            setRenderedImageSize({ w: natW * fitScale, h: natH * fitScale });
-                            // If image is smaller than available space, scale it up to fit via zoom
-                            if (natW < availW && natH < availH) {
-                              setZoom(Math.min(availW / natW, availH / natH, 3));
+                          className={cn(
+                            "max-h-full max-w-full object-contain rounded-lg shadow-2xl",
+                            isAnnotationMode && "pointer-events-none"
+                          )}
+                          onClick={!isAnnotationMode ? togglePlayPause : undefined}
+                          onPlay={() => {
+                            // Safety: prevent video from playing during annotation mode
+                            // (unless play was intentionally triggered via the play button)
+                            if (intentionalPlayRef.current) {
+                              intentionalPlayRef.current = false;
+                              return;
+                            }
+                            if (isAnnotationMode && videoRef.current) {
+                              videoRef.current.pause();
                             }
                           }}
                         />
+                        {/* Frozen frame overlays the paused video when annotating */}
+                        {frozenFrame && (
+                          <img
+                            src={frozenFrame}
+                            alt="Video frame"
+                            className="absolute inset-0 h-full w-full object-contain select-none rounded-lg z-[5]"
+                            draggable={false}
+                          />
+                        )}
+                        {/* Click-blocking overlay when annotation tools are active but canvas has pointer-events-none */}
+                        {isAnnotationMode && (
+                          <div className="absolute inset-0 z-[6]" />
+                        )}
+                        {/* Annotation canvas — always rendered, pointer-events toggled by tool state */}
                         {showAnnotations && (
                           <canvas
                             ref={canvasRef}
                             className={cn(
-                              "absolute inset-0 w-full h-full z-10",
+                              "absolute inset-0 h-full w-full z-10",
                               drawingTool ? "cursor-crosshair" : "",
                               !markerCursor && isPlacingMarker && markerMode === "click" ? "cursor-none" : !markerCursor && isPlacingMarker ? "cursor-crosshair" : "",
                               !drawingTool && !isPlacingMarker && !commentMarker && "pointer-events-none"
@@ -2477,1304 +2441,1446 @@ export function ReviewViewer({
                             }}
                           />
                         )}
-                        {/* Inline pin comment popup — inside image wrapper so % positioning works */}
+                        {/* Inline pin comment popup for video */}
                         {commentMarker && !commentMarker.width && !commentMarker.height && !isDrawingRegion && markerMode !== "region" && (() => {
-                        const flipH = commentMarker.x > 70;
-                        const flipV = commentMarker.y > 75;
-                        return (
-                        <div
-                          className="absolute z-20 pointer-events-auto origin-top-left"
-                          style={{
-                            left: `${commentMarker.x}%`,
-                            top: `${commentMarker.y}%`,
-                            transform: `scale(${1 / zoom})`,
-                          }}
-                        >
-                          {/* Pin icon */}
-                          <div className="absolute -translate-x-1/2 -translate-y-full drop-shadow-md">
-                            <svg width="32" height="40" viewBox="0 0 32 40" fill="none">
-                              <path d="M16 0C7.163 0 0 7.163 0 16c0 12 16 24 16 24s16-12 16-24C32 7.163 24.837 0 16 0z" fill="#111827"/>
-                              <circle cx="16" cy="15" r="5" fill="white"/>
-                            </svg>
-                          </div>
-                          {/* Comment input card */}
+                          const flipH = commentMarker.x > 70;
+                          const flipV = commentMarker.y > 75;
+                          return (
+                            <div
+                              className="absolute z-20 pointer-events-auto origin-top-left"
+                              style={{
+                                left: `${commentMarker.x}%`,
+                                top: `${commentMarker.y}%`,
+                                transform: `scale(${1 / zoom})`,
+                              }}
+                            >
+                              {/* Pin icon */}
+                              <div className="absolute -translate-x-1/2 -translate-y-full drop-shadow-md">
+                                <svg width="32" height="40" viewBox="0 0 32 40" fill="none">
+                                  <path d="M16 0C7.163 0 0 7.163 0 16c0 12 16 24 16 24s16-12 16-24C32 7.163 24.837 0 16 0z" fill="#111827" />
+                                  <circle cx="16" cy="15" r="5" fill="white" />
+                                </svg>
+                              </div>
+                              {/* Comment input card */}
+                              <div
+                                className="absolute w-[280px] bg-white rounded-xl shadow-[0_8px_30px_-4px_rgba(0,0,0,0.15),0_0_0_1px_rgba(0,0,0,0.06)] overflow-hidden"
+                                style={{
+                                  ...(flipH ? { right: 4, left: "auto" } : { left: 20 }),
+                                  ...(flipV ? { bottom: 4, top: "auto" } : { top: 4 }),
+                                }}
+                                onClick={(e) => e.stopPropagation()}
+                                onMouseDown={(e) => e.stopPropagation()}
+                              >
+                                <div className="px-3.5 pt-3 pb-1.5 flex items-center gap-2">
+                                  <MapPin className="h-3.5 w-3.5 text-gray-400" />
+                                  <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wide">Pin comment</span>
+                                </div>
+                                <div className="px-3.5 pb-2">
+                                  <Textarea
+                                    placeholder="Write a comment..."
+                                    value={pinComment}
+                                    onChange={(e) => setPinComment(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter" && !e.shiftKey) {
+                                        e.preventDefault();
+                                        handleAddComment(pinComment);
+                                      }
+                                      if (e.key === "Escape") {
+                                        e.stopPropagation();
+                                        setCommentMarker(null);
+                                        setPinComment("");
+                                        setIsPlacingMarker(true);
+                                      }
+                                    }}
+                                    autoFocus
+                                    rows={2}
+                                    className="w-full resize-none border-none shadow-none bg-transparent text-[13px] text-gray-900 placeholder:text-gray-400 p-0 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 min-h-0 leading-relaxed"
+                                  />
+                                </div>
+                                <div className="px-3 py-2.5 border-t border-[#E4E7EB] bg-gray-50/50 flex items-center justify-end gap-2">
+                                  <button
+                                    className="h-7 px-2.5 text-[12px] font-medium text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
+                                    onClick={() => {
+                                      setCommentMarker(null);
+                                      setPinComment("");
+                                      setIsPlacingMarker(true);
+                                    }}
+                                  >
+                                    Cancel
+                                  </button>
+                                  <button
+                                    className="h-7 px-3 flex items-center gap-1.5 rounded-md bg-gray-900 hover:bg-gray-800 text-white text-[12px] font-medium transition-colors disabled:opacity-40"
+                                    onClick={() => handleAddComment(pinComment)}
+                                    disabled={submitting}
+                                  >
+                                    {submitting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
+                                    Send
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })()}
+                        {/* Region marker overlay for video */}
+                        {commentMarker && commentMarker.width && commentMarker.height && !isDrawingRegion && (
                           <div
-                            className="absolute w-[280px] bg-white rounded-xl shadow-[0_8px_30px_-4px_rgba(0,0,0,0.15),0_0_0_1px_rgba(0,0,0,0.06)] overflow-hidden"
+                            className="absolute z-20 pointer-events-none"
                             style={{
-                              ...(flipH ? { right: 4, left: "auto" } : { left: 20 }),
-                              ...(flipV ? { bottom: 4, top: "auto" } : { top: 4 }),
+                              left: `${commentMarker.x}%`,
+                              top: `${commentMarker.y}%`,
+                              width: `${commentMarker.width}%`,
+                              height: `${commentMarker.height}%`,
                             }}
-                            onClick={(e) => e.stopPropagation()}
-                            onMouseDown={(e) => e.stopPropagation()}
-                          >
-                            <div className="px-3.5 pt-3 pb-1.5 flex items-center gap-2">
-                              <MapPin className="h-3.5 w-3.5 text-gray-400" />
-                              <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wide">Pin comment</span>
-                            </div>
-                            <div className="px-3.5 pb-2">
-                              <Textarea
-                                placeholder="Write a comment..."
-                                value={pinComment}
-                                onChange={(e) => setPinComment(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter" && !e.shiftKey) {
-                                    e.preventDefault();
-                                    handleAddComment(pinComment);
-                                  }
-                                  if (e.key === "Escape") {
-                                    e.stopPropagation();
-                                    setCommentMarker(null);
-                                    setPinComment("");
-                                    setIsPlacingMarker(true);
-                                  }
-                                }}
-                                autoFocus
-                                rows={2}
-                                className="w-full resize-none border-none shadow-none bg-transparent text-[13px] text-gray-900 placeholder:text-gray-400 p-0 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 min-h-0 leading-relaxed"
-                              />
-                            </div>
-                            <div className="px-3 py-2.5 border-t border-[#E4E7EB] bg-gray-50/50 flex items-center justify-end gap-2">
-                              <button
-                                className="h-7 px-2.5 text-[12px] font-medium text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
-                                onClick={() => {
-                                  setCommentMarker(null);
-                                  setPinComment("");
-                                  setIsPlacingMarker(true);
-                                }}
-                              >
-                                Cancel
-                              </button>
-                              <button
-                                className="h-7 px-3 flex items-center gap-1.5 rounded-md bg-gray-900 hover:bg-gray-800 text-white text-[12px] font-medium transition-colors disabled:opacity-40"
-                                onClick={() => handleAddComment(pinComment)}
-                                disabled={submitting}
-                              >
-                                {submitting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
-                                Send
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                        );
-                      })()}
-                      </div>
-                    </>
-                  )}
-                  {isAudio && displayUrl && (
-                    <div className="flex flex-col items-center justify-center gap-6">
-                      <div className="h-40 w-40 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center shadow-2xl">
-                        <Music className="h-16 w-16 text-white" />
-                      </div>
-                      <p className="text-gray-500 text-sm font-medium">{file.name}</p>
-                      <audio ref={audioRef} src={displayUrl} />
-                    </div>
-                  )}
-                  {isOfficeDoc && (
-                    <div className="flex flex-col items-center justify-center gap-4">
-                      <FileSpreadsheet className="h-20 w-20 text-gray-400" />
-                      <p className="text-gray-500 text-sm">{file.name}</p>
-                      <Button variant="outline" onClick={handleDownload} className="border-[#E4E7EB] text-gray-900 hover:bg-gray-100">
-                        <Download className="h-4 w-4 mr-2" /> Download to view
-                      </Button>
-                    </div>
-                  )}
-                  {!isVideo && !isImage && !isAudio && !isPdf && !isText && !isOfficeDoc && displayUrl && (
-                    <div className="flex flex-col items-center justify-center gap-4">
-                      <FileIcon className="h-20 w-20 text-gray-400" />
-                      <p className="text-gray-500 text-sm">{file.name}</p>
-                      <Button variant="outline" onClick={handleDownload} className="border-[#E4E7EB] text-gray-900 hover:bg-gray-100">
-                        <Download className="h-4 w-4 mr-2" /> Download to view
-                      </Button>
-                    </div>
-                  )}
-                </div>
-
-                {isPdf && displayUrl && (
-                  <div className="absolute inset-0 p-4">
-                    <iframe src={displayUrl} className="w-full h-full rounded-lg bg-white" title={file.name} />
-                  </div>
-                )}
-
-                {isText && (
-                  <div className="absolute inset-0 p-4 overflow-auto">
-                    <pre className="w-full min-h-full rounded-lg bg-white p-6 text-sm font-mono whitespace-pre-wrap border">
-                      {textLoading ? "Loading..." : textContent || "Empty file"}
-                    </pre>
-                  </div>
-                )}
-
-
-                {zoom !== 1 && (
-                  <div className="absolute bottom-4 left-4 bg-white/90 text-gray-600 text-xs px-3 py-1.5 rounded-full border border-[#E4E7EB] shadow-sm">
-                    {Math.round(zoom * 100)}% • Scroll to zoom, drag to pan
-                  </div>
-                )}
-
-                {!guestMode && isVideo && <ReviewAIBar aiChatOpen={showAiChat} onToggleAiChat={toggleAiChat} />}
-                {!guestMode && !isVideo && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button
-                        className="absolute right-4 top-1/2 -translate-y-1/2 z-20 h-12 w-12 rounded-full shadow-lg hover:shadow-xl transition-shadow"
-                        onClick={toggleAiChat}
-                      >
-                        <img
-                          src="/kloudie-white-hollow.png"
-                          alt="Kloudie"
-                          className="h-12 w-12 rounded-full bg-[#3478f2] p-2 pointer-events-none"
-                          draggable={false}
-                        />
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent side="left" className="text-xs">Kloudie AI</TooltipContent>
-                  </Tooltip>
-                )}
-              </div>
-            </div>
-
-            {/* Unified Bottom Controls Bar */}
-            {(hasTimestamps || hasAnnotations || isImage) && (
-              <div className="relative border-t border-[#E4E7EB] bg-gray-50/50">
-                {/* Seek bar - video/audio only */}
-                {hasTimestamps && (
-                  <div
-                    ref={seekBarRef}
-                    className="group relative h-1 cursor-pointer bg-gray-200/60 hover:h-1.5 transition-all"
-                    onMouseDown={handleSeekMouseDown}
-                  >
-                    <div
-                      className="absolute h-full bg-[#2563EB]"
-                      style={{ width: `${(currentTime / duration) * 100}%` }}
-                    />
-
-                    {comments.filter(c => c.timestamp_seconds != null).map((comment) => (
-                      <div
-                        key={comment.id}
-                        className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 cursor-pointer z-[1]"
-                        style={{ left: `${((comment.timestamp_seconds || 0) / duration) * 100}%` }}
-                        onMouseDown={(e) => e.stopPropagation()}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleCommentClick(comment);
-                        }}
-                      >
-                        <div
-                          className={cn(
-                            "h-3 w-3 rounded-full bg-[#2563EB] shadow-sm transition-transform hover:scale-150",
-                            selectedComment === comment.id && "scale-150 ring-2 ring-[#2563EB]/30"
-                          )}
-                        />
-                      </div>
-                    ))}
-
-                    <div
-                      className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-md border border-gray-300 opacity-0 group-hover:opacity-100 transition-opacity"
-                      style={{ left: `${(currentTime / duration) * 100}%` }}
-                    />
-                  </div>
-                )}
-
-                {/* Controls row */}
-                <div className="relative flex items-center justify-between px-4 py-2">
-                  {/* Left: Playback controls + speed */}
-                  <div className="flex items-center gap-1">
-                    {hasTimestamps && (
-                      <>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={togglePlayPause}
-                          className="h-9 w-9 text-gray-600 hover:text-gray-900 hover:bg-gray-100"
-                        >
-                          {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
-                        </Button>
-
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={skipBackward}
-                              className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
-                            >
-                              <SkipBack className="h-4 w-4" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>Back 5s</TooltipContent>
-                        </Tooltip>
-
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={skipForward}
-                              className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
-                            >
-                              <SkipForward className="h-4 w-4" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>Forward 5s</TooltipContent>
-                        </Tooltip>
-
-                        <div className="h-4 w-px bg-gray-200 mx-1.5" />
-
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={toggleMute}
-                              className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
-                            >
-                              {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>{isMuted ? "Unmute" : "Mute"}</TooltipContent>
-                        </Tooltip>
-
-                        <div className="h-4 w-px bg-gray-200 mx-1.5" />
-
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-gray-500 hover:text-gray-900 hover:bg-gray-100 text-xs px-2 gap-1"
-                            >
-                              {playbackSpeed}x
-                              <ChevronDown className="h-3 w-3 text-gray-400" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="start" className="w-32 bg-white border-[#E4E7EB]">
-                            {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2].map((speed) => (
-                              <DropdownMenuItem
-                                key={speed}
-                                className="flex items-center gap-2 text-xs"
-                                onClick={() => {
-                                  setPlaybackSpeed(speed);
-                                  const media = videoRef.current || audioRef.current;
-                                  if (media) media.playbackRate = speed;
-                                }}
-                              >
-                                <Check className={cn("h-3 w-3", playbackSpeed === speed ? "opacity-100" : "opacity-0")} />
-                                {speed}x
-                              </DropdownMenuItem>
-                            ))}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </>
-                    )}
-                  </div>
-
-                  {/* Center: Timecode pill (absolute positioned) */}
-                  {hasTimestamps && (
-                    <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-                      <span className="inline-flex items-center px-3 py-1 rounded-full bg-gray-100 text-sm font-mono font-medium text-gray-700 tabular-nums">
-                        {formatTime(currentTime)} / {formatTime(duration)}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Center: Drawing tools panel — visible when Draw is active */}
-                  {hasAnnotations && showDrawingTools && (
-                    <div className="flex items-center gap-1.5">
-                      {/* Close button */}
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <button
-                            onClick={() => closeDrawingTools()}
-                            className="h-7 w-7 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-700 transition-all"
-                          >
-                            <ChevronLeft className="h-4 w-4" />
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent>Close</TooltipContent>
-                      </Tooltip>
-
-                      <div className="h-5 w-px bg-gray-200 shrink-0" />
-
-                      {/* Tool buttons */}
-                      <div className="flex items-center gap-0.5">
-                        {([
-                          { tool: "arrow" as const, icon: <ArrowRight className="h-3.5 w-3.5 -rotate-45" />, label: "Arrow", kbd: "A" },
-                          { tool: "line" as const, icon: <Slash className="h-3.5 w-3.5" />, label: "Line", kbd: "L" },
-                          { tool: "rectangle" as const, icon: <Square className="h-3.5 w-3.5" />, label: "Rectangle", kbd: "R" },
-                          { tool: "freehand" as const, icon: <Pencil className="h-3.5 w-3.5" />, label: "Freehand", kbd: "F" },
-                        ]).map(({ tool, icon, label, kbd }) => (
-                          <Tooltip key={tool}>
-                            <TooltipTrigger asChild>
-                              <button
-                                onClick={() => selectDrawingTool(tool)}
-                                className={cn(
-                                  "h-7 w-7 rounded-md flex items-center justify-center transition-all",
-                                  drawingTool === tool
-                                    ? "bg-gray-200 text-gray-900"
-                                    : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
-                                )}
-                              >
-                                {icon}
-                              </button>
-                            </TooltipTrigger>
-                            <TooltipContent className="flex items-center gap-2">{label} <Kbd>{kbd}</Kbd></TooltipContent>
-                          </Tooltip>
-                        ))}
-                      </div>
-
-                      <div className="h-5 w-px bg-gray-200 shrink-0" />
-
-                      {/* Colors */}
-                      <div className="flex items-center gap-1">
-                        {COLORS.map((color) => (
-                          <button
-                            key={color}
-                            onClick={() => setDrawingColor(color)}
-                            className={cn(
-                              "h-5 w-5 rounded-full transition-all shrink-0",
-                              drawingColor === color
-                                ? "ring-2 ring-offset-2 ring-gray-900 ring-offset-white"
-                                : "hover:scale-110"
-                            )}
-                            style={{ backgroundColor: color }}
                           />
-                        ))}
-                      </div>
-
-                      <div className="h-5 w-px bg-gray-200 shrink-0" />
-
-                      {/* Undo / Redo */}
-                      <div className="flex items-center gap-0.5">
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <button
-                              onClick={handleUndo}
-                              disabled={historyIndex < 0}
-                              className="h-7 w-7 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 disabled:opacity-25 disabled:pointer-events-none transition-all"
+                        )}
+                      </>
+                    )}
+                    {isImage && displayUrl && (
+                      <>
+                        <img
+                          ref={imageRef}
+                          src={displayUrl}
+                          alt={file.name}
+                          className="max-h-full max-w-full object-contain select-none rounded-lg shadow-2xl"
+                          draggable={false}
+                          onLoad={(e) => {
+                            const img = e.currentTarget;
+                            const container = containerRef.current;
+                            if (!container) return;
+                            // Available space (container minus padding)
+                            const availW = container.clientWidth - 64;
+                            const availH = container.clientHeight - 64;
+                            const natW = img.naturalWidth;
+                            const natH = img.naturalHeight;
+                            // Base reset: start each image at a sensible fit view
+                            setZoom(1);
+                            setPan({ x: 0, y: 0 });
+                            // If image is smaller than available space, scale it up to fit
+                            if (natW < availW && natH < availH) {
+                              const scale = Math.min(availW / natW, availH / natH, 3);
+                              setZoom(scale);
+                            }
+                          }}
+                        />
+                        { }
+                        {showAnnotations && (
+                          <canvas
+                            ref={canvasRef}
+                            className={cn(
+                              "absolute inset-0 h-full w-full",
+                              drawingTool ? "cursor-crosshair" : "",
+                              !markerCursor && isPlacingMarker && markerMode === "click" ? "cursor-none" : !markerCursor && isPlacingMarker ? "cursor-crosshair" : "",
+                              !drawingTool && !isPlacingMarker && !commentMarker && "pointer-events-none"
+                            )}
+                            style={
+                              commentMarker && !drawingTool && markerCursor
+                                ? { cursor: markerCursor }
+                                : undefined
+                            }
+                            draggable={false}
+                            onDragStart={(e) => e.preventDefault()}
+                            onMouseDown={handleCanvasMouseDown}
+                            onMouseMove={(e) => {
+                              handleCanvasMouseMove(e);
+                              if (isPlacingMarker && markerMode === "click") {
+                                setPinCursorPos({ x: e.clientX, y: e.clientY });
+                              }
+                            }}
+                            onMouseUp={handleCanvasMouseUp}
+                            onMouseLeave={() => {
+                              handleCanvasMouseUp();
+                              setPinCursorPos(null);
+                            }}
+                          />
+                        )}
+                        {/* Pin cursor follower — rendered outside transform via portal-like fixed positioning */}
+                        {/* Inline pin comment popup */}
+                        {commentMarker && !commentMarker.width && !commentMarker.height && !isDrawingRegion && markerMode !== "region" && (() => {
+                          const flipH = commentMarker.x > 70;
+                          const flipV = commentMarker.y > 75;
+                          return (
+                            <div
+                              className="absolute z-20 pointer-events-auto origin-top-left"
+                              style={{
+                                left: `${commentMarker.x}%`,
+                                top: `${commentMarker.y}%`,
+                                transform: `scale(${1 / zoom})`,
+                              }}
                             >
-                              <Undo2 className="h-3.5 w-3.5" />
-                            </button>
-                          </TooltipTrigger>
-                          <TooltipContent className="flex items-center gap-1">Undo <Kbd>{modKey}</Kbd><Kbd>Z</Kbd></TooltipContent>
-                        </Tooltip>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <button
-                              onClick={handleRedo}
-                              disabled={historyIndex >= annotationHistory.length - 1}
-                              className="h-7 w-7 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 disabled:opacity-25 disabled:pointer-events-none transition-all"
-                            >
-                              <Redo2 className="h-3.5 w-3.5" />
-                            </button>
-                          </TooltipTrigger>
-                          <TooltipContent className="flex items-center gap-1">Redo <Kbd>{modKey}</Kbd><Kbd>{isMac ? "⇧" : "Shift"}</Kbd><Kbd>Z</Kbd></TooltipContent>
-                        </Tooltip>
+                              {/* Pin icon */}
+                              <div className="absolute -translate-x-1/2 -translate-y-full drop-shadow-md">
+                                <svg width="32" height="40" viewBox="0 0 32 40" fill="none">
+                                  <path d="M16 0C7.163 0 0 7.163 0 16c0 12 16 24 16 24s16-12 16-24C32 7.163 24.837 0 16 0z" fill="#111827" />
+                                  <circle cx="16" cy="15" r="5" fill="white" />
+                                </svg>
+                              </div>
+                              {/* Comment input card */}
+                              <div
+                                className="absolute w-[280px] bg-white rounded-xl shadow-[0_8px_30px_-4px_rgba(0,0,0,0.15),0_0_0_1px_rgba(0,0,0,0.06)] overflow-hidden"
+                                style={{
+                                  ...(flipH ? { right: 4, left: "auto" } : { left: 20 }),
+                                  ...(flipV ? { bottom: 4, top: "auto" } : { top: 4 }),
+                                }}
+                                onClick={(e) => e.stopPropagation()}
+                                onMouseDown={(e) => e.stopPropagation()}
+                              >
+                                <div className="px-3.5 pt-3 pb-1.5 flex items-center gap-2">
+                                  <MapPin className="h-3.5 w-3.5 text-gray-400" />
+                                  <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wide">Pin comment</span>
+                                </div>
+                                <div className="px-3.5 pb-2">
+                                  <Textarea
+                                    placeholder="Write a comment..."
+                                    value={pinComment}
+                                    onChange={(e) => setPinComment(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter" && !e.shiftKey) {
+                                        e.preventDefault();
+                                        handleAddComment(pinComment);
+                                      }
+                                      if (e.key === "Escape") {
+                                        e.stopPropagation();
+                                        setCommentMarker(null);
+                                        setPinComment("");
+                                        setIsPlacingMarker(true);
+                                      }
+                                    }}
+                                    autoFocus
+                                    rows={2}
+                                    className="w-full resize-none border-none shadow-none bg-transparent text-[13px] text-gray-900 placeholder:text-gray-400 p-0 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 min-h-0 leading-relaxed"
+                                  />
+                                </div>
+                                <div className="px-3 py-2.5 border-t border-[#E4E7EB] bg-gray-50/50 flex items-center justify-end gap-2">
+                                  <button
+                                    className="h-7 px-2.5 text-[12px] font-medium text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
+                                    onClick={() => {
+                                      setCommentMarker(null);
+                                      setPinComment("");
+                                      setIsPlacingMarker(true);
+                                    }}
+                                  >
+                                    Cancel
+                                  </button>
+                                  <button
+                                    className="h-7 px-3 flex items-center gap-1.5 rounded-md bg-gray-900 hover:bg-gray-800 text-white text-[12px] font-medium transition-colors disabled:opacity-40"
+                                    onClick={() => handleAddComment(pinComment)}
+                                    disabled={submitting}
+                                  >
+                                    {submitting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
+                                    Send
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      </>
+                    )}
+                    {isAudio && displayUrl && (
+                      <div className="flex flex-col items-center justify-center gap-6">
+                        <div className="h-40 w-40 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center shadow-2xl">
+                          <Music className="h-16 w-16 text-white" />
+                        </div>
+                        <p className="text-gray-500 text-sm font-medium">{file.name}</p>
+                        <audio ref={audioRef} src={displayUrl} />
                       </div>
+                    )}
+                    {isOfficeDoc && (
+                      <div className="flex flex-col items-center justify-center gap-4">
+                        <FileSpreadsheet className="h-20 w-20 text-gray-400" />
+                        <p className="text-gray-500 text-sm">{file.name}</p>
+                        <Button variant="outline" onClick={handleDownload} className="border-[#E4E7EB] text-gray-900 hover:bg-gray-100">
+                          <Download className="h-4 w-4 mr-2" /> Download to view
+                        </Button>
+                      </div>
+                    )}
+                    {!isVideo && !isImage && !isAudio && !isPdf && !isText && !isOfficeDoc && displayUrl && (
+                      <div className="flex flex-col items-center justify-center gap-4">
+                        <FileIcon className="h-20 w-20 text-gray-400" />
+                        <p className="text-gray-500 text-sm">{file.name}</p>
+                        <Button variant="outline" onClick={handleDownload} className="border-[#E4E7EB] text-gray-900 hover:bg-gray-100">
+                          <Download className="h-4 w-4 mr-2" /> Download to view
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+
+                  {isPdf && displayUrl && (
+                    <div className="absolute inset-0 p-4">
+                      <iframe src={displayUrl} className="w-full h-full rounded-lg bg-white" title={file.name} />
                     </div>
                   )}
 
-                  {/* Right: Zoom + fullscreen */}
-                  <div className="flex items-center gap-1 ml-auto">
-                    {/* Zoom controls */}
-                    {(isImage || isVideo) && (
-                      <>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={handleZoomOut}
-                              className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
-                            >
-                              <ZoomOut className="h-4 w-4" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>Zoom Out</TooltipContent>
-                        </Tooltip>
+                  {isText && (
+                    <div className="absolute inset-0 p-4 overflow-auto">
+                      <pre className="w-full min-h-full rounded-lg bg-white p-6 text-sm font-mono whitespace-pre-wrap border">
+                        {textLoading ? "Loading..." : textContent || "Empty file"}
+                      </pre>
+                    </div>
+                  )}
 
-                        <span className="text-[11px] text-gray-400 font-medium w-10 text-center tabular-nums">
-                          {Math.round(zoom * 100)}%
-                        </span>
 
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={handleZoomIn}
-                              className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
-                            >
-                              <ZoomIn className="h-4 w-4" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>Zoom In</TooltipContent>
-                        </Tooltip>
+                  {zoom !== 1 && (
+                    <div className="absolute bottom-4 left-4 bg-white/90 text-gray-600 text-xs px-3 py-1.5 rounded-full border border-[#E4E7EB] shadow-sm">
+                      {Math.round(zoom * 100)}% • Scroll to zoom, drag to pan
+                    </div>
+                  )}
 
-                        <div className="h-4 w-px bg-gray-200 mx-1.5" />
-
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={handleResetView}
-                              className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
-                            >
-                              <RotateCcw className="h-4 w-4" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>Reset View</TooltipContent>
-                        </Tooltip>
-                      </>
-                    )}
-
-                    {/* Fullscreen */}
+                  {!guestMode && isVideo && <ReviewAIBar aiChatOpen={showAiChat} onToggleAiChat={toggleAiChat} />}
+                  {!guestMode && !isVideo && (
                     <Tooltip>
                       <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={toggleFullscreen}
-                          className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
-                        >
-                          {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
-                        </Button>
+                        <DraggableReviewKloudie containerRef={containerRef} onClick={toggleAiChat} />
                       </TooltipTrigger>
-                      <TooltipContent>{isFullscreen ? "Exit Fullscreen" : "Fullscreen"}</TooltipContent>
+                      <TooltipContent side="left" className="text-xs">Kloudie AI</TooltipContent>
                     </Tooltip>
+                  )}
+                </div>
+              </div>
 
+              {/* Unified Bottom Controls Bar */}
+              {(hasTimestamps || hasAnnotations || isImage) && (
+                <div className="relative border-t border-[#E4E7EB] bg-gray-50/50">
+                  {/* Seek bar - video/audio only */}
+                  {hasTimestamps && (
+                    <div
+                      ref={seekBarRef}
+                      className="group relative h-1 cursor-pointer bg-gray-200/60 hover:h-1.5 transition-all"
+                      onMouseDown={handleSeekMouseDown}
+                    >
+                      <div
+                        className="absolute h-full bg-[#2563EB]"
+                        style={{ width: `${(currentTime / duration) * 100}%` }}
+                      />
+
+                      {comments.filter(c => c.timestamp_seconds != null).map((comment) => (
+                        <div
+                          key={comment.id}
+                          className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 cursor-pointer z-[1]"
+                          style={{ left: `${((comment.timestamp_seconds || 0) / duration) * 100}%` }}
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleCommentClick(comment);
+                          }}
+                        >
+                          <div
+                            className={cn(
+                              "h-3 w-3 rounded-full bg-[#2563EB] shadow-sm transition-transform hover:scale-150",
+                              selectedComment === comment.id && "scale-150 ring-2 ring-[#2563EB]/30"
+                            )}
+                          />
+                        </div>
+                      ))}
+
+                      <div
+                        className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-md border border-gray-300 opacity-0 group-hover:opacity-100 transition-opacity"
+                        style={{ left: `${(currentTime / duration) * 100}%` }}
+                      />
+                    </div>
+                  )}
+
+                  {/* Controls row */}
+                  <div className="relative flex items-center justify-between px-4 py-2">
+                    {/* Left: Playback controls + speed */}
+                    <div className="flex items-center gap-1">
+                      {hasTimestamps && (
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={togglePlayPause}
+                            className="h-9 w-9 text-gray-600 hover:text-gray-900 hover:bg-gray-100"
+                          >
+                            {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
+                          </Button>
+
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={skipBackward}
+                                className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+                              >
+                                <SkipBack className="h-4 w-4" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Back 5s</TooltipContent>
+                          </Tooltip>
+
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={skipForward}
+                                className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+                              >
+                                <SkipForward className="h-4 w-4" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Forward 5s</TooltipContent>
+                          </Tooltip>
+
+                          <div className="h-4 w-px bg-gray-200 mx-1.5" />
+
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={toggleMute}
+                                className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+                              >
+                                {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>{isMuted ? "Unmute" : "Mute"}</TooltipContent>
+                          </Tooltip>
+
+                          <div className="h-4 w-px bg-gray-200 mx-1.5" />
+
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="text-gray-500 hover:text-gray-900 hover:bg-gray-100 text-xs px-2 gap-1"
+                              >
+                                {playbackSpeed}x
+                                <ChevronDown className="h-3 w-3 text-gray-400" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="start" className="w-32 bg-white border-[#E4E7EB]">
+                              {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2].map((speed) => (
+                                <DropdownMenuItem
+                                  key={speed}
+                                  className="flex items-center gap-2 text-xs"
+                                  onClick={() => {
+                                    setPlaybackSpeed(speed);
+                                    const media = videoRef.current || audioRef.current;
+                                    if (media) media.playbackRate = speed;
+                                  }}
+                                >
+                                  <Check className={cn("h-3 w-3", playbackSpeed === speed ? "opacity-100" : "opacity-0")} />
+                                  {speed}x
+                                </DropdownMenuItem>
+                              ))}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </>
+                      )}
+                    </div>
+
+                    {/* Center: Timecode pill (absolute positioned) */}
+                    {hasTimestamps && (
+                      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+                        <span className="inline-flex items-center px-3 py-1 rounded-full bg-gray-100 text-sm font-mono font-medium text-gray-700 tabular-nums">
+                          {formatTime(currentTime)} / {formatTime(duration)}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Center: Drawing tools panel — visible when Draw is active */}
+                    {hasAnnotations && showDrawingTools && (
+                      <div className="flex items-center gap-1.5">
+                        {/* Close button */}
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              onClick={() => closeDrawingTools()}
+                              className="h-7 w-7 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-700 transition-all"
+                            >
+                              <ChevronLeft className="h-4 w-4" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>Close</TooltipContent>
+                        </Tooltip>
+
+                        <div className="h-5 w-px bg-gray-200 shrink-0" />
+
+                        {/* Tool buttons */}
+                        <div className="flex items-center gap-0.5">
+                          {([
+                            { tool: "arrow" as const, icon: <ArrowRight className="h-3.5 w-3.5 -rotate-45" />, label: "Arrow", kbd: "A" },
+                            { tool: "line" as const, icon: <Slash className="h-3.5 w-3.5" />, label: "Line", kbd: "L" },
+                            { tool: "rectangle" as const, icon: <Square className="h-3.5 w-3.5" />, label: "Rectangle", kbd: "R" },
+                            { tool: "freehand" as const, icon: <Pencil className="h-3.5 w-3.5" />, label: "Freehand", kbd: "F" },
+                          ]).map(({ tool, icon, label, kbd }) => (
+                            <Tooltip key={tool}>
+                              <TooltipTrigger asChild>
+                                <button
+                                  onClick={() => selectDrawingTool(tool)}
+                                  className={cn(
+                                    "h-7 w-7 rounded-md flex items-center justify-center transition-all",
+                                    drawingTool === tool
+                                      ? "bg-gray-200 text-gray-900"
+                                      : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
+                                  )}
+                                >
+                                  {icon}
+                                </button>
+                              </TooltipTrigger>
+                              <TooltipContent className="flex items-center gap-2">{label} <Kbd>{kbd}</Kbd></TooltipContent>
+                            </Tooltip>
+                          ))}
+                        </div>
+
+                        <div className="h-5 w-px bg-gray-200 shrink-0" />
+
+                        {/* Colors */}
+                        <div className="flex items-center gap-1">
+                          {COLORS.map((color) => (
+                            <button
+                              key={color}
+                              onClick={() => setDrawingColor(color)}
+                              className={cn(
+                                "h-5 w-5 rounded-full transition-all shrink-0",
+                                drawingColor === color
+                                  ? "ring-2 ring-offset-2 ring-gray-900 ring-offset-white"
+                                  : "hover:scale-110"
+                              )}
+                              style={{ backgroundColor: color }}
+                            />
+                          ))}
+                        </div>
+
+                        <div className="h-5 w-px bg-gray-200 shrink-0" />
+
+                        {/* Undo / Redo */}
+                        <div className="flex items-center gap-0.5">
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                onClick={handleUndo}
+                                disabled={historyIndex < 0}
+                                className="h-7 w-7 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 disabled:opacity-25 disabled:pointer-events-none transition-all"
+                              >
+                                <Undo2 className="h-3.5 w-3.5" />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent className="flex items-center gap-1">Undo <Kbd>{modKey}</Kbd><Kbd>Z</Kbd></TooltipContent>
+                          </Tooltip>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                onClick={handleRedo}
+                                disabled={historyIndex >= annotationHistory.length - 1}
+                                className="h-7 w-7 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 disabled:opacity-25 disabled:pointer-events-none transition-all"
+                              >
+                                <Redo2 className="h-3.5 w-3.5" />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent className="flex items-center gap-1">Redo <Kbd>{modKey}</Kbd><Kbd>{isMac ? "⇧" : "Shift"}</Kbd><Kbd>Z</Kbd></TooltipContent>
+                          </Tooltip>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Right: Zoom + fullscreen */}
+                    <div className="flex items-center gap-1 ml-auto">
+                      {/* Zoom controls */}
+                      {(isImage || isVideo) && (
+                        <>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={handleZoomOut}
+                                className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+                              >
+                                <ZoomOut className="h-4 w-4" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Zoom Out</TooltipContent>
+                          </Tooltip>
+
+                          <span className="text-[11px] text-gray-400 font-medium w-10 text-center tabular-nums">
+                            {Math.round(zoom * 100)}%
+                          </span>
+
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={handleZoomIn}
+                                className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+                              >
+                                <ZoomIn className="h-4 w-4" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Zoom In</TooltipContent>
+                          </Tooltip>
+
+                          <div className="h-4 w-px bg-gray-200 mx-1.5" />
+
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={handleResetView}
+                                className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+                              >
+                                <RotateCcw className="h-4 w-4" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Reset View</TooltipContent>
+                          </Tooltip>
+                        </>
+                      )}
+
+                      {/* Fullscreen */}
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={toggleFullscreen}
+                            className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+                          >
+                            {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>{isFullscreen ? "Exit Fullscreen" : "Fullscreen"}</TooltipContent>
+                      </Tooltip>
+
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
-          </div>
-
-          <div className={cn(
-            "flex flex-col border-r border-[#E4E7EB] bg-white transition-all duration-300 min-h-0 order-first",
-            sidebarCollapsed ? "w-0 overflow-hidden border-r-0" : "w-[340px]"
-          )}>
-            {/* Header */}
-            <div className="border-b border-[#E4E7EB] px-5 py-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <h3 className="text-[13px] font-medium tracking-tight text-gray-900">Comments</h3>
-                  <span className="text-[11px] text-gray-400 bg-gray-100/80 rounded-full px-2 py-0.5 min-w-[22px] text-center font-medium tabular-nums">
-                    {comments.length}
-                  </span>
-                </div>
-                {comments.some(c => !c.resolved) && (
-                  <span className="text-[11px] font-medium text-amber-600 bg-amber-50 rounded-full px-2 py-0.5">
-                    {comments.filter(c => !c.resolved).length} open
-                  </span>
-                )}
-              </div>
+              )}
             </div>
 
-            {/* Toolbar Row */}
-            <div className="border-b border-[#E4E7EB] px-4 py-2 flex items-center justify-between">
-              <span className="text-[11px] text-gray-400 font-medium">
-                {hasActiveFilters || commentSearch.trim()
-                  ? `${filteredComments.length} of ${comments.length}`
-                  : 'All comments'}
-              </span>
-              <div className="flex items-center gap-0.5">
-                {/* Filter */}
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <button className={cn(
-                      "h-7 w-7 rounded-lg flex items-center justify-center transition-colors",
-                      hasActiveFilters ? "text-primary bg-primary/10" : "text-gray-400 hover:text-gray-600 hover:bg-gray-100"
-                    )}>
-                      <SlidersHorizontal className="h-3.5 w-3.5" />
-                    </button>
-                  </PopoverTrigger>
-                  <PopoverContent align="end" className="w-52 p-3 space-y-2.5 bg-white border-[#E4E7EB]">
-                    <p className="text-xs font-medium text-gray-700">Filter by</p>
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <Checkbox
-                        checked={commentFilter.annotations}
-                        onCheckedChange={(v) => setCommentFilter(prev => ({ ...prev, annotations: !!v }))}
-                      />
-                      <span className="text-xs text-gray-500">Annotations</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <Checkbox
-                        checked={commentFilter.pins}
-                        onCheckedChange={(v) => setCommentFilter(prev => ({ ...prev, pins: !!v }))}
-                      />
-                      <span className="text-xs text-gray-500">Pins</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <Checkbox
-                        checked={commentFilter.regions}
-                        onCheckedChange={(v) => setCommentFilter(prev => ({ ...prev, regions: !!v }))}
-                      />
-                      <span className="text-xs text-gray-500">Regions</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <Checkbox
-                        checked={commentFilter.completed}
-                        onCheckedChange={(v) => setCommentFilter(prev => ({ ...prev, completed: !!v }))}
-                      />
-                      <span className="text-xs text-gray-500">Completed</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <Checkbox
-                        checked={commentFilter.incomplete}
-                        onCheckedChange={(v) => setCommentFilter(prev => ({ ...prev, incomplete: !!v }))}
-                      />
-                      <span className="text-xs text-gray-500">Incomplete</span>
-                    </label>
-                    {hasActiveFilters && (
-                      <button
-                        className="text-[11px] text-primary hover:underline mt-1"
-                        onClick={() => setCommentFilter({ annotations: false, pins: false, regions: false, completed: false, incomplete: false })}
-                      >
-                        Clear filters
-                      </button>
-                    )}
-                  </PopoverContent>
-                </Popover>
-
-                {/* Sort */}
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <button className={cn(
-                      "h-7 w-7 rounded-lg flex items-center justify-center transition-colors",
-                      commentSort !== 'timecode' ? "text-primary bg-primary/10" : "text-gray-400 hover:text-gray-600 hover:bg-gray-100"
-                    )}>
-                      <ArrowUpDown className="h-3.5 w-3.5" />
-                    </button>
-                  </PopoverTrigger>
-                  <PopoverContent align="end" className="w-44 p-1.5 bg-white border-[#E4E7EB]">
-                    {([
-                      { value: 'timecode' as const, label: 'Timecode' },
-                      { value: 'oldest' as const, label: 'Oldest' },
-                      { value: 'newest' as const, label: 'Newest' },
-                      { value: 'commenter' as const, label: 'Commenter' },
-                      { value: 'completed' as const, label: 'Completed' },
-                    ]).map(opt => (
-                      <button
-                        key={opt.value}
-                        className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-gray-700 rounded hover:bg-gray-100 transition-colors"
-                        onClick={() => setCommentSort(opt.value)}
-                      >
-                        <Check className={cn("h-3 w-3", commentSort === opt.value ? "opacity-100" : "opacity-0")} />
-                        {opt.label}
-                      </button>
-                    ))}
-                  </PopoverContent>
-                </Popover>
-
-                {/* Search */}
-                <button
-                  className={cn(
-                    "h-7 w-7 rounded-lg flex items-center justify-center transition-colors",
-                    showCommentSearch ? "text-primary bg-primary/10" : "text-gray-400 hover:text-gray-600 hover:bg-gray-100"
+            <div className={cn(
+              "flex flex-col border-r border-[#E4E7EB] bg-white transition-all duration-300 min-h-0 order-first",
+              sidebarCollapsed ? "w-0 overflow-hidden border-r-0" : "w-[340px]"
+            )}>
+              {/* Header */}
+              <div className="border-b border-[#E4E7EB] px-5 py-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-[13px] font-medium tracking-tight text-gray-900">Comments</h3>
+                    <span className="text-[11px] text-gray-400 bg-gray-100/80 rounded-full px-2 py-0.5 min-w-[22px] text-center font-medium tabular-nums">
+                      {comments.length}
+                    </span>
+                  </div>
+                  {comments.some(c => !c.resolved) && (
+                    <span className="text-[11px] font-medium text-amber-600 bg-amber-50 rounded-full px-2 py-0.5">
+                      {comments.filter(c => !c.resolved).length} open
+                    </span>
                   )}
-                  onClick={() => {
-                    setShowCommentSearch(!showCommentSearch);
-                    if (showCommentSearch) setCommentSearch('');
-                  }}
-                >
-                  <Search className="h-3.5 w-3.5" />
-                </button>
+                </div>
+              </div>
 
-                {/* More menu */}
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button className="h-7 w-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors">
-                      <MoreVertical className="h-3.5 w-3.5" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-48 bg-white border-[#E4E7EB]">
-                    {!guestMode && (
-                      <>
+              {/* Toolbar Row */}
+              <div className="border-b border-[#E4E7EB] px-4 py-2 flex items-center justify-between">
+                <span className="text-[11px] text-gray-400 font-medium">
+                  {hasActiveFilters || commentSearch.trim()
+                    ? `${filteredComments.length} of ${comments.length}`
+                    : 'All comments'}
+                </span>
+                <div className="flex items-center gap-0.5">
+                  {/* Filter */}
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <button className={cn(
+                        "h-7 w-7 rounded-lg flex items-center justify-center transition-colors",
+                        hasActiveFilters ? "text-primary bg-primary/10" : "text-gray-400 hover:text-gray-600 hover:bg-gray-100"
+                      )}>
+                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent align="end" className="w-52 p-3 space-y-2.5 bg-white border-[#E4E7EB]">
+                      <p className="text-xs font-medium text-gray-700">Filter by</p>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <Checkbox
+                          checked={commentFilter.annotations}
+                          onCheckedChange={(v) => setCommentFilter(prev => ({ ...prev, annotations: !!v }))}
+                        />
+                        <span className="text-xs text-gray-500">Annotations</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <Checkbox
+                          checked={commentFilter.pins}
+                          onCheckedChange={(v) => setCommentFilter(prev => ({ ...prev, pins: !!v }))}
+                        />
+                        <span className="text-xs text-gray-500">Pins</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <Checkbox
+                          checked={commentFilter.regions}
+                          onCheckedChange={(v) => setCommentFilter(prev => ({ ...prev, regions: !!v }))}
+                        />
+                        <span className="text-xs text-gray-500">Regions</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <Checkbox
+                          checked={commentFilter.completed}
+                          onCheckedChange={(v) => setCommentFilter(prev => ({ ...prev, completed: !!v }))}
+                        />
+                        <span className="text-xs text-gray-500">Completed</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <Checkbox
+                          checked={commentFilter.incomplete}
+                          onCheckedChange={(v) => setCommentFilter(prev => ({ ...prev, incomplete: !!v }))}
+                        />
+                        <span className="text-xs text-gray-500">Incomplete</span>
+                      </label>
+                      {hasActiveFilters && (
+                        <button
+                          className="text-[11px] text-primary hover:underline mt-1"
+                          onClick={() => setCommentFilter({ annotations: false, pins: false, regions: false, completed: false, incomplete: false })}
+                        >
+                          Clear filters
+                        </button>
+                      )}
+                    </PopoverContent>
+                  </Popover>
+
+                  {/* Sort */}
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <button className={cn(
+                        "h-7 w-7 rounded-lg flex items-center justify-center transition-colors",
+                        commentSort !== 'timecode' ? "text-primary bg-primary/10" : "text-gray-400 hover:text-gray-600 hover:bg-gray-100"
+                      )}>
+                        <ArrowUpDown className="h-3.5 w-3.5" />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent align="end" className="w-44 p-1.5 bg-white border-[#E4E7EB]">
+                      {([
+                        { value: 'timecode' as const, label: 'Timecode' },
+                        { value: 'oldest' as const, label: 'Oldest' },
+                        { value: 'newest' as const, label: 'Newest' },
+                        { value: 'commenter' as const, label: 'Commenter' },
+                        { value: 'completed' as const, label: 'Completed' },
+                      ]).map(opt => (
+                        <button
+                          key={opt.value}
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-gray-700 rounded hover:bg-gray-100 transition-colors"
+                          onClick={() => setCommentSort(opt.value)}
+                        >
+                          <Check className={cn("h-3 w-3", commentSort === opt.value ? "opacity-100" : "opacity-0")} />
+                          {opt.label}
+                        </button>
+                      ))}
+                    </PopoverContent>
+                  </Popover>
+
+                  {/* Search */}
+                  <button
+                    className={cn(
+                      "h-7 w-7 rounded-lg flex items-center justify-center transition-colors",
+                      showCommentSearch ? "text-primary bg-primary/10" : "text-gray-400 hover:text-gray-600 hover:bg-gray-100"
+                    )}
+                    onClick={() => {
+                      setShowCommentSearch(!showCommentSearch);
+                      if (showCommentSearch) setCommentSearch('');
+                    }}
+                  >
+                    <Search className="h-3.5 w-3.5" />
+                  </button>
+
+                  {/* More menu */}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button className="h-7 w-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors">
+                        <MoreVertical className="h-3.5 w-3.5" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-48 bg-white border-[#E4E7EB]">
+                      {!guestMode && (
+                        <>
+                          <DropdownMenuItem onClick={handleCopyComments}>
+                            <Copy className="h-4 w-4 mr-2" />
+                            Copy Comments
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={handleExportComments}>
+                            <FileSpreadsheet className="h-4 w-4 mr-2" />
+                            Export as CSV
+                          </DropdownMenuItem>
+                        </>
+                      )}
+                      {guestMode && (
                         <DropdownMenuItem onClick={handleCopyComments}>
                           <Copy className="h-4 w-4 mr-2" />
                           Copy Comments
                         </DropdownMenuItem>
-                        <DropdownMenuItem onClick={handleExportComments}>
-                          <FileSpreadsheet className="h-4 w-4 mr-2" />
-                          Export as CSV
-                        </DropdownMenuItem>
-                      </>
-                    )}
-                    {guestMode && (
-                      <DropdownMenuItem onClick={handleCopyComments}>
-                        <Copy className="h-4 w-4 mr-2" />
-                        Copy Comments
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
               </div>
-            </div>
 
-            {/* Inline Search Bar */}
-            {showCommentSearch && (
-              <div className="border-b border-[#E4E7EB] px-4 py-2.5 flex items-center gap-2">
-                <Search className="h-3.5 w-3.5 text-gray-400 shrink-0" />
-                <input
-                  type="text"
-                  value={commentSearch}
-                  onChange={(e) => setCommentSearch(e.target.value)}
-                  placeholder="Search comments..."
-                  className="flex-1 text-xs bg-transparent outline-none placeholder:text-gray-400 text-gray-700"
-                  autoFocus
-                />
-                <button
-                  className="text-[11px] text-gray-400 hover:text-gray-700 shrink-0"
-                  onClick={() => {
-                    setShowCommentSearch(false);
-                    setCommentSearch('');
-                  }}
-                >
-                  Cancel
-                </button>
-              </div>
-            )}
+              {/* Inline Search Bar */}
+              {showCommentSearch && (
+                <div className="border-b border-[#E4E7EB] px-4 py-2.5 flex items-center gap-2">
+                  <Search className="h-3.5 w-3.5 text-gray-400 shrink-0" />
+                  <input
+                    type="text"
+                    value={commentSearch}
+                    onChange={(e) => setCommentSearch(e.target.value)}
+                    placeholder="Search comments..."
+                    className="flex-1 text-xs bg-transparent outline-none placeholder:text-gray-400 text-gray-700"
+                    autoFocus
+                  />
+                  <button
+                    className="text-[11px] text-gray-400 hover:text-gray-700 shrink-0"
+                    onClick={() => {
+                      setShowCommentSearch(false);
+                      setCommentSearch('');
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
 
-            {/* Comment List */}
-            <ScrollArea className="flex-1">
-              <div className="p-3 space-y-2">
-                {loading ? (
-                  /* Skeleton loading - card style */
-                  <div className="space-y-2">
-                    {[0, 1, 2].map((i) => (
-                      <div key={i} className="rounded-lg border border-[#E4E7EB] p-3 space-y-2.5 animate-pulse">
-                        <div className="flex items-center gap-2">
-                          <div className="h-6 w-6 rounded-full bg-gray-100 shrink-0" />
-                          <div className="h-3 w-20 rounded bg-gray-100" />
-                          <div className="h-3 w-12 rounded bg-gray-50 ml-auto" />
+              {/* Comment List */}
+              <ScrollArea className="flex-1">
+                <div className="p-3 space-y-2">
+                  {loading ? (
+                    /* Skeleton loading - card style */
+                    <div className="space-y-2">
+                      {[0, 1, 2].map((i) => (
+                        <div key={i} className="rounded-lg border border-[#E4E7EB] p-3 space-y-2.5 animate-pulse">
+                          <div className="flex items-center gap-2">
+                            <div className="h-6 w-6 rounded-full bg-gray-100 shrink-0" />
+                            <div className="h-3 w-20 rounded bg-gray-100" />
+                            <div className="h-3 w-12 rounded bg-gray-50 ml-auto" />
+                          </div>
+                          <div className="space-y-1.5">
+                            <div className="h-3 w-full rounded bg-gray-50" />
+                            <div className="h-3 w-3/4 rounded bg-gray-50" />
+                          </div>
                         </div>
-                        <div className="space-y-1.5">
-                          <div className="h-3 w-full rounded bg-gray-50" />
-                          <div className="h-3 w-3/4 rounded bg-gray-50" />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : filteredComments.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-16 px-6 text-center">
-                    <div className="rounded-2xl bg-gray-50 p-4 mb-4">
-                      <MessageSquare className="h-7 w-7 text-gray-300" />
+                      ))}
                     </div>
-                    {hasActiveFilters || commentSearch.trim() ? (
-                      <>
-                        <p className="text-sm font-medium text-gray-900 mb-1.5">No matching comments</p>
-                        <p className="text-xs text-gray-400 leading-relaxed max-w-[200px]">Try adjusting your filters or search terms</p>
-                      </>
-                    ) : (
-                      <>
-                        <p className="text-sm font-medium text-gray-900 mb-1.5">No comments yet</p>
-                        <p className="text-xs text-gray-400 leading-relaxed max-w-[200px]">
-                          {hasAnnotations
-                            ? "Draw on the media or leave a comment to start reviewing"
-                            : hasTimestamps
-                            ? "Leave a comment at any point in the timeline"
-                            : "Leave a comment to start the review"}
-                        </p>
-                      </>
-                    )}
-                  </div>
-                ) : (
-                  filteredComments.map((comment, index) => {
-                    const commentNumber = comments.indexOf(comment) + 1;
-                    return (
-                      <div
-                        key={comment.id}
-                        className={cn(
-                          "group rounded-lg border border-[#E4E7EB] transition-all cursor-pointer",
-                          selectedComment === comment.id
-                            ? "border-primary/40 ring-1 ring-primary/20 bg-primary/[0.06]"
-                            : "bg-white hover:bg-gray-50",
-                          comment.resolved && "opacity-60"
-                        )}
-                        onClick={() => handleCommentClick(comment)}
-                      >
-                        <div className="p-3">
-                          {/* Row 1: Avatar + Name + Time ... #N + Globe */}
-                          <div className="flex items-center gap-2 mb-1.5">
-                            <Avatar className="h-7 w-7">
-                              <AvatarImage src={comment.reviewer?.avatar_url} />
-                              <AvatarFallback className="bg-blue-600 text-[10px] text-white">
-                                {getReviewerInitial(comment)}
-                              </AvatarFallback>
-                            </Avatar>
-                            <span className="text-[13px] font-medium text-gray-900 leading-none truncate">
-                              {getReviewerName(comment)}
-                            </span>
-                            <span className="text-[11px] text-gray-400 leading-none shrink-0">
-                              {formatDistanceToNow(new Date(comment.created_at), { addSuffix: true })}
-                            </span>
-                            <div className="ml-auto flex items-center gap-1 shrink-0">
-                              <span className="text-[11px] text-gray-400 font-mono">#{commentNumber}</span>
-                              <Globe className="h-3 w-3 text-gray-400" />
-                            </div>
-                          </div>
-
-                          {/* Row 2: Timecode pill (if video) */}
-                          {comment.timestamp_seconds != null && (
-                            <div className="mb-1.5">
-                              <button
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FF6B35]/15 text-[#FF6B35] text-[11px] font-medium leading-none hover:bg-[#FF6B35]/25 transition-colors"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  jumpToTimestamp(comment.timestamp_seconds!);
-                                }}
-                              >
-                                <Clock className="h-2.5 w-2.5" />
-                                {formatTime(comment.timestamp_seconds)}
-                              </button>
-                            </div>
+                  ) : filteredComments.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-16 px-6 text-center">
+                      <div className="rounded-2xl bg-gray-50 p-4 mb-4">
+                        <MessageSquare className="h-7 w-7 text-gray-300" />
+                      </div>
+                      {hasActiveFilters || commentSearch.trim() ? (
+                        <>
+                          <p className="text-sm font-medium text-gray-900 mb-1.5">No matching comments</p>
+                          <p className="text-xs text-gray-400 leading-relaxed max-w-[200px]">Try adjusting your filters or search terms</p>
+                        </>
+                      ) : (
+                        <>
+                          <p className="text-sm font-medium text-gray-900 mb-1.5">No comments yet</p>
+                          <p className="text-xs text-gray-400 leading-relaxed max-w-[200px]">
+                            {hasAnnotations
+                              ? "Draw on the media or leave a comment to start reviewing"
+                              : hasTimestamps
+                                ? "Leave a comment at any point in the timeline"
+                                : "Leave a comment to start the review"}
+                          </p>
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    filteredComments.map((comment, index) => {
+                      const commentNumber = comments.indexOf(comment) + 1;
+                      return (
+                        <div
+                          key={comment.id}
+                          className={cn(
+                            "group rounded-lg border border-[#E4E7EB] transition-all cursor-pointer",
+                            selectedComment === comment.id
+                              ? "border-primary/40 ring-1 ring-primary/20 bg-primary/[0.06]"
+                              : "bg-white hover:bg-gray-50",
+                            comment.resolved && "opacity-60"
                           )}
-
-                          {/* Row 3: Content + annotation badge */}
-                          <div className="text-[13px] text-gray-700 leading-relaxed mb-2">
-                            {editingComment === comment.id ? (
-                              <div className="space-y-2" onClick={(e) => e.stopPropagation()}>
-                                <Textarea
-                                  value={editContent}
-                                  onChange={(e) => setEditContent(e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter" && !e.shiftKey) {
-                                      e.preventDefault();
-                                      handleEditComment(comment.id);
-                                    }
-                                    if (e.key === "Escape") cancelEditComment();
-                                  }}
-                                  rows={2}
-                                  className="resize-none rounded-lg border border-[#E4E7EB] bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:ring-2 focus:ring-primary/20 focus:border-primary"
-                                  autoFocus
-                                />
-                                <div className="flex items-center gap-1.5 justify-end">
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    className="h-7 text-xs text-gray-400"
-                                    onClick={cancelEditComment}
-                                  >
-                                    Cancel
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    className="h-7 text-xs gap-1"
-                                    onClick={() => handleEditComment(comment.id)}
-                                    disabled={!editContent.trim() || submittingEdit}
-                                  >
-                                    {submittingEdit && <Loader2 className="h-3 w-3 animate-spin" />}
-                                    Save
-                                  </Button>
-                                </div>
+                          onClick={() => handleCommentClick(comment)}
+                        >
+                          <div className="p-3">
+                            {/* Row 1: Avatar + Name + Time ... #N + Globe */}
+                            <div className="flex items-center gap-2 mb-1.5">
+                              <Avatar className="h-7 w-7">
+                                <AvatarImage src={comment.reviewer?.avatar_url} />
+                                <AvatarFallback className="bg-blue-600 text-[10px] text-white">
+                                  {getReviewerInitial(comment)}
+                                </AvatarFallback>
+                              </Avatar>
+                              <span className="text-[13px] font-medium text-gray-900 leading-none truncate">
+                                {getReviewerName(comment)}
+                              </span>
+                              <span className="text-[11px] text-gray-400 leading-none shrink-0">
+                                {formatDistanceToNow(new Date(comment.created_at), { addSuffix: true })}
+                              </span>
+                              <div className="ml-auto flex items-center gap-1 shrink-0">
+                                <span className="text-[11px] text-gray-400 font-mono">#{commentNumber}</span>
+                                <Globe className="h-3 w-3 text-gray-400" />
                               </div>
-                            ) : (
-                              <>
-                                {comment.content}
-                                <span className="inline-flex items-center gap-1 ml-1.5 align-middle">
-                                  {comment.position_x != null && comment.position_y != null && (!comment.marker_width || !comment.marker_height) && (
-                                    <span
-                                      className={cn(
-                                        "inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[11px] font-medium leading-none",
-                                        selectedComment === comment.id
-                                          ? "bg-orange-500 text-white"
-                                          : "bg-orange-50 text-orange-600"
-                                      )}
-                                    >
-                                      <MapPin className="h-2.5 w-2.5" />
-                                      Pin
-                                    </span>
-                                  )}
-                                  {comment.position_x != null && comment.position_y != null && comment.marker_width && comment.marker_height && (
-                                    <span
-                                      className={cn(
-                                        "inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[11px] font-medium leading-none",
-                                        selectedComment === comment.id
-                                          ? "bg-blue-500 text-white"
-                                          : "bg-blue-50 text-blue-600"
-                                      )}
-                                    >
-                                      <Square className="h-2.5 w-2.5" />
-                                      Region
-                                    </span>
-                                  )}
-                                  {comment.annotations && comment.annotations.length > 0 && (
-                                    <span className="inline-flex items-center gap-1 align-middle">
-                                      <span className="inline-flex items-center justify-center h-5 w-5 rounded-md bg-gray-900 shrink-0">
-                                        <Pencil className="h-2.5 w-2.5 text-white" />
-                                      </span>
-                                      <span className="text-[11px] text-gray-500 font-medium">
-                                        {comment.annotations.length}
-                                      </span>
-                                    </span>
-                                  )}
-                                </span>
-                              </>
-                            )}
-                          </div>
+                            </div>
 
-                          {/* Row 4: Reply link + reply count ... hover actions */}
-                          <div className="flex items-center">
-                            <button
-                              className="text-[11px] text-gray-400 hover:text-primary transition-colors"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setReplyingTo(comment.id);
-                              }}
-                            >
-                              Reply
-                            </button>
-                            {comment.replies && comment.replies.length > 0 && (
+                            {/* Row 2: Timecode pill (if video) */}
+                            {comment.timestamp_seconds != null && (
+                              <div className="mb-1.5">
+                                <button
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FF6B35]/15 text-[#FF6B35] text-[11px] font-medium leading-none hover:bg-[#FF6B35]/25 transition-colors"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    jumpToTimestamp(comment.timestamp_seconds!);
+                                  }}
+                                >
+                                  <Clock className="h-2.5 w-2.5" />
+                                  {formatTime(comment.timestamp_seconds)}
+                                </button>
+                              </div>
+                            )}
+
+                            {/* Row 3: Content + annotation badge */}
+                            <div className="text-[13px] text-gray-700 leading-relaxed mb-2">
+                              {editingComment === comment.id ? (
+                                <div className="space-y-2" onClick={(e) => e.stopPropagation()}>
+                                  <Textarea
+                                    value={editContent}
+                                    onChange={(e) => setEditContent(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter" && !e.shiftKey) {
+                                        e.preventDefault();
+                                        handleEditComment(comment.id);
+                                      }
+                                      if (e.key === "Escape") cancelEditComment();
+                                    }}
+                                    rows={2}
+                                    className="resize-none rounded-lg border border-[#E4E7EB] bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                                    autoFocus
+                                  />
+                                  <div className="flex items-center gap-1.5 justify-end">
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      className="h-7 text-xs text-gray-400"
+                                      onClick={cancelEditComment}
+                                    >
+                                      Cancel
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      className="h-7 text-xs gap-1"
+                                      onClick={() => handleEditComment(comment.id)}
+                                      disabled={!editContent.trim() || submittingEdit}
+                                    >
+                                      {submittingEdit && <Loader2 className="h-3 w-3 animate-spin" />}
+                                      Save
+                                    </Button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <>
+                                  {comment.content}
+                                  <span className="inline-flex items-center gap-1 ml-1.5 align-middle">
+                                    {comment.position_x != null && comment.position_y != null && (!comment.marker_width || !comment.marker_height) && (
+                                      <span
+                                        className={cn(
+                                          "inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[11px] font-medium leading-none",
+                                          selectedComment === comment.id
+                                            ? "bg-orange-500 text-white"
+                                            : "bg-orange-50 text-orange-600"
+                                        )}
+                                      >
+                                        <MapPin className="h-2.5 w-2.5" />
+                                        Pin
+                                      </span>
+                                    )}
+                                    {comment.position_x != null && comment.position_y != null && comment.marker_width && comment.marker_height && (
+                                      <span
+                                        className={cn(
+                                          "inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[11px] font-medium leading-none",
+                                          selectedComment === comment.id
+                                            ? "bg-blue-500 text-white"
+                                            : "bg-blue-50 text-blue-600"
+                                        )}
+                                      >
+                                        <Square className="h-2.5 w-2.5" />
+                                        Region
+                                      </span>
+                                    )}
+                                    {comment.annotations && comment.annotations.length > 0 && (
+                                      <span className="inline-flex items-center gap-1 align-middle">
+                                        <span className="inline-flex items-center justify-center h-5 w-5 rounded-md bg-gray-900 shrink-0">
+                                          <Pencil className="h-2.5 w-2.5 text-white" />
+                                        </span>
+                                        <span className="text-[11px] text-gray-500 font-medium">
+                                          {comment.annotations.length}
+                                        </span>
+                                      </span>
+                                    )}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+
+                            {/* Row 4: Reply link + reply count ... hover actions */}
+                            <div className="flex items-center">
                               <button
-                                className="ml-2 text-[11px] text-gray-400 hover:text-gray-700 flex items-center gap-0.5"
+                                className="text-[11px] text-gray-400 hover:text-primary transition-colors"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  toggleCommentExpanded(comment.id);
+                                  setReplyingTo(comment.id);
                                 }}
                               >
-                                {comment.replies.length} {comment.replies.length === 1 ? 'reply' : 'replies'}
-                                {expandedComments.has(comment.id) ? (
-                                  <ChevronUp className="h-3 w-3" />
-                                ) : (
-                                  <ChevronDown className="h-3 w-3" />
-                                )}
+                                Reply
                               </button>
-                            )}
-
-                            {/* Hover actions */}
-                            <div className="ml-auto flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                              {/* Emoji placeholder */}
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <button
-                                    className="h-6 w-6 rounded flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      toast({ title: "Reactions coming soon" });
-                                    }}
-                                  >
-                                    <Smile className="h-3.5 w-3.5" />
-                                  </button>
-                                </TooltipTrigger>
-                                <TooltipContent>Coming soon</TooltipContent>
-                              </Tooltip>
-
-                              {/* Comment more-menu */}
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <button
-                                    className="h-6 w-6 rounded flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
-                                    <MoreVertical className="h-3.5 w-3.5" />
-                                  </button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="w-44 bg-white border-[#E4E7EB]">
-                                  <DropdownMenuItem onClick={() => setReplyingTo(comment.id)}>
-                                    <Reply className="h-4 w-4 mr-2" />
-                                    Reply
-                                  </DropdownMenuItem>
-                                  {!guestMode && (
-                                    <DropdownMenuItem onClick={() => startEditComment(comment)}>
-                                      <Pencil className="h-4 w-4 mr-2" />
-                                      Edit
-                                    </DropdownMenuItem>
+                              {comment.replies && comment.replies.length > 0 && (
+                                <button
+                                  className="ml-2 text-[11px] text-gray-400 hover:text-gray-700 flex items-center gap-0.5"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleCommentExpanded(comment.id);
+                                  }}
+                                >
+                                  {comment.replies.length} {comment.replies.length === 1 ? 'reply' : 'replies'}
+                                  {expandedComments.has(comment.id) ? (
+                                    <ChevronUp className="h-3 w-3" />
+                                  ) : (
+                                    <ChevronDown className="h-3 w-3" />
                                   )}
-                                  <DropdownMenuItem onClick={() => {
-                                    navigator.clipboard.writeText(`${window.location.href}#comment-${comment.id}`);
-                                    toast({ title: "Link copied" });
-                                  }}>
-                                    <Link2 className="h-4 w-4 mr-2" />
-                                    Copy Link
-                                  </DropdownMenuItem>
-                                  {!guestMode && (
-                                    <>
-                                      <DropdownMenuSeparator />
-                                      <DropdownMenuItem
-                                        onClick={() => handleDeleteComment(comment.id)}
-                                        className="text-destructive focus:text-destructive"
-                                      >
-                                        <Trash2 className="h-4 w-4 mr-2" />
-                                        Delete
-                                      </DropdownMenuItem>
-                                    </>
-                                  )}
-                                </DropdownMenuContent>
-                              </DropdownMenu>
+                                </button>
+                              )}
 
-                              {/* Resolve checkmark — hidden for guest reviewers */}
-                              {!guestMode && (
+                              {/* Hover actions */}
+                              <div className="ml-auto flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                                {/* Emoji placeholder */}
                                 <Tooltip>
                                   <TooltipTrigger asChild>
                                     <button
-                                      className={cn(
-                                        "h-6 w-6 rounded flex items-center justify-center transition-colors",
-                                        comment.resolved
-                                          ? "text-green-400 bg-green-500/20"
-                                          : "text-gray-400 hover:text-green-400 hover:bg-green-500/20"
-                                      )}
+                                      className="h-6 w-6 rounded flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        handleToggleResolve(comment.id);
+                                        toast({ title: "Reactions coming soon" });
                                       }}
                                     >
-                                      {comment.resolved ? (
-                                        <CheckCircle2 className="h-3.5 w-3.5" />
-                                      ) : (
-                                        <Check className="h-3.5 w-3.5" />
-                                      )}
+                                      <Smile className="h-3.5 w-3.5" />
                                     </button>
                                   </TooltipTrigger>
-                                  <TooltipContent>{comment.resolved ? "Reopen" : "Resolve"}</TooltipContent>
+                                  <TooltipContent>Coming soon</TooltipContent>
                                 </Tooltip>
-                              )}
+
+                                {/* Comment more-menu */}
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <button
+                                      className="h-6 w-6 rounded flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <MoreVertical className="h-3.5 w-3.5" />
+                                    </button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end" className="w-44 bg-white border-[#E4E7EB]">
+                                    <DropdownMenuItem onClick={() => setReplyingTo(comment.id)}>
+                                      <Reply className="h-4 w-4 mr-2" />
+                                      Reply
+                                    </DropdownMenuItem>
+                                    {!guestMode && (
+                                      <DropdownMenuItem onClick={() => startEditComment(comment)}>
+                                        <Pencil className="h-4 w-4 mr-2" />
+                                        Edit
+                                      </DropdownMenuItem>
+                                    )}
+                                    <DropdownMenuItem onClick={() => {
+                                      navigator.clipboard.writeText(`${window.location.href}#comment-${comment.id}`);
+                                      toast({ title: "Link copied" });
+                                    }}>
+                                      <Link2 className="h-4 w-4 mr-2" />
+                                      Copy Link
+                                    </DropdownMenuItem>
+                                    {!guestMode && (
+                                      <>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem
+                                          onClick={() => handleDeleteComment(comment.id)}
+                                          className="text-destructive focus:text-destructive"
+                                        >
+                                          <Trash2 className="h-4 w-4 mr-2" />
+                                          Delete
+                                        </DropdownMenuItem>
+                                      </>
+                                    )}
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+
+                                {/* Resolve checkmark — hidden for guest reviewers */}
+                                {!guestMode && (
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <button
+                                        className={cn(
+                                          "h-6 w-6 rounded flex items-center justify-center transition-colors",
+                                          comment.resolved
+                                            ? "text-green-400 bg-green-500/20"
+                                            : "text-gray-400 hover:text-green-400 hover:bg-green-500/20"
+                                        )}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleToggleResolve(comment.id);
+                                        }}
+                                      >
+                                        {comment.resolved ? (
+                                          <CheckCircle2 className="h-3.5 w-3.5" />
+                                        ) : (
+                                          <Check className="h-3.5 w-3.5" />
+                                        )}
+                                      </button>
+                                    </TooltipTrigger>
+                                    <TooltipContent>{comment.resolved ? "Reopen" : "Resolve"}</TooltipContent>
+                                  </Tooltip>
+                                )}
+                              </div>
                             </div>
                           </div>
-                        </div>
 
-                        {/* Thread Replies (inside card) */}
-                        {comment.replies && comment.replies.length > 0 && expandedComments.has(comment.id) && (
-                          <div className="border-t border-[#E4E7EB] px-3 py-2 space-y-2">
-                            {comment.replies.map((reply) => (
-                              <div key={reply.id} className="group/reply flex gap-2">
-                                <Avatar className="h-5 w-5 shrink-0 mt-0.5">
-                                  <AvatarImage src={reply.reviewer?.avatar_url} />
-                                  <AvatarFallback className="bg-gray-400 text-[9px] text-white">
-                                    {getReviewerInitial(reply)}
-                                  </AvatarFallback>
-                                </Avatar>
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center gap-1.5">
-                                    <span className="text-[12px] font-medium text-gray-700 truncate">{getReviewerName(reply)}</span>
-                                    <span className="text-[11px] text-gray-400 shrink-0">
-                                      {formatDistanceToNow(new Date(reply.created_at), { addSuffix: true })}
-                                    </span>
-                                    <div className="ml-auto opacity-0 group-hover/reply:opacity-100 transition-opacity">
-                                      <DropdownMenu>
-                                        <DropdownMenuTrigger asChild>
-                                          <button
-                                            className="h-5 w-5 rounded flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
-                                            onClick={(e) => e.stopPropagation()}
-                                          >
-                                            <MoreVertical className="h-3 w-3" />
-                                          </button>
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="end" className="w-36 bg-white border-[#E4E7EB]">
-                                          <DropdownMenuItem onClick={() => startEditReply(reply)}>
-                                            <Pencil className="h-4 w-4 mr-2" />
-                                            Edit
-                                          </DropdownMenuItem>
-                                          <DropdownMenuItem
-                                            onClick={() => handleDeleteReply(comment.id, reply.id)}
-                                            className="text-destructive focus:text-destructive"
-                                          >
-                                            <Trash2 className="h-4 w-4 mr-2" />
-                                            Delete
-                                          </DropdownMenuItem>
-                                        </DropdownMenuContent>
-                                      </DropdownMenu>
-                                    </div>
-                                  </div>
-                                  {editingReply === reply.id ? (
-                                    <div className="space-y-1.5 mt-1" onClick={(e) => e.stopPropagation()}>
-                                      <Textarea
-                                        value={editReplyContent}
-                                        onChange={(e) => setEditReplyContent(e.target.value)}
-                                        onKeyDown={(e) => {
-                                          if (e.key === "Enter" && !e.shiftKey) {
-                                            e.preventDefault();
-                                            handleEditReply(comment.id, reply.id);
-                                          }
-                                          if (e.key === "Escape") cancelEditReply();
-                                        }}
-                                        rows={2}
-                                        className="resize-none rounded-lg border border-[#E4E7EB] bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:ring-2 focus:ring-primary/20 focus:border-primary"
-                                        autoFocus
-                                      />
-                                      <div className="flex items-center gap-1.5 justify-end">
-                                        <Button
-                                          size="sm"
-                                          variant="ghost"
-                                          className="h-6 text-xs text-gray-400"
-                                          onClick={cancelEditReply}
-                                        >
-                                          Cancel
-                                        </Button>
-                                        <Button
-                                          size="sm"
-                                          className="h-6 text-xs gap-1"
-                                          onClick={() => handleEditReply(comment.id, reply.id)}
-                                          disabled={!editReplyContent.trim() || submittingEditReply}
-                                        >
-                                          {submittingEditReply && <Loader2 className="h-3 w-3 animate-spin" />}
-                                          Save
-                                        </Button>
+                          {/* Thread Replies (inside card) */}
+                          {comment.replies && comment.replies.length > 0 && expandedComments.has(comment.id) && (
+                            <div className="border-t border-[#E4E7EB] px-3 py-2 space-y-2">
+                              {comment.replies.map((reply) => (
+                                <div key={reply.id} className="group/reply flex gap-2">
+                                  <Avatar className="h-5 w-5 shrink-0 mt-0.5">
+                                    <AvatarImage src={reply.reviewer?.avatar_url} />
+                                    <AvatarFallback className="bg-gray-400 text-[9px] text-white">
+                                      {getReviewerInitial(reply)}
+                                    </AvatarFallback>
+                                  </Avatar>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="text-[12px] font-medium text-gray-700 truncate">{getReviewerName(reply)}</span>
+                                      <span className="text-[11px] text-gray-400 shrink-0">
+                                        {formatDistanceToNow(new Date(reply.created_at), { addSuffix: true })}
+                                      </span>
+                                      <div className="ml-auto opacity-0 group-hover/reply:opacity-100 transition-opacity">
+                                        <DropdownMenu>
+                                          <DropdownMenuTrigger asChild>
+                                            <button
+                                              className="h-5 w-5 rounded flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
+                                              onClick={(e) => e.stopPropagation()}
+                                            >
+                                              <MoreVertical className="h-3 w-3" />
+                                            </button>
+                                          </DropdownMenuTrigger>
+                                          <DropdownMenuContent align="end" className="w-36 bg-white border-[#E4E7EB]">
+                                            <DropdownMenuItem onClick={() => startEditReply(reply)}>
+                                              <Pencil className="h-4 w-4 mr-2" />
+                                              Edit
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem
+                                              onClick={() => handleDeleteReply(comment.id, reply.id)}
+                                              className="text-destructive focus:text-destructive"
+                                            >
+                                              <Trash2 className="h-4 w-4 mr-2" />
+                                              Delete
+                                            </DropdownMenuItem>
+                                          </DropdownMenuContent>
+                                        </DropdownMenu>
                                       </div>
                                     </div>
-                                  ) : (
-                                    <p className="text-[13px] text-gray-600 mt-0.5">{reply.content}</p>
-                                  )}
+                                    {editingReply === reply.id ? (
+                                      <div className="space-y-1.5 mt-1" onClick={(e) => e.stopPropagation()}>
+                                        <Textarea
+                                          value={editReplyContent}
+                                          onChange={(e) => setEditReplyContent(e.target.value)}
+                                          onKeyDown={(e) => {
+                                            if (e.key === "Enter" && !e.shiftKey) {
+                                              e.preventDefault();
+                                              handleEditReply(comment.id, reply.id);
+                                            }
+                                            if (e.key === "Escape") cancelEditReply();
+                                          }}
+                                          rows={2}
+                                          className="resize-none rounded-lg border border-[#E4E7EB] bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                                          autoFocus
+                                        />
+                                        <div className="flex items-center gap-1.5 justify-end">
+                                          <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            className="h-6 text-xs text-gray-400"
+                                            onClick={cancelEditReply}
+                                          >
+                                            Cancel
+                                          </Button>
+                                          <Button
+                                            size="sm"
+                                            className="h-6 text-xs gap-1"
+                                            onClick={() => handleEditReply(comment.id, reply.id)}
+                                            disabled={!editReplyContent.trim() || submittingEditReply}
+                                          >
+                                            {submittingEditReply && <Loader2 className="h-3 w-3 animate-spin" />}
+                                            Save
+                                          </Button>
+                                        </div>
+                                      </div>
+                                    ) : (
+                                      <p className="text-[13px] text-gray-600 mt-0.5">{reply.content}</p>
+                                    )}
+                                  </div>
                                 </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
+                              ))}
+                            </div>
+                          )}
 
-                        {/* Reply input (inside card) */}
-                        {replyingTo === comment.id && (
-                          <div className="border-t border-[#E4E7EB] p-3">
-                            <div className="flex gap-1.5">
-                              <Input
-                                placeholder="Write a reply..."
-                                value={replyContent}
-                                onChange={(e) => setReplyContent(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter" && !e.shiftKey) {
-                                    e.preventDefault();
-                                    handleReply(comment.id);
-                                  }
-                                  if (e.key === "Escape") {
+                          {/* Reply input (inside card) */}
+                          {replyingTo === comment.id && (
+                            <div className="border-t border-[#E4E7EB] p-3">
+                              <div className="flex gap-1.5">
+                                <Input
+                                  placeholder="Write a reply..."
+                                  value={replyContent}
+                                  onChange={(e) => setReplyContent(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter" && !e.shiftKey) {
+                                      e.preventDefault();
+                                      handleReply(comment.id);
+                                    }
+                                    if (e.key === "Escape") {
+                                      setReplyingTo(null);
+                                      setReplyContent("");
+                                    }
+                                  }}
+                                  disabled={submittingReply}
+                                  className="flex-1 h-8 text-xs bg-white border-[#E4E7EB] text-gray-900 placeholder:text-gray-400"
+                                  autoFocus
+                                />
+                                <Button
+                                  size="icon"
+                                  onClick={() => handleReply(comment.id)}
+                                  disabled={!replyContent.trim() || submittingReply}
+                                  className="h-8 w-8 shrink-0"
+                                >
+                                  {submittingReply ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : (
+                                    <Send className="h-3 w-3" />
+                                  )}
+                                </Button>
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  onClick={() => {
                                     setReplyingTo(null);
                                     setReplyContent("");
+                                  }}
+                                  className="h-8 w-8 shrink-0 text-gray-400 hover:text-gray-700"
+                                >
+                                  <X className="h-3 w-3" />
+                                </Button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </ScrollArea>
+
+              {/* Annotation timestamp badge for video */}
+              {annotationTimestamp !== null && (
+                <div className="px-3 pb-1.5">
+                  <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#FF6B35]/10 border border-[#FF6B35]/20 text-[#FF6B35] text-xs font-medium">
+                    <Clock className="h-3 w-3" />
+                    <span>Annotating at {formatTime(annotationTimestamp)}</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Comment Input Footer */}
+              <div className="mt-auto p-3 pt-0">
+                <div className="rounded-2xl border border-[#E4E7EB] bg-white shadow-sm overflow-hidden">
+                  {/* Active markup badges */}
+                  {(annotations.length > 0 || (commentMarker && commentMarker.width && commentMarker.height)) && (
+                    <div className="flex items-center gap-1.5 px-3 pt-2.5 flex-wrap">
+                      {commentMarker && commentMarker.width && commentMarker.height && (
+                        <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-blue-50 text-blue-600 text-[11px] font-medium">
+                          <Square className="h-2.5 w-2.5" />
+                          Region
+                          <button
+                            onClick={() => {
+                              setCommentMarker(null);
+                              setIsPlacingMarker(true);
+                            }}
+                            className="ml-0.5 text-blue-400 hover:text-blue-700 transition-colors"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      )}
+                      {annotations.length > 0 && (
+                        <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-blue-50 text-blue-600 text-[11px] font-medium">
+                          <Pencil className="h-2.5 w-2.5" />
+                          {annotations.length} annotation{annotations.length !== 1 && "s"}
+                          <button
+                            onClick={() => {
+                              setAnnotations([]);
+                              setAnnotationHistory([]);
+                              setHistoryIndex(-1);
+                            }}
+                            className="ml-0.5 text-blue-400 hover:text-blue-700 transition-colors"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Textarea */}
+                  <Textarea
+                    placeholder="Add a comment..."
+                    value={newComment}
+                    onChange={(e) => setNewComment(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        handleAddComment();
+                      }
+                    }}
+                    disabled={submitting}
+                    rows={2}
+                    className="resize-none border-none shadow-none bg-transparent px-3.5 py-3 text-sm text-gray-900 placeholder:text-gray-400 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0"
+                  />
+
+                  {/* Always-visible toolbar with annotation tools + conditional action buttons */}
+                  <div className="flex items-center px-2.5 pb-2.5 gap-1">
+                    {/* Annotation tools — left side */}
+                    {hasAnnotations && (
+                      <>
+                        {!guestMode && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                className={cn(
+                                  "h-7 w-7 shrink-0 rounded-md flex items-center justify-center transition-all",
+                                  showDrawingTools || drawingTool
+                                    ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
+                                    : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
+                                )}
+                                onClick={() => {
+                                  if (showDrawingTools) {
+                                    closeDrawingTools();
+                                  } else {
+                                    guardModeSwitch(() => {
+                                      setIsPlacingMarker(false);
+                                      setCommentMarker(null);
+                                      setShowDrawingTools(true);
+                                      if (!drawingTool) setDrawingTool("freehand");
+                                    });
                                   }
                                 }}
-                                disabled={submittingReply}
-                                className="flex-1 h-8 text-xs bg-white border-[#E4E7EB] text-gray-900 placeholder:text-gray-400"
-                                autoFocus
-                              />
-                              <Button
-                                size="icon"
-                                onClick={() => handleReply(comment.id)}
-                                disabled={!replyContent.trim() || submittingReply}
-                                className="h-8 w-8 shrink-0"
                               >
-                                {submittingReply ? (
-                                  <Loader2 className="h-3 w-3 animate-spin" />
-                                ) : (
-                                  <Send className="h-3 w-3" />
-                                )}
-                              </Button>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                onClick={() => {
-                                  setReplyingTo(null);
-                                  setReplyContent("");
-                                }}
-                                className="h-8 w-8 shrink-0 text-gray-400 hover:text-gray-700"
-                              >
-                                <X className="h-3 w-3" />
-                              </Button>
-                            </div>
-                          </div>
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent>Draw</TooltipContent>
+                          </Tooltip>
                         )}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </ScrollArea>
 
-            {/* Annotation timestamp badge for video */}
-            {annotationTimestamp !== null && (
-              <div className="px-3 pb-1.5">
-                <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#FF6B35]/10 border border-[#FF6B35]/20 text-[#FF6B35] text-xs font-medium">
-                  <Clock className="h-3 w-3" />
-                  <span>Annotating at {formatTime(annotationTimestamp)}</span>
-                </div>
-              </div>
-            )}
-
-            {/* Comment Input Footer */}
-            <div className="mt-auto p-3 pt-0">
-              <div className="rounded-2xl border border-[#E4E7EB] bg-white shadow-sm overflow-hidden">
-                {/* Active markup badges */}
-                {(annotations.length > 0 || (commentMarker && commentMarker.width && commentMarker.height)) && (
-                  <div className="flex items-center gap-1.5 px-3 pt-2.5 flex-wrap">
-                    {commentMarker && commentMarker.width && commentMarker.height && (
-                      <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-blue-50 text-blue-600 text-[11px] font-medium">
-                        <Square className="h-2.5 w-2.5" />
-                        Region
-                        <button
-                          onClick={() => {
-                            setCommentMarker(null);
-                            setIsPlacingMarker(true);
-                          }}
-                          className="ml-0.5 text-blue-400 hover:text-blue-700 transition-colors"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </span>
-                    )}
-                    {annotations.length > 0 && (
-                      <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-blue-50 text-blue-600 text-[11px] font-medium">
-                        <Pencil className="h-2.5 w-2.5" />
-                        {annotations.length} annotation{annotations.length !== 1 && "s"}
-                        <button
-                          onClick={() => {
-                            setAnnotations([]);
-                            setAnnotationHistory([]);
-                            setHistoryIndex(-1);
-                          }}
-                          className="ml-0.5 text-blue-400 hover:text-blue-700 transition-colors"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                {/* Textarea */}
-                <Textarea
-                  placeholder="Add a comment..."
-                  value={newComment}
-                  onChange={(e) => setNewComment(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      handleAddComment();
-                    }
-                  }}
-                  disabled={submitting}
-                  rows={2}
-                  className="resize-none border-none shadow-none bg-transparent px-3.5 py-3 text-sm text-gray-900 placeholder:text-gray-400 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0"
-                />
-
-                {/* Always-visible toolbar with annotation tools + conditional action buttons */}
-                <div className="flex items-center px-2.5 pb-2.5 gap-1">
-                  {/* Annotation tools — left side */}
-                  {hasAnnotations && (
-                    <>
-                      {!guestMode && (
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <button
                               className={cn(
                                 "h-7 w-7 shrink-0 rounded-md flex items-center justify-center transition-all",
-                                showDrawingTools || drawingTool
+                                ((isPlacingMarker && markerMode === "region") || (commentMarker && commentMarker.width))
                                   ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
                                   : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
                               )}
                               onClick={() => {
-                                if (showDrawingTools) {
-                                  closeDrawingTools();
+                                if (isPlacingMarker && markerMode === "region") {
+                                  setIsPlacingMarker(false);
+                                  setCommentMarker(null);
                                 } else {
                                   guardModeSwitch(() => {
-                                    setIsPlacingMarker(false);
+                                    closeDrawingTools();
                                     setCommentMarker(null);
-                                    setShowDrawingTools(true);
-                                    if (!drawingTool) setDrawingTool("freehand");
+                                    setPinComment("");
+                                    setIsPlacingMarker(true);
+                                    setMarkerMode("region");
                                   });
                                 }
                               }}
                             >
-                              <Pencil className="h-3.5 w-3.5" />
+                              <Square className="h-3.5 w-3.5" />
                             </button>
                           </TooltipTrigger>
-                          <TooltipContent>Draw</TooltipContent>
+                          <TooltipContent>Mark Region</TooltipContent>
                         </Tooltip>
-                      )}
 
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <button
-                            className={cn(
-                              "h-7 w-7 shrink-0 rounded-md flex items-center justify-center transition-all",
-                              ((isPlacingMarker && markerMode === "region") || (commentMarker && commentMarker.width))
-                                ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
-                                : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
-                            )}
-                            onClick={() => {
-                              if (isPlacingMarker && markerMode === "region") {
-                                setIsPlacingMarker(false);
-                                setCommentMarker(null);
-                              } else {
-                                guardModeSwitch(() => {
-                                  closeDrawingTools();
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              className={cn(
+                                "h-7 w-7 shrink-0 rounded-md flex items-center justify-center transition-all",
+                                ((isPlacingMarker && markerMode === "click") || (commentMarker && !commentMarker.width))
+                                  ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
+                                  : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
+                              )}
+                              onClick={() => {
+                                if (isPlacingMarker && markerMode === "click") {
+                                  setIsPlacingMarker(false);
                                   setCommentMarker(null);
-                                  setPinComment("");
-                                  setIsPlacingMarker(true);
-                                  setMarkerMode("region");
-                                });
-                              }
-                            }}
-                          >
-                            <Square className="h-3.5 w-3.5" />
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent>Mark Region</TooltipContent>
-                      </Tooltip>
+                                } else {
+                                  guardModeSwitch(() => {
+                                    closeDrawingTools();
+                                    setCommentMarker(null);
+                                    setPinComment("");
+                                    setIsPlacingMarker(true);
+                                    setMarkerMode("click");
+                                  });
+                                }
+                              }}
+                            >
+                              <MapPin className="h-3.5 w-3.5" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>Mark Point</TooltipContent>
+                        </Tooltip>
+                      </>
+                    )}
 
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <button
-                            className={cn(
-                              "h-7 w-7 shrink-0 rounded-md flex items-center justify-center transition-all",
-                              ((isPlacingMarker && markerMode === "click") || (commentMarker && !commentMarker.width))
-                                ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
-                                : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
-                            )}
-                            onClick={() => {
-                              if (isPlacingMarker && markerMode === "click") {
-                                setIsPlacingMarker(false);
-                                setCommentMarker(null);
-                              } else {
-                                guardModeSwitch(() => {
-                                  closeDrawingTools();
-                                  setCommentMarker(null);
-                                  setPinComment("");
-                                  setIsPlacingMarker(true);
-                                  setMarkerMode("click");
-                                });
-                              }
-                            }}
-                          >
-                            <MapPin className="h-3.5 w-3.5" />
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent>Mark Point</TooltipContent>
-                      </Tooltip>
-                    </>
-                  )}
+                    {hasTimestamps && (
+                      <div className="flex items-center gap-1 px-2 py-1 rounded-full bg-gray-100 text-gray-500 text-[11px] font-medium shrink-0 ml-0.5">
+                        <Clock className="h-2.5 w-2.5" />
+                        {formatTime(annotationTimestamp ?? currentTime)}
+                      </div>
+                    )}
 
-                  {hasTimestamps && (
-                    <div className="flex items-center gap-1 px-2 py-1 rounded-full bg-gray-100 text-gray-500 text-[11px] font-medium shrink-0 ml-0.5">
-                      <Clock className="h-2.5 w-2.5" />
-                      {formatTime(annotationTimestamp ?? currentTime)}
-                    </div>
-                  )}
+                    <div className="flex-1" />
 
-                  <div className="flex-1" />
+                    {newComment.trim() && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2.5 text-xs text-gray-400 hover:text-gray-600 rounded-lg"
+                        onClick={() => setNewComment('')}
+                      >
+                        Clear
+                      </Button>
+                    )}
 
-                  {newComment.trim() && (
                     <Button
                       size="sm"
-                      variant="ghost"
-                      className="h-7 px-2.5 text-xs text-gray-400 hover:text-gray-600 rounded-lg"
-                      onClick={() => setNewComment('')}
+                      onClick={() => handleAddComment()}
+                      disabled={(!newComment.trim() && annotations.length === 0 && !commentMarker) || submitting}
+                      className="h-7 shrink-0 gap-1.5 px-3 text-xs bg-gray-900 text-white hover:bg-gray-800 rounded-lg"
                     >
-                      Clear
+                      {submitting ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <Send className="h-3 w-3" />
+                      )}
+                      Send
                     </Button>
-                  )}
-
-                  <Button
-                    size="sm"
-                    onClick={() => handleAddComment()}
-                    disabled={(!newComment.trim() && annotations.length === 0 && !commentMarker) || submitting}
-                    className="h-7 shrink-0 gap-1.5 px-3 text-xs bg-gray-900 text-white hover:bg-gray-800 rounded-lg"
-                  >
-                    {submitting ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : (
-                      <Send className="h-3 w-3" />
-                    )}
-                    Send
-                  </Button>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
         </div>
 
         {/* AI Panel — same structure as dashboard-layout.tsx (hidden for guests) */}

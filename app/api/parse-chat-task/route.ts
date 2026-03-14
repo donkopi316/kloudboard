@@ -3,6 +3,7 @@ import { generateObject } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
 import { z } from "zod";
 import type { LanguageModel } from "ai";
+import { metaLlama, metaLlamaModelName } from "@/lib/llm/meta-llama";
 
 const taskSchema = z.object({
   title: z.string().describe("Short, actionable task title"),
@@ -50,12 +51,16 @@ export async function POST(request: NextRequest) {
   const openrouter = createOpenAI({ apiKey, baseURL });
 
   try {
+    // If Meta Llama is not configured, fall back to a simple heuristic.
+    if (!process.env.OPENROUTER_API_KEY) {
+      return fallbackFromMessage(message);
+    }
     const contextBlock = context.length
       ? context
-          .map((m: { content: string; user_name?: string; created_at?: string }) =>
-            `[${m.created_at ?? ""}] ${m.user_name ?? "Someone"}: ${m.content}`
-          )
-          .join("\n")
+        .map((m: { content: string; user_name?: string; created_at?: string }) =>
+          `[${m.created_at ?? ""}] ${m.user_name ?? "Someone"}: ${m.content}`
+        )
+        .join("\n")
       : "No additional context.";
     const membersBlock =
       teamMembers.length > 0
@@ -94,6 +99,8 @@ INSTRUCTIONS:
     });
 
     const title = (object.title && object.title.trim()) || message.slice(0, 80).trim() || "New task";
+
+    // Return only the task fields; keep OpenRouter config server-side.
     return NextResponse.json({
       title,
       description: object.description ?? "",

@@ -2,118 +2,46 @@
 
 export const dynamic = "force-dynamic";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Calendar, Users, Eye } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { BillingSkeleton } from "@/components/skeletons/account-skeleton";
-import { PRICING, calculateBilling } from "@/lib/pricing";
+import { PRICING } from "@/lib/pricing";
 import { useAuth } from "@/contexts/auth-context";
-
-interface BillingData {
-  memberCount: number;
-  guestCount: number;
-  billableMembers: number;
-  isWithinFreeTier: boolean;
-  exceedsMemberLimit: boolean;
-  totalMonthly: number;
-  totalAnnual: number;
-}
-
-const getDefaultBillingData = (): BillingData => ({
-  memberCount: 0,
-  guestCount: 0,
-  billableMembers: 0,
-  isWithinFreeTier: true,
-  exceedsMemberLimit: false,
-  totalMonthly: 0,
-  totalAnnual: 0,
-});
+import { useAccountBilling } from "@/hooks/use-account-billing";
 
 export default function BillingPage() {
-  const [user, setUser] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [subscriptionData, setSubscriptionData] = useState<any>(null);
-  const [billingData, setBillingData] = useState<BillingData | null>(null);
   const router = useRouter();
   const { toast } = useToast();
-  const supabase = createClient();
-  const auth = useAuth();
+  const { user: authUser, loading: authLoading } = useAuth();
+  const {
+    data: accountBilling,
+    isLoading,
+  } = useAccountBilling();
 
   useEffect(() => {
-    async function loadUser() {
-      const user = auth?.user;
-      if (!user) {
-        router.push("/login");
-        return;
-      }
-      setUser(user);
-
-      const { data: userData } = await supabase
-        .from('users')
-        .select('subscription_status, subscription_plan, stripe_customer_id')
-        .eq('id', user.id)
-        .single();
-
-      setSubscriptionData(userData);
-
-      try {
-        const { data: userProjects } = await supabase
-          .from('projects')
-          .select('id')
-          .eq('user_id', user.id);
-
-        if (userProjects && userProjects.length > 0) {
-          const projectIds = userProjects.map(p => p.id);
-          const { data: teamMembers } = await supabase
-            .from('project_members')
-            .select('id, user_id, role_tier')
-            .eq('is_owner', false)
-            .in('project_id', projectIds);
-
-          const uniqueMembers = new Set<string>();
-          const uniqueGuests = new Set<string>();
-
-          teamMembers?.forEach(m => {
-            if (m.user_id) {
-              if (m.role_tier === 'member') uniqueMembers.add(m.user_id);
-              else if (m.role_tier === 'guest') uniqueGuests.add(m.user_id);
-            }
-          });
-
-          const memberCount = uniqueMembers.size;
-          const guestCount = uniqueGuests.size;
-
-          const planType = (userData?.subscription_plan || 'monthly') as 'monthly' | 'annual';
-          const billing = calculateBilling(memberCount, planType);
-
-          setBillingData({
-            ...billing,
-            guestCount,
-          });
-        } else {
-          setBillingData(getDefaultBillingData());
-        }
-      } catch (e) {
-        console.error('Failed to calculate billing data:', e);
-        setBillingData(getDefaultBillingData());
-      }
-
-      setLoading(false);
+    if (!authLoading && !authUser) {
+      router.push("/login");
     }
-    if (auth?.user) {
-      loadUser();
-    }
-  }, [auth, router, supabase]);
+  }, [authLoading, authUser, router]);
 
-  if (loading) {
+  if (authLoading || isLoading) {
     return <BillingSkeleton />;
   }
 
-  const planType = subscriptionData?.subscription_plan || 'monthly';
-  const isActive = subscriptionData?.subscription_status === 'active';
+  if (!accountBilling) {
+    return <BillingSkeleton />;
+  }
+
+  const { subscriptionData, billingData } = accountBilling;
+
+  const memberCount =
+    (billingData?.adminCount ?? 0) + (billingData?.freelancerCount ?? 0);
+
+  const planType = subscriptionData?.subscription_plan || "monthly";
+  const isActive = subscriptionData?.subscription_status === "active";
 
   return (
     <div className="space-y-8">
@@ -148,7 +76,7 @@ export default function BillingPage() {
                 <span className="text-sm font-medium text-gray-700">Members</span>
               </div>
               <span className="text-sm text-muted-foreground tabular-nums">
-                {billingData?.memberCount ?? 0} / Infinity free
+                {memberCount} / Infinity free
               </span>
             </div>
             <div className="w-full h-1.5 bg-gray-100 rounded-full">

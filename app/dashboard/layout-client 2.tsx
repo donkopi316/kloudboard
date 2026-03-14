@@ -116,11 +116,11 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
   );
   const projectsQuery = useProjectsQuery(user?.id ?? null, initialProjects ?? null);
 
-  // Freelancers: show the dashboard home (My Cards, Inbox, etc.) as the first page when they enter the app.
+  // Guests (freelancer tier): show the dashboard home (My Cards, Inbox, etc.) as the first page when they enter the app.
   // Do not redirect when they explicitly navigate to allowed pages (e.g. My Earnings at /dashboard/economy).
   useEffect(() => {
     if (authLoading || permissionsLoading || !currentProjectId) return;
-    if (tier !== "freelancer") return;
+    if (tier !== "guest") return;
     if (!pathname.startsWith("/dashboard")) return;
     if (typeof window === "undefined") return;
     const key = "freelancer_landing_done";
