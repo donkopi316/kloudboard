@@ -1,0 +1,16 @@
+# Reduce upload to Amplify; build runs npm ci so node_modules is recreated
+node_modules
+.next
+# Version control and tooling
+.git
+.gitignore
+*.log
+.cache
+# Docs and dev-only
+docs
+*.md
+!README.md
+coverage
+.env*.local
+.vscode
+.idea

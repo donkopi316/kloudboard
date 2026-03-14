@@ -9,8 +9,8 @@ frontend:
         # Single command so postbuild runs after build and artifact is valid for Amplify
         - npm run build && node scripts/standalone-postbuild.cjs
   artifacts:
-    # Use .next so Amplify finds .next/standalone and server trace files (required for SSR validation)
-    baseDirectory: .next
+    # Deploy only standalone output to stay under 230MB: one copy of server/static, no duplicate .next/server
+    baseDirectory: .next/standalone
     files:
       - "**/*"
   cache:

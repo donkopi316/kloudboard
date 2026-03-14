@@ -16,6 +16,13 @@ if (!fs.existsSync(standalone)) {
   console.log("[standalone-postbuild] .next/standalone not found, skipping.");
   process.exit(0);
 }
+// Remove cache inside standalone if present (keeps artifact under 230MB)
+const standaloneCache = path.join(standalone, ".next", "cache");
+try {
+  if (fs.existsSync(standaloneCache)) {
+    fs.rmSync(standaloneCache, { recursive: true, force: true });
+  }
+} catch (_) {}
 
 // Find the app dir under standalone: must have server.js AND .next/server (excludes node_modules/next/...)
 function findNestedApp(dir) {
@@ -178,9 +185,8 @@ if (!hasServerJs || !hasServerDir) {
 }
 console.log("[standalone-postbuild] OK: server.js and .next/server present at artifact root.");
 
-// With baseDirectory: .next, artifact must stay under Amplify's ~230MB limit.
-// Keep standalone/, .next/server, and .next/static (do not trim them). Trimming server or static
-// caused HTTP 500 because the runtime could not find route handlers or static assets.
+// Artifact is now .next/standalone (see amplify.yml). Trimming root .next saves disk on build host
+// but does not affect artifact size. Do not remove standalone/.next/server or standalone/.next/static.
 const nextDir = path.join(root, ".next");
 const keepInNext = [
   "standalone",
