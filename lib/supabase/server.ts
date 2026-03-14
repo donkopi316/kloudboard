@@ -90,11 +90,24 @@ export async function createClient() {
 }
 
 export function createServiceClient() {
-  const serviceRoleKey = process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY;
+  const serviceRoleKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY;
 
   if (!serviceRoleKey || serviceRoleKey.trim() === "") {
-    throw new Error(
-      "Service role key is required. Set NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY in .env.local. Get it from Supabase Dashboard → Settings → API → service_role key.",
+    console.warn(
+      "[supabase] SUPABASE_SERVICE_ROLE_KEY (or NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY) is not set. Falling back to anon key for service client – some APIs may be restricted by RLS.",
+    );
+
+    return createSupabaseClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      {
+        auth: {
+          autoRefreshToken: false,
+          persistSession: false,
+        },
+      },
     );
   }
 

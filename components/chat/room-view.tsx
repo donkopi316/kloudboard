@@ -96,6 +96,7 @@ export function RoomView({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const lastReadAtRef = useRef<string | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const loadMessagesInFlightRef = useRef(false);
   const [isAtBottom, setIsAtBottom] = useState(true);
   const [newMessageCount, setNewMessageCount] = useState(0);
   const { addTask, editTask } = useTasks(userId);

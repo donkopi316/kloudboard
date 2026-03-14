@@ -175,7 +175,7 @@ export function DashboardHomeView({
     return () => { cancelled = true; };
   }, [projectId]);
 
-  // Filter cards assigned to current user
+  // Filter cards assigned to current user (for future "My cards" views)
   const myCards = useMemo(() => {
     if (!userId) return kanbanVideos;
     return kanbanVideos.filter((v) =>
@@ -183,7 +183,48 @@ export function DashboardHomeView({
     );
   }, [kanbanVideos, userId]);
 
-  // Completed cards this month
+  // Project-wide cards for summary widgets — same scope as Inbox so numbers match
+  const summaryCards = kanbanVideos;
+  const summaryCompletedThisMonth = useMemo(() => {
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+    return completedVideos.filter((v) => {
+      const d = new Date((v as any).completed_at || (v as any).updated_at);
+      return d >= monthStart && d <= monthEnd;
+    });
+  }, [completedVideos]);
+  const summaryRecentCompletions = useMemo(() => {
+    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    return completedVideos
+      .filter((v) => {
+        const d = new Date((v as any).completed_at || (v as any).updated_at);
+        return d >= weekAgo;
+      })
+      .slice(0, 5);
+  }, [completedVideos]);
+  const summaryOverdueCount = useMemo(() => {
+    const now = new Date();
+    return summaryCards.filter((v) => v.due_date && new Date(v.due_date) < now).length;
+  }, [summaryCards]);
+  const summaryProgressPercent = useMemo(() => {
+    const total = summaryCards.length + summaryCompletedThisMonth.length;
+    if (total === 0) return 0;
+    return Math.round((summaryCompletedThisMonth.length / total) * 100);
+  }, [summaryCards.length, summaryCompletedThisMonth.length]);
+  const summaryUpcomingCards = useMemo(() => {
+    const now = new Date();
+    const weekFromNow = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+    return summaryCards
+      .filter((v) => v.due_date && new Date(v.due_date) >= now && new Date(v.due_date) <= weekFromNow)
+      .sort((a, b) => new Date(a.due_date!).getTime() - new Date(b.due_date!).getTime());
+  }, [summaryCards]);
+  const summaryHighPriorityCards = useMemo(
+    () => summaryCards.filter((v) => v.priority === "high" || v.priority === "urgent"),
+    [summaryCards],
+  );
+
+  // Completed cards this month (user-scoped for other uses)
   const completedThisMonth = useMemo(() => {
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -208,7 +249,7 @@ export function DashboardHomeView({
 
   // Visible inbox items
   const visibleInboxItems = useMemo(
-    () => inboxItems.filter((item) => !dismissedInboxIds.has(item.id)),
+    () => (inboxItems ?? []).filter((item) => !dismissedInboxIds.has(item.id)),
     [inboxItems, dismissedInboxIds],
   );
 
@@ -340,29 +381,29 @@ export function DashboardHomeView({
                 </div>
                 <div>
                   <h3 className="text-sm font-semibold text-gray-900">Monthly Progress</h3>
-                  <p className="text-[11px] text-gray-400">{completedThisMonth.length} completed this month</p>
+                  <p className="text-[11px] text-gray-400">{summaryCompletedThisMonth.length} completed this month</p>
                 </div>
               </div>
               <div className="flex items-center gap-3">
                 <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
                   <div
                     className="h-full bg-gray-900 rounded-full transition-all"
-                    style={{ width: `${progressPercent}%` }}
+                    style={{ width: `${summaryProgressPercent}%` }}
                   />
                 </div>
-                <span className="text-xs font-semibold text-gray-700 tabular-nums">{progressPercent}%</span>
+                <span className="text-xs font-semibold text-gray-700 tabular-nums">{summaryProgressPercent}%</span>
               </div>
               <div className="grid grid-cols-3 gap-3 mt-4">
                 <div className="text-center">
-                  <p className="text-lg font-bold text-gray-900">{myCards.length}</p>
+                  <p className="text-lg font-bold text-gray-900">{summaryCards.length}</p>
                   <p className="text-[10px] text-gray-500">Active</p>
                 </div>
                 <div className="text-center">
-                  <p className="text-lg font-bold text-gray-900">{completedThisMonth.length}</p>
+                  <p className="text-lg font-bold text-gray-900">{summaryCompletedThisMonth.length}</p>
                   <p className="text-[10px] text-gray-500">Done</p>
                 </div>
                 <div className="text-center">
-                  <p className={`text-lg font-bold ${overdueCount > 0 ? "text-red-600" : "text-gray-900"}`}>{overdueCount}</p>
+                  <p className={`text-lg font-bold ${summaryOverdueCount > 0 ? "text-red-600" : "text-gray-900"}`}>{summaryOverdueCount}</p>
                   <p className="text-[10px] text-gray-500">Overdue</p>
                 </div>
               </div>
@@ -373,14 +414,14 @@ export function DashboardHomeView({
               <div className="px-4 py-2.5 border-b border-gray-100 shrink-0 flex items-center gap-2">
                 <Zap className="h-3.5 w-3.5 text-gray-500" />
                 <h3 className="text-xs font-semibold text-gray-900">High Priority</h3>
-                {highPriorityCards.length > 0 && (
+                {summaryHighPriorityCards.length > 0 && (
                   <span className="text-[10px] font-bold text-white bg-red-500 px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
-                    {highPriorityCards.length}
+                    {summaryHighPriorityCards.length}
                   </span>
                 )}
               </div>
               <div className="flex-1 overflow-y-auto min-h-0">
-                {highPriorityCards.length === 0 ? (
+                {summaryHighPriorityCards.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-full py-6 px-4">
                     <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center mb-2">
                       <CheckCircle2 className="h-4 w-4 text-gray-400" />
@@ -390,7 +431,7 @@ export function DashboardHomeView({
                   </div>
                 ) : (
                   <div className="divide-y divide-gray-100">
-                    {highPriorityCards.map((card) => (
+                    {summaryHighPriorityCards.map((card) => (
                       <button
                         key={card.id}
                         onClick={() => router.push(`/board?video=${card.id}`)}
@@ -421,14 +462,14 @@ export function DashboardHomeView({
               <div className="px-4 py-2.5 border-b border-gray-100 shrink-0 flex items-center gap-2">
                 <Calendar className="h-3.5 w-3.5 text-gray-500" />
                 <h3 className="text-xs font-semibold text-gray-900">Due This Week</h3>
-                {upcomingCards.length > 0 && (
+                {summaryUpcomingCards.length > 0 && (
                   <span className="text-[10px] font-bold text-white bg-gray-900 px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
-                    {upcomingCards.length}
+                    {summaryUpcomingCards.length}
                   </span>
                 )}
               </div>
               <div className="flex-1 overflow-y-auto min-h-0">
-                {upcomingCards.length === 0 ? (
+                {summaryUpcomingCards.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-full py-6 px-4">
                     <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center mb-2">
                       <Calendar className="h-4 w-4 text-gray-400" />
@@ -438,7 +479,7 @@ export function DashboardHomeView({
                   </div>
                 ) : (
                   <div className="divide-y divide-gray-100">
-                    {upcomingCards.map((card) => {
+                    {summaryUpcomingCards.map((card) => {
                       const dueDate = new Date(card.due_date!);
                       const isToday = dueDate.toDateString() === new Date().toDateString();
                       const isTomorrow = dueDate.toDateString() === new Date(Date.now() + 86400000).toDateString();
@@ -471,7 +512,7 @@ export function DashboardHomeView({
                 <h3 className="text-xs font-semibold text-gray-900">Recently Completed</h3>
               </div>
               <div className="flex-1 overflow-y-auto min-h-0">
-                {recentCompletions.length === 0 ? (
+                {summaryRecentCompletions.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-full py-6 px-4">
                     <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center mb-2">
                       <CheckCircle2 className="h-4 w-4 text-gray-400" />
@@ -481,7 +522,7 @@ export function DashboardHomeView({
                   </div>
                 ) : (
                   <div className="divide-y divide-gray-100">
-                    {recentCompletions.map((card) => (
+                    {summaryRecentCompletions.map((card) => (
                       <div
                         key={card.id}
                         className="px-4 py-2.5 flex items-center gap-2.5"
@@ -562,8 +603,8 @@ export function DashboardHomeView({
                       key={kpi.key}
                       onClick={() => setActiveMetric(kpi.key)}
                       className={`bg-white rounded-xl border px-3 py-3 text-left transition-all hover:shadow-sm ${isActive
-                          ? "border-gray-900 ring-1 ring-gray-900/10 shadow-sm"
-                          : "border-gray-200 hover:border-gray-300"
+                        ? "border-gray-900 ring-1 ring-gray-900/10 shadow-sm"
+                        : "border-gray-200 hover:border-gray-300"
                         }`}
                     >
                       <div className="flex items-center gap-1.5 mb-1.5">
@@ -694,22 +735,22 @@ export function DashboardHomeView({
 
       {/* ═══ BOTTOM HALF — Stat cards (left) + Inbox & Tasks (right) ═══ */}
       <div className="min-h-[340px] flex-1 flex gap-3">
-        {/* Left — Stat cards in single container */}
+        {/* Left — Stat cards in single container (project-wide to match Inbox) */}
         <div className="w-[200px] shrink-0 bg-white rounded-xl border border-gray-200 overflow-hidden flex flex-col divide-y divide-gray-100">
           <div className="px-4 py-3 flex-1 flex flex-col justify-center">
             <div className="flex items-center gap-2 mb-1">
               <LayoutGrid className="h-3.5 w-3.5 text-gray-400" />
               <span className="text-[11px] text-gray-500 font-medium">Active Cards</span>
             </div>
-            <p className="text-2xl font-bold text-gray-900">{kanbanLoading ? "–" : myCards.length}</p>
+            <p className="text-2xl font-bold text-gray-900">{kanbanLoading ? "–" : summaryCards.length}</p>
           </div>
           <div className="px-4 py-3 flex-1 flex flex-col justify-center">
             <div className="flex items-center gap-2 mb-1">
               <AlertTriangle className="h-3.5 w-3.5 text-gray-400" />
               <span className="text-[11px] text-gray-500 font-medium">Overdue</span>
             </div>
-            <p className={`text-2xl font-bold ${overdueCount > 0 ? "text-red-600" : "text-gray-900"}`}>
-              {kanbanLoading ? "–" : overdueCount}
+            <p className={`text-2xl font-bold ${summaryOverdueCount > 0 ? "text-red-600" : "text-gray-900"}`}>
+              {kanbanLoading ? "–" : summaryOverdueCount}
             </p>
           </div>
           <div className="px-4 py-3 flex-1 flex flex-col justify-center">
@@ -717,7 +758,7 @@ export function DashboardHomeView({
               <CheckCircle2 className="h-3.5 w-3.5 text-gray-400" />
               <span className="text-[11px] text-gray-500 font-medium">Completed</span>
             </div>
-            <p className="text-2xl font-bold text-gray-900">{kanbanLoading ? "–" : completedThisMonth.length}</p>
+            <p className="text-2xl font-bold text-gray-900">{kanbanLoading ? "–" : summaryCompletedThisMonth.length}</p>
             <p className="text-[10px] text-gray-400 mt-0.5">this month</p>
           </div>
           <div className="px-4 py-3 flex-1 flex flex-col justify-center">

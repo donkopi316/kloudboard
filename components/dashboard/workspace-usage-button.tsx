@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
+import { apiFetch } from "@/lib/api-client";
 import { useStorageQuota } from "@/hooks/use-storage-quota";
 import { WorkspaceUsagePopover, type WorkspaceUsage } from "@/components/dashboard/workspace-usage-popover";
 import { FREE_WORKSPACE_SEAT_LIMIT } from "@/components/team/invite-member-dialog";

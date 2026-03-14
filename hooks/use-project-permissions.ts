@@ -60,6 +60,7 @@ export interface UseProjectPermissionsResult {
   guestLabelIds: string[];
   dmAccessMode: "none" | "all" | "specific";
   dmAllowedMemberIds: string[];
+  channelPermissions: Record<string, Record<string, boolean>> | null;
   refetch: () => Promise<void>;
 }
 
@@ -346,6 +347,7 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
     guestLabelIds: guestLabelIds ?? [],
     dmAccessMode: dmAccessModeRaw ?? dmAccessModeDefault,
     dmAllowedMemberIds: dmAllowedMemberIds ?? [],
+    channelPermissions,
     refetch: () => fetchPermissions(true),
   };
 }

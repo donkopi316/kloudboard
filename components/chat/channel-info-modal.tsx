@@ -218,13 +218,10 @@ export function ChannelInfoModal({
     };
   });
 
-  // For DMs, derive the other person's name
-  const dmOtherMember = isDM
+  // For DMs, derive the other person (from channelMembers) for JSX
+  const dmOtherMemberInfo = isDM
     ? channelMembers.find(m => m.user_id !== userId) || channelMembers[0]
     : null;
-  const dmDisplayName = dmOtherMember
-    ? getMemberName(dmOtherMember)
-    : channel.name || "Direct Message";
 
   const creator = teamMembers.find(tm => tm.user_id === channel.created_by);
 
@@ -532,8 +529,8 @@ export function ChannelInfoModal({
 
         {isDM ? (
           /* DM: compact profile with timezone & availability */
-          dmOtherMember && (() => {
-            const presence = getUserPresence(dmOtherMember.user_id);
+          dmOtherMemberInfo && (() => {
+            const presence = getUserPresence(dmOtherMemberInfo.user_id);
             const availability = presence?.availability || MODAL_DEFAULT_AVAILABILITY;
             const formatTz = (tz: string) => {
               const parts = tz.split("/");
@@ -542,12 +539,12 @@ export function ChannelInfoModal({
             return (
               <div className="px-5 py-3 space-y-3">
                 <div className="flex items-center gap-3">
-                  {dmOtherMember.email && (
-                    <p className="text-[13px] text-gray-400 truncate">{dmOtherMember.email}</p>
+                  {dmOtherMemberInfo.email && (
+                    <p className="text-[13px] text-gray-400 truncate">{dmOtherMemberInfo.email}</p>
                   )}
-                  {dmOtherMember.role && (
+                  {dmOtherMemberInfo.role && (
                     <span className="ml-auto h-6 px-2 rounded-md border border-[#E4E7EB] text-[11px] font-medium text-gray-500 flex items-center shrink-0">
-                      {dmOtherMember.role}
+                      {dmOtherMemberInfo.role}
                     </span>
                   )}
                 </div>

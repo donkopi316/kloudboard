@@ -97,12 +97,31 @@ export async function POST(request: NextRequest, context: RouteContext) {
       ? contentType
       : "application/octet-stream";
 
-  const uploadUrl = await getSignedUploadUrl(
-    B2_BUCKETS.DRIVE_FILES,
-    storagePath,
-    safeContentType,
-    3600,
-  );
+  let uploadUrl: string;
+  try {
+    uploadUrl = await getSignedUploadUrl(
+      B2_BUCKETS.DRIVE_FILES,
+      storagePath,
+      safeContentType,
+      3600,
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Upload service error";
+    const isConfigError =
+      typeof message === "string" &&
+      (message.includes("Missing B2 configuration") ||
+        message.includes("NEXT_PUBLIC_B2_"));
+    console.error("[upload-url] getSignedUploadUrl failed:", message);
+    return NextResponse.json(
+      {
+        error: isConfigError
+          ? "Upload storage is not configured. Set B2 env vars (NEXT_PUBLIC_B2_ENDPOINT, NEXT_PUBLIC_B2_APPLICATION_KEY_ID, NEXT_PUBLIC_B2_APPLICATION_KEY)."
+          : "Failed to get upload URL",
+        code: isConfigError ? "UPLOAD_NOT_CONFIGURED" : "UPLOAD_URL_FAILED",
+      },
+      { status: isConfigError ? 503 : 500 },
+    );
+  }
 
   return NextResponse.json({
     uploadUrl,

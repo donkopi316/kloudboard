@@ -17,6 +17,14 @@ export const B2_BUCKETS = {
 
 export type B2Bucket = (typeof B2_BUCKETS)[keyof typeof B2_BUCKETS];
 
+/** Returns true if B2 env vars are set so uploads/downloads can use B2. */
+export function isB2Configured(): boolean {
+  const endpoint = process.env.NEXT_PUBLIC_B2_ENDPOINT;
+  const accessKeyId = process.env.NEXT_PUBLIC_B2_APPLICATION_KEY_ID;
+  const secretAccessKey = process.env.NEXT_PUBLIC_B2_APPLICATION_KEY;
+  return Boolean(endpoint && accessKeyId && secretAccessKey);
+}
+
 function createB2Client(): S3Client {
   const endpoint = process.env.NEXT_PUBLIC_B2_ENDPOINT;
   const accessKeyId = process.env.NEXT_PUBLIC_B2_APPLICATION_KEY_ID;

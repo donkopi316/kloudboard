@@ -37,6 +37,7 @@ interface ChatLayoutProps {
   isOwner: boolean;
   teamMembers: TeamMember[];
   can?: (permission: string) => boolean;
+  channelPermissions?: Record<string, Record<string, boolean>>;
   dmAccessMode?: "none" | "all" | "specific";
   dmAllowedMemberIds?: string[];
 }
@@ -47,6 +48,7 @@ export function ChatLayout({
   isOwner,
   teamMembers,
   can = () => true,
+  channelPermissions,
   dmAccessMode = "all",
   dmAllowedMemberIds = [],
 }: ChatLayoutProps) {

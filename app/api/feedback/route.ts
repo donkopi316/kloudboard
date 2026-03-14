@@ -126,6 +126,7 @@ export async function POST(request: NextRequest) {
 
     // Roadmap items added by admins are not user feedback — skip notifications
     const isRoadmapItem = category === "roadmap";
+    const sideEffects: Promise<unknown>[] = [];
 
     // 2. Send to Discord (fire-and-forget)
     if (DISCORD_WEBHOOK_URL && !isRoadmapItem) {

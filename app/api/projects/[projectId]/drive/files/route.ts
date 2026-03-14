@@ -6,7 +6,9 @@ import {
   uploadToB2,
   getSignedDownloadUrl,
   fileToBuffer,
+  isB2Configured,
 } from "@/lib/b2/client";
+import { writeDriveFile, deleteDriveFile } from "@/lib/drive-storage";
 
 interface RouteContext {
   params: Promise<{
@@ -630,18 +632,43 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const sanitizedName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
     const storagePath = `${projectId}/${timestamp}_${sanitizedName}`;
 
-    try {
-      const fileBuffer = await fileToBuffer(file);
-      await uploadToB2(
-        B2_BUCKETS.DRIVE_FILES,
-        storagePath,
-        fileBuffer,
-        file.type,
-        { skipTypeValidation: true }
-      );
-    } catch (uploadError) {
-      console.error("Error uploading file to B2:", uploadError);
-      return NextResponse.json({ error: "Failed to upload file" }, { status: 500 });
+    const fileBuffer = await fileToBuffer(file);
+
+    if (isB2Configured()) {
+      try {
+        await uploadToB2(
+          B2_BUCKETS.DRIVE_FILES,
+          storagePath,
+          fileBuffer,
+          file.type,
+          { skipTypeValidation: true }
+        );
+      } catch (uploadError: unknown) {
+        const message = uploadError instanceof Error ? uploadError.message : "";
+        const isConfigError =
+          typeof message === "string" &&
+          (message.includes("Missing B2 configuration") || message.includes("NEXT_PUBLIC_B2_"));
+        console.error("Error uploading file to B2:", uploadError);
+        return NextResponse.json(
+          {
+            error: isConfigError
+              ? "Upload storage is not configured. Set NEXT_PUBLIC_B2_ENDPOINT, NEXT_PUBLIC_B2_APPLICATION_KEY_ID, and NEXT_PUBLIC_B2_APPLICATION_KEY in .env."
+              : "Failed to upload file",
+            code: isConfigError ? "UPLOAD_NOT_CONFIGURED" : undefined,
+          },
+          { status: isConfigError ? 503 : 500 },
+        );
+      }
+    } else {
+      try {
+        await writeDriveFile(storagePath, fileBuffer);
+      } catch (localErr) {
+        console.error("Error writing file to local drive-storage:", localErr);
+        return NextResponse.json(
+          { error: "Failed to save file to local storage" },
+          { status: 500 },
+        );
+      }
     }
 
     console.log(`[Drive Files POST] Inserting file record:`, {
@@ -674,8 +701,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     if (dbError) {
       console.error("[Drive Files POST] Error creating file record:", dbError);
-      const { deleteFromB2 } = await import("@/lib/b2/client");
-      await deleteFromB2(B2_BUCKETS.DRIVE_FILES, storagePath).catch(() => { });
+      if (isB2Configured()) {
+        const { deleteFromB2 } = await import("@/lib/b2/client");
+        await deleteFromB2(B2_BUCKETS.DRIVE_FILES, storagePath).catch(() => {});
+      } else {
+        await deleteDriveFile(storagePath).catch(() => {});
+      }
       return NextResponse.json({ error: "Failed to create file record" }, { status: 500 });
     }
 

@@ -2090,7 +2090,6 @@ function MessageItem({
                   </DropdownMenuGroup>
                 </>
               )}
-            </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
