@@ -178,8 +178,10 @@ if (!hasServerJs || !hasServerDir) {
 }
 console.log("[standalone-postbuild] OK: server.js and .next/server present at artifact root.");
 
-// With baseDirectory: .next, artifact includes all of .next (~300MB+). Amplify limit is ~230MB.
-// Remove from root .next everything except standalone/ and small manifest files so artifact stays under limit.
+// With baseDirectory: .next, artifact must stay under Amplify's ~230MB limit.
+// Keep standalone/ (132MB). Amplify also checks for "server trace files" at .next/server.
+// .next/server is 143MB — keeping it would exceed the limit. So we remove it, then create
+// a symlink .next/server -> .next/standalone/.next/server so the check passes without duplicating.
 const nextDir = path.join(root, ".next");
 const keepInNext = ["standalone", "BUILD_ID", "required-server-files.json", "required-server-files.js"];
 try {
@@ -189,6 +191,13 @@ try {
     const full = path.join(nextDir, e.name);
     fs.rmSync(full, { recursive: true, force: true });
     console.log("[standalone-postbuild] Trimmed from .next for artifact size:", e.name);
+  }
+  const serverLink = path.join(nextDir, "server");
+  const serverTarget = path.join(nextDir, "standalone", ".next", "server");
+  if (fs.existsSync(serverTarget) && !fs.existsSync(serverLink)) {
+    const relativeTarget = path.relative(path.dirname(serverLink), serverTarget);
+    fs.symlinkSync(relativeTarget, serverLink, "dir");
+    console.log("[standalone-postbuild] Created .next/server -> standalone/.next/server symlink for Amplify validation.");
   }
 } catch (err) {
   console.warn("[standalone-postbuild] Trim step failed (non-fatal):", err.message);
