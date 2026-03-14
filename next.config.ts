@@ -2,15 +2,32 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: false,
-  // Reduce deploy size: no source maps in production (saves tens of MB)
   productionBrowserSourceMaps: false,
-  // Standalone output: minimal deploy bundle for platforms with size limits (e.g. Amplify 230MB)
-  output: "standalone",
+  // Do not use standalone for Amplify: artifact is `.next` only; standalone duplicates node_modules and is deleted postbuild anyway.
+  // Keeping default output avoids generating ~100MB+ duplicate tree during CI.
   experimental: {
     serverActions: {
       bodySizeLimit: "100mb",
     },
     turbopackFileSystemCacheForDev: false,
+    // Smaller client/server traces: barrel packages pull full trees otherwise
+    optimizePackageImports: [
+      "lucide-react",
+      "recharts",
+      "date-fns",
+      "framer-motion",
+      "react-icons",
+      "@radix-ui/react-dialog",
+      "@radix-ui/react-dropdown-menu",
+      "@radix-ui/react-select",
+      "@radix-ui/react-tabs",
+      "@radix-ui/react-accordion",
+      "@radix-ui/react-popover",
+      "@radix-ui/react-tooltip",
+    ],
+  },
+  compiler: {
+    removeConsole: process.env.NODE_ENV === "production" ? { exclude: ["error", "warn"] } : false,
   },
   // Force Turbopack to use the CJS bundle for recharts (its ESM barrel export
   // is not parsed correctly by Turbopack, resulting in "module has no exports").

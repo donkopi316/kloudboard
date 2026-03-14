@@ -20,7 +20,7 @@ import {
   TrendingUp,
   Play,
 } from "lucide-react";
-import * as simpleIcons from "simple-icons";
+import { getBrandIcon } from "@/lib/brand-icons";
 import Link from "next/link";
 import {
   PaymentDemo,
@@ -69,10 +69,7 @@ function getSimpleIcon(iconName: string) {
   if (customIcons[iconName]) {
     return customIcons[iconName];
   }
-  const key = `si${iconName.charAt(0).toUpperCase()}${iconName.slice(
-    1,
-  )}` as keyof typeof simpleIcons;
-  return simpleIcons[key] as { path: string; hex: string } | undefined;
+  return getBrandIcon(iconName);
 }
 
 const features = [

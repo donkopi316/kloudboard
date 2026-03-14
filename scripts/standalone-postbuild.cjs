@@ -1,13 +1,9 @@
 "use strict";
 /**
- * Post-build for AWS Amplify Hosting (Next.js SSR).
- *
- * Amplify expects: .../.next/server (normal Next output). Artifact baseDirectory must be `.next`.
- * Using only `.next/standalone` breaks: "Build output not found .../compute/default/.next/server"
- *
- * Next `output: "standalone"` still emits `.next/server` + `.next/static`; the `standalone/`
- * folder duplicates node_modules and is not what Amplify's compute bundle uses — delete it
- * to save ~100MB+ and stay under the 230MB artifact limit when possible.
+ * Post-build for AWS Amplify: keep artifact under ~230MB.
+ * - Drop cache + standalone (if present)
+ * - Strip all *.map (source maps still slip into server chunks — large)
+ * - Remove dev-only / non-runtime dirs
  */
 const fs = require("fs");
 const path = require("path");
@@ -21,6 +17,33 @@ function rm(p) {
   } catch (_) {}
 }
 
+function walkRemoveMaps(dir) {
+  let freed = 0;
+  let count = 0;
+  function walk(d) {
+    let entries;
+    try {
+      entries = fs.readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const full = path.join(d, e.name);
+      if (e.isDirectory()) walk(full);
+      else if (e.name.endsWith(".map")) {
+        try {
+          const st = fs.statSync(full);
+          freed += st.size;
+          count++;
+          fs.unlinkSync(full);
+        } catch (_) {}
+      }
+    }
+  }
+  walk(dir);
+  return { freed, count };
+}
+
 if (!fs.existsSync(nextDir)) {
   console.error("[postbuild] .next missing — run next build first.");
   process.exit(1);
@@ -32,8 +55,18 @@ console.log("[postbuild] Removed .next/cache");
 const standalone = path.join(nextDir, "standalone");
 if (fs.existsSync(standalone)) {
   rm(standalone);
-  console.log("[postbuild] Removed .next/standalone (Amplify uses .next/server; standalone only bloats artifact)");
+  console.log("[postbuild] Removed .next/standalone");
 }
+
+rm(path.join(nextDir, "types"));
+rm(path.join(nextDir, "diagnostics"));
+
+const { freed, count } = walkRemoveMaps(nextDir);
+console.log(
+  "[postbuild] Stripped",
+  count,
+  "source map files (~" + Math.round(freed / 1024 / 1024) + " MB)",
+);
 
 const serverDir = path.join(nextDir, "server");
 if (!fs.existsSync(serverDir) || !fs.statSync(serverDir).isDirectory()) {
@@ -41,4 +74,4 @@ if (!fs.existsSync(serverDir) || !fs.statSync(serverDir).isDirectory()) {
   process.exit(1);
 }
 
-console.log("[postbuild] OK — artifact baseDirectory: .next (server + static)");
+console.log("[postbuild] OK — artifact baseDirectory: .next");
