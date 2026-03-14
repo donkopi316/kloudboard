@@ -1,9 +1,9 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 
-const DISCORD_WEBHOOK_URL = process.env.DISCORD_FEEDBACK_WEBHOOK_URL;
-const GITHUB_TOKEN = process.env.GITHUB_FEEDBACK_TOKEN;
-const GITHUB_REPO = process.env.GITHUB_FEEDBACK_REPO; // e.g. "kloudboard/kloudboard-frontend"
+const DISCORD_WEBHOOK_URL = process.env.NEXT_PUBLIC_DISCORD_FEEDBACK_WEBHOOK_URL;
+const GITHUB_TOKEN = process.env.NEXT_PUBLIC_GITHUB_FEEDBACK_TOKEN;
+const GITHUB_REPO = process.env.NEXT_PUBLIC_GITHUB_FEEDBACK_REPO; // e.g. "kloudboard/kloudboard-frontend"
 
 // Get all feedback posts
 export async function GET(request: NextRequest) {
@@ -124,8 +124,11 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // Roadmap items added by admins are not user feedback — skip notifications
+    const isRoadmapItem = category === "roadmap";
+
     // 2. Send to Discord (fire-and-forget)
-    if (DISCORD_WEBHOOK_URL) {
+    if (DISCORD_WEBHOOK_URL && !isRoadmapItem) {
       const fields: { name: string; value: string; inline?: boolean }[] = [
         { name: "Message", value: message.trim() },
       ];
@@ -154,7 +157,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 3. Create GitHub Issue (fire-and-forget)
-    if (GITHUB_TOKEN && GITHUB_REPO) {
+    if (GITHUB_TOKEN && GITHUB_REPO && !isRoadmapItem) {
       const issueTitle = title?.trim() || message.trim().slice(0, 80);
       const issueBody = [
         message.trim(),

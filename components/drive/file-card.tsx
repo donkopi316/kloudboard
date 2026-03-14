@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import Link from "next/link";
 import { DriveFile } from "@/lib/types/drive.types";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Folder, File, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FileVideo, FileAudio, FileText, FileSpreadsheet, FileCode, Play, Presentation, Share2, FolderInput, Copy } from "lucide-react";
@@ -122,12 +121,21 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
   const [imageError, setImageError] = useState(false);
   const [resolvedImageUrl, setResolvedImageUrl] = useState<string | null>(null);
   const [isInView, setIsInView] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const mimeType = file.mime_type || file.mimeType;
 
   const [isDragOver, setIsDragOver] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const dragLeaveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleContextMenu = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    // Programmatically click the trigger so Radix properly anchors the menu
+    triggerRef.current?.click();
+  }, []);
 
   const isDraggable = true;
   const isDropTarget = file.type === "folder" && !!onDropMove;
@@ -261,20 +269,18 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
   };
 
   const handleClick = (e: React.MouseEvent) => {
-    // For folders: double-click to open, single click to select
-    if (file.type === "folder") {
-      onSelect();
-      return;
-    }
-    // For doc files with docHref, Link handles navigation (client-side); do not call onOpen
-    if (docHref) return;
-    onOpen({ ...file, url: imageUrl || file.url });
+    // Single click always selects — double-click to open
+    onSelect();
   };
 
   const handleDoubleClick = () => {
-    // Double click opens folders
     if (file.type === "folder") {
       onOpen(file);
+    } else if (docHref) {
+      // Doc files navigate via Link — but also support double-click open
+      window.location.href = docHref;
+    } else {
+      onOpen({ ...file, url: imageUrl || file.url });
     }
   };
 
@@ -303,12 +309,16 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
       </div>
 
       <div className="absolute right-1 top-1 z-10" onClick={(e) => e.stopPropagation()}>
-        <DropdownMenu>
+        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenuTrigger asChild>
             <Button
+              ref={triggerRef}
               variant="ghost"
               size="icon"
-              className="h-7 w-7 rounded-lg bg-background shadow-sm opacity-0 group-hover:opacity-100 transition-opacity"
+              className={cn(
+                "h-7 w-7 rounded-lg bg-background shadow-sm transition-opacity",
+                menuOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+              )}
             >
               <MoreVertical className="h-3 w-3" />
             </Button>
@@ -457,14 +467,15 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
       <div
         ref={cardRef}
         className={cardClassName}
+        onClick={handleClick}
+        onDoubleClick={handleDoubleClick}
         draggable={isDraggable}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
+        onContextMenu={handleContextMenu}
       >
         {checkboxAndDropdown}
-        <Link href={docHref} className="flex flex-col flex-1 min-w-0">
-          {cardMainContent}
-        </Link>
+        {cardMainContent}
       </div>
     );
   }
@@ -475,6 +486,7 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
       className={cardClassName}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
+      onContextMenu={handleContextMenu}
       draggable={isDraggable}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}

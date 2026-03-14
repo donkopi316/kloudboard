@@ -32,6 +32,8 @@ interface ChatLayoutProps {
   isOwner: boolean;
   teamMembers: TeamMember[];
   can?: (permission: string) => boolean;
+  dmAccessMode?: "none" | "all" | "specific";
+  dmAllowedMemberIds?: string[];
 }
 
 export function ChatLayout({
@@ -40,6 +42,8 @@ export function ChatLayout({
   isOwner,
   teamMembers,
   can = () => true,
+  dmAccessMode = "all",
+  dmAllowedMemberIds = [],
 }: ChatLayoutProps) {
   const [channels, setChannels] = useState<ChatChannelWithMembers[]>([]);
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(() => {
@@ -304,6 +308,8 @@ export function ChatLayout({
               isOnline={isOnline}
               getUserPresence={getUserPresence}
               can={can}
+              dmAccessMode={dmAccessMode}
+              dmAllowedMemberIds={dmAllowedMemberIds}
             />
           </SheetContent>
         </Sheet>
@@ -327,6 +333,8 @@ export function ChatLayout({
           isOnline={isOnline}
           getUserPresence={getUserPresence}
           can={can}
+          dmAccessMode={dmAccessMode}
+          dmAllowedMemberIds={dmAllowedMemberIds}
         />
       </div>
 

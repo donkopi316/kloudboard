@@ -126,7 +126,7 @@ export default function DashboardPage() {
   const { user: authUser } = useAuth();
   const { can, loading: permissionsLoading, isOwner } = useProjectPermissions(currentProjectId);
 
-  const hasAdminView = isOwner || can("economy_view_overview");
+  const canViewAnalytics = can("dashboard_view_analytics");
 
 
   const handleConnect = async (platform: SocialPlatform) => {
@@ -1072,7 +1072,7 @@ export default function DashboardPage() {
       <PageNavbar
         title="Dashboard"
       />
-      <PageContent scrollable={false}>
+      <PageContent scrollable>
         <DashboardHomeView
           userId={authUser?.id}
           projectId={currentProjectId}
@@ -1086,7 +1086,11 @@ export default function DashboardPage() {
           chartStats={chartStats}
           connectedPlatforms={connectedPlatforms as SocialPlatform[]}
           socialLoading={loading}
-          hasAdminView={hasAdminView}
+          hasAdminView={canViewAnalytics}
+          connections={connections}
+          stats={stats}
+          allHistoricalStats={allHistoricalStats}
+          onConnectPlatform={() => setShowConnectModal(true)}
         />
 
       </PageContent>

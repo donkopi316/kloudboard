@@ -246,6 +246,7 @@ export function ReviewViewer({
   const [annotationHistory, setAnnotationHistory] = useState<typeof annotations[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
 
+  const [renderedImageSize, setRenderedImageSize] = useState<{ w: number; h: number } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
@@ -561,7 +562,49 @@ export function ReviewViewer({
     setIsPanning(false);
   };
 
-  // No custom wheel zoom — trackpad pinch uses normal browser page zoom
+  // Custom wheel/trackpad zoom — intercept pinch-to-zoom so the browser doesn't page-zoom
+  // Zooms toward cursor position instead of center
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const handler = (e: WheelEvent) => {
+      // ctrlKey is set for pinch-to-zoom on trackpad
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const cursorX = e.clientX - rect.left - rect.width / 2;
+      const cursorY = e.clientY - rect.top - rect.height / 2;
+      const delta = -e.deltaY;
+      const factor = delta > 0 ? 1.25 : 1 / 1.25;
+      setZoom((prevZoom) => {
+        const newZoom = Math.min(Math.max(prevZoom * factor, 0.25), 5);
+        const scale = newZoom / prevZoom;
+        setPan((p) => ({
+          x: cursorX - scale * (cursorX - p.x),
+          y: cursorY - scale * (cursorY - p.y),
+        }));
+        return newZoom;
+      });
+    };
+    el.addEventListener("wheel", handler, { passive: false });
+    return () => el.removeEventListener("wheel", handler);
+  }, []);
+
+  // Recalculate rendered image size when container resizes
+  useEffect(() => {
+    const container = containerRef.current;
+    const img = imageRef.current;
+    if (!container || !img || !isImage) return;
+    const observer = new ResizeObserver(() => {
+      if (!img.naturalWidth || !img.naturalHeight) return;
+      const availW = container.clientWidth - 64;
+      const availH = container.clientHeight - 64;
+      const fitScale = Math.min(availW / img.naturalWidth, availH / img.naturalHeight, 1);
+      setRenderedImageSize({ w: img.naturalWidth * fitScale, h: img.naturalHeight * fitScale });
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [isImage]);
 
   const clearCommentSelection = useCallback(() => {
     setSelectedComment(null);
@@ -1217,8 +1260,10 @@ export function ReviewViewer({
     if (!ctx) return;
 
     const dpr = window.devicePixelRatio || 1;
-    const cw = container.clientWidth;
-    const ch = container.clientHeight;
+    // For images, use the rendered image size so the canvas matches exactly;
+    // for video, fall back to the container dimensions.
+    const cw = (isImage && renderedImageSize) ? renderedImageSize.w : container.clientWidth;
+    const ch = (isImage && renderedImageSize) ? renderedImageSize.h : container.clientHeight;
     canvas.width = cw * dpr;
     canvas.height = ch * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1430,7 +1475,7 @@ export function ReviewViewer({
         }
       }
     }
-  }, [annotations, currentPath, isDrawing, drawingTool, drawingColor, strokeWidth, viewingAnnotations, commentMarker, comments, selectedComment, showAnnotations]);
+  }, [annotations, currentPath, isDrawing, drawingTool, drawingColor, strokeWidth, viewingAnnotations, commentMarker, comments, selectedComment, showAnnotations, isImage, renderedImageSize]);
 
   const intentionalPlayRef = useRef(false);
 
@@ -2377,62 +2422,63 @@ export function ReviewViewer({
                   )}
                   {isImage && displayUrl && (
                     <>
-                      <img
-                        ref={imageRef}
-                        src={displayUrl}
-                        alt={file.name}
-                        className="max-h-full max-w-full object-contain select-none rounded-lg shadow-2xl"
-                        draggable={false}
-                        onLoad={(e) => {
-                          const img = e.currentTarget;
-                          const container = containerRef.current;
-                          if (!container) return;
-                          // Available space (container minus padding)
-                          const availW = container.clientWidth - 64;
-                          const availH = container.clientHeight - 64;
-                          const natW = img.naturalWidth;
-                          const natH = img.naturalHeight;
-                          // If image is smaller than available space, scale it up to fit
-                          if (natW < availW && natH < availH) {
-                            const scale = Math.min(availW / natW, availH / natH, 3);
-                            setZoom(scale);
-                          }
-                        }}
-                      />
-                      { }
-                      {showAnnotations && (
-                        <canvas
-                          ref={canvasRef}
-                          className={cn(
-                            "absolute inset-0 h-full w-full",
-                            drawingTool ? "cursor-crosshair" : "",
-                            !markerCursor && isPlacingMarker && markerMode === "click" ? "cursor-none" : !markerCursor && isPlacingMarker ? "cursor-crosshair" : "",
-                            !drawingTool && !isPlacingMarker && !commentMarker && "pointer-events-none"
-                          )}
-                          style={
-                            commentMarker && !drawingTool && markerCursor
-                              ? { cursor: markerCursor }
-                              : undefined
-                          }
+                      <div className="relative" style={renderedImageSize ? { width: renderedImageSize.w, height: renderedImageSize.h } : undefined}>
+                        <img
+                          ref={imageRef}
+                          src={displayUrl}
+                          alt={file.name}
+                          className="block w-full h-full select-none rounded-lg shadow-2xl"
                           draggable={false}
-                          onDragStart={(e) => e.preventDefault()}
-                          onMouseDown={handleCanvasMouseDown}
-                          onMouseMove={(e) => {
-                            handleCanvasMouseMove(e);
-                            if (isPlacingMarker && markerMode === "click") {
-                              setPinCursorPos({ x: e.clientX, y: e.clientY });
+                          onLoad={(e) => {
+                            const img = e.currentTarget;
+                            const container = containerRef.current;
+                            if (!container) return;
+                            // Available space (container minus padding)
+                            const availW = container.clientWidth - 64;
+                            const availH = container.clientHeight - 64;
+                            const natW = img.naturalWidth;
+                            const natH = img.naturalHeight;
+                            // Fit image to available space maintaining aspect ratio
+                            const fitScale = Math.min(availW / natW, availH / natH, 1);
+                            setRenderedImageSize({ w: natW * fitScale, h: natH * fitScale });
+                            // If image is smaller than available space, scale it up to fit via zoom
+                            if (natW < availW && natH < availH) {
+                              setZoom(Math.min(availW / natW, availH / natH, 3));
                             }
                           }}
-                          onMouseUp={handleCanvasMouseUp}
-                          onMouseLeave={() => {
-                            handleCanvasMouseUp();
-                            setPinCursorPos(null);
-                          }}
                         />
-                      )}
-                      {/* Pin cursor follower — rendered outside transform via portal-like fixed positioning */}
-                      {/* Inline pin comment popup */}
-                      {commentMarker && !commentMarker.width && !commentMarker.height && !isDrawingRegion && markerMode !== "region" && (() => {
+                        {showAnnotations && (
+                          <canvas
+                            ref={canvasRef}
+                            className={cn(
+                              "absolute inset-0 w-full h-full z-10",
+                              drawingTool ? "cursor-crosshair" : "",
+                              !markerCursor && isPlacingMarker && markerMode === "click" ? "cursor-none" : !markerCursor && isPlacingMarker ? "cursor-crosshair" : "",
+                              !drawingTool && !isPlacingMarker && !commentMarker && "pointer-events-none"
+                            )}
+                            style={
+                              commentMarker && !drawingTool && markerCursor
+                                ? { cursor: markerCursor }
+                                : undefined
+                            }
+                            draggable={false}
+                            onDragStart={(e) => e.preventDefault()}
+                            onMouseDown={handleCanvasMouseDown}
+                            onMouseMove={(e) => {
+                              handleCanvasMouseMove(e);
+                              if (isPlacingMarker && markerMode === "click") {
+                                setPinCursorPos({ x: e.clientX, y: e.clientY });
+                              }
+                            }}
+                            onMouseUp={handleCanvasMouseUp}
+                            onMouseLeave={() => {
+                              handleCanvasMouseUp();
+                              setPinCursorPos(null);
+                            }}
+                          />
+                        )}
+                        {/* Inline pin comment popup — inside image wrapper so % positioning works */}
+                        {commentMarker && !commentMarker.width && !commentMarker.height && !isDrawingRegion && markerMode !== "region" && (() => {
                         const flipH = commentMarker.x > 70;
                         const flipV = commentMarker.y > 75;
                         return (
@@ -2511,6 +2557,7 @@ export function ReviewViewer({
                         </div>
                         );
                       })()}
+                      </div>
                     </>
                   )}
                   {isAudio && displayUrl && (

@@ -321,20 +321,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
 
   const { toast } = useToast();
 
-  // Auto-scroll all the way to the right when the completed column opens
-  useEffect(() => {
-    if (showArchive && scrollContainerRef.current) {
-      const el = scrollContainerRef.current;
-      // Wait for the width transition to finish, then scroll to the absolute end
-      const timer = setTimeout(() => {
-        el.scrollTo({
-          left: el.scrollWidth - el.clientWidth,
-          behavior: "smooth",
-        });
-      }, 320);
-      return () => clearTimeout(timer);
-    }
-  }, [showArchive]);
+  // Auto-scroll effect removed — completed section is now fixed on the right
 
   const createColumnInstantly = async () => {
     if (previewMode || creatingColumn) return;
@@ -1013,7 +1000,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   return (
     <div className="flex flex-col h-full w-full overflow-hidden">
       { }
-      <div ref={scrollContainerRef} className="flex-1 w-full min-w-0 overflow-x-auto overflow-y-auto">
+      <div className="flex-1 w-full min-w-0 overflow-hidden">
         {stages.length === 0 ? (
           <div className="h-full w-full flex items-start justify-center pt-24">
             <BoardSetupWizard
@@ -1023,209 +1010,216 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
             />
           </div>
         ) : (
-          <div className="inline-flex items-start h-full pb-4 -ml-3 relative">
-            <DndContext
-              sensors={sensors}
-              collisionDetection={pointerWithin}
-              measuring={{
-                droppable: {
-                  strategy: MeasuringStrategy.Always,
-                },
-              }}
-              autoScroll={!isOverCompletionZone}
-              onDragStart={handleDragStart}
-              onDragOver={handleDragOver}
-              onDragEnd={handleDragEnd}
-            >
-              <SortableContext
-                items={stages.map((s) => `column::${s.id}`)}
-                strategy={horizontalListSortingStrategy}
-              >
-                {stages.map((stage) => {
-                  const stageVideos = getVideosForStage(stage.name);
-                  return (
-                    <SortableContext
-                      key={stage.id}
-                      items={stageVideos.map((v) => v.id)}
-                      strategy={verticalListSortingStrategy}
-                    >
-                      <KanbanColumn
-                        projectId={projectId}
-                        stage={stage}
-                        videos={stageVideos}
-                        allStages={canMoveVideos ? stages.map(s => ({ id: s.id, name: s.name })) : undefined}
-                        onVideoClick={onEditVideo}
-                        onAddItem={canCreateVideos ? (stageName) => onCreateVideo(stageName) : undefined}
-                        onRename={canManageStages ? (newName) => renameColumn(stage.id, newName) : undefined}
-                        onDelete={canManageStages ? () => deleteColumn(stage.id, stage.name) : undefined}
-                        onVideoStatusChange={canMoveVideos ? handleVideoStatusChange : undefined}
-                        onVideoDelete={canDeleteVideos ? handleVideoDelete : undefined}
-                        onVideoComplete={canCompleteVideos ? (videoId) => {
-                          const video = videos.find(v => v.id === videoId);
-                          if (video) {
-                            if (video.is_completed) {
-                              toast({
-                                title: "Already completed",
-                                description: "This card has already been marked as complete.",
-                                variant: "destructive",
-                              });
-                              return;
-                            }
-                            setVideoToComplete(video);
-                            setCompletionModalOpen(true);
-                          }
-                        } : undefined}
-                        isDragging={isDragging && !activeStage}
-                        activeVideo={activeVideo}
-                        isHighlighted={highlightedColumnId === stage.id}
-                      />
-                    </SortableContext>
-                  );
-                })}
-              </SortableContext>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={pointerWithin}
+            measuring={{
+              droppable: {
+                strategy: MeasuringStrategy.Always,
+              },
+            }}
+            autoScroll={!isOverCompletionZone}
+            onDragStart={handleDragStart}
+            onDragOver={handleDragOver}
+            onDragEnd={handleDragEnd}
+          >
+            <div className="flex h-full relative">
+              {/* Scrollable columns area */}
+              <div ref={scrollContainerRef} className="flex-1 min-w-0 overflow-x-auto overflow-y-auto">
+                <div className="inline-flex items-start h-full pb-4 -ml-3 relative">
+                  <SortableContext
+                    items={stages.map((s) => `column::${s.id}`)}
+                    strategy={horizontalListSortingStrategy}
+                  >
+                    {stages.map((stage) => {
+                      const stageVideos = getVideosForStage(stage.name);
+                      return (
+                        <SortableContext
+                          key={stage.id}
+                          items={stageVideos.map((v) => v.id)}
+                          strategy={verticalListSortingStrategy}
+                        >
+                          <KanbanColumn
+                            projectId={projectId}
+                            stage={stage}
+                            videos={stageVideos}
+                            allStages={canMoveVideos ? stages.map(s => ({ id: s.id, name: s.name })) : undefined}
+                            onVideoClick={onEditVideo}
+                            onAddItem={canCreateVideos ? (stageName) => onCreateVideo(stageName) : undefined}
+                            onRename={canManageStages ? (newName) => renameColumn(stage.id, newName) : undefined}
+                            onDelete={canManageStages ? () => deleteColumn(stage.id, stage.name) : undefined}
+                            onVideoStatusChange={canMoveVideos ? handleVideoStatusChange : undefined}
+                            onVideoDelete={canDeleteVideos ? handleVideoDelete : undefined}
+                            onVideoComplete={canCompleteVideos ? (videoId) => {
+                              const video = videos.find(v => v.id === videoId);
+                              if (video) {
+                                if (video.is_completed) {
+                                  toast({
+                                    title: "Already completed",
+                                    description: "This card has already been marked as complete.",
+                                    variant: "destructive",
+                                  });
+                                  return;
+                                }
+                                setVideoToComplete(video);
+                                setCompletionModalOpen(true);
+                              }
+                            } : undefined}
+                            isDragging={isDragging && !activeStage}
+                            activeVideo={activeVideo}
+                            isHighlighted={highlightedColumnId === stage.id}
+                          />
+                        </SortableContext>
+                      );
+                    })}
+                  </SortableContext>
 
-              {/* Ghost placeholder while creating */}
-              {creatingColumn && (
-                <div className="flex-shrink-0 px-3 self-start animate-in fade-in slide-in-from-left-4 duration-200">
-                  <div className="flex flex-col w-[340px] rounded-xl px-2.5 py-2.5 bg-gray-100/60 border-2 border-dashed border-gray-200">
-                    <div className="flex items-center gap-1.5 mb-2.5">
-                      <div className="h-3.5 w-3.5 rounded-full bg-gray-200 animate-pulse" />
-                      <div className="h-3.5 w-24 rounded bg-gray-200 animate-pulse" />
+                  {/* Ghost placeholder while creating */}
+                  {creatingColumn && (
+                    <div className="flex-shrink-0 px-3 self-start animate-in fade-in slide-in-from-left-4 duration-200">
+                      <div className="flex flex-col w-[340px] rounded-xl px-2.5 py-2.5 bg-gray-100/60 border-2 border-dashed border-gray-200">
+                        <div className="flex items-center gap-1.5 mb-2.5">
+                          <div className="h-3.5 w-3.5 rounded-full bg-gray-200 animate-pulse" />
+                          <div className="h-3.5 w-24 rounded bg-gray-200 animate-pulse" />
+                        </div>
+                        <div className="flex items-center justify-center min-h-[100px] rounded-xl border border-dashed border-gray-200 bg-white/50">
+                          <span className="text-[11px] text-gray-300">Creating column...</span>
+                        </div>
+                        <div className="mt-2 w-full py-2 rounded-lg flex items-center justify-center gap-1.5">
+                          <div className="h-3 w-3 rounded bg-gray-200 animate-pulse" />
+                          <div className="h-3 w-14 rounded bg-gray-200 animate-pulse" />
+                        </div>
+                      </div>
                     </div>
-                    <div className="flex items-center justify-center min-h-[100px] rounded-xl border border-dashed border-gray-200 bg-white/50">
-                      <span className="text-[11px] text-gray-300">Creating column...</span>
+                  )}
+
+                  {/* Add Column Button */}
+                  {!previewMode && !creatingColumn && canManageStages && (
+                    <div className="flex-shrink-0 pr-3 self-start pt-1">
+                      <button
+                        onClick={createColumnInstantly}
+                        className="w-9 h-9 rounded-lg border border-dashed border-gray-300 bg-white hover:bg-gray-50 hover:border-gray-400 flex items-center justify-center transition-colors"
+                        title="Add column"
+                      >
+                        <Plus className="h-4 w-4 text-gray-400" />
+                      </button>
                     </div>
-                    <div className="mt-2 w-full py-2 rounded-lg flex items-center justify-center gap-1.5">
-                      <div className="h-3 w-3 rounded bg-gray-200 animate-pulse" />
-                      <div className="h-3 w-14 rounded bg-gray-200 animate-pulse" />
+                  )}
+                </div>
+                <CursorOverlay cursors={cursors} />
+              </div>
+
+              {/* Fixed Completed/Archive Section — pinned to right */}
+              <div className="flex-shrink-0 flex items-start h-full border-l border-gray-200">
+                <div
+                  className={cn(
+                    "relative flex flex-col flex-shrink-0 overflow-hidden h-full bg-gray-50/80",
+                    !showArchive && "cursor-pointer hover:bg-gray-100"
+                  )}
+                  style={{
+                    width: showArchive ? 288 : 44,
+                    transition: "width 300ms cubic-bezier(0.25, 1, 0.5, 1)",
+                  }}
+                  onClick={() => { if (!showArchive) setShowArchive(true); }}
+                >
+                  {/* Expanded content — always rendered, clipped by overflow-hidden */}
+                  <div className={cn(
+                    "flex flex-col h-full w-72 transition-opacity duration-200",
+                    showArchive ? "opacity-100 delay-100" : "opacity-0 pointer-events-none"
+                  )}>
+                    {/* Header — click to collapse */}
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setShowArchive(false); }}
+                      className="flex items-center gap-2 px-3 py-3 hover:bg-gray-100/80 transition-colors w-full text-left shrink-0"
+                    >
+                      <ChevronRight className="h-4 w-4 text-gray-400 shrink-0" />
+                      <div className="h-5 w-5 rounded-md bg-gray-200/80 flex items-center justify-center shrink-0">
+                        <Check className="h-3 w-3 text-gray-500" />
+                      </div>
+                      <span className="text-[13px] font-medium text-gray-700">
+                        Completed
+                      </span>
+                      {archivedVideos.length > 0 && (
+                        <span className="ml-auto text-[11px] font-medium text-gray-400 tabular-nums">
+                          {archivedVideos.length}
+                        </span>
+                      )}
+                    </button>
+
+                    {/* Card list */}
+                    <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-1.5">
+                      {filteredArchivedVideos.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center py-10 text-center">
+                          <div className="h-10 w-10 rounded-xl bg-gray-100 flex items-center justify-center mb-2">
+                            <Check className="h-5 w-5 text-gray-300" />
+                          </div>
+                          <span className="text-xs text-gray-400">
+                            {archiveSearch ? "No matches" : "No completed cards"}
+                          </span>
+                        </div>
+                      ) : (
+                        filteredArchivedVideos.map((video) => (
+                          <div key={video.id} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+                            <CompletedVideoCard
+                              video={video}
+                              projectId={projectId}
+                              onClick={() => onEditVideo(video.id)}
+                              onDelete={() => handleVideoDelete(video.id)}
+                            />
+                          </div>
+                        ))
+                      )}
                     </div>
                   </div>
-                </div>
-              )}
 
-              {/* Add Column Button */}
-              {!previewMode && !creatingColumn && canManageStages && (
-                <div className="flex-shrink-0 pr-3 self-start pt-1">
-                  <button
-                    onClick={createColumnInstantly}
-                    className="w-9 h-9 rounded-lg border border-dashed border-gray-300 bg-white hover:bg-gray-50 hover:border-gray-400 flex items-center justify-center transition-colors"
-                    title="Add column"
-                  >
-                    <Plus className="h-4 w-4 text-gray-400" />
-                  </button>
-                </div>
-              )}
-
-              {/* Completed/Archive Section */}
-              <div
-                className={cn(
-                  "relative flex flex-col flex-shrink-0 overflow-hidden rounded-xl border border-gray-200 bg-gray-50/80",
-                  !showArchive && "cursor-pointer hover:bg-gray-100 hover:border-gray-300"
-                )}
-                style={{
-                  width: showArchive ? 288 : 44,
-                  transition: "width 300ms cubic-bezier(0.25, 1, 0.5, 1)",
-                }}
-                onClick={() => { if (!showArchive) setShowArchive(true); }}
-              >
-                {/* Expanded content — always rendered, clipped by overflow-hidden */}
-                <div className={cn(
-                  "flex flex-col h-full w-72 transition-opacity duration-200",
-                  showArchive ? "opacity-100 delay-100" : "opacity-0 pointer-events-none"
-                )}>
-                  {/* Header — click to collapse */}
-                  <button
-                    onClick={(e) => { e.stopPropagation(); setShowArchive(false); }}
-                    className="flex items-center gap-2 px-3 py-3 hover:bg-gray-100/80 transition-colors w-full text-left shrink-0"
-                  >
-                    <ChevronRight className="h-4 w-4 text-gray-400 shrink-0" />
-                    <div className="h-5 w-5 rounded-md bg-gray-200/80 flex items-center justify-center shrink-0">
-                      <Check className="h-3 w-3 text-gray-500" />
+                  {/* Collapsed indicator — always rendered, clipped when expanded */}
+                  <div className={cn(
+                    "absolute inset-0 flex flex-col items-center py-4 gap-2 transition-opacity duration-150",
+                    showArchive ? "opacity-0 pointer-events-none" : "opacity-100"
+                  )}>
+                    <div className="flex-1 flex flex-col items-center justify-center gap-2.5">
+                      <div className="h-6 w-6 rounded-lg bg-gray-200/70 flex items-center justify-center">
+                        <Check className="h-3 w-3 text-gray-500" />
+                      </div>
+                      <span className="text-[10px] font-medium text-gray-400 [writing-mode:vertical-rl] rotate-180 tracking-widest uppercase">
+                        Completed
+                      </span>
                     </div>
-                    <span className="text-[13px] font-medium text-gray-700">
-                      Completed
-                    </span>
                     {archivedVideos.length > 0 && (
-                      <span className="ml-auto text-[11px] font-medium text-gray-400 tabular-nums">
+                      <span className="text-[10px] font-medium text-gray-500 bg-gray-200/70 h-5 min-w-5 flex items-center justify-center rounded-full tabular-nums px-1">
                         {archivedVideos.length}
                       </span>
                     )}
-                  </button>
-
-                  {/* Card list */}
-                  <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-1.5">
-                    {filteredArchivedVideos.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-10 text-center">
-                        <div className="h-10 w-10 rounded-xl bg-gray-100 flex items-center justify-center mb-2">
-                          <Check className="h-5 w-5 text-gray-300" />
-                        </div>
-                        <span className="text-xs text-gray-400">
-                          {archiveSearch ? "No matches" : "No completed cards"}
-                        </span>
-                      </div>
-                    ) : (
-                      filteredArchivedVideos.map((video) => (
-                        <div key={video.id} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-                          <CompletedVideoCard
-                            video={video}
-                            projectId={projectId}
-                            onClick={() => onEditVideo(video.id)}
-                            onDelete={() => handleVideoDelete(video.id)}
-                          />
-                        </div>
-                      ))
-                    )}
                   </div>
                 </div>
 
-                {/* Collapsed indicator — always rendered, clipped when expanded */}
-                <div className={cn(
-                  "absolute inset-0 flex flex-col items-center py-4 gap-2 transition-opacity duration-150",
-                  showArchive ? "opacity-0 pointer-events-none" : "opacity-100"
-                )}>
-                  <div className="flex-1 flex flex-col items-center justify-center gap-2.5">
-                    <div className="h-6 w-6 rounded-lg bg-gray-200/70 flex items-center justify-center">
-                      <Check className="h-3 w-3 text-gray-500" />
-                    </div>
-                    <span className="text-[10px] font-medium text-gray-400 [writing-mode:vertical-rl] rotate-180 tracking-widest uppercase">
-                      Completed
-                    </span>
-                  </div>
-                  {archivedVideos.length > 0 && (
-                    <span className="text-[10px] font-medium text-gray-500 bg-gray-200/70 h-5 min-w-5 flex items-center justify-center rounded-full tabular-nums px-1">
-                      {archivedVideos.length}
-                    </span>
-                  )}
-                </div>
+                { }
+                {canCompleteVideos && (
+                  <CompletionDropZone
+                    isOver={isOverCompletionZone}
+                    isDragging={isDragging && !activeStage}
+                  />
+                )}
               </div>
+            </div>
 
-              { }
-              {canCompleteVideos && (
-                <CompletionDropZone
-                  isOver={isOverCompletionZone}
-                  isDragging={isDragging && !activeStage}
-                />
-              )}
-
-              <DragOverlay
-                dropAnimation={isOverCompletionZone ? null : {
-                  duration: 300,
-                  easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-                }}
-              >
-                {activeVideo ? (
-                  <div style={{ width: '324px' }}>
-                    <VideoCard
-                      video={activeVideo}
-                      onClick={() => { }}
-                      isOverlay
-                    />
-                  </div>
-                ) : null}
-              </DragOverlay>
-            </DndContext>
-            <CursorOverlay cursors={cursors} />
-          </div>
+            <DragOverlay
+              dropAnimation={isOverCompletionZone ? null : {
+                duration: 300,
+                easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+              }}
+            >
+              {activeVideo ? (
+                <div style={{ width: '324px' }}>
+                  <VideoCard
+                    video={activeVideo}
+                    onClick={() => { }}
+                    isOverlay
+                  />
+                </div>
+              ) : null}
+            </DragOverlay>
+          </DndContext>
         )}
         <CardHighlights cursors={cursors} />
         <EditingIndicators editors={remoteEditors} />

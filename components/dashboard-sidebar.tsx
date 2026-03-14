@@ -28,7 +28,6 @@ import {
   SlidersHorizontal,
   MessageCircle,
   Sparkles,
-  Workflow,
   Lock,
   FolderOpen,
   Gift,
@@ -291,8 +290,8 @@ export function DashboardSidebar({
       },
       { icon: LineChart, label: "Economy", path: "/economy", permissionKey: "page_economy", tabKey: "economy" },
       { icon: SlidersHorizontal, label: "Settings", path: "/settings", permissionKey: "page_settings", tabKey: "settings" },
-      { icon: Sparkles, label: "AI Playground", path: "/ai-playground", tabKey: "ai-playground", badge: "Soon" },
-      { icon: Workflow, label: "Automations", path: "/automations", tabKey: "automations", badge: "Soon" },
+      { sectionLabel: "Agent" },
+      { icon: Sparkles, label: "Kloudie", path: "/kloudie", tabKey: "kloudie", badge: "Soon" },
 
     ];
 

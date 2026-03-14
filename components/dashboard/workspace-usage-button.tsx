@@ -24,7 +24,7 @@ export function WorkspaceUsageButton() {
 
   const { quota: storageQuota } = useStorageQuota(projectId);
 
-  const [seatCount, setSeatCount] = useState(0);
+  const [seatCount, setSeatCount] = useState(1);
   useEffect(() => {
     if (!projectId) return;
     let cancelled = false;
@@ -33,10 +33,8 @@ export function WorkspaceUsageButton() {
       .then((data) => {
         if (cancelled) return;
         const members = data?.data?.members ?? data?.members ?? [];
-        const nonGuestMembers = Array.isArray(members)
-          ? members.filter((m: { role_tier?: string }) => m.role_tier !== "guest")
-          : members;
-        setSeatCount(nonGuestMembers.length);
+        // The team endpoint already includes the owner in the members list
+        setSeatCount(Array.isArray(members) ? members.length : 1);
       })
       .catch(() => {});
     return () => { cancelled = true; };

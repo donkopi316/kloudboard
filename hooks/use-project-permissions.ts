@@ -46,6 +46,8 @@ export interface UseProjectPermissionsResult {
   tier: RoleTier | null;
   boardAccessMode: "all" | "assigned" | "label";
   guestLabelIds: string[];
+  dmAccessMode: "none" | "all" | "specific";
+  dmAllowedMemberIds: string[];
   refetch: () => Promise<void>;
 }
 
@@ -244,6 +246,14 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
   const boardAccessMode = (jsonbPermissions as any)?.board_access_mode as "all" | "assigned" | "label" | undefined;
   const guestLabelIds = (jsonbPermissions as any)?.guest_label_ids as string[] | undefined;
 
+  // DM access config — extracted from JSONB permissions
+  // Owners/admins/members default to "all"; guests default to "none" unless explicitly set
+  const dmAccessModeRaw = (jsonbPermissions as any)?.dm_access_mode as "none" | "all" | "specific" | undefined;
+  const dmAllowedMemberIds = (jsonbPermissions as any)?.dm_allowed_member_ids as string[] | undefined;
+  // Detect guest via tier OR presence of guest-specific keys in the JSONB
+  const isGuest = tier === "guest" || "board_access_mode" in (jsonbPermissions ?? {}) || "guest_label_ids" in (jsonbPermissions ?? {});
+  const dmAccessModeDefault = isGuest ? "none" : "all";
+
   return {
     permissions,
     perms,
@@ -255,6 +265,8 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
     tier,
     boardAccessMode: boardAccessMode ?? "assigned",
     guestLabelIds: guestLabelIds ?? [],
+    dmAccessMode: dmAccessModeRaw ?? dmAccessModeDefault,
+    dmAllowedMemberIds: dmAllowedMemberIds ?? [],
     refetch: () => fetchPermissions(true),
   };
 }

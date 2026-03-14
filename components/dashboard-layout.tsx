@@ -1,6 +1,7 @@
 "use client";
 
-import { ReactNode, lazy, Suspense, useEffect, useState, useRef, useCallback } from "react";
+import { ReactNode, lazy, Suspense, useEffect, useState, useRef, useCallback, useMemo } from "react";
+import { usePathname } from "next/navigation";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { SidebarProvider, useSidebar } from "@/contexts/sidebar-context";
@@ -11,72 +12,92 @@ const GlobalAiChatPanel = lazy(() =>
   import("@/components/ai-chat-panel").then((mod) => ({ default: mod.GlobalAiChatPanel }))
 );
 
-const KLOUDIE_STORAGE_KEY = "kloudie-position";
-const SNAP_DISTANCE = 60; // px — how close to a corner before snapping
-const CORNER_PADDING = 16; // px — padding from edges when snapped
+const KLOUDIE_CORNER_KEY = "kloudie-corner"; // stores corner index: 0=TL, 1=TR, 2=BL, 3=BR
+const CORNER_PADDING = 16;
 const BUTTON_SIZE = 52;
 
-function snapToCorner(x: number, y: number, w: number, h: number): { x: number; y: number } {
-  const corners = [
-    { x: CORNER_PADDING, y: CORNER_PADDING }, // top-left
-    { x: w - BUTTON_SIZE - CORNER_PADDING, y: CORNER_PADDING }, // top-right
-    { x: CORNER_PADDING, y: h - BUTTON_SIZE - CORNER_PADDING }, // bottom-left
-    { x: w - BUTTON_SIZE - CORNER_PADDING, y: h - BUTTON_SIZE - CORNER_PADDING }, // bottom-right
-  ];
+type CornerIndex = 0 | 1 | 2 | 3;
 
-  let nearest = corners[0];
-  let minDist = Infinity;
-  for (const corner of corners) {
-    const dist = Math.hypot(x - corner.x, y - corner.y);
-    if (dist < minDist) { minDist = dist; nearest = corner; }
+function getCornerPos(corner: CornerIndex, w: number, h: number): { x: number; y: number } {
+  const r = w - BUTTON_SIZE - CORNER_PADDING;
+  const b = h - BUTTON_SIZE - CORNER_PADDING;
+  switch (corner) {
+    case 0: return { x: CORNER_PADDING, y: CORNER_PADDING };
+    case 1: return { x: r, y: CORNER_PADDING };
+    case 2: return { x: CORNER_PADDING, y: b };
+    case 3: return { x: r, y: b };
   }
-  return nearest;
+}
+
+function nearestCorner(x: number, y: number, w: number, h: number): CornerIndex {
+  let best: CornerIndex = 3;
+  let minDist = Infinity;
+  for (const i of [0, 1, 2, 3] as CornerIndex[]) {
+    const c = getCornerPos(i, w, h);
+    const d = Math.hypot(x - c.x, y - c.y);
+    if (d < minDist) { minDist = d; best = i; }
+  }
+  return best;
 }
 
 function DraggableKloudie({ onClick }: { onClick: () => void }) {
+  const [corner, setCorner] = useState<CornerIndex>(3); // default bottom-right
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const dragRef = useRef<{ startX: number; startY: number; originX: number; originY: number } | null>(null);
   const hasDragged = useRef(false);
   const mainRef = useRef<HTMLElement | null>(null);
 
-  // Always snap to the nearest corner based on current container size
-  const snapToNearestCorner = useCallback((p: { x: number; y: number }) => {
-    const main = document.querySelector("main");
-    if (!main) return p;
-    return snapToCorner(p.x, p.y, main.clientWidth, main.clientHeight);
-  }, []);
-
-  // Load saved position — always snap to a corner
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(KLOUDIE_STORAGE_KEY);
-      if (saved) {
-        setPos(snapToNearestCorner(JSON.parse(saved)));
-        return;
-      }
-    } catch {}
-    // Default: bottom-left
-    const main = document.querySelector("main");
-    const h = main?.clientHeight ?? 600;
-    setPos({ x: CORNER_PADDING, y: h - BUTTON_SIZE - CORNER_PADDING });
-  }, [snapToNearestCorner]);
-
-  // Re-snap on window resize so button always stays in a corner
-  useEffect(() => {
-    const handleResize = () => {
-      setPos(prev => prev ? snapToNearestCorner(prev) : prev);
-    };
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, [snapToNearestCorner]);
-
   const getContainer = useCallback(() => {
-    if (!mainRef.current) {
-      mainRef.current = document.querySelector("main");
-    }
+    if (!mainRef.current) mainRef.current = document.querySelector("main");
     return mainRef.current;
   }, []);
+
+  // Compute pixel position from corner index + current container size
+  const recomputePos = useCallback((c: CornerIndex) => {
+    const main = document.querySelector("main");
+    if (!main) return;
+    setPos(getCornerPos(c, main.clientWidth, main.clientHeight));
+  }, []);
+
+  // Load saved corner on mount
+  useEffect(() => {
+    let c: CornerIndex = 3; // default bottom-right
+    try {
+      const saved = localStorage.getItem(KLOUDIE_CORNER_KEY);
+      if (saved !== null) {
+        const parsed = Number(saved);
+        if (parsed >= 0 && parsed <= 3) c = parsed as CornerIndex;
+      }
+      // Migrate old pixel-based storage
+      const oldPos = localStorage.getItem("kloudie-position");
+      if (oldPos) {
+        const p = JSON.parse(oldPos);
+        const main = document.querySelector("main");
+        if (main) c = nearestCorner(p.x, p.y, main.clientWidth, main.clientHeight);
+        localStorage.removeItem("kloudie-position");
+        localStorage.setItem(KLOUDIE_CORNER_KEY, String(c));
+      }
+    } catch {}
+    setCorner(c);
+    recomputePos(c);
+  }, [recomputePos]);
+
+  // Re-compute pixel position on resize or main dimension changes
+  useEffect(() => {
+    const update = () => recomputePos(corner);
+    window.addEventListener("resize", update);
+    const main = document.querySelector("main");
+    let observer: ResizeObserver | undefined;
+    if (main) {
+      observer = new ResizeObserver(update);
+      observer.observe(main);
+    }
+    return () => {
+      window.removeEventListener("resize", update);
+      observer?.disconnect();
+    };
+  }, [corner, recomputePos]);
 
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
     if (!pos) return;
@@ -111,14 +132,15 @@ function DraggableKloudie({ onClick }: { onClick: () => void }) {
       return;
     }
 
-    // Snap to nearest corner if close enough
+    // Snap to nearest corner and persist the corner index
     if (pos) {
       const container = getContainer();
       const w = container?.clientWidth ?? 800;
       const h = container?.clientHeight ?? 600;
-      const snapped = snapToCorner(pos.x, pos.y, w, h);
-      setPos(snapped);
-      try { localStorage.setItem(KLOUDIE_STORAGE_KEY, JSON.stringify(snapped)); } catch {}
+      const c = nearestCorner(pos.x, pos.y, w, h);
+      setCorner(c);
+      setPos(getCornerPos(c, w, h));
+      try { localStorage.setItem(KLOUDIE_CORNER_KEY, String(c)); } catch {}
     }
   }, [pos, onClick, getContainer]);
 
@@ -164,22 +186,29 @@ function DashboardLayoutInner({
   currentProjectId,
 }: DashboardLayoutProps) {
   const { collapsed } = useSidebar();
-  const { isOpen: aiOpen, toggle } = useAiPanel();
+  const { isOpen: aiOpen, toggle, close } = useAiPanel();
+  const pathname = usePathname();
+  const isOnKloudie = pathname === "/kloudie";
 
-  // Cmd+J to toggle AI panel
+  // Auto-close panel when navigating to /kloudie
+  useEffect(() => {
+    if (isOnKloudie && aiOpen) close();
+  }, [isOnKloudie, aiOpen, close]);
+
+  // Cmd+J to toggle AI panel (disabled on /kloudie)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "j") {
         e.preventDefault();
-        toggle();
+        if (!isOnKloudie) toggle();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [toggle]);
+  }, [toggle, isOnKloudie]);
 
   return (
-    <div className="h-screen w-screen flex overflow-hidden bg-[#131525] p-3 pl-0">
+    <div className={cn("h-screen w-screen flex overflow-hidden bg-[#131525] p-3 transition-[padding] duration-300", collapsed ? "pl-3" : "pl-0")}>
       <div className="transition-all duration-300 ease-in-out" style={{ width: collapsed ? 0 : undefined }}>
         <DashboardSidebar
           collapsed={collapsed}
@@ -194,15 +223,15 @@ function DashboardLayoutInner({
       <main className="relative flex-1 flex flex-col min-w-0 h-full overflow-hidden rounded-2xl bg-white transition-[margin] duration-300">
         {children}
 
-        {/* Floating draggable Kloudie button */}
-        {!aiOpen && <DraggableKloudie onClick={toggle} />}
+        {/* Floating draggable Kloudie button — hidden on /kloudie */}
+        {!aiOpen && !isOnKloudie && <DraggableKloudie onClick={toggle} />}
       </main>
 
-      {/* AI Panel — inline flex column, pushes main content left */}
+      {/* AI Panel — inline flex column, pushes main content left (hidden on /kloudie) */}
       <div
         className={cn(
           "shrink-0 transition-all duration-300 ease-in-out overflow-hidden",
-          aiOpen ? "w-[340px] ml-1" : "w-0"
+          aiOpen && !isOnKloudie ? "w-[340px] ml-1" : "w-0"
         )}
       >
         <div className="w-[340px] h-full overflow-hidden bg-white rounded-2xl">

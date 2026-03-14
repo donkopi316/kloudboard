@@ -85,6 +85,7 @@ interface ChannelInfoModalProps {
   isOnline?: (userId: string) => boolean;
   getUserPresence?: (userId: string) => UserPresenceInfo | undefined;
   globalCan?: (key: string) => boolean;
+  initialTab?: "about" | "members" | "permissions";
 }
 
 export function ChannelInfoModal({
@@ -99,8 +100,14 @@ export function ChannelInfoModal({
   isOnline = () => false,
   getUserPresence = () => undefined,
   globalCan = () => true,
+  initialTab,
 }: ChannelInfoModalProps) {
-  const [activeTab, setActiveTab] = useState<"about" | "members" | "permissions">("about");
+  const [activeTab, setActiveTab] = useState<"about" | "members" | "permissions">(initialTab || "about");
+
+  // Sync initialTab when modal opens
+  useEffect(() => {
+    if (open && initialTab) setActiveTab(initialTab);
+  }, [open, initialTab]);
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState(channel.name || "");
   const [isEditingDescription, setIsEditingDescription] = useState(false);
@@ -113,6 +120,7 @@ export function ChannelInfoModal({
   const [localMemberIds, setLocalMemberIds] = useState<string[]>(
     channel.members?.map((m: any) => m.user_id) || []
   );
+  const [profileAvatars, setProfileAvatars] = useState<Record<string, string>>({});
   const supabase = createClient();
   const { toast } = useToast();
 
@@ -139,6 +147,38 @@ export function ChannelInfoModal({
     setLocalMemberIds(channel.members?.map((m: any) => m.user_id) || []);
   }, [channel.members]);
 
+  // Fetch avatar URLs from profiles table for members missing avatars
+  useEffect(() => {
+    if (!open) return;
+    const memberIds = channel.members?.map((m: any) => m.user_id) || [];
+    const missingIds = memberIds.filter(id => {
+      const tm = teamMembers.find(t => t.user_id === id);
+      return !tm?.avatar_url;
+    });
+    if (missingIds.length === 0) return;
+
+    (async () => {
+      for (const table of ["profiles", "users"]) {
+        try {
+          const { data } = await supabase
+            .from(table)
+            .select("id, avatar_url")
+            .in("id", missingIds);
+          if (data && data.length > 0) {
+            const avatars: Record<string, string> = {};
+            data.forEach((row: any) => {
+              if (row.avatar_url) avatars[row.id] = row.avatar_url;
+            });
+            if (Object.keys(avatars).length > 0) setProfileAvatars(avatars);
+            return;
+          }
+        } catch {
+          // Table may not exist
+        }
+      }
+    })();
+  }, [open, channel.members, teamMembers, supabase]);
+
   // Sync edit state from channel when prop updates (e.g. after parent refetches).
   // Do not include isEditingDescription in deps: when we save, we set it to false
   // and the effect would overwrite editDescription with stale channel.description.
@@ -155,11 +195,19 @@ export function ChannelInfoModal({
       user_id: memberId,
       full_name: teamMember?.full_name || channelMember?.user_name || undefined,
       email: teamMember?.email || channelMember?.user_email || undefined,
-      avatar_url: teamMember?.avatar_url || channelMember?.avatar_url || undefined,
+      avatar_url: teamMember?.avatar_url || profileAvatars[memberId] || channelMember?.avatar_url || channelMember?.user_avatar_url || undefined,
       role: teamMember?.role || undefined,
       is_owner: teamMember?.is_owner || false,
     };
   });
+
+  // For DMs, derive the other person's name
+  const dmOtherMember = isDM
+    ? channelMembers.find(m => m.user_id !== userId) || channelMembers[0]
+    : null;
+  const dmDisplayName = dmOtherMember
+    ? getMemberName(dmOtherMember)
+    : channel.name || "Direct Message";
 
   const creator = teamMembers.find(tm => tm.user_id === channel.created_by);
 
@@ -322,21 +370,30 @@ export function ChannelInfoModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="p-0 gap-0 sm:max-w-[480px] overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl" aria-describedby="channel-info-description">
         <DialogDescription id="channel-info-description" className="sr-only">
-          Channel details and members for {channel.name || "Unnamed Channel"}
+          {isDM ? `Direct message with ${dmDisplayName}` : `Channel details and members for ${channel.name || "Unnamed Channel"}`}
         </DialogDescription>
-        <DialogTitle className="sr-only">{channel.name || "Channel Info"}</DialogTitle>
+        <DialogTitle className="sr-only">{isDM ? dmDisplayName : (channel.name || "Channel Info")}</DialogTitle>
         <DialogDescription className="sr-only">View and manage channel settings.</DialogDescription>
 
         {/* Header */}
         <div className="px-5 py-4 border-b border-[#E4E7EB]">
           <div className="flex items-center gap-3.5">
-            <div className="h-10 w-10 rounded-xl bg-gray-100 flex items-center justify-center flex-shrink-0">
-              {isDM ? (
-                <User className="h-[18px] w-[18px] text-gray-500" />
-              ) : (
-                <Hash className="h-[18px] w-[18px] text-gray-500" />
-              )}
-            </div>
+            {isDM && dmOtherMember ? (
+              <Avatar className="h-10 w-10 flex-shrink-0">
+                <AvatarImage src={dmOtherMember.avatar_url || undefined} />
+                <AvatarFallback className="text-sm font-medium bg-gray-100 text-gray-500">
+                  {getInitials(getMemberName(dmOtherMember))}
+                </AvatarFallback>
+              </Avatar>
+            ) : (
+              <div className="h-10 w-10 rounded-xl bg-gray-100 flex items-center justify-center flex-shrink-0">
+                {isDM ? (
+                  <User className="h-[18px] w-[18px] text-gray-500" />
+                ) : (
+                  <Hash className="h-[18px] w-[18px] text-gray-500" />
+                )}
+              </div>
+            )}
             <div className="flex-1 min-w-0">
               {isEditing && !isDM ? (
                 <div className="flex items-center gap-1.5">
@@ -363,7 +420,7 @@ export function ChannelInfoModal({
               ) : (
                 <div className="flex items-center gap-1.5">
                   <h2 className="text-base font-semibold text-gray-900 truncate">
-                    {channel.name || "Unnamed Channel"}
+                    {isDM ? dmDisplayName : (channel.name || "Unnamed Channel")}
                   </h2>
                   {canManage && !isDM && (
                     <button
@@ -382,191 +439,249 @@ export function ChannelInfoModal({
           </div>
         </div>
 
-        {/* Tabs */}
-        <div className="flex border-b border-[#E4E7EB] px-5">
-          <button
-            onClick={() => setActiveTab("about")}
-            className={`py-2.5 text-[13px] font-medium transition-colors border-b-2 -mb-px mr-6 ${activeTab === "about"
-              ? "border-gray-900 text-gray-900"
-              : "border-transparent text-gray-400 hover:text-gray-600"
-              }`}
-          >
-            About
-          </button>
-          <button
-            onClick={() => setActiveTab("members")}
-            className={`py-2.5 text-[13px] font-medium transition-colors border-b-2 -mb-px mr-6 ${activeTab === "members"
-              ? "border-gray-900 text-gray-900"
-              : "border-transparent text-gray-400 hover:text-gray-600"
-              }`}
-          >
-            Members
-            <span className={`ml-1.5 text-[11px] tabular-nums ${activeTab === "members" ? "text-gray-500" : "text-gray-400"
-              }`}>
-              {channelMembers.length}
-            </span>
-          </button>
-          {canManage && !isDM && (
-            <button
-              onClick={() => setActiveTab("permissions")}
-              className={`py-2.5 text-[13px] font-medium transition-colors border-b-2 -mb-px ${activeTab === "permissions"
-                ? "border-gray-900 text-gray-900"
-                : "border-transparent text-gray-400 hover:text-gray-600"
-                }`}
-            >
-              Permissions
-            </button>
-          )}
-        </div>
+        {isDM ? (
+          /* DM: compact profile with timezone & availability */
+          dmOtherMember && (() => {
+            const presence = getUserPresence(dmOtherMember.user_id);
+            const availability = presence?.availability || MODAL_DEFAULT_AVAILABILITY;
+            const formatTz = (tz: string) => {
+              const parts = tz.split("/");
+              return parts[parts.length - 1].replace(/_/g, " ");
+            };
+            return (
+              <div className="px-5 py-3 space-y-3">
+                <div className="flex items-center gap-3">
+                  {dmOtherMember.email && (
+                    <p className="text-[13px] text-gray-400 truncate">{dmOtherMember.email}</p>
+                  )}
+                  {dmOtherMember.role && (
+                    <span className="ml-auto h-6 px-2 rounded-md border border-[#E4E7EB] text-[11px] font-medium text-gray-500 flex items-center shrink-0">
+                      {dmOtherMember.role}
+                    </span>
+                  )}
+                </div>
 
-        {/* Body */}
-        <div className="max-h-[380px] overflow-y-auto">
-          {activeTab === "permissions" && canManage && !isDM ? (
-            <ChannelPermissionsTab
-              channelMembers={channelMembers}
-              memberOverrides={memberOverrides}
-              channelDefaults={channelDefaults}
-              loading={permissionsLoading}
-              globalCan={(key: ChannelPermissionKey) => globalCan(key)}
-              updateMemberPermission={updateMemberPermission}
-              updateMemberPermissions={updateMemberPermissions}
-            />
-          ) : activeTab === "about" ? (
-            <div className="px-5 py-4 space-y-4">
-              {/* Description */}
-              {!isDM && (
+                {/* Timezone */}
+                {presence?.timezone && (
+                  <div className="flex items-center gap-1.5 text-[12px] text-gray-400">
+                    <Globe className="h-3.5 w-3.5" />
+                    <span>{formatTz(presence.timezone)}</span>
+                  </div>
+                )}
+
+                {/* Working hours */}
                 <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Description</p>
-                    {canManage && !isEditingDescription && (
-                      <button
-                        className="h-6 w-6 flex items-center justify-center rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
-                        onClick={() => {
-                          setEditDescription(channel.description || "");
-                          setIsEditingDescription(true);
-                        }}
-                      >
-                        <Pencil className="h-3 w-3" />
-                      </button>
+                  <p className="text-[10px] font-medium text-gray-400 uppercase tracking-wide mb-1.5">Working hours</p>
+                  <div className="space-y-0.5">
+                    {MODAL_AVAILABILITY_DAYS.map(({ key, label }) => {
+                      const day = availability[key];
+                      const enabled = day?.enabled;
+                      return (
+                        <div
+                          key={key}
+                          className={`flex items-center justify-between text-[11px] ${enabled ? "text-gray-500" : "text-gray-300"}`}
+                        >
+                          <span className="w-7 font-medium">{label}</span>
+                          <span>
+                            {enabled
+                              ? `${modalFormatTime12(day.start)} – ${modalFormatTime12(day.end)}`
+                              : "Off"}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })()
+        ) : (
+          <>
+            {/* Tabs */}
+            <div className="flex border-b border-[#E4E7EB] px-5">
+              <button
+                onClick={() => setActiveTab("about")}
+                className={`py-2.5 text-[13px] font-medium transition-colors border-b-2 -mb-px mr-6 ${activeTab === "about"
+                  ? "border-gray-900 text-gray-900"
+                  : "border-transparent text-gray-400 hover:text-gray-600"
+                  }`}
+              >
+                About
+              </button>
+              <button
+                onClick={() => setActiveTab("members")}
+                className={`py-2.5 text-[13px] font-medium transition-colors border-b-2 -mb-px mr-6 ${activeTab === "members"
+                  ? "border-gray-900 text-gray-900"
+                  : "border-transparent text-gray-400 hover:text-gray-600"
+                  }`}
+              >
+                Members
+                <span className={`ml-1.5 text-[11px] tabular-nums ${activeTab === "members" ? "text-gray-500" : "text-gray-400"
+                  }`}>
+                  {channelMembers.length}
+                </span>
+              </button>
+              {canManage && (
+                <button
+                  onClick={() => setActiveTab("permissions")}
+                  className={`py-2.5 text-[13px] font-medium transition-colors border-b-2 -mb-px ${activeTab === "permissions"
+                    ? "border-gray-900 text-gray-900"
+                    : "border-transparent text-gray-400 hover:text-gray-600"
+                    }`}
+                >
+                  Permissions
+                </button>
+              )}
+            </div>
+
+            {/* Body */}
+            <div className="max-h-[380px] overflow-y-auto">
+              {activeTab === "permissions" && canManage ? (
+                <ChannelPermissionsTab
+                  channelMembers={channelMembers}
+                  memberOverrides={memberOverrides}
+                  channelDefaults={channelDefaults}
+                  loading={permissionsLoading}
+                  globalCan={(key: ChannelPermissionKey) => globalCan(key)}
+                  updateMemberPermission={updateMemberPermission}
+                  updateMemberPermissions={updateMemberPermissions}
+                />
+              ) : activeTab === "about" ? (
+                <div className="px-5 py-4 space-y-4">
+                  {/* Description */}
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Description</p>
+                      {canManage && !isEditingDescription && (
+                        <button
+                          className="h-6 w-6 flex items-center justify-center rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+                          onClick={() => {
+                            setEditDescription(channel.description || "");
+                            setIsEditingDescription(true);
+                          }}
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                    {isEditingDescription ? (
+                      <div className="space-y-2">
+                        <Textarea
+                          value={editDescription}
+                          onChange={(e) => setEditDescription(e.target.value)}
+                          placeholder="Add a description for this channel..."
+                          className="min-h-[80px] resize-none text-sm border-[#E4E7EB] placeholder:text-[#9CA3AF]"
+                          disabled={saving}
+                        />
+                        <div className="flex gap-2">
+                          <Button size="sm" className="h-7 text-xs bg-gray-900 text-white hover:bg-gray-800" onClick={handleUpdateDescription} disabled={saving}>
+                            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> : null}
+                            Save
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 text-xs"
+                            onClick={() => {
+                              setIsEditingDescription(false);
+                              setEditDescription(channel.description || "");
+                            }}
+                            disabled={saving}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-[13px] text-gray-500">
+                        {editDescription || "No description"}
+                      </p>
                     )}
                   </div>
-                  {isEditingDescription ? (
-                    <div className="space-y-2">
-                      <Textarea
-                        value={editDescription}
-                        onChange={(e) => setEditDescription(e.target.value)}
-                        placeholder="Add a description for this channel..."
-                        className="min-h-[80px] resize-none text-sm border-[#E4E7EB] placeholder:text-[#9CA3AF]"
-                        disabled={saving}
-                      />
-                      <div className="flex gap-2">
-                        <Button size="sm" className="h-7 text-xs bg-gray-900 text-white hover:bg-gray-800" onClick={handleUpdateDescription} disabled={saving}>
-                          {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> : null}
-                          Save
-                        </Button>
+
+                  {/* Info rows */}
+                  <div className="rounded-lg border border-[#E4E7EB] divide-y divide-[#E4E7EB] overflow-hidden">
+                    <div className="flex items-center gap-3 px-3.5 py-2.5">
+                      <Users className="h-4 w-4 text-gray-400 flex-shrink-0" />
+                      <span className="text-[13px] text-gray-500">Members</span>
+                      <span className="text-[13px] font-medium text-gray-900 ml-auto tabular-nums">{channelMembers.length}</span>
+                    </div>
+
+                    <div className="flex items-center gap-3 px-3.5 py-2.5">
+                      <Calendar className="h-4 w-4 text-gray-400 flex-shrink-0" />
+                      <span className="text-[13px] text-gray-500">Created</span>
+                      <span className="text-[13px] font-medium text-gray-900 ml-auto">
+                        {format(new Date(channel.created_at), "MMM d, yyyy")}
+                      </span>
+                    </div>
+
+                    {creator && (
+                      <div className="flex items-center gap-3 px-3.5 py-2.5">
+                        <User className="h-4 w-4 text-gray-400 flex-shrink-0" />
+                        <span className="text-[13px] text-gray-500">Created by</span>
+                        <span className="text-[13px] font-medium text-gray-900 ml-auto">
+                          {creator.full_name || creator.email?.split('@')[0]}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="px-5 py-4 space-y-1">
+                  {/* Add member */}
+                  {canManage && (
+                    <div className="pb-3 mb-2 border-b border-[#E4E7EB]">
+                      <div className="flex items-center gap-2">
+                        <Select value={selectedMemberToInvite} onValueChange={setSelectedMemberToInvite}>
+                          <SelectTrigger className="flex-1 h-8 text-[13px] border-[#E4E7EB]">
+                            <SelectValue placeholder="Add member..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {membersNotInChannel.length > 0 ? (
+                              membersNotInChannel.map((member) => (
+                                <SelectItem key={member.user_id} value={member.user_id}>
+                                  {member.full_name || member.email?.split('@')[0]}
+                                </SelectItem>
+                              ))
+                            ) : (
+                              <div className="px-2 py-4 text-xs text-gray-400 text-center">
+                                All team members are in this channel
+                              </div>
+                            )}
+                          </SelectContent>
+                        </Select>
                         <Button
                           size="sm"
-                          variant="ghost"
-                          className="h-7 text-xs"
-                          onClick={() => {
-                            setIsEditingDescription(false);
-                            setEditDescription(channel.description || "");
-                          }}
-                          disabled={saving}
+                          className="h-8 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800"
+                          onClick={handleInviteMember}
+                          disabled={!selectedMemberToInvite || inviting || membersNotInChannel.length === 0}
                         >
-                          Cancel
+                          {inviting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserPlus className="h-3.5 w-3.5" />}
+                          Add
                         </Button>
                       </div>
                     </div>
-                  ) : (
-                    <p className="text-[13px] text-gray-500">
-                      {editDescription || "No description"}
-                    </p>
                   )}
+
+                  {/* Member list */}
+                  {channelMembers.map((member: any) => (
+                    <MemberItem
+                      key={member.id}
+                      member={member}
+                      userId={userId}
+                      isOnline={isOnline}
+                      getUserPresence={getUserPresence}
+                      canManage={canManage}
+                      isDM={isDM}
+                      kickingMember={kickingMember}
+                      onKick={() => setMemberToKick(member)}
+                    />
+                  ))}
                 </div>
               )}
-
-              {/* Info rows */}
-              <div className="rounded-lg border border-[#E4E7EB] divide-y divide-[#E4E7EB] overflow-hidden">
-                <div className="flex items-center gap-3 px-3.5 py-2.5">
-                  <Users className="h-4 w-4 text-gray-400 flex-shrink-0" />
-                  <span className="text-[13px] text-gray-500">Members</span>
-                  <span className="text-[13px] font-medium text-gray-900 ml-auto tabular-nums">{channelMembers.length}</span>
-                </div>
-
-                <div className="flex items-center gap-3 px-3.5 py-2.5">
-                  <Calendar className="h-4 w-4 text-gray-400 flex-shrink-0" />
-                  <span className="text-[13px] text-gray-500">Created</span>
-                  <span className="text-[13px] font-medium text-gray-900 ml-auto">
-                    {format(new Date(channel.created_at), "MMM d, yyyy")}
-                  </span>
-                </div>
-
-                {creator && (
-                  <div className="flex items-center gap-3 px-3.5 py-2.5">
-                    <User className="h-4 w-4 text-gray-400 flex-shrink-0" />
-                    <span className="text-[13px] text-gray-500">Created by</span>
-                    <span className="text-[13px] font-medium text-gray-900 ml-auto">
-                      {creator.full_name || creator.email?.split('@')[0]}
-                    </span>
-                  </div>
-                )}
-              </div>
             </div>
-          ) : (
-            <div className="px-5 py-4 space-y-1">
-              {/* Add member */}
-              {canManage && !isDM && (
-                <div className="pb-3 mb-2 border-b border-[#E4E7EB]">
-                  <div className="flex items-center gap-2">
-                    <Select value={selectedMemberToInvite} onValueChange={setSelectedMemberToInvite}>
-                      <SelectTrigger className="flex-1 h-8 text-[13px] border-[#E4E7EB]">
-                        <SelectValue placeholder="Add member..." />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {membersNotInChannel.length > 0 ? (
-                          membersNotInChannel.map((member) => (
-                            <SelectItem key={member.user_id} value={member.user_id}>
-                              {member.full_name || member.email?.split('@')[0]}
-                            </SelectItem>
-                          ))
-                        ) : (
-                          <div className="px-2 py-4 text-xs text-gray-400 text-center">
-                            All team members are in this channel
-                          </div>
-                        )}
-                      </SelectContent>
-                    </Select>
-                    <Button
-                      size="sm"
-                      className="h-8 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800"
-                      onClick={handleInviteMember}
-                      disabled={!selectedMemberToInvite || inviting || membersNotInChannel.length === 0}
-                    >
-                      {inviting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserPlus className="h-3.5 w-3.5" />}
-                      Add
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-              {/* Member list */}
-              {channelMembers.map((member: any) => (
-                <MemberItem
-                  key={member.id}
-                  member={member}
-                  userId={userId}
-                  isOnline={isOnline}
-                  getUserPresence={getUserPresence}
-                  canManage={canManage}
-                  isDM={isDM}
-                  kickingMember={kickingMember}
-                  onKick={() => setMemberToKick(member)}
-                />
-              ))}
-            </div>
-          )}
-        </div>
+          </>
+        )}
       </DialogContent>
 
       <AlertDialog open={!!memberToKick} onOpenChange={(open) => !open && setMemberToKick(null)}>

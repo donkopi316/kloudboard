@@ -260,6 +260,7 @@ import {
   LayoutGrid,
   CheckCircle2,
   ListTodo,
+  Loader2,
   Clock,
   Mail,
   Hash,
@@ -889,6 +890,7 @@ interface MessageListProps {
   onDeleteMessage: (messageId: string) => void;
   onReplyInThread?: (message: ChannelMessageWithUser) => void;
   onCreateTask?: (message: ChannelMessageWithUser) => void;
+  creatingTaskForMessageId?: string | null;
   onCardClick?: (cardNumber: number) => void;
   messagesEndRef?: React.RefObject<HTMLDivElement | null>;
   isOnline?: (userId: string) => boolean;
@@ -908,6 +910,7 @@ export function MessageList({
   onDeleteMessage,
   onReplyInThread,
   onCreateTask,
+  creatingTaskForMessageId,
   onCardClick,
   messagesEndRef,
   isOnline = () => false,
@@ -1215,6 +1218,7 @@ export function MessageList({
               onDelete={onDeleteMessage}
               onReplyInThread={onReplyInThread}
               onCreateTask={onCreateTask}
+              isCreatingTask={creatingTaskForMessageId === message.id}
               onCardClick={onCardClick}
               teamMembers={teamMembers}
               initialReactions={bulkReactions[message.id] || []}
@@ -1247,6 +1251,7 @@ interface MessageItemProps {
   onDelete: (messageId: string) => void;
   onReplyInThread?: (message: ChannelMessageWithUser) => void;
   onCreateTask?: (message: ChannelMessageWithUser) => void;
+  isCreatingTask?: boolean;
   onCardClick?: (cardNumber: number) => void;
   teamMembers: TeamMember[];
   initialReactions?: ReactionGroup[];
@@ -1276,6 +1281,7 @@ function MessageItem({
   onDelete,
   onReplyInThread,
   onCreateTask,
+  isCreatingTask = false,
   onCardClick,
   teamMembers,
   initialReactions = [],
@@ -1918,7 +1924,7 @@ function MessageItem({
               const key = e.key.toLowerCase();
               if (key === 'c') { e.preventDefault(); navigator.clipboard.writeText(message.content); toast({ title: "Copied to clipboard" }); setMoreMenuOpen(false); }
               if (key === 'p' && channelCan('chat_pin_messages')) { e.preventDefault(); handlePinMessage(); setMoreMenuOpen(false); }
-              if (key === 't') { e.preventDefault(); onCreateTask?.(message); setMoreMenuOpen(false); }
+              if (key === 't' && !isCreatingTask) { e.preventDefault(); onCreateTask?.(message); setMoreMenuOpen(false); }
               if (key === 'e' && isOwnMessage && !isAttachment) { e.preventDefault(); setIsEditing(true); setMoreMenuOpen(false); }
             }}>
                 <DropdownMenuItem
@@ -1940,10 +1946,17 @@ function MessageItem({
                 )}
                 <DropdownMenuItem
                   onClick={() => onCreateTask?.(message)}
+                  disabled={isCreatingTask}
                 >
-                  <ListTodo className="h-4 w-4 mr-2 text-gray-400" />
-                  <span className="flex-1">Create task</span>
-                  <kbd className="ml-auto text-[10px] font-medium text-gray-400 bg-gray-100 rounded px-1.5 py-0.5">T</kbd>
+                  {isCreatingTask ? (
+                    <Loader2 className="h-4 w-4 mr-2 text-gray-400 animate-spin" />
+                  ) : (
+                    <ListTodo className="h-4 w-4 mr-2 text-gray-400" />
+                  )}
+                  <span className="flex-1 flex items-center gap-1.5">{isCreatingTask ? "Creating task..." : <><span>Create task</span><span className="text-[9px] font-semibold text-gray-400 bg-gray-100 rounded px-1 py-px leading-tight">AI</span></>}</span>
+                  {!isCreatingTask && (
+                    <kbd className="ml-auto text-[10px] font-medium text-gray-400 bg-gray-100 rounded px-1.5 py-0.5">T</kbd>
+                  )}
                 </DropdownMenuItem>
               {isAttachment && (
                 <>

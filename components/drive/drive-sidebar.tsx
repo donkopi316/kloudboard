@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { FolderTree, Clock, Users, Star, Trash2, Upload, File, FileText, FileImage, FileVideo, FileAudio, FolderInput } from "lucide-react";
+import { FolderTree, Clock, Users, Star, Trash2, Upload, File, FileText, FileImage, FileVideo, FileAudio, FolderInput, FolderPlus } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { DriveFile } from "@/lib/types/drive.types";
@@ -55,6 +56,8 @@ function formatRelativeTime(dateString: string): string {
 export function DriveSidebar({
   activeSection,
   onSectionChange,
+  onUpload,
+  onCreateFolder,
   recentFiles = [],
   onOpenRecentFile,
   onDropToRoot,
@@ -91,6 +94,33 @@ export function DriveSidebar({
     <aside className="w-[340px] h-full flex-shrink-0 p-3 pr-0 bg-[#fbfbfb]">
       {/* Sidebar Card */}
       <div className="h-full min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+        {/* Action buttons */}
+        {(onUpload || onCreateFolder) && (
+          <div className="px-3 pt-3 pb-1 flex items-center gap-2 shrink-0">
+            {onUpload && (
+              <Button
+                size="sm"
+                onClick={onUpload}
+                className="flex-1 h-9 gap-2 bg-gray-900 text-white hover:bg-gray-800"
+              >
+                <Upload size={14} />
+                Upload
+              </Button>
+            )}
+            {onCreateFolder && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onCreateFolder}
+                className="h-9 gap-2 border-[#E4E7EB]"
+              >
+                <FolderPlus size={14} />
+                <span className="hidden xl:inline">Folder</span>
+              </Button>
+            )}
+          </div>
+        )}
+
         <ScrollArea className="flex-1 min-h-0">
           <div className="px-3 pb-4">
             {/* Main Storage Sections */}
@@ -204,11 +234,11 @@ export function DriveSidebar({
                 <button
                   onClick={() => onSectionChange('trash')}
                   className={cn(
-                    "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left cursor-pointer transition-all duration-75",
+                    "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left cursor-pointer transition-all duration-150",
                     activeSection === 'trash'
                       ? "bg-gray-100"
                       : "hover:bg-gray-50",
-                    dragOverSection === 'trash' && "ring-2 ring-red-400/40 bg-red-50 border border-dashed border-red-300 shadow-sm"
+                    dragOverSection === 'trash' && "ring-2 ring-red-400/60 bg-red-50 border border-dashed border-red-300 shadow-md scale-[1.02]"
                   )}
                   onDragOver={(e) => {
                     if (!onDropToTrash) return;
@@ -230,12 +260,15 @@ export function DriveSidebar({
                     if (fileId && onDropToTrash) onDropToTrash(fileId);
                   }}
                 >
-                  <Trash2 size={16} className={cn("flex-shrink-0", dragOverSection === 'trash' ? "text-red-500" : activeSection === 'trash' ? "text-gray-700" : "text-gray-400")} />
+                  <Trash2 size={16} className={cn(
+                    "flex-shrink-0 transition-colors",
+                    dragOverSection === 'trash' ? "text-red-500 animate-pulse" : activeSection === 'trash' ? "text-gray-700" : "text-gray-400"
+                  )} />
                   <span className={cn(
-                    "text-[13px]",
-                    dragOverSection === 'trash' ? "font-medium text-red-600" : activeSection === 'trash' ? "font-medium text-gray-900" : "text-gray-700"
+                    "text-[13px] transition-colors",
+                    dragOverSection === 'trash' ? "font-semibold text-red-600" : activeSection === 'trash' ? "font-medium text-gray-900" : "text-gray-700"
                   )}>
-                    {dragOverSection === 'trash' ? "Move to Trash" : "Trash"}
+                    {dragOverSection === 'trash' ? "Drop to delete" : "Trash"}
                   </span>
                 </button>
               </div>

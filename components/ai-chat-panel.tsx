@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
+import Link from "next/link";
+import { useRouter, usePathname } from "next/navigation";
 import { apiFetch } from "@/lib/api-client";
-import { X, Send, Replace, ArrowDownToLine, Loader2, RotateCcw } from "lucide-react";
+import { X, Send, Replace, ArrowDownToLine, Loader2, RotateCcw, ArrowUpRight, Sparkles } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAiPanel } from "@/contexts/ai-panel-context";
 import { cn } from "@/lib/utils";
@@ -26,6 +28,19 @@ function ThinkingIndicator() {
   );
 }
 
+// Keywords that suggest a big task needing the full workspace
+const WORKSPACE_KEYWORDS = [
+  "build", "create an app", "create a", "make an app", "make a website", "deploy",
+  "set up automation", "create automation", "automate", "workflow",
+  "build me", "scaffold", "generate a", "write a full", "refactor",
+  "set up a server", "configure", "install", "migrate",
+];
+
+function isBigTask(input: string): boolean {
+  const lower = input.toLowerCase();
+  return WORKSPACE_KEYWORDS.some((kw) => lower.includes(kw));
+}
+
 export function GlobalAiChatPanel() {
   const { isOpen, close, selectedContext, clearSelectedContext, editorRef } = useAiPanel();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -35,6 +50,8 @@ export function GlobalAiChatPanel() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const { toast } = useToast();
+  const router = useRouter();
+  const pathname = usePathname();
 
   const editor = editorRef.current;
   const hasEditor = !!editor;
@@ -76,12 +93,14 @@ export function GlobalAiChatPanel() {
     const assistantId = `assistant-${Date.now()}`;
     setMessages((prev) => [...prev, { id: assistantId, role: "assistant", content: "" }]);
 
-    // kloudie is not yet available — show a placeholder response
     await new Promise((r) => setTimeout(r, 600));
+
+    const responseText = `__KLOUDIE_NOT_LIVE__I'm not live yet, but in the meanwhile you can check out the Kloudie page for more!`;
+
     setMessages((prev) =>
       prev.map((m) =>
         m.id === assistantId
-          ? { ...m, content: "I'm not quite ready yet, but I'll be here to help soon! Stay tuned." }
+          ? { ...m, content: responseText }
           : m
       )
     );
@@ -165,12 +184,13 @@ export function GlobalAiChatPanel() {
 
   return (
     <div className="h-full flex flex-col bg-white">
-      {/* Header — minimal, refined */}
+      {/* Header */}
       <div className="flex items-center justify-between px-4 h-[52px] shrink-0">
         <div className="flex items-center gap-2.5">
-          <img src="/kloudie.jpeg" alt="kloudie" className="h-[22px] w-[22px] rounded" />
-          <span className="text-[13px] font-semibold text-gray-900 tracking-[-0.01em]">kloudie - AI Chat</span>
-          <span className="text-[10px] font-semibold text-[#2563EB] bg-[#2563EB]/10 px-2 py-0.5 rounded-md">Coming soon</span>
+          <img src="/kloudie.jpeg" alt="Kloudie" className="h-[22px] w-[22px] rounded" />
+          <div>
+            <span className="text-[13px] font-semibold text-gray-900 tracking-[-0.01em]">Kloudie</span>
+          </div>
         </div>
         <div className="flex items-center gap-1">
           {messages.length > 0 && (
@@ -192,7 +212,18 @@ export function GlobalAiChatPanel() {
         </div>
       </div>
 
-      {/* Subtle separator */}
+      {/* Separator + workspace link (hidden on /kloudie) */}
+      {pathname !== "/kloudie" && (
+        <div className="px-4 pb-2">
+          <Link
+            href="/kloudie"
+            className="flex items-center gap-1.5 text-[11px] font-medium text-gray-400 hover:text-gray-600 transition-colors"
+          >
+            Need full agent tools? Open workspace
+            <ArrowUpRight className="h-3 w-3" />
+          </Link>
+        </div>
+      )}
       <div className="mx-4 h-px bg-gradient-to-r from-transparent via-gray-200 to-transparent" />
 
       {/* Selected context block */}
@@ -221,12 +252,17 @@ export function GlobalAiChatPanel() {
       <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
         {messages.length === 0 && (
           <div className="flex flex-col items-center justify-center h-full pb-8">
-            <p className="text-[13px] text-gray-400 mt-1 text-center px-6 leading-relaxed">
+            <p className="text-[13px] text-gray-500 mt-1 text-center px-6 leading-relaxed font-medium">
               {selectedContext?.text
                 ? "Ready to work with your selected text"
-                : "Coming soon"}
+                : "Quick answers while you work"}
             </p>
-            <div className="mt-3 flex items-center gap-1.5 text-[11px] text-gray-300">
+            <p className="text-[12px] text-gray-300 mt-1.5 text-center px-8 leading-relaxed">
+              {selectedContext?.text
+                ? "Tell me what to do with this selection"
+                : "Ask questions, get help with text, or brainstorm ideas"}
+            </p>
+            <div className="mt-4 flex items-center gap-1.5 text-[11px] text-gray-300">
               <kbd className="inline-flex items-center gap-0.5 rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] text-gray-400">⌘J</kbd>
               <span>to toggle</span>
             </div>
@@ -243,20 +279,39 @@ export function GlobalAiChatPanel() {
               </div>
             ) : (
               <div className="flex justify-start gap-2">
-                <img src="/kloudie.jpeg" alt="kloudie" className="h-6 w-6 rounded-lg shrink-0 mt-0.5" />
+                <img src="/kloudie.jpeg" alt="Kloudie" className="h-6 w-6 rounded-lg shrink-0 mt-0.5" />
                 <div className="min-w-0 flex-1">
                   <div className="rounded-[18px] rounded-tl-[4px] px-3.5 py-2.5 bg-gray-50/80 border border-gray-100">
                     {msg.content ? (
-                      <p className="text-[13px] text-gray-700 whitespace-pre-wrap leading-[1.6]">
-                        {msg.content}
-                      </p>
+                      msg.content.startsWith("__KLOUDIE_NOT_LIVE__") || msg.content.startsWith("__WORKSPACE_REDIRECT__") ? (
+                        <div>
+                          <p className="text-[13px] text-gray-700 whitespace-pre-wrap leading-[1.6]">
+                            {msg.content.replace("__KLOUDIE_NOT_LIVE__", "").replace("__WORKSPACE_REDIRECT__", "")}
+                          </p>
+                          <button
+                            onClick={() => {
+                              close();
+                              router.push("/kloudie");
+                            }}
+                            className="mt-2.5 flex items-center gap-2 w-full px-3 py-2 rounded-lg bg-gray-900 text-white text-[12px] font-medium hover:bg-gray-800 transition-colors"
+                          >
+                            <Sparkles className="h-3.5 w-3.5" />
+                            Go to Kloudie
+                            <ArrowUpRight className="h-3 w-3 ml-auto opacity-60" />
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="text-[13px] text-gray-700 whitespace-pre-wrap leading-[1.6]">
+                          {msg.content}
+                        </p>
+                      )
                     ) : (
                       <ThinkingIndicator />
                     )}
                   </div>
 
                   {/* Action buttons — refined pill style */}
-                  {msg.content && !isStreaming && hasEditor && (
+                  {msg.content && !msg.content.startsWith("__KLOUDIE_NOT_LIVE__") && !msg.content.startsWith("__WORKSPACE_REDIRECT__") && !isStreaming && hasEditor && (
                     <div className="flex items-center gap-1 mt-2 ml-0.5">
                       {selectedContext && selectedContext.text && (
                         <button

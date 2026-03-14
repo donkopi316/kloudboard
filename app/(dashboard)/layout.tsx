@@ -37,6 +37,7 @@ interface UserPresenceInfo {
   user_id: string;
   timezone?: string;
   online_at?: string;
+  availability?: Record<string, { enabled: boolean; start: string; end: string }>;
 }
 
 interface PresenceContextType {

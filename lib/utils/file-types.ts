@@ -19,9 +19,12 @@ export function getFileCategory(mimeType?: string): FileCategory {
   return "unknown";
 }
 
-/** Returns true for any non-folder file — all files can be reviewed (commented on). */
+/** Returns true for file types that support the review viewer (annotations, comments overlay). */
 export function isReviewable(mimeType?: string): boolean {
-  return !!mimeType && getFileCategory(mimeType) !== "unknown";
+  if (!mimeType) return false;
+  const cat = getFileCategory(mimeType);
+  // Text and office docs don't use the review viewer
+  return cat !== "unknown" && cat !== "text" && cat !== "document";
 }
 
 export function getReviewLabel(mimeType?: string): string {

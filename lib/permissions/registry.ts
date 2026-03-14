@@ -99,8 +99,8 @@ export const PERMISSION_REGISTRY: Record<PermissionKey, PermissionMeta> = {
     order: 1,
   },
   dashboard_view_analytics: {
-    label: 'View Analytics Chart',
-    description: 'View the analytics chart with metric tabs and time filters',
+    label: 'View Channel Analytics',
+    description: 'View the full analytics section: chart, KPI cards, and platform performance table',
     category: 'dashboard',
     parent: 'page_dashboard',
     minTier: 'member',

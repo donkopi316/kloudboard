@@ -17,9 +17,9 @@ export function useTasks(_userId: string) {
   const completedTasks = tasks.filter((t) => t.completed);
 
   const addTask = useCallback(
-    (title: string, deadline?: string, assignedTo?: { id: string; name: string; avatar?: string | null }) => {
+    (title: string, deadline?: string, assignedTo?: { id: string; name: string; avatar?: string | null }): string => {
       if (ctx) {
-        ctx.addTask(title, deadline, assignedTo);
+        return ctx.addTask(title, deadline, assignedTo);
       } else {
         const task: Task = {
           id: `task-${_nextId++}`,
@@ -32,6 +32,7 @@ export function useTasks(_userId: string) {
           created_at: new Date().toISOString(),
         };
         setLocalTasks((prev) => [...prev, task]);
+        return task.id;
       }
     },
     [ctx]
