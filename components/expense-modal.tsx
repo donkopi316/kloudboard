@@ -526,6 +526,8 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
               type="expense"
               onParsed={handleAIParsed}
               existingPaymentSources={paymentSources.map(s => s.name)}
+              existingCategories={categories.map(c => c.name)}
+              teamMembers={projectMembers.map(m => ({ id: m.user_id, name: m.full_name || m.email?.split("@")[0] }))}
               currentData={expense ? {
                 name: expense.name,
                 amount: expense.amount,

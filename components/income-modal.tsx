@@ -335,7 +335,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
 
     // Update form values using React Hook Form
     if (data.name) form.setValue('name', data.name);
-    if (data.description) form.setValue('description', data.description);
+    if (data.description || data.notes) form.setValue('description', data.description || data.notes);
     if (data.amount) form.setValue('amount', data.amount.toString());
     if (data.date) form.setValue('date', data.date);
     if (categoryId) form.setValue('category_id', categoryId);
@@ -468,6 +468,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
               type="income"
               onParsed={handleAIParsed}
               existingPaymentSources={paymentSources.map(s => s.name)}
+              existingCategories={categories.map(c => c.name)}
             />
             <p className="text-xs text-gray-400 mt-2">Describe the transaction and AI will fill the form</p>
           </div>

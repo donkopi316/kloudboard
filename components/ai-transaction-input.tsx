@@ -7,7 +7,7 @@ import { Sparkles, Loader2 } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 import { useToast } from "@/hooks/use-toast";
 
-interface ParsedTransaction {
+export interface ParsedTransaction {
   name: string;
   amount: number;
   date: string;
@@ -25,11 +25,13 @@ interface AITransactionInputProps {
   type: 'income' | 'expense';
   onParsed: (data: ParsedTransaction) => void;
   existingPaymentSources?: string[];
+  existingCategories?: string[];
+  teamMembers?: { id: string; name?: string }[];
   currentData?: Partial<ParsedTransaction>;
   isEditing?: boolean;
 }
 
-export function AITransactionInput({ type, onParsed, existingPaymentSources, currentData, isEditing }: AITransactionInputProps) {
+export function AITransactionInput({ type, onParsed, existingPaymentSources, existingCategories, teamMembers, currentData, isEditing }: AITransactionInputProps) {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
@@ -45,9 +47,11 @@ export function AITransactionInput({ type, onParsed, existingPaymentSources, cur
         body: JSON.stringify({
           message: input,
           type,
+          existingCategories,
           existingPaymentSources,
+          teamMembers,
           currentData,
-          isEditing
+          isEditing,
         }),
       });
 
@@ -60,7 +64,7 @@ export function AITransactionInput({ type, onParsed, existingPaymentSources, cur
       setInput("");
 
       toast({
-        title: "✨ AI filled the form",
+        title: "AI filled the form",
         description: "Review the details and submit when ready.",
       });
     } catch (error) {
