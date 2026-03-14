@@ -696,17 +696,17 @@ export function DashboardHomeView({
 
       {/* ═══ BOTTOM HALF — Stat cards (left) + Inbox & Tasks (right) ═══ */}
       <div className="min-h-[340px] flex-1 flex gap-3">
-        {/* Left — Stat cards stacked */}
-        <div className="w-[200px] shrink-0 flex flex-col gap-2">
-          <div className="bg-white rounded-xl border border-gray-200 px-4 py-3">
-            <div className="flex items-center gap-2 mb-1.5">
+        {/* Left — Stat cards in single container */}
+        <div className="w-[200px] shrink-0 bg-white rounded-xl border border-gray-200 overflow-hidden flex flex-col divide-y divide-gray-100">
+          <div className="px-4 py-3 flex-1 flex flex-col justify-center">
+            <div className="flex items-center gap-2 mb-1">
               <LayoutGrid className="h-3.5 w-3.5 text-gray-400" />
               <span className="text-[11px] text-gray-500 font-medium">Active Cards</span>
             </div>
             <p className="text-2xl font-bold text-gray-900">{kanbanLoading ? "–" : myCards.length}</p>
           </div>
-          <div className="bg-white rounded-xl border border-gray-200 px-4 py-3">
-            <div className="flex items-center gap-2 mb-1.5">
+          <div className="px-4 py-3 flex-1 flex flex-col justify-center">
+            <div className="flex items-center gap-2 mb-1">
               <AlertTriangle className="h-3.5 w-3.5 text-gray-400" />
               <span className="text-[11px] text-gray-500 font-medium">Overdue</span>
             </div>
@@ -714,23 +714,23 @@ export function DashboardHomeView({
               {kanbanLoading ? "–" : overdueCount}
             </p>
           </div>
-          <div className="bg-white rounded-xl border border-gray-200 px-4 py-3">
-            <div className="flex items-center gap-2 mb-1.5">
+          <div className="px-4 py-3 flex-1 flex flex-col justify-center">
+            <div className="flex items-center gap-2 mb-1">
               <CheckCircle2 className="h-3.5 w-3.5 text-gray-400" />
               <span className="text-[11px] text-gray-500 font-medium">Completed</span>
             </div>
             <p className="text-2xl font-bold text-gray-900">{kanbanLoading ? "–" : completedThisMonth.length}</p>
             <p className="text-[10px] text-gray-400 mt-0.5">this month</p>
           </div>
-          <div className="bg-white rounded-xl border border-gray-200 px-4 py-3">
-            <div className="flex items-center gap-2 mb-1.5">
+          <div className="px-4 py-3 flex-1 flex flex-col justify-center">
+            <div className="flex items-center gap-2 mb-1">
               <CheckSquare className="h-3.5 w-3.5 text-gray-400" />
               <span className="text-[11px] text-gray-500 font-medium">Open Tasks</span>
             </div>
             <p className="text-2xl font-bold text-gray-900">{activeTaskCount}</p>
           </div>
-          <div className="bg-white rounded-xl border border-gray-200 px-4 py-3">
-            <div className="flex items-center gap-2 mb-1.5">
+          <div className="px-4 py-3 flex-1 flex flex-col justify-center">
+            <div className="flex items-center gap-2 mb-1">
               <Inbox className="h-3.5 w-3.5 text-gray-400" />
               <span className="text-[11px] text-gray-500 font-medium">Inbox</span>
             </div>
