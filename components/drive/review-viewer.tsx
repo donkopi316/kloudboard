@@ -114,6 +114,127 @@ import {
   hasSpatialSupport,
 } from "@/lib/utils/file-types";
 
+const REVIEW_KLOUDIE_BUTTON_SIZE = 48;
+const REVIEW_KLOUDIE_PADDING = 16;
+
+interface DraggableReviewKloudieProps {
+  containerRef: { current: HTMLDivElement | null };
+  onClick: (e?: React.PointerEvent | React.MouseEvent) => void;
+}
+
+function DraggableReviewKloudie({ containerRef, onClick }: DraggableReviewKloudieProps) {
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const dragRef = useRef<{ startX: number; startY: number; originX: number; originY: number } | null>(null);
+  const hasDragged = useRef(false);
+
+  // Initial position – right middle of the container
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const rect = container.getBoundingClientRect();
+    const x = rect.width - REVIEW_KLOUDIE_BUTTON_SIZE - REVIEW_KLOUDIE_PADDING;
+    const y = rect.height / 2 - REVIEW_KLOUDIE_BUTTON_SIZE / 2;
+    setPos({ x, y });
+  }, [containerRef]);
+
+  // Reposition on resize so it stays inside bounds
+  useEffect(() => {
+    function handleResize() {
+      setPos(prev => {
+        const container = containerRef.current;
+        if (!container || !prev) return prev;
+        const w = container.clientWidth;
+        const h = container.clientHeight;
+        const x = Math.min(
+          Math.max(REVIEW_KLOUDIE_PADDING, prev.x),
+          w - REVIEW_KLOUDIE_BUTTON_SIZE - REVIEW_KLOUDIE_PADDING
+        );
+        const y = Math.min(
+          Math.max(REVIEW_KLOUDIE_PADDING, prev.y),
+          h - REVIEW_KLOUDIE_BUTTON_SIZE - REVIEW_KLOUDIE_PADDING
+        );
+        return { x, y };
+      });
+    }
+
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, [containerRef]);
+
+  const handlePointerDown = (e: React.PointerEvent) => {
+    if (!pos) return;
+    e.stopPropagation(); // Prevent container from starting pan so cloud and image move independently
+    hasDragged.current = false;
+    dragRef.current = { startX: e.clientX, startY: e.clientY, originX: pos.x, originY: pos.y };
+    if (e.target && (e.target as HTMLElement).setPointerCapture) {
+      (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    }
+  };
+
+  const handlePointerMove = (e: any) => {
+    if (!dragRef.current) return;
+    const dx = e.clientX - dragRef.current.startX;
+    const dy = e.clientY - dragRef.current.startY;
+
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+      hasDragged.current = true;
+    }
+
+    const container = containerRef.current;
+    if (!container) return;
+
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+
+    const nextX = Math.min(
+      Math.max(REVIEW_KLOUDIE_PADDING, dragRef.current.originX + dx),
+      w - REVIEW_KLOUDIE_BUTTON_SIZE - REVIEW_KLOUDIE_PADDING
+    );
+    const nextY = Math.min(
+      Math.max(REVIEW_KLOUDIE_PADDING, dragRef.current.originY + dy),
+      h - REVIEW_KLOUDIE_BUTTON_SIZE - REVIEW_KLOUDIE_PADDING
+    );
+
+    setPos({ x: nextX, y: nextY });
+  };
+
+  const handlePointerUp = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+
+    if (!hasDragged.current) {
+      onClick(event);
+    }
+  };
+
+  if (!pos) return null;
+
+  return (
+    <button
+      type="button"
+      data-review-kloudie
+      className="absolute z-20 rounded-full shadow-lg hover:shadow-xl transition-shadow cursor-grab active:cursor-grabbing select-none touch-none"
+      style={{
+        left: pos.x,
+        top: pos.y,
+        width: REVIEW_KLOUDIE_BUTTON_SIZE,
+        height: REVIEW_KLOUDIE_BUTTON_SIZE,
+      }}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+    >
+      <img
+        src="/kloudie-white-hollow.png"
+        alt="Kloudie"
+        className="h-full w-full rounded-full bg-[#3478f2] p-2 pointer-events-none"
+        draggable={false}
+      />
+    </button>
+  );
+}
+
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
     <kbd className="inline-flex items-center justify-center h-5 min-w-[20px] px-1.5 text-[10px] font-medium bg-gray-100 border border-[#E4E7EB] rounded text-gray-500">
@@ -375,6 +496,13 @@ export function ReviewViewer({
 
   const displayUrl = file.url || resolvedMediaUrl;
 
+  // When the reviewed file changes, reset zoom/pan so each asset opens in a sensible fit view
+  useEffect(() => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setFitMode("fit");
+  }, [file.id, fileMimeType]);
+
   const localComments = viewOnly ? comments.filter(c => c.id.startsWith("local-")) : [];
   const hasUnsavedChanges = annotations.length > 0 || newComment.trim().length > 0 || localComments.length > 0;
 
@@ -533,8 +661,21 @@ export function ReviewViewer({
   const isMac = typeof window !== "undefined" && navigator.platform.includes("Mac");
   const modKey = isMac ? "⌘" : "Ctrl";
 
-  const handleZoomIn = () => { setZoom((z) => Math.min(z * 1.25, 5)); setCommentMarker(null); setPinComment(""); };
-  const handleZoomOut = () => { setZoom((z) => Math.max(z / 1.25, 0.25)); setCommentMarker(null); setPinComment(""); };
+  const clampZoom = (value: number) => Math.min(5, Math.max(0.25, value));
+
+  const setZoomClamped = (updater: (z: number) => number) => {
+    setZoom((prev) => clampZoom(updater(prev)));
+    setCommentMarker(null);
+    setPinComment("");
+  };
+
+  const handleZoomIn = () => {
+    setZoomClamped((z) => z * 1.25);
+  };
+
+  const handleZoomOut = () => {
+    setZoomClamped((z) => z / 1.25);
+  };
   const handleResetView = () => {
     setPan({ x: 0, y: 0 });
     setFitMode("fit");
@@ -554,6 +695,8 @@ export function ReviewViewer({
 
   const handlePanStart = (e: React.MouseEvent) => {
     if (drawingTool || isPlacingMarker || commentMarker) return;
+    // Don't start pan when interaction started on the draggable Kloudie button (they move independently)
+    if (e.target instanceof HTMLElement && e.target.closest("[data-review-kloudie]")) return;
     setIsPanning(true);
     setPanStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
   };
@@ -567,7 +710,22 @@ export function ReviewViewer({
     setIsPanning(false);
   };
 
-  // No custom wheel zoom — trackpad pinch uses normal browser page zoom
+  // Wheel zoom: use non-passive listener so preventDefault() works (stops "Unable to preventDefault inside passive event listener").
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!isImage && !isVideo) return;
+      e.preventDefault();
+      const direction = e.deltaY < 0 ? 1 : -1;
+      const step = 1.15;
+      setZoomClamped((current) =>
+        direction > 0 ? current * step : current / step
+      );
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [isImage, isVideo]);
 
   const clearCommentSelection = useCallback(() => {
     setSelectedComment(null);
@@ -2391,6 +2549,9 @@ export function ReviewViewer({
                             const availH = container.clientHeight - 64;
                             const natW = img.naturalWidth;
                             const natH = img.naturalHeight;
+                            // Base reset: start each image at a sensible fit view
+                            setZoom(1);
+                            setPan({ x: 0, y: 0 });
                             // If image is smaller than available space, scale it up to fit
                             if (natW < availW && natH < availH) {
                               const scale = Math.min(availW / natW, availH / natH, 3);
@@ -2566,17 +2727,7 @@ export function ReviewViewer({
                   {!guestMode && !isVideo && (
                     <Tooltip>
                       <TooltipTrigger asChild>
-                        <button
-                          className="absolute right-4 top-1/2 -translate-y-1/2 z-20 h-12 w-12 rounded-full shadow-lg hover:shadow-xl transition-shadow"
-                          onClick={toggleAiChat}
-                        >
-                          <img
-                            src="/kloudie-white-hollow.png"
-                            alt="Kloudie"
-                            className="h-12 w-12 rounded-full bg-[#3478f2] p-2 pointer-events-none"
-                            draggable={false}
-                          />
-                        </button>
+                        <DraggableReviewKloudie containerRef={containerRef} onClick={toggleAiChat} />
                       </TooltipTrigger>
                       <TooltipContent side="left" className="text-xs">Kloudie AI</TooltipContent>
                     </Tooltip>

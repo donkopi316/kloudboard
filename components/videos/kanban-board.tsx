@@ -392,6 +392,11 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   const renameColumn = async (stageId: string, newName: string) => {
     if (previewMode) return;
 
+    // Optimistically update column name immediately to avoid flicker
+    setStages((prev) =>
+      prev.map((s) => (s.id === stageId ? { ...s, name: newName } : s))
+    );
+
     try {
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
@@ -407,18 +412,17 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         body: JSON.stringify({ name: newName }),
       });
 
-      if (res.ok) {
-        // Update local state immediately for responsiveness
-        setStages((prev) =>
-          prev.map((s) => (s.id === stageId ? { ...s, name: newName } : s))
-        );
-      } else {
+      if (!res.ok) {
+        // Revert to server state on failure
         const error = await res.json();
         toast({
           title: "Error",
           description: error.error || "Failed to rename column",
           variant: "destructive",
         });
+        if (!previewMode) {
+          invalidateKanban(projectId);
+        }
       }
     } catch (error) {
       toast({
@@ -426,6 +430,9 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         description: "Failed to rename column",
         variant: "destructive",
       });
+      if (!previewMode) {
+        invalidateKanban(projectId);
+      }
     }
   };
 
@@ -943,6 +950,22 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                   );
                 })}
               </SortableContext>
+
+              {/* Quick-add column bar at right edge */}
+              {canManageStages && !previewMode && (
+                <button
+                  type="button"
+                  onClick={createColumnInstantly}
+                  className="ml-1 flex flex-col items-center justify-center shrink-0 w-10 rounded-xl border border-dashed border-gray-200 bg-white/60 hover:bg-gray-50 hover:border-gray-300 hover:shadow-sm transition-all group"
+                >
+                  <div className="h-7 w-7 rounded-lg bg-gray-100 group-hover:bg-gray-200 flex items-center justify-center transition-colors">
+                    <Plus className="h-4 w-4 text-gray-500 group-hover:text-gray-700 transition-colors" />
+                  </div>
+                  <span className="mt-2 text-[10px] font-medium text-gray-400 group-hover:text-gray-600 [writing-mode:vertical-rl] rotate-180 tracking-[0.18em] uppercase">
+                    New column
+                  </span>
+                </button>
+              )}
 
               {/* Completed/Archive Section - only show when user can complete videos */}
               {canCompleteVideo && (

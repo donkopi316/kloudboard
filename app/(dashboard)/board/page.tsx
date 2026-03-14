@@ -264,10 +264,10 @@ function BoardPageContent() {
   const guestFilter: GuestFilter | undefined =
     tier === "guest" && boardAccessMode
       ? {
-          mode: boardAccessMode,
-          userId: user?.id,
-          labelIds: guestLabelIds,
-        }
+        mode: boardAccessMode,
+        userId: user?.id,
+        labelIds: guestLabelIds,
+      }
       : undefined;
 
   const noBoardAccess = Boolean(projectId && !permissionsLoading && !can("page_board"));

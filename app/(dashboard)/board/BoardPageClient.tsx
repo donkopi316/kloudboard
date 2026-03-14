@@ -372,7 +372,7 @@ function BoardPageContent() {
         />
 
         {dashboardEditBoardObj && (
-            <EditBoardModal
+          <EditBoardModal
             open={!!dashboardEditBoard}
             onOpenChange={(open) => {
               if (!open) {
@@ -537,7 +537,7 @@ function BoardPageContent() {
           onOpenChange={setSaveAsTemplateModalOpen}
           projectId={projectId}
           board={currentBoard}
-          onSuccess={() => {}}
+          onSuccess={() => { }}
           members={templateMembers}
         />
       )}

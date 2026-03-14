@@ -55,8 +55,14 @@ export function DriveContent({
 }: DriveContentProps) {
   if (files.length === 0) {
     return (
-      <div className="flex-1 overflow-auto">
-        <EmptyState onUpload={onUpload} onCreateFolder={onCreateFolder} section={section} />
+      <div className="flex-1 flex overflow-auto">
+        <div className="flex-1 flex items-center justify-center">
+          <EmptyState
+            onUpload={onUpload}
+            onCreateFolder={onCreateFolder}
+            section={section}
+          />
+        </div>
       </div>
     );
   }

@@ -119,6 +119,23 @@ export function ChannelInfoModal({
   const isDM = channel.type === 'dm';
   const canManage = isOwner || channel.created_by === userId;
 
+  // For direct messages, derive a human-friendly name for the other participant
+  const dmOtherMember = isDM
+    ? channel.members?.find((m: any) => m.user_id !== userId)
+    : null;
+  const dmOtherTeamMember = dmOtherMember
+    ? teamMembers.find((tm) => tm.user_id === dmOtherMember.user_id)
+    : undefined;
+  const dmDisplayName = isDM
+    ? dmOtherTeamMember?.full_name ||
+      dmOtherTeamMember?.email?.split("@")[0] ||
+      "Direct Message"
+    : null;
+
+  // Title used in the modal header and accessible descriptions
+  const modalTitle =
+    isDM ? dmDisplayName || "Direct Message" : channel.name || "Unnamed Channel";
+
   const {
     memberOverrides,
     channelDefaults,
@@ -394,21 +411,32 @@ export function ChannelInfoModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="p-0 gap-0 sm:max-w-[480px] overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl" aria-describedby="channel-info-description">
         <DialogDescription id="channel-info-description" className="sr-only">
-          Channel details and members for {channel.name || "Unnamed Channel"}
+          {isDM
+            ? `Profile, availability, and details for ${modalTitle}`
+            : `Channel details and members for ${modalTitle}`}
         </DialogDescription>
-        <DialogTitle className="sr-only">{channel.name || "Channel Info"}</DialogTitle>
-        <DialogDescription className="sr-only">View and manage channel settings.</DialogDescription>
+        <DialogTitle className="sr-only">
+          {isDM ? `${modalTitle} profile` : modalTitle}
+        </DialogTitle>
+        <DialogDescription className="sr-only">
+          {isDM ? "View member profile and working hours." : "View and manage channel settings."}
+        </DialogDescription>
 
         {/* Header */}
         <div className="px-5 py-4 border-b border-[#E4E7EB]">
           <div className="flex items-center gap-3.5">
-            <div className="h-10 w-10 rounded-xl bg-gray-100 flex items-center justify-center flex-shrink-0">
-              {isDM ? (
-                <User className="h-[18px] w-[18px] text-gray-500" />
-              ) : (
+            {isDM ? (
+              <Avatar className="h-10 w-10 rounded-xl bg-gray-100 flex-shrink-0 overflow-hidden">
+                <AvatarImage src={dmOtherTeamMember?.avatar_url || undefined} />
+                <AvatarFallback className="text-[13px] font-medium bg-gray-100 text-gray-500">
+                  {getInitials(dmOtherTeamMember?.full_name || dmOtherTeamMember?.email)}
+                </AvatarFallback>
+              </Avatar>
+            ) : (
+              <div className="h-10 w-10 rounded-xl bg-gray-100 flex items-center justify-center flex-shrink-0">
                 <Hash className="h-[18px] w-[18px] text-gray-500" />
-              )}
-            </div>
+              </div>
+            )}
             <div className="flex-1 min-w-0">
               {isEditing && !isDM ? (
                 <div className="flex items-center gap-1.5">
@@ -435,7 +463,7 @@ export function ChannelInfoModal({
               ) : (
                 <div className="flex items-center gap-1.5">
                   <h2 className="text-base font-semibold text-gray-900 truncate">
-                    {channel.name || "Unnamed Channel"}
+                    {modalTitle}
                   </h2>
                   {canManage && !isDM && (
                     <button
@@ -1099,7 +1127,7 @@ function MemberItem({
       >
         <div className="relative flex-shrink-0">
           <Avatar className="h-8 w-8">
-            <AvatarImage src={undefined} />
+            <AvatarImage src={member.avatar_url || undefined} />
             <AvatarFallback className="text-[11px] font-medium bg-gray-100 text-gray-500">
               {getInitials(member.full_name || member.email)}
             </AvatarFallback>

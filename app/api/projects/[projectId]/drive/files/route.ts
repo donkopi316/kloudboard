@@ -686,32 +686,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
       parent_id: driveFile?.parent_id
     });
 
-    const { data: verifyFile, error: verifyError } = await serviceClient
-      .from("drive_files")
-      .select("*")
-      .eq("id", driveFile.id)
-      .single();
-
-    if (verifyError || !verifyFile) {
-      console.error("[Drive Files POST] Verification query failed:", verifyError);
-    } else {
-      console.log(`[Drive Files POST] Verification successful - file exists in DB:`, {
-        id: verifyFile.id,
-        name: verifyFile.name,
-        project_id: verifyFile.project_id,
-        parent_id: verifyFile.parent_id,
-        trashed: verifyFile.trashed
-      });
-    }
-
-    const signedUrl = await getSignedDownloadUrl(
-      B2_BUCKETS.DRIVE_FILES,
-      storagePath,
-      3600
-    );
-
+    // For uploads from the Drive UI we don't need a signed URL immediately.
+    // The client will fetch URLs on demand via GET /drive/files/[fileId]?url=1.
+    // Skipping the verification query and signed URL generation makes the API
+    // return faster so the "Uploading…" state is shorter.
     return NextResponse.json({
-      file: { ...driveFile, url: signedUrl },
+      file: { ...driveFile, url: null },
     }, { status: 201 });
   } catch (error) {
     console.error("Error in drive files POST:", error);

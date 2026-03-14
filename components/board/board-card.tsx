@@ -79,6 +79,17 @@ export function BoardCard({ board, onSelect, onSettings, members = [], stats }: 
         />
 
         <div className="flex-1 min-w-0 px-3.5 py-3 flex flex-col">
+          {/* Optional cover image */}
+          {board.image_url && (
+            <div className="mb-2 rounded-md overflow-hidden border border-gray-100 bg-gray-50 h-16">
+              <img
+                src={board.image_url}
+                alt={`${board.name} cover`}
+                className="w-full h-full object-cover"
+              />
+            </div>
+          )}
+
           {/* Title row */}
           <div className="flex items-center gap-2">
             <h3 className="text-[13px] font-semibold text-gray-900 truncate flex-1 min-w-0">

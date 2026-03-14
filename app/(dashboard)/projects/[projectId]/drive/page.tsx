@@ -1046,355 +1046,355 @@ export default function ProjectDrivePage() {
     <DriveUploadShell>
       <PageLayout>
         <PageNavbar
-        title={
-          <div className="flex items-center gap-1">
-            {activeSection === 'my-drive' && folderPath.length > 0 ? (
-              <>
-                <button
-                  onClick={() => handleNavigateToFolder(-1)}
-                  className={cn(
-                    "px-2 py-1 rounded-md transition-all duration-75",
-                    dragOverBreadcrumb === -1
-                      ? "text-primary bg-primary/[0.1] ring-1 ring-primary/30"
-                      : "text-gray-400 hover:text-gray-600"
-                  )}
-                  onDragOver={(e) => {
-                    if (!canManageFolders) return;
-                    e.preventDefault();
-                    e.dataTransfer.dropEffect = "move";
-                    if (breadcrumbDragLeaveTimeout.current) {
-                      clearTimeout(breadcrumbDragLeaveTimeout.current);
-                      breadcrumbDragLeaveTimeout.current = null;
-                    }
-                    setDragOverBreadcrumb(-1);
-                  }}
-                  onDragLeave={() => {
-                    breadcrumbDragLeaveTimeout.current = setTimeout(() => setDragOverBreadcrumb(null), 50);
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setDragOverBreadcrumb(null);
-                    const fileId = e.dataTransfer.getData("text/plain");
-                    if (fileId && canManageFolders) handleBreadcrumbDrop(fileId, -1);
-                  }}
-                >
-                  {dragOverBreadcrumb === -1 ? (
-                    <span className="flex items-center gap-1">
-                      <FolderInput className="h-3.5 w-3.5 animate-pulse" />
-                      Drop here
-                    </span>
-                  ) : (
-                    "Drive"
-                  )}
-                </button>
-                {folderPath.map((folder, index) => (
-                  <span key={folder.id} className="flex items-center gap-1">
-                    <span className="text-gray-300 mx-0.5">/</span>
-                    {index === folderPath.length - 1 ? (
-                      <span>{folder.name}</span>
-                    ) : (
-                      <button
-                        onClick={() => handleNavigateToFolder(index)}
-                        className={cn(
-                          "px-2 py-1 rounded-md transition-all duration-75",
-                          dragOverBreadcrumb === index
-                            ? "text-primary bg-primary/[0.1] ring-1 ring-primary/30"
-                            : "text-gray-400 hover:text-gray-600"
-                        )}
-                        onDragOver={(e) => {
-                          if (!canManageFolders) return;
-                          e.preventDefault();
-                          e.dataTransfer.dropEffect = "move";
-                          if (breadcrumbDragLeaveTimeout.current) {
-                            clearTimeout(breadcrumbDragLeaveTimeout.current);
-                            breadcrumbDragLeaveTimeout.current = null;
-                          }
-                          setDragOverBreadcrumb(index);
-                        }}
-                        onDragLeave={() => {
-                          breadcrumbDragLeaveTimeout.current = setTimeout(() => setDragOverBreadcrumb(null), 50);
-                        }}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          setDragOverBreadcrumb(null);
-                          const fileId = e.dataTransfer.getData("text/plain");
-                          if (fileId && canManageFolders) handleBreadcrumbDrop(fileId, index);
-                        }}
-                      >
-                        {dragOverBreadcrumb === index ? (
-                          <span className="flex items-center gap-1">
-                            <FolderInput className="h-3.5 w-3.5 animate-pulse" />
-                            Drop here
-                          </span>
-                        ) : (
-                          folder.name
-                        )}
-                      </button>
-                    )}
-                  </span>
-                ))}
-              </>
-            ) : (
-              <span>Drive</span>
-            )}
-          </div>
-        }
-        actions={
-          !isGuest && quota ? (
-            <StorageDetailsPopover
-              quota={quota}
-              teamCounts={teamCounts}
-              warningLevel={warningLevel}
-              onUpgrade={() =>
-                toast({ title: "Coming soon", description: "Storage upgrades will be available in a future update." })
-              }
-            >
-              <div className="flex items-center gap-2 cursor-pointer">
-                <div className="w-28">
-                  <Progress
-                    value={Math.min(100, quota.percentUsed)}
+          title={
+            <div className="flex items-center gap-1">
+              {activeSection === 'my-drive' && folderPath.length > 0 ? (
+                <>
+                  <button
+                    onClick={() => handleNavigateToFolder(-1)}
                     className={cn(
-                      "h-1.5 bg-gray-200",
-                      warningLevel === "blocked" && "[&>div]:bg-red-500",
-                      warningLevel === "critical" && "[&>div]:bg-amber-500",
-                      warningLevel === "warning" && "[&>div]:bg-yellow-500",
-                      warningLevel === "ok" && "[&>div]:bg-gray-400"
+                      "px-2 py-1 rounded-md transition-all duration-75",
+                      dragOverBreadcrumb === -1
+                        ? "text-primary bg-primary/[0.1] ring-1 ring-primary/30"
+                        : "text-gray-400 hover:text-gray-600"
                     )}
-                  />
-                </div>
-                <span className="text-xs font-normal text-muted-foreground whitespace-nowrap">
-                  {formatBytes(quota.used)} / {formatBytes(quota.limit)}
-                </span>
-              </div>
-            </StorageDetailsPopover>
-          ) : undefined
-        }
-      />
-
-      <PageContentFullHeight>
-        <div className="flex h-full overflow-hidden bg-[#fbfbfb]">
-          <DriveSidebar
-            activeSection={activeSection}
-            onSectionChange={handleSectionChange}
-            recentFiles={recentFiles}
-            onOpenRecentFile={handleOpenRecentFile}
-            onDropToRoot={canManageFolders ? handleDropToRoot : undefined}
-          />
-          <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
-            {!isGuest && quota && !bannerDismissed && warningLevel !== "ok" && (
-              <StorageLimitBanner
+                    onDragOver={(e) => {
+                      if (!canManageFolders) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      if (breadcrumbDragLeaveTimeout.current) {
+                        clearTimeout(breadcrumbDragLeaveTimeout.current);
+                        breadcrumbDragLeaveTimeout.current = null;
+                      }
+                      setDragOverBreadcrumb(-1);
+                    }}
+                    onDragLeave={() => {
+                      breadcrumbDragLeaveTimeout.current = setTimeout(() => setDragOverBreadcrumb(null), 50);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setDragOverBreadcrumb(null);
+                      const fileId = e.dataTransfer.getData("text/plain");
+                      if (fileId && canManageFolders) handleBreadcrumbDrop(fileId, -1);
+                    }}
+                  >
+                    {dragOverBreadcrumb === -1 ? (
+                      <span className="flex items-center gap-1">
+                        <FolderInput className="h-3.5 w-3.5 animate-pulse" />
+                        Drop here
+                      </span>
+                    ) : (
+                      "Drive"
+                    )}
+                  </button>
+                  {folderPath.map((folder, index) => (
+                    <span key={folder.id} className="flex items-center gap-1">
+                      <span className="text-gray-300 mx-0.5">/</span>
+                      {index === folderPath.length - 1 ? (
+                        <span>{folder.name}</span>
+                      ) : (
+                        <button
+                          onClick={() => handleNavigateToFolder(index)}
+                          className={cn(
+                            "px-2 py-1 rounded-md transition-all duration-75",
+                            dragOverBreadcrumb === index
+                              ? "text-primary bg-primary/[0.1] ring-1 ring-primary/30"
+                              : "text-gray-400 hover:text-gray-600"
+                          )}
+                          onDragOver={(e) => {
+                            if (!canManageFolders) return;
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = "move";
+                            if (breadcrumbDragLeaveTimeout.current) {
+                              clearTimeout(breadcrumbDragLeaveTimeout.current);
+                              breadcrumbDragLeaveTimeout.current = null;
+                            }
+                            setDragOverBreadcrumb(index);
+                          }}
+                          onDragLeave={() => {
+                            breadcrumbDragLeaveTimeout.current = setTimeout(() => setDragOverBreadcrumb(null), 50);
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            setDragOverBreadcrumb(null);
+                            const fileId = e.dataTransfer.getData("text/plain");
+                            if (fileId && canManageFolders) handleBreadcrumbDrop(fileId, index);
+                          }}
+                        >
+                          {dragOverBreadcrumb === index ? (
+                            <span className="flex items-center gap-1">
+                              <FolderInput className="h-3.5 w-3.5 animate-pulse" />
+                              Drop here
+                            </span>
+                          ) : (
+                            folder.name
+                          )}
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                </>
+              ) : (
+                <span>Drive</span>
+              )}
+            </div>
+          }
+          actions={
+            !isGuest && quota ? (
+              <StorageDetailsPopover
                 quota={quota}
+                teamCounts={teamCounts}
                 warningLevel={warningLevel}
-                onAddStorage={() =>
+                onUpgrade={() =>
                   toast({ title: "Coming soon", description: "Storage upgrades will be available in a future update." })
                 }
-                onDismiss={() => setBannerDismissed(true)}
-                className="mx-5 my-3"
-              />
-            )}
-
-            <DriveToolbar
-              viewMode={viewMode}
-              onViewModeChange={setViewMode}
-              sortBy={sortBy}
-              onSortByChange={setSortBy}
-              sortOrder={sortOrder}
-              onSortOrderChange={setSortOrder}
-              selectedCount={selectedItems.size}
-              onClearSelection={handleClearSelection}
-              onUpload={canUpload ? () => setUploadModalOpen(true) : undefined}
-              onCreateFolder={canCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
-              onCreateDocument={canCreateFolder ? () => setCreateDocumentOpen(true) : undefined}
-              onDownloadSelected={handleDownloadSelected}
-              onDeleteSelected={canDeleteFiles ? handleDeleteSelected : undefined}
-              folderPath={folderPath}
-              onNavigateToFolder={handleNavigateToFolder}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              showNewButton={activeSection === 'my-drive'}
-              showDownloadSelected={canDownloadFiles}
-            />
-
-            {debouncedSearch && (
-              <div className="flex items-center gap-2 px-5 py-2 bg-gray-50 border-b border-[#E4E7EB]">
-                <Search className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm text-foreground">
-                  {loading
-                    ? "Searching..."
-                    : `${files.length} result${files.length !== 1 ? "s" : ""} for "${debouncedSearch}"`}
-                </span>
-                <button
-                  onClick={() => setSearchQuery("")}
-                  className="ml-auto text-sm text-muted-foreground hover:text-foreground font-medium"
-                >
-                  Clear
-                </button>
-              </div>
-            )}
-
-            {loading ? (
-              <DriveContentSkeleton />
-            ) : loadError ? (
-              <div className="flex-1 flex items-center justify-center p-8">
-                <div className="text-center">
-                  <div className="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-red-50">
-                    <HardDrive className="h-10 w-10 text-red-400" />
+              >
+                <div className="flex items-center gap-2 cursor-pointer">
+                  <div className="w-28">
+                    <Progress
+                      value={Math.min(100, quota.percentUsed)}
+                      className={cn(
+                        "h-1.5 bg-gray-200",
+                        warningLevel === "blocked" && "[&>div]:bg-red-500",
+                        warningLevel === "critical" && "[&>div]:bg-amber-500",
+                        warningLevel === "warning" && "[&>div]:bg-yellow-500",
+                        warningLevel === "ok" && "[&>div]:bg-gray-400"
+                      )}
+                    />
                   </div>
-                  <h3 className="mb-2 text-lg font-semibold text-red-600">
-                    {loadError.includes("permission") ? "Access restricted" : "Failed to load files"}
-                  </h3>
-                  <p className="mb-6 text-sm text-muted-foreground">
-                    {loadError}
-                  </p>
-                  {!loadError.includes("permission") && (
-                    <Button onClick={() => fetchFiles()} variant="outline">
-                      Try again
-                    </Button>
-                  )}
+                  <span className="text-xs font-normal text-muted-foreground whitespace-nowrap">
+                    {formatBytes(quota.used)} / {formatBytes(quota.limit)}
+                  </span>
                 </div>
-              </div>
-            ) : (
-              <DriveContent
-                projectId={projectId}
-                files={filteredFiles}
-                viewMode={viewMode}
-                selectedItems={selectedItems}
-                onSelectItem={handleSelectItem}
-                onSelectAll={handleSelectAll}
-                onOpenFolder={handleOpenFolder}
-                onPreviewFile={handlePreviewFile}
-                onReviewFile={(file) => router.push(`/projects/${projectId}/drive/review/${file.id}`)}
-                onUpload={canUpload ? () => setUploadModalOpen(true) : undefined}
-                onCreateFolder={canCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
-                onDownload={canDownloadFiles ? handleDownload : undefined}
-                onRename={canManageFolders ? (file) => setRenameFile(file) : undefined}
-                onDelete={
-                  canDeleteFiles
-                    ? activeSection === "shared"
-                      ? (file) => {
-                        if (file.type === "folder") {
-                          handleUnshare(file);
-                        } else {
-                          toast({
-                            title: "Remove file from Shared",
-                            description:
-                              "To remove a file from Shared, unshare its folder or move the file to a non-shared folder.",
-                          });
-                        }
-                      }
-                      : (file) => handleDelete([file.id])
-                    : undefined
-                }
-                onShare={canShareFiles ? (file) => setShareFolder(file) : undefined}
-                onUnshare={canShareFiles ? handleUnshare : undefined}
-                onMove={canManageFolders ? (file) => setMoveFile(file) : undefined}
-                onDuplicate={canManageFolders ? handleDuplicate : undefined}
-                onStar={handleStar}
-                onDropMove={canManageFolders ? handleDropMove : undefined}
-                section={activeSection}
-              />
-            )}
-          </main>
-        </div>
-      </PageContentFullHeight>
-
-      <UploadModal
-        open={uploadModalOpen}
-        onOpenChange={setUploadModalOpen}
-        projectId={projectId}
-        folders={files.filter((f) => f.type === "folder")}
-        onUploadComplete={() => {
-          requestAnimationFrame(() => fetchFiles(false));
-        }}
-        onStorageLimitHit={() => setStorageBlockedOpen(true)}
-      />
-
-      <CreateFolderModal
-        open={createFolderModalOpen}
-        onOpenChange={setCreateFolderModalOpen}
-        projectId={projectId}
-        parentId={currentFolder}
-        onFolderCreated={handleFolderCreated}
-      />
-
-      <CreateDocumentModal
-        open={createDocumentOpen}
-        onOpenChange={setCreateDocumentOpen}
-        projectId={projectId}
-        parentId={currentFolder}
-        onDocumentCreated={(fileId) => {
-          setCreateDocumentOpen(false);
-          fetchFiles();
-          router.push(`/projects/${projectId}/drive/doc/${fileId}`);
-        }}
-      />
-
-      {previewFile && (
-        <FilePreviewModal
-          file={previewFile}
-          open={!!previewFile}
-          onOpenChange={(open: boolean) => !open && setPreviewFile(null)}
-          onDelete={
-            canDeleteFiles
-              ? activeSection === "shared"
-                ? () => {
-                  toast({
-                    title: "Remove file from Shared",
-                    description:
-                      "To remove a file from Shared, unshare its folder or move the file to a non-shared folder.",
-                  });
-                }
-                : (file) => handleDelete([file.id])
-              : undefined
+              </StorageDetailsPopover>
+            ) : undefined
           }
         />
-      )}
 
-      {/* ReviewViewer now lives at /projects/[projectId]/drive/review/[fileId] */}
+        <PageContentFullHeight>
+          <div className="flex h-full overflow-hidden bg-[#fbfbfb]">
+            <DriveSidebar
+              activeSection={activeSection}
+              onSectionChange={handleSectionChange}
+              recentFiles={recentFiles}
+              onOpenRecentFile={handleOpenRecentFile}
+              onDropToRoot={canManageFolders ? handleDropToRoot : undefined}
+            />
+            <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
+              {!isGuest && quota && !bannerDismissed && warningLevel !== "ok" && (
+                <StorageLimitBanner
+                  quota={quota}
+                  warningLevel={warningLevel}
+                  onAddStorage={() =>
+                    toast({ title: "Coming soon", description: "Storage upgrades will be available in a future update." })
+                  }
+                  onDismiss={() => setBannerDismissed(true)}
+                  className="mx-5 my-3"
+                />
+              )}
 
-      <RenameModal
-        file={renameFile}
-        open={!!renameFile}
-        onOpenChange={(open) => !open && setRenameFile(null)}
-        onRename={handleRename}
-      />
+              <DriveToolbar
+                viewMode={viewMode}
+                onViewModeChange={setViewMode}
+                sortBy={sortBy}
+                onSortByChange={setSortBy}
+                sortOrder={sortOrder}
+                onSortOrderChange={setSortOrder}
+                selectedCount={selectedItems.size}
+                onClearSelection={handleClearSelection}
+                onUpload={canUpload ? () => setUploadModalOpen(true) : undefined}
+                onCreateFolder={canCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
+                onCreateDocument={canCreateFolder ? () => setCreateDocumentOpen(true) : undefined}
+                onDownloadSelected={handleDownloadSelected}
+                onDeleteSelected={canDeleteFiles ? handleDeleteSelected : undefined}
+                folderPath={folderPath}
+                onNavigateToFolder={handleNavigateToFolder}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                showNewButton={activeSection === 'my-drive'}
+                showDownloadSelected={canDownloadFiles}
+              />
 
-      {!isGuest && quota && (
-        <StorageBlockedModal
-          open={storageBlockedOpen}
-          onOpenChange={setStorageBlockedOpen}
-          quota={quota}
-          onAddStorage={() => {
-            setStorageBlockedOpen(false);
-            toast({ title: "Coming soon", description: "Storage upgrades will be available in a future update." });
-          }}
-          onManageFiles={() => setStorageBlockedOpen(false)}
-        />
-      )}
+              {debouncedSearch && (
+                <div className="flex items-center gap-2 px-5 py-2 bg-gray-50 border-b border-[#E4E7EB]">
+                  <Search className="h-4 w-4 text-muted-foreground" />
+                  <span className="text-sm text-foreground">
+                    {loading
+                      ? "Searching..."
+                      : `${files.length} result${files.length !== 1 ? "s" : ""} for "${debouncedSearch}"`}
+                  </span>
+                  <button
+                    onClick={() => setSearchQuery("")}
+                    className="ml-auto text-sm text-muted-foreground hover:text-foreground font-medium"
+                  >
+                    Clear
+                  </button>
+                </div>
+              )}
 
-      {shareFolder && (
-        <FolderPermissionsDialog
-          open={!!shareFolder}
-          onOpenChange={(open) => {
-            if (!open) {
-              setShareFolder(null);
-              fetchFiles(false);
-            }
-          }}
+              {loading ? (
+                <DriveContentSkeleton />
+              ) : loadError ? (
+                <div className="flex-1 flex items-center justify-center p-8">
+                  <div className="text-center">
+                    <div className="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-red-50">
+                      <HardDrive className="h-10 w-10 text-red-400" />
+                    </div>
+                    <h3 className="mb-2 text-lg font-semibold text-red-600">
+                      {loadError.includes("permission") ? "Access restricted" : "Failed to load files"}
+                    </h3>
+                    <p className="mb-6 text-sm text-muted-foreground">
+                      {loadError}
+                    </p>
+                    {!loadError.includes("permission") && (
+                      <Button onClick={() => fetchFiles()} variant="outline">
+                        Try again
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <DriveContent
+                  projectId={projectId}
+                  files={filteredFiles}
+                  viewMode={viewMode}
+                  selectedItems={selectedItems}
+                  onSelectItem={handleSelectItem}
+                  onSelectAll={handleSelectAll}
+                  onOpenFolder={handleOpenFolder}
+                  onPreviewFile={handlePreviewFile}
+                  onReviewFile={(file) => router.push(`/projects/${projectId}/drive/review/${file.id}`)}
+                  onUpload={canUpload ? () => setUploadModalOpen(true) : undefined}
+                  onCreateFolder={canCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
+                  onDownload={canDownloadFiles ? handleDownload : undefined}
+                  onRename={canManageFolders ? (file) => setRenameFile(file) : undefined}
+                  onDelete={
+                    canDeleteFiles
+                      ? activeSection === "shared"
+                        ? (file) => {
+                          if (file.type === "folder") {
+                            handleUnshare(file);
+                          } else {
+                            toast({
+                              title: "Remove file from Shared",
+                              description:
+                                "To remove a file from Shared, unshare its folder or move the file to a non-shared folder.",
+                            });
+                          }
+                        }
+                        : (file) => handleDelete([file.id])
+                      : undefined
+                  }
+                  onShare={canShareFiles ? (file) => setShareFolder(file) : undefined}
+                  onUnshare={canShareFiles ? handleUnshare : undefined}
+                  onMove={canManageFolders ? (file) => setMoveFile(file) : undefined}
+                  onDuplicate={canManageFolders ? handleDuplicate : undefined}
+                  onStar={handleStar}
+                  onDropMove={canManageFolders ? handleDropMove : undefined}
+                  section={activeSection}
+                />
+              )}
+            </main>
+          </div>
+        </PageContentFullHeight>
+
+        <UploadModal
+          open={uploadModalOpen}
+          onOpenChange={setUploadModalOpen}
           projectId={projectId}
-          folderId={shareFolder.id}
-          folderName={shareFolder.name}
-          onPermissionAdded={() => fetchFiles(false)}
+          folders={files.filter((f) => f.type === "folder")}
+          onUploadComplete={() => {
+            requestAnimationFrame(() => fetchFiles(false));
+          }}
+          onStorageLimitHit={() => setStorageBlockedOpen(true)}
         />
-      )}
 
-      <MoveFileModal
-        open={!!moveFile}
-        onOpenChange={(open) => !open && setMoveFile(null)}
-        file={moveFile}
-        projectId={projectId}
-        onMove={handleMove}
-      />
+        <CreateFolderModal
+          open={createFolderModalOpen}
+          onOpenChange={setCreateFolderModalOpen}
+          projectId={projectId}
+          parentId={currentFolder}
+          onFolderCreated={handleFolderCreated}
+        />
+
+        <CreateDocumentModal
+          open={createDocumentOpen}
+          onOpenChange={setCreateDocumentOpen}
+          projectId={projectId}
+          parentId={currentFolder}
+          onDocumentCreated={(fileId) => {
+            setCreateDocumentOpen(false);
+            fetchFiles();
+            router.push(`/projects/${projectId}/drive/doc/${fileId}`);
+          }}
+        />
+
+        {previewFile && (
+          <FilePreviewModal
+            file={previewFile}
+            open={!!previewFile}
+            onOpenChange={(open: boolean) => !open && setPreviewFile(null)}
+            onDelete={
+              canDeleteFiles
+                ? activeSection === "shared"
+                  ? () => {
+                    toast({
+                      title: "Remove file from Shared",
+                      description:
+                        "To remove a file from Shared, unshare its folder or move the file to a non-shared folder.",
+                    });
+                  }
+                  : (file) => handleDelete([file.id])
+                : undefined
+            }
+          />
+        )}
+
+        {/* ReviewViewer now lives at /projects/[projectId]/drive/review/[fileId] */}
+
+        <RenameModal
+          file={renameFile}
+          open={!!renameFile}
+          onOpenChange={(open) => !open && setRenameFile(null)}
+          onRename={handleRename}
+        />
+
+        {!isGuest && quota && (
+          <StorageBlockedModal
+            open={storageBlockedOpen}
+            onOpenChange={setStorageBlockedOpen}
+            quota={quota}
+            onAddStorage={() => {
+              setStorageBlockedOpen(false);
+              toast({ title: "Coming soon", description: "Storage upgrades will be available in a future update." });
+            }}
+            onManageFiles={() => setStorageBlockedOpen(false)}
+          />
+        )}
+
+        {shareFolder && (
+          <FolderPermissionsDialog
+            open={!!shareFolder}
+            onOpenChange={(open) => {
+              if (!open) {
+                setShareFolder(null);
+                fetchFiles(false);
+              }
+            }}
+            projectId={projectId}
+            folderId={shareFolder.id}
+            folderName={shareFolder.name}
+            onPermissionAdded={() => fetchFiles(false)}
+          />
+        )}
+
+        <MoveFileModal
+          open={!!moveFile}
+          onOpenChange={(open) => !open && setMoveFile(null)}
+          file={moveFile}
+          projectId={projectId}
+          onMove={handleMove}
+        />
       </PageLayout>
     </DriveUploadShell>
   );

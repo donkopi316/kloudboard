@@ -69,10 +69,31 @@ export function BoardSelector({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
-            className="flex items-center gap-1 px-1 py-0.5 -mx-1 rounded-md text-[13px] font-semibold text-[#1a2530] hover:bg-gray-100 transition-colors disabled:opacity-50"
+            className="flex items-center gap-2 px-1 py-0.5 -mx-1 rounded-md text-[13px] font-semibold text-[#1a2530] hover:bg-gray-100 transition-colors disabled:opacity-50"
             disabled={loading}
           >
-            <span className="max-w-[180px] truncate">{displayName}</span>
+            {selectedBoard?.image_url ? (
+              <span className="h-5 w-5 rounded-sm overflow-hidden border border-gray-200 bg-gray-100 shrink-0">
+                <img
+                  src={selectedBoard.image_url}
+                  alt={`${selectedBoard.name} cover`}
+                  className="w-full h-full object-cover"
+                />
+              </span>
+            ) : (
+              <span
+                className="h-5 w-5 rounded-sm flex items-center justify-center shrink-0"
+                style={{
+                  backgroundColor: selectedBoard?.color
+                    ? `${selectedBoard.color}18`
+                    : "#f3f4f6",
+                  color: selectedBoard?.color || "#9ca3af",
+                }}
+              >
+                <BoardIcon size={12} strokeWidth={1.5} />
+              </span>
+            )}
+            <span className="max-w-[160px] truncate">{displayName}</span>
             <ChevronDown className="h-3 w-3 text-gray-400" />
           </button>
         </DropdownMenuTrigger>
@@ -93,21 +114,31 @@ export function BoardSelector({
                   onClick={() => onSelectBoard(board.id)}
                   className={`flex items-center gap-2.5 py-2 ${isSelected ? "bg-gray-50" : ""}`}
                 >
-                  <div
-                    className="h-5 w-5 rounded flex items-center justify-center flex-shrink-0"
-                    style={{
-                      backgroundColor: board.color ? `${board.color}18` : "#f3f4f6",
-                      color: board.color || "#9ca3af",
-                    }}
-                  >
-                    <BoardIcon
-                      size={12}
-                      strokeWidth={1.5}
-                    />
-                  </div>
+                  {board.image_url ? (
+                    <div className="h-5 w-5 rounded-sm overflow-hidden border border-gray-200 bg-gray-100 shrink-0">
+                      <img
+                        src={board.image_url}
+                        alt={`${board.name} cover`}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  ) : (
+                    <div
+                      className="h-5 w-5 rounded flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor: board.color ? `${board.color}18` : "#f3f4f6",
+                        color: board.color || "#9ca3af",
+                      }}
+                    >
+                      <BoardIcon
+                        size={12}
+                        strokeWidth={1.5}
+                      />
+                    </div>
+                  )}
                   <span className="flex-1 truncate text-[13px]">{board.name}</span>
                   {isSelected && (
-                    <Check className="h-3.5 w-3.5 text-gray-500 flex-shrink-0" />
+                    <Check className="h-3.5 w-3.5 text-gray-500 shrink-0" />
                   )}
                 </DropdownMenuItem>
               );
@@ -115,7 +146,7 @@ export function BoardSelector({
           )}
           {onCreateBoard && (
             <DropdownMenuItem onClick={onCreateBoard} className="gap-2.5 py-2 text-gray-500">
-              <div className="h-5 w-5 rounded bg-gray-100 flex items-center justify-center flex-shrink-0">
+              <div className="h-5 w-5 rounded bg-gray-100 flex items-center justify-center shrink-0">
                 <Plus className="h-3 w-3 text-gray-400" />
               </div>
               <span className="text-[13px]">New board</span>

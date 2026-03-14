@@ -177,8 +177,9 @@ export function useAccountMembers() {
               });
             }
           } catch (error) {
-            console.error(
-              `Error fetching team for project ${project.id}:`,
+            // Non-fatal: if one project's team endpoint fails, log a warning and continue.
+            console.warn(
+              `[useAccountMembers] Error fetching team for project ${project.id}:`,
               error,
             );
           }
@@ -201,7 +202,8 @@ export function useAccountMembers() {
           },
         };
       } catch (error) {
-        console.error("Error loading members data:", error);
+        // Non-fatal: surface as a warning so dev overlay isn't triggered; UI falls back to empty totals.
+        console.warn("[useAccountMembers] Error loading members data:", error);
         return emptyResult;
       }
     },

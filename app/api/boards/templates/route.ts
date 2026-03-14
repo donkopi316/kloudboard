@@ -51,23 +51,32 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Use the selected project from cookie; if none, return an empty list.
+    // Use the selected project from cookie when present.
+    // Older templates may have a NULL project_id; we still want the creator
+    // to see them in \"My Templates\" for the current project.
     const projectId = request.cookies.get("selectedProjectId")?.value ?? null;
-    if (!projectId) {
-      return NextResponse.json({ templates: [] });
-    }
 
     const serviceClient = createServiceClient();
 
-    // Only fetch templates for this project. Visibility rules are enforced
-    // when saving; here we just list templates on the project.
-    const { data: rows, error } = await serviceClient
+    let query = serviceClient
       .from("video_templates")
       .select(
         "id, name, description, project_id, created_by, visibility, use_count, created_at, updated_at"
       )
-      .eq("project_id", projectId)
       .order("created_at", { ascending: false });
+
+    if (projectId) {
+      // Show templates that belong to the current project, plus any legacy
+      // templates with no project_id that were created by this user.
+      query = query.or(
+        `project_id.eq.${projectId},and(project_id.is.null,created_by.eq.${user.id})`,
+      );
+    } else {
+      // No project selected: fall back to templates created by the user.
+      query = query.eq("created_by", user.id);
+    }
+
+    const { data: rows, error } = await query;
 
     if (error) {
       console.error("Board templates list error:", error);

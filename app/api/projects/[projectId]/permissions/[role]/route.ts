@@ -201,3 +201,111 @@ export async function PATCH(
     );
   }
 }
+
+export async function DELETE(
+  request: NextRequest,
+  context: RouteContext
+) {
+  try {
+    const { projectId, role: roleParam } = await context.params;
+    const decodedRole = decodeURIComponent(roleParam);
+
+    const user = await getAuthenticatedUser(request);
+    if (!user) {
+      return NextResponse.json(
+        { error: "Unauthorized" },
+        { status: 401 }
+      );
+    }
+
+    if (decodedRole.toLowerCase() === "owner") {
+      return NextResponse.json(
+        { error: "Cannot delete Owner role" },
+        { status: 400 }
+      );
+    }
+
+    const supabase = await createClient();
+    const { data: project } = await supabase
+      .from("projects")
+      .select("user_id")
+      .eq("id", projectId)
+      .single();
+
+    if (!project) {
+      return NextResponse.json(
+        { error: "Project not found" },
+        { status: 404 }
+      );
+    }
+
+    if (project.user_id !== user.id) {
+      return NextResponse.json(
+        { error: "Only project owners can delete permission templates" },
+        { status: 403 }
+      );
+    }
+
+    const serviceClient = createServiceClient();
+    const { data: existingRole, error: roleError } = await serviceClient
+      .from("project_permissions")
+      .select("role_tier,is_protected,is_template")
+      .eq("project_id", projectId)
+      .eq("role", decodedRole)
+      .maybeSingle();
+
+    if (roleError) {
+      console.error("Error fetching role for delete:", roleError);
+      return NextResponse.json(
+        { error: "Failed to load role", details: roleError.message },
+        { status: 500 }
+      );
+    }
+
+    if (!existingRole) {
+      return NextResponse.json(
+        { error: "Role not found" },
+        { status: 404 }
+      );
+    }
+
+    if (existingRole.role_tier === "guest") {
+      return NextResponse.json(
+        { error: "Guest role permissions are fixed and cannot be deleted" },
+        { status: 400 }
+      );
+    }
+
+    if (existingRole.is_protected) {
+      return NextResponse.json(
+        { error: "This role is protected and cannot be deleted" },
+        { status: 400 }
+      );
+    }
+
+    const { error: deleteError } = await serviceClient
+      .from("project_permissions")
+      .delete()
+      .eq("project_id", projectId)
+      .eq("role", decodedRole);
+
+    if (deleteError) {
+      console.error("Error deleting permission template:", deleteError);
+      return NextResponse.json(
+        { error: "Failed to delete template", details: deleteError.message },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json(
+      { success: true },
+      { status: 200 }
+    );
+  } catch (error: unknown) {
+    console.error("Error in DELETE permissions API:", error);
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 }
+    );
+  }
+}

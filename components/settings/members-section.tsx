@@ -49,6 +49,7 @@ import { format, addDays, startOfDay, getDay } from "date-fns";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { useProjectTeamWithInvitations } from "@/hooks/use-project-team";
+import { getRoleLabel } from "@/lib/permissions/role-labels";
 
 function isLegacyPermissions(obj: Record<string, unknown>): boolean {
   return "can_view_videos" in obj || "can_view_dashboard" in obj;
@@ -1022,18 +1023,13 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
     return 'admin'; // member -> admin so economy permissions are preserved
   }
 
-  function getTierLabel(tier: string) {
-    switch (tier?.toLowerCase()) {
-      case 'member': return 'Member';
-      case 'guest': return 'Guest';
-      case 'freelancer': return 'Member';
-      case 'admin': return 'Member';
-      default: return tier || 'Member';
-    }
-  }
-
   function getRoleBadge(tier: string | null | undefined, isOwner: boolean) {
-    if (isOwner) {
+    const { label } = getRoleLabel({
+      roleTier: tier ?? undefined,
+      isOwner,
+    });
+
+    if (label === "Owner") {
       return (
         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium text-blue-600 bg-blue-50 border border-blue-200">
           <User className="h-2.5 w-2.5" />
@@ -1042,25 +1038,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
       );
     }
 
-    const t = (tier || '').toLowerCase();
-
-    if (t === 'admin' || t === 'member' || t === '') {
-      return (
-        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium text-purple-700 bg-purple-50 border border-purple-200">
-          {t === 'admin' ? 'Admin' : 'Member'}
-        </span>
-      );
-    }
-
-    if (t === 'freelancer') {
-      return (
-        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium text-blue-700 bg-blue-50 border border-blue-200">
-          Freelancer
-        </span>
-      );
-    }
-
-    if (t === 'guest') {
+    if (label === "Guest") {
       return (
         <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium text-gray-600 bg-gray-100">
           Guest
@@ -1068,9 +1046,10 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
       );
     }
 
+    // Member
     return (
-      <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium text-gray-600 bg-gray-100">
-        {tier}
+      <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium text-purple-700 bg-purple-50 border border-purple-200">
+        Member
       </span>
     );
   }
@@ -1177,7 +1156,12 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                         {getRoleBadge(member.role_tier || member.role || null, memberIsOwner)}
                       </div>
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        {getTierLabel(member.role_tier || 'freelancer')} · Joined {formatDate(member.joined_at)}
+                        {getRoleLabel({
+                          roleTier: member.role_tier,
+                          role: member.role,
+                          userType: member.user_type,
+                          isOwner: memberIsOwner,
+                        }).label} · Joined {formatDate(member.joined_at)}
                       </p>
                     </div>
                   </div>

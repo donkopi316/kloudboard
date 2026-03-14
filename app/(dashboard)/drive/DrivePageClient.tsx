@@ -870,9 +870,8 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
                   <span className="text-sm text-foreground">
                     {loading
                       ? "Searching..."
-                      : `${files.length} result${
-                          files.length !== 1 ? "s" : ""
-                        } for "${debouncedSearch}"`}
+                      : `${files.length} result${files.length !== 1 ? "s" : ""
+                      } for "${debouncedSearch}"`}
                   </span>
                   <button
                     onClick={() => setSearchQuery("")}

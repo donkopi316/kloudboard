@@ -1,6 +1,5 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
-import { B2_BUCKETS, getSignedDownloadUrl } from "@/lib/b2/client";
 
 interface RouteContext {
   params: Promise<{ projectId: string; fileId: string }>;
@@ -162,14 +161,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
     let url: string | null = null;
     if (includeUrl && file.type !== "folder" && file.storage_path) {
-      try {
-        const key = String(file.storage_path).replace(/^\/+/, "").trim();
-        if (key && !key.includes("..")) {
-          url = await getSignedDownloadUrl(B2_BUCKETS.DRIVE_FILES, key, 3600);
-        }
-      } catch (err) {
-        console.warn("[Drive Files GET] Signed URL failed:", err);
-      }
+      url = `/api/projects/${projectId}/drive/files/${fileId}/content`;
     }
 
     const payload = { ...file, url };

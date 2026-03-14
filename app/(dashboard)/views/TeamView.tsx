@@ -16,6 +16,7 @@ import { InviteMemberDialog, FREE_WORKSPACE_SEAT_LIMIT } from "@/components/team
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { useAuth } from "@/contexts/auth-context";
 import { getDisplayName, getUserInitials } from "@/lib/utils/user";
+import { getRoleLabel } from "@/lib/permissions/role-labels";
 export default function TeamPage() {
   const [currentProjectId, setCurrentProjectId] = useState<string>("");
   const [members, setMembers] = useState<ProjectMember[]>([]);
@@ -322,21 +323,14 @@ export default function TeamPage() {
                           )}
                         </div>
                         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                          {member.full_name && member.email && (
-                            <>
-                              <span>{member.email}</span>
-                              <span>•</span>
-                            </>
-                          )}
-                          <Badge variant="outline" className="capitalize rounded-full">
-                            {member.user_type || 'member'}
+                          <Badge variant="outline" className="rounded-full">
+                            {getRoleLabel({
+                              roleTier: (member as any).role_tier,
+                              role: member.role,
+                              userType: member.user_type,
+                              isOwner: member.is_owner,
+                            }).label}
                           </Badge>
-                          {member.role && (
-                            <>
-                              <span>•</span>
-                              <span>{member.role}</span>
-                            </>
-                          )}
                           <span>•</span>
                           <span>Joined {formatDate(member.joined_at)}</span>
                         </div>
@@ -391,14 +385,12 @@ export default function TeamPage() {
                         <p className="font-medium text-foreground">{invitation.email}</p>
                         <div className="flex items-center gap-2 text-sm text-gray-700">
                           <Badge variant="outline" className="capitalize">
-                            {invitation.user_type || 'member'}
+                            {getRoleLabel({
+                              roleTier: invitation.user_type === "guest" ? "guest" : "member",
+                              role: invitation.role,
+                              userType: invitation.user_type,
+                            }).label}
                           </Badge>
-                          {invitation.role && (
-                            <>
-                              <span>•</span>
-                              <span>{invitation.role}</span>
-                            </>
-                          )}
                           <span>•</span>
                           <Clock className="h-3 w-3" />
                           <span>{getExpiresIn(invitation.expires_at)}</span>

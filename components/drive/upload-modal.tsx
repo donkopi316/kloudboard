@@ -130,12 +130,12 @@ export function UploadModal({
     setUploading(true);
     const authHeaders = await getAuthHeaders();
 
-    const succeeded: string[] = [];
-    const failed: string[] = [];
-    let hitStorageLimit = false;
+    type UploadResult =
+      | { status: "ok"; name: string }
+      | { status: "fail"; name: string }
+      | { status: "storage_limit"; name: string };
 
-    for (const file of pendingFiles) {
-      if (hitStorageLimit) break;
+    const uploadViaApi = async (file: File): Promise<UploadResult> => {
       try {
         const formData = new FormData();
         formData.append("file", file);
@@ -153,18 +153,125 @@ export function UploadModal({
 
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
-          if (data.code === "STORAGE_LIMIT_EXCEEDED") {
-            hitStorageLimit = true;
-            onStorageLimitHit?.();
-            break;
+          if ((data as any).code === "STORAGE_LIMIT_EXCEEDED") {
+            return { status: "storage_limit", name: file.name };
           }
-          failed.push(file.name);
-          continue;
+          return { status: "fail", name: file.name };
         }
-        succeeded.push(file.name);
+
+        return { status: "ok", name: file.name };
       } catch {
-        failed.push(file.name);
+        return { status: "fail", name: file.name };
       }
+    };
+
+    const uploadViaDirectUrl = async (file: File): Promise<UploadResult> => {
+      try {
+        const metaResponse = await fetch(
+          `/api/projects/${projectId}/drive/files/upload-url`,
+          {
+            method: "POST",
+            credentials: "include",
+            headers: {
+              ...authHeaders,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              fileName: file.name,
+              fileSize: file.size,
+              contentType: file.type || "application/octet-stream",
+              parentId: selectedFolder,
+            }),
+          }
+        );
+
+        if (!metaResponse.ok) {
+          const data = await metaResponse.json().catch(() => ({}));
+          if ((data as any).code === "STORAGE_LIMIT_EXCEEDED") {
+            return { status: "storage_limit", name: file.name };
+          }
+          return uploadViaApi(file);
+        }
+
+        const {
+          uploadUrl,
+          storagePath,
+          parentId,
+        }: {
+          uploadUrl: string;
+          storagePath: string;
+          parentId: string | null;
+        } = await metaResponse.json();
+
+        const directResponse = await fetch(uploadUrl, {
+          method: "PUT",
+          body: file,
+          headers: {
+            "Content-Type": file.type || "application/octet-stream",
+          },
+        });
+
+        if (!directResponse.ok) {
+          return uploadViaApi(file);
+        }
+
+        const finalizeResponse = await fetch(
+          `/api/projects/${projectId}/drive/files/complete`,
+          {
+            method: "POST",
+            credentials: "include",
+            headers: {
+              ...authHeaders,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              fileName: file.name,
+              fileSize: file.size,
+              contentType: file.type || "application/octet-stream",
+              storagePath,
+              parentId,
+            }),
+          }
+        );
+
+        if (!finalizeResponse.ok) {
+          return uploadViaApi(file);
+        }
+
+        return { status: "ok", name: file.name };
+      } catch {
+        return uploadViaApi(file);
+      }
+    };
+
+    const uploadSingle = async (file: File): Promise<UploadResult> => {
+      const isTextFile =
+        file.type === "text/plain" ||
+        file.type === "text/markdown" ||
+        [".txt", ".md", ".markdown", ".text"].some((ext) =>
+          file.name.toLowerCase().endsWith(ext)
+        );
+
+      if (isTextFile) {
+        return uploadViaApi(file);
+      }
+
+      return uploadViaDirectUrl(file);
+    };
+
+    // Upload files in parallel so users aren't blocked by sequential waits.
+    const results = await Promise.all(pendingFiles.map(uploadSingle));
+
+    const succeeded = results
+      .filter((r) => r.status === "ok")
+      .map((r) => r.name);
+    const failed = results
+      .filter((r) => r.status === "fail")
+      .map((r) => r.name);
+    const hitStorageLimit = results.some((r) => r.status === "storage_limit");
+
+    if (hitStorageLimit) {
+      onStorageLimitHit?.();
     }
 
     if (succeeded.length > 0) {
@@ -279,9 +386,14 @@ export function UploadModal({
                           <Upload className="h-4 w-4" />
                         </div>
                       )}
-                      <span className="min-w-0 flex-1 truncate" title={file.name}>
-                        {file.name}
-                      </span>
+                      <div className="min-w-0 flex-1">
+                        <span
+                          className="block max-w-xs overflow-hidden text-ellipsis whitespace-nowrap"
+                          title={file.name}
+                        >
+                          {file.name}
+                        </span>
+                      </div>
                       <button
                         type="button"
                         onClick={() => removeFile(i)}

@@ -14,7 +14,7 @@ const nextConfig: NextConfig = {
     resolveAlias: {
       recharts: "recharts/lib/index.js",
     },
-  }, 
+  },
   // Prevent trailing slash redirects that break Stripe webhooks
   skipTrailingSlashRedirect: true,
   // Configure allowed image domains

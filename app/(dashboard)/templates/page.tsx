@@ -536,7 +536,7 @@ export default function TemplatesPage() {
                     <div
                       key={template.id}
                       className="grid grid-cols-[1fr_180px_180px_140px] gap-4 px-5 py-3.5 border-b border-[#E4E7EB] last:border-b-0 hover:bg-gray-50/60 transition-colors cursor-pointer group"
-                      onClick={() => router.push(`/t/${template.id}`)}
+                      onClick={() => router.push(`/templates/${template.id}`)}
                     >
                       {/* Name + visibility badge */}
                       <div className="flex items-center gap-2.5 min-w-0">

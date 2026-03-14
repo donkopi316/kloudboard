@@ -9,6 +9,7 @@ import { Users, Crown, FolderOpen } from "lucide-react";
 import { MembersSkeleton } from "@/components/skeletons/account-skeleton";
 import { useAuth } from "@/contexts/auth-context";
 import { useAccountMembers } from "@/hooks/use-account-members";
+import { getRoleLabel } from "@/lib/permissions/role-labels";
 
 interface ProjectMember {
   id: string;
@@ -63,7 +64,12 @@ export default function MembersOverviewPage() {
   const totalMembers = seatCount;
 
   function getTierBadge(tier: string, isOwner: boolean) {
-    if (isOwner) {
+    const { label } = getRoleLabel({
+      roleTier: tier,
+      isOwner,
+    });
+
+    if (label === "Owner") {
       return (
         <span className="inline-flex items-center gap-1 text-[10px] font-medium text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded-full border border-blue-200">
           <Crown className="h-2.5 w-2.5" />
@@ -71,73 +77,41 @@ export default function MembersOverviewPage() {
         </span>
       );
     }
-    switch (tier) {
-      case "admin":
-        return (
-          <span className="text-[10px] font-medium text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded-full border border-purple-200">
-            Admin
-          </span>
-        );
-      case "freelancer":
-        return (
-          <span className="text-[10px] font-medium text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded-full border border-blue-200">
-            Freelancer
-          </span>
-        );
-      case "member":
-        return (
-          <span className="text-[10px] font-medium text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded-full border border-blue-200">
-            Member
-          </span>
-        );
-      case "guest":
-        return (
-          <span className="text-[10px] font-medium text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded-full">
-            Guest
-          </span>
-        );
-      default:
-        return (
-          <span className="text-[10px] font-medium text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded-full">
-            {tier}
-          </span>
-        );
+
+    if (label === "Guest") {
+      return (
+        <span className="text-[10px] font-medium text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded-full">
+          Guest
+        </span>
+      );
     }
+
+    return (
+      <span className="text-[10px] font-medium text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded-full border border-blue-200">
+        Member
+      </span>
+    );
   }
 
   function getMemberTierBadge(tier: string) {
-    switch (tier) {
-      case "admin":
-        return (
-          <span className="text-[10px] font-medium text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded-full border border-purple-200">
-            Admin
-          </span>
-        );
-      case "freelancer":
-        return (
-          <span className="text-[10px] font-medium text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded-full border border-blue-200">
-            Freelancer
-          </span>
-        );
-      case "member":
-        return (
-          <span className="text-[10px] font-medium text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded-full border border-blue-200">
-            Member
-          </span>
-        );
-      case "guest":
-        return (
-          <span className="text-[10px] font-medium text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded-full">
-            Guest
-          </span>
-        );
-      default:
-        return (
-          <span className="text-[10px] font-medium text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded-full">
-            {tier}
-          </span>
-        );
+    const { label } = getRoleLabel({
+      roleTier: tier,
+      isOwner: false,
+    });
+
+    if (label === "Guest") {
+      return (
+        <span className="text-[10px] font-medium text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded-full">
+          Guest
+        </span>
+      );
     }
+
+    return (
+      <span className="text-[10px] font-medium text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded-full border border-blue-200">
+        Member
+      </span>
+    );
   }
 
   return (
