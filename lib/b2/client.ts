@@ -36,7 +36,7 @@ function createB2Client(): S3Client {
       "Missing B2 configuration. Set NEXT_PUBLIC_B2_ENDPOINT, NEXT_PUBLIC_B2_APPLICATION_KEY_ID, NEXT_PUBLIC_B2_APPLICATION_KEY in env.",
     );
   }
-
+  //des: add logging
   return new S3Client({
     endpoint,
     region,
