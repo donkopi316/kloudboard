@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   reactStrictMode: false,
   // Reduce deploy size: no source maps in production (saves tens of MB)
   productionBrowserSourceMaps: false,
+  // Standalone output: minimal deploy bundle for platforms with size limits (e.g. Amplify 230MB)
+  output: "standalone",
   experimental: {
     serverActions: {
       bodySizeLimit: "100mb",
