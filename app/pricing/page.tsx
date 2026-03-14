@@ -552,9 +552,9 @@ export default function PricingPage() {
       </section>
 
       {/* CTA section */}
-      <section className="relative px-6 pb-20 md:pb-28 overflow-hidden">
-        {/* Warm gradient glow */}
-        <div className="absolute -bottom-32 -right-32 w-[600px] h-[400px] rounded-full bg-gradient-to-tl from-orange-200/40 via-amber-100/30 to-transparent blur-3xl pointer-events-none" />
+      <section className="relative px-6 pb-20 md:pb-28 overflow-hidden isolate">
+        {/* Warm gradient glow — contained within section */}
+        <div className="absolute -bottom-32 -right-32 w-[600px] h-[400px] rounded-full bg-gradient-to-tl from-orange-200/40 via-amber-100/30 to-transparent blur-3xl pointer-events-none -z-10" />
 
         <div className="max-w-3xl mx-auto bg-white rounded-2xl p-10 md:p-16 text-center relative shadow-sm">
           <h2 className="text-3xl md:text-[2.75rem] font-bold text-gray-900 tracking-tight leading-tight mb-4">
@@ -575,7 +575,7 @@ export default function PricingPage() {
       </section>
 
       {/* FAQ */}
-      <section className="px-6 pb-20 md:pb-28">
+      <section className="px-6 pt-4 pb-20 md:pb-28">
         <div className="max-w-2xl mx-auto">
           <h2 className="text-3xl md:text-[2.75rem] font-bold text-gray-900 text-center mb-14 tracking-tight leading-tight">
             Frequently asked questions
