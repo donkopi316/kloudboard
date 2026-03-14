@@ -179,9 +179,8 @@ if (!hasServerJs || !hasServerDir) {
 console.log("[standalone-postbuild] OK: server.js and .next/server present at artifact root.");
 
 // With baseDirectory: .next, artifact must stay under Amplify's ~230MB limit.
-// Keep standalone/ (132MB). Amplify checks for "server trace files" in .next — that can mean
-// .next/server and/or the Node File Trace .nft.json files. We keep .nft.json and build a minimal
-// .next/server (manifests + placeholder dirs); symlinks are not preserved in the artifact.
+// Keep standalone/ and copy the full .next/server from standalone into .next/server at artifact root
+// so the runtime (or Lambda) has real route handlers; placeholder dirs caused HTTP 500 when serving pages.
 const nextDir = path.join(root, ".next");
 const keepInNext = [
   "standalone",
@@ -202,20 +201,10 @@ try {
   }
   const serverDest = path.join(nextDir, "server");
   if (fs.existsSync(serverSource)) {
-    fs.mkdirSync(serverDest, { recursive: true });
-    const entries = fs.readdirSync(serverSource, { withFileTypes: true });
-    for (const e of entries) {
-      const src = path.join(serverSource, e.name);
-      const dest = path.join(serverDest, e.name);
-      if (e.isFile()) {
-        fs.copyFileSync(src, dest);
-      } else if (e.isDirectory()) {
-        fs.mkdirSync(dest, { recursive: true });
-        const placeholder = path.join(dest, ".amplify-server-trace");
-        fs.writeFileSync(placeholder, "placeholder for Amplify server trace validation\n");
-      }
-    }
-    console.log("[standalone-postbuild] Created minimal .next/server (manifests + placeholder dirs) for Amplify validation.");
+    fs.mkdirSync(path.dirname(serverDest), { recursive: true });
+    if (fs.existsSync(serverDest)) fs.rmSync(serverDest, { recursive: true, force: true });
+    fs.cpSync(serverSource, serverDest, { recursive: true });
+    console.log("[standalone-postbuild] Copied full .next/server from standalone so runtime can serve pages (no placeholders).");
   }
 } catch (err) {
   console.warn("[standalone-postbuild] Trim step failed (non-fatal):", err.message);
