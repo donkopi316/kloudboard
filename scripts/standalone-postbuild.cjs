@@ -14,6 +14,20 @@ try {
 const standalone = path.join(root, ".next", "standalone");
 if (!fs.existsSync(standalone)) process.exit(0);
 
+// Amplify looks for required-server-files.json in the artifact root (.next/standalone).
+// Next.js generates it in .next/ during build; copy so deploy finds it and server can load it.
+const requiredServerFiles = path.join(root, ".next", "required-server-files.json");
+const destRoot = path.join(standalone, "required-server-files.json");
+const destNext = path.join(standalone, ".next", "required-server-files.json");
+fs.mkdirSync(path.join(standalone, ".next"), { recursive: true });
+if (fs.existsSync(requiredServerFiles)) {
+  fs.copyFileSync(requiredServerFiles, destRoot);
+  fs.copyFileSync(requiredServerFiles, destNext);
+} else {
+  // Fallback so Amplify deploy finds the file (artifact root only; server uses .next/ when present).
+  fs.writeFileSync(destRoot, JSON.stringify({ config: {} }));
+}
+
 const publicDir = path.join(root, "public");
 if (fs.existsSync(publicDir)) {
   const dest = path.join(standalone, "public");
