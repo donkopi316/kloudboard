@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sparkles, Loader2 } from "lucide-react";
-import { apiFetch } from "@/lib/api-client";
 import { useToast } from "@/hooks/use-toast";
 
 export interface ParsedTransaction {
@@ -41,7 +40,7 @@ export function AITransactionInput({ type, onParsed, existingPaymentSources, exi
 
     setLoading(true);
     try {
-      const response = await apiFetch('/api/parse-transaction', {
+      const response = await fetch('/api/parse-transaction', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
