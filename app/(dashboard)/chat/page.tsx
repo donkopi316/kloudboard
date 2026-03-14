@@ -42,7 +42,7 @@ export default function ChatPage() {
   const router = useRouter();
   const supabase = createClient();
   const { user: authUser, loading: authLoading } = useAuth();
-  const { can, channelPermissions, loading: permLoading } = useProjectPermissions(projectId);
+  const { can, loading: permLoading, dmAccessMode, dmAllowedMemberIds } = useProjectPermissions(projectId);
 
   const noChatAccess = !permLoading && !can("page_chat");
 
@@ -227,7 +227,8 @@ export default function ChatPage() {
         isOwner={isOwner}
         teamMembers={teamMembers}
         can={(permission) => can(permission as PermissionKey)}
-        channelPermissions={channelPermissions ?? undefined}
+        dmAccessMode={dmAccessMode}
+        dmAllowedMemberIds={dmAllowedMemberIds}
       />
     </div>
   );

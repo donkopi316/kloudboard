@@ -98,6 +98,7 @@ interface DocumentEditorProps {
   leftPanel?: React.ReactNode;
   rightPanel?: React.ReactNode;
   rightPanelOpen?: boolean;
+  readOnly?: boolean;
   onEditorReady?: (editor: import("@tiptap/react").Editor) => void;
   onAiPanelTrigger?: (ctx: { text: string; from: number; to: number }) => void;
 }
@@ -334,6 +335,7 @@ export function DocumentEditor({
   leftPanel,
   rightPanel,
   rightPanelOpen = false,
+  readOnly = false,
   onEditorReady,
   onAiPanelTrigger,
 }: DocumentEditorProps) {
@@ -355,6 +357,7 @@ export function DocumentEditor({
 
   const editor = useEditor({
     immediatelyRender: false,
+    editable: !readOnly,
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3, 4, 5, 6] },
@@ -783,6 +786,7 @@ export function DocumentEditor({
         }}
       />
       {/* Toolbar wrapper for correct JSX structure */}
+      {!readOnly && (
       <div className="bg-[#f8f9fa] px-3 py-1.5">
         <div className="bg-white rounded-full px-2.5 py-0.5 flex flex-wrap items-center gap-0.5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] border border-black/[0.06]">
           <ToolbarButton
@@ -1151,6 +1155,7 @@ export function DocumentEditor({
           </ToolbarButton>
         </div>
       </div>
+      )}
       <div
         ref={editorContainerRef}
         className="flex-1 overflow-auto bg-[#f8f9fa] print:p-0 print:bg-white relative"

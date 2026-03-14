@@ -431,10 +431,10 @@ export default function AnalyticsPage() {
           ) : null
         }
       />
-      <PageContent scrollable={false}>
-        <div className="flex flex-col h-full gap-4">
+      <PageContent>
+        <div className="space-y-4">
           {/* KPI Stat Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 flex-shrink-0">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             {kpiData.map((kpi) => {
               const isActive = activeMetric === kpi.key;
               const isPositive = kpi.pctChange !== null && kpi.pctChange >= 0;
@@ -492,7 +492,7 @@ export default function AnalyticsPage() {
 
           {/* Platform Details */}
           {hasConnections && (
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex-shrink-0">
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
               <div className="px-6 py-5 border-b border-gray-100">
                 <h3 className="text-base font-semibold flex items-center gap-3">
                   <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">

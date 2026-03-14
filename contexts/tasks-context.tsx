@@ -54,7 +54,7 @@ interface TasksContextValue {
     title: string,
     deadline?: string,
     assignedTo?: { id: string; name: string; avatar?: string | null }
-  ) => void;
+  ) => string;
   toggleTask: (taskId: string) => void;
   deleteTask: (taskId: string) => void;
   editTask: (
@@ -143,6 +143,7 @@ export function TasksProvider({
         created_at: new Date().toISOString(),
       };
       setTasks((prev) => [...prev, task]);
+      return task.id;
     },
     []
   );

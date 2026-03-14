@@ -373,6 +373,7 @@ export function ReviewViewer({
   const [annotationHistory, setAnnotationHistory] = useState<typeof annotations[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
 
+  const [renderedImageSize, setRenderedImageSize] = useState<{ w: number; h: number } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
@@ -1381,8 +1382,10 @@ export function ReviewViewer({
     if (!ctx) return;
 
     const dpr = window.devicePixelRatio || 1;
-    const cw = container.clientWidth;
-    const ch = container.clientHeight;
+    // For images, use the rendered image size so the canvas matches exactly;
+    // for video, fall back to the container dimensions.
+    const cw = (isImage && renderedImageSize) ? renderedImageSize.w : container.clientWidth;
+    const ch = (isImage && renderedImageSize) ? renderedImageSize.h : container.clientHeight;
     canvas.width = cw * dpr;
     canvas.height = ch * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1594,7 +1597,7 @@ export function ReviewViewer({
         }
       }
     }
-  }, [annotations, currentPath, isDrawing, drawingTool, drawingColor, strokeWidth, viewingAnnotations, commentMarker, comments, selectedComment, showAnnotations]);
+  }, [annotations, currentPath, isDrawing, drawingTool, drawingColor, strokeWidth, viewingAnnotations, commentMarker, comments, selectedComment, showAnnotations, isImage, renderedImageSize]);
 
   const intentionalPlayRef = useRef(false);
 

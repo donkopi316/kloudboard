@@ -31,6 +31,7 @@ interface UserPresenceInfo {
   user_id: string;
   timezone?: string;
   online_at?: string;
+  availability?: Record<string, { enabled: boolean; start: string; end: string }>;
 }
 
 interface RoomHeaderProps {
@@ -57,6 +58,7 @@ export function RoomHeader({
   globalCan = () => true,
 }: RoomHeaderProps) {
   const [infoModalOpen, setInfoModalOpen] = useState(false);
+  const [infoModalTab, setInfoModalTab] = useState<"about" | "members" | "permissions">("about");
   const [starred, setStarred] = useState(false);
   const [starLoading, setStarLoading] = useState(false);
   const supabase = createClient();
@@ -174,7 +176,7 @@ export function RoomHeader({
       <div className="flex items-center gap-3 flex-1 min-w-0">
         {isDM && otherUser ? (
           <button
-            onClick={() => setInfoModalOpen(true)}
+            onClick={() => { setInfoModalTab("about"); setInfoModalOpen(true); }}
             className="flex items-center gap-3 min-w-0 -ml-1.5 pl-1.5 pr-3 py-1 rounded-lg hover:bg-gray-100 transition-colors group/profile cursor-pointer"
           >
             <div className="relative">
@@ -235,7 +237,7 @@ export function RoomHeader({
             variant="ghost"
             size="sm"
             className="gap-2"
-            onClick={() => setInfoModalOpen(true)}
+            onClick={() => { setInfoModalTab("members"); setInfoModalOpen(true); }}
           >
             <Users className="h-4 w-4" />
             <span className="text-sm">{channel.members?.length || 0}</span>
@@ -250,7 +252,7 @@ export function RoomHeader({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuItem onClick={() => setInfoModalOpen(true)}>
+            <DropdownMenuItem onClick={() => { setInfoModalTab("about"); setInfoModalOpen(true); }}>
               <Settings className="h-4 w-4 mr-2" />
               Channel Settings
             </DropdownMenuItem>
@@ -278,6 +280,7 @@ export function RoomHeader({
         isOnline={isOnline}
         getUserPresence={getUserPresence}
         globalCan={globalCan}
+        initialTab={infoModalTab}
       />
     </div>
   );

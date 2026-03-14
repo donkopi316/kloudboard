@@ -124,11 +124,12 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Prepare async side-effects so they run in parallel
+    // Roadmap items added by admins are not user feedback — skip notifications
+    const isRoadmapItem = category === "roadmap";
     const sideEffects: Promise<unknown>[] = [];
 
-    // 2. Send to Discord
-    if (DISCORD_WEBHOOK_URL) {
+    // 2. Send to Discord (fire-and-forget)
+    if (DISCORD_WEBHOOK_URL && !isRoadmapItem) {
       const fields: { name: string; value: string; inline?: boolean }[] = [
         { name: "Message", value: message.trim() },
       ];
@@ -160,8 +161,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 3. Create GitHub Issue
-    if (GITHUB_TOKEN && GITHUB_REPO) {
+    // 3. Create GitHub Issue (fire-and-forget)
+    if (GITHUB_TOKEN && GITHUB_REPO && !isRoadmapItem) {
       const issueTitle = title?.trim() || message.trim().slice(0, 80);
       const issueBody = [
         message.trim(),

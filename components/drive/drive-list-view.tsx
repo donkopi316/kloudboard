@@ -61,7 +61,9 @@ export function DriveListView({
 }: DriveListViewProps) {
   const [dragOverRowId, setDragOverRowId] = useState<string | null>(null);
   const [draggingRowId, setDraggingRowId] = useState<string | null>(null);
+  const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const dragLeaveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const triggerRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
   return (
     <div className="rounded-lg border border-[#E4E7EB]">
@@ -98,8 +100,9 @@ export function DriveListView({
                 dragOverRowId === file.id && file.type === "folder" && "bg-primary/[0.06] ring-1 ring-inset ring-primary/30",
                 draggingRowId === file.id && "opacity-30"
               )}
-              onClick={() => (file.type === "file" || file.type === "doc") && onPreviewFile(file)}
-              onDoubleClick={() => file.type === "folder" && onOpenFolder(file)}
+              onClick={() => onSelectItem(file.id)}
+              onDoubleClick={() => file.type === "folder" ? onOpenFolder(file) : onPreviewFile(file)}
+              onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); triggerRefs.current.get(file.id)?.click(); }}
               draggable
               onDragStart={(e) => {
                 e.dataTransfer.setData("text/plain", file.id);
@@ -200,12 +203,13 @@ export function DriveListView({
                 {formatFileSize(file.size)}
               </td>
               <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
-                <DropdownMenu>
+                <DropdownMenu open={menuOpenId === file.id} onOpenChange={(open) => setMenuOpenId(open ? file.id : null)}>
                   <DropdownMenuTrigger asChild>
                     <Button
+                      ref={(el) => { if (el) triggerRefs.current.set(file.id, el); }}
                       variant="ghost"
                       size="icon"
-                      className="h-6 w-6 opacity-0 group-hover:opacity-100"
+                      className={cn("h-6 w-6", menuOpenId === file.id ? "opacity-100" : "opacity-0 group-hover:opacity-100")}
                     >
                       <MoreVertical className="h-3 w-3" />
                     </Button>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
+import { apiFetch } from "@/lib/api-client";
 import { useStorageQuota } from "@/hooks/use-storage-quota";
 import { WorkspaceUsagePopover, type WorkspaceUsage } from "@/components/dashboard/workspace-usage-popover";
 import { FREE_WORKSPACE_SEAT_LIMIT } from "@/components/team/invite-member-dialog";
@@ -25,8 +26,21 @@ export function WorkspaceUsageButton() {
 
   const { quota: storageQuota } = useStorageQuota(projectId);
 
-  const { data: accountMembers } = useAccountMembers();
-  const seatCount = accountMembers?.totals.members ?? 0;
+  const [seatCount, setSeatCount] = useState(1);
+  useEffect(() => {
+    if (!projectId) return;
+    let cancelled = false;
+    apiFetch(`/api/projects/${projectId}/team`, { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : { members: [] }))
+      .then((data) => {
+        if (cancelled) return;
+        const members = data?.data?.members ?? data?.members ?? [];
+        // The team endpoint already includes the owner in the members list
+        setSeatCount(Array.isArray(members) ? members.length : 1);
+      })
+      .catch(() => { });
+    return () => { cancelled = true; };
+  }, [projectId]);
 
   const usage: WorkspaceUsage = useMemo(() => {
     // TODO: read from Stripe subscription

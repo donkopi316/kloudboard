@@ -10,7 +10,7 @@ import { MessageList } from "./message-list";
 import { MessageComposer } from "./message-composer";
 import { ThreadPanel } from "./thread-panel";
 import { TypingIndicator } from "./typing-indicator";
-import { CreateTaskFromChatModal } from "./create-task-from-chat-modal";
+import { TaskCreatedConfirmation, type CreatedTaskData } from "./task-created-confirmation";
 import { useTasks } from "@/hooks/use-tasks";
 import { useToast } from "@/hooks/use-toast";
 import { MessageCircle } from "lucide-react";
@@ -48,6 +48,7 @@ interface UserPresenceInfo {
   user_id: string;
   timezone?: string;
   online_at?: string;
+  availability?: Record<string, { enabled: boolean; start: string; end: string }>;
 }
 
 interface RoomViewProps {
@@ -80,7 +81,8 @@ export function RoomView({
   const [loading, setLoading] = useState(false);
   const [sendingCount, setSendingCount] = useState(0);
   const [threadMessage, setThreadMessage] = useState<ChannelMessageWithUser | null>(null);
-  const [createTaskMessage, setCreateTaskMessage] = useState<ChannelMessageWithUser | null>(null);
+  const [creatingTaskForMessageId, setCreatingTaskForMessageId] = useState<string | null>(null);
+  const [confirmedTask, setConfirmedTask] = useState<CreatedTaskData | null>(null);
   const [typingUsers, setTypingUsers] = useState<Array<{ name: string; id: string }>>([]);
   const typingTimeoutRef = useRef<Map<string, NodeJS.Timeout>>(new Map());
   const realtimeChannelRef = useRef<any>(null);
@@ -94,10 +96,79 @@ export function RoomView({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const lastReadAtRef = useRef<string | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const loadMessagesInFlightRef = useRef(false);
   const [isAtBottom, setIsAtBottom] = useState(true);
   const [newMessageCount, setNewMessageCount] = useState(0);
-  const { addTask } = useTasks(userId);
-  const loadMessagesInFlightRef = useRef(false);
+  const { addTask, editTask } = useTasks(userId);
+
+  const handleCreateTaskFromMessage = useCallback(async (msg: ChannelMessageWithUser) => {
+    if (creatingTaskForMessageId) return; // prevent double-clicks
+    setCreatingTaskForMessageId(msg.id);
+
+    // Gather surrounding context (5 before + 5 after)
+    const idx = messages.findIndex((m) => m.id === msg.id);
+    const start = Math.max(0, idx === -1 ? 0 : idx - 5);
+    const end = Math.min(messages.length, idx === -1 ? messages.length : idx + 6);
+    const contextMessages = messages.slice(start, end);
+
+    try {
+      const response = await fetch("/api/parse-chat-task", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: msg.content,
+          sender_id: msg.user_id,
+          context: contextMessages.map((m) => ({
+            content: m.content,
+            user_name: m.user_name,
+            created_at: m.created_at,
+          })),
+          team_members: teamMembers.map((m) => ({
+            id: m.user_id,
+            name: m.full_name || m.email?.split("@")[0],
+          })),
+        }),
+      });
+
+      const data = await response.json();
+      if (data.error && !data.title) throw new Error(data.error);
+
+      const title = data.title || msg.content.slice(0, 80) || "New task";
+      const deadline = data.deadline || undefined;
+      const assigneeId = data.assigned_to;
+      const assigneeMember = assigneeId
+        ? teamMembers.find((m) => m.user_id === assigneeId)
+        : undefined;
+
+      const assigneeInfo = assigneeMember
+        ? {
+          id: assigneeMember.user_id,
+          name: assigneeMember.full_name || assigneeMember.email?.split("@")[0] || "User",
+          avatar: assigneeMember.avatar_url,
+        }
+        : undefined;
+
+      const taskId = addTask(title, deadline, assigneeInfo);
+
+      setConfirmedTask({
+        taskId,
+        title,
+        description: data.description || undefined,
+        deadline,
+        assigneeId: assigneeInfo?.id,
+        assigneeName: assigneeInfo?.name,
+        assigneeAvatar: assigneeInfo?.avatar,
+      });
+    } catch {
+      toast({
+        title: "Could not create task",
+        description: "Something went wrong. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setCreatingTaskForMessageId(null);
+    }
+  }, [creatingTaskForMessageId, messages, teamMembers, addTask, toast]);
 
   const globalCanForChannel = useCallback(
     (key: ChannelPermissionKey) => can(key),
@@ -839,7 +910,8 @@ export function RoomView({
               onEditMessage={handleEditMessage}
               onDeleteMessage={handleDeleteMessage}
               onReplyInThread={(message: ChannelMessageWithUser) => setThreadMessage(message)}
-              onCreateTask={(msg: ChannelMessageWithUser) => setCreateTaskMessage(msg)}
+              onCreateTask={handleCreateTaskFromMessage}
+              creatingTaskForMessageId={creatingTaskForMessageId}
               onCardClick={handleCardClick}
               messagesEndRef={messagesEndRef}
               isOnline={isOnline}
@@ -899,19 +971,13 @@ export function RoomView({
         />
       )}
 
-      {createTaskMessage && (
-        <CreateTaskFromChatModal
-          open={!!createTaskMessage}
-          onOpenChange={(open) => { if (!open) setCreateTaskMessage(null); }}
-          message={createTaskMessage}
-          contextMessages={messages}
-          teamMembers={teamMembers}
-          projectId={projectId}
-          onTaskCreated={(title, deadline, assignedTo) => {
-            addTask(title, deadline, assignedTo);
-          }}
-        />
-      )}
+      <TaskCreatedConfirmation
+        open={!!confirmedTask}
+        onOpenChange={(open) => { if (!open) setConfirmedTask(null); }}
+        task={confirmedTask}
+        teamMembers={teamMembers}
+        onUpdate={editTask}
+      />
     </div>
   );
 }

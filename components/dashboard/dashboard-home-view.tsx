@@ -5,19 +5,26 @@ import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   AlertCircle,
-  Calendar,
   Inbox,
   Clock,
   CheckSquare,
   Eye,
   MessageSquare,
   LayoutGrid,
-  ChevronDown,
   AlertTriangle,
   ArrowUpRight,
   ArrowDownRight,
+  ArrowRight,
   BarChart3,
-  ChevronRight,
+  Users,
+  Heart,
+  DollarSign,
+  Plus,
+  Settings,
+  Calendar,
+  Zap,
+  Target,
+  TrendingUp,
 } from "lucide-react";
 import {
   XAxis,
@@ -34,10 +41,17 @@ import { apiFetch } from "@/lib/api-client";
 import { MyTasksWidget } from "@/components/tasks/my-tasks-widget";
 import { useTasks } from "@/hooks/use-tasks";
 import type { TaskListMember } from "@/components/tasks/task-list";
+import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
-import { AvatarImage } from "@/components/ui/avatar-image";
-import { type PlatformStat, PLATFORM_COLORS, PLATFORM_LABELS } from "@/components/dashboard/platform-analytics-chart";
-import { SocialPlatform } from "@/lib/types/social.types";
+import { PlatformAnalyticsChart, PLATFORM_COLORS, PLATFORM_LABELS, type PlatformStat, type ChartMetric, type TimePeriod, TIME_PERIOD_CONFIG, METRIC_LABELS } from "@/components/dashboard/platform-analytics-chart";
+import { SocialPlatform, SocialConnection, SocialChannelStats, PLATFORM_CONFIGS, formatNumber, formatRevenue, ALL_PLATFORMS } from "@/lib/types/social.types";
+import { FinancialOverviewSection } from "@/components/dashboard/financial-overview-section";
+import { useEconomyData } from "@/hooks/use-economy-data";
 
 const VideoDetailModal = dynamic(() => import("@/components/videos/video-detail-modal").then((m) => m.VideoDetailModal), { ssr: false });
 
@@ -81,290 +95,20 @@ interface DashboardHomeViewProps {
   kanbanVideos: KanbanVideo[];
   completedVideos: KanbanVideo[];
   kanbanLoading: boolean;
+  inboxItems: InboxItem[];
   onInboxItemClick: (item: InboxItem) => void;
+  dismissedInboxIds: Set<string>;
   onRefresh?: () => void;
   // Platform analytics
   chartStats?: PlatformStat[];
   connectedPlatforms?: SocialPlatform[];
   socialLoading?: boolean;
   hasAdminView?: boolean;
-}
-
-/** Simple analytics preview for the dashboard — shows the chart + "View all" link */
-function AnalyticsPreviewCard({
-  stats,
-  connectedPlatforms,
-  loading,
-}: {
-  stats: PlatformStat[];
-  connectedPlatforms: SocialPlatform[];
-  loading: boolean;
-}) {
-  const router = useRouter();
-
-  // Build chart data from historical stats.
-  // The backend stores monthly rows (period_start set) and snapshot rows (period_start null).
-  // We bucket by month and only show months that have real data — no fabricated growth.
-  const { chartData, headlineValue, percentChange, platforms } = useMemo(() => {
-    if (!stats.length || !connectedPlatforms.length) {
-      return { chartData: [], headlineValue: 0, percentChange: null, platforms: connectedPlatforms };
-    }
-
-    const now = new Date();
-    const yearAgo = new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000);
-
-    // Separate historical rows (period_start set) from snapshots
-    const historical = stats.filter(
-      (s) => connectedPlatforms.includes(s.platform) && s.period_start && new Date(s.period_start) >= yearAgo
-    );
-
-    // Bucket by month — keep highest value per platform per month
-    const buckets: Record<string, Record<string, number>> = {};
-    historical.forEach((s) => {
-      const d = new Date(s.period_start!);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-      if (!buckets[key]) buckets[key] = {};
-      const val = s.subscribers_count || 0;
-      if (!buckets[key][s.platform] || val > buckets[key][s.platform]) {
-        buckets[key][s.platform] = val;
-      }
-    });
-
-    const sortedKeys = Object.keys(buckets).sort();
-    const hasHistory = sortedKeys.length >= 1;
-
-    // Generate full range from first data point (or 12 months ago) to now
-    let monthKeys: string[] = [];
-    if (hasHistory) {
-      const firstKey = sortedKeys[0];
-      const [fy, fm] = firstKey.split("-").map(Number);
-      const start = new Date(fy, fm - 1, 1);
-      const cursor = new Date(start);
-      while (cursor <= now) {
-        monthKeys.push(`${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}`);
-        cursor.setMonth(cursor.getMonth() + 1);
-      }
-    }
-
-    // Build chart points — interpolate nulls between known values for smooth lines
-    const data = monthKeys.map((key) => {
-      const [year, month] = key.split("-");
-      const d = new Date(parseInt(year), parseInt(month) - 1);
-      const label = d.toLocaleDateString("en-US", { month: "short" });
-      const point: Record<string, any> = { date: label };
-      connectedPlatforms.forEach((p) => {
-        point[p] = buckets[key]?.[p] ?? null;
-      });
-      return point;
-    });
-
-    // Headline: latest known value per platform
-    let latestSum = 0;
-    let earliestSum = 0;
-    connectedPlatforms.forEach((p) => {
-      // Latest: scan from end
-      for (let i = data.length - 1; i >= 0; i--) {
-        if (data[i][p] != null) { latestSum += data[i][p]; break; }
-      }
-      // Earliest: scan from start
-      for (let i = 0; i < data.length; i++) {
-        if (data[i][p] != null) { earliestSum += data[i][p]; break; }
-      }
-    });
-
-    // Also check all stats (including snapshots) for headline if no historical
-    if (latestSum === 0) {
-      connectedPlatforms.forEach((p) => {
-        let best = 0;
-        stats.filter((s) => s.platform === p).forEach((s) => {
-          const val = s.subscribers_count || 0;
-          if (val > best) best = val;
-        });
-        latestSum += best;
-      });
-    }
-
-    const pct = earliestSum > 0 && earliestSum !== latestSum
-      ? ((latestSum - earliestSum) / earliestSum) * 100
-      : null;
-
-    return { chartData: data, headlineValue: latestSum, percentChange: pct, platforms: connectedPlatforms };
-  }, [stats, connectedPlatforms]);
-
-  const formatValue = (value: number) => {
-    if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`;
-    if (value >= 1000) return `${(value / 1000).toFixed(1)}K`;
-    return value.toLocaleString();
-  };
-
-  if (loading) {
-    return (
-      <div className="basis-1/2 min-h-0 bg-white rounded-xl shadow-sm border border-gray-200 flex items-center justify-center">
-        <div className="space-y-3 w-full px-6">
-          <div className="h-6 bg-gray-100 rounded animate-pulse w-1/3" />
-          <div className="h-[180px] bg-gray-100 rounded animate-pulse" />
-        </div>
-      </div>
-    );
-  }
-
-  if (!connectedPlatforms.length) {
-    return (
-      <div className="basis-1/2 min-h-0 bg-white rounded-xl shadow-sm border border-gray-200 flex flex-col items-center justify-center px-4">
-        <div className="h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center mb-2">
-          <BarChart3 className="h-5 w-5 text-gray-400" />
-        </div>
-        <p className="text-sm font-medium text-gray-900 mb-0.5">No channels connected</p>
-        <p className="text-xs text-gray-500 text-center mb-3">Connect your social accounts to see analytics here.</p>
-        <button
-          onClick={() => router.push("/analytics")}
-          className="text-xs font-medium text-[#2563EB] hover:underline"
-        >
-          Go to Analytics
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="basis-1/2 min-h-0 bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex flex-col">
-      {/* Header */}
-      <div className="flex items-center px-4 py-2.5 border-b border-gray-100 shrink-0">
-        <div className="flex items-center gap-2">
-          <BarChart3 className="h-3.5 w-3.5 text-gray-500" />
-          <h3 className="text-[11px] font-semibold">Channel Analytics</h3>
-        </div>
-      </div>
-
-      {/* Headline + legend */}
-      <div className="px-4 pt-3 pb-1">
-        <div className="flex items-baseline gap-2">
-          <span className="text-2xl font-semibold text-gray-900 tracking-tight">
-            {chartData.length > 0 ? formatValue(headlineValue) : "-"}
-          </span>
-          <span className="text-[10px] text-gray-400 font-medium">Followers</span>
-          {percentChange !== null && (
-            <span className={`inline-flex items-center gap-0.5 text-[10px] font-medium px-1 py-0.5 rounded ${percentChange >= 0 ? "text-emerald-700 bg-emerald-50" : "text-red-700 bg-red-50"
-              }`}>
-              {percentChange >= 0 ? <ArrowUpRight size={10} /> : <ArrowDownRight size={10} />}
-              {Math.abs(percentChange).toFixed(1)}%
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-3 mt-1.5">
-          {platforms.map((platform) => (
-            <div key={platform} className="flex items-center gap-1.5 text-[10px] text-gray-500">
-              <span
-                className="h-1.5 w-1.5 rounded-full shrink-0"
-                style={{ backgroundColor: PLATFORM_COLORS[platform] }}
-              />
-              {PLATFORM_LABELS[platform]}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Chart */}
-      <div className="flex-1 min-h-0 px-2 pb-0">
-        {chartData.length === 0 ? (
-          <div className="h-full flex items-center justify-center">
-            <p className="text-xs text-gray-400">No data yet</p>
-          </div>
-        ) : (
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={chartData} margin={{ top: 4, right: 16, left: -20, bottom: 0 }}>
-              <defs>
-                {platforms.map((platform) => (
-                  <linearGradient key={`g-${platform}`} id={`preview-gradient-${platform}`} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor={PLATFORM_COLORS[platform]} stopOpacity={0.15} />
-                    <stop offset="95%" stopColor={PLATFORM_COLORS[platform]} stopOpacity={0} />
-                  </linearGradient>
-                ))}
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f4f4f5" vertical={false} />
-              <XAxis
-                dataKey="date"
-                tick={{ fontSize: 10, fill: "#a1a1aa" }}
-                tickLine={false}
-                axisLine={false}
-                dy={4}
-                interval={chartData.length > 8 ? Math.floor(chartData.length / 5) : 0}
-              />
-              <YAxis
-                domain={[0, (dataMax: number) => {
-                  const padded = dataMax * 1.1;
-                  if (padded >= 1000000) return Math.ceil(padded / 100000) * 100000;
-                  if (padded >= 1000) return Math.ceil(padded / 1000) * 1000;
-                  return Math.max(10, Math.ceil(padded));
-                }]}
-                tickFormatter={(v: number) => {
-                  if (v >= 1000000) return `${(v / 1000000).toFixed(1)}M`;
-                  if (v >= 1000) return `${(v / 1000).toFixed(0)}K`;
-                  return `${v}`;
-                }}
-                tick={{ fontSize: 10, fill: "#a1a1aa" }}
-                tickLine={false}
-                axisLine={false}
-                width={40}
-              />
-              <RechartsTooltip
-                content={({ active, payload, label }: any) => {
-                  if (!active || !payload?.length) return null;
-                  const entries = payload.filter((e: any) => e.value !== null);
-                  return (
-                    <div className="bg-white border border-gray-200 rounded-lg shadow-lg p-2 min-w-[140px]">
-                      <p className="text-[10px] font-medium text-gray-500 mb-1">{label}</p>
-                      {entries.map((entry: any, i: number) => (
-                        <div key={i} className="flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-1.5">
-                            <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: entry.color }} />
-                            <span className="text-[10px] text-gray-600">{PLATFORM_LABELS[entry.dataKey as SocialPlatform]}</span>
-                          </div>
-                          <span className="text-[10px] font-semibold text-gray-900">{formatValue(entry.value)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  );
-                }}
-              />
-              {platforms.map((platform) => (
-                <Area
-                  key={platform}
-                  type="monotone"
-                  dataKey={platform}
-                  stroke={PLATFORM_COLORS[platform]}
-                  strokeWidth={1.5}
-                  fill={`url(#preview-gradient-${platform})`}
-                  connectNulls
-                />
-              ))}
-            </AreaChart>
-          </ResponsiveContainer>
-        )}
-      </div>
-
-      {/* Footer — View All */}
-      <button
-        onClick={() => router.push("/analytics")}
-        className="shrink-0 flex items-center justify-center gap-1.5 px-4 py-2.5 border-t border-gray-100 text-xs font-medium text-gray-500 hover:text-gray-900 hover:bg-gray-50 transition-colors"
-      >
-        View All
-        <ChevronRight className="h-3.5 w-3.5" />
-      </button>
-    </div>
-  );
-}
-
-function timeInStatus(updatedAt?: string): string {
-  if (!updatedAt) return "";
-  const diff = Date.now() - new Date(updatedAt).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 60) return `${mins}m`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h`;
-  const days = Math.floor(hrs / 24);
-  if (days < 30) return `${days}d`;
-  return `${Math.floor(days / 30)}mo`;
+  // Full analytics data
+  connections?: SocialConnection[];
+  stats?: Record<string, SocialChannelStats>;
+  allHistoricalStats?: SocialChannelStats[];
+  onConnectPlatform?: () => void;
 }
 
 export function DashboardHomeView({
@@ -373,18 +117,41 @@ export function DashboardHomeView({
   kanbanVideos,
   completedVideos,
   kanbanLoading,
+  inboxItems,
   onInboxItemClick,
+  dismissedInboxIds,
   onRefresh,
   chartStats = [],
   connectedPlatforms = [],
   socialLoading = false,
   hasAdminView = false,
+  connections = [],
+  stats = {},
+  allHistoricalStats = [],
+  onConnectPlatform,
 }: DashboardHomeViewProps) {
   const router = useRouter();
   const { tasks, addTask, toggleTask, deleteTask, editTask } = useTasks(userId ?? "");
   const [members, setMembers] = useState<TaskListMember[]>([]);
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
-  const [dismissedInboxIds, setDismissedInboxIds] = useState<Set<string>>(() => new Set());
+
+  // Economy data for financial overview
+  const {
+    income: economyIncome,
+    expenses: economyExpenses,
+    loading: economyLoading,
+  } = useEconomyData(projectId, userId);
+
+  // Analytics state
+  const [activeMetric, setActiveMetric] = useState<ChartMetric>("followers");
+  const [activeTimePeriod, setActiveTimePeriod] = useState<TimePeriod>("12m");
+  const [selectedPlatformsForStats, setSelectedPlatformsForStats] = useState<SocialPlatform[]>([]);
+
+  useEffect(() => {
+    if (selectedPlatformsForStats.length === 0 && connectedPlatforms.length > 0) {
+      setSelectedPlatformsForStats([...connectedPlatforms]);
+    }
+  }, [connectedPlatforms, selectedPlatformsForStats.length]);
 
   useEffect(() => {
     if (!projectId) return;
@@ -408,34 +175,70 @@ export function DashboardHomeView({
     return () => { cancelled = true; };
   }, [projectId]);
 
-  // Filter cards assigned to current user; if none are assigned, fall back to all cards
+  // Filter cards assigned to current user (for future "My cards" views)
   const myCards = useMemo(() => {
     if (!userId) return kanbanVideos;
-    const assigned = kanbanVideos.filter((v) =>
+    return kanbanVideos.filter((v) =>
       v.assignees?.some((a) => a.user_id === userId),
     );
-    return assigned.length > 0 ? assigned : kanbanVideos;
   }, [kanbanVideos, userId]);
 
-  // Completed cards this month assigned to current user
+  // Project-wide cards for summary widgets — same scope as Inbox so numbers match
+  const summaryCards = kanbanVideos;
+  const summaryCompletedThisMonth = useMemo(() => {
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+    return completedVideos.filter((v) => {
+      const d = new Date((v as any).completed_at || (v as any).updated_at);
+      return d >= monthStart && d <= monthEnd;
+    });
+  }, [completedVideos]);
+  const summaryRecentCompletions = useMemo(() => {
+    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    return completedVideos
+      .filter((v) => {
+        const d = new Date((v as any).completed_at || (v as any).updated_at);
+        return d >= weekAgo;
+      })
+      .slice(0, 5);
+  }, [completedVideos]);
+  const summaryOverdueCount = useMemo(() => {
+    const now = new Date();
+    return summaryCards.filter((v) => v.due_date && new Date(v.due_date) < now).length;
+  }, [summaryCards]);
+  const summaryProgressPercent = useMemo(() => {
+    const total = summaryCards.length + summaryCompletedThisMonth.length;
+    if (total === 0) return 0;
+    return Math.round((summaryCompletedThisMonth.length / total) * 100);
+  }, [summaryCards.length, summaryCompletedThisMonth.length]);
+  const summaryUpcomingCards = useMemo(() => {
+    const now = new Date();
+    const weekFromNow = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+    return summaryCards
+      .filter((v) => v.due_date && new Date(v.due_date) >= now && new Date(v.due_date) <= weekFromNow)
+      .sort((a, b) => new Date(a.due_date!).getTime() - new Date(b.due_date!).getTime());
+  }, [summaryCards]);
+  const summaryHighPriorityCards = useMemo(
+    () => summaryCards.filter((v) => v.priority === "high" || v.priority === "urgent"),
+    [summaryCards],
+  );
+
+  // Completed cards this month (user-scoped for other uses)
   const completedThisMonth = useMemo(() => {
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
     const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
-
     const userCompleted = userId
-      ? completedVideos.filter((v) =>
-        v.assignees?.some((a) => a.user_id === userId),
-      )
+      ? completedVideos.filter((v) => v.assignees?.some((a) => a.user_id === userId))
       : completedVideos;
-
     return userCompleted.filter((v) => {
       const d = new Date((v as any).completed_at || (v as any).updated_at);
       return d >= monthStart && d <= monthEnd;
     });
   }, [completedVideos, userId]);
 
-  // Overdue count: active assigned cards past due_date
+  // Overdue count
   const overdueCount = useMemo(() => {
     const now = new Date();
     return myCards.filter((v) => v.due_date && new Date(v.due_date) < now).length;
@@ -444,82 +247,94 @@ export function DashboardHomeView({
   // Active tasks count
   const activeTaskCount = useMemo(() => tasks.filter((t) => !t.completed).length, [tasks]);
 
-  // Build Inbox items directly from the same cards shown in My Cards (or all cards if none assigned).
-  const inboxItems: InboxItem[] = useMemo(() => {
-    const items: InboxItem[] = [];
-    const now = new Date();
-    const threeDaysFromNow = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
-    const sourceVideos = myCards.length > 0 ? myCards : kanbanVideos;
-
-    sourceVideos.forEach((video) => {
-      if ((video as any).is_archived || (video as any).is_completed) return;
-
-      if (video.due_date) {
-        const dueDate = new Date(video.due_date);
-        if (dueDate < now) {
-          items.push({
-            id: `overdue-${video.id}`,
-            type: "overdue",
-            title: video.title,
-            subtitle: `Overdue by ${Math.ceil((now.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24))} days`,
-            videoId: video.id,
-            priority: 1,
-          });
-        } else if (dueDate <= threeDaysFromNow) {
-          items.push({
-            id: `due-soon-${video.id}`,
-            type: "due_soon",
-            title: video.title,
-            subtitle: `Due ${dueDate.toLocaleDateString("en-US", {
-              weekday: "short",
-              month: "short",
-              day: "numeric",
-            })}`,
-            videoId: video.id,
-            priority: 2,
-          });
-        }
-      }
-
-      if (video.checklist_stats && video.checklist_stats.total > 0) {
-        const incomplete = video.checklist_stats.total - video.checklist_stats.completed;
-        if (incomplete > 0) {
-          items.push({
-            id: `checklist-${video.id}`,
-            type: "incomplete_checklist",
-            title: video.title,
-            subtitle: `${incomplete} of ${video.checklist_stats.total} tasks remaining`,
-            videoId: video.id,
-            priority: 3,
-          });
-        }
-      }
-
-      if (video.status?.toLowerCase().includes("review")) {
-        items.push({
-          id: `review-${video.id}`,
-          type: "needs_review",
-          title: video.title,
-          subtitle: "Waiting for review",
-          videoId: video.id,
-          priority: 4,
-        });
-      }
-    });
-
-    return items.sort((a, b) => a.priority - b.priority);
-  }, [myCards, kanbanVideos]);
-
-  // Visible inbox items (not dismissed)
+  // Visible inbox items
   const visibleInboxItems = useMemo(
-    () => inboxItems.filter((item) => !dismissedInboxIds.has(item.id)),
+    () => (inboxItems ?? []).filter((item) => !dismissedInboxIds.has(item.id)),
     [inboxItems, dismissedInboxIds],
   );
 
-  const [showCompleted, setShowCompleted] = useState(false);
+  // Platform analytics KPI data
+  const filteredConnectionsForStats = connections.filter((c) =>
+    selectedPlatformsForStats.includes(c.platform as SocialPlatform)
+  );
 
-  // Upcoming deadlines (next 7 days)
-  const upcomingDeadlines = useMemo(() => {
+  const platformKpiData = useMemo(() => {
+    const metrics: { key: ChartMetric; icon: React.ReactNode; getValue: (stat: SocialChannelStats) => number; format: (v: number) => string }[] = [
+      { key: "followers", icon: <Users size={14} />, getValue: (s) => s.subscribers_count || 0, format: formatNumber },
+      { key: "views", icon: <Eye size={14} />, getValue: (s) => s.total_views || 0, format: formatNumber },
+      { key: "engagements", icon: <Heart size={14} />, getValue: (s) => s.likes_count || 0, format: formatNumber },
+      { key: "watch_hours", icon: <Clock size={14} />, getValue: (s) => s.total_watch_hours || 0, format: formatNumber },
+      { key: "revenue", icon: <DollarSign size={14} />, getValue: (s) => s.estimated_revenue || 0, format: (v) => formatRevenue(v) },
+    ];
+
+    const periodDays = TIME_PERIOD_CONFIG[activeTimePeriod]?.days || 365;
+    const now = new Date();
+    const periodStart = new Date(now.getTime() - periodDays * 24 * 60 * 60 * 1000);
+    const prevPeriodStart = new Date(periodStart.getTime() - periodDays * 24 * 60 * 60 * 1000);
+
+    const filteredHistorical = allHistoricalStats.filter((s) => {
+      const conn = connections.find((c) => c.id === s.connection_id);
+      return conn && selectedPlatformsForStats.includes(conn.platform as SocialPlatform);
+    });
+
+    return metrics.map(({ key, icon, getValue, format: formatFn }) => {
+      const currentTotal = filteredConnectionsForStats.reduce((acc, connection) => {
+        const stat = stats[connection.id];
+        return acc + (stat ? getValue(stat) : 0);
+      }, 0);
+
+      const prevStats = filteredHistorical.filter((stat) => {
+        const dateStr = stat.period_start ?? stat.fetched_at;
+        if (!dateStr) return false;
+        const d = new Date(dateStr);
+        return d >= prevPeriodStart && d < periodStart;
+      });
+
+      const prevByConnection: Record<string, number> = {};
+      prevStats.forEach((stat) => {
+        const val = getValue(stat);
+        if (!prevByConnection[stat.connection_id] || val > prevByConnection[stat.connection_id]) {
+          prevByConnection[stat.connection_id] = val;
+        }
+      });
+      const prevTotal = Object.values(prevByConnection).reduce((a, b) => a + b, 0);
+
+      const pctChange = prevTotal > 0
+        ? ((currentTotal - prevTotal) / prevTotal) * 100
+        : null;
+
+      return {
+        key,
+        label: METRIC_LABELS[key],
+        icon,
+        value: currentTotal,
+        formattedValue: formatFn(currentTotal),
+        pctChange,
+        isNew: prevTotal === 0 && currentTotal > 0,
+      };
+    });
+  }, [allHistoricalStats, connections, filteredConnectionsForStats, stats, selectedPlatformsForStats, activeTimePeriod]);
+
+  const platformIcons: Record<SocialPlatform, React.ReactNode> = {
+    youtube: <span className="h-4 w-4 text-red-600 flex items-center justify-center text-[11px] font-bold">YT</span>,
+    instagram: <span className="h-4 w-4 text-pink-600 flex items-center justify-center text-[11px] font-bold">IG</span>,
+    tiktok: <span className="h-4 w-4 flex items-center justify-center text-[11px] font-bold">TT</span>,
+    facebook: <span className="h-4 w-4 text-blue-600 flex items-center justify-center text-[11px] font-bold">FB</span>,
+    twitter: <span className="h-4 w-4 flex items-center justify-center text-[11px] font-bold">X</span>,
+  };
+
+  const platformNames: Record<SocialPlatform, string> = {
+    youtube: "YouTube",
+    instagram: "Instagram",
+    tiktok: "TikTok",
+    facebook: "Facebook",
+    twitter: "X (Twitter)",
+  };
+
+  const hasConnections = connections.length > 0;
+
+  // Team member view data (when no analytics access)
+  const upcomingCards = useMemo(() => {
     const now = new Date();
     const weekFromNow = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
     return myCards
@@ -527,260 +342,464 @@ export function DashboardHomeView({
       .sort((a, b) => new Date(a.due_date!).getTime() - new Date(b.due_date!).getTime());
   }, [myCards]);
 
+  const highPriorityCards = useMemo(
+    () => myCards.filter((v) => v.priority === "high" || v.priority === "urgent"),
+    [myCards],
+  );
+
+  const recentCompletions = useMemo(() => {
+    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const userCompleted = userId
+      ? completedVideos.filter((v) => v.assignees?.some((a) => a.user_id === userId))
+      : completedVideos;
+    return userCompleted
+      .filter((v) => {
+        const d = new Date((v as any).completed_at || (v as any).updated_at);
+        return d >= weekAgo;
+      })
+      .slice(0, 5);
+  }, [completedVideos, userId]);
+
+  const progressPercent = useMemo(() => {
+    const total = myCards.length + completedThisMonth.length;
+    if (total === 0) return 0;
+    return Math.round((completedThisMonth.length / total) * 100);
+  }, [myCards.length, completedThisMonth.length]);
 
   return (
-    <div className="flex flex-col gap-3 h-full">
-      {/* Stats row — matches content column widths */}
-      <div className="grid grid-cols-[1fr_360px] gap-3 shrink-0">
-        <div className="grid grid-cols-3 gap-3">
-          <div className="bg-white rounded-xl border border-gray-200 px-3 py-2.5">
-            <div className="flex items-center gap-1.5 mb-1">
-              <LayoutGrid className="h-3 w-3 text-gray-400" />
-              <span className="text-[10px] text-gray-500 font-medium">Active Cards</span>
+    <div className="flex flex-col gap-3 min-h-full">
+      {/* ═══ TOP HALF — Channel Analytics (admin) or Team Focus (member) ═══ */}
+      {!hasAdminView && (
+        <div className="min-h-[380px] flex gap-3">
+          {/* Left — Progress & Priority */}
+          <div className="w-[45%] shrink-0 min-h-0 flex flex-col gap-3">
+            {/* Progress card */}
+            <div className="bg-white rounded-xl border border-gray-200 px-5 py-4">
+              <div className="flex items-center gap-2.5 mb-3">
+                <div className="h-8 w-8 rounded-lg bg-gray-100 flex items-center justify-center">
+                  <Target className="h-4 w-4 text-gray-500" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900">Monthly Progress</h3>
+                  <p className="text-[11px] text-gray-400">{summaryCompletedThisMonth.length} completed this month</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-gray-900 rounded-full transition-all"
+                    style={{ width: `${summaryProgressPercent}%` }}
+                  />
+                </div>
+                <span className="text-xs font-semibold text-gray-700 tabular-nums">{summaryProgressPercent}%</span>
+              </div>
+              <div className="grid grid-cols-3 gap-3 mt-4">
+                <div className="text-center">
+                  <p className="text-lg font-bold text-gray-900">{summaryCards.length}</p>
+                  <p className="text-[10px] text-gray-500">Active</p>
+                </div>
+                <div className="text-center">
+                  <p className="text-lg font-bold text-gray-900">{summaryCompletedThisMonth.length}</p>
+                  <p className="text-[10px] text-gray-500">Done</p>
+                </div>
+                <div className="text-center">
+                  <p className={`text-lg font-bold ${summaryOverdueCount > 0 ? "text-red-600" : "text-gray-900"}`}>{summaryOverdueCount}</p>
+                  <p className="text-[10px] text-gray-500">Overdue</p>
+                </div>
+              </div>
             </div>
-            <p className="text-xl font-bold text-gray-900">{kanbanLoading ? "–" : myCards.length}</p>
+
+            {/* High priority cards */}
+            <div className="flex-1 min-h-0 bg-white rounded-xl border border-gray-200 overflow-hidden flex flex-col">
+              <div className="px-4 py-2.5 border-b border-gray-100 shrink-0 flex items-center gap-2">
+                <Zap className="h-3.5 w-3.5 text-gray-500" />
+                <h3 className="text-xs font-semibold text-gray-900">High Priority</h3>
+                {summaryHighPriorityCards.length > 0 && (
+                  <span className="text-[10px] font-bold text-white bg-red-500 px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
+                    {summaryHighPriorityCards.length}
+                  </span>
+                )}
+              </div>
+              <div className="flex-1 overflow-y-auto min-h-0">
+                {summaryHighPriorityCards.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center h-full py-6 px-4">
+                    <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center mb-2">
+                      <CheckCircle2 className="h-4 w-4 text-gray-400" />
+                    </div>
+                    <p className="text-xs font-medium text-gray-900">No high priority items</p>
+                    <p className="text-[10px] text-gray-400 mt-0.5">You&apos;re all clear</p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-gray-100">
+                    {summaryHighPriorityCards.map((card) => (
+                      <button
+                        key={card.id}
+                        onClick={() => router.push(`/board?video=${card.id}`)}
+                        className="w-full px-4 py-2.5 hover:bg-gray-50 transition-colors text-left flex items-center gap-2.5"
+                      >
+                        <div className={`h-1.5 w-1.5 rounded-full shrink-0 ${card.priority === "urgent" ? "bg-red-500" : "bg-orange-400"}`} />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-medium text-gray-900 truncate">{card.title}</p>
+                          {card.due_date && (
+                            <p className="text-[10px] text-gray-400 mt-0.5">
+                              Due {new Date(card.due_date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                            </p>
+                          )}
+                        </div>
+                        <ArrowRight className="h-3 w-3 text-gray-300 shrink-0" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
-          <div className="bg-white rounded-xl border border-gray-200 px-3 py-2.5">
-            <div className="flex items-center gap-1.5 mb-1">
-              <AlertTriangle className="h-3 w-3 text-gray-400" />
-              <span className="text-[10px] text-gray-500 font-medium">Overdue</span>
+
+          {/* Right — Upcoming deadlines + Recent completions */}
+          <div className="flex-1 min-w-0 flex flex-col gap-3 min-h-0">
+            {/* Upcoming this week */}
+            <div className="flex-1 min-h-0 bg-white rounded-xl border border-gray-200 overflow-hidden flex flex-col">
+              <div className="px-4 py-2.5 border-b border-gray-100 shrink-0 flex items-center gap-2">
+                <Calendar className="h-3.5 w-3.5 text-gray-500" />
+                <h3 className="text-xs font-semibold text-gray-900">Due This Week</h3>
+                {summaryUpcomingCards.length > 0 && (
+                  <span className="text-[10px] font-bold text-white bg-gray-900 px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
+                    {summaryUpcomingCards.length}
+                  </span>
+                )}
+              </div>
+              <div className="flex-1 overflow-y-auto min-h-0">
+                {summaryUpcomingCards.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center h-full py-6 px-4">
+                    <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center mb-2">
+                      <Calendar className="h-4 w-4 text-gray-400" />
+                    </div>
+                    <p className="text-xs font-medium text-gray-900">Nothing due this week</p>
+                    <p className="text-[10px] text-gray-400 mt-0.5">Enjoy the breathing room</p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-gray-100">
+                    {summaryUpcomingCards.map((card) => {
+                      const dueDate = new Date(card.due_date!);
+                      const isToday = dueDate.toDateString() === new Date().toDateString();
+                      const isTomorrow = dueDate.toDateString() === new Date(Date.now() + 86400000).toDateString();
+                      const dateLabel = isToday ? "Today" : isTomorrow ? "Tomorrow" : dueDate.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+                      return (
+                        <button
+                          key={card.id}
+                          onClick={() => router.push(`/board?video=${card.id}`)}
+                          className="w-full px-4 py-2.5 hover:bg-gray-50 transition-colors text-left flex items-center gap-3"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-medium text-gray-900 truncate">{card.title}</p>
+                            <p className={`text-[10px] mt-0.5 ${isToday ? "text-red-500 font-medium" : "text-gray-400"}`}>
+                              {dateLabel}
+                            </p>
+                          </div>
+                          <ArrowRight className="h-3 w-3 text-gray-300 shrink-0" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
-            <p className={`text-xl font-bold ${overdueCount > 0 ? "text-red-600" : "text-gray-900"}`}>
-              {kanbanLoading ? "–" : overdueCount}
+
+            {/* Recently completed */}
+            <div className="flex-1 min-h-0 bg-white rounded-xl border border-gray-200 overflow-hidden flex flex-col">
+              <div className="px-4 py-2.5 border-b border-gray-100 shrink-0 flex items-center gap-2">
+                <TrendingUp className="h-3.5 w-3.5 text-gray-500" />
+                <h3 className="text-xs font-semibold text-gray-900">Recently Completed</h3>
+              </div>
+              <div className="flex-1 overflow-y-auto min-h-0">
+                {summaryRecentCompletions.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center h-full py-6 px-4">
+                    <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center mb-2">
+                      <CheckCircle2 className="h-4 w-4 text-gray-400" />
+                    </div>
+                    <p className="text-xs font-medium text-gray-900">No completions yet</p>
+                    <p className="text-[10px] text-gray-400 mt-0.5">Complete cards to see them here</p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-gray-100">
+                    {summaryRecentCompletions.map((card) => (
+                      <div
+                        key={card.id}
+                        className="px-4 py-2.5 flex items-center gap-2.5"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-medium text-gray-900 truncate">{card.title}</p>
+                          <p className="text-[10px] text-gray-400 mt-0.5">
+                            {new Date((card as any).completed_at || (card as any).updated_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {hasAdminView && (
+        <div className="min-h-[380px] flex gap-3">
+          {/* Left — Chart (narrower) */}
+          <div className="w-[45%] shrink-0">
+            {socialLoading ? (
+              <div className="h-full bg-white rounded-xl shadow-sm border border-gray-200 flex items-center justify-center">
+                <div className="space-y-3 w-full px-6">
+                  <div className="h-6 bg-gray-100 rounded animate-pulse w-1/3" />
+                  <div className="h-[200px] bg-gray-100 rounded animate-pulse" />
+                </div>
+              </div>
+            ) : !hasConnections ? (
+              <div className="h-full bg-white rounded-xl shadow-sm border border-gray-200 flex flex-col items-center justify-center px-6">
+                <div className="h-12 w-12 rounded-full bg-gray-100 flex items-center justify-center mb-3">
+                  <BarChart3 className="h-6 w-6 text-gray-400" />
+                </div>
+                <p className="text-sm font-medium text-gray-900 mb-1">No channels connected</p>
+                <p className="text-xs text-gray-500 text-center mb-4 max-w-xs">
+                  Connect your social accounts to track performance metrics and audience growth.
+                </p>
+                {onConnectPlatform && (
+                  <Button
+                    size="sm"
+                    className="gap-2 bg-gray-900 hover:bg-gray-800 text-white text-xs"
+                    onClick={onConnectPlatform}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Connect Platform
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <div className="h-full">
+                <PlatformAnalyticsChart
+                  stats={chartStats}
+                  allPlatforms={ALL_PLATFORMS}
+                  connectedPlatforms={connectedPlatforms}
+                  onPlatformSelectionChange={setSelectedPlatformsForStats}
+                  onTimePeriodChange={setActiveTimePeriod}
+                  initialMetric={activeMetric}
+                  onMetricChange={setActiveMetric}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Right — KPI cards + Platform Performance (wider, more prominent) */}
+          <div className="flex-1 min-w-0 flex flex-col gap-3 min-h-0">
+            {/* KPI metric cards — 5 across */}
+            {hasConnections && !socialLoading && (
+              <div className="grid grid-cols-5 gap-2 shrink-0">
+                {platformKpiData.map((kpi) => {
+                  const isActive = activeMetric === kpi.key;
+                  const isPositive = kpi.pctChange !== null && kpi.pctChange >= 0;
+                  return (
+                    <button
+                      key={kpi.key}
+                      onClick={() => setActiveMetric(kpi.key)}
+                      className={`bg-white rounded-xl border px-3 py-3 text-left transition-all hover:shadow-sm ${isActive
+                        ? "border-gray-900 ring-1 ring-gray-900/10 shadow-sm"
+                        : "border-gray-200 hover:border-gray-300"
+                        }`}
+                    >
+                      <div className="flex items-center gap-1.5 mb-1.5">
+                        <span className={`text-gray-400 ${isActive ? "text-gray-600" : ""}`}>
+                          {kpi.icon}
+                        </span>
+                        <span className="text-[11px] font-medium text-gray-500">{kpi.label}</span>
+                      </div>
+                      <div className="flex items-end justify-between gap-1">
+                        <span className="text-xl font-bold text-gray-900 leading-none">
+                          {kpi.formattedValue}
+                        </span>
+                        {kpi.pctChange !== null && (
+                          <span className={`text-[10px] font-medium flex items-center gap-0.5 leading-none mb-0.5 ${isPositive ? "text-emerald-600" : "text-red-500"
+                            }`}>
+                            {isPositive ? <ArrowUpRight size={10} /> : <ArrowDownRight size={10} />}
+                            {Math.abs(kpi.pctChange).toFixed(1)}%
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Platform Performance list */}
+            {hasConnections && !socialLoading && (
+              <div className="flex-1 min-h-0 bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex flex-col">
+                <div className="px-5 py-3 border-b border-gray-100 shrink-0 flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <ArrowUpRight size={14} className="text-gray-500" />
+                    <h3 className="text-xs font-semibold text-gray-900">Platform Performance</h3>
+                  </div>
+                  {onConnectPlatform && (
+                    <button
+                      onClick={onConnectPlatform}
+                      className="p-1 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+                    >
+                      <Settings size={14} />
+                    </button>
+                  )}
+                </div>
+                <div className="flex-1 overflow-y-auto min-h-0 divide-y divide-gray-100">
+                  {connections.map((connection) => {
+                    const stat = stats[connection.id];
+                    const platform = connection.platform as SocialPlatform;
+                    return (
+                      <div
+                        key={connection.id}
+                        className="px-5 py-3.5 hover:bg-gray-50 transition-colors flex items-center gap-4"
+                      >
+                        <div className="flex items-center gap-3 min-w-0 w-[180px] shrink-0">
+                          <div className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0" style={{ backgroundColor: `${PLATFORM_COLORS[platform]}12` }}>
+                            <span
+                              className="h-2.5 w-2.5 rounded-full block"
+                              style={{ backgroundColor: PLATFORM_COLORS[platform] }}
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-gray-900 truncate">
+                              {connection.platform_username || platformNames[platform]}
+                            </p>
+                            <p className="text-[11px] text-gray-400">{platformNames[platform]}</p>
+                          </div>
+                        </div>
+                        <div className="flex-1 grid grid-cols-4 gap-4">
+                          <div>
+                            <p className="text-sm font-semibold text-gray-900">{formatNumber(stat?.subscribers_count || 0)}</p>
+                            <p className="text-[10px] text-gray-400">Followers</p>
+                          </div>
+                          <div>
+                            <p className="text-sm font-semibold text-gray-900">{formatNumber(stat?.total_videos || 0)}</p>
+                            <p className="text-[10px] text-gray-400">Contents</p>
+                          </div>
+                          <div>
+                            <p className="text-sm font-semibold text-gray-900">{formatNumber(stat?.total_views || 0)}</p>
+                            <p className="text-[10px] text-gray-400">Views</p>
+                          </div>
+                          <div>
+                            {PLATFORM_CONFIGS[platform]?.revenueIsEstimated ? (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <p className="text-sm font-semibold text-gray-900 cursor-help underline decoration-dotted decoration-gray-300">
+                                    {formatRevenue(stat?.estimated_revenue || 0)}
+                                  </p>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  <p className="text-xs">Estimated (not provided by platform)</p>
+                                </TooltipContent>
+                              </Tooltip>
+                            ) : (
+                              <p className="text-sm font-semibold text-gray-900">
+                                {formatRevenue(stat?.estimated_revenue || 0)}
+                              </p>
+                            )}
+                            <p className="text-[10px] text-gray-400">Revenue</p>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* If no connections or loading, show placeholder */}
+            {(!hasConnections || socialLoading) && (
+              <div className="flex-1 min-h-0 bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex flex-col">
+                <div className="px-5 py-3 border-b border-gray-100 shrink-0 flex items-center gap-2.5">
+                  <ArrowUpRight size={14} className="text-gray-500" />
+                  <h3 className="text-xs font-semibold text-gray-900">Platform Performance</h3>
+                </div>
+                <div className="flex-1 flex flex-col items-center justify-center px-6">
+                  <div className="h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center mb-3">
+                    <TrendingUp className="h-5 w-5 text-gray-300" />
+                  </div>
+                  <p className="text-sm font-medium text-gray-900 mb-1">No platforms yet</p>
+                  <p className="text-xs text-gray-400 text-center max-w-[220px]">
+                    Connect a channel to see follower counts, views, and revenue here.
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ═══ BOTTOM HALF — Stat cards (left) + Inbox & Tasks (right) ═══ */}
+      <div className="min-h-[340px] flex-1 flex gap-3">
+        {/* Left — Stat cards in single container (project-wide to match Inbox) */}
+        <div className="w-[200px] shrink-0 bg-white rounded-xl border border-gray-200 overflow-hidden flex flex-col divide-y divide-gray-100">
+          <div className="px-4 py-3 flex-1 flex flex-col justify-center">
+            <div className="flex items-center gap-2 mb-1">
+              <LayoutGrid className="h-3.5 w-3.5 text-gray-400" />
+              <span className="text-[11px] text-gray-500 font-medium">Active Cards</span>
+            </div>
+            <p className="text-2xl font-bold text-gray-900">{kanbanLoading ? "–" : summaryCards.length}</p>
+          </div>
+          <div className="px-4 py-3 flex-1 flex flex-col justify-center">
+            <div className="flex items-center gap-2 mb-1">
+              <AlertTriangle className="h-3.5 w-3.5 text-gray-400" />
+              <span className="text-[11px] text-gray-500 font-medium">Overdue</span>
+            </div>
+            <p className={`text-2xl font-bold ${summaryOverdueCount > 0 ? "text-red-600" : "text-gray-900"}`}>
+              {kanbanLoading ? "–" : summaryOverdueCount}
             </p>
           </div>
-          <div className="bg-white rounded-xl border border-gray-200 px-3 py-2.5">
-            <div className="flex items-center gap-1.5 mb-1">
-              <CheckCircle2 className="h-3 w-3 text-gray-400" />
-              <span className="text-[10px] text-gray-500 font-medium">Completed</span>
+          <div className="px-4 py-3 flex-1 flex flex-col justify-center">
+            <div className="flex items-center gap-2 mb-1">
+              <CheckCircle2 className="h-3.5 w-3.5 text-gray-400" />
+              <span className="text-[11px] text-gray-500 font-medium">Completed</span>
             </div>
-            <p className="text-xl font-bold text-gray-900">{kanbanLoading ? "–" : completedThisMonth.length}</p>
-            <p className="text-[9px] text-gray-400">this month</p>
+            <p className="text-2xl font-bold text-gray-900">{kanbanLoading ? "–" : summaryCompletedThisMonth.length}</p>
+            <p className="text-[10px] text-gray-400 mt-0.5">this month</p>
+          </div>
+          <div className="px-4 py-3 flex-1 flex flex-col justify-center">
+            <div className="flex items-center gap-2 mb-1">
+              <CheckSquare className="h-3.5 w-3.5 text-gray-400" />
+              <span className="text-[11px] text-gray-500 font-medium">Open Tasks</span>
+            </div>
+            <p className="text-2xl font-bold text-gray-900">{activeTaskCount}</p>
+          </div>
+          <div className="px-4 py-3 flex-1 flex flex-col justify-center">
+            <div className="flex items-center gap-2 mb-1">
+              <Inbox className="h-3.5 w-3.5 text-gray-400" />
+              <span className="text-[11px] text-gray-500 font-medium">Inbox</span>
+            </div>
+            <p className={`text-2xl font-bold ${visibleInboxItems.length > 0 ? "text-[#2563EB]" : "text-gray-900"}`}>
+              {visibleInboxItems.length}
+            </p>
           </div>
         </div>
-        <div className="bg-white rounded-xl border border-gray-200 px-3 py-2.5">
-          <div className="flex items-center gap-1.5 mb-1">
-            <CheckSquare className="h-3 w-3 text-gray-400" />
-            <span className="text-[10px] text-gray-500 font-medium">Open Tasks</span>
-          </div>
-          <p className="text-xl font-bold text-gray-900">{activeTaskCount}</p>
-        </div>
-      </div>
 
-      {/* Main content — two columns */}
-      <div className="grid grid-cols-[1fr_360px] gap-3 flex-1 min-h-0">
-        {/* ── Left column ── */}
-        <div className="flex flex-col gap-3 min-h-0">
-          {/* My Cards — 50% height when analytics visible, full height otherwise */}
-          <div className={`${hasAdminView ? "basis-1/2" : "flex-1"} min-h-0 bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex flex-col`}>
-            <div className="px-3 py-2 border-b border-gray-100 shrink-0">
-              <div className="flex items-center gap-2">
-                <LayoutGrid className="h-3 w-3 text-gray-500" />
-                <h3 className="text-[11px] font-semibold">My Cards</h3>
+        {/* Right — Inbox + My Tasks side by side */}
+        <div className="flex-1 min-w-0 grid grid-cols-2 gap-3 min-h-0">
+          {/* Inbox */}
+          <div className="min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+            <div className="px-4 py-2.5 border-b border-gray-100 shrink-0">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Inbox className="h-3.5 w-3.5 text-gray-500" />
+                  <h3 className="text-xs font-semibold">Inbox</h3>
+                </div>
+                {visibleInboxItems.length > 0 && (
+                  <span className="text-[10px] font-bold text-white bg-[#2563EB] px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
+                    {visibleInboxItems.length}
+                  </span>
+                )}
               </div>
             </div>
             <div className="flex-1 overflow-y-auto min-h-0">
               {kanbanLoading ? (
                 <div className="p-4 space-y-3">
                   {[...Array(3)].map((_, i) => (
-                    <div key={i} className="h-14 bg-gray-100 rounded animate-pulse" />
-                  ))}
-                </div>
-              ) : myCards.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full py-6 px-4">
-                  <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center mb-2">
-                    <CheckCircle2 className="h-4 w-4 text-gray-400" />
-                  </div>
-                  <p className="text-xs font-medium text-gray-900 mb-0.5">No cards assigned</p>
-                  <p className="text-[10px] text-gray-500 text-center">
-                    Board cards assigned to you will appear here
-                  </p>
-                </div>
-              ) : (
-                <div className="divide-y divide-gray-100">
-                  {myCards.map((video) => {
-                    const isOverdue = video.due_date && new Date(video.due_date) < new Date();
-                    const checklistProgress =
-                      video.checklist_stats && video.checklist_stats.total > 0
-                        ? Math.round(
-                          (video.checklist_stats.completed / video.checklist_stats.total) * 100,
-                        )
-                        : null;
-                    const statusDuration = timeInStatus(video.updated_at);
-                    const visibleLabels = (video.labels || []).filter((l) => l.label).slice(0, 3);
-                    const visibleAssignees = (video.assignees || []).filter((a) => a.user).slice(0, 3);
-                    const overflowAssignees = (video.assignees || []).length - 3;
-
-                    return (
-                      <div
-                        key={video.id}
-                        className="px-3 py-2.5 hover:bg-gray-50 cursor-pointer transition-colors"
-                        onClick={() => setSelectedVideoId(video.id)}
-                      >
-                        <div className="flex items-center gap-2">
-                          <p className="text-xs font-medium text-gray-900 truncate flex-1 min-w-0">
-                            {video.title}
-                          </p>
-                          {visibleAssignees.length > 0 && (
-                            <div className="flex -space-x-1.5 shrink-0">
-                              {visibleAssignees.map((a) => (
-                                <AvatarImage
-                                  key={a.user_id}
-                                  src={a.user?.avatar_url}
-                                  alt={a.user?.full_name || a.user?.email || ""}
-                                  fallbackText={a.user?.full_name || a.user?.email?.split("@")[0]}
-                                  size="xs"
-                                  className="h-5 w-5 text-[8px] border-[1.5px] border-white"
-                                />
-                              ))}
-                              {overflowAssignees > 0 && (
-                                <div className="h-5 w-5 rounded-full border-[1.5px] border-white bg-gray-100 flex items-center justify-center">
-                                  <span className="text-[8px] font-medium text-gray-500">+{overflowAssignees}</span>
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                        {video.description && (
-                          <p className="text-[10px] text-gray-500 line-clamp-1 mt-0.5">{video.description}</p>
-                        )}
-                        <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-medium bg-gray-100 text-gray-600">
-                            {video.status}
-                          </span>
-                          {statusDuration && (
-                            <span className="text-[10px] text-gray-400">{statusDuration} in stage</span>
-                          )}
-                          {video.due_date && (
-                            <span
-                              className={`inline-flex items-center gap-1 text-[10px] ${isOverdue ? "text-red-600 font-medium" : "text-gray-500"
-                                }`}
-                            >
-                              <Calendar className="h-3 w-3" />
-                              {isOverdue ? "Overdue · " : ""}
-                              {new Date(video.due_date).toLocaleDateString("en-US", {
-                                month: "short",
-                                day: "numeric",
-                              })}
-                            </span>
-                          )}
-                          {video.priority && video.priority !== "none" && (
-                            <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${video.priority === "urgent" ? "bg-red-50 text-red-600" :
-                                video.priority === "high" ? "bg-orange-50 text-orange-600" :
-                                  video.priority === "medium" ? "bg-yellow-50 text-yellow-700" :
-                                    "bg-gray-50 text-gray-500"
-                              }`}>
-                              {video.priority}
-                            </span>
-                          )}
-                          {video.comment_count && video.comment_count > 0 ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] text-gray-400">
-                              <MessageSquare className="h-3 w-3" />
-                              {video.comment_count}
-                            </span>
-                          ) : null}
-                          {visibleLabels.map((l) => (
-                            <span
-                              key={l.id}
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-600"
-                            >
-                              {l.label!.name}
-                            </span>
-                          ))}
-                        </div>
-                        {checklistProgress !== null && (
-                          <div className="mt-2 flex items-center gap-2">
-                            <CheckSquare className="h-3 w-3 text-gray-400 shrink-0" />
-                            <div className="flex-1 h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                              <div
-                                className="h-full bg-gray-900 rounded-full transition-all"
-                                style={{ width: `${checklistProgress}%` }}
-                              />
-                            </div>
-                            <span className="text-[10px] text-gray-500 shrink-0">
-                              {video.checklist_stats!.completed}/{video.checklist_stats!.total}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-            {completedThisMonth.length > 0 && (
-              <div className="border-t border-gray-100 shrink-0">
-                <button
-                  type="button"
-                  className="w-full px-4 py-2.5 flex items-center gap-2 text-xs text-gray-500 hover:bg-gray-50 transition-colors"
-                  onClick={() => setShowCompleted((prev) => !prev)}
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  <span className="font-medium">Completed ({completedThisMonth.length}) this month</span>
-                  <ChevronDown className={`h-3.5 w-3.5 ml-auto transition-transform ${showCompleted ? "rotate-180" : ""}`} />
-                </button>
-                {showCompleted && (
-                  <div className="max-h-[160px] overflow-y-auto border-t border-gray-50">
-                    <div className="divide-y divide-gray-100">
-                      {completedThisMonth.slice(0, 10).map((video) => (
-                        <div
-                          key={video.id}
-                          className="px-4 py-2.5 hover:bg-gray-50 cursor-pointer transition-colors"
-                          onClick={() => router.push(`/board?video=${video.id}`)}
-                        >
-                          <div className="flex items-center justify-between">
-                            <p className="text-sm font-medium text-gray-900 truncate">
-                              {video.title}
-                            </p>
-                            <p className="text-xs text-gray-500 shrink-0 ml-4">
-                              {new Date(
-                                (video as any).completed_at || (video as any).updated_at,
-                              ).toLocaleDateString("en-US", {
-                                month: "short",
-                                day: "numeric",
-                              })}
-                            </p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Platform Analytics Preview — 50% height */}
-          {hasAdminView && (
-            <AnalyticsPreviewCard
-              stats={chartStats}
-              connectedPlatforms={connectedPlatforms}
-              loading={socialLoading}
-            />
-          )}
-        </div>
-
-        {/* ── Right column ── */}
-        <div className="flex flex-col gap-3 min-h-0">
-          {/* Inbox */}
-          <div className="flex-1 min-h-0 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-            <div className="px-3 py-2 border-b border-gray-100 shrink-0">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Inbox className="h-3 w-3 text-gray-500" />
-                  <h3 className="text-[11px] font-semibold">Inbox</h3>
-                </div>
-                {visibleInboxItems.length > 0 ? (
-                  <span className="text-[10px] font-bold text-white bg-[#2563EB] px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
-                    {visibleInboxItems.length}
-                  </span>
-                ) : null}
-              </div>
-            </div>
-            <div className="flex-1 overflow-y-auto min-h-0">
-              {kanbanLoading ? (
-                <div className="p-4 space-y-3">
-                  {[...Array(2)].map((_, i) => (
                     <div key={i} className="h-12 bg-gray-100 rounded animate-pulse" />
                   ))}
                 </div>
@@ -793,18 +812,11 @@ export function DashboardHomeView({
                 </div>
               ) : (
                 <div className="divide-y divide-gray-100">
-                  {visibleInboxItems.slice(0, 10).map((item) => (
+                  {visibleInboxItems.slice(0, 12).map((item) => (
                     <div
                       key={item.id}
-                      className="px-3 py-2.5 hover:bg-gray-50 cursor-pointer transition-colors"
-                      onClick={() => {
-                        setDismissedInboxIds((prev) => {
-                          const next = new Set(prev);
-                          next.add(item.id);
-                          return next;
-                        });
-                        onInboxItemClick(item);
-                      }}
+                      className="px-4 py-2.5 hover:bg-gray-50 cursor-pointer transition-colors"
+                      onClick={() => onInboxItemClick(item)}
                     >
                       <div className="flex items-start gap-2.5">
                         <div className="mt-0.5 h-6 w-6 rounded-lg flex items-center justify-center shrink-0 bg-blue-50">
@@ -832,7 +844,7 @@ export function DashboardHomeView({
           </div>
 
           {/* My Tasks */}
-          <div className="flex-1 min-h-0">
+          <div className="min-h-0">
             <MyTasksWidget tasks={tasks} onAdd={addTask} onToggle={toggleTask} onDelete={deleteTask} onEdit={editTask} members={members} currentUserId={userId ?? ""} />
           </div>
         </div>

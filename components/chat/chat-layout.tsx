@@ -37,8 +37,9 @@ interface ChatLayoutProps {
   isOwner: boolean;
   teamMembers: TeamMember[];
   can?: (permission: string) => boolean;
-  /** Per-channel permission overrides for the current user. Passed from useProjectPermissions so chat respects modal settings. */
-  channelPermissions?: Record<string, Record<string, boolean>> | null;
+  channelPermissions?: Record<string, Record<string, boolean>>;
+  dmAccessMode?: "none" | "all" | "specific";
+  dmAllowedMemberIds?: string[];
 }
 
 export function ChatLayout({
@@ -47,7 +48,9 @@ export function ChatLayout({
   isOwner,
   teamMembers,
   can = () => true,
-  channelPermissions = null,
+  channelPermissions,
+  dmAccessMode = "all",
+  dmAllowedMemberIds = [],
 }: ChatLayoutProps) {
   const [channels, setChannels] = useState<ChatChannelWithMembers[]>([]);
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(() => {
@@ -355,6 +358,8 @@ export function ChatLayout({
               isOnline={isOnline}
               getUserPresence={getUserPresence}
               can={can}
+              dmAccessMode={dmAccessMode}
+              dmAllowedMemberIds={dmAllowedMemberIds}
             />
           </SheetContent>
         </Sheet>
@@ -378,6 +383,8 @@ export function ChatLayout({
           isOnline={isOnline}
           getUserPresence={getUserPresence}
           can={can}
+          dmAccessMode={dmAccessMode}
+          dmAllowedMemberIds={dmAllowedMemberIds}
         />
       </div>
 

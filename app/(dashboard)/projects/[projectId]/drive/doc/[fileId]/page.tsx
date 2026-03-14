@@ -32,6 +32,10 @@ import {
   Pencil,
   Undo,
   Redo,
+  Link2,
+  Copy,
+  Check,
+  UserPlus,
 } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
@@ -107,6 +111,8 @@ export default function DocumentPage() {
   const [tabbedContent, setTabbedContent] = useState<TabbedDocumentContent | null>(null);
   const [activeTabId, setActiveTabId] = useState<string>("");
   const [teamMembers, setTeamMembers] = useState<Array<{ id: string; user_id: string; email?: string; full_name?: string; avatar_url?: string | null }>>([]);
+  const [shareToken, setShareToken] = useState<string | null>(null);
+  const [shareLinkCopied, setShareLinkCopied] = useState(false);
   const { user: authUser } = useAuth();
 
   // Auto-collapse sidebar on mount, restore on unmount
@@ -153,6 +159,43 @@ export default function DocumentPage() {
     }
     loadTeamMembers();
   }, [projectId]);
+
+  // Load or auto-create share token for inline link preview
+  useEffect(() => {
+    (async () => {
+      try {
+        const session = await getSafeSession();
+        const headers: HeadersInit = {};
+        if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+
+        const res = await fetch(`/api/projects/${projectId}/drive/files/${fileId}`, {
+          credentials: "include",
+          headers,
+        });
+        if (!res.ok) return;
+        const { file: doc } = await res.json();
+
+        if (doc?.share_token) {
+          setShareToken(doc.share_token);
+          return;
+        }
+
+        // Auto-generate a share token
+        const token = `dc-${fileId.slice(0, 8)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+        const patchHeaders: HeadersInit = { "Content-Type": "application/json" };
+        if (session?.access_token) patchHeaders.Authorization = `Bearer ${session.access_token}`;
+        const patchRes = await fetch(`/api/projects/${projectId}/drive/files/${fileId}`, {
+          method: "PATCH",
+          credentials: "include",
+          headers: patchHeaders,
+          body: JSON.stringify({ share_mode: "private", share_token: token }),
+        });
+        if (patchRes.ok) setShareToken(token);
+      } catch {
+        // non-critical
+      }
+    })();
+  }, [projectId, fileId]);
 
   useEffect(() => {
     async function loadDocument() {
@@ -618,7 +661,7 @@ export default function DocumentPage() {
                 Drive
               </Link>
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="shrink-0 text-muted-foreground">
-                <path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                <path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
               {isEditing && isDocumentOwner ? (
                 <Input
@@ -657,7 +700,48 @@ export default function DocumentPage() {
           </div>
 
           {/* Right side actions */}
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Share link bar */}
+            <div className="hidden md:flex items-center h-8 rounded-lg border border-[#E4E7EB] overflow-hidden shrink-0">
+              <div className="flex items-center gap-1.5 px-2.5 h-full min-w-0 max-w-[260px]">
+                <Link2 className="h-3.5 w-3.5 text-gray-400 shrink-0" />
+                {shareToken ? (
+                  <span className="text-xs text-gray-500 truncate">
+                    {typeof window !== "undefined" ? `${window.location.host}/share/doc/${shareToken}` : ""}
+                  </span>
+                ) : (
+                  <span className="h-3 w-28 rounded bg-gray-100 animate-pulse" />
+                )}
+              </div>
+              <div className="w-px h-4 bg-[#E4E7EB]" />
+              <button
+                onClick={() => {
+                  if (!shareToken) return;
+                  const url = `${window.location.origin}/share/doc/${shareToken}`;
+                  navigator.clipboard.writeText(url);
+                  setShareLinkCopied(true);
+                  setTimeout(() => setShareLinkCopied(false), 2000);
+                }}
+                disabled={!shareToken}
+                className="flex items-center justify-center w-8 h-full hover:bg-gray-50 transition-colors disabled:opacity-40"
+                title="Copy link"
+              >
+                {shareLinkCopied ? (
+                  <Check className="h-3.5 w-3.5 text-green-500" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5 text-gray-400" />
+                )}
+              </button>
+              <div className="w-px h-4 bg-[#E4E7EB]" />
+              <button
+                onClick={() => setShareModalOpen(true)}
+                className="flex items-center justify-center w-8 h-full hover:bg-gray-50 transition-colors"
+                title="Share settings"
+              >
+                <UserPlus className="h-3.5 w-3.5 text-gray-500" />
+              </button>
+            </div>
+
             <Button
               variant="ghost"
               size="icon"

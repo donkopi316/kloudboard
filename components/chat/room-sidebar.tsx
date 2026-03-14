@@ -58,6 +58,8 @@ interface RoomSidebarProps {
   isOnline?: (userId: string) => boolean;
   getUserPresence?: (userId: string) => UserPresenceInfo | undefined;
   can?: (permission: string) => boolean;
+  dmAccessMode?: "none" | "all" | "specific";
+  dmAllowedMemberIds?: string[];
 }
 
 export function RoomSidebar({
@@ -77,6 +79,8 @@ export function RoomSidebar({
   isOnline = () => false,
   getUserPresence = () => undefined,
   can = () => true,
+  dmAccessMode = "all",
+  dmAllowedMemberIds = [],
 }: RoomSidebarProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<MessageSearchResult[]>([]);
@@ -361,14 +365,21 @@ export function RoomSidebar({
                   )}
                 </div>
 
-                {/* Direct Messages Section */}
+                {/* Direct Messages Section — hidden when DM access is "none" */}
+                {dmAccessMode !== "none" && (
                 <div>
                   <div className="px-2 py-1.5">
                     <span className="text-[11px] font-medium text-muted-foreground/50 uppercase tracking-wide">Direct Messages</span>
                   </div>
-                  {otherMembers.length > 0 ? (
+                  {(() => {
+                    // Filter members based on DM access mode
+                    const visibleMembers = dmAccessMode === "specific"
+                      ? otherMembers.filter(m => dmAllowedMemberIds.includes(m.user_id) || dmAllowedMemberIds.includes(m.id))
+                      : otherMembers;
+
+                    return visibleMembers.length > 0 ? (
                     <div className="space-y-px">
-                      {otherMembers.map(member => {
+                      {visibleMembers.map(member => {
                         const existingChannel = dmChannelsByUserId.get(member.user_id);
                         const isSelected = !isInboxOpen && existingChannel?.id === selectedChannelId;
                         const hasUnread = existingChannel ? (existingChannel.unread_count || 0) > 0 : false;
@@ -400,8 +411,10 @@ export function RoomSidebar({
                       <Users size={16} className="text-gray-300 flex-shrink-0" />
                       <span>No team members</span>
                     </div>
-                  )}
+                  );
+                  })()}
                 </div>
+                )}
               </>
             )}
           </div>

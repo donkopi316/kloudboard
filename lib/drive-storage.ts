@@ -42,3 +42,15 @@ export async function statDriveFile(
   }
 }
 
+export async function deleteDriveFile(storagePath: string): Promise<void> {
+  const absolutePath = getDriveFileAbsolutePath(storagePath);
+  try {
+    await fsp.unlink(absolutePath);
+  } catch (err: any) {
+    if (err && err.code === "ENOENT") {
+      return;
+    }
+    throw err;
+  }
+}
+

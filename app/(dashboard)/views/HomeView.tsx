@@ -349,13 +349,20 @@ export default function DashboardPage() {
     }
   }, [authLoading, authUser, router]);
 
+  // One-time sync on mount in case layout already set selectedProjectId before we subscribed to projectChange
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const id = localStorage.getItem("selectedProjectId");
+    if (id) setCurrentProjectId(id);
+  }, []);
+
   useEffect(() => {
     const handleProjectChange = (event: Event) => {
       const customEvent = event as CustomEvent<string>;
-      setCurrentProjectId(customEvent.detail);
+      setCurrentProjectId(customEvent.detail ?? "");
     };
-    window.addEventListener("projectChanged", handleProjectChange);
-    return () => window.removeEventListener("projectChanged", handleProjectChange);
+    window.addEventListener("projectChange", handleProjectChange);
+    return () => window.removeEventListener("projectChange", handleProjectChange);
   }, []);
 
   // When we are the OAuth popup and received the redirect, notify opener and close
@@ -1041,6 +1048,8 @@ export default function DashboardPage() {
           kanbanVideos={kanbanVideos}
           completedVideos={completedVideos}
           kanbanLoading={kanbanLoading}
+          inboxItems={inboxItemsWithNotifications}
+          dismissedInboxIds={dismissedInboxIds}
           onInboxItemClick={handleInboxItemClick}
           onRefresh={() => {
             invalidateKanban(currentProjectId);

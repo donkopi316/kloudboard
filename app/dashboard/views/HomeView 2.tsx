@@ -907,6 +907,8 @@ export default function DashboardPage() {
           kanbanVideos={kanbanVideos}
           completedVideos={completedVideos}
           kanbanLoading={kanbanLoading}
+          inboxItems={inboxItems}
+          dismissedInboxIds={dismissedInboxIds}
           onInboxItemClick={handleInboxItemClick}
           onRefresh={() => invalidateKanban(currentProjectId)}
         />

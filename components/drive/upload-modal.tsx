@@ -133,7 +133,8 @@ export function UploadModal({
     type UploadResult =
       | { status: "ok"; name: string }
       | { status: "fail"; name: string }
-      | { status: "storage_limit"; name: string };
+      | { status: "storage_limit"; name: string }
+      | { status: "config_error"; name: string };
 
     const uploadViaApi = async (file: File): Promise<UploadResult> => {
       try {
@@ -155,6 +156,9 @@ export function UploadModal({
           const data = await response.json().catch(() => ({}));
           if ((data as any).code === "STORAGE_LIMIT_EXCEEDED") {
             return { status: "storage_limit", name: file.name };
+          }
+          if ((data as any).code === "UPLOAD_NOT_CONFIGURED") {
+            return { status: "config_error", name: file.name };
           }
           return { status: "fail", name: file.name };
         }
@@ -266,9 +270,10 @@ export function UploadModal({
       .filter((r) => r.status === "ok")
       .map((r) => r.name);
     const failed = results
-      .filter((r) => r.status === "fail")
+      .filter((r) => r.status === "fail" || r.status === "config_error")
       .map((r) => r.name);
     const hitStorageLimit = results.some((r) => r.status === "storage_limit");
+    const configError = results.some((r) => r.status === "config_error");
 
     if (hitStorageLimit) {
       onStorageLimitHit?.();
@@ -300,8 +305,10 @@ export function UploadModal({
       onOpenChange(false);
     } else if (failed.length > 0 && succeeded.length === 0 && !hitStorageLimit) {
       toast({
-        title: "Upload failed",
-        description: `Failed to upload: ${failed.join(", ")}`,
+        title: configError ? "Upload storage not configured" : "Upload failed",
+        description: configError
+          ? "Set B2 env vars (NEXT_PUBLIC_B2_ENDPOINT, NEXT_PUBLIC_B2_APPLICATION_KEY_ID, NEXT_PUBLIC_B2_APPLICATION_KEY) in .env to enable file uploads."
+          : `Failed to upload: ${failed.join(", ")}`,
         variant: "destructive",
       });
     }

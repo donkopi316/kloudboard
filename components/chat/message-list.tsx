@@ -260,6 +260,7 @@ import {
   LayoutGrid,
   CheckCircle2,
   ListTodo,
+  Loader2,
   Clock,
   Mail,
   MessageSquare,
@@ -904,6 +905,7 @@ interface MessageListProps {
   onDeleteMessage: (messageId: string) => void;
   onReplyInThread?: (message: ChannelMessageWithUser) => void;
   onCreateTask?: (message: ChannelMessageWithUser) => void;
+  creatingTaskForMessageId?: string | null;
   onCardClick?: (cardNumber: number) => void;
   messagesEndRef?: React.RefObject<HTMLDivElement | null>;
   isOnline?: (userId: string) => boolean;
@@ -923,6 +925,7 @@ export function MessageList({
   onDeleteMessage,
   onReplyInThread,
   onCreateTask,
+  creatingTaskForMessageId,
   onCardClick,
   messagesEndRef,
   isOnline = () => false,
@@ -1259,6 +1262,7 @@ export function MessageList({
                 onDelete={onDeleteMessage}
                 onReplyInThread={onReplyInThread}
                 onCreateTask={onCreateTask}
+                isCreatingTask={creatingTaskForMessageId === message.id}
                 onCardClick={onCardClick}
                 teamMembers={teamMembers}
                 initialReactions={bulkReactions[message.id] || []}
@@ -1291,6 +1295,7 @@ interface MessageItemProps {
   onDelete: (messageId: string) => void;
   onReplyInThread?: (message: ChannelMessageWithUser) => void;
   onCreateTask?: (message: ChannelMessageWithUser) => void;
+  isCreatingTask?: boolean;
   onCardClick?: (cardNumber: number) => void;
   teamMembers: TeamMember[];
   initialReactions?: ReactionGroup[];
@@ -1320,6 +1325,7 @@ function MessageItem({
   onDelete,
   onReplyInThread,
   onCreateTask,
+  isCreatingTask = false,
   onCardClick,
   teamMembers,
   initialReactions = [],
@@ -1979,89 +1985,100 @@ function MessageItem({
                 <TooltipContent side="top" className="text-xs">More actions</TooltipContent>
               </Tooltip>
             </TooltipProvider>
-            <DropdownMenuContent align="end" className="w-52">
-              <DropdownMenuLabel>Actions</DropdownMenuLabel>
-              <DropdownMenuGroup>
-                <DropdownMenuItem
-                  onClick={() => {
-                    navigator.clipboard.writeText(message.content);
-                    toast({ title: "Copied to clipboard" });
-                  }}
-                >
-                  <Copy className="h-4 w-4 mr-2 text-gray-400" />
-                  <span className="flex-1">Copy text</span>
-                  <kbd className="ml-auto text-[10px] font-medium text-gray-400 bg-gray-100 rounded px-1.5 py-0.5">
-                    C
-                  </kbd>
+            <DropdownMenuContent align="end" className="w-52" onKeyDown={(e) => {
+              const key = e.key.toLowerCase();
+              if (key === 'c') { e.preventDefault(); navigator.clipboard.writeText(message.content); toast({ title: "Copied to clipboard" }); setMoreMenuOpen(false); }
+              if (key === 'p' && channelCan('chat_pin_messages')) { e.preventDefault(); handlePinMessage(); setMoreMenuOpen(false); }
+              if (key === 't' && !isCreatingTask) { e.preventDefault(); onCreateTask?.(message); setMoreMenuOpen(false); }
+              if (key === 'e' && isOwnMessage && !isAttachment) { e.preventDefault(); setIsEditing(true); setMoreMenuOpen(false); }
+            }}>
+              <DropdownMenuItem
+                onClick={() => {
+                  navigator.clipboard.writeText(message.content);
+                  toast({ title: "Copied to clipboard" });
+                }}
+              >
+                <Copy className="h-4 w-4 mr-2 text-gray-400" />
+                <span className="flex-1">Copy text</span>
+                <kbd className="ml-auto text-[10px] font-medium text-gray-400 bg-gray-100 rounded px-1.5 py-0.5">
+                  C
+                </kbd>
+              </DropdownMenuItem>
+              {channelCan("chat_pin_messages") && (
+                <DropdownMenuItem onClick={handlePinMessage} disabled={pinLoading}>
+                  <Pin className="h-4 w-4 mr-2 text-gray-400" />
+                  {isPinned ? "Unpin message" : "Pin message"}
                 </DropdownMenuItem>
-                {channelCan("chat_pin_messages") && (
-                  <DropdownMenuItem onClick={handlePinMessage} disabled={pinLoading}>
-                    <Pin className="h-4 w-4 mr-2 text-gray-400" />
-                    {isPinned ? "Unpin message" : "Pin message"}
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onClick={() => onCreateTask?.(message)}>
+              )}
+              <DropdownMenuItem
+                onClick={() => onCreateTask?.(message)}
+                disabled={isCreatingTask}
+              >
+                {isCreatingTask ? (
+                  <Loader2 className="h-4 w-4 mr-2 text-gray-400 animate-spin" />
+                ) : (
                   <ListTodo className="h-4 w-4 mr-2 text-gray-400" />
-                  <span className="flex-1">Create task</span>
-                  <kbd className="ml-auto text-[10px] font-medium text-gray-400 bg-gray-100 rounded px-1.5 py-0.5">
-                    T
-                  </kbd>
-                </DropdownMenuItem>
-                {isAttachment && (
-                  <>
-                    {isReviewableAttachment && attachmentUrl && (
-                      <DropdownMenuItem onClick={() => setShowImageReview(true)}>
-                        <MessageSquarePlus className="h-4 w-4 mr-2 text-gray-400" />
-                        Review {isImageAttachment ? "Image" : "Video"}
-                      </DropdownMenuItem>
-                    )}
-                    {attachmentUrl && (
-                      <>
-                        <DropdownMenuItem
-                          onClick={() => setShowSaveToDrive(true)}
-                          disabled={savedToDrive}
-                        >
-                          {savedToDrive ? (
-                            <CheckCircle2 className="h-4 w-4 mr-2 text-green-500" />
-                          ) : (
-                            <FolderOpen className="h-4 w-4 mr-2 text-gray-400" />
-                          )}
-                          {savedToDrive ? "Saved to Drive" : "Save to Drive"}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() => setShowAddToBoard(true)}
-                          disabled={!!addedToBoard}
-                        >
-                          {addedToBoard ? (
-                            <CheckCircle2 className="h-4 w-4 mr-2 text-green-500" />
-                          ) : (
-                            <LayoutGrid className="h-4 w-4 mr-2 text-gray-400" />
-                          )}
-                          {addedToBoard ? `Added to ${addedToBoard}` : "Add to Board"}
-                        </DropdownMenuItem>
-                      </>
-                    )}
-                    {!attachmentUrl && (
-                      <DropdownMenuItem disabled className="text-muted-foreground">
-                        <FolderOpen className="h-4 w-4 mr-2 text-gray-400" />
-                        Loading attachment...
-                      </DropdownMenuItem>
-                    )}
-                  </>
                 )}
-                {(isOwnMessage || channelCan("chat_delete_any_message")) && (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuGroup>
-                      {isOwnMessage && (
-                        <DropdownMenuItem onClick={() => setIsEditing(true)}>
-                          <Edit2 className="h-4 w-4 mr-2 text-gray-400" />
-                          Edit message
-                        </DropdownMenuItem>
-                      )}
-                      {(isOwnMessage
-                        ? channelCan("chat_delete_own_messages")
-                        : channelCan("chat_delete_any_message")) && (
+                <span className="flex-1 flex items-center gap-1.5">{isCreatingTask ? "Creating task..." : <><span>Create task</span><span className="text-[9px] font-semibold text-gray-400 bg-gray-100 rounded px-1 py-px leading-tight">AI</span></>}</span>
+                {!isCreatingTask && (
+                  <kbd className="ml-auto text-[10px] font-medium text-gray-400 bg-gray-100 rounded px-1.5 py-0.5">T</kbd>
+                )}
+              </DropdownMenuItem>
+              {isAttachment && (
+                <>
+                  {isReviewableAttachment && attachmentUrl && (
+                    <DropdownMenuItem onClick={() => setShowImageReview(true)}>
+                      <MessageSquarePlus className="h-4 w-4 mr-2 text-gray-400" />
+                      Review {isImageAttachment ? "Image" : "Video"}
+                    </DropdownMenuItem>
+                  )}
+                  {attachmentUrl && (
+                    <>
+                      <DropdownMenuItem
+                        onClick={() => setShowSaveToDrive(true)}
+                        disabled={savedToDrive}
+                      >
+                        {savedToDrive ? (
+                          <CheckCircle2 className="h-4 w-4 mr-2 text-green-500" />
+                        ) : (
+                          <FolderOpen className="h-4 w-4 mr-2 text-gray-400" />
+                        )}
+                        {savedToDrive ? "Saved to Drive" : "Save to Drive"}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => setShowAddToBoard(true)}
+                        disabled={!!addedToBoard}
+                      >
+                        {addedToBoard ? (
+                          <CheckCircle2 className="h-4 w-4 mr-2 text-green-500" />
+                        ) : (
+                          <LayoutGrid className="h-4 w-4 mr-2 text-gray-400" />
+                        )}
+                        {addedToBoard ? `Added to ${addedToBoard}` : "Add to Board"}
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                  {!attachmentUrl && (
+                    <DropdownMenuItem disabled className="text-muted-foreground">
+                      <FolderOpen className="h-4 w-4 mr-2 text-gray-400" />
+                      Loading attachment...
+                    </DropdownMenuItem>
+                  )}
+                </>
+              )}
+              {(isOwnMessage || channelCan("chat_delete_any_message")) && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    {isOwnMessage && (
+                      <DropdownMenuItem onClick={() => setIsEditing(true)}>
+                        <Edit2 className="h-4 w-4 mr-2 text-gray-400" />
+                        Edit message
+                      </DropdownMenuItem>
+                    )}
+                    {(isOwnMessage
+                      ? channelCan("chat_delete_own_messages")
+                      : channelCan("chat_delete_any_message")) && (
                         <DropdownMenuItem
                           onClick={() => onDelete(message.id)}
                           className="text-red-600 focus:text-red-600 focus:bg-red-50"
@@ -2070,78 +2087,83 @@ function MessageItem({
                           Delete message
                         </DropdownMenuItem>
                       )}
-                    </DropdownMenuGroup>
-                  </>
-                )}
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+                  </DropdownMenuGroup>
+                </>
+              )}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
-
-      {showImageReview && attachmentUrl && attachmentFileName && (
-        <ReviewViewer
-          file={{
-            id: message.id,
-            name: attachmentFileName,
-            type: "file",
-            mime_type: isImageAttachment ? "image/*" : "video/*",
-            // For images, use the proxy URL for display (handles auth/CORS),
-            // but keep the original B2 URL as source for saving to Drive.
-            url: isImageAttachment
-              ? `/api/chat/proxy-attachment?projectId=${encodeURIComponent(
-                projectId,
-              )}&url=${encodeURIComponent(attachmentUrl)}`
-              : attachmentUrl,
-            sourceUrlForDrive: attachmentUrl,
-          }}
-          projectId={projectId}
-          onClose={() => setShowImageReview(false)}
-          viewOnly={true}
-          channelId={message.channel_id}
-          messageId={message.id}
-        />
-      )}
-
-      {showSaveToDrive && attachmentUrl && attachmentFileName && (
-        <SaveToDriveModal
-          open={showSaveToDrive}
-          onOpenChange={setShowSaveToDrive}
-          projectId={projectId}
-          file={{
-            name: attachmentFileName,
-            url: attachmentUrl,
-            mimeType: isImageAttachment ? "image/*" : isVideoAttachment ? "video/*" : undefined,
-          }}
-          onSaved={() => {
-            setSavedToDrive(true);
-            toast({
-              title: "Saved to Drive",
-              description: `${attachmentFileName} has been saved to your Drive`,
-            });
-          }}
-        />
-      )}
-
-      {showAddToBoard && attachmentUrl && attachmentFileName && (
-        <AddToBoardModal
-          open={showAddToBoard}
-          onOpenChange={setShowAddToBoard}
-          projectId={projectId}
-          attachment={{
-            name: attachmentFileName,
-            url: attachmentUrl,
-            mimeType: isImageAttachment ? "image/*" : isVideoAttachment ? "video/*" : undefined,
-          }}
-          onAdded={(videoId, videoTitle) => {
-            setAddedToBoard(videoTitle);
-            toast({
-              title: "Added to Board",
-              description: `${attachmentFileName} has been added to ${videoTitle}`,
-            });
-          }}
-        />
-      )}
     </div>
+
+      {
+    showImageReview && attachmentUrl && attachmentFileName && (
+      <ReviewViewer
+        file={{
+          id: message.id,
+          name: attachmentFileName,
+          type: "file",
+          mime_type: isImageAttachment ? "image/*" : "video/*",
+          // For images, use the proxy URL for display (handles auth/CORS),
+          // but keep the original B2 URL as source for saving to Drive.
+          url: isImageAttachment
+            ? `/api/chat/proxy-attachment?projectId=${encodeURIComponent(
+              projectId,
+            )}&url=${encodeURIComponent(attachmentUrl)}`
+            : attachmentUrl,
+          sourceUrlForDrive: attachmentUrl,
+        }}
+        projectId={projectId}
+        onClose={() => setShowImageReview(false)}
+        viewOnly={true}
+        channelId={message.channel_id}
+        messageId={message.id}
+      />
+    )
+  }
+
+  {
+    showSaveToDrive && attachmentUrl && attachmentFileName && (
+      <SaveToDriveModal
+        open={showSaveToDrive}
+        onOpenChange={setShowSaveToDrive}
+        projectId={projectId}
+        file={{
+          name: attachmentFileName,
+          url: attachmentUrl,
+          mimeType: isImageAttachment ? "image/*" : isVideoAttachment ? "video/*" : undefined,
+        }}
+        onSaved={() => {
+          setSavedToDrive(true);
+          toast({
+            title: "Saved to Drive",
+            description: `${attachmentFileName} has been saved to your Drive`,
+          });
+        }}
+      />
+    )
+  }
+
+  {
+    showAddToBoard && attachmentUrl && attachmentFileName && (
+      <AddToBoardModal
+        open={showAddToBoard}
+        onOpenChange={setShowAddToBoard}
+        projectId={projectId}
+        attachment={{
+          name: attachmentFileName,
+          url: attachmentUrl,
+          mimeType: isImageAttachment ? "image/*" : isVideoAttachment ? "video/*" : undefined,
+        }}
+        onAdded={(videoId, videoTitle) => {
+          setAddedToBoard(videoTitle);
+          toast({
+            title: "Added to Board",
+            description: `${attachmentFileName} has been added to ${videoTitle}`,
+          });
+        }}
+      />
+    )
+  }
+    </div >
   );
 }

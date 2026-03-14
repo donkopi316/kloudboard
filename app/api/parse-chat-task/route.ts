@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateObject } from "ai";
+import { createOpenAI } from "@ai-sdk/openai";
 import { z } from "zod";
 import type { LanguageModel } from "ai";
 import { metaLlama, metaLlamaModelName } from "@/lib/llm/meta-llama";
 
 const taskSchema = z.object({
-  title: z.string().describe("Short task title derived from the message"),
-  description: z.string().optional().describe("Optional longer description or context"),
-  deadline: z.string().optional().describe("Date in YYYY-MM-DD format if mentioned or implied"),
-  assigned_to: z.string().optional().describe("User ID of the assignee from the provided team member list, if someone is clearly responsible"),
+  title: z.string().describe("Short, actionable task title"),
+  description: z.string().optional().describe("Brief context or details about the task"),
+  deadline: z.string().optional().describe("Deadline in YYYY-MM-DD format, only if explicitly stated"),
+  assigned_to: z.string().optional().describe("User ID of the person responsible for the task"),
 });
 
 function fallbackFromMessage(message: string) {
@@ -39,6 +40,15 @@ export async function POST(request: NextRequest) {
   const message: string = body.message ?? "";
   const context = (body.context ?? []) as Array<{ content: string; user_name?: string; created_at?: string }>;
   const teamMembers = (body.team_members ?? []) as Array<{ id: string; name?: string }>;
+  const senderId: string = (body as any).sender_id ?? "";
+
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  const baseURL = process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1";
+  if (!apiKey) {
+    return fallbackFromMessage(message);
+  }
+
+  const openrouter = createOpenAI({ apiKey, baseURL });
 
   try {
     // If Meta Llama is not configured, fall back to a simple heuristic.
@@ -47,40 +57,45 @@ export async function POST(request: NextRequest) {
     }
     const contextBlock = context.length
       ? context
-        .map((m: { content: string; user_name?: string }) => `- ${m.user_name ?? "Someone"}: ${m.content}`)
+        .map((m: { content: string; user_name?: string; created_at?: string }) =>
+          `[${m.created_at ?? ""}] ${m.user_name ?? "Someone"}: ${m.content}`
+        )
         .join("\n")
       : "No additional context.";
     const membersBlock =
       teamMembers.length > 0
-        ? teamMembers.map((m) => `- ${m.id}: ${m.name ?? "Unknown"}`).join("\n")
+        ? teamMembers.map((m) => `- ID: "${m.id}" — Name: "${m.name ?? "Unknown"}"`).join("\n")
         : "No team members listed.";
 
     const { object } = await generateObject({
-      model: metaLlama(metaLlamaModelName) as LanguageModel,
+      model: openrouter("openai/gpt-4o-mini") as LanguageModel,
       schema: taskSchema,
-      prompt: `You are a task extraction assistant. Given a chat message and nearby conversation, extract or infer exactly one actionable task.
+      prompt: `You are a task extraction assistant for a team collaboration tool. Analyze the chat message and surrounding conversation context to create a task.
 
-Chat message to turn into a task:
+TARGET MESSAGE (the message the user wants to turn into a task):
 "${message}"
 
-Recent conversation context (chronological):
+CONVERSATION CONTEXT (surrounding messages for understanding):
 ${contextBlock}
 
-Team members (id => display name):
+TEAM MEMBERS:
 ${membersBlock}
 
-Your job:
-- Understand what work needs to be done from the message + context.
-- Write a clear, short task title.
-- Optionally expand into a description that includes the key instructions and important context so someone can do the task without reading the entire chat.
-- Infer a deadline only when a date or time is explicitly mentioned or obviously implied.
-- Infer an assignee only when it is clear who should own the task.
+MESSAGE SENDER ID: "${senderId}"
 
-Output rules:
-- title: Required. One short, specific task title (e.g. "Prepare Cloud assignment brief for Jane" or "Send meeting notes to Don").
-- description: Optional but recommended. Summarize the work and include crucial details from the chat, but do NOT include entire transcripts.
-- deadline: Optional. Only if dates or phrases like "by Friday" or "tomorrow" appear. Convert to YYYY-MM-DD in the user's likely timezone; otherwise leave empty.
-- assigned_to: Optional. Only set if the message clearly indicates the responsible person. Use exactly one of the team member IDs from the list above (the part before the colon), otherwise leave empty.`,
+INSTRUCTIONS:
+
+1. **title** (required): Create a short, actionable task title. Use verb-first format (e.g. "Review design mockups", "Send invoice to client", "Update homepage copy"). Do NOT just repeat the message — distill it into a clear task.
+
+2. **description** (optional): Add a brief description ONLY if the message or context contains extra details, requirements, or specifications that wouldn't fit in the title. Keep it concise. Omit if the title is self-explanatory.
+
+3. **deadline** (optional): Extract a deadline ONLY if a specific date is explicitly mentioned in the message or context (e.g. "by Friday", "due March 20", "before end of week"). Convert relative dates to absolute YYYY-MM-DD format based on today. Do NOT infer or guess deadlines — only extract when clearly stated.
+
+4. **assigned_to** (optional): Determine who should do this task. Use the exact user ID from the team members list.
+   - If the message says something like "Hey [Name], can you..." or "@[Name] please do..." — assign to that person.
+   - If the message is a self-directed task like "I need to..." or "I'll handle..." — assign to the message sender.
+   - If the message is a general request or instruction with no clear assignee — assign to the message sender (ID: "${senderId}").
+   - Match names flexibly (first name, nickname, partial match).`,
     });
 
     const title = (object.title && object.title.trim()) || message.slice(0, 80).trim() || "New task";

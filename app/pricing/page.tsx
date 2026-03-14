@@ -552,8 +552,8 @@ export default function PricingPage() {
       </section>
 
       {/* CTA section */}
-      <section className="relative px-6 pb-20 md:pb-28 overflow-hidden">
-        {/* Warm gradient glow */}
+      <section className="relative px-6 pb-20 md:pb-28" style={{ clipPath: "inset(0)" }}>
+        {/* Warm gradient glow — clipped to section */}
         <div className="absolute -bottom-32 -right-32 w-[600px] h-[400px] rounded-full bg-gradient-to-tl from-orange-200/40 via-amber-100/30 to-transparent blur-3xl pointer-events-none" />
 
         <div className="max-w-3xl mx-auto bg-white rounded-2xl p-10 md:p-16 text-center relative shadow-sm">

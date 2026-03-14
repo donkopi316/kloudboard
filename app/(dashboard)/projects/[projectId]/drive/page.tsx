@@ -690,6 +690,40 @@ export default function ProjectDrivePage() {
     }
   };
 
+  const handleTrashDrop = useCallback(async (fileId: string) => {
+    const file = files.find((f) => f.id === fileId);
+    if (!file) return;
+
+    // Optimistic: mark trashed so it disappears from non-trash views
+    setFiles((prev) =>
+      prev.map((f) => (f.id === fileId ? { ...f, trashed: true } : f))
+    );
+    setSelectedItems((prev) => {
+      const next = new Set(prev);
+      next.delete(fileId);
+      return next;
+    });
+
+    toast({ title: "Moved to Trash", description: file.name });
+
+    try {
+      await apiFetch(`/api/projects/${projectId}/drive/files/${fileId}`, {
+        method: "DELETE",
+      });
+    } catch (error) {
+      console.error("Error trashing file:", error);
+      // Revert on failure
+      setFiles((prev) =>
+        prev.map((f) => (f.id === fileId ? { ...f, trashed: false } : f))
+      );
+      toast({
+        title: "Error",
+        description: "Failed to move to trash",
+        variant: "destructive",
+      });
+    }
+  }, [files, projectId, toast]);
+
   const handleRename = async (fileId: string, newName: string) => {
     const previousName = files.find((f) => f.id === fileId)?.name ?? newName;
     setFiles((prev) =>
@@ -1176,9 +1210,12 @@ export default function ProjectDrivePage() {
             <DriveSidebar
               activeSection={activeSection}
               onSectionChange={handleSectionChange}
+              onUpload={canUpload ? () => setUploadModalOpen(true) : undefined}
+              onCreateFolder={canCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
               recentFiles={recentFiles}
               onOpenRecentFile={handleOpenRecentFile}
               onDropToRoot={canManageFolders ? handleDropToRoot : undefined}
+              onDropToTrash={canDeleteFiles ? handleTrashDrop : undefined}
             />
             <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
               {!isGuest && quota && !bannerDismissed && warningLevel !== "ok" && (
