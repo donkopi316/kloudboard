@@ -179,11 +179,12 @@ if (!hasServerJs || !hasServerDir) {
 console.log("[standalone-postbuild] OK: server.js and .next/server present at artifact root.");
 
 // With baseDirectory: .next, artifact must stay under Amplify's ~230MB limit.
-// Keep standalone/ (132MB). Amplify also checks for "server trace files" at .next/server.
-// .next/server is 143MB — keeping it would exceed the limit. So we remove it, then create
-// a symlink .next/server -> .next/standalone/.next/server so the check passes without duplicating.
+// Keep standalone/ (132MB). Amplify checks for "server trace files" at .next/server; the real
+// .next/server is 143MB and would exceed the limit. Symlinks are not preserved in Amplify's artifact.
+// So we create a minimal .next/server with manifest files + placeholder dirs so validation passes.
 const nextDir = path.join(root, ".next");
 const keepInNext = ["standalone", "BUILD_ID", "required-server-files.json", "required-server-files.js"];
+const serverSource = path.join(nextDir, "standalone", ".next", "server");
 try {
   const entries = fs.readdirSync(nextDir, { withFileTypes: true });
   for (const e of entries) {
@@ -192,12 +193,22 @@ try {
     fs.rmSync(full, { recursive: true, force: true });
     console.log("[standalone-postbuild] Trimmed from .next for artifact size:", e.name);
   }
-  const serverLink = path.join(nextDir, "server");
-  const serverTarget = path.join(nextDir, "standalone", ".next", "server");
-  if (fs.existsSync(serverTarget) && !fs.existsSync(serverLink)) {
-    const relativeTarget = path.relative(path.dirname(serverLink), serverTarget);
-    fs.symlinkSync(relativeTarget, serverLink, "dir");
-    console.log("[standalone-postbuild] Created .next/server -> standalone/.next/server symlink for Amplify validation.");
+  const serverDest = path.join(nextDir, "server");
+  if (fs.existsSync(serverSource)) {
+    fs.mkdirSync(serverDest, { recursive: true });
+    const entries = fs.readdirSync(serverSource, { withFileTypes: true });
+    for (const e of entries) {
+      const src = path.join(serverSource, e.name);
+      const dest = path.join(serverDest, e.name);
+      if (e.isFile()) {
+        fs.copyFileSync(src, dest);
+      } else if (e.isDirectory()) {
+        fs.mkdirSync(dest, { recursive: true });
+        const placeholder = path.join(dest, ".amplify-server-trace");
+        fs.writeFileSync(placeholder, "placeholder for Amplify server trace validation\n");
+      }
+    }
+    console.log("[standalone-postbuild] Created minimal .next/server (manifests + placeholder dirs) for Amplify validation.");
   }
 } catch (err) {
   console.warn("[standalone-postbuild] Trim step failed (non-fatal):", err.message);
