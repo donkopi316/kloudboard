@@ -52,23 +52,36 @@ function findTeamMember(
  * Given a transaction date and recurring interval, compute the next payment date.
  * For monthly: same day next month. For weekly: +7 days. For yearly: same day next year.
  */
+/**
+ * Compute next payment date using pure string/number math to avoid
+ * timezone issues with Date objects and toISOString().
+ */
 function computeNextPaymentDate(dateStr: string, interval: string): string {
-  const d = new Date(dateStr + "T00:00:00");
-  if (isNaN(d.getTime())) return dateStr;
+  const parts = dateStr.split("-");
+  if (parts.length !== 3) return dateStr;
+
+  let year = parseInt(parts[0], 10);
+  let month = parseInt(parts[1], 10); // 1-12
+  const day = parseInt(parts[2], 10);
+
+  if (isNaN(year) || isNaN(month) || isNaN(day)) return dateStr;
 
   switch (interval) {
-    case "weekly":
-      d.setDate(d.getDate() + 7);
-      break;
+    case "weekly": {
+      // Use UTC to avoid timezone shifts
+      const d = new Date(Date.UTC(year, month - 1, day + 7));
+      return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+    }
     case "monthly":
-      d.setMonth(d.getMonth() + 1);
+      month += 1;
+      if (month > 12) { month = 1; year += 1; }
       break;
     case "yearly":
-      d.setFullYear(d.getFullYear() + 1);
+      year += 1;
       break;
   }
 
-  return d.toISOString().split("T")[0];
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 function fallbackParse(message: string, type: string) {
