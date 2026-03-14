@@ -149,7 +149,7 @@ function DraggableKloudie({ onClick }: { onClick: () => void }) {
   return (
     <div
       className={cn(
-        "absolute z-30 rounded-full shadow-lg hover:shadow-xl cursor-grab active:cursor-grabbing select-none touch-none",
+        "absolute z-40 rounded-full shadow-lg hover:shadow-xl cursor-grab active:cursor-grabbing select-none touch-none",
         !isDragging && "transition-[left,top] duration-200 ease-out"
       )}
       style={{ left: pos.x, top: pos.y, width: BUTTON_SIZE, height: BUTTON_SIZE }}
