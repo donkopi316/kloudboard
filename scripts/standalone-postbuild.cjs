@@ -172,6 +172,30 @@ if (fs.existsSync(staticDir)) {
   fs.cpSync(staticDir, dest, { recursive: true });
 }
 
+// When baseDirectory is .next/standalone, Amplify validates this folder for Next SSR trace artifacts.
+// Next emits .nft.json and manifests at project .next/ root only; copy every root file under ~2MB into standalone.
+const nextRoot = path.join(root, ".next");
+try {
+  const rootEntries = fs.readdirSync(nextRoot, { withFileTypes: true });
+  for (const e of rootEntries) {
+    if (!e.isFile()) continue;
+    const src = path.join(nextRoot, e.name);
+    let size = 0;
+    try {
+      size = fs.statSync(src).size;
+    } catch {
+      continue;
+    }
+    if (size > 2 * 1024 * 1024) continue; // skip huge files
+    const dest = path.join(standalone, e.name);
+    if (fs.existsSync(dest)) continue; // e.g. required-server-files.json already written
+    fs.copyFileSync(src, dest);
+    console.log("[standalone-postbuild] Copied .next root -> standalone:", e.name);
+  }
+} catch (err) {
+  console.warn("[standalone-postbuild] Trace manifest copy:", err.message);
+}
+
 // Amplify requires server.js and .next/server ("server trace files") at artifact root. Verify and fail build if missing.
 const hasServerJs = fs.existsSync(path.join(standalone, "server.js"));
 const hasServerDir = fs.existsSync(serverDir) && fs.statSync(serverDir).isDirectory();
