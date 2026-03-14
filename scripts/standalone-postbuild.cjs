@@ -179,18 +179,19 @@ if (!hasServerJs || !hasServerDir) {
 console.log("[standalone-postbuild] OK: server.js and .next/server present at artifact root.");
 
 // With baseDirectory: .next, artifact must stay under Amplify's ~230MB limit.
-// Keep standalone/ and copy the full .next/server from standalone into .next/server at artifact root
-// so the runtime (or Lambda) has real route handlers; placeholder dirs caused HTTP 500 when serving pages.
+// Keep standalone/, .next/server, and .next/static (do not trim them). Trimming server or static
+// caused HTTP 500 because the runtime could not find route handlers or static assets.
 const nextDir = path.join(root, ".next");
 const keepInNext = [
   "standalone",
+  "server",
+  "static",
   "BUILD_ID",
   "required-server-files.json",
   "required-server-files.js",
   "next-server.js.nft.json",
   "next-minimal-server.js.nft.json",
 ];
-const serverSource = path.join(nextDir, "standalone", ".next", "server");
 try {
   const entries = fs.readdirSync(nextDir, { withFileTypes: true });
   for (const e of entries) {
@@ -199,13 +200,7 @@ try {
     fs.rmSync(full, { recursive: true, force: true });
     console.log("[standalone-postbuild] Trimmed from .next for artifact size:", e.name);
   }
-  const serverDest = path.join(nextDir, "server");
-  if (fs.existsSync(serverSource)) {
-    fs.mkdirSync(path.dirname(serverDest), { recursive: true });
-    if (fs.existsSync(serverDest)) fs.rmSync(serverDest, { recursive: true, force: true });
-    fs.cpSync(serverSource, serverDest, { recursive: true });
-    console.log("[standalone-postbuild] Copied full .next/server from standalone so runtime can serve pages (no placeholders).");
-  }
+  console.log("[standalone-postbuild] Kept .next/server and .next/static (required for runtime to serve pages).");
 } catch (err) {
   console.warn("[standalone-postbuild] Trim step failed (non-fatal):", err.message);
 }
