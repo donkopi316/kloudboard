@@ -177,3 +177,19 @@ if (!hasServerJs || !hasServerDir) {
   process.exit(1);
 }
 console.log("[standalone-postbuild] OK: server.js and .next/server present at artifact root.");
+
+// With baseDirectory: .next, artifact includes all of .next (~300MB+). Amplify limit is ~230MB.
+// Remove from root .next everything except standalone/ and small manifest files so artifact stays under limit.
+const nextDir = path.join(root, ".next");
+const keepInNext = ["standalone", "BUILD_ID", "required-server-files.json", "required-server-files.js"];
+try {
+  const entries = fs.readdirSync(nextDir, { withFileTypes: true });
+  for (const e of entries) {
+    if (keepInNext.includes(e.name)) continue;
+    const full = path.join(nextDir, e.name);
+    fs.rmSync(full, { recursive: true, force: true });
+    console.log("[standalone-postbuild] Trimmed from .next for artifact size:", e.name);
+  }
+} catch (err) {
+  console.warn("[standalone-postbuild] Trim step failed (non-fatal):", err.message);
+}
