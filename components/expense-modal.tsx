@@ -424,8 +424,9 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
       form.setValue('assigned_to', assignedValue);
     }
     if (data.notes) form.setValue('notes', data.notes);
-    if (data.recurring_interval) form.setValue('recurring_interval', data.recurring_interval);
     if (data.is_recurring !== undefined) form.setValue('is_recurring', data.is_recurring);
+    if (data.recurring_interval) form.setValue('recurring_interval', data.recurring_interval);
+    if (data.recurring_start_date) form.setValue('recurring_start_date', data.recurring_start_date);
   };
 
   const onSubmit = async (formData: ExpenseFormData) => {

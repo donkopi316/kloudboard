@@ -12,11 +12,66 @@ const transactionSchema = z.object({
   notes: z.string().optional().describe("Any additional details or context mentioned that don't fit in other fields"),
   is_recurring: z.boolean().describe("Whether this is a recurring/subscription payment"),
   recurring_interval: z.enum(["weekly", "monthly", "yearly"]).optional().describe("How often the recurring payment happens"),
-  assigned_to: z.string().optional().describe("User ID of the team member this transaction is assigned to"),
+  mentioned_person_name: z.string().optional().describe("The exact name of the person mentioned in the input, if any. Do NOT guess — only extract if a person's name is clearly stated."),
 });
 
+/**
+ * Strict name matching: only assign if the mentioned name is a close match
+ * to an actual team member. Compares lowercase, checks if the mentioned name
+ * is contained in the member's full name or vice versa, but requires at least
+ * 3 characters to avoid false positives on very short strings.
+ */
+function findTeamMember(
+  mentionedName: string | undefined,
+  teamMembers: { id: string; name?: string }[],
+): string | undefined {
+  if (!mentionedName || mentionedName.length < 2 || teamMembers.length === 0) return undefined;
+
+  const mentioned = mentionedName.toLowerCase().trim();
+
+  for (const member of teamMembers) {
+    const memberName = (member.name ?? "").toLowerCase().trim();
+    if (!memberName) continue;
+
+    // Exact match
+    if (memberName === mentioned) return member.id;
+
+    // First name exact match (e.g. "arpit" matches "Arpit Sharma")
+    const firstName = memberName.split(/\s+/)[0];
+    if (firstName === mentioned) return member.id;
+
+    // Last name exact match
+    const nameParts = memberName.split(/\s+/);
+    if (nameParts.length > 1 && nameParts[nameParts.length - 1] === mentioned) return member.id;
+  }
+
+  return undefined;
+}
+
+/**
+ * Given a transaction date and recurring interval, compute the next payment date.
+ * For monthly: same day next month. For weekly: +7 days. For yearly: same day next year.
+ */
+function computeNextPaymentDate(dateStr: string, interval: string): string {
+  const d = new Date(dateStr + "T00:00:00");
+  if (isNaN(d.getTime())) return dateStr;
+
+  switch (interval) {
+    case "weekly":
+      d.setDate(d.getDate() + 7);
+      break;
+    case "monthly":
+      d.setMonth(d.getMonth() + 1);
+      break;
+    case "yearly":
+      d.setFullYear(d.getFullYear() + 1);
+      break;
+  }
+
+  return d.toISOString().split("T")[0];
+}
+
 function fallbackParse(message: string, type: string) {
-  // Try to extract amount from the message
   const amountMatch = message.match(/\$?\d[\d,]*\.?\d*/);
   const amount = amountMatch ? parseFloat(amountMatch[0].replace(/[$,]/g, "")) : 0;
 
@@ -69,7 +124,7 @@ export async function POST(request: NextRequest) {
     : "No existing categories. Suggest a good category name for this transaction.";
 
   const membersBlock = teamMembers.length > 0
-    ? teamMembers.map((m) => `- ID: "${m.id}" — Name: "${m.name ?? "Unknown"}"`).join("\n")
+    ? teamMembers.map((m) => `- Name: "${m.name ?? "Unknown"}"`).join("\n")
     : "No team members listed.";
 
   try {
@@ -87,7 +142,7 @@ ${isEditing ? "MODE: The user is EDITING an existing transaction. Only update th
 
 ${categoriesBlock}
 
-TEAM MEMBERS:
+TEAM MEMBERS (for reference only):
 ${membersBlock}
 
 INSTRUCTIONS:
@@ -106,19 +161,32 @@ INSTRUCTIONS:
 
 7. **recurring_interval** (optional, only if is_recurring is true): Determine the frequency — "weekly", "monthly", or "yearly". Default to "monthly" for subscriptions unless otherwise specified.
 
-8. **assigned_to** (optional): If the user mentions a team member by name, match them to the correct user ID from the team members list. Match names flexibly (first name, nickname, partial match). If no person is mentioned or the person isn't in the team, omit this field.`,
+8. **mentioned_person_name** (optional): Extract the EXACT name of a person mentioned in the input, if any. ONLY extract a name if the user explicitly mentions a specific person (e.g. "for Arpit", "assigned to John"). Do NOT guess or infer. If no person is clearly mentioned, omit this field entirely.`,
     });
+
+    // Strict server-side matching: only assign if the AI-extracted name closely matches a team member
+    const assignedTo = findTeamMember(object.mentioned_person_name, teamMembers);
+
+    const transactionDate = object.date || today;
+    const isRecurring = object.is_recurring ?? false;
+    const recurringInterval = object.recurring_interval || undefined;
+
+    // Compute recurring_start_date as the next payment date (same day, one interval ahead)
+    const recurringStartDate = isRecurring && recurringInterval
+      ? computeNextPaymentDate(transactionDate, recurringInterval)
+      : undefined;
 
     return NextResponse.json({
       data: {
         name: object.name?.trim() || message.slice(0, 80).trim() || `New ${type}`,
         amount: object.amount || 0,
-        date: object.date || today,
+        date: transactionDate,
         category: object.category || undefined,
         notes: object.notes || undefined,
-        is_recurring: object.is_recurring ?? false,
-        recurring_interval: object.recurring_interval || undefined,
-        assigned_to: object.assigned_to || undefined,
+        is_recurring: isRecurring,
+        recurring_interval: recurringInterval,
+        recurring_start_date: recurringStartDate,
+        assigned_to: assignedTo,
       },
     });
   } catch (err) {

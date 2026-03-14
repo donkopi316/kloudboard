@@ -340,8 +340,9 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
     if (data.date) form.setValue('date', data.date);
     if (categoryId) form.setValue('category_id', categoryId);
     if (paymentSourceId) form.setValue('payment_source', paymentSourceId);
-    if (data.recurring_interval) form.setValue('recurring_interval', data.recurring_interval);
     if (data.is_recurring !== undefined) form.setValue('is_recurring', data.is_recurring);
+    if (data.recurring_interval) form.setValue('recurring_interval', data.recurring_interval);
+    if (data.recurring_start_date) form.setValue('recurring_start_date', data.recurring_start_date);
   };
 
   const onSubmit = async (formData: IncomeFormData) => {
