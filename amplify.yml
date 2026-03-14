@@ -6,8 +6,8 @@ frontend:
         - npm ci
     build:
       commands:
-        - npm run build
-        - npm run postbuild
+        # Single command so postbuild runs after build and artifact is valid for Amplify
+        - npm run build && node scripts/standalone-postbuild.cjs
   artifacts:
     baseDirectory: .next/standalone
     files:

@@ -126,6 +126,14 @@ if (!fs.existsSync(serverDir)) {
     console.log("[standalone-postbuild] Copying .next/server from:", path.relative(root, foundServer));
     fs.mkdirSync(standaloneNext, { recursive: true });
     fs.cpSync(foundServer, serverDir, { recursive: true });
+  } else {
+    // Fallback: copy from project .next/server (e.g. when nested path differs on CI)
+    const rootServer = path.join(root, ".next", "server");
+    if (fs.existsSync(rootServer) && fs.statSync(rootServer).isDirectory()) {
+      console.log("[standalone-postbuild] Copying .next/server from project .next/server");
+      fs.mkdirSync(standaloneNext, { recursive: true });
+      fs.cpSync(rootServer, serverDir, { recursive: true });
+    }
   }
 }
 
@@ -156,3 +164,16 @@ if (fs.existsSync(staticDir)) {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.cpSync(staticDir, dest, { recursive: true });
 }
+
+// Amplify requires server.js and .next/server ("server trace files") at artifact root. Verify and fail build if missing.
+const hasServerJs = fs.existsSync(path.join(standalone, "server.js"));
+const hasServerDir = fs.existsSync(serverDir) && fs.statSync(serverDir).isDirectory();
+if (!hasServerJs || !hasServerDir) {
+  console.error("[standalone-postbuild] ERROR: Artifact root must contain server.js and .next/server for Amplify.");
+  console.error("[standalone-postbuild] standalone root contents:", fs.readdirSync(standalone).join(", "));
+  if (fs.existsSync(standaloneNext)) {
+    console.error("[standalone-postbuild] standalone/.next contents:", fs.readdirSync(standaloneNext).join(", "));
+  }
+  process.exit(1);
+}
+console.log("[standalone-postbuild] OK: server.js and .next/server present at artifact root.");
