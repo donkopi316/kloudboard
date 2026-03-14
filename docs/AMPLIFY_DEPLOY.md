@@ -18,7 +18,8 @@ So the error recurs when:
 
 ### 1. Keep required trace files in the artifact (current approach)
 
-- **`amplify.yml`**: use `baseDirectory: .next/standalone` so the artifact stays under 230MB. **Postbuild must copy** every small file from project `.next/` root into `.next/standalone` (especially `*.nft.json`, `BUILD_ID`, manifests); otherwise Amplify fails with *Server trace files are not found in .next/standalone*.
+- **`amplify.yml`**: use **`baseDirectory: .next`** (not `standalone`). Amplify’s compute bundle resolves **`…/.next/server`**; using only `.next/standalone` causes *Build output not found …/compute/default/.next/server*.
+- **Postbuild**: delete **`.next/cache`** and **`.next/standalone`**. Standalone is a duplicate deploy bundle; Amplify SSR uses **`.next/server` + `.next/static`** from the normal build. Removing `standalone/` cuts a large chunk of the artifact (helps the 230MB limit).
 - **Postbuild** (`scripts/standalone-postbuild.cjs`):
   - Flatten the Next.js standalone output so `.next/standalone` has `server.js` and `.next/server` at the root of `standalone`.
   - Trim the rest of `.next` for size, but **do not remove**:
