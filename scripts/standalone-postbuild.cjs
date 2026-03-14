@@ -14,6 +14,63 @@ try {
 const standalone = path.join(root, ".next", "standalone");
 if (!fs.existsSync(standalone)) process.exit(0);
 
+// Next.js may emit the app nested under a path (e.g. .next/standalone/Documents/.../app).
+// Amplify expects server.js and server trace files at artifact root. Flatten if nested.
+function findNestedApp(dir) {
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  for (const e of entries) {
+    if (!e.isDirectory()) continue;
+    const sub = path.join(dir, e.name);
+    if (fs.existsSync(path.join(sub, "server.js"))) return sub;
+    const deep = findNestedApp(sub);
+    if (deep) return deep;
+  }
+  return null;
+}
+const nestedApp = findNestedApp(standalone);
+if (nestedApp) {
+  const moveToRoot = (name) => {
+    const src = path.join(nestedApp, name);
+    const dest = path.join(standalone, name);
+    if (!fs.existsSync(src)) return;
+    if (fs.existsSync(dest)) fs.rmSync(dest, { recursive: true, force: true });
+    fs.renameSync(src, dest);
+  };
+  const mergeDir = (name) => {
+    const src = path.join(nestedApp, name);
+    const dest = path.join(standalone, name);
+    if (!fs.existsSync(src)) return;
+    if (!fs.existsSync(dest)) fs.mkdirSync(dest, { recursive: true });
+    const entries = fs.readdirSync(src, { withFileTypes: true });
+    for (const e of entries) {
+      const s = path.join(src, e.name);
+      const d = path.join(dest, e.name);
+      if (e.isDirectory()) {
+        if (fs.existsSync(d)) fs.rmSync(d, { recursive: true, force: true });
+        fs.cpSync(s, d, { recursive: true });
+      } else {
+        fs.copyFileSync(s, d);
+      }
+    }
+  };
+  moveToRoot("server.js");
+  mergeDir(".next");
+  moveToRoot("node_modules");
+  fs.rmSync(nestedApp, { recursive: true, force: true });
+  // Remove leftover empty parent dirs (e.g. Documents/Workspace/kloud-new)
+  let dir = path.dirname(nestedApp);
+  while (dir !== standalone && fs.existsSync(dir)) {
+    try {
+      if (fs.readdirSync(dir).length === 0) {
+        fs.rmdirSync(dir);
+        dir = path.dirname(dir);
+      } else break;
+    } catch (_) {
+      break;
+    }
+  }
+}
+
 // Amplify looks for required-server-files.json in the artifact root (.next/standalone).
 // Next.js generates it in .next/ during build; copy so deploy finds it and server can load it.
 const requiredServerFiles = path.join(root, ".next", "required-server-files.json");
