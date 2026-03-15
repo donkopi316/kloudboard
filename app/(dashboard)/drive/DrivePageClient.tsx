@@ -39,6 +39,7 @@ import {
   setCachedDriveFiles,
 } from "@/lib/drive/cache";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { DriveContentSkeleton } from "@/components/skeletons/drive-skeleton";
 
 export interface DrivePageClientProps {
   initialProjectId?: string | null;
@@ -115,6 +116,7 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
   }, [previewMode, previewReview]);
 
   const handleSectionChange = (section: DriveSection) => {
+    setLoading(true);
     setActiveSection(section);
     setCurrentFolder(null);
     setFolderPath([]);
@@ -124,12 +126,14 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
 
   const handleOpenFolder = (folder: DriveFile) => {
     if (folder.type !== "folder") return;
+    setLoading(true);
     setCurrentFolder(folder.id);
     setFolderPath((prev) => [...prev, { id: folder.id, name: folder.name }]);
     setSelectedItems(new Set());
   };
 
   const handleNavigateToFolder = (index: number) => {
+    setLoading(true);
     if (index < 0) {
       // Go to root
       setCurrentFolder(null);
@@ -473,7 +477,11 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
     const cached = getCachedDriveFiles(cacheKey);
     if (cached) {
       setFiles(cached);
-      setLoading(false);
+      // Only clear loading when we have cached content; if cache is empty, keep loading
+      // so we show skeleton until fetchFiles() completes (avoids empty-state flash).
+      if (cached.length > 0) {
+        setLoading(false);
+      }
     }
 
     fetchFiles();
@@ -882,30 +890,36 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
                 </div>
               )}
 
-              <DriveContent
-                projectId={currentProjectId || getProjectId() || ""}
-                files={filteredFiles}
-                viewMode={viewMode}
-                selectedItems={selectedItems}
-                onSelectItem={handleSelectItem}
-                onSelectAll={handleSelectAll}
-                onOpenFolder={handleOpenFolder}
-                onPreviewFile={handlePreviewFile}
-                onUpload={canUpload ? () => setUploadModalOpen(true) : undefined}
-                onCreateFolder={canCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
-                onDownload={canDownloadFiles ? handleDownload : undefined}
-                onRename={canManageFolders ? (file) => setRenameFile(file) : undefined}
-                onDelete={canDeleteFiles ? (file) => handleDelete([file.id]) : undefined}
-                onMove={canManageFolders ? (file) => setMoveFile(file) : undefined}
-                onStar={
-                  !previewMode && (currentProjectId || getProjectId())
-                    ? handleStar
-                    : undefined
-                }
-                onShare={canShareFiles ? (file) => setShareFolder(file) : undefined}
-                onUnshare={canShareFiles ? handleUnshare : undefined}
-                section={activeSection}
-              />
+              {loading && filteredFiles.length === 0 ? (
+                <div className="flex-1 overflow-auto p-5">
+                  <DriveContentSkeleton />
+                </div>
+              ) : (
+                <DriveContent
+                  projectId={currentProjectId || getProjectId() || ""}
+                  files={filteredFiles}
+                  viewMode={viewMode}
+                  selectedItems={selectedItems}
+                  onSelectItem={handleSelectItem}
+                  onSelectAll={handleSelectAll}
+                  onOpenFolder={handleOpenFolder}
+                  onPreviewFile={handlePreviewFile}
+                  onUpload={canUpload ? () => setUploadModalOpen(true) : undefined}
+                  onCreateFolder={canCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
+                  onDownload={canDownloadFiles ? handleDownload : undefined}
+                  onRename={canManageFolders ? (file) => setRenameFile(file) : undefined}
+                  onDelete={canDeleteFiles ? (file) => handleDelete([file.id]) : undefined}
+                  onMove={canManageFolders ? (file) => setMoveFile(file) : undefined}
+                  onStar={
+                    !previewMode && (currentProjectId || getProjectId())
+                      ? handleStar
+                      : undefined
+                  }
+                  onShare={canShareFiles ? (file) => setShareFolder(file) : undefined}
+                  onUnshare={canShareFiles ? handleUnshare : undefined}
+                  section={activeSection}
+                />
+              )}
             </main>
           </div>
         </PageContentFullHeight>

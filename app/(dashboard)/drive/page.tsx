@@ -4,6 +4,7 @@ import { Suspense, useState, useEffect, useCallback, useRef } from "react";
 import { Search } from "lucide-react";
 import { DriveSidebar, DriveSection } from "@/components/drive/drive-sidebar";
 import { DriveContent } from "@/components/drive/drive-content";
+import { DriveContentSkeleton } from "@/components/skeletons/drive-skeleton";
 import { UploadModal } from "@/components/drive/upload-modal";
 import { useProjectUploads } from "@/contexts/upload-context";
 import { CreateFolderModal } from "@/components/drive/create-folder-modal";
@@ -74,6 +75,7 @@ function DrivePageContent() {
   }, [previewMode, previewReview]);
 
   const handleSectionChange = (section: DriveSection) => {
+    setLoading(true);
     setActiveSection(section);
     setCurrentFolder(null);
     setFolderPath([]);
@@ -83,12 +85,14 @@ function DrivePageContent() {
 
   const handleOpenFolder = (folder: DriveFile) => {
     if (folder.type !== "folder") return;
+    setLoading(true);
     setCurrentFolder(folder.id);
     setFolderPath(prev => [...prev, { id: folder.id, name: folder.name }]);
     setSelectedItems(new Set());
   };
 
   const handleNavigateToFolder = (index: number) => {
+    setLoading(true);
     if (index < 0) {
       // Go to root
       setCurrentFolder(null);
@@ -608,20 +612,26 @@ function DrivePageContent() {
               </div>
             )}
 
-            <DriveContent
-              projectId={currentProjectId || getProjectId() || ""}
-              files={filteredFiles}
-              viewMode={viewMode}
-              selectedItems={selectedItems}
-              onSelectItem={handleSelectItem}
-              onSelectAll={handleSelectAll}
-              onOpenFolder={handleOpenFolder}
-              onPreviewFile={handlePreviewFile}
-              onUpload={() => setUploadModalOpen(true)}
-              onCreateFolder={() => setCreateFolderModalOpen(true)}
-              onStar={!previewMode && (currentProjectId || getProjectId()) ? handleStar : undefined}
-              section={activeSection}
-            />
+            {loading && filteredFiles.length === 0 ? (
+              <div className="flex-1 overflow-auto p-5">
+                <DriveContentSkeleton />
+              </div>
+            ) : (
+              <DriveContent
+                projectId={currentProjectId || getProjectId() || ""}
+                files={filteredFiles}
+                viewMode={viewMode}
+                selectedItems={selectedItems}
+                onSelectItem={handleSelectItem}
+                onSelectAll={handleSelectAll}
+                onOpenFolder={handleOpenFolder}
+                onPreviewFile={handlePreviewFile}
+                onUpload={() => setUploadModalOpen(true)}
+                onCreateFolder={() => setCreateFolderModalOpen(true)}
+                onStar={!previewMode && (currentProjectId || getProjectId()) ? handleStar : undefined}
+                section={activeSection}
+              />
+            )}
           </main>
         </div>
       </PageContentFullHeight>

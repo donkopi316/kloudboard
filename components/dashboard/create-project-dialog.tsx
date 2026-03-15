@@ -71,16 +71,18 @@ export function CreateProjectDialog({ children }: CreateProjectDialogProps) {
 
       if (error) throw error;
 
-      // So backend stages API recognizes the creator (project_members + projects.user_id)
-      await supabase
+      // So backend stages API recognizes the creator (project_members + projects.user_id).
+      // DB only allows role_tier in ('admin', 'freelancer', 'guest') — project creator gets 'admin'.
+      const { error: memberError } = await supabase
         .from("project_members")
         .insert({
           project_id: data.id,
           user_id: user.id,
           role: "Owner",
-          role_tier: "member",
-        })
-        .then((r) => { if (r.error) console.warn("project_members insert:", r.error.message); });
+          role_tier: "admin",
+        });
+
+      if (memberError) throw memberError;
 
       toast({
         title: "Project created",
