@@ -431,7 +431,13 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
       }
 
       const data = await response.json();
-      console.log("[Drive] Files fetched:", data.files?.length || 0, "files");
+      console.log("[Drive] Raw API payload:", data);
+      console.log("[Drive] Raw API files:", data.files);
+      console.log(
+        "[Drive] Files fetched (raw):",
+        data.files?.length ?? 0,
+        "files",
+      );
 
       const mappedFiles: DriveFile[] = (data.files || []).map(
         (file: any) => ({
@@ -444,7 +450,24 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
         }),
       );
 
-      console.log("[Drive] Mapped files:", mappedFiles.length, "files");
+      console.log(
+        "[Drive] Mapped files:",
+        mappedFiles.length,
+        "files",
+      );
+      console.table(
+        mappedFiles.map((f) => ({
+          id: f.id,
+          name: f.name,
+          type: f.type,
+          size: f.size,
+          mimeType: f.mimeType,
+          parent_id: f.parent_id,
+          starred: f.starred,
+          shared: f.shared,
+          trashed: f.trashed,
+        })),
+      );
       setFiles(mappedFiles);
       setCachedDriveFiles(cacheKey, mappedFiles);
     } catch (error) {
@@ -780,6 +803,19 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
         return sortedFiles.filter((f) => !f.trashed);
     }
   })();
+
+  console.log("[Drive] Filtered/rendered files:", filteredFiles);
+  console.table(
+    filteredFiles.map((f) => ({
+      id: f.id,
+      name: f.name,
+      type: f.type,
+      size: f.size,
+      mimeType: f.mimeType,
+      parent_id: f.parent_id,
+      section: activeSection,
+    })),
+  );
 
   return (
     <DriveUploadShell>
