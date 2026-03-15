@@ -186,8 +186,10 @@ export default function ProjectDrivePage() {
       }
 
       // Use Next.js API (same origin) so list and upload see the same data; backend list can return 0 files due to RLS
+      console.log('[Drive] Fetching files from:------------------------------>', params.toString());
       const url = `/api/projects/${projectId}/drive/files?${params.toString()}`;
-      console.log('[Drive] Fetching files from:', url);
+      // Use console.warn so this message is preserved in production builds
+      console.warn("[Drive] Fetching files from:", url);
 
       const { createClient } = await import("@/lib/supabase/client");
       const { getAccessToken } = await import("@/lib/utils/token");
