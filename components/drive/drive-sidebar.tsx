@@ -283,7 +283,7 @@ export function DriveSidebar({
                 {recentFiles.length === 0 ? (
                   <div className="px-2 py-3 text-center">
                     <Clock size={20} className="mx-auto text-muted-foreground/30 mb-1.5" />
-                    <p className="text-[11px] text-muted-foreground/50">No recent files</p>
+                    <p className="text-[11px] text-muted-foreground/50">No recent files at the moment</p>
                   </div>
                 ) : (
                   recentFiles.map((file) => (
