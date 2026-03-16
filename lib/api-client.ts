@@ -47,8 +47,7 @@ function isNextApiPath(path: string): boolean {
     /\/api\/projects\/[^/]+\/boards\/[^/]+\/save-as-template$/.test(
       normalized
     ) ||
-    // Project stages & templates
-    /\/api\/projects\/[^/]+\/stages$/.test(normalized) ||
+    // Project templates
     /^\/api\/projects\/[^/]+\/templates(\/[^/]+)?$/.test(normalized) ||
     // Project drive list routes (files, folders). Other drive routes go to backend.
     isDriveFilesList ||
