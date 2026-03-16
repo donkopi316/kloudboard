@@ -485,7 +485,7 @@ export function ThreadPanel({
         .select("*")
         .eq("parent_id", parentMessage.id)
         .eq("is_deleted", false)
-        .order("created_at", { ascending: true });
+        .order("sort_index", { ascending: true });
 
       if (error) throw error;
 

@@ -16,6 +16,11 @@ export interface ParsedTransaction {
   reference_link?: string;
   is_recurring: boolean;
   recurring_interval?: 'daily' | 'weekly' | 'monthly' | 'yearly';
+  /**
+   * When the transaction is recurring, this is the next payment date
+   * computed on the server (e.g. one interval after `date`).
+   */
+  recurring_start_date?: string;
   client_name?: string;
   assigned_to?: string;
 }

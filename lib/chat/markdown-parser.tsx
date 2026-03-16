@@ -1,6 +1,25 @@
 "use client";
 import React from "react";
 
+interface MentionChipProps {
+  label: string;
+}
+
+export function MentionChip({ label }: MentionChipProps) {
+  return (
+    <button
+      type="button"
+      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blue-500/10 text-blue-500 font-semibold hover:bg-blue-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/60 cursor-pointer text-sm"
+    >
+      <span>@{label}</span>
+    </button>
+  );
+}
+
+interface MarkdownParseOptions {
+  renderMention?: (mentionText: string) => React.ReactNode;
+}
+
 function CardReference({
   cardNumber,
   projectId,
@@ -29,6 +48,7 @@ export function parseMarkdown(
   text: string,
   projectId: string,
   onCardClick?: (cardNumber: number) => void,
+  options?: MarkdownParseOptions,
 ): React.ReactNode {
   const lines = text.split("\n");
 
@@ -37,14 +57,14 @@ export function parseMarkdown(
     if (listMatch) {
       return (
         <li key={lineIndex} className="ml-4 list-disc">
-          {parseInlineMarkdown(listMatch[1], projectId, onCardClick)}
+          {parseInlineMarkdown(listMatch[1], projectId, onCardClick, options)}
         </li>
       );
     }
 
     return (
       <span key={lineIndex}>
-        {parseInlineMarkdown(line, projectId, onCardClick)}
+        {parseInlineMarkdown(line, projectId, onCardClick, options)}
         {lineIndex < lines.length - 1 && <br />}
       </span>
     );
@@ -63,6 +83,7 @@ export function parseInlineMarkdown(
   text: string,
   projectId: string,
   onCardClick?: (cardNumber: number) => void,
+  options?: MarkdownParseOptions,
 ): React.ReactNode {
   const parts: React.ReactNode[] = [];
   let remaining = text;
@@ -84,16 +105,19 @@ export function parseInlineMarkdown(
       continue;
     }
 
-    const mentionMatch = remaining.match(/^@(\w+(?:\s\w+)?)/);
+    // Match @mentions that may contain multiple words, stopping before punctuation
+    // or another special character. This allows full names like "John Smith Jr".
+    const mentionMatch = remaining.match(
+      /^@([A-Za-z0-9._-]+(?:\s+[A-Za-z0-9._-]+)*)/,
+    );
     if (mentionMatch) {
-      parts.push(
-        <span
-          key={key++}
-          className="px-1 py-0.5 bg-primary/10 text-primary rounded font-medium"
-        >
-          @{mentionMatch[1]}
-        </span>,
-      );
+      const mentionText = mentionMatch[1];
+      const rendered =
+        options?.renderMention?.(mentionText) ??
+        (
+          <MentionChip key={key++} label={mentionText} />
+        );
+      parts.push(rendered);
       remaining = remaining.slice(mentionMatch[0].length);
       continue;
     }

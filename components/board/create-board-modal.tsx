@@ -1,20 +1,29 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { createClient } from "@/lib/supabase/client";
-import { Loader2 } from "lucide-react";
+import { Loader2, Smile } from "lucide-react";
 import { uploadBoardImage } from "@/lib/supabase/upload-board-image";
+import { EmojiStyle, Categories } from "emoji-picker-react";
+
+const EmojiPickerBase = dynamic(() => import("emoji-picker-react"), { ssr: false });
 
 interface CreateBoardModalProps {
   open: boolean;
@@ -35,7 +44,9 @@ export function CreateBoardModal({
   const [loading, setLoading] = useState(false);
   const [color, setColor] = useState("#4F46E5");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [emoji, setEmoji] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const { toast } = useToast();
 
   const getAuthHeaders = async (): Promise<Record<string, string>> => {
@@ -74,6 +85,7 @@ export function CreateBoardModal({
           description: description.trim() || undefined,
           color: color || undefined,
           image_url: imageUrl || undefined,
+          emoji: emoji || undefined,
         }),
       });
 
@@ -87,6 +99,7 @@ export function CreateBoardModal({
         setDescription("");
         setColor("#4F46E5");
         setImageUrl(null);
+        setEmoji(null);
         onOpenChange(false);
         onSuccess(data.board?.id || data.id);
       } else {
@@ -114,6 +127,7 @@ export function CreateBoardModal({
       setDescription("");
       setColor("#4F46E5");
       setImageUrl(null);
+      setEmoji(null);
     }
     onOpenChange(newOpen);
   };
@@ -186,6 +200,63 @@ export function CreateBoardModal({
           {/* Visual settings */}
           <div className="space-y-3">
             <div className="space-y-2">
+              <Label className="text-sm font-medium">
+                Board emoji <span className="text-gray-400 font-normal ml-1">(optional)</span>
+              </Label>
+              <div className="flex items-center gap-2">
+                <Popover open={emojiOpen} onOpenChange={setEmojiOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={loading}
+                      className="h-9 w-9 p-0 shrink-0"
+                    >
+                      {emoji ? (
+                        <span className="text-lg leading-none">{emoji}</span>
+                      ) : (
+                        <Smile className="h-4 w-4 text-gray-400" />
+                      )}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0 border-0 shadow-lg" align="start">
+                    <EmojiPickerBase
+                      onEmojiClick={(data) => {
+                        setEmoji(data.emoji);
+                        setEmojiOpen(false);
+                      }}
+                      width={320}
+                      height={360}
+                      searchPlaceHolder="Search emoji"
+                      previewConfig={{ showPreview: false }}
+                      emojiStyle={EmojiStyle.NATIVE}
+                      skinTonesDisabled
+                      categories={[
+                        { category: Categories.SUGGESTED, name: "Frequently Used" },
+                        { category: Categories.SMILEYS_PEOPLE, name: "Smileys" },
+                        { category: Categories.OBJECTS, name: "Objects" },
+                        { category: Categories.SYMBOLS, name: "Symbols" },
+                      ]}
+                    />
+                  </PopoverContent>
+                </Popover>
+                {emoji && (
+                  <button
+                    type="button"
+                    onClick={() => setEmoji(null)}
+                    className="text-xs text-gray-500 hover:text-gray-700 underline"
+                    disabled={loading}
+                  >
+                    Clear
+                  </button>
+                )}
+                <span className="text-xs text-gray-500">
+                  Shown in the board list and selector.
+                </span>
+              </div>
+            </div>
+            <div className="space-y-2">
               <Label className="text-sm font-medium">Board color</Label>
               <div className="flex items-center gap-2">
                 <input
@@ -213,7 +284,7 @@ export function CreateBoardModal({
                   accept="image/png,image/jpeg,image/webp"
                   onChange={handleImageChange}
                   disabled={loading || uploadingImage}
-                  className="block w-full text-xs text-gray-500 file:mr-4 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-gray-900 file:text-white hover:file:bg-gray-800"
+                  className="block w-full text-xs text-gray-500 file:mr-4 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-gray-900 file:text-white hover:file:bg-gray-800 file:cursor-pointer"
                 />
                 {imageUrl && (
                   <div className="flex items-center gap-3">

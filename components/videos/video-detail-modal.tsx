@@ -869,7 +869,7 @@ export function VideoDetailModal({
                           </div>
                         ) : (
                           <div
-                            className="text-[13px] text-gray-700 leading-relaxed px-2 py-1 -mx-2 rounded-md cursor-text hover:bg-white transition-colors"
+                            className="text-[13px] text-gray-700 leading-relaxed px-2 py-1 -mx-2 rounded-md cursor-text hover:bg-white transition-colors whitespace-pre-wrap"
                             onClick={() => setIsEditingDescription(true)}
                           >
                             {video.description ? (

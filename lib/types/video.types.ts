@@ -7,6 +7,7 @@ export interface Board {
   description?: string;
   color?: string;
   image_url?: string;
+  emoji?: string;
   is_default?: boolean;
   order_index: number;
   created_by?: string;

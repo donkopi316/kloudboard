@@ -378,6 +378,7 @@ export function ReviewViewer({
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
   const [panStart, setPanStart] = useState({ x: 0, y: 0 });
+  const [interactionMode, setInteractionMode] = useState<"default" | "pan">("default");
   const [fitMode, setFitMode] = useState<"fit" | "fill" | "actual">("fit");
   const [showAnnotations, setShowAnnotations] = useState(true);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -695,6 +696,8 @@ export function ReviewViewer({
   };
 
   const handlePanStart = (e: React.MouseEvent) => {
+    // Explicit pan mode so users can intentionally switch between drawing and dragging
+    if (interactionMode !== "pan") return;
     if (drawingTool || isPlacingMarker || commentMarker) return;
     // Don't start pan when interaction started on the draggable Kloudie button (they move independently)
     if (e.target instanceof HTMLElement && e.target.closest("[data-review-kloudie]")) return;
@@ -718,11 +721,14 @@ export function ReviewViewer({
     const onWheel = (e: WheelEvent) => {
       if (!isImage && !isVideo) return;
       e.preventDefault();
-      const direction = e.deltaY < 0 ? 1 : -1;
-      const step = 1.15;
-      setZoomClamped((current) =>
-        direction > 0 ? current * step : current / step
-      );
+
+      // Use a continuous zoom curve based on scroll delta so that both
+      // mouse wheels (large deltas) and trackpads (small, frequent deltas)
+      // feel smooth instead of overly sensitive.
+      const ZOOM_SENSITIVITY = 0.0005; // lower = less sensitive
+      const factor = Math.exp(-e.deltaY * ZOOM_SENSITIVITY);
+
+      setZoomClamped((current) => current * factor);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
@@ -2134,7 +2140,12 @@ export function ReviewViewer({
                 variant="ghost"
                 size="icon"
                 onClick={handleClose}
-                className="text-gray-500 hover:text-gray-900 hover:bg-gray-100 shrink-0"
+                className={cn(
+                  "shrink-0",
+                  hasUnsavedChanges
+                    ? "text-red-500 hover:text-red-600 hover:bg-red-50"
+                    : "text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+                )}
               >
                 <X className="h-5 w-5" />
               </Button>
@@ -2353,10 +2364,10 @@ export function ReviewViewer({
                 ref={containerRef}
                 className={cn(
                   "relative flex-1 overflow-hidden bg-white",
-                  !drawingTool && zoom > 1 && "cursor-grab",
+                  interactionMode === "pan" && zoom > 1 && !drawingTool && !isPlacingMarker && !commentMarker && "cursor-grab",
                   isPanning && "cursor-grabbing"
                 )}
-                onMouseDown={!drawingTool && zoom > 1 ? handlePanStart : undefined}
+                onMouseDown={zoom > 1 ? handlePanStart : undefined}
                 onMouseMove={isPanning ? handlePanMove : undefined}
                 onMouseUp={handlePanEnd}
                 onMouseLeave={handlePanEnd}
@@ -2421,9 +2432,11 @@ export function ReviewViewer({
                               !drawingTool && !isPlacingMarker && !commentMarker && "pointer-events-none"
                             )}
                             style={
-                              commentMarker && !drawingTool && markerCursor
-                                ? { cursor: markerCursor }
-                                : undefined
+                              drawingTool
+                                ? { cursor: "url('/pen-cursor.svg') 8 12, crosshair" }
+                                : commentMarker && !drawingTool && markerCursor
+                                  ? { cursor: markerCursor }
+                                  : undefined
                             }
                             draggable={false}
                             onDragStart={(e) => e.preventDefault()}
@@ -2573,9 +2586,11 @@ export function ReviewViewer({
                               !drawingTool && !isPlacingMarker && !commentMarker && "pointer-events-none"
                             )}
                             style={
-                              commentMarker && !drawingTool && markerCursor
-                                ? { cursor: markerCursor }
-                                : undefined
+                              drawingTool
+                                ? { cursor: "url('/pen-cursor.svg') 8 12, crosshair" }
+                                : commentMarker && !drawingTool && markerCursor
+                                  ? { cursor: markerCursor }
+                                  : undefined
                             }
                             draggable={false}
                             onDragStart={(e) => e.preventDefault()}
@@ -3757,7 +3772,7 @@ export function ReviewViewer({
                               <button
                                 className={cn(
                                   "h-7 w-7 shrink-0 rounded-md flex items-center justify-center transition-all",
-                                  showDrawingTools || drawingTool
+                                showDrawingTools || drawingTool
                                     ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
                                     : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
                                 )}
@@ -3766,6 +3781,7 @@ export function ReviewViewer({
                                     closeDrawingTools();
                                   } else {
                                     guardModeSwitch(() => {
+                                    setInteractionMode("default");
                                       setIsPlacingMarker(false);
                                       setCommentMarker(null);
                                       setShowDrawingTools(true);
@@ -3780,6 +3796,33 @@ export function ReviewViewer({
                             <TooltipContent>Draw</TooltipContent>
                           </Tooltip>
                         )}
+
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              className={cn(
+                                "h-7 w-7 shrink-0 rounded-md flex items-center justify-center transition-all",
+                                interactionMode === "pan"
+                                  ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
+                                  : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
+                              )}
+                              onClick={() => {
+                                guardModeSwitch(() => {
+                                  const nextMode = interactionMode === "pan" ? "default" : "pan";
+                                  setInteractionMode(nextMode);
+                                  if (nextMode === "pan") {
+                                    closeDrawingTools();
+                                    setIsPlacingMarker(false);
+                                    setCommentMarker(null);
+                                  }
+                                });
+                              }}
+                            >
+                              <MousePointer className="h-3.5 w-3.5" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>Drag / Reposition</TooltipContent>
+                        </Tooltip>
 
                         <Tooltip>
                           <TooltipTrigger asChild>

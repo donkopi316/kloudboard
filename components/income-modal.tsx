@@ -344,6 +344,9 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
     if (data.name) form.setValue('name', data.name);
     if (data.description || data.notes) form.setValue('description', data.description || data.notes);
     if (data.amount) form.setValue('amount', data.amount.toString());
+    // Only overwrite the date if the AI has inferred a specific date or month.
+    // This leverages the server-side prompt rules so that phrases like
+    // "for the month of February" map to a concrete date in that month.
     if (data.date) form.setValue('date', data.date);
     if (categoryId) form.setValue('category_id', categoryId);
     if (paymentSourceId) form.setValue('payment_source', paymentSourceId);

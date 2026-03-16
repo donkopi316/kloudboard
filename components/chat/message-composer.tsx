@@ -16,7 +16,8 @@ import {
   Italic,
   Code,
   List,
-  X
+  X,
+  Image as ImageIcon,
 } from "lucide-react";
 import {
   Tooltip,
@@ -40,6 +41,8 @@ import {
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { parseMarkdown } from "@/lib/chat/markdown-parser";
+import { GifPicker, GifResult } from "@/components/chat/gif-picker";
+import { apiFetch } from "@/lib/api-client";
 
 const EmojiPickerBase = dynamic(
   () => import("emoji-picker-react"),
@@ -152,6 +155,19 @@ interface TeamMember {
 
 interface MessageComposerProps {
   onSendMessage: (content: string) => void;
+  /**
+   * Optional handler for sending a GIF message. When provided, the composer
+   * will show a GIF picker button that calls this with normalized metadata.
+   */
+  onSendGif?: (gif: {
+    url: string;
+    width?: number;
+    height?: number;
+    previewUrl?: string;
+    provider?: 'giphy' | string;
+    id?: string;
+    title?: string | null;
+  }) => void;
   onTyping?: () => void;
   sending: boolean;
   channel: ChatChannelWithMembers;
@@ -163,6 +179,7 @@ interface MessageComposerProps {
 
 export function MessageComposer({
   onSendMessage,
+  onSendGif,
   onTyping,
   sending,
   channel,
@@ -177,9 +194,12 @@ export function MessageComposer({
   const [mentionOpen, setMentionOpen] = useState(false);
   const [mentionSearch, setMentionSearch] = useState("");
   const [mentionStartIndex, setMentionStartIndex] = useState<number | null>(null);
+  const [mentionPosition, setMentionPosition] = useState<{ top: number; left: number } | null>(null);
+  const [activeMentionIndex, setActiveMentionIndex] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [filePreviews, setFilePreviews] = useState<string[]>([]);
+  const [gifPickerOpen, setGifPickerOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -193,8 +213,12 @@ export function MessageComposer({
   const canSend = channelCan('chat_send_messages');
   const canAttach = channelCan('chat_send_attachments');
 
+  // Treat any non-whitespace character (including emoji) as valid content
+  const hasTypedContent = (value: string) =>
+    value.replace(/\s|\u200B/g, "") !== "";
+
   const handleSend = async () => {
-    const hasMessage = message.trim();
+    const hasMessage = hasTypedContent(message);
     const hasFiles = pendingFiles.length > 0;
 
     if (!hasMessage && !hasFiles) return;
@@ -208,7 +232,7 @@ export function MessageComposer({
           const formData = new FormData();
           formData.append("file", file);
 
-          const response = await fetch(
+          const response = await apiFetch(
             `/api/projects/${projectId}/chat/channels/${channel.id}/attachments`,
             {
               method: "POST",
@@ -217,8 +241,16 @@ export function MessageComposer({
           );
 
           if (!response.ok) {
-            const error = await response.json();
-            throw new Error(error.error || `Failed to upload ${file.name}`);
+            let message = `Failed to upload ${file.name}`;
+            try {
+              const error = await response.json();
+              if (error?.error || error?.message) {
+                message = error.error || error.message;
+              }
+            } catch {
+              // ignore JSON parse errors
+            }
+            throw new Error(message);
           }
         }
 
@@ -245,8 +277,18 @@ export function MessageComposer({
       onSendMessage(message);
       setMessage("");
 
+      // Ensure any inline pickers/popovers are closed after sending
+      setEmojiPickerOpen(false);
+      setMentionOpen(false);
+      setMentionStartIndex(null);
+      setMentionPosition(null);
+      setGifPickerOpen(false);
+
       if (textareaRef.current) {
         textareaRef.current.style.height = "auto";
+        // After sending, always put focus back on the textarea so
+        // subsequent Enter presses cannot activate toolbar buttons.
+        textareaRef.current.focus();
       }
     }
   };
@@ -266,7 +308,93 @@ export function MessageComposer({
     setFilePreviews(prev => prev.filter((_, i) => i !== index));
   };
 
+  const updateMentionPosition = useCallback(() => {
+    if (!textareaRef.current || mentionStartIndex === null) return;
+
+    const textarea = textareaRef.current;
+    const selectionEnd = textarea.selectionEnd;
+
+    // Create a mirror div to approximate caret position inside the textarea.
+    const rect = textarea.getBoundingClientRect();
+    const mirror = document.createElement("div");
+    const style = window.getComputedStyle(textarea);
+
+    mirror.style.position = "absolute";
+    mirror.style.whiteSpace = "pre-wrap";
+    mirror.style.wordWrap = "break-word";
+    mirror.style.visibility = "hidden";
+    mirror.style.border = style.border;
+    mirror.style.padding = style.padding;
+    mirror.style.fontFamily = style.fontFamily;
+    mirror.style.fontSize = style.fontSize;
+    mirror.style.lineHeight = style.lineHeight;
+    mirror.style.letterSpacing = style.letterSpacing;
+    mirror.style.width = `${textarea.clientWidth}px`;
+
+    const text = textarea.value;
+    const before = text.substring(0, selectionEnd);
+    const after = text.substring(selectionEnd) || ".";
+    mirror.textContent = before;
+
+    const span = document.createElement("span");
+    span.textContent = after;
+    mirror.appendChild(span);
+
+    document.body.appendChild(mirror);
+    const spanRect = span.getBoundingClientRect();
+    document.body.removeChild(mirror);
+
+    const top = spanRect.top - rect.top + textarea.scrollTop + 20;
+    const left = spanRect.left - rect.left + 4;
+
+    setMentionPosition({ top, left });
+  }, [mentionStartIndex]);
+
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    const hasActiveMention = mentionOpen && filteredMembers.length > 0;
+
+    if (hasActiveMention) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (filteredMembers.length > 0) {
+          const delta = e.key === "ArrowDown" ? 1 : -1;
+          const next =
+            (activeMentionIndex + delta + filteredMembers.length) %
+            filteredMembers.length;
+          setActiveMentionIndex(next);
+
+          // Ensure the newly active item is visible in the scrollable list.
+          const el = document.getElementById(`mention-item-${next}`);
+          if (el) {
+            el.scrollIntoView({ block: "nearest" });
+          }
+        }
+        return;
+      }
+
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        e.stopPropagation();
+        const index = Math.min(
+          Math.max(activeMentionIndex, 0),
+          Math.max(filteredMembers.length - 1, 0),
+        );
+        const member = filteredMembers[index];
+        if (member) {
+          handleMentionSelect(member);
+        }
+        return;
+      }
+
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setMentionOpen(false);
+        setMentionStartIndex(null);
+        return;
+      }
+    }
+
     if (e.key === "Enter") {
       if (e.shiftKey) {
         return;
@@ -281,6 +409,7 @@ export function MessageComposer({
 
       if (isInListMode) {
         e.preventDefault();
+        e.stopPropagation();
 
         if (currentLine.trim() === '-') {
           const newText = message.substring(0, cursorPos - currentLine.length) +
@@ -300,6 +429,7 @@ export function MessageComposer({
         }
       } else {
         e.preventDefault();
+        e.stopPropagation();
         handleSend();
       }
     }
@@ -329,13 +459,17 @@ export function MessageComposer({
         setMentionOpen(true);
         setMentionStartIndex(lastAtIndex);
         setMentionSearch(textAfterAt.toLowerCase());
+        setActiveMentionIndex(0);
+        setTimeout(updateMentionPosition, 0);
       } else {
         setMentionOpen(false);
         setMentionStartIndex(null);
+        setMentionPosition(null);
       }
     } else {
       setMentionOpen(false);
       setMentionStartIndex(null);
+      setMentionPosition(null);
     }
   };
 
@@ -372,6 +506,7 @@ export function MessageComposer({
     setMessage(newText);
     setMentionOpen(false);
     setMentionStartIndex(null);
+    setMentionPosition(null);
 
     setTimeout(() => {
       if (textareaRef.current) {
@@ -394,11 +529,13 @@ export function MessageComposer({
     setMentionStartIndex(start);
     setMentionSearch("");
     setMentionOpen(true);
+    setActiveMentionIndex(0);
 
     setTimeout(() => {
       if (textareaRef.current) {
         textareaRef.current.focus();
         textareaRef.current.setSelectionRange(start + 1, start + 1);
+        updateMentionPosition();
       }
     }, 0);
   };
@@ -504,6 +641,20 @@ export function MessageComposer({
     }
   }, [pendingFiles, canAttach, toast]);
 
+  const handleGifSelect = (gif: GifResult) => {
+    if (!onSendGif) return;
+    onSendGif({
+      url: gif.url,
+      width: gif.width,
+      height: gif.height,
+      previewUrl: gif.previewUrl,
+      provider: gif.provider ?? "giphy",
+      id: gif.id,
+      title: gif.title,
+    });
+    setGifPickerOpen(false);
+  };
+
   const filteredMembers = teamMembers.filter(member => {
     if (member.user_id === userId) return false;
 
@@ -548,20 +699,87 @@ export function MessageComposer({
   return (
     <div className="px-4 pb-4 pt-2">
       <div className={cn(
-        "rounded-xl border border-[#E4E7EB] bg-white shadow-sm overflow-hidden transition-shadow",
+        "rounded-xl border border-[#E4E7EB] bg-white shadow-sm overflow-visible transition-shadow",
         isFocused && "ring-2 ring-primary/20 border-primary"
       )}>
-        <Textarea
-          ref={textareaRef}
-          value={message}
-          onChange={handleTextareaChange}
-          onKeyDown={handleKeyDown}
-          onPaste={handlePaste}
-          onFocus={() => setIsFocused(true)}
-          onBlur={() => setIsFocused(false)}
-          placeholder={`Message ${channelName}`}
-          className="border-0 focus-visible:ring-0 bg-transparent px-3.5 py-3 min-h-[60px] max-h-[160px] resize-none shadow-none"
-        />
+        <div className="relative">
+          <Textarea
+            ref={textareaRef}
+            value={message}
+            onChange={handleTextareaChange}
+            onKeyDown={handleKeyDown}
+            onPaste={handlePaste}
+            onFocus={() => setIsFocused(true)}
+            onBlur={() => setIsFocused(false)}
+            placeholder={`Message ${channelName}`}
+            aria-autocomplete="list"
+            aria-expanded={mentionOpen}
+            aria-controls={mentionOpen ? "mention-listbox" : undefined}
+            className="border-0 focus-visible:ring-0 bg-transparent px-3.5 py-3 min-h-[60px] max-h-[160px] resize-none shadow-none"
+          />
+
+          {mentionOpen && (
+            <div
+              id="mention-listbox-wrapper"
+              className="absolute inset-x-2 bottom-full mb-2 z-20 max-h-72 rounded-lg border border-[#D1D5DB] bg-[#F3F4F6] text-gray-900 shadow-xl"
+            >
+              <Command>
+                <CommandInput
+                  placeholder="Search team members..."
+                  value={mentionSearch}
+                  onValueChange={setMentionSearch}
+                  className="h-9 border-b border-[#D1D5DB] bg-transparent text-sm placeholder:text-muted-foreground"
+                />
+                <CommandList
+                  id="mention-listbox"
+                  role="listbox"
+                  aria-label="Mention suggestions"
+                  className="max-h-72 overflow-y-auto bg-transparent text-gray-900"
+                >
+                  <CommandEmpty className="text-sm text-gray-500 px-3 py-2">
+                    No members found.
+                  </CommandEmpty>
+                  <CommandGroup
+                    heading="Team Members"
+                    className="text-xs font-medium text-gray-500 px-3 py-1"
+                  >
+                    {filteredMembers.map((member, index) => (
+                      <CommandItem
+                        key={member.user_id}
+                        id={`mention-item-${index}`}
+                        value={member.full_name || member.email || member.user_id}
+                        onSelect={() => handleMentionSelect(member)}
+                        className={cn(
+                          "cursor-pointer px-3 py-1.5 text-sm flex items-center justify-between text-gray-900 bg-transparent",
+                          index === activeMentionIndex &&
+                          "bg-[#DBEAFE] border border-[#3B82F6] rounded-md"
+                        )}
+                        role="option"
+                        aria-selected={index === activeMentionIndex}
+                      >
+                        <div className="flex items-center gap-2">
+                          <div className="h-6 w-6 rounded-full bg-primary/10 flex items-center justify-center text-xs font-medium">
+                            {(member.full_name?.[0] || member.email?.[0] || "?").toUpperCase()}
+                          </div>
+                          <div className="flex flex-col">
+                            <span className="text-sm font-medium">
+                              {member.full_name || member.email?.split("@")[0]}
+                            </span>
+                            {member.full_name && member.email && (
+                              <span className="text-xs text-muted-foreground">
+                                {member.email}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                </CommandList>
+              </Command>
+            </div>
+          )}
+        </div>
 
         {/* Pending file previews */}
         {pendingFiles.length > 0 && (
@@ -687,6 +905,24 @@ export function MessageComposer({
                         variant="ghost"
                         size="icon"
                         className="h-7 w-7"
+                        // When the emoji button is focused and Enter is pressed:
+                        // - If there is sendable content, send the message.
+                        // - Otherwise, prevent Radix from toggling the popover again.
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (hasTypedContent(message) || pendingFiles.length > 0) {
+                              handleSend();
+                            }
+                          }
+                        }}
+                        onKeyUp={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            e.stopPropagation();
+                          }
+                        }}
                       >
                         <Smile className="h-3.5 w-3.5" />
                       </Button>
@@ -699,56 +935,70 @@ export function MessageComposer({
                 </PopoverContent>
               </Popover>
 
+              {onSendGif && (
+                <Popover open={gifPickerOpen} onOpenChange={setGifPickerOpen}>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7"
+                          aria-label="Insert GIF"
+                        >
+                          <ImageIcon className="h-3.5 w-3.5" />
+                        </Button>
+                      </PopoverTrigger>
+                    </TooltipTrigger>
+                    <TooltipContent>GIF</TooltipContent>
+                  </Tooltip>
+                  <PopoverContent
+                    className="w-full p-0 border-0"
+                    align="start"
+                    sideOffset={8}
+                  >
+                    <GifPicker
+                      projectId={projectId}
+                      onSelect={handleGifSelect}
+                    />
+                  </PopoverContent>
+                </Popover>
+              )}
+
               <Popover open={mentionOpen} onOpenChange={setMentionOpen}>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <PopoverTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7"
-                        onClick={handleAtButtonClick}
-                      >
-                        <AtSign className="h-3.5 w-3.5" />
-                      </Button>
-                    </PopoverTrigger>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      onClick={handleAtButtonClick}
+                      aria-label="Mention someone"
+                      aria-haspopup="listbox"
+                      aria-expanded={mentionOpen}
+                      // Same as emoji: if there's content, Enter should send;
+                      // otherwise, don't let Radix toggle the popover again.
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          if (hasTypedContent(message) || pendingFiles.length > 0) {
+                            handleSend();
+                          }
+                        }
+                      }}
+                      onKeyUp={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }
+                      }}
+                    >
+                      <AtSign className="h-3.5 w-3.5" />
+                    </Button>
                   </TooltipTrigger>
                   <TooltipContent>Mention</TooltipContent>
                 </Tooltip>
-                <PopoverContent className="w-64 p-0" align="start" sideOffset={8}>
-                  <Command>
-                    <CommandInput placeholder="Search team members..." value={mentionSearch} onValueChange={setMentionSearch} />
-                    <CommandList>
-                      <CommandEmpty>No members found.</CommandEmpty>
-                      <CommandGroup heading="Team Members">
-                        {filteredMembers.map((member) => (
-                          <CommandItem
-                            key={member.user_id}
-                            value={member.full_name || member.email || member.user_id}
-                            onSelect={() => handleMentionSelect(member)}
-                            className="cursor-pointer"
-                          >
-                            <div className="flex items-center gap-2">
-                              <div className="h-6 w-6 rounded-full bg-primary/10 flex items-center justify-center text-xs font-medium">
-                                {(member.full_name?.[0] || member.email?.[0] || "?").toUpperCase()}
-                              </div>
-                              <div className="flex flex-col">
-                                <span className="text-sm font-medium">
-                                  {member.full_name || member.email?.split("@")[0]}
-                                </span>
-                                {member.full_name && member.email && (
-                                  <span className="text-xs text-muted-foreground">
-                                    {member.email}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
               </Popover>
 
               {canAttach && (
@@ -788,7 +1038,7 @@ export function MessageComposer({
             </span>
             <Button
               onClick={handleSend}
-              disabled={(!message.trim() && pendingFiles.length === 0) || uploading}
+              disabled={(!hasTypedContent(message) && pendingFiles.length === 0) || uploading}
               size="sm"
               className="h-7 px-3"
             >

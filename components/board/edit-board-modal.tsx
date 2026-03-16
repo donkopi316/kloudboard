@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
+import dynamic from "next/dynamic";
 import {
   Dialog,
   DialogContent,
@@ -16,6 +17,11 @@ import {
   AlertDialogFooter,
   AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -31,7 +37,11 @@ import {
   Settings2,
   Users,
   Mail,
+  Smile,
 } from "lucide-react";
+import { EmojiStyle, Categories } from "emoji-picker-react";
+
+const EmojiPickerBase = dynamic(() => import("emoji-picker-react"), { ssr: false });
 import { Board, KanbanStage } from "@/lib/types/video.types";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Switch } from "@/components/ui/switch";
@@ -205,6 +215,8 @@ export function EditBoardModal({
 }: EditBoardModalProps) {
   const [name, setName] = useState(board.name);
   const [description, setDescription] = useState(board.description || "");
+  const [emoji, setEmoji] = useState(board.emoji ?? "");
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [stages, setStages] = useState<KanbanStage[]>([]);
   const [originalStages, setOriginalStages] = useState<KanbanStage[]>([]);
@@ -245,6 +257,7 @@ export function EditBoardModal({
   useEffect(() => {
     setName(board.name);
     setDescription(board.description || "");
+    setEmoji(board.emoji ?? "");
   }, [board]);
 
   useEffect(() => {
@@ -346,6 +359,7 @@ export function EditBoardModal({
             body: JSON.stringify({
               name: name.trim(),
               description: description.trim() || null,
+              emoji: emoji?.trim() || null,
             }),
           }
         );
@@ -462,6 +476,7 @@ export function EditBoardModal({
   const handleDiscard = () => {
     setName(board.name);
     setDescription(board.description || "");
+    setEmoji(board.emoji ?? "");
     setSelectedMemberIds(new Set(originalMemberIds));
     setStages(originalStages);
     hasLocalStagesReorderRef.current = false;
@@ -665,6 +680,59 @@ export function EditBoardModal({
                   placeholder="What is this board for?"
                   className="min-h-[60px] resize-none text-sm"
                 />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-gray-500">
+                  Board emoji{" "}
+                  <span className="text-gray-400 font-normal">(optional)</span>
+                </label>
+                <div className="flex items-center gap-2">
+                  <Popover open={emojiOpen} onOpenChange={setEmojiOpen}>
+                    <PopoverTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-9 w-9 p-0 shrink-0"
+                      >
+                        {emoji ? (
+                          <span className="text-lg leading-none">{emoji}</span>
+                        ) : (
+                          <Smile className="h-4 w-4 text-gray-400" />
+                        )}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0 border-0 shadow-lg" align="start">
+                      <EmojiPickerBase
+                        onEmojiClick={(data) => {
+                          setEmoji(data.emoji);
+                          setEmojiOpen(false);
+                        }}
+                        width={320}
+                        height={360}
+                        searchPlaceHolder="Search emoji"
+                        previewConfig={{ showPreview: false }}
+                        emojiStyle={EmojiStyle.NATIVE}
+                        skinTonesDisabled
+                        categories={[
+                          { category: Categories.SUGGESTED, name: "Frequently Used" },
+                          { category: Categories.SMILEYS_PEOPLE, name: "Smileys" },
+                          { category: Categories.OBJECTS, name: "Objects" },
+                          { category: Categories.SYMBOLS, name: "Symbols" },
+                        ]}
+                      />
+                    </PopoverContent>
+                  </Popover>
+                  {emoji && (
+                    <button
+                      type="button"
+                      onClick={() => setEmoji("")}
+                      className="text-xs text-gray-500 hover:text-gray-700 underline"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 

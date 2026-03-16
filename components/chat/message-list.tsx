@@ -235,7 +235,7 @@ function getInitials(name: string): string {
 }
 
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { ChannelMessageWithUser } from "@/lib/types/chat.types";
 import { ReactionGroup } from "@/lib/types/reactions.types";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -288,6 +288,12 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Tooltip,
   TooltipContent,
@@ -523,7 +529,9 @@ function LinkPreview({ url }: { url: string }) {
               src={og.favicon}
               alt=""
               className="h-[18px] w-[18px] rounded"
-              onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+              onError={(e) => {
+                (e.target as HTMLImageElement).style.display = "none";
+              }}
             />
           )}
           {og.siteName && (
@@ -586,6 +594,10 @@ function MessageContent({
   attachmentUrls,
   onCardClick,
   userName,
+  teamMembers,
+  currentUserId,
+  isOnline = () => false,
+  getUserPresence = () => undefined,
 }: {
   content: string;
   projectId: string;
@@ -594,7 +606,13 @@ function MessageContent({
   attachmentUrls: Record<string, string>;
   onCardClick?: (cardNumber: number) => void;
   userName?: string;
+  teamMembers: TeamMember[];
+  currentUserId: string;
+  isOnline?: (userId: string) => boolean;
+  getUserPresence?: (userId: string) => UserPresenceInfo | undefined;
 }) {
+  const [selectedMember, setSelectedMember] = useState<TeamMember | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
   const reviewMatch = content.match(/^🔍 REVIEW_NOTIFICATION:(.+)$/);
   if (reviewMatch) {
     const fileId = reviewMatch[1];
@@ -632,14 +650,19 @@ function MessageContent({
     const directUrl = attachmentUrls[messageId] || null;
 
     if (isImage) {
-      // Prefer the proxied URL (handles private B2 + CORS), using the
-      // direct attachment URL when we have it. If we don't yet have the
-      // direct URL (older messages / cache miss), fall back to the
-      // per-message image endpoint which resolves the attachment on demand.
+      // Prefer the proxied URL (handles private B2 + CORS) for our own
+      // storage-backed attachments. For external providers like Giphy we
+      // bypass the proxy and use the CDN URL directly.
+      const useProxy =
+        !!directUrl &&
+        /backblazeb2\.com/i.test(directUrl);
+
       const imageUrl = directUrl
-        ? `/api/chat/proxy-attachment?projectId=${encodeURIComponent(
-          projectId,
-        )}&url=${encodeURIComponent(directUrl)}`
+        ? useProxy
+          ? `/api/chat/proxy-attachment?projectId=${encodeURIComponent(
+            projectId,
+          )}&url=${encodeURIComponent(directUrl)}`
+          : directUrl
         : `/api/projects/${projectId}/chat/channels/${channelId}/attachments/${messageId}/image`;
 
       return (
@@ -675,21 +698,162 @@ function MessageContent({
     );
   }
 
-  const formattedContent = parseMarkdown(content, projectId, onCardClick);
+  const formattedContent = parseMarkdown(content, projectId, onCardClick, {
+    renderMention: (mentionText: string) => {
+      const lower = mentionText.toLowerCase();
+      const member =
+        teamMembers.find(
+          (m) => m.full_name?.toLowerCase() === lower,
+        ) ||
+        teamMembers.find(
+          (m) =>
+            m.full_name?.toLowerCase().startsWith(lower) ||
+            m.email?.split("@")[0]?.toLowerCase() === lower,
+        );
+
+      const display =
+        member?.full_name ||
+        member?.email?.split("@")[0] ||
+        mentionText;
+
+      if (!member) {
+        return (
+          <span
+            key={`mention-${mentionText}-${messageId}-${channelId}`}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blue-500/10 text-blue-500 font-semibold"
+          >
+            @{display}
+          </span>
+        );
+      }
+
+      const handleClick = () => {
+        setSelectedMember(member);
+        setProfileOpen(true);
+      };
+
+      const isYou = currentUserId === member.user_id;
+
+      return (
+        <button
+          type="button"
+          onClick={handleClick}
+          key={`mention-${member.user_id}-${messageId}`}
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blue-500/10 text-blue-500 font-semibold hover:bg-blue-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/60"
+        >
+          <span>@{display}</span>
+          {isYou && (
+            <span className="text-[10px] font-normal text-primary/80">
+              you
+            </span>
+          )}
+        </button>
+      );
+    },
+  });
 
   // Extract full http(s) URLs for link previews (not bare domains)
   const fullUrlMatches = content.match(/https?:\/\/[^\s<>)\]]+/gi);
   const previewUrls = fullUrlMatches
-    ? [...new Set(fullUrlMatches.map(u => u.replace(/[.,;:!?]+$/, '')))]
+    ? [...new Set(fullUrlMatches.map((u) => u.replace(/[.,;:!?]+$/, "")))]
     : [];
 
+  const memberPresence =
+    selectedMember &&
+    getUserPresence(selectedMember.user_id || "");
+
+  const memberIsOnline =
+    selectedMember && isOnline(selectedMember.user_id || "");
+
+  const isYou =
+    !!selectedMember && currentUserId === selectedMember.user_id;
+
   return (
-    <div className="text-[15px] leading-[1.46] wrap-break-word">
-      {formattedContent}
-      {previewUrls.map(url => (
-        <LinkPreview key={url} url={url} />
-      ))}
-    </div>
+    <>
+      <div className="text-[15px] leading-[1.46] wrap-break-word">
+        {formattedContent}
+        {previewUrls.map((url) => (
+          <LinkPreview key={url} url={url} />
+        ))}
+      </div>
+
+      {selectedMember && (
+        <Dialog
+          open={profileOpen}
+          onOpenChange={(open) => {
+            setProfileOpen(open);
+            if (!open) {
+              setSelectedMember(null);
+            }
+          }}
+        >
+          <DialogContent className="max-w-sm p-0 overflow-hidden">
+            <DialogHeader className="px-4 pt-4 pb-2">
+              <DialogTitle className="text-base font-semibold text-gray-900">
+                {selectedMember.full_name ||
+                  selectedMember.email?.split("@")[0] ||
+                  "Team member"}
+                {isYou && (
+                  <span className="ml-1 text-sm font-normal text-gray-500">
+                    (you)
+                  </span>
+                )}
+              </DialogTitle>
+            </DialogHeader>
+            <div className="px-4 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="relative flex-shrink-0">
+              <Avatar className="h-12 w-12 rounded-lg">
+                    <AvatarImage src={(selectedMember as any).avatar_url} />
+                    <AvatarFallback className="rounded-lg">
+                      {getInitials(
+                        selectedMember.full_name ||
+                          selectedMember.email?.split("@")[0] ||
+                          "",
+                      )}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span
+                    className={cn(
+                      "absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white",
+                      memberIsOnline ? "bg-emerald-500" : "bg-gray-300",
+                    )}
+                  />
+                </div>
+                <div className="flex-1 min-w-0">
+                  {selectedMember.email && (
+                    <div className="flex items-center gap-2 text-xs text-gray-500">
+                      <Mail className="h-3.5 w-3.5 text-gray-400" />
+                      <span className="truncate">
+                        {selectedMember.email}
+                      </span>
+                    </div>
+                  )}
+                  {memberPresence?.timezone && (
+                    <div className="flex items-center gap-2 mt-1 text-xs text-gray-500">
+                      <Clock className="h-3.5 w-3.5 text-gray-400" />
+                      <span>
+                        {new Date().toLocaleTimeString("en-US", {
+                          timeZone: memberPresence.timezone,
+                          hour: "numeric",
+                          minute: "2-digit",
+                          hour12: true,
+                        })}{" "}
+                        local time
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <ProfileAvailabilitySummary
+                availability={memberPresence?.availability}
+              />
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
   );
 }
 
@@ -724,7 +888,7 @@ const PROFILE_DEFAULT_AVAILABILITY: Record<string, DayAvailability> = {
 function formatTime12Short(time: string): string {
   const [h, m] = time.split(":").map(Number);
   const hour12 = h % 12 || 12;
-  const ampm = h < 12 ? "a" : "p";
+  const ampm = h < 12 ? "am" : "pm";
   return m === 0 ? `${hour12}${ampm}` : `${hour12}:${String(m).padStart(2, "0")}${ampm}`;
 }
 
@@ -953,7 +1117,44 @@ export function MessageList({
   const [pinnedMessages, setPinnedMessages] = useState<any[]>([]);
   const [showPinnedBanner, setShowPinnedBanner] = useState(false);
 
-  const channelId = messages[0]?.channel_id;
+  const orderedMessages = useMemo(() => {
+    const withOrder = [...messages];
+    withOrder.sort((a, b) => {
+      const aLocal: number | undefined = (a as any).local_order;
+      const bLocal: number | undefined = (b as any).local_order;
+
+      // 1. Prefer stable client-side local_order when present on both.
+      if (typeof aLocal === "number" && typeof bLocal === "number") {
+        if (aLocal !== bLocal) return aLocal - bLocal;
+      } else if (typeof aLocal === "number") {
+        return -1;
+      } else if (typeof bLocal === "number") {
+        return 1;
+      }
+
+      // 2. Next, sort by monotonic sort_index when available.
+      const aSort: number | undefined = (a as any).sort_index;
+      const bSort: number | undefined = (b as any).sort_index;
+      if (typeof aSort === "number" && typeof bSort === "number") {
+        if (aSort !== bSort) return aSort - bSort;
+      } else if (typeof aSort === "number") {
+        return -1;
+      } else if (typeof bSort === "number") {
+        return 1;
+      }
+
+      // 3. Fallback to created_at for legacy messages.
+      const aTime = new Date(a.created_at).getTime();
+      const bTime = new Date(b.created_at).getTime();
+      if (aTime !== bTime) return aTime - bTime;
+
+      // 4. Final deterministic tie-breaker.
+      return String(a.id).localeCompare(String(b.id));
+    });
+    return withOrder;
+  }, [messages]);
+
+  const channelId = orderedMessages[0]?.channel_id;
 
   useEffect(() => {
     if (!channelId) return;
@@ -991,9 +1192,9 @@ export function MessageList({
   }, [channelId, projectId]);
 
   useEffect(() => {
-    if (messages.length === 0 || !channelId) return;
+    if (orderedMessages.length === 0 || !channelId) return;
 
-    const attachmentMessages = messages.filter((m) =>
+    const attachmentMessages = orderedMessages.filter((m) =>
       m.content?.startsWith("📎 "),
     );
     if (attachmentMessages.length === 0) return;
@@ -1019,8 +1220,7 @@ export function MessageList({
   }, [messages, projectId, channelId]);
 
   useEffect(() => {
-    if (messages.length === 0) return;
-
+    if (orderedMessages.length === 0) return;
     if (!channelId) return;
 
     const cacheKey = channelId;
@@ -1028,7 +1228,7 @@ export function MessageList({
     const now = Date.now();
 
     // Find message IDs that don't have cached metadata yet
-    const uncachedMessageIds = messages.filter((m) => {
+    const uncachedMessageIds = orderedMessages.filter((m) => {
       const msgCache = reactionsCache.get(`${channelId}-${m.id}`);
       return !msgCache || now - msgCache.timestamp > CACHE_TTL;
     }).map((m) => m.id);
@@ -1043,7 +1243,7 @@ export function MessageList({
     if (uncachedMessageIds.length === 0) {
       // Build reactions from per-message cache
       const cachedReactions: Record<string, ReactionGroup[]> = {};
-      messages.forEach((m) => {
+      orderedMessages.forEach((m) => {
         const msgCache = reactionsCache.get(`${channelId}-${m.id}`);
         if (msgCache) {
           cachedReactions[m.id] = msgCache.data;
@@ -1090,7 +1290,7 @@ export function MessageList({
     };
 
     fetchBulkReactions();
-  }, [messages, projectId, channelId]);
+  }, [orderedMessages, projectId, channelId]);
 
   const refreshPinnedMessages = useCallback(() => {
     if (!channelId) return;
@@ -1121,16 +1321,25 @@ export function MessageList({
     fetchPins();
   }, [channelId, projectId]);
 
-  const handleJumpToDate = useCallback((targetDate: Date) => {
-    const targetStart = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
-    const targetMsg = messages.find(m => new Date(m.created_at) >= targetStart);
-    if (targetMsg) {
-      const el = document.getElementById(`msg-${targetMsg.id}`);
-      el?.scrollIntoView({ behavior: "smooth", block: "start" });
-    } else if (messages.length > 0) {
-      messagesEndRef?.current?.scrollIntoView({ behavior: "smooth" });
-    }
-  }, [messages, messagesEndRef]);
+  const handleJumpToDate = useCallback(
+    (targetDate: Date) => {
+      const targetStart = new Date(
+        targetDate.getFullYear(),
+        targetDate.getMonth(),
+        targetDate.getDate(),
+      );
+      const targetMsg = orderedMessages.find(
+        (m) => new Date(m.created_at) >= targetStart,
+      );
+      if (targetMsg) {
+        const el = document.getElementById(`msg-${targetMsg.id}`);
+        el?.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else if (orderedMessages.length > 0) {
+        messagesEndRef?.current?.scrollIntoView({ behavior: "smooth" });
+      }
+    },
+    [orderedMessages, messagesEndRef],
+  );
 
   if (loading) {
     return (
@@ -1150,7 +1359,7 @@ export function MessageList({
     );
   }
 
-  if (messages.length === 0) {
+  if (!loading && orderedMessages.length === 0) {
     return (
       <div className="h-full flex items-center justify-center">
         <div className="text-center px-5">
@@ -1232,16 +1441,23 @@ export function MessageList({
 
       {(() => {
         const firstUnreadIndex = lastReadAt
-          ? messages.findIndex(m => new Date(m.created_at) > new Date(lastReadAt) && m.user_id !== userId)
+          ? orderedMessages.findIndex(
+              (m) =>
+                new Date(m.created_at) > new Date(lastReadAt) &&
+                m.user_id !== userId,
+            )
           : -1;
 
-        return messages.map((message, index) => {
-          const previousMessage = index > 0 ? messages[index - 1] : null;
+        return orderedMessages.map((message, index) => {
+          const previousMessage =
+            index > 0 ? orderedMessages[index - 1] : null;
           const showDateDivider = shouldShowDateDivider(message, previousMessage);
           const isSequential = isMessageSequential(message, previousMessage);
 
+          const stableKey = (message as any).client_id || message.id;
+
           return (
-            <div key={message.id} id={`msg-${message.id}`}>
+            <div key={stableKey} id={`msg-${message.id}`}>
               {showDateDivider && (
                 <DateDivider date={new Date(message.created_at)} onJumpToDate={handleJumpToDate} />
               )}
@@ -1643,6 +1859,10 @@ function MessageItem({
           attachmentUrls={attachmentUrls}
           onCardClick={onCardClick}
           userName={userName}
+          teamMembers={teamMembers}
+          currentUserId={userId}
+          isOnline={isOnline}
+          getUserPresence={getUserPresence}
         />
       </div>
     );
@@ -1793,6 +2013,10 @@ function MessageItem({
                 attachmentUrls={attachmentUrls}
                 onCardClick={onCardClick}
                 userName={message.user_name}
+                teamMembers={teamMembers}
+                currentUserId={userId}
+                isOnline={isOnline}
+                getUserPresence={getUserPresence}
               />
               {reactions.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 mt-1.5">
@@ -2090,80 +2314,80 @@ function MessageItem({
                   </DropdownMenuGroup>
                 </>
               )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
-    </div>
 
       {
-    showImageReview && attachmentUrl && attachmentFileName && (
-      <ReviewViewer
-        file={{
-          id: message.id,
-          name: attachmentFileName,
-          type: "file",
-          mime_type: isImageAttachment ? "image/*" : "video/*",
-          // For images, use the proxy URL for display (handles auth/CORS),
-          // but keep the original B2 URL as source for saving to Drive.
-          url: isImageAttachment
-            ? `/api/chat/proxy-attachment?projectId=${encodeURIComponent(
-              projectId,
-            )}&url=${encodeURIComponent(attachmentUrl)}`
-            : attachmentUrl,
-          sourceUrlForDrive: attachmentUrl,
-        }}
-        projectId={projectId}
-        onClose={() => setShowImageReview(false)}
-        viewOnly={true}
-        channelId={message.channel_id}
-        messageId={message.id}
-      />
-    )
-  }
+        showImageReview && attachmentUrl && attachmentFileName && (
+          <ReviewViewer
+            file={{
+              id: message.id,
+              name: attachmentFileName,
+              type: "file",
+              mime_type: isImageAttachment ? "image/*" : "video/*",
+              // For images, use the proxy URL for display (handles auth/CORS),
+              // but keep the original B2 URL as source for saving to Drive.
+              url: isImageAttachment
+                ? `/api/chat/proxy-attachment?projectId=${encodeURIComponent(
+                  projectId,
+                )}&url=${encodeURIComponent(attachmentUrl)}`
+                : attachmentUrl,
+              sourceUrlForDrive: attachmentUrl,
+            }}
+            projectId={projectId}
+            onClose={() => setShowImageReview(false)}
+            viewOnly={true}
+            channelId={message.channel_id}
+            messageId={message.id}
+          />
+        )
+      }
 
-  {
-    showSaveToDrive && attachmentUrl && attachmentFileName && (
-      <SaveToDriveModal
-        open={showSaveToDrive}
-        onOpenChange={setShowSaveToDrive}
-        projectId={projectId}
-        file={{
-          name: attachmentFileName,
-          url: attachmentUrl,
-          mimeType: isImageAttachment ? "image/*" : isVideoAttachment ? "video/*" : undefined,
-        }}
-        onSaved={() => {
-          setSavedToDrive(true);
-          toast({
-            title: "Saved to Drive",
-            description: `${attachmentFileName} has been saved to your Drive`,
-          });
-        }}
-      />
-    )
-  }
+      {
+        showSaveToDrive && attachmentUrl && attachmentFileName && (
+          <SaveToDriveModal
+            open={showSaveToDrive}
+            onOpenChange={setShowSaveToDrive}
+            projectId={projectId}
+            file={{
+              name: attachmentFileName,
+              url: attachmentUrl,
+              mimeType: isImageAttachment ? "image/*" : isVideoAttachment ? "video/*" : undefined,
+            }}
+            onSaved={() => {
+              setSavedToDrive(true);
+              toast({
+                title: "Saved to Drive",
+                description: `${attachmentFileName} has been saved to your Drive`,
+              });
+            }}
+          />
+        )
+      }
 
-  {
-    showAddToBoard && attachmentUrl && attachmentFileName && (
-      <AddToBoardModal
-        open={showAddToBoard}
-        onOpenChange={setShowAddToBoard}
-        projectId={projectId}
-        attachment={{
-          name: attachmentFileName,
-          url: attachmentUrl,
-          mimeType: isImageAttachment ? "image/*" : isVideoAttachment ? "video/*" : undefined,
-        }}
-        onAdded={(videoId, videoTitle) => {
-          setAddedToBoard(videoTitle);
-          toast({
-            title: "Added to Board",
-            description: `${attachmentFileName} has been added to ${videoTitle}`,
-          });
-        }}
-      />
-    )
-  }
+      {
+        showAddToBoard && attachmentUrl && attachmentFileName && (
+          <AddToBoardModal
+            open={showAddToBoard}
+            onOpenChange={setShowAddToBoard}
+            projectId={projectId}
+            attachment={{
+              name: attachmentFileName,
+              url: attachmentUrl,
+              mimeType: isImageAttachment ? "image/*" : isVideoAttachment ? "video/*" : undefined,
+            }}
+            onAdded={(videoId, videoTitle) => {
+              setAddedToBoard(videoTitle);
+              toast({
+                title: "Added to Board",
+                description: `${attachmentFileName} has been added to ${videoTitle}`,
+              });
+            }}
+          />
+        )
+      }
     </div >
   );
 }

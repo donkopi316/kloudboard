@@ -200,7 +200,7 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
   }
 
   return (
-    <div ref={setNodeRef} style={columnStyle} className={`px-3 flex-shrink-0 ${isDragging && !isColumnDragging ? 'self-stretch' : 'self-start'}`}>
+    <div ref={setNodeRef} style={columnStyle} className="px-3 flex-shrink-0 self-stretch">
       <div
         className={`flex flex-col h-full w-[340px] rounded-xl px-2.5 py-2.5 transition-all duration-150 ${isOver && isDragging && !isDraggedFromThisColumn
           ? "bg-gray-100 ring-2 ring-gray-300 ring-inset"

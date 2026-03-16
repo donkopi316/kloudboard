@@ -774,6 +774,13 @@ export function CreateEventDialog({
                     </div>
 
                     {/* Form Content */}
+                    <form
+                        className="flex flex-col min-h-0 flex-1 overflow-hidden"
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            handleCreateEvent();
+                        }}
+                    >
                     <div className="overflow-y-auto min-h-0 flex-1">
                         <div className="px-5 py-4 space-y-4">
                             {/* Event Type Selector - only show if not editing */}
@@ -1136,9 +1143,9 @@ export function CreateEventDialog({
                                 Cancel
                             </Button>
                             <Button
+                                type="submit"
                                 variant="dark"
                                 size="sm"
-                                onClick={handleCreateEvent}
                                 disabled={submitting || !title.trim()}
                             >
                                 {submitting && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
@@ -1146,6 +1153,7 @@ export function CreateEventDialog({
                             </Button>
                         </div>
                     </div>
+                    </form>
                 </DialogContent>
             </Dialog>
 

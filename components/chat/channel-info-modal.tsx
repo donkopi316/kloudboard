@@ -1162,7 +1162,7 @@ const MODAL_DEFAULT_AVAILABILITY: Record<string, { enabled: boolean; start: stri
 function modalFormatTime12(time: string): string {
   const [h, m] = time.split(":").map(Number);
   const hour12 = h % 12 || 12;
-  const ampm = h < 12 ? "a" : "p";
+  const ampm = h < 12 ? "am" : "pm";
   return m === 0 ? `${hour12}${ampm}` : `${hour12}:${String(m).padStart(2, "0")}${ampm}`;
 }
 

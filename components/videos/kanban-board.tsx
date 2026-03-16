@@ -875,7 +875,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   return (
     <div className="flex flex-col h-full w-full overflow-hidden">
       { }
-      <div className="flex-1 w-full min-w-0 overflow-x-auto overflow-y-hidden">
+      <div className="flex flex-col flex-1 w-full min-w-0 overflow-x-auto overflow-y-hidden">
         {!previewMode && kanbanQuery.isLoading ? (
           <KanbanSkeleton />
         ) : stages.length === 0 ? (
@@ -891,7 +891,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
             />
           </div>
         ) : (
-          <div className="inline-flex h-full pb-4 -ml-3">
+          <div className="flex flex-1 min-h-0 w-full">
             <DndContext
               sensors={sensors}
               collisionDetection={pointerWithin}
@@ -905,7 +905,9 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
               onDragOver={handleDragOver}
               onDragEnd={handleDragEnd}
             >
-              <SortableContext
+              <div className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden">
+                <div className="inline-flex h-full pb-4 -ml-3">
+                  <SortableContext
                 items={stages.map((s) => `column::${s.id}`)}
                 strategy={horizontalListSortingStrategy}
               >
@@ -966,12 +968,14 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                   </span>
                 </button>
               )}
+                </div>
+              </div>
 
-              {/* Completed/Archive Section - only show when user can complete videos */}
+              {/* Completed/Archive Section - fixed right sidebar, outside scroll */}
               {canCompleteVideo && (
                 <div
                   className={cn(
-                    "flex flex-col shrink-0 transition-all duration-300 ease-in-out rounded-xl",
+                    "flex flex-col shrink-0 ml-1 transition-all duration-300 ease-in-out rounded-xl",
                     showArchive
                       ? "w-72 bg-gray-100/80 border border-gray-200"
                       : "w-14 cursor-pointer bg-gray-100/60 hover:bg-gray-100 border border-gray-200 hover:border-gray-300 hover:shadow-sm"

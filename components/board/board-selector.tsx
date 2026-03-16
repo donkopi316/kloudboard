@@ -80,6 +80,10 @@ export function BoardSelector({
                   className="w-full h-full object-cover"
                 />
               </span>
+            ) : selectedBoard?.emoji ? (
+              <span className="h-5 w-5 rounded-sm flex items-center justify-center shrink-0 bg-gray-100 text-base leading-none">
+                {selectedBoard.emoji}
+              </span>
             ) : (
               <span
                 className="h-5 w-5 rounded-sm flex items-center justify-center shrink-0"
@@ -121,6 +125,10 @@ export function BoardSelector({
                         alt={`${board.name} cover`}
                         className="w-full h-full object-cover"
                       />
+                    </div>
+                  ) : board.emoji ? (
+                    <div className="h-5 w-5 rounded flex items-center justify-center shrink-0 bg-gray-100 text-base leading-none">
+                      {board.emoji}
                     </div>
                   ) : (
                     <div
