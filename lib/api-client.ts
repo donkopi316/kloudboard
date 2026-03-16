@@ -33,10 +33,7 @@ function isNextApiPath(path: string): boolean {
   const p = path.startsWith("/") ? path : `/${path}`;
   const normalized = p.split("?")[0];
   // Only treat specific routes as Next.js API routes.
-  // Project stages are now handled by the backend Nest app,
-  // so they must NOT be included here.
-  const isDriveFilesList =
-    /^\/api\/projects\/[^/]+\/drive\/files\/?$/.test(normalized);
+  // Project stages and drive files list are handled by the backend Nest app.
   const isDriveFoldersList =
     /^\/api\/projects\/[^/]+\/drive\/folders\/?$/.test(normalized);
   return (
@@ -49,8 +46,7 @@ function isNextApiPath(path: string): boolean {
     ) ||
     // Project templates
     /^\/api\/projects\/[^/]+\/templates(\/[^/]+)?$/.test(normalized) ||
-    // Project drive list routes (files, folders). Other drive routes go to backend.
-    isDriveFilesList ||
+    // GET drive/folders (list) only; drive/files list and folder create go to backend.
     isDriveFoldersList ||
     normalized === "/api/notifications/self"
   );

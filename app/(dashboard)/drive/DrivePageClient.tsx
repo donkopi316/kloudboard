@@ -399,14 +399,8 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
       }
 
       const url = `/api/projects/${projectId}/drive/files?${params.toString()}`;
-      console.log("[Drive] Fetching files from:", url);
 
-      const response = await fetch(url, {
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-        },
-      });
+      const response = await apiFetch(url);
 
       if (response.status === 404) {
         console.log("[Drive] Files endpoint returned 404");

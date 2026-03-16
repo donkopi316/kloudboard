@@ -40,11 +40,12 @@ export function MoveFileModal({
     setSelectedFolder("__root__");
     setLoadingFolders(true);
 
-    apiFetch(`/api/projects/${projectId}/drive/files?folders_only=true`)
+    apiFetch(`/api/projects/${projectId}/drive/files`)
       .then(async (res) => {
         if (res.ok) {
           const data = await res.json();
-          setAllFolders(data.files || []);
+          const folders = (data.files || []).filter((f: { type?: string }) => f.type === "folder");
+          setAllFolders(folders);
         }
       })
       .catch(() => {

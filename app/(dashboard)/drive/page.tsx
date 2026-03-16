@@ -25,7 +25,7 @@ import {
 import { useStorageQuota } from "@/hooks/use-storage-quota";
 import { useDriveRecentFiles } from "@/hooks/use-drive-recent-files";
 import { formatBytes, getStorageWarningLevel } from "@/lib/storage";
-import { getAuthHeaders } from "@/lib/api-client";
+import { getAuthHeaders, apiFetch } from "@/lib/api-client";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { StorageLimitBanner, StorageBlockedModal } from "@/components/storage";
@@ -174,14 +174,8 @@ function DrivePageContent() {
       }
 
       const url = `/api/projects/${projectId}/drive/files?${params.toString()}`;
-      console.log('[Drive] Fetching files from:', url);
 
-      const response = await fetch(url, {
-        credentials: "include",
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
+      const response = await apiFetch(url);
 
       if (response.status === 404) {
         console.log('[Drive] Files endpoint returned 404');

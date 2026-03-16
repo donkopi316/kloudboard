@@ -185,35 +185,7 @@ export default function ProjectDrivePage() {
         }
       }
 
-      // Use Next.js API (same origin) so list and upload see the same data; backend list can return 0 files due to RLS
-      console.log('[Drive] Fetching files from:------------------------------>', params.toString());
       const url = `/api/projects/${projectId}/drive/files?${params.toString()}`;
-      // Use console.warn so this message is preserved in production builds
-      console.warn("[Drive] Fetching files from:", url);
-
-      const { createClient } = await import("@/lib/supabase/client");
-      const { getAccessToken } = await import("@/lib/utils/token");
-      const supabase = createClient();
-      // Prefer Supabase session so the backend (validates via supabase.auth.getUser) gets a valid JWT on first request
-      let token: string | null = null;
-      try {
-        const { data: { session }, error } = await supabase.auth.getSession();
-        if (session?.access_token && !error) {
-          token = session.access_token;
-        }
-      } catch (error) {
-        console.warn('[Drive] Failed to get session from Supabase:', error);
-      }
-      if (!token) {
-        token = getAccessToken();
-      }
-
-      const headers: HeadersInit = {
-        'Content-Type': 'application/json',
-      };
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
 
       if (!canViewFilesRef.current || list403Ref.current) {
         setLoading(false);
@@ -222,10 +194,7 @@ export default function ProjectDrivePage() {
         return;
       }
 
-      const response = await fetch(url, {
-        credentials: "include",
-        headers,
-      });
+      const response = await apiFetch(url);
 
       if (response.status === 404) {
         setFiles([]);
@@ -247,37 +216,6 @@ export default function ProjectDrivePage() {
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-
-        if (response.status === 401) {
-          try {
-            const { createClient } = await import("@/lib/supabase/client");
-            const supabase = createClient();
-            const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-
-            if (session?.access_token && !sessionError) {
-              console.log('[Drive] Retrying with fresh token...');
-              const retryHeaders: HeadersInit = {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${session.access_token}`,
-              };
-
-              const retryResponse = await fetch(url, {
-                credentials: "include",
-                headers: retryHeaders,
-              });
-
-              if (retryResponse.ok) {
-                const retryData = await retryResponse.json();
-                setFiles(retryData.files || []);
-                setLoading(false);
-                return;
-              }
-            }
-          } catch (retryError) {
-            console.error('[Drive] Retry failed:', retryError);
-          }
-        }
-
         console.error('[Drive] Fetch files error:', {
           status: response.status,
           statusText: response.statusText,

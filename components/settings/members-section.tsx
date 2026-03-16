@@ -42,6 +42,7 @@ import { normalizeChannelPermissions } from "@/lib/permissions/chat-channel-perm
 import { RoleTier, Permissions, PermissionKey, PartialPermissions } from "@/lib/permissions";
 import { getDefaultPermissions, sanitizeEconomyPermissions } from "@/lib/permissions/defaults";
 import { fromDbPermissions } from "@/lib/permissions/legacy-compat";
+import { apiFetch } from "@/lib/api-client";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { getDisplayName, getUserInitials } from "@/lib/utils/user";
@@ -419,11 +420,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
 
   const loadDriveItems = useCallback(async () => {
     try {
-      const headers = await getAuthHeaders();
-      const res = await fetch(`/api/projects/${projectId}/drive/files?all=true`, {
-        credentials: "include",
-        headers,
-      });
+      const res = await apiFetch(`/api/projects/${projectId}/drive/files?all_files=true`);
       if (!res.ok) return [];
       const data = await res.json();
       const items = (data.files || []).map((f: any) => ({
@@ -439,7 +436,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
       console.error("Error loading drive items:", error);
       return [];
     }
-  }, [projectId, getAuthHeaders]);
+  }, [projectId]);
 
   const loadBoardLabels = useCallback(async () => {
     try {

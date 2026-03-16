@@ -276,11 +276,7 @@ export function InviteMemberDialog({
 
   const loadDriveItems = useCallback(async () => {
     try {
-      const headers = await getAuthHeaders();
-      const res = await fetch(`/api/projects/${projectId}/drive/files?all=true`, {
-        credentials: "include",
-        headers,
-      });
+      const res = await apiFetch(`/api/projects/${projectId}/drive/files?all_files=true`);
       if (!res.ok) return;
       const data = await res.json();
       setDriveItems((data.files || []).map((f: any) => ({
@@ -289,7 +285,7 @@ export function InviteMemberDialog({
     } catch (error) {
       console.error("Error loading drive items:", error);
     }
-  }, [projectId, getAuthHeaders]);
+  }, [projectId]);
 
   const loadTeamMembersForDm = useCallback(async () => {
     try {
