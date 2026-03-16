@@ -284,11 +284,29 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     boardId,
   });
 
+  // When switching project or board, clear local state so previous columns/cards
+  // don't remain visible while new data is loading or if the new query errors.
+  useEffect(() => {
+    if (previewMode) return;
+    setError(null);
+    setStages([]);
+    setVideos([]);
+    setArchivedVideos([]);
+  }, [projectId, boardId, previewMode]);
+
   // When not in preview mode, keep local stages/videos in sync with the shared kanban cache.
   useEffect(() => {
     if (previewMode) return;
     const data = kanbanQuery.data;
-    if (!data) return;
+    if (!data) {
+      if (kanbanQuery.isError) {
+        setError("Failed to load board data. Please refresh the page.");
+        setStages([]);
+        setVideos([]);
+        setArchivedVideos([]);
+      }
+      return;
+    }
 
     console.log("[KanbanBoard] Loaded stages from kanbanQuery:", data.stages);
 
@@ -296,7 +314,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     setStages(data.stages);
     setVideos(data.videos as unknown as Video[]);
     setArchivedVideos(data.archivedVideos as unknown as Video[]);
-  }, [previewMode, kanbanQuery.data]);
+  }, [previewMode, kanbanQuery.data, kanbanQuery.isError]);
 
   const createColumnInstantly = async () => {
     if (previewMode) return;

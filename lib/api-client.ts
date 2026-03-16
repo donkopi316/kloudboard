@@ -32,9 +32,9 @@ export async function getAuthHeaders(): Promise<Record<string, string>> {
 function isNextApiPath(path: string): boolean {
   const p = path.startsWith("/") ? path : `/${path}`;
   const normalized = p.split("?")[0];
-  // Only treat specific drive routes as Next.js API routes (lists),
-  // and let more granular drive endpoints (e.g. folder permissions)
-  // hit the backend directly.
+  // Only treat specific routes as Next.js API routes.
+  // Project stages are now handled by the backend Nest app,
+  // so they must NOT be included here.
   const isDriveFilesList =
     /^\/api\/projects\/[^/]+\/drive\/files\/?$/.test(normalized);
   const isDriveFoldersList =
