@@ -54,6 +54,7 @@ export default function BoardPage() {
       apiFetch(`/api/projects/${projectId}/team`, { credentials: "include" }).then((r) => (r.ok ? r.json() : { members: [] })),
     ]).then(([stagesData, teamData]) => {
       if (cancelled) return;
+      console.log("[BoardView] Loaded stages:", stagesData.stages);
       setBoardStages(stagesData.stages ?? []);
       setBoardTeamMembers(teamData.members ?? []);
     });
@@ -89,6 +90,7 @@ export default function BoardPage() {
     try {
       const r = await apiFetch(`/api/projects/${projectId}/stages`, { credentials: "include" });
       const data = await (r.ok ? r.json() : { stages: [] });
+      console.log("[BoardView] Refreshed stages:", data.stages);
       setBoardStages(data.stages ?? []);
     } catch {
       // ignore

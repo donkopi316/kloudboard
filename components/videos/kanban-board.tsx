@@ -290,6 +290,8 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     const data = kanbanQuery.data;
     if (!data) return;
 
+    console.log("[KanbanBoard] Loaded stages from kanbanQuery:", data.stages);
+
     setError(null);
     setStages(data.stages);
     setVideos(data.videos as unknown as Video[]);

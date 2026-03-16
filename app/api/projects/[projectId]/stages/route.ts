@@ -49,7 +49,9 @@ export async function GET(
 ) {
   try {
     const { projectId } = await context.params;
+    console.log("[Stages API][GET] projectId:", projectId);
     const user = await getAuthUser(request);
+    console.log("[Stages API][GET] auth user id:", user?.id ?? null);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -59,6 +61,7 @@ export async function GET(
 
     const serviceClient = createServiceClient();
     const boardId = request.nextUrl.searchParams.get("board_id");
+    console.log("[Stages API][GET] boardId:", boardId);
 
     let stages: any[] | null = null;
     let stagesError: any = null;
@@ -71,7 +74,11 @@ export async function GET(
         .eq("project_id", projectId)
         .eq("board_id", boardId)
         .order("order_index", { ascending: true });
-
+      console.log("[Stages API][GET] scoped stages result:", {
+        count: result.data?.length ?? 0,
+        stages: result.data,
+        error: result.error,
+      });
       if (result.error && result.error.message?.includes("board_id")) {
         // board_id column doesn't exist yet — fall back to unscoped stages
         const fallback = await serviceClient
@@ -96,13 +103,14 @@ export async function GET(
     }
 
     if (stagesError) {
-      console.error("Error fetching stages:", stagesError);
+      console.error("[Stages API][GET] Error fetching stages:", stagesError);
       return NextResponse.json(
         { error: "Failed to fetch stages" },
         { status: 500 }
       );
     }
 
+    console.log("[Stages API][GET] returning stages:", stages ?? []);
     return NextResponse.json({ stages: stages || [] }, { status: 200 });
   } catch (error: any) {
     if (error?.code === 'UND_ERR_CONNECT_TIMEOUT' ||
