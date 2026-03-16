@@ -460,7 +460,18 @@ export function VideoAttachmentsTab({
       );
 
       if (!response.ok) {
-        toast({ title: "Error", description: "Failed to upload attachment", variant: "destructive" });
+        let description = "Failed to upload attachment";
+        try {
+          const contentType = response.headers.get("content-type") ?? "";
+          if (contentType.includes("application/json")) {
+            const data = await response.json();
+            const msg = data?.message ?? data?.error;
+            if (msg && typeof msg === "string") description = msg;
+          }
+        } catch {
+          // ignore
+        }
+        toast({ title: "Error", description, variant: "destructive" });
         return;
       }
 
