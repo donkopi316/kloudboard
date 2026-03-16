@@ -284,14 +284,19 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     boardId,
   });
 
+  const prevBoardContextRef = useRef({ projectId, boardId });
   // When switching project or board, clear local state so previous columns/cards
-  // don't remain visible while new data is loading or if the new query errors.
+  // don't remain visible. Do not clear on every mount (e.g. when parent only bumps refreshKey).
   useEffect(() => {
     if (previewMode) return;
-    setError(null);
-    setStages([]);
-    setVideos([]);
-    setArchivedVideos([]);
+    const prev = prevBoardContextRef.current;
+    if (prev.projectId !== projectId || prev.boardId !== boardId) {
+      prevBoardContextRef.current = { projectId, boardId };
+      setError(null);
+      setStages([]);
+      setVideos([]);
+      setArchivedVideos([]);
+    }
   }, [projectId, boardId, previewMode]);
 
   // When not in preview mode, keep local stages/videos in sync with the shared kanban cache.

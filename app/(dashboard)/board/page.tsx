@@ -29,6 +29,7 @@ import { PageAccessDenied } from "@/components/page-access-denied";
 import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
+import { useInvalidateKanban } from "@/hooks/use-kanban-data";
 
 const KanbanBoard = dynamic(
   () => import("@/components/videos/kanban-board").then((m) => ({ default: m.KanbanBoard })),
@@ -101,6 +102,7 @@ function BoardPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const pathname = usePathname();
+  const invalidateKanban = useInvalidateKanban();
 
   const loading = authLoading || projectLoading || boardLoading;
 
@@ -164,7 +166,9 @@ function BoardPageContent() {
     setDetailModalOpen(true);
   };
   const handleManageTemplates = () => router.push("/templates");
-  const handleSuccess = () => setRefreshKey(prev => prev + 1);
+  const handleSuccess = () => {
+    if (projectId) invalidateKanban(projectId);
+  };
   const handleCreateBoard = () => setCreateBoardModalOpen(true);
   const handleEditBoard = () => setEditBoardModalOpen(true);
   const handleBoardCreated = (newBoardId: string) => {
