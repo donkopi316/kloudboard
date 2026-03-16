@@ -1042,23 +1042,9 @@ export default function DashboardPage() {
         }
       />
       <PageContent>
-        <DashboardHomeView
-          userId={authUser?.id}
-          projectId={currentProjectId}
-          kanbanVideos={kanbanVideos}
-          completedVideos={completedVideos}
-          kanbanLoading={kanbanLoading}
-          inboxItems={inboxItemsWithNotifications}
-          dismissedInboxIds={dismissedInboxIds}
-          onInboxItemClick={handleInboxItemClick}
-          onRefresh={() => {
-            invalidateKanban(currentProjectId);
-          }}
-        />
-
         {/* Owner/Admin only — social stats, analytics, platform performance */}
         {hasAdminView && !loading && (
-          <div className="space-y-4 mt-4 border-t border-gray-200/60 pt-4">
+          <div className="space-y-4 mb-6">
             {/* Platform Analytics section header */}
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Platform Analytics</h2>
@@ -1203,6 +1189,20 @@ export default function DashboardPage() {
             )}
           </div>
         )}
+
+        <DashboardHomeView
+          userId={authUser?.id}
+          projectId={currentProjectId}
+          kanbanVideos={kanbanVideos}
+          completedVideos={completedVideos}
+          kanbanLoading={kanbanLoading}
+          inboxItems={inboxItemsWithNotifications}
+          dismissedInboxIds={dismissedInboxIds}
+          onInboxItemClick={handleInboxItemClick}
+          onRefresh={() => {
+            invalidateKanban(currentProjectId);
+          }}
+        />
       </PageContent>
 
       <ConnectSocialsModal

@@ -40,7 +40,7 @@ export function SelectionToolbar({
   const showDropdown = hasReceipt && (hasIndividual || hasIndividualNoZip);
 
   return (
-      <div className="fixed bottom-16 z-50 flex items-center gap-3 bg-gray-900 text-white rounded-xl shadow-2xl px-5 py-3 animate-in slide-in-from-bottom-4 fade-in duration-200 left-1/2 lg:left-[calc(120px+50vw)] -translate-x-1/2">
+      <div className="fixed bottom-16 z-50 flex items-center gap-3 bg-gray-900 text-white rounded-xl shadow-2xl px-5 py-3 animate-in slide-in-from-bottom-4 fade-in duration-200 left-1/2 -translate-x-1/2">
         <span className="text-sm font-medium whitespace-nowrap">
           {selectedCount} selected
           <span className="text-gray-400 mx-1.5">&middot;</span>

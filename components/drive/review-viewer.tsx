@@ -1749,10 +1749,9 @@ export function ReviewViewer({
       setAnnotations([]);
       setAnnotationHistory([]);
       setHistoryIndex(-1);
-      setDrawingTool(null);
-      setShowDrawingTools(false);
+      // Clear the current marker for this comment but keep the active tool/mode
+      // so users can smoothly add another annotation without re-selecting it.
       setCommentMarker(null);
-      setIsPlacingMarker(false);
       unfreezeVideo();
 
       toast({
