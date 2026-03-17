@@ -1109,12 +1109,12 @@ export default function PayoutsPage() {
                   <PopoverContent align="end" className="w-auto p-0">
                     <div className="flex">
                       {/* Presets sidebar */}
-                      <div className="w-[150px] border-r border-[#E4E7EB] p-2 flex flex-col gap-0.5">
+                      <div className="w-[150px] border-r border-[#E4E7EB] p-2 flex flex-col gap-0.5 relative z-10 bg-white ml-[25px]">
                         {datePresets.map((preset) => (
                           <button
                             key={preset.label}
                             onClick={() => setFilterDateRange({ from: preset.from, to: preset.to })}
-                            className={`px-2.5 py-1.5 rounded-md text-[12px] font-medium text-left transition-colors ${activePresetLabel === preset.label
+                            className={`pl-8 pr-6 py-1.5 rounded-md text-[12px] font-medium text-left transition-colors ${activePresetLabel === preset.label
                               ? "bg-gray-900 text-white"
                               : "text-gray-600 hover:bg-gray-100"
                               }`}
@@ -1135,7 +1135,7 @@ export default function PayoutsPage() {
                         )}
                       </div>
                       {/* Calendar */}
-                      <div>
+                      <div className="pl-3 pr-3 py-2 relative z-0 overflow-hidden">
                         {filterDateRange?.from && (
                           <div className="px-3 pt-2.5 pb-0">
                             <p className="text-[11px] text-gray-400 font-medium">
@@ -1151,6 +1151,7 @@ export default function PayoutsPage() {
                           selected={filterDateRange}
                           onSelect={setFilterDateRange}
                           numberOfMonths={2}
+                          className="payouts-calendar ml-14"
                         />
                       </div>
                     </div>

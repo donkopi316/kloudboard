@@ -166,7 +166,7 @@ export function DriveListView({
                   ) : file.type === "doc" ? (
                     <FileText className="h-4 w-4 text-blue-500" />
                   ) : (
-                    <div className="relative h-6 w-6 flex-shrink-0">
+                    <div className="relative h-6 w-6 flex-shrink-0 flex items-center justify-center">
                       {file.thumbnail ? (
                         <img
                           src={file.thumbnail}

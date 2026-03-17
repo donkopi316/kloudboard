@@ -379,7 +379,7 @@ export function ReviewViewer({
   const [isPanning, setIsPanning] = useState(false);
   const [panStart, setPanStart] = useState({ x: 0, y: 0 });
   const [interactionMode, setInteractionMode] = useState<"default" | "pan">("default");
-  const [fitMode, setFitMode] = useState<"fit" | "fill" | "actual">("fit");
+  const [fitMode, setFitMode] = useState<"fit" | "fill" | "actual">("fill");
   const [showAnnotations, setShowAnnotations] = useState(true);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const { isOpen: showAiChat, toggle: toggleAiChat, close: closeAiChat } = useAiPanel();
@@ -392,6 +392,7 @@ export function ReviewViewer({
     color: string;
     points: { x: number; y: number }[];
   }[] | null>(null);
+  const [isPenOverImage, setIsPenOverImage] = useState(false);
 
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [replyContent, setReplyContent] = useState("");
@@ -464,9 +465,20 @@ export function ReviewViewer({
   const [textContent, setTextContent] = useState<string | null>(null);
   const [textLoading, setTextLoading] = useState(false);
 
-  const [resolvedMediaUrl, setResolvedMediaUrl] = useState<string | null>(null);
+  // Prefer any URL that already came with the file (e.g. Drive's `file_url` / `thumbnail_url`)
+  const initialMediaUrl =
+    (file as any).url ||
+    (file as any).file_url ||
+    (file as any).thumbnail_url ||
+    null;
+
+  const [resolvedMediaUrl, setResolvedMediaUrl] = useState<string | null>(initialMediaUrl);
   useEffect(() => {
-    const needUrl = !file.url && projectId && file.id;
+    // If we already have a usable URL from the file metadata, don't hit the API.
+    const haveUrlAlready =
+      !!initialMediaUrl ||
+      !!resolvedMediaUrl;
+    const needUrl = !haveUrlAlready && projectId && file.id;
     if (!needUrl) return;
     let cancelled = false;
     const url = `/api/projects/${projectId}/drive/files/${file.id}?url=1`;
@@ -494,9 +506,9 @@ export function ReviewViewer({
       }
     })();
     return () => { cancelled = true; };
-  }, [file.id, file.url, projectId]);
+  }, [file.id, projectId, initialMediaUrl, resolvedMediaUrl]);
 
-  const displayUrl = file.url || resolvedMediaUrl;
+  const displayUrl = resolvedMediaUrl || (file as any).url || (file as any).file_url || (file as any).thumbnail_url || null;
 
   // When the reviewed file changes, reset zoom/pan so each asset opens in a sensible fit view
   useEffect(() => {
@@ -531,6 +543,9 @@ export function ReviewViewer({
       } else {
         pauseMedia();
       }
+      // Entering a drawing mode should always exit pan/drag mode.
+      setInteractionMode("default");
+      setIsPanning(false);
       setDrawingTool(drawingTool === tool ? null : tool);
       setShowDrawingTools(true);
     }
@@ -678,19 +693,42 @@ export function ReviewViewer({
   const handleZoomOut = () => {
     setZoomClamped((z) => z / 1.25);
   };
+
+  const computeBaseZoom = (
+    intrinsicWidth: number,
+    intrinsicHeight: number,
+    containerWidth: number,
+    containerHeight: number,
+    mode: "fit" | "fill" | "actual"
+  ) => {
+    if (!intrinsicWidth || !intrinsicHeight || !containerWidth || !containerHeight) return 1;
+    if (mode === "actual") return 1;
+
+    const scaleX = containerWidth / intrinsicWidth;
+    const scaleY = containerHeight / intrinsicHeight;
+    const base = mode === "fill" ? Math.max(scaleX, scaleY) : Math.min(scaleX, scaleY);
+
+    return clampZoom(base);
+  };
+
   const handleResetView = () => {
     setPan({ x: 0, y: 0 });
-    setFitMode("fit");
-    // Recalculate fit zoom for small images
+    // Recalculate zoom based on current fit mode and media dimensions
     const img = imageRef.current;
     const container = containerRef.current;
     if (img && container && img.naturalWidth && img.naturalHeight) {
-      const availW = container.clientWidth - 64;
-      const availH = container.clientHeight - 64;
-      if (img.naturalWidth < availW && img.naturalHeight < availH) {
-        setZoom(Math.min(availW / img.naturalWidth, availH / img.naturalHeight, 3));
-        return;
-      }
+      const padding = fitMode === "fill" ? 0 : 64;
+      const availW = container.clientWidth - padding;
+      const availH = container.clientHeight - padding;
+      const baseZoom = computeBaseZoom(
+        img.naturalWidth,
+        img.naturalHeight,
+        availW,
+        availH,
+        fitMode
+      );
+      setZoom(baseZoom);
+      return;
     }
     setZoom(1);
   };
@@ -1206,6 +1244,19 @@ export function ReviewViewer({
   };
 
   const handleCanvasMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    // If we're purely in pan mode with no active tools or markers, let the
+    // container handler receive the event so users can drag to reposition.
+    if (
+      interactionMode === "pan" &&
+      !drawingTool &&
+      !isPlacingMarker &&
+      !commentMarker
+    ) {
+      return;
+    }
+
+    // For all annotation / marker interactions, keep the event local to the
+    // canvas so we don't accidentally start a pan as well.
     e.stopPropagation();
 
     // If there's an existing marker, check for drag/resize first — even in placing mode
@@ -1241,6 +1292,21 @@ export function ReviewViewer({
         setIsDrawingRegion(true);
         setRegionStart(coords);
       }
+      return;
+    }
+
+    // If no tool is active, treat a click as starting a new point marker so
+    // users can always drop a pin comment anywhere on the canvas.
+    if (!drawingTool && !commentMarker && hasAnnotations && !guestMode) {
+      const coords = getCanvasCoordinates(e);
+      setIsPlacingMarker(true);
+      setMarkerMode("click");
+      setCommentMarker({ x: coords.x, y: coords.y });
+      setPinComment("");
+      setAnnotations([]);
+      setAnnotationHistory([]);
+      setHistoryIndex(-1);
+      closeDrawingTools();
       return;
     }
 
@@ -1289,6 +1355,20 @@ export function ReviewViewer({
         setMarkerCursor(isDraggingMarker ? "grabbing" : "grab");
       } else {
         setMarkerCursor(null);
+      }
+    }
+
+    // Track whether the pen is currently over the actual image area or just the
+    // padded frame so we can adjust the cursor color for contrast.
+    if (drawingTool && isImage && imageRef.current) {
+      const imgRect = imageRef.current.getBoundingClientRect();
+      const overImage =
+        e.clientX >= imgRect.left &&
+        e.clientX <= imgRect.right &&
+        e.clientY >= imgRect.top &&
+        e.clientY <= imgRect.bottom;
+      if (overImage !== isPenOverImage) {
+        setIsPenOverImage(overImage);
       }
     }
 
@@ -2105,11 +2185,11 @@ export function ReviewViewer({
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="fixed inset-0 z-[100] flex bg-[#e8e8ec] p-2">
+      <div className="fixed inset-0 z-100 flex bg-[#e8e8ec] p-2">
         {/* Pin cursor follower */}
         {isPlacingMarker && markerMode === "click" && pinCursorPos && (
           <div
-            className="fixed pointer-events-none z-[110]"
+            className="fixed pointer-events-none z-110"
             style={{
               left: pinCursorPos.x,
               top: pinCursorPos.y,
@@ -2124,7 +2204,7 @@ export function ReviewViewer({
         )}
         {/* Escape hint */}
         {showEscapeHint && (
-          <div className="absolute top-6 left-1/2 -translate-x-1/2 z-[110] animate-in fade-in slide-in-from-top-2 duration-200">
+          <div className="absolute top-6 left-1/2 -translate-x-1/2 z-110 animate-in fade-in slide-in-from-top-2 duration-200">
             <div className="flex items-center gap-2 rounded-lg bg-gray-900 px-3.5 py-2 text-sm text-white shadow-lg">
               <kbd className="rounded bg-white/20 px-1.5 py-0.5 text-xs font-medium">Esc</kbd>
               Press again to close
@@ -2363,15 +2443,20 @@ export function ReviewViewer({
                 ref={containerRef}
                 className={cn(
                   "relative flex-1 overflow-hidden bg-white",
-                  interactionMode === "pan" && zoom > 1 && !drawingTool && !isPlacingMarker && !commentMarker && "cursor-grab",
+                  interactionMode === "pan" && !drawingTool && !isPlacingMarker && !commentMarker && "cursor-grab",
                   isPanning && "cursor-grabbing"
                 )}
-                onMouseDown={zoom > 1 ? handlePanStart : undefined}
+                onMouseDown={handlePanStart}
                 onMouseMove={isPanning ? handlePanMove : undefined}
                 onMouseUp={handlePanEnd}
                 onMouseLeave={handlePanEnd}
               >
-                <div className="absolute inset-0 flex items-center justify-center p-8">
+                <div
+                  className={cn(
+                    "absolute inset-0 flex items-center justify-center",
+                    fitMode === "fill" ? "p-0" : "p-8"
+                  )}
+                >
                   <div
                     className="relative flex items-center justify-center transition-transform duration-100 max-h-full max-w-full"
                     style={{
@@ -2391,9 +2476,28 @@ export function ReviewViewer({
                           ref={videoRef}
                           src={displayUrl}
                           className={cn(
-                            "max-h-full max-w-full object-contain rounded-lg shadow-2xl",
+                            "rounded-lg shadow-2xl",
+                            fitMode === "fill"
+                              ? "h-full w-full object-cover"
+                              : "max-h-full max-w-full object-contain",
                             isAnnotationMode && "pointer-events-none"
                           )}
+                          onLoadedMetadata={(e) => {
+                            const video = e.currentTarget;
+                            const container = containerRef.current;
+                            if (!container || !video.videoWidth || !video.videoHeight) return;
+                            const availW = container.clientWidth;
+                            const availH = container.clientHeight;
+                            setPan({ x: 0, y: 0 });
+                            const baseZoom = computeBaseZoom(
+                              video.videoWidth,
+                              video.videoHeight,
+                              availW,
+                              availH,
+                              fitMode
+                            );
+                            setZoom(baseZoom);
+                          }}
                           onClick={!isAnnotationMode ? togglePlayPause : undefined}
                           onPlay={() => {
                             // Safety: prevent video from playing during annotation mode
@@ -2412,13 +2516,16 @@ export function ReviewViewer({
                           <img
                             src={frozenFrame}
                             alt="Video frame"
-                            className="absolute inset-0 h-full w-full object-contain select-none rounded-lg z-[5]"
+                            className={cn(
+                              "absolute inset-0 h-full w-full select-none rounded-lg z-5",
+                              fitMode === "fill" ? "object-cover" : "object-contain"
+                            )}
                             draggable={false}
                           />
                         )}
                         {/* Click-blocking overlay when annotation tools are active but canvas has pointer-events-none */}
                         {isAnnotationMode && (
-                          <div className="absolute inset-0 z-[6]" />
+                          <div className="absolute inset-0 z-6" />
                         )}
                         {/* Annotation canvas — always rendered, pointer-events toggled by tool state */}
                         {showAnnotations && (
@@ -2427,12 +2534,17 @@ export function ReviewViewer({
                             className={cn(
                               "absolute inset-0 h-full w-full z-10",
                               drawingTool ? "cursor-crosshair" : "",
-                              !markerCursor && isPlacingMarker && markerMode === "click" ? "cursor-none" : !markerCursor && isPlacingMarker ? "cursor-crosshair" : "",
-                              !drawingTool && !isPlacingMarker && !commentMarker && "pointer-events-none"
+                              !markerCursor && isPlacingMarker && markerMode === "click"
+                                ? "cursor-none"
+                                : !markerCursor && isPlacingMarker
+                                  ? "cursor-crosshair"
+                                  : ""
                             )}
                             style={
                               drawingTool
-                                ? { cursor: "url('/pen-cursor.svg') 8 12, crosshair" }
+                                ? (isImage && isPenOverImage
+                                  ? { cursor: "url('/pen-cursor.svg') 8 12, crosshair" }
+                                  : { cursor: "crosshair" })
                                 : commentMarker && !drawingTool && markerCursor
                                   ? { cursor: markerCursor }
                                   : undefined
@@ -2549,64 +2661,88 @@ export function ReviewViewer({
                     )}
                     {isImage && displayUrl && (
                       <>
-                        <img
-                          ref={imageRef}
-                          src={displayUrl}
-                          alt={file.name}
-                          className="max-h-full max-w-full object-contain select-none rounded-lg shadow-2xl"
-                          draggable={false}
-                          onLoad={(e) => {
-                            const img = e.currentTarget;
-                            const container = containerRef.current;
-                            if (!container) return;
-                            // Available space (container minus padding)
-                            const availW = container.clientWidth - 64;
-                            const availH = container.clientHeight - 64;
-                            const natW = img.naturalWidth;
-                            const natH = img.naturalHeight;
-                            // Base reset: start each image at a sensible fit view
-                            setZoom(1);
-                            setPan({ x: 0, y: 0 });
-                            // If image is smaller than available space, scale it up to fit
-                            if (natW < availW && natH < availH) {
-                              const scale = Math.min(availW / natW, availH / natH, 3);
-                              setZoom(scale);
-                            }
-                          }}
-                        />
-                        { }
-                        {showAnnotations && (
-                          <canvas
-                            ref={canvasRef}
+                        {/* Frame canvas: padded container gives extra space around the image for general/frame comments. */}
+                        <div
+                          className={cn(
+                            "relative bg-white/90 rounded-2xl shadow-2xl",
+                            fitMode === "fill" ? "p-0 overflow-hidden" : "p-8"
+                          )}
+                        >
+                          <img
+                            ref={imageRef}
+                            src={displayUrl}
+                            alt={file.name}
                             className={cn(
-                              "absolute inset-0 h-full w-full",
-                              drawingTool ? "cursor-crosshair" : "",
-                              !markerCursor && isPlacingMarker && markerMode === "click" ? "cursor-none" : !markerCursor && isPlacingMarker ? "cursor-crosshair" : "",
-                              !drawingTool && !isPlacingMarker && !commentMarker && "pointer-events-none"
+                              "select-none",
+                              fitMode === "fill"
+                                ? "h-full w-full object-cover"
+                                : "max-h-full max-w-full object-contain"
                             )}
-                            style={
-                              drawingTool
-                                ? { cursor: "url('/pen-cursor.svg') 8 12, crosshair" }
-                                : commentMarker && !drawingTool && markerCursor
-                                  ? { cursor: markerCursor }
-                                  : undefined
-                            }
                             draggable={false}
-                            onDragStart={(e) => e.preventDefault()}
-                            onMouseDown={handleCanvasMouseDown}
-                            onMouseMove={(e) => {
-                              handleCanvasMouseMove(e);
-                              if (isPlacingMarker && markerMode === "click") {
-                                setPinCursorPos({ x: e.clientX, y: e.clientY });
-                              }
-                            }}
-                            onMouseUp={handleCanvasMouseUp}
-                            onMouseLeave={() => {
-                              handleCanvasMouseUp();
-                              setPinCursorPos(null);
+                            onLoad={(e) => {
+                              const img = e.currentTarget;
+                              const container = containerRef.current;
+                              if (!container) return;
+                              // Available space (container minus padding)
+                              const padding = fitMode === "fill" ? 0 : 64;
+                              const availW = container.clientWidth - padding;
+                              const availH = container.clientHeight - padding;
+                              const natW = img.naturalWidth;
+                              const natH = img.naturalHeight;
+                              // Base reset: start each image at a sensible fit/fill view
+                              setPan({ x: 0, y: 0 });
+                              const baseZoom = computeBaseZoom(
+                                natW,
+                                natH,
+                                availW,
+                                availH,
+                                fitMode
+                              );
+                              setZoom(baseZoom);
+                              // Track rendered size for accurate canvas alignment
+                              const renderW = natW * baseZoom;
+                              const renderH = natH * baseZoom;
+                              setRenderedImageSize({ w: renderW, h: renderH });
                             }}
                           />
-                        )}
+                          {showAnnotations && (
+                            <canvas
+                              ref={canvasRef}
+                              className={cn(
+                                "absolute inset-0 h-full w-full",
+                                drawingTool ? "cursor-crosshair" : "",
+                                !markerCursor && isPlacingMarker && markerMode === "click"
+                                  ? "cursor-none"
+                                  : !markerCursor && isPlacingMarker
+                                    ? "cursor-crosshair"
+                                    : ""
+                              )}
+                              style={
+                                drawingTool
+                                  ? (isImage && isPenOverImage
+                                    ? { cursor: "url('/pen-cursor.svg') 8 12, crosshair" }
+                                    : { cursor: "crosshair" })
+                                  : commentMarker && !drawingTool && markerCursor
+                                    ? { cursor: markerCursor }
+                                    : undefined
+                              }
+                              draggable={false}
+                              onDragStart={(e) => e.preventDefault()}
+                              onMouseDown={handleCanvasMouseDown}
+                              onMouseMove={(e) => {
+                                handleCanvasMouseMove(e);
+                                if (isPlacingMarker && markerMode === "click") {
+                                  setPinCursorPos({ x: e.clientX, y: e.clientY });
+                                }
+                              }}
+                              onMouseUp={handleCanvasMouseUp}
+                              onMouseLeave={() => {
+                                handleCanvasMouseUp();
+                                setPinCursorPos(null);
+                              }}
+                            />
+                          )}
+                        </div>
                         {/* Pin cursor follower — rendered outside transform via portal-like fixed positioning */}
                         {/* Inline pin comment popup */}
                         {commentMarker && !commentMarker.width && !commentMarker.height && !isDrawingRegion && markerMode !== "region" && (() => {
@@ -2692,7 +2828,7 @@ export function ReviewViewer({
                     )}
                     {isAudio && displayUrl && (
                       <div className="flex flex-col items-center justify-center gap-6">
-                        <div className="h-40 w-40 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center shadow-2xl">
+                        <div className="h-40 w-40 rounded-2xl bg-linear-to-br from-violet-500 to-indigo-600 flex items-center justify-center shadow-2xl">
                           <Music className="h-16 w-16 text-white" />
                         </div>
                         <p className="text-gray-500 text-sm font-medium">{file.name}</p>
@@ -2770,7 +2906,7 @@ export function ReviewViewer({
                       {comments.filter(c => c.timestamp_seconds != null).map((comment) => (
                         <div
                           key={comment.id}
-                          className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 cursor-pointer z-[1]"
+                          className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 cursor-pointer z-1"
                           style={{ left: `${((comment.timestamp_seconds || 0) / duration) * 100}%` }}
                           onMouseDown={(e) => e.stopPropagation()}
                           onClick={(e) => {
@@ -2912,6 +3048,11 @@ export function ReviewViewer({
                           <TooltipContent>Close</TooltipContent>
                         </Tooltip>
 
+                        {/* Inline hint so it's obvious that you can always click the canvas to start a pin comment. */}
+                        <span className="ml-2 text-[11px] text-gray-400 hidden md:inline">
+                          Click the image to drop a pin comment.
+                        </span>
+
                         <div className="h-5 w-px bg-gray-200 shrink-0" />
 
                         {/* Tool buttons */}
@@ -2946,13 +3087,13 @@ export function ReviewViewer({
                         {/* Colors */}
                         <div className="flex items-center gap-1">
                           {COLORS.map((color) => (
-                            <button
+                            <div
                               key={color}
                               onClick={() => setDrawingColor(color)}
                               className={cn(
-                                "h-5 w-5 rounded-full transition-all shrink-0",
+                                "h-5 w-5 rounded-full transition-all shrink-0 hover:cursor-pointer",
                                 drawingColor === color
-                                  ? "ring-2 ring-offset-2 ring-gray-900 ring-offset-white"
+                                  ? "outline-2 outline-gray-900 outline-offset-2"
                                   : "hover:scale-110"
                               )}
                               style={{ backgroundColor: color }}
@@ -3306,7 +3447,7 @@ export function ReviewViewer({
                           className={cn(
                             "group rounded-lg border border-[#E4E7EB] transition-all cursor-pointer",
                             selectedComment === comment.id
-                              ? "border-primary/40 ring-1 ring-primary/20 bg-primary/[0.06]"
+                              ? "border-primary/40 ring-1 ring-primary/20 bg-primary/6"
                               : "bg-white hover:bg-gray-50",
                             comment.resolved && "opacity-60"
                           )}
@@ -3771,7 +3912,7 @@ export function ReviewViewer({
                               <button
                                 className={cn(
                                   "h-7 w-7 shrink-0 rounded-md flex items-center justify-center transition-all",
-                                showDrawingTools || drawingTool
+                                  showDrawingTools || drawingTool
                                     ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
                                     : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
                                 )}
@@ -3780,7 +3921,7 @@ export function ReviewViewer({
                                     closeDrawingTools();
                                   } else {
                                     guardModeSwitch(() => {
-                                    setInteractionMode("default");
+                                      setInteractionMode("default");
                                       setIsPlacingMarker(false);
                                       setCommentMarker(null);
                                       setShowDrawingTools(true);
@@ -3801,7 +3942,7 @@ export function ReviewViewer({
                             <button
                               className={cn(
                                 "h-7 w-7 shrink-0 rounded-md flex items-center justify-center transition-all",
-                                interactionMode === "pan"
+                                interactionMode === "pan" && !drawingTool && !isPlacingMarker
                                   ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
                                   : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
                               )}
@@ -3813,6 +3954,9 @@ export function ReviewViewer({
                                     closeDrawingTools();
                                     setIsPlacingMarker(false);
                                     setCommentMarker(null);
+                                  } else {
+                                    setIsPanning(false);
+                                    setPanStart({ x: 0, y: 0 });
                                   }
                                 });
                               }}
@@ -3839,6 +3983,8 @@ export function ReviewViewer({
                                 } else {
                                   guardModeSwitch(() => {
                                     closeDrawingTools();
+                                    setInteractionMode("default");
+                                    setIsPanning(false);
                                     setCommentMarker(null);
                                     setPinComment("");
                                     setIsPlacingMarker(true);
@@ -3869,6 +4015,8 @@ export function ReviewViewer({
                                 } else {
                                   guardModeSwitch(() => {
                                     closeDrawingTools();
+                                    setInteractionMode("default");
+                                    setIsPanning(false);
                                     setCommentMarker(null);
                                     setPinComment("");
                                     setIsPlacingMarker(true);

@@ -56,13 +56,14 @@ export function VideoCompletionModal({
   const [selectedContributors, setSelectedContributors] = useState<Map<string, ContributorSelection>>(new Map());
   const [fetchError, setFetchError] = useState(false);
   const [recentError, setRecentError] = useState(false);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
-    if (open && projectId) {
+    if (open && projectId && !hasLoadedOnce && !loading) {
       fetchTeamMembers();
     }
-  }, [open, projectId]);
+  }, [open, projectId, hasLoadedOnce, loading]);
 
   useEffect(() => {
     if (currentAssignees.length > 0 && teamMembers.length > 0) {
@@ -91,15 +92,20 @@ export function VideoCompletionModal({
   }, [currentAssignees, teamMembers]);
 
   const fetchTeamMembers = async () => {
+    if (loading || hasLoadedOnce) return;
+
     try {
       setLoading(true);
       setFetchError(false);
 
-      const teamRes = await apiFetch(`/api/projects/${projectId}/team`);
+      const [teamRes, profilesRes] = await Promise.all([
+        apiFetch(`/api/projects/${projectId}/team`),
+        apiFetch(`/api/projects/${projectId}/payment-profiles`),
+      ]);
+
       if (!teamRes.ok) throw new Error("Failed to fetch team");
       const teamData = await teamRes.json();
 
-      const profilesRes = await apiFetch(`/api/projects/${projectId}/payment-profiles`);
       let profilesMap = new Map<string, number>();
 
       if (profilesRes.ok) {
@@ -109,41 +115,21 @@ export function VideoCompletionModal({
         );
       }
 
-      const members: TeamMember[] = await Promise.all(
-        (teamData.members || [])
-          .filter((m: any) => !m.is_owner)
-          .map(async (m: any) => {
-            let payoutRate = profilesMap.get(m.user_id) || 0;
+      const members: TeamMember[] = (teamData.members || [])
+        .filter((m: any) => !m.is_owner)
+        .map((m: any) => {
+          const payoutRate = profilesMap.get(m.user_id) || 0;
 
-            try {
-              const configRes = await apiFetch(`/api/projects/${projectId}/team/${m.id}/payout-config`);
-              if (configRes.ok) {
-                const configData = await configRes.json();
-                if (configData.config?.type === 'per_item' && configData.config?.amount > 0) {
-                  payoutRate = configData.config.amount;
-                }
-              } else if (configRes.status === 404) {
-                // Endpoint doesn't exist yet - silently ignore
-              } else {
-                // Only log non-404 errors
-                console.warn("Error fetching payout config:", configRes.status, configRes.statusText);
-              }
-            } catch (e) {
-              // Network errors only
-              console.error("Error fetching payout config:", e);
-            }
-
-            return {
-              id: m.id,
-              user_id: m.user_id,
-              email: m.email || m.user?.email || "Unknown",
-              full_name: m.full_name || m.user?.full_name || null,
-              avatar_url: m.avatar_url || m.user?.avatar_url || null,
-              role: m.role,
-              default_rate: payoutRate,
-            };
-          })
-      );
+          return {
+            id: m.id,
+            user_id: m.user_id,
+            email: m.email || m.user?.email || "Unknown",
+            full_name: m.full_name || m.user?.full_name || null,
+            avatar_url: m.avatar_url || m.user?.avatar_url || null,
+            role: m.role,
+            default_rate: payoutRate,
+          };
+        });
 
       setTeamMembers(members);
     } catch (error) {
@@ -151,6 +137,7 @@ export function VideoCompletionModal({
       setFetchError(true);
     } finally {
       setLoading(false);
+      setHasLoadedOnce(true);
     }
   };
 
@@ -193,11 +180,29 @@ export function VideoCompletionModal({
         amount: c.amount,
       }));
 
-      const res = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/complete`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contributors }),
-      });
+      const completionPromise = apiFetch(
+        `/api/projects/${projectId}/videos/${videoId}/complete`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contributors }),
+        }
+      );
+
+      const timeoutMs = 15000;
+      const timeoutPromise = new Promise<Response>((_, reject) =>
+        setTimeout(
+          () =>
+            reject(
+              new Error(
+                "Completing this card is taking longer than expected. Please check your connection and try again."
+              )
+            ),
+          timeoutMs
+        )
+      );
+
+      const res = (await Promise.race([completionPromise, timeoutPromise])) as Response;
 
       if (!res.ok) {
         const error = await res.json();

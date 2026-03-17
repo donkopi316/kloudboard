@@ -216,7 +216,10 @@ export function PlaygroundChat() {
     return (
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-white">
         <div className="flex-1 flex flex-col items-center justify-center px-6 overflow-y-auto">
-          <div className="w-full max-w-[640px] flex flex-col items-center">
+          <div
+            className="w-full max-w-[640px] flex flex-col items-center"
+            style={{ paddingBottom: 40 }}
+          >
             {/* Avatar + Heading */}
             <img src="/kloudie.jpeg" alt="Kloudie" className="h-12 w-12 rounded-2xl mb-4" />
             <h1 className="text-[22px] font-semibold text-gray-900 tracking-[-0.02em]">What should we work on?</h1>

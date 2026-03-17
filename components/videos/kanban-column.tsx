@@ -200,9 +200,9 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
   }
 
   return (
-    <div ref={setNodeRef} style={columnStyle} className="px-3 flex-shrink-0 self-stretch">
+    <div ref={setNodeRef} style={columnStyle} className="px-3 flex-shrink-0 self-start">
       <div
-        className={`flex flex-col h-full w-[340px] rounded-xl px-2.5 py-2.5 transition-all duration-150 ${isOver && isDragging && !isDraggedFromThisColumn
+        className={`flex flex-col w-[340px] rounded-xl px-2.5 py-2.5 transition-all duration-150 ${isOver && isDragging && !isDraggedFromThisColumn
           ? "bg-gray-100 ring-2 ring-gray-300 ring-inset"
           : "bg-gray-100/80"
           }`}
@@ -314,9 +314,7 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
         </div>
 
         {/* Cards container */}
-        <div
-          className="flex-1 min-h-0 overflow-y-auto space-y-1.5 rounded-lg"
-        >
+        <div className="overflow-y-auto space-y-1.5 rounded-lg">
           {videos.map((video) => (
             <SortableVideoCard
               key={video.id}
@@ -335,14 +333,25 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
           )}
 
           {videos.length === 0 && !isOver && (
-            <div className="flex items-center justify-center min-h-[100px] rounded-xl border border-dashed border-gray-200 bg-gray-50/50">
-              <span className="text-[11px] text-gray-400">No items</span>
-            </div>
+            onAddItem ? (
+              <button
+                type="button"
+                onClick={() => onAddItem(stage.name)}
+                className="w-full min-h-[100px] rounded-xl border border-dashed border-gray-200 bg-gray-50/50 flex flex-col items-center justify-center gap-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+              >
+                <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                <span className="text-[12px] font-medium">Add item</span>
+              </button>
+            ) : (
+              <div className="flex items-center justify-center min-h-[100px] rounded-xl border border-dashed border-gray-200 bg-gray-50/50">
+                <span className="text-[11px] text-gray-400">No items</span>
+              </div>
+            )
           )}
         </div>
 
-        {/* Add item button */}
-        {onAddItem && (
+        {/* Add item button (only when there are existing items) */}
+        {onAddItem && videos.length > 0 && (
           <button
             type="button"
             onClick={() => onAddItem(stage.name)}

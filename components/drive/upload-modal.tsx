@@ -15,9 +15,9 @@ import { useToast } from "@/hooks/use-toast";
 import { getAuthHeaders } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { DriveFile } from "@/lib/types/drive.types";
+import { MAX_FILE_SIZE_BYTES, isFileTooLarge } from "@/lib/file-upload";
 
 const MAX_FILES = 10;
-const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100MB (match API)
 
 type Step = "files" | "destination";
 
@@ -85,7 +85,7 @@ export function UploadModal({
     const newPreviews: string[] = [];
 
     for (const file of fileArray) {
-      if (file.size > MAX_FILE_SIZE) {
+      if (isFileTooLarge(file, MAX_FILE_SIZE_BYTES)) {
         toast({
           title: "File too large",
           description: `${file.name} exceeds 100MB limit`,

@@ -216,6 +216,7 @@ export function EditBoardModal({
   const [name, setName] = useState(board.name);
   const [description, setDescription] = useState(board.description || "");
   const [emoji, setEmoji] = useState(board.emoji ?? "");
+  const [color, setColor] = useState(board.color ?? "");
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [stages, setStages] = useState<KanbanStage[]>([]);
@@ -247,7 +248,9 @@ export function EditBoardModal({
 
   const boardDirty =
     name.trim() !== board.name ||
-    (description.trim() || "") !== (board.description || "");
+    (description.trim() || "") !== (board.description || "") ||
+    (emoji?.trim() || "") !== (board.emoji || "") ||
+    (color?.trim() || "") !== (board.color || "");
   const membersDirty = !setsEqual(selectedMemberIds, originalMemberIds);
   const stagesOrderDirty =
     stages.length === originalStages.length &&
@@ -258,6 +261,7 @@ export function EditBoardModal({
     setName(board.name);
     setDescription(board.description || "");
     setEmoji(board.emoji ?? "");
+    setColor(board.color ?? "");
   }, [board]);
 
   useEffect(() => {
@@ -360,6 +364,7 @@ export function EditBoardModal({
               name: name.trim(),
               description: description.trim() || null,
               emoji: emoji?.trim() || null,
+              color: color?.trim() || null,
             }),
           }
         );
@@ -477,6 +482,7 @@ export function EditBoardModal({
     setName(board.name);
     setDescription(board.description || "");
     setEmoji(board.emoji ?? "");
+    setColor(board.color ?? "");
     setSelectedMemberIds(new Set(originalMemberIds));
     setStages(originalStages);
     hasLocalStagesReorderRef.current = false;
@@ -727,6 +733,42 @@ export function EditBoardModal({
                     <button
                       type="button"
                       onClick={() => setEmoji("")}
+                      className="text-xs text-gray-500 hover:text-gray-700 underline"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-gray-500">
+                  Board color{" "}
+                  <span className="text-gray-400 font-normal">(optional)</span>
+                </label>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {COLUMN_COLORS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setColor(c)}
+                      className={`h-7 w-7 rounded-full border transition-all ${
+                        color === c
+                          ? "ring-2 ring-offset-1 ring-gray-900 border-gray-900"
+                          : "border-gray-200 hover:border-gray-400"
+                      }`}
+                      style={{ backgroundColor: c }}
+                    />
+                  ))}
+                  <Input
+                    value={color}
+                    onChange={(e) => setColor(e.target.value)}
+                    placeholder="#FFFFFF"
+                    className="h-8 text-xs w-28"
+                  />
+                  {color && (
+                    <button
+                      type="button"
+                      onClick={() => setColor("")}
                       className="text-xs text-gray-500 hover:text-gray-700 underline"
                     >
                       Clear

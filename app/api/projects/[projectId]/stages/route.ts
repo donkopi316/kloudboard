@@ -56,7 +56,7 @@ export async function GET(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const accessResult = await ensureProjectAccess(projectId, user.id);
+    const accessResult = await ensureProjectAccess(projectId, user.id); 586628
     if ("error" in accessResult) return accessResult.error;
 
     const serviceClient = createServiceClient();

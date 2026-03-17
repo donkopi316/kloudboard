@@ -35,6 +35,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
+import { MAX_FILE_SIZE_BYTES, isFileTooLarge } from "@/lib/file-upload";
 
 interface VideoAttachmentsTabProps {
   projectId: string;
@@ -139,12 +140,6 @@ function getFileLabel(type: string): string {
     case "text": return "Document";
     default: return "File";
   }
-}
-
-function isAllowedAttachment(url: string): boolean {
-  const isVideo = isVideoUrl(url);
-  const isAudio = isAudioUrl(url);
-  return !isVideo && !isAudio;
 }
 
 function AttachmentCard({
@@ -428,10 +423,10 @@ export function VideoAttachmentsTab({
     const file = event.target.files?.[0];
     if (!file) return;
 
-    if (!isAllowedAttachment(file.name)) {
+    if (isFileTooLarge(file, MAX_FILE_SIZE_BYTES)) {
       toast({
-        title: "Invalid file type",
-        description: "Video and audio files are not allowed as attachments",
+        title: "File too large",
+        description: `Maximum file size is ${Math.floor(MAX_FILE_SIZE_BYTES / (1024 * 1024))}MB`,
         variant: "destructive",
       });
       event.target.value = "";
@@ -479,20 +474,25 @@ export function VideoAttachmentsTab({
       setAttachments([...attachments, newAttachment]);
       onChange?.();
 
-      // 2. Also save a copy to the selected Drive folder
-      try {
-        const driveFormData = new FormData();
-        driveFormData.append("file", pendingFile);
-        if (selectedFolder) driveFormData.append("parent_id", selectedFolder);
-
-        await apiFetch(`/api/projects/${projectId}/drive/files`, {
-          method: "POST",
-          body: driveFormData,
-          credentials: "include",
-        });
-      } catch {
-        // Non-fatal: attachment uploaded successfully, drive copy failed
-        console.error("Failed to copy file to Drive");
+      // 2. Also save a copy to the selected Drive folder via server-side copy
+      //    to avoid uploading the same large file twice from the browser.
+      if (selectedFolder !== undefined) {
+        try {
+          await fetch(
+            `/api/projects/${projectId}/drive/copy-from-url`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                sourceUrl: newAttachment.file_url,
+                fileName: pendingFile.name,
+                parentId: selectedFolder,
+              }),
+            }
+          );
+        } catch (error) {
+          console.error("Failed to copy attachment to Drive from URL", error);
+        }
       }
 
       toast({ title: "Success", description: "Attachment uploaded" });
@@ -524,7 +524,7 @@ export function VideoAttachmentsTab({
         type="file"
         className="hidden"
         onChange={handleFileUpload}
-        accept="image/*,.pdf,.doc,.docx,.txt,.zip,.rar"
+        accept="image/*,video/*,.pdf,.doc,.docx,.txt,.zip,.rar"
       />
 
       {attachments.length > 0 && !previewMode && (
@@ -549,7 +549,7 @@ export function VideoAttachmentsTab({
               {uploading ? "Uploading..." : "Drop files here or click to upload"}
             </span>
             <span className="text-[11px] text-gray-400">
-              Images, PDFs, documents, and more
+              Images, videos, PDFs, documents, and more
             </span>
           </button>
         ) : (

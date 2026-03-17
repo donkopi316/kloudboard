@@ -208,82 +208,82 @@ function AddOnsSection({ activeStorageAddon, onClosePopover }: { activeStorageAd
 
   return (
     <>
-    <BetaModal open={showBetaModal} onClose={() => setShowBetaModal(false)} />
-    <div className="border-t border-gray-100">
-      {/* Storage add-on row */}
-      <div className="px-4 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="h-6 w-6 rounded-md bg-gray-100 flex items-center justify-center shrink-0">
-            <FolderOpen className="h-3 w-3 text-gray-500" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[12px] font-semibold text-gray-800">Storage</span>
-              {activeStorageAddon ? (
-                <span className="text-[9px] font-semibold text-emerald-600 bg-emerald-50 px-1.5 py-px rounded-full">
-                  {activeStorageAddon.label}
-                </span>
-              ) : null}
+      <BetaModal open={showBetaModal} onClose={() => setShowBetaModal(false)} />
+      <div className="border-t border-gray-100">
+        {/* Storage add-on row */}
+        <div className="px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="h-6 w-6 rounded-md bg-gray-100 flex items-center justify-center shrink-0">
+              <FolderOpen className="h-3 w-3 text-gray-500" />
             </div>
-            <p className="text-[10px] text-gray-400">$10 per TB / month</p>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[12px] font-semibold text-gray-800">Storage</span>
+                {activeStorageAddon ? (
+                  <span className="text-[9px] font-semibold text-emerald-600 bg-emerald-50 px-1.5 py-px rounded-full">
+                    {activeStorageAddon.label}
+                  </span>
+                ) : null}
+              </div>
+              <p className="text-[10px] text-gray-400">$10 per TB / month</p>
+            </div>
           </div>
+          <InlineSelect
+            options={STORAGE_TIERS.map((t) => ({
+              value: t.tier,
+              label: t.label,
+              detail: t.price,
+              isCurrent: t.tier === currentTier && t.tier !== "none",
+            }))}
+            selectedValue={storageTier}
+            onSelect={setStorageTier}
+          />
         </div>
-        <InlineSelect
-          options={STORAGE_TIERS.map((t) => ({
-            value: t.tier,
-            label: t.label,
-            detail: t.price,
-            isCurrent: t.tier === currentTier && t.tier !== "none",
-          }))}
-          selectedValue={storageTier}
-          onSelect={setStorageTier}
-        />
-      </div>
-      {storageChanged && (
+        {storageChanged && (
+          <div className="px-4 pb-3 -mt-1">
+            <Button
+              size="sm"
+              className="w-full h-8 text-[12px] bg-gray-900 text-white hover:bg-gray-800"
+              onClick={() => { onClosePopover(); setShowBetaModal(true); }}
+            >
+              {storageTier === "none" ? "Remove add-on" : activeStorageAddon ? `Change to ${selectedStorage?.label}` : `Add ${selectedStorage?.label}`}
+              <span className="ml-1 text-gray-400 font-normal">{storageTier !== "none" ? `· ${selectedStorage?.price}` : ""}</span>
+            </Button>
+          </div>
+        )}
+
+        {/* AI Tokens row */}
+        <div className="border-t border-gray-100 px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="h-6 w-6 rounded-md bg-gray-100 flex items-center justify-center shrink-0">
+              <Sparkles className="h-3 w-3 text-gray-500" />
+            </div>
+            <div className="min-w-0">
+              <span className="text-[12px] font-semibold text-gray-800">AI Tokens</span>
+              <p className="text-[10px] text-gray-400">One-time credit packs</p>
+            </div>
+          </div>
+          <InlineSelect
+            options={TOKEN_PACKS.map((t) => ({
+              value: t.value,
+              label: t.label,
+              detail: t.price,
+            }))}
+            selectedValue={tokenPack}
+            onSelect={setTokenPack}
+          />
+        </div>
         <div className="px-4 pb-3 -mt-1">
           <Button
             size="sm"
             className="w-full h-8 text-[12px] bg-gray-900 text-white hover:bg-gray-800"
             onClick={() => { onClosePopover(); setShowBetaModal(true); }}
           >
-            {storageTier === "none" ? "Remove add-on" : activeStorageAddon ? `Change to ${selectedStorage?.label}` : `Add ${selectedStorage?.label}`}
-            <span className="ml-1 text-gray-400 font-normal">{storageTier !== "none" ? `· ${selectedStorage?.price}` : ""}</span>
+            Buy {selectedToken.label} tokens
+            <span className="ml-1 text-gray-400 font-normal">· {selectedToken.price}</span>
           </Button>
         </div>
-      )}
-
-      {/* AI Tokens row */}
-      <div className="border-t border-gray-100 px-4 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="h-6 w-6 rounded-md bg-gray-100 flex items-center justify-center shrink-0">
-            <Sparkles className="h-3 w-3 text-gray-500" />
-          </div>
-          <div className="min-w-0">
-            <span className="text-[12px] font-semibold text-gray-800">AI Tokens</span>
-            <p className="text-[10px] text-gray-400">One-time credit packs</p>
-          </div>
-        </div>
-        <InlineSelect
-          options={TOKEN_PACKS.map((t) => ({
-            value: t.value,
-            label: t.label,
-            detail: t.price,
-          }))}
-          selectedValue={tokenPack}
-          onSelect={setTokenPack}
-        />
       </div>
-      <div className="px-4 pb-3 -mt-1">
-        <Button
-          size="sm"
-          className="w-full h-8 text-[12px] bg-gray-900 text-white hover:bg-gray-800"
-          onClick={() => { onClosePopover(); setShowBetaModal(true); }}
-        >
-          Buy {selectedToken.label} tokens
-          <span className="ml-1 text-gray-400 font-normal">· {selectedToken.price}</span>
-        </Button>
-      </div>
-    </div>
     </>
   );
 }

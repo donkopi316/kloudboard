@@ -840,11 +840,18 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   };
 
   const handleCompletionSuccess = () => {
+    if (videoToComplete) {
+      const completedId = videoToComplete.id;
+
+      setVideos((prev) => prev.filter((v) => v.id !== completedId));
+      setArchivedVideos((prev) => {
+        const exists = prev.some((v) => v.id === completedId);
+        return exists ? prev : [...prev, { ...videoToComplete, is_completed: true, is_archived: true, status: 'Completed' }];
+      });
+    }
+
     setVideoToComplete(null);
     setCompletionModalOpen(false);
-    if (!previewMode) {
-      invalidateKanban(projectId);
-    }
 
     // Trigger celebration animation
     setShowCelebration(true);
@@ -933,66 +940,62 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
               <div className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden">
                 <div className="inline-flex h-full pb-4 -ml-3">
                   <SortableContext
-                items={stages.map((s) => `column::${s.id}`)}
-                strategy={horizontalListSortingStrategy}
-              >
-                {stages.map((stage) => {
-                  const stageVideos = getVideosForStage(stage.name);
-                  return (
-                    <SortableContext
-                      key={stage.id}
-                      items={stageVideos.map((v) => v.id)}
-                      strategy={verticalListSortingStrategy}
-                    >
-                      <KanbanColumn
-                        projectId={projectId}
-                        stage={stage}
-                        videos={stageVideos}
-                        allStages={canMoveVideos ? stages.map(s => ({ id: s.id, name: s.name })) : undefined}
-                        onVideoClick={onEditVideo}
-                        onAddItem={canCreateVideo ? (stageName) => onCreateVideo(stageName) : undefined}
-                        onRename={canManageStages ? (newName) => renameColumn(stage.id, newName) : undefined}
-                        onDelete={canManageStages ? () => deleteColumn(stage.id, stage.name) : undefined}
-                        onVideoStatusChange={handleVideoStatusChange}
-                        onVideoComplete={canCompleteVideo ? (videoId) => {
-                          const video = videos.find(v => v.id === videoId);
-                          if (video) {
-                            if (video.is_completed) {
-                              toast({
-                                title: "Already completed",
-                                description: "This video has already been marked as complete.",
-                                variant: "destructive",
-                              });
-                              return;
-                            }
-                            setVideoToComplete(video);
-                            setCompletionModalOpen(true);
-                          }
-                        } : undefined}
-                        isDragging={isDragging && !activeStage}
-                        activeVideo={activeVideo}
-                        canManageStages={canManageStages}
-                      />
-                    </SortableContext>
-                  );
-                })}
-              </SortableContext>
+                    items={stages.map((s) => `column::${s.id}`)}
+                    strategy={horizontalListSortingStrategy}
+                  >
+                    {stages.map((stage) => {
+                      const stageVideos = getVideosForStage(stage.name);
+                      return (
+                        <SortableContext
+                          key={stage.id}
+                          items={stageVideos.map((v) => v.id)}
+                          strategy={verticalListSortingStrategy}
+                        >
+                          <KanbanColumn
+                            projectId={projectId}
+                            stage={stage}
+                            videos={stageVideos}
+                            allStages={canMoveVideos ? stages.map(s => ({ id: s.id, name: s.name })) : undefined}
+                            onVideoClick={onEditVideo}
+                            onAddItem={canCreateVideo ? (stageName) => onCreateVideo(stageName) : undefined}
+                            onRename={canManageStages ? (newName) => renameColumn(stage.id, newName) : undefined}
+                            onDelete={canManageStages ? () => deleteColumn(stage.id, stage.name) : undefined}
+                            onVideoStatusChange={handleVideoStatusChange}
+                            onVideoComplete={canCompleteVideo ? (videoId) => {
+                              const video = videos.find(v => v.id === videoId);
+                              if (video) {
+                                if (video.is_completed) {
+                                  toast({
+                                    title: "Already completed",
+                                    description: "This video has already been marked as complete.",
+                                    variant: "destructive",
+                                  });
+                                  return;
+                                }
+                                setVideoToComplete(video);
+                                setCompletionModalOpen(true);
+                              }
+                            } : undefined}
+                            isDragging={isDragging && !activeStage}
+                            activeVideo={activeVideo}
+                            canManageStages={canManageStages}
+                          />
+                        </SortableContext>
+                      );
+                    })}
+                  </SortableContext>
 
-              {/* Quick-add column bar at right edge */}
-              {canManageStages && !previewMode && (
-                <button
-                  type="button"
-                  onClick={createColumnInstantly}
-                  className="ml-1 flex flex-col items-center justify-center shrink-0 w-10 rounded-xl border border-dashed border-gray-200 bg-white/60 hover:bg-gray-50 hover:border-gray-300 hover:shadow-sm transition-all group"
-                >
-                  <div className="h-7 w-7 rounded-lg bg-gray-100 group-hover:bg-gray-200 flex items-center justify-center transition-colors">
-                    <Plus className="h-4 w-4 text-gray-500 group-hover:text-gray-700 transition-colors" />
-                  </div>
-                  <span className="mt-2 text-[10px] font-medium text-gray-400 group-hover:text-gray-600 [writing-mode:vertical-rl] rotate-180 tracking-[0.18em] uppercase">
-                    New column
-                  </span>
-                </button>
-              )}
+                  {/* Quick-add column button at right edge (Trello-style) */}
+                  {canManageStages && !previewMode && (
+                    <button
+                      type="button"
+                      onClick={createColumnInstantly}
+                      className="ml-3 mr-1 mt-1 h-12 flex items-center gap-2 shrink-0 px-3 py-2 rounded-xl border border-dashed border-gray-200 bg-white/70 hover:bg-gray-50 hover:border-gray-300 hover:shadow-sm transition-all text-sm text-gray-600"
+                    >
+                      <Plus className="h-4 w-4 text-gray-500" />
+                      <span className="font-medium whitespace-nowrap">Add another column</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1000,7 +1003,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
               {canCompleteVideo && (
                 <div
                   className={cn(
-                    "flex flex-col shrink-0 ml-1 transition-all duration-300 ease-in-out rounded-xl",
+                    "flex flex-col shrink-0 ml-1 mb-4 transition-all duration-300 ease-in-out rounded-xl",
                     showArchive
                       ? "w-72 bg-gray-100/80 border border-gray-200"
                       : "w-14 cursor-pointer bg-gray-100/60 hover:bg-gray-100 border border-gray-200 hover:border-gray-300 hover:shadow-sm"

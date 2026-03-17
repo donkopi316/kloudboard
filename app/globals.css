@@ -1156,6 +1156,11 @@ div[data-state="open"][role="listbox"] [role="option"] {
   opacity: 1;
 }
 
+/* Payouts date picker: hide previous-month arrow to avoid overlap with presets */
+.payouts-calendar .rdp-nav_button.rdp-nav_button_previous {
+  display: none;
+}
+
 /* Dialog/Modal - ensure smooth animation timing */
 [role="dialog"] {
   --tw-enter-opacity: 0;
