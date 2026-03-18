@@ -131,7 +131,9 @@ export const VideoCard = React.memo(function VideoCard({
   const [, setThumbnailLoadFailed] = useState(false);
   const [videoLoadFailed, setVideoLoadFailed] = useState(false);
   const [videoObjectUrl, setVideoObjectUrl] = useState<string | null>(null);
-  const [fetchedAttachments, setFetchedAttachments] = useState<Video["attachments"]>([]);
+  // `Video["attachments"]` is optional, so it can be `undefined`. Keep this state always as an array
+  // to avoid null/undefined checks everywhere.
+  const [fetchedAttachments, setFetchedAttachments] = useState<NonNullable<Video["attachments"]>>([]);
   const [isFetchingAttachments, setIsFetchingAttachments] = useState(false);
   const [attachmentsFetchAttempted, setAttachmentsFetchAttempted] = useState(false);
   const [showVideoControls, setShowVideoControls] = useState(false);
