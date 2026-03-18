@@ -3,11 +3,12 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { format } from "date-fns";
-import { Check, Loader2, File, ExternalLink, Trash2 } from "lucide-react";
+import { Check, Loader2, File, ExternalLink, Trash2, FileVideo, Play } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 import { getAttachmentImageUrl, setAttachmentImageUrl } from "@/lib/attachment-image-cache";
 
 const IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "gif", "webp", "svg", "bmp", "ico"];
+const VIDEO_EXTENSIONS = ["mp4", "webm", "mov", "avi", "mkv", "flv", "wmv"];
 
 function isImageFile(url: string, fileType?: string, fileName?: string): boolean {
   if (fileType === "image") return true;
@@ -16,6 +17,16 @@ function isImageFile(url: string, fileType?: string, fileName?: string): boolean
   if (urlExt && IMAGE_EXTENSIONS.includes(urlExt)) return true;
   const nameExt = (fileName || "").match(/\.([a-zA-Z0-9]+)$/)?.[1]?.toLowerCase();
   if (nameExt && IMAGE_EXTENSIONS.includes(nameExt)) return true;
+  return false;
+}
+
+function isVideoFile(url: string, fileType?: string, fileName?: string): boolean {
+  if (fileType === "video") return true;
+  if (typeof fileType === "string" && fileType.startsWith("video/")) return true;
+  const urlExt = (url || "").match(/\.([a-zA-Z0-9]+)(?:\?|$)/)?.[1]?.toLowerCase();
+  if (urlExt && VIDEO_EXTENSIONS.includes(urlExt)) return true;
+  const nameExt = (fileName || "").match(/\.([a-zA-Z0-9]+)$/)?.[1]?.toLowerCase();
+  if (nameExt && VIDEO_EXTENSIONS.includes(nameExt)) return true;
   return false;
 }
 
@@ -48,11 +59,10 @@ export function CompletedVideoCard({ video, projectId, onClick, onDelete }: Comp
   const imageAttachments = video.attachments?.filter((a) =>
     isImageFile(a.file_url, a.file_type, a.name)
   ) || [];
-  const firstImage = imageAttachments.length > 0
-    ? imageAttachments[0]
-    : video.attachments?.[0]; // Try first attachment as potential image
+  const firstImage = imageAttachments.length > 0 ? imageAttachments[0] : null;
 
-  const hasThumbnail = imageAttachments.length > 0 || (video.attachments?.length ?? 0) > 0;
+  const hasVideo = (video.attachments || []).some((a) => isVideoFile(a.file_url, a.file_type, a.name));
+  const hasThumbnail = imageAttachments.length > 0;
   const imageCount =
     video.attachments?.filter((a) => isImageFile(a.file_url, a.file_type, a.name)).length || 0;
 
@@ -163,7 +173,7 @@ export function CompletedVideoCard({ video, projectId, onClick, onDelete }: Comp
           )}
         </div>
 
-        {/* Thumbnail - fetch via auth proxy */}
+        {/* Thumbnail - fetch via auth proxy (images only) */}
         {hasThumbnail && (
           <div className="relative h-10 w-10 shrink-0 rounded-lg overflow-hidden bg-gray-200 flex items-center justify-center">
             {loadFailed ? (
@@ -193,13 +203,23 @@ export function CompletedVideoCard({ video, projectId, onClick, onDelete }: Comp
             )}
           </div>
         )}
+
+        {/* Video icon when there's no image cover */}
+        {!hasThumbnail && hasVideo && (
+          <div className="relative h-10 w-10 shrink-0 rounded-lg overflow-hidden bg-gray-200 flex items-center justify-center">
+            <FileVideo className="h-5 w-5 text-gray-500" />
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <Play className="h-4 w-4 text-gray-700" fill="currentColor" />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Right-click context menu */}
       {contextMenu && typeof document !== "undefined" && createPortal(
         <div
           ref={contextMenuRef}
-          className="fixed z-[200] min-w-[180px] bg-white border border-gray-200 rounded-xl shadow-xl py-1 animate-in fade-in-0 zoom-in-95 duration-100"
+          className="fixed z-200 min-w-[180px] bg-white border border-gray-200 rounded-xl shadow-xl py-1 animate-in fade-in-0 zoom-in-95 duration-100"
           style={{ left: contextMenu.x, top: contextMenu.y }}
         >
           <button

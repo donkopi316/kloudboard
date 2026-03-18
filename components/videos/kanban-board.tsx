@@ -1110,6 +1110,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                     <VideoCard
                       video={activeVideo}
                       onClick={() => { }}
+                      projectId={projectId}
                       isOverlay
                     />
                   </div>

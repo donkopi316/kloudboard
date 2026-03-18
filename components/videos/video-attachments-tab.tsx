@@ -52,6 +52,7 @@ function getFileExtension(url: string): string {
 }
 
 const IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "gif", "webp", "svg", "bmp", "ico"];
+const VIDEO_EXTENSIONS = ["mp4", "webm", "mov", "avi", "mkv", "flv", "wmv"];
 
 function getExtensionFromName(name: string): string {
   const match = (name || "").match(/\.([a-zA-Z0-9]+)$/);
@@ -60,6 +61,10 @@ function getExtensionFromName(name: string): string {
 
 function isImageFileName(fileName: string): boolean {
   return IMAGE_EXTENSIONS.includes(getExtensionFromName(fileName));
+}
+
+function isVideoFileName(fileName: string): boolean {
+  return VIDEO_EXTENSIONS.includes(getExtensionFromName(fileName));
 }
 
 function isImageUrl(url: string): boolean {
@@ -103,7 +108,12 @@ function isTextUrl(url: string): boolean {
 
 function getFileType(url: string, fileType?: string, fileName?: string): "image" | "video" | "audio" | "pdf" | "archive" | "code" | "text" | "other" {
   if (fileType === "image" || (typeof fileType === "string" && fileType.startsWith("image/")) || isImageUrl(url) || (fileName && isImageFileName(fileName))) return "image";
-  if (isVideoUrl(url)) return "video";
+  if (
+    fileType === "video" ||
+    (typeof fileType === "string" && fileType.startsWith("video/")) ||
+    isVideoUrl(url) ||
+    (fileName && isVideoFileName(fileName))
+  ) return "video";
   if (isAudioUrl(url)) return "audio";
   if (isPdfUrl(url)) return "pdf";
   if (isArchiveUrl(url)) return "archive";
@@ -159,15 +169,23 @@ function AttachmentCard({
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [imageSrc, setImageSrc] = useState<string | null>(null);
+  const [videoError, setVideoError] = useState(false);
+  const [videoObjectUrl, setVideoObjectUrl] = useState<string | null>(null);
   const fileName = attachment.name || (attachment.file_url ? attachment.file_url.split("/").pop() : "") || "file";
   const fileType = getFileType(attachment.file_url || "", attachment.file_type, fileName);
   const isImage = fileType === "image";
+  const isVideo = fileType === "video";
   const Icon = getFileIcon(fileType);
   const colorClass = getFileColor(fileType);
   const label = getFileLabel(fileType);
 
   // Fetch image via backend proxy; also try for "other" type (may be image with missing metadata)
   const tryAsImage = isImage || fileType === "other";
+  const videoSrc =
+    projectId && videoId && attachment.id
+      ? `/api/projects/${projectId}/videos/${videoId}/attachments/${attachment.id}/file`
+      : null;
+
   useEffect(() => {
     if (!tryAsImage || !attachment.id || !projectId || !videoId) return;
     // Check cache first
@@ -199,6 +217,40 @@ function AttachmentCard({
       cancelled = true;
     };
   }, [attachment.id, projectId, videoId, tryAsImage]);
+
+  useEffect(() => {
+    // If user clicks through different attachments, reset error so video can retry.
+    setVideoError(false);
+    setVideoObjectUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+  }, [attachment.id]);
+
+  useEffect(() => {
+    if (!isVideo || !videoSrc) return;
+    let cancelled = false;
+    let localObjectUrl: string | null = null;
+
+    (async () => {
+      try {
+        const res = await apiFetch(videoSrc, { credentials: "include" });
+        if (!res.ok) throw new Error("Failed to fetch video blob");
+        const blob = await res.blob();
+        if (cancelled) return;
+        localObjectUrl = URL.createObjectURL(blob);
+        setVideoObjectUrl(localObjectUrl);
+        setVideoError(false);
+      } catch {
+        if (!cancelled) setVideoError(true);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (localObjectUrl) URL.revokeObjectURL(localObjectUrl);
+    };
+  }, [isVideo, videoSrc]);
 
   const handleDeleteClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -255,6 +307,23 @@ function AttachmentCard({
           ) : tryAsImage && !imageError && !imageSrc ? (
             <div className="w-14 h-14 rounded-xl flex items-center justify-center bg-gray-100">
               <Loader2 className="h-7 w-7 text-gray-400 animate-spin" />
+            </div>
+          ) : isVideo && videoSrc && videoObjectUrl && !videoError ? (
+            <video
+              src={videoObjectUrl}
+              className="w-full h-full object-cover"
+              muted
+              preload="metadata"
+              playsInline
+              onError={() => setVideoError(true)}
+            />
+          ) : isVideo && videoSrc && !videoError ? (
+            <div className="w-14 h-14 rounded-xl flex items-center justify-center bg-gray-100">
+              <Loader2 className="h-7 w-7 text-gray-400 animate-spin" />
+            </div>
+          ) : isVideo ? (
+            <div className="w-14 h-14 rounded-xl flex items-center justify-center bg-gray-100">
+              <Icon className="h-7 w-7 text-gray-400" />
             </div>
           ) : (
             <div className={`w-14 h-14 rounded-xl flex items-center justify-center ${colorClass}`}>

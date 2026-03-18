@@ -1028,7 +1028,8 @@ export function VideoDetailModal({
                     </h3>
                     <VideoAttachmentsTab
                       projectId={projectId}
-                      videoId={videoId || ""}
+                      // Prefer the fetched video id (may differ from initial prop during modal open).
+                      videoId={video?.id || videoId || ""}
                       videoTitle={video.title}
                       initialAttachments={video.attachments}
                       previewMode={previewMode}
@@ -1071,7 +1072,7 @@ export function VideoDetailModal({
                   <div className="flex-1 overflow-y-auto p-5">
                     <VideoCommentsTab
                       projectId={projectId}
-                      videoId={videoId || ""}
+                      videoId={video?.id || videoId || ""}
                       onChange={handleVideoUpdated}
                       mode={activeRightTab}
                       activityRefreshKey={activityRefreshKey}

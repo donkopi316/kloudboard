@@ -4,7 +4,7 @@ import React, { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Circle, Calendar, Check, Loader2, Paperclip, ArrowRight, Trash2, CheckCircle2, ExternalLink, MoreHorizontal } from "lucide-react";
+import { Circle, Calendar, Check, Loader2, Paperclip, ArrowRight, Trash2, CheckCircle2, ExternalLink, MoreHorizontal, Play } from "lucide-react";
 import { format } from "date-fns";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { apiFetch } from "@/lib/api-client";
@@ -86,6 +86,7 @@ interface VideoCardProps {
 }
 
 const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'ico'];
+const VIDEO_EXTENSIONS = ['mp4', 'webm', 'mov', 'avi', 'mkv', 'flv', 'wmv'];
 
 function isImageFile(url: string, fileType?: string, fileName?: string): boolean {
   if (fileType === 'image') return true;
@@ -94,6 +95,16 @@ function isImageFile(url: string, fileType?: string, fileName?: string): boolean
   if (urlExt && IMAGE_EXTENSIONS.includes(urlExt)) return true;
   const nameExt = (fileName || '').match(/\.([a-zA-Z0-9]+)$/)?.[1]?.toLowerCase();
   if (nameExt && IMAGE_EXTENSIONS.includes(nameExt)) return true;
+  return false;
+}
+
+function isVideoFile(url: string, fileType?: string, fileName?: string): boolean {
+  if (fileType === 'video') return true;
+  if (typeof fileType === 'string' && fileType.startsWith('video/')) return true;
+  const urlExt = (url || '').match(/\.([a-zA-Z0-9]+)(?:\?|$)/)?.[1]?.toLowerCase();
+  if (urlExt && VIDEO_EXTENSIONS.includes(urlExt)) return true;
+  const nameExt = (fileName || '').match(/\.([a-zA-Z0-9]+)$/)?.[1]?.toLowerCase();
+  if (nameExt && VIDEO_EXTENSIONS.includes(nameExt)) return true;
   return false;
 }
 
@@ -117,8 +128,16 @@ export const VideoCard = React.memo(function VideoCard({
 
   const [showStatusDropdown, setShowStatusDropdown] = useState(false);
   const [thumbnailObjectUrl, setThumbnailObjectUrl] = useState<string | null>(null);
-  const [thumbnailLoadFailed, setThumbnailLoadFailed] = useState(false);
+  const [, setThumbnailLoadFailed] = useState(false);
+  const [videoLoadFailed, setVideoLoadFailed] = useState(false);
+  const [videoObjectUrl, setVideoObjectUrl] = useState<string | null>(null);
+  const [fetchedAttachments, setFetchedAttachments] = useState<Video["attachments"]>([]);
+  const [isFetchingAttachments, setIsFetchingAttachments] = useState(false);
+  const [attachmentsFetchAttempted, setAttachmentsFetchAttempted] = useState(false);
+  const [showVideoControls, setShowVideoControls] = useState(false);
+  const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
   const statusContainerRef = useRef<HTMLDivElement>(null);
+  const previewVideoRef = useRef<HTMLVideoElement | null>(null);
 
   // Context menu state
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
@@ -172,13 +191,139 @@ export const VideoCard = React.memo(function VideoCard({
   } : { total: 0, completed: 0 };
   const checklistComplete = checklistStats.completed === checklistStats.total && checklistStats.total > 0;
 
-  // Get image attachments for preview - also try first attachment when type is uncertain (backend may have image)
-  const detectedImages = video.attachments?.filter(a => isImageFile(a.file_url, a.file_type, a.name)) || [];
-  const imageAttachments = detectedImages.length > 0
-    ? detectedImages
-    : (video.attachments?.length ? [video.attachments[0]] : []); // Try first attachment as potential image
+  const attachmentsFromProps = video.attachments || [];
+  const attachments = attachmentsFromProps.length > 0 ? attachmentsFromProps : fetchedAttachments;
+  const shouldFetchAttachments =
+    projectId &&
+    video.id &&
+    attachmentsFromProps.length === 0 &&
+    !isFetchingAttachments &&
+    fetchedAttachments.length === 0 &&
+    !attachmentsFetchAttempted;
+
+  // Get image attachments for preview. IMPORTANT: do not fallback to "first attachment as image"
+  // blindly (it breaks .mp4 previews, leaving the cover blank).
+  const detectedImages = attachments.filter(a => isImageFile(a.file_url, a.file_type, a.name)) || [];
+  const imageAttachments = detectedImages;
   const hasImages = imageAttachments.length > 0;
-  const showPreview = video.show_preview !== false && hasImages; // Default to showing preview if there are images
+
+  const detectedVideos = attachments.filter(a => isVideoFile(a.file_url, a.file_type, a.name));
+  const hasVideos = detectedVideos.length > 0;
+  const firstVideoAttachment = detectedVideos[0] ?? null;
+
+  const hasAttachments = attachments.length > 0;
+  // If we can't confidently classify attachments as video (missing file_type/name/ext),
+  // and there are attachments but no image cover, assume the first attachment is a video.
+  const fallbackVideoAttachment = !hasImages && hasAttachments ? attachments[0] : null;
+  const effectiveVideoAttachment = firstVideoAttachment || fallbackVideoAttachment;
+
+  // Prefer an authenticated proxy to avoid broken/inaccessible `file_url` values.
+  const videoCoverSrc =
+    projectId && video.id && effectiveVideoAttachment?.id
+      ? `/api/projects/${projectId}/videos/${video.id}/attachments/${effectiveVideoAttachment.id}/file`
+      : effectiveVideoAttachment?.file_url || null;
+
+  const showCover = video.show_preview !== false && (hasImages || !!effectiveVideoAttachment);
+
+  useEffect(() => {
+    // Reset lazy attachment fetch state when switching cards.
+    setFetchedAttachments([]);
+    setIsFetchingAttachments(false);
+    setAttachmentsFetchAttempted(false);
+    // Also reset preview flags.
+    setVideoLoadFailed(false);
+    setShowVideoControls(false);
+    setIsPreviewPlaying(false);
+    setVideoObjectUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+  }, [video.id]);
+
+  useEffect(() => {
+    if (!projectId || !video.id) return;
+    if (!shouldFetchAttachments) return;
+
+    setIsFetchingAttachments(true);
+    let cancelled = false;
+
+    apiFetch(`/api/projects/${projectId}/videos/${video.id}/attachments`, { credentials: "include" })
+      .then((res) => {
+        if (!res.ok) throw new Error("Failed to fetch attachments");
+        return res.json();
+      })
+      .then((data) => {
+        if (cancelled) return;
+        const list = Array.isArray(data?.attachments) ? data.attachments : [];
+        setFetchedAttachments(list);
+      })
+      .catch(() => {
+        // If fetching fails, keep card minimal; don't break board rendering.
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsFetchingAttachments(false);
+          setAttachmentsFetchAttempted(true);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, video.id, shouldFetchAttachments]);
+
+  useEffect(() => {
+    // Reset video error state when switching videos/attachments.
+    setVideoLoadFailed(false);
+    setVideoObjectUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setShowVideoControls(false);
+    setIsPreviewPlaying(false);
+  }, [videoCoverSrc]);
+
+  const handlePlayPreview = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      e.preventDefault();
+      setShowVideoControls(true);
+      // Let React commit the controls update, then start playback.
+      setTimeout(() => {
+        previewVideoRef.current
+          ?.play()
+          .catch(() => {
+            // Autoplay might be blocked; user can use controls if available.
+          });
+      }, 0);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!videoCoverSrc) return;
+    let cancelled = false;
+    let localObjectUrl: string | null = null;
+    (async () => {
+      try {
+        // Fetch via apiFetch so Authorization headers are included (video tag can't set them).
+        const res = await apiFetch(videoCoverSrc, { credentials: "include" });
+        if (!res.ok) throw new Error("Failed to fetch video blob");
+        const blob = await res.blob();
+        if (cancelled) return;
+        localObjectUrl = URL.createObjectURL(blob);
+        setVideoObjectUrl(localObjectUrl);
+        setVideoLoadFailed(false);
+      } catch {
+        if (!cancelled) setVideoLoadFailed(true);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (localObjectUrl) URL.revokeObjectURL(localObjectUrl);
+    };
+  }, [videoCoverSrc]);
 
   // First attachment id for caching / proxy route
   const firstAttachmentId = imageAttachments[0]?.id;
@@ -262,44 +407,87 @@ export const VideoCard = React.memo(function VideoCard({
       onContextMenu={handleContextMenu}
     >
       {/* Cover image — shown inline when attachments exist */}
-      {hasImages && (
-        <div className="relative w-full group/cover overflow-hidden rounded-t-xl">
-          {/* Horizontally scrollable images */}
-          <div
-            className="flex overflow-x-auto snap-x snap-mandatory scrollbar-hide"
-            style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
-          >
-            {imageAttachments.map((attachment, index) => {
-              const src = getImageSrc(attachment, index);
-              return (
-                <div
-                  key={attachment.id}
-                  className="w-full flex-shrink-0 snap-center aspect-[16/10] bg-gray-100 relative"
-                >
-                  {src ? (
-                    <img
-                      src={src}
-                      alt={attachment.name || `Attachment ${index + 1}`}
-                      className="w-full h-full object-cover"
-                      loading="lazy"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <Loader2 className="h-5 w-5 text-gray-300 animate-spin" />
+      {showCover && (
+        <>
+          {hasImages && (
+            <div className="relative w-full group/cover overflow-hidden rounded-t-xl">
+              {/* Horizontally scrollable images */}
+              <div
+                className="flex overflow-x-auto snap-x snap-mandatory scrollbar-hide"
+                style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
+              >
+                {imageAttachments.map((attachment, index) => {
+                  const src = getImageSrc(attachment, index);
+                  return (
+                    <div
+                      key={attachment.id}
+                      className="w-full flex-shrink-0 snap-center aspect-[16/10] bg-gray-100 relative"
+                    >
+                      {src ? (
+                        <img
+                          src={src}
+                          alt={attachment.name || `Attachment ${index + 1}`}
+                          className="w-full h-full object-cover"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center">
+                          <Loader2 className="h-5 w-5 text-gray-300 animate-spin" />
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                  );
+                })}
+              </div>
 
-          {/* Image count badge */}
-          {imageAttachments.length > 1 && (
-            <div className="absolute top-2 right-2 px-1.5 py-0.5 bg-black/50 backdrop-blur-sm rounded text-[10px] text-white font-medium tabular-nums">
-              {imageAttachments.length} <Paperclip className="h-2.5 w-2.5 inline -mt-px" />
+              {/* Image count badge */}
+              {imageAttachments.length > 1 && (
+                <div className="absolute top-2 right-2 px-1.5 py-0.5 bg-black/50 backdrop-blur-sm rounded text-[10px] text-white font-medium tabular-nums">
+                  {imageAttachments.length} <Paperclip className="h-2.5 w-2.5 inline -mt-px" />
+                </div>
+              )}
             </div>
           )}
-        </div>
+
+          {!hasImages && effectiveVideoAttachment && (
+            <div className="relative w-full group/cover overflow-hidden rounded-t-xl bg-black">
+              <div className="relative w-full aspect-[16/10] bg-black">
+                {videoObjectUrl && !videoLoadFailed ? (
+                  <video
+                    ref={previewVideoRef}
+                    src={videoObjectUrl}
+                    className="w-full h-full object-cover"
+                    muted
+                    preload="metadata"
+                    playsInline
+                    controls={showVideoControls}
+                    onPlaying={() => setIsPreviewPlaying(true)}
+                    onPause={() => setIsPreviewPlaying(false)}
+                    onEnded={() => setIsPreviewPlaying(false)}
+                    onError={() => setVideoLoadFailed(true)}
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center bg-black">
+                    <Play className="h-6 w-6 text-white fill-white/80" />
+                  </div>
+                )}
+
+                {!isPreviewPlaying && videoObjectUrl && !videoLoadFailed && (
+                  <button
+                    type="button"
+                    aria-label="Play video"
+                    onClick={handlePlayPreview}
+                    className="absolute inset-0 flex items-center justify-center bg-black/10"
+                  >
+                    <span className="rounded-full bg-white/90 p-2 shadow-sm pointer-events-none">
+                      <Play className="h-5 w-5 text-black fill-black" />
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       <div className="px-3 py-2.5 flex flex-col flex-1">
