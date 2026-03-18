@@ -127,6 +127,87 @@ export function EventDetailDialog({
 
     const eventDate = getEventDate();
 
+    const formatRecurrence = () => {
+        if (!event?.is_recurring || !event?.recurrence_rule) return null;
+        const rule = event.recurrence_rule as any;
+
+        const frequency = String(rule.frequency ?? "").toUpperCase();
+        const interval = Number(rule.interval ?? 1);
+        const endType = String(rule.endType ?? "NEVER").toUpperCase();
+
+        const weekdayLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+        const weeklyByWeekday: number[] = Array.isArray(rule.byWeekday)
+            ? rule.byWeekday
+                  .map((n: any) => Number(n))
+                  .filter((n: number) => Number.isFinite(n) && n >= 0 && n <= 6)
+            : [];
+
+        const monthlyByMonthDay: number[] = Array.isArray(rule.byMonthDay)
+            ? rule.byMonthDay
+                  .map((n: any) => Number(n))
+                  .filter((n: number) => Number.isFinite(n) && n >= 1 && n <= 31)
+            : [];
+
+        const defaultWeekday = eventDate.getUTCDay();
+        const defaultMonthDay = eventDate.getUTCDate();
+
+        const byWeekday =
+            weeklyByWeekday.length > 0 ? Array.from(new Set(weeklyByWeekday)).sort((a, b) => a - b) : [defaultWeekday];
+        const byMonthDay =
+            monthlyByMonthDay.length > 0 ? Math.trunc(monthlyByMonthDay[0]) : defaultMonthDay;
+
+        const repeatPrefix =
+            frequency === "DAILY"
+                ? interval <= 1
+                    ? "Repeats daily"
+                    : `Repeats every ${interval} days`
+                : frequency === "WEEKLY"
+                  ? interval <= 1
+                      ? "Repeats weekly"
+                      : `Repeats every ${interval} weeks`
+                  : frequency === "MONTHLY"
+                    ? interval <= 1
+                        ? "Repeats monthly"
+                        : `Repeats every ${interval} months`
+                    : interval <= 1
+                      ? "Repeats yearly"
+                      : `Repeats every ${interval} years`;
+
+        let detail = "";
+        if (frequency === "WEEKLY") {
+            detail = ` on ${byWeekday.map((d) => weekdayLabels[d]).join(", ")}`;
+        } else if (frequency === "MONTHLY") {
+            detail = ` on day ${byMonthDay}`;
+        }
+
+        if (endType === "ON_DATE" && rule.endDate) {
+            try {
+                const endDateStr = String(rule.endDate);
+                const d = /^\d{4}-\d{2}-\d{2}$/.test(endDateStr)
+                    ? new Date(
+                        Number(endDateStr.slice(0, 4)),
+                        Number(endDateStr.slice(5, 7)) - 1,
+                        Number(endDateStr.slice(8, 10)),
+                      )
+                    : parseISO(endDateStr);
+                if (!Number.isNaN(d.getTime())) {
+                    return `${repeatPrefix}${detail} until ${format(d, "MMM d, yyyy")}`;
+                }
+            } catch {
+                // ignore parse errors
+            }
+        }
+
+        if (endType === "AFTER_OCCURRENCES" && rule.occurrenceCount) {
+            return `${repeatPrefix}${detail} (${rule.occurrenceCount} occurrences)`;
+        }
+
+        return `${repeatPrefix}${detail}`;
+    };
+
+    const recurrenceText = formatRecurrence();
+
     const handleDelete = async () => {
         setIsDeleting(true);
         try {
@@ -205,6 +286,12 @@ export function EventDetailDialog({
                                 {isEvent && event.event_date && (
                                     <>
                                         {event.all_day ? " \u00b7 All day" : ` \u00b7 ${format(parseISO(event.event_date), "h:mm a")}`}
+                                    </>
+                                )}
+                                {(isMeeting || isEvent) && recurrenceText && (
+                                    <>
+                                        {" \u00b7 "}
+                                        {recurrenceText}
                                     </>
                                 )}
                                 {isDeadline && " \u00b7 End of day"}

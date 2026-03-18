@@ -22,6 +22,18 @@ export interface CalendarEvent {
     meet_link?: string;
     amount?: number;
     frequency?: string;
+
+    // Recurrence metadata for recurring events/meetings.
+    // For virtual occurrences returned by the backend, `id` may be a virtual id (e.g. `${seriesId}__v2`).
+    is_recurring?: boolean;
+    recurrence_rule?: {
+      frequency?: string;
+      interval?: number;
+      endType?: string;
+      endDate?: string;
+      occurrenceCount?: number;
+      [key: string]: any;
+    } | null;
 }
 
 interface CalendarFilters {

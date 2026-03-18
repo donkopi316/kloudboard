@@ -879,14 +879,15 @@
   .scrollbar-thin {
     scrollbar-width: thin;
     scrollbar-color: #9ca3af #f3f4f6;
+    scrollbar-gutter: stable;
   }
   .scrollbar-thin::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+    width: 4px;
+    height: 4px;
   }
 
   .scrollbar-thin::-webkit-scrollbar-track {
-    background: #f3f4f6;
+    background: transparent;
     border-radius: 4px;
   }
 

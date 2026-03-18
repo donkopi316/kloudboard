@@ -27,6 +27,15 @@ import {
   PageNavbar,
   PageContentFullHeight,
 } from "@/components/page-layout";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button as UIButton } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useStorageQuota } from "@/hooks/use-storage-quota";
 import { useDriveRecent } from "@/hooks/use-drive-recent";
@@ -95,6 +104,8 @@ export default function ProjectDrivePage() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [dragOverBreadcrumb, setDragOverBreadcrumb] = useState<number | null>(null);
   const breadcrumbDragLeaveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [emptyTrashDialogOpen, setEmptyTrashDialogOpen] = useState(false);
+  const [isEmptyingTrash, setIsEmptyingTrash] = useState(false);
   const router = useRouter();
 
   const { isUploading, completedCount } = useProjectUploads(projectId);
@@ -951,6 +962,40 @@ export default function ProjectDrivePage() {
     setSelectedItems(new Set());
   };
 
+  const handleEmptyTrash = async () => {
+    if (isEmptyingTrash) return;
+    setIsEmptyingTrash(true);
+    try {
+      const response = await apiFetch(
+        `/api/projects/${projectId}/drive/files/trash`,
+        { method: "DELETE" }
+      );
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        const message =
+          data?.error || data?.message || "Failed to empty trash";
+        throw new Error(message);
+      }
+      setFiles((prev) => prev.filter((f) => !f.trashed));
+      setSelectedItems(new Set());
+      setEmptyTrashDialogOpen(false);
+      toast({
+        title: "Trash emptied",
+        description: "All items in Trash have been permanently deleted.",
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Failed to empty trash";
+      toast({
+        title: "Error",
+        description: message,
+        variant: "destructive",
+      });
+    } finally {
+      setIsEmptyingTrash(false);
+    }
+  };
+
   const sortedFiles = [...files].sort((a, b) => {
     if (a.type !== b.type) {
       return a.type === "folder" ? -1 : 1;
@@ -1000,6 +1045,25 @@ export default function ProjectDrivePage() {
   })();
 
   const noDriveAccess = Boolean(!permissionsLoading && !canAccessDrive);
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (
+        event.shiftKey &&
+        event.key === "Delete" &&
+        activeSection === "trash" &&
+        filteredFiles.length > 0
+      ) {
+        event.preventDefault();
+        setEmptyTrashDialogOpen(true);
+      }
+    };
+
+    if (typeof window !== "undefined") {
+      window.addEventListener("keydown", handler);
+      return () => window.removeEventListener("keydown", handler);
+    }
+  }, [activeSection, filteredFiles.length]);
 
   useEffect(() => {
     if (!noDriveAccess) return;
@@ -1190,6 +1254,13 @@ export default function ProjectDrivePage() {
                 onSearchChange={setSearchQuery}
                 showNewButton={activeSection === 'my-drive'}
                 showDownloadSelected={canDownloadFiles}
+                section={activeSection}
+                onEmptyTrash={
+                  activeSection === "trash"
+                    ? () => setEmptyTrashDialogOpen(true)
+                    : undefined
+                }
+                isEmptyingTrash={isEmptyingTrash}
               />
 
               {debouncedSearch && (
@@ -1372,6 +1443,37 @@ export default function ProjectDrivePage() {
           projectId={projectId}
           onMove={handleMove}
         />
+
+        <Dialog open={emptyTrashDialogOpen} onOpenChange={setEmptyTrashDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Empty Trash?</DialogTitle>
+              <DialogDescription>
+                This will permanently delete all items in Trash for this project. This action
+                cannot be undone.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <UIButton
+                type="button"
+                variant="outline"
+                onClick={() => setEmptyTrashDialogOpen(false)}
+                disabled={isEmptyingTrash}
+              >
+                Cancel
+              </UIButton>
+              <UIButton
+                type="button"
+                variant="default"
+                className="bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-600"
+                onClick={handleEmptyTrash}
+                disabled={isEmptyingTrash}
+              >
+                {isEmptyingTrash ? "Emptying…" : "Empty Trash"}
+              </UIButton>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </PageLayout>
     </DriveUploadShell>
   );

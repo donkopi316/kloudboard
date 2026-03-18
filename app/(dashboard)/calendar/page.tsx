@@ -818,9 +818,10 @@ function CalendarPageContent() {
   };
 
   const handleDeleteEvent = async (eventId: string) => {
-    setCalendarEvents((prev) =>
-      prev.filter((e) => e.id !== eventId.replace("reminder-", "")),
-    );
+    // For recurring events, delete affects the entire series. Refetch so all virtual occurrences disappear.
+    if (currentProjectId) {
+      await fetchCalendarEvents();
+    }
   };
 
   const handleDeleteSelectedEvent = async () => {
@@ -835,11 +836,8 @@ function CalendarPageContent() {
           credentials: "include",
         });
         if (response.ok) {
-          const idStr = String(meetingId);
-          setMeetings((prev) => prev.filter((m) => String(m.id) !== idStr));
-          setEvents(
-            events.filter((e) => e.uniqueKey !== `meeting-${idStr}`),
-          );
+          // For recurring meetings, delete affects the entire series. Refetch so all virtual occurrences disappear.
+          await Promise.all([fetchMeetings(), fetchCalendarEvents()]);
           setEventDetailDialogOpen(false);
           setSelectedEvent(null);
           toast({
@@ -899,7 +897,8 @@ function CalendarPageContent() {
       });
 
       if (response.ok) {
-        setCalendarEvents((prev) => prev.filter((e) => e.id !== eventId));
+        // For recurring events, delete affects the entire series. Refetch so all virtual occurrences disappear.
+        await fetchCalendarEvents();
         setEventDetailDialogOpen(false);
         setSelectedEvent(null);
         toast({

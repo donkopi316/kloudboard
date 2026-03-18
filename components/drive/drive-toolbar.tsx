@@ -22,6 +22,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { ViewMode, SortBy, SortOrder } from "@/lib/types/drive.types";
 import { cn } from "@/lib/utils";
+import type { DriveSection } from "./drive-sidebar";
 
 interface DriveToolbarProps {
   viewMode: ViewMode;
@@ -43,6 +44,9 @@ interface DriveToolbarProps {
   onSearchChange?: (query: string) => void;
   showNewButton?: boolean;
   showDownloadSelected?: boolean;
+  section?: DriveSection;
+  onEmptyTrash?: () => void;
+  isEmptyingTrash?: boolean;
 }
 
 export function DriveToolbar({
@@ -65,6 +69,9 @@ export function DriveToolbar({
   onSearchChange,
   showNewButton = true,
   showDownloadSelected = true,
+  section,
+  isEmptyingTrash,
+  onEmptyTrash,
 }: DriveToolbarProps) {
   return (
     <div className="flex flex-col border-b border-[#E4E7EB]">
@@ -141,6 +148,18 @@ export function DriveToolbar({
                 >
                   <Upload className="h-4 w-4" />
                   <span className="hidden sm:inline">Upload</span>
+                </Button>
+              )}
+              {section === "trash" && onEmptyTrash && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-9 border-destructive/30 text-destructive hover:text-destructive hover:bg-destructive/5"
+                  onClick={onEmptyTrash}
+                  disabled={isEmptyingTrash}
+                >
+                  {isEmptyingTrash ? "Emptying…" : "Empty Trash"}
                 </Button>
               )}
             </>

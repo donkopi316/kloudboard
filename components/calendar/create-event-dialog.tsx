@@ -83,6 +83,17 @@ export function CreateEventDialog({
 
     const [allDay, setAllDay] = useState(false);
 
+    type RepeatFrequency = "NONE" | "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
+    type RepeatEndType = "NEVER" | "ON_DATE" | "AFTER_OCCURRENCES";
+
+    const [repeatFrequency, setRepeatFrequency] = useState<RepeatFrequency>("NONE");
+    const [repeatInterval, setRepeatInterval] = useState(1);
+    const [repeatEndType, setRepeatEndType] = useState<RepeatEndType>("NEVER");
+    const [repeatEndDate, setRepeatEndDate] = useState<Date | undefined>(undefined);
+    const [repeatOccurrenceCount, setRepeatOccurrenceCount] = useState(10);
+    const [repeatWeekdays, setRepeatWeekdays] = useState<number[]>([]);
+    const [repeatMonthDay, setRepeatMonthDay] = useState<number>(1);
+
     const [submitting, setSubmitting] = useState(false);
     const [isGoogleConnected, setIsGoogleConnected] = useState(false);
     const [checkingGoogleConnection, setCheckingGoogleConnection] = useState(true);
@@ -101,6 +112,13 @@ export function CreateEventDialog({
         startTime: "09:00",
         endTime: "10:00",
         allDay: false,
+        repeatFrequency: "NONE" as RepeatFrequency,
+        repeatInterval: 1,
+        repeatEndType: "NEVER" as RepeatEndType,
+        repeatEndDate: undefined as Date | undefined,
+        repeatOccurrenceCount: 10,
+        repeatWeekdays: [] as number[],
+        repeatMonthDay: 1,
     });
 
     const isDirty = useCallback(() => {
@@ -111,9 +129,31 @@ export function CreateEventDialog({
             eventType !== init.eventType ||
             startTime !== init.startTime ||
             endTime !== init.endTime ||
-            allDay !== init.allDay
+            allDay !== init.allDay ||
+            repeatFrequency !== init.repeatFrequency ||
+            repeatInterval !== init.repeatInterval ||
+            repeatEndType !== init.repeatEndType ||
+            repeatOccurrenceCount !== init.repeatOccurrenceCount ||
+            (repeatWeekdays.slice().sort().join(",") !== init.repeatWeekdays.slice().sort().join(",")) ||
+            repeatMonthDay !== init.repeatMonthDay ||
+            (repeatEndDate ? repeatEndDate.toISOString().slice(0, 10) : "") !==
+              (init.repeatEndDate ? init.repeatEndDate.toISOString().slice(0, 10) : "")
         );
-    }, [title, description, eventType, startTime, endTime, allDay]);
+    }, [
+        title,
+        description,
+        eventType,
+        startTime,
+        endTime,
+        allDay,
+        repeatFrequency,
+        repeatInterval,
+        repeatEndType,
+        repeatEndDate,
+        repeatOccurrenceCount,
+        repeatWeekdays,
+        repeatMonthDay,
+    ]);
 
     const handleClose = useCallback(() => {
         if (isDirty()) {
@@ -357,6 +397,67 @@ export function CreateEventDialog({
                     }
                 }
 
+                const rawRule = (eventToEdit as any).recurrence_rule;
+                const isRecurring = Boolean((eventToEdit as any).is_recurring) || Boolean(rawRule);
+                let editRepeatFrequency: RepeatFrequency = "NONE";
+                let editRepeatInterval = 1;
+                let editRepeatEndType: RepeatEndType = "NEVER";
+                let editRepeatEndDate: Date | undefined = undefined;
+                let editRepeatOccurrenceCount = 10;
+                let editRepeatWeekdays: number[] = [eventDate.getUTCDay()];
+                let editRepeatMonthDay = eventDate.getUTCDate();
+
+                if (isRecurring && rawRule) {
+                    const frequency = String(rawRule.frequency ?? "NONE").toUpperCase();
+                    if (frequency === "DAILY" || frequency === "WEEKLY" || frequency === "MONTHLY" || frequency === "YEARLY") {
+                        editRepeatFrequency = frequency as RepeatFrequency;
+                    }
+                    const intervalVal = Number(rawRule.interval ?? 1);
+                    if (Number.isFinite(intervalVal) && intervalVal >= 1) editRepeatInterval = intervalVal;
+
+                    if (Array.isArray(rawRule.byWeekday) && rawRule.byWeekday.length > 0) {
+                        const list: number[] = (rawRule.byWeekday as any[])
+                            .map((n: any) => Number(n))
+                            .filter((n: number) => Number.isFinite(n) && n >= 0 && n <= 6);
+                        editRepeatWeekdays = Array.from(new Set(list)).sort((a, b) => a - b);
+                    }
+
+                    if (Array.isArray(rawRule.byMonthDay) && rawRule.byMonthDay.length > 0) {
+                        const val = Number(rawRule.byMonthDay[0]);
+                        if (Number.isFinite(val) && val >= 1 && val <= 31) editRepeatMonthDay = Math.trunc(val);
+                    }
+
+                    const endTypeVal = String(rawRule.endType ?? "NEVER").toUpperCase();
+                    if (endTypeVal === "NEVER" || endTypeVal === "ON_DATE" || endTypeVal === "AFTER_OCCURRENCES") {
+                        editRepeatEndType = endTypeVal as RepeatEndType;
+                    }
+
+                    if (editRepeatEndType === "ON_DATE" && rawRule.endDate) {
+                        const endDateStr = String(rawRule.endDate);
+                        if (/^\d{4}-\d{2}-\d{2}$/.test(endDateStr)) {
+                            const [y, m, d] = endDateStr.split("-").map(Number);
+                            const parsedLocal = new Date(y, m - 1, d);
+                            if (!Number.isNaN(parsedLocal.getTime())) editRepeatEndDate = parsedLocal;
+                        } else {
+                            const parsed = parseISO(endDateStr);
+                            if (!Number.isNaN(parsed.getTime())) editRepeatEndDate = parsed;
+                        }
+                    }
+
+                    if (editRepeatEndType === "AFTER_OCCURRENCES") {
+                        const cnt = Number(rawRule.occurrenceCount ?? 10);
+                        if (Number.isFinite(cnt) && cnt >= 1) editRepeatOccurrenceCount = cnt;
+                    }
+                }
+
+                setRepeatFrequency(editRepeatFrequency);
+                setRepeatInterval(editRepeatInterval);
+                setRepeatEndType(editRepeatEndType);
+                setRepeatEndDate(editRepeatEndDate);
+                setRepeatOccurrenceCount(editRepeatOccurrenceCount);
+                setRepeatWeekdays(editRepeatWeekdays);
+                setRepeatMonthDay(editRepeatMonthDay);
+
                 initialValuesRef.current = {
                     eventType: editEventType,
                     title: editTitle,
@@ -364,6 +465,13 @@ export function CreateEventDialog({
                     startTime: editStartTime,
                     endTime: editEndTime,
                     allDay: editAllDay,
+                    repeatFrequency: editRepeatFrequency,
+                    repeatInterval: editRepeatInterval,
+                    repeatEndType: editRepeatEndType,
+                    repeatEndDate: editRepeatEndDate,
+                    repeatOccurrenceCount: editRepeatOccurrenceCount,
+                    repeatWeekdays: editRepeatWeekdays,
+                    repeatMonthDay: editRepeatMonthDay,
                 };
             } else {
                 resetForm();
@@ -409,6 +517,13 @@ export function CreateEventDialog({
                     startTime: initStartTime,
                     endTime: initEndTime,
                     allDay: false,
+                    repeatFrequency: "NONE" as RepeatFrequency,
+                    repeatInterval: 1,
+                    repeatEndType: "NEVER" as RepeatEndType,
+                    repeatEndDate: undefined as Date | undefined,
+                    repeatOccurrenceCount: 10,
+                    repeatWeekdays: [] as number[],
+                    repeatMonthDay: 1,
                 };
             }
         }
@@ -478,6 +593,62 @@ export function CreateEventDialog({
         }
     };
 
+    const toLocalDateInputValue = (d: Date | undefined): string => {
+        if (!d) return "";
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, "0");
+        const dd = String(d.getDate()).padStart(2, "0");
+        return `${yyyy}-${mm}-${dd}`;
+    };
+
+    const uniq = (nums: number[]) => Array.from(new Set(nums));
+
+    const buildRecurrencePayload = (): {
+        enabled: boolean;
+        frequency?: RepeatFrequency;
+        interval?: number;
+        byWeekday?: number[];
+        byMonthDay?: number[];
+        endType?: RepeatEndType;
+        endDate?: string;
+        occurrenceCount?: number;
+    } => {
+        if (repeatFrequency === "NONE") {
+            return { enabled: false };
+        }
+
+        const enabled = true;
+        const rule: any = {
+            enabled,
+            frequency: repeatFrequency,
+            interval: Math.max(1, Math.floor(repeatInterval)),
+            endType: repeatEndType,
+        };
+
+        if (repeatFrequency === "WEEKLY") {
+            const fallbackWeekday = startDate ? startDate.getUTCDay() : 0;
+            const weekdays = repeatWeekdays.length ? repeatWeekdays : [fallbackWeekday];
+            rule.byWeekday = weekdays;
+        }
+
+        if (repeatFrequency === "MONTHLY") {
+            const fallbackDay = startDate ? startDate.getUTCDate() : 1;
+            const day = repeatMonthDay ?? fallbackDay;
+            rule.byMonthDay = [Math.max(1, Math.min(31, Math.trunc(day)))];
+        }
+
+        if (repeatEndType === "ON_DATE") {
+            if (repeatEndDate) {
+                // Store as date-only (YYYY-MM-DD) to avoid timezone shifts.
+                rule.endDate = toLocalDateInputValue(repeatEndDate);
+            }
+        } else if (repeatEndType === "AFTER_OCCURRENCES") {
+            rule.occurrenceCount = Math.max(1, Math.min(100, Math.floor(repeatOccurrenceCount)));
+        }
+
+        return rule;
+    };
+
     const handleCreateEvent = async () => {
         if (!title.trim() || !startDate || !endDate) {
             toast({
@@ -486,6 +657,51 @@ export function CreateEventDialog({
                 variant: "destructive",
             });
             return;
+        }
+
+        if (repeatFrequency !== "NONE") {
+            if (repeatEndType === "ON_DATE" && !repeatEndDate) {
+                toast({
+                    title: "Missing recurrence end date",
+                    description: "Select an end date for the recurring series (or switch to Never).",
+                    variant: "destructive",
+                });
+                return;
+            }
+
+            if (repeatEndDate && startDate) {
+                const startDay = new Date(startDate);
+                startDay.setHours(0, 0, 0, 0);
+                const endDay = new Date(repeatEndDate);
+                endDay.setHours(0, 0, 0, 0);
+                if (endDay < startDay) {
+                toast({
+                    title: "Invalid recurrence end date",
+                    description: "The recurrence end date must be on or after the start date.",
+                    variant: "destructive",
+                });
+                return;
+                }
+            }
+
+            if (repeatEndType === "AFTER_OCCURRENCES" && (!repeatOccurrenceCount || repeatOccurrenceCount < 1)) {
+                toast({
+                    title: "Invalid recurrence count",
+                    description: "Occurrence count must be at least 1.",
+                    variant: "destructive",
+                });
+                return;
+            }
+
+            if (repeatEndType === "AFTER_OCCURRENCES" && repeatOccurrenceCount > 100) {
+                toast({
+                    title: "Recurrence too long",
+                    description: "For performance, the maximum number of occurrences is 100.",
+                    variant: "destructive",
+                });
+                setRepeatOccurrenceCount(100);
+                return;
+            }
         }
 
         if (eventType === "meeting" && !projectId) {
@@ -554,6 +770,7 @@ export function CreateEventDialog({
                     scheduledFor,
                     endTime: endTimeIso,
                     attendees: validAttendees.map((a) => ({ email: a.email.trim(), name: a.name || a.email })),
+                    recurrence: buildRecurrencePayload(),
                 }),
             });
 
@@ -614,6 +831,7 @@ export function CreateEventDialog({
                     scheduledFor: startIso,
                     endTime: endIso,
                     googleMeetUrl: undefined,
+                    recurrence: buildRecurrencePayload(),
                 }),
             });
             if (response.ok) {
@@ -672,6 +890,7 @@ export function CreateEventDialog({
                 endTime: eventEndDateTime.toISOString(),
                 type: 'event',
                 allDay: allDay,
+                recurrence: buildRecurrencePayload(),
             };
 
             const path = eventToEdit
@@ -728,6 +947,13 @@ export function CreateEventDialog({
         setSelectedInternalUser("");
         setExternalEmail("");
         setAllDay(false);
+        setRepeatFrequency("NONE");
+        setRepeatInterval(1);
+        setRepeatEndType("NEVER");
+        setRepeatEndDate(undefined);
+        setRepeatOccurrenceCount(10);
+        setRepeatWeekdays([]);
+        setRepeatMonthDay(1);
     };
 
     // Format date for display
@@ -932,6 +1158,187 @@ export function CreateEventDialog({
                                         </SelectContent>
                                     </Select>
                                 </div>
+                            </div>
+
+                            {/* Recurrence */}
+                            <div className="space-y-1.5">
+                                <Label className="text-xs text-muted-foreground">Repeat</Label>
+                                <Select
+                                    value={repeatFrequency}
+                                    onValueChange={(v: any) => {
+                                        const next = v as RepeatFrequency;
+                                        setRepeatFrequency(next);
+                                        if (next === "WEEKLY" && startDate && repeatWeekdays.length === 0) {
+                                            setRepeatWeekdays([startDate.getUTCDay()]);
+                                        }
+                                        if (next === "MONTHLY" && startDate) {
+                                            setRepeatMonthDay(startDate.getUTCDate());
+                                        }
+                                    }}
+                                >
+                                    <SelectTrigger className="h-9">
+                                        <SelectValue placeholder="Repeat" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="NONE">Does not repeat</SelectItem>
+                                        <SelectItem value="DAILY">Daily</SelectItem>
+                                        <SelectItem value="WEEKLY">Weekly</SelectItem>
+                                        <SelectItem value="MONTHLY">Monthly</SelectItem>
+                                        <SelectItem value="YEARLY">Yearly</SelectItem>
+                                    </SelectContent>
+                                </Select>
+
+                                {repeatFrequency !== "NONE" && (
+                                    <div className="space-y-3 pt-1.5">
+                                        <p className="text-[11px] text-gray-500">
+                                            This will create a repeating series in your Kloudboard calendar.
+                                        </p>
+                                        <div className="grid grid-cols-2 gap-3">
+                                            <div className="space-y-1.5">
+                                                <Label className="text-xs text-muted-foreground">Every</Label>
+                                                <div className="flex items-center gap-2">
+                                                    <Input
+                                                        type="number"
+                                                        min={1}
+                                                        step={1}
+                                                        value={repeatInterval}
+                                                        onChange={(e) => {
+                                                            const val = parseInt(e.target.value || "1", 10);
+                                                            setRepeatInterval(Number.isFinite(val) ? Math.max(1, val) : 1);
+                                                        }}
+                                                        className="h-9"
+                                                    />
+                                                    <span className="text-xs text-gray-500">
+                                                        {repeatFrequency === "DAILY"
+                                                            ? "day(s)"
+                                                            : repeatFrequency === "WEEKLY"
+                                                              ? "week(s)"
+                                                              : repeatFrequency === "MONTHLY"
+                                                                ? "month(s)"
+                                                                : "year(s)"}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div className="space-y-1.5">
+                                                <Label className="text-xs text-muted-foreground">End</Label>
+                                                <Select value={repeatEndType} onValueChange={(v: any) => setRepeatEndType(v as any)}>
+                                                    <SelectTrigger className="h-9">
+                                                        <SelectValue />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        <SelectItem value="NEVER">Never</SelectItem>
+                                                        <SelectItem value="ON_DATE">On date</SelectItem>
+                                                        <SelectItem value="AFTER_OCCURRENCES">After occurrences</SelectItem>
+                                                    </SelectContent>
+                                                </Select>
+                                            </div>
+                                        </div>
+
+                                        {repeatEndType === "ON_DATE" && (
+                                            <div className="space-y-1.5">
+                                                <Label className="text-xs text-muted-foreground">End Date</Label>
+                                                <Input
+                                                    type="date"
+                                                    value={toLocalDateInputValue(repeatEndDate)}
+                                                    onChange={(e) => {
+                                                        const val = e.target.value;
+                                                        if (!val) {
+                                                            setRepeatEndDate(undefined);
+                                                            return;
+                                                        }
+                                                        const parsed = new Date(`${val}T00:00:00`);
+                                                        if (!Number.isNaN(parsed.getTime())) setRepeatEndDate(parsed);
+                                                    }}
+                                                    className="h-9"
+                                                />
+                                            </div>
+                                        )}
+
+                                        {repeatEndType === "AFTER_OCCURRENCES" && (
+                                            <div className="space-y-1.5">
+                                                <Label className="text-xs text-muted-foreground">Occurrences</Label>
+                                                <Input
+                                                    type="number"
+                                                    min={1}
+                                                    max={100}
+                                                    step={1}
+                                                    value={repeatOccurrenceCount}
+                                                    onChange={(e) => {
+                                                        const val = parseInt(e.target.value || "10", 10);
+                                                        setRepeatOccurrenceCount(
+                                                            Number.isFinite(val)
+                                                                ? Math.max(1, Math.min(100, val))
+                                                                : 10,
+                                                        );
+                                                    }}
+                                                    className="h-9"
+                                                />
+                                            </div>
+                                        )}
+
+                                        {repeatFrequency === "WEEKLY" && (
+                                            <div className="space-y-1.5">
+                                                <Label className="text-xs text-muted-foreground">Weekdays</Label>
+                                                <div className="grid grid-cols-7 gap-2">
+                                                    {[
+                                                        { label: "Sun", day: 0 },
+                                                        { label: "Mon", day: 1 },
+                                                        { label: "Tue", day: 2 },
+                                                        { label: "Wed", day: 3 },
+                                                        { label: "Thu", day: 4 },
+                                                        { label: "Fri", day: 5 },
+                                                        { label: "Sat", day: 6 },
+                                                    ].map((d) => (
+                                                        <label
+                                                            key={d.day}
+                                                            className="flex items-center gap-2 text-xs text-gray-700 cursor-pointer"
+                                                        >
+                                                            <Checkbox
+                                                                id={`weekday-${d.day}`}
+                                                                checked={repeatWeekdays.includes(d.day)}
+                                                                onCheckedChange={(checked) => {
+                                                                    const isChecked = Boolean(checked);
+                                                                    setRepeatWeekdays((prev) => {
+                                                                        if (isChecked) {
+                                                                            return uniq([...prev, d.day]);
+                                                                        }
+                                                                        if (prev.length <= 1) return prev;
+                                                                        return prev.filter((x) => x !== d.day);
+                                                                    });
+                                                                }}
+                                                            />
+                                                            <span className="select-none">{d.label}</span>
+                                                        </label>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {repeatFrequency === "MONTHLY" && (
+                                            <div className="space-y-1.5">
+                                                <Label className="text-xs text-muted-foreground">Day of month</Label>
+                                                <Input
+                                                    type="number"
+                                                    min={1}
+                                                    max={31}
+                                                    step={1}
+                                                    value={repeatMonthDay}
+                                                    onChange={(e) => {
+                                                        const val = parseInt(e.target.value || "1", 10);
+                                                        setRepeatMonthDay(Number.isFinite(val) ? Math.max(1, Math.min(31, val)) : 1);
+                                                    }}
+                                                    className="h-9"
+                                                />
+                                            </div>
+                                        )}
+
+                                        {eventType === "meeting" && (
+                                            <p className="text-[11px] text-gray-500">
+                                                Recurring meetings are expanded in Kloudboard. Google invitations are created for the first occurrence only.
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
                             </div>
 
                             {/* All Day Checkbox */}

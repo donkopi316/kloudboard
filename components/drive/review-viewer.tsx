@@ -69,6 +69,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { apiFetch } from "@/lib/api-client";
 import { formatDistanceToNow } from "date-fns";
 import {
   Tooltip,
@@ -379,7 +380,7 @@ export function ReviewViewer({
   const [isPanning, setIsPanning] = useState(false);
   const [panStart, setPanStart] = useState({ x: 0, y: 0 });
   const [interactionMode, setInteractionMode] = useState<"default" | "pan">("default");
-  const [fitMode, setFitMode] = useState<"fit" | "fill" | "actual">("fill");
+  const [fitMode, setFitMode] = useState<"fit" | "fill" | "actual">("fit");
   const [showAnnotations, setShowAnnotations] = useState(true);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const { isOpen: showAiChat, toggle: toggleAiChat, close: closeAiChat } = useAiPanel();
@@ -1047,10 +1048,9 @@ export function ReviewViewer({
       return;
     }
     try {
-      const headers = await getAuthHeaders();
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/drive/files/${file.id}/reviews`,
-        { credentials: "include", headers }
+        { method: "GET", credentials: "include" }
       );
       if (response.ok) {
         const data = await response.json();
@@ -1070,7 +1070,7 @@ export function ReviewViewer({
     } finally {
       setLoading(false);
     }
-  }, [projectId, file.id, viewOnly, getAuthHeaders, nestReplies, enrichCommentsWithUsers]);
+  }, [projectId, file.id, viewOnly, nestReplies, enrichCommentsWithUsers]);
 
   useEffect(() => {
     fetchReviews();
@@ -1796,25 +1796,35 @@ export function ReviewViewer({
         return;
       }
 
-      const headers = await getAuthHeaders();
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/drive/files/${file.id}/reviews`,
         {
           method: "POST",
-          headers,
+          credentials: "include",
           body: JSON.stringify({
-            content: commentText.trim() || (annotations.length > 0 ? "Added annotations" : commentMarker ? (commentMarker.width && commentMarker.height ? "Marked region" : "Marked location") : ""),
+            content:
+              commentText.trim() ||
+              (annotations.length > 0
+                ? "Added annotations"
+                : commentMarker
+                  ? commentMarker.width && commentMarker.height
+                    ? "Marked region"
+                    : "Marked location"
+                  : ""),
             timestamp_seconds: hasTimestamps ? ts : null,
             position_x: commentMarker?.x,
             position_y: commentMarker?.y,
             marker_width: commentMarker?.width,
             marker_height: commentMarker?.height,
-            annotations: annotations.length > 0 ? annotations.map((a) => ({
-              type: a.type,
-              color: a.color,
-              strokeWidth: 3,
-              points: a.points,
-            })) : undefined,
+            annotations:
+              annotations.length > 0
+                ? annotations.map((a) => ({
+                    type: a.type,
+                    color: a.color,
+                    strokeWidth: 3,
+                    points: a.points,
+                  }))
+                : undefined,
           }),
         }
       );
@@ -1859,10 +1869,13 @@ export function ReviewViewer({
       prev.map((c) => (c.id === commentId ? { ...c, resolved: newResolved } : c))
     );
     try {
-      const headers = await getAuthHeaders();
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/drive/files/${file.id}/reviews/${commentId}`,
-        { method: "PATCH", headers, body: JSON.stringify({ resolved: newResolved }) }
+        {
+          method: "PATCH",
+          credentials: "include",
+          body: JSON.stringify({ resolved: newResolved }),
+        }
       );
       if (!response.ok) throw new Error("Failed to update");
       toast({ title: newResolved ? "Comment resolved" : "Comment reopened" });
@@ -1879,10 +1892,9 @@ export function ReviewViewer({
     const prevComments = comments;
     setComments((prev) => prev.filter((c) => c.id !== commentId));
     try {
-      const headers = await getAuthHeaders();
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/drive/files/${file.id}/reviews/${commentId}`,
-        { method: "DELETE", headers }
+        { method: "DELETE", credentials: "include" }
       );
       if (!response.ok) throw new Error("Failed to delete");
       toast({ title: "Comment deleted" });
@@ -1914,10 +1926,13 @@ export function ReviewViewer({
     setSubmittingEdit(true);
 
     try {
-      const headers = await getAuthHeaders();
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/drive/files/${file.id}/reviews/${commentId}`,
-        { method: "PATCH", headers, body: JSON.stringify({ content: editContent.trim() }) }
+        {
+          method: "PATCH",
+          credentials: "include",
+          body: JSON.stringify({ content: editContent.trim() }),
+        }
       );
       if (!response.ok) throw new Error("Failed to edit");
       toast({ title: "Comment updated" });
@@ -1936,12 +1951,11 @@ export function ReviewViewer({
 
     setSubmittingReply(true);
     try {
-      const replyHeaders = await getAuthHeaders();
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/drive/files/${file.id}/reviews`,
         {
           method: "POST",
-          headers: replyHeaders,
+          credentials: "include",
           body: JSON.stringify({
             content: replyContent.trim(),
             parent_id: parentId,
@@ -2016,10 +2030,13 @@ export function ReviewViewer({
     setSubmittingEditReply(true);
 
     try {
-      const headers = await getAuthHeaders();
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/drive/files/${file.id}/reviews/${replyId}`,
-        { method: "PATCH", headers, body: JSON.stringify({ content: editReplyContent.trim() }) }
+        {
+          method: "PATCH",
+          credentials: "include",
+          body: JSON.stringify({ content: editReplyContent.trim() }),
+        }
       );
       if (!response.ok) throw new Error("Failed to edit");
       toast({ title: "Reply updated" });
@@ -2043,10 +2060,9 @@ export function ReviewViewer({
       )
     );
     try {
-      const headers = await getAuthHeaders();
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/drive/files/${file.id}/reviews/${replyId}`,
-        { method: "DELETE", headers }
+        { method: "DELETE", credentials: "include" }
       );
       if (!response.ok) throw new Error("Failed to delete");
       toast({ title: "Reply deleted" });
@@ -2513,15 +2529,17 @@ export function ReviewViewer({
                         />
                         {/* Frozen frame overlays the paused video when annotating */}
                         {frozenFrame && (
-                          <img
-                            src={frozenFrame}
-                            alt="Video frame"
-                            className={cn(
-                              "absolute inset-0 h-full w-full select-none rounded-lg z-5",
-                              fitMode === "fill" ? "object-cover" : "object-contain"
-                            )}
-                            draggable={false}
-                          />
+                          <div className="absolute inset-0 z-5 pointer-events-none flex items-center justify-center">
+                            <img
+                              src={frozenFrame}
+                              alt="Video frame"
+                              className={cn(
+                                "select-none rounded-lg",
+                                fitMode === "fill" ? "h-full w-full object-cover" : "max-h-full max-w-full object-contain"
+                              )}
+                              draggable={false}
+                            />
+                          </div>
                         )}
                         {/* Click-blocking overlay when annotation tools are active but canvas has pointer-events-none */}
                         {isAnnotationMode && (
@@ -4120,11 +4138,11 @@ export function ReviewViewer({
                   });
                 }
                 for (const review of allReviews) {
-                  await fetch(
+                  await apiFetch(
                     `/api/projects/${projectId}/drive/files/${savedFileId}/reviews`,
                     {
                       method: "POST",
-                      headers: saveHeaders,
+                      credentials: "include",
                       body: JSON.stringify({
                         content: review.content,
                         timestamp_seconds: review.timestamp_seconds,

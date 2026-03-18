@@ -9,7 +9,7 @@ export interface RoleLabelInput {
 
 export interface RoleLabelResult {
   uiTier: UiRoleTier;
-  label: "Owner" | "Member" | "Guest";
+  label: "Owner" | "Admin" | "Member" | "Guest";
 }
 
 function normalizeTierString(value?: string | null): string {
@@ -24,12 +24,19 @@ export function getRoleLabel(input: RoleLabelInput): RoleLabelResult {
   }
 
   const tier = normalizeTierString(roleTier) || normalizeTierString(userType) || normalizeTierString(role);
+  const normalizedRole = normalizeTierString(role);
+  const normalizedUserType = normalizeTierString(userType);
+
+  if (tier === "admin" || normalizedRole === "admin" || normalizedUserType === "admin") {
+    // Admins are elevated members with management permissions.
+    return { uiTier: "member", label: "Admin" };
+  }
 
   if (tier === "guest") {
     return { uiTier: "guest", label: "Guest" };
   }
 
-  // For admin, freelancer, member, or any unknown non-guest tier, treat as Member in UI.
+  // For freelancer, member, or any unknown non-guest tier, treat as Member in UI.
   return { uiTier: "member", label: "Member" };
 }
 

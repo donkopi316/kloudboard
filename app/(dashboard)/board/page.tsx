@@ -293,7 +293,7 @@ function BoardPageContent() {
 
   const isGuest = tier === "guest";
 
-  if (showDashboard && !loading) {
+  if (showDashboard) {
     return (
       <PageLayout>
         <PageNavbar
@@ -481,8 +481,8 @@ function BoardPageContent() {
           onOpenChange={(open) => {
             setEditBoardModalOpen(open);
             if (!open) {
-              refreshBoards();
-              setRefreshKey(prev => prev + 1);
+              // refreshBoards();
+              // setRefreshKey(prev => prev + 1);
             }
           }}
           projectId={projectId}

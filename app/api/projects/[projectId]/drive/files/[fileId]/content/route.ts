@@ -7,7 +7,6 @@ import {
   writeDriveFile,
 } from "@/lib/drive-storage";
 import fs from "node:fs";
-import { Readable } from "node:stream";
 
 interface RouteContext {
   params: Promise<{ projectId: string; fileId: string }>;
@@ -213,13 +212,21 @@ export async function GET(
     };
 
     if (bufferToStream) {
-      const webStream = Readable.toWeb(Readable.from(bufferToStream)) as unknown as ReadableStream;
-      return new NextResponse(webStream, { status: 200, headers });
+      // Use the raw buffer to avoid Web-stream controller edge cases.
+      // NextResponse expects a Web-compatible body type; convert Node Buffer
+      // to Uint8Array to satisfy TypeScript (and avoid stray Buffer typings).
+      // Some Next.js/TS versions don't treat `Uint8Array<...>` as `BodyInit`,
+      // but `ArrayBuffer` is accepted consistently.
+      const arrayBuffer = (bufferToStream.buffer as ArrayBuffer).slice(
+        bufferToStream.byteOffset,
+        bufferToStream.byteOffset + bufferToStream.byteLength
+      );
+      return new NextResponse(arrayBuffer, { status: 200, headers });
     }
 
     const nodeStream = fs.createReadStream(absolutePath);
-    const webStream = Readable.toWeb(nodeStream) as unknown as ReadableStream;
-    return new NextResponse(webStream, { status: 200, headers });
+    // Next can stream Node Readable streams; don't convert to a Web stream.
+    return new NextResponse(nodeStream as any, { status: 200, headers });
   } catch (err) {
     console.error("[Drive Files content] Error:", err);
     return new NextResponse("Internal server error", { status: 500 });

@@ -34,7 +34,7 @@ export function DiscordModal({ open, onClose }: DiscordModalProps) {
                   Join our Discord
                 </h2>
                 <p className="text-[15px] text-white/40 mt-1">
-                  and connect with creators
+                  and connect with founders
                 </p>
               </div>
 

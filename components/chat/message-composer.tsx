@@ -653,6 +653,13 @@ export function MessageComposer({
       title: gif.title,
     });
     setGifPickerOpen(false);
+
+    // After sending a GIF, always move focus back to the textarea so
+    // subsequent Enter presses affect the message input rather than
+    // re-triggering the GIF button/popover.
+    if (textareaRef.current) {
+      textareaRef.current.focus();
+    }
   };
 
   const filteredMembers = teamMembers.filter(member => {
@@ -936,7 +943,18 @@ export function MessageComposer({
               </Popover>
 
               {onSendGif && (
-                <Popover open={gifPickerOpen} onOpenChange={setGifPickerOpen}>
+                <Popover
+                  open={gifPickerOpen}
+                  onOpenChange={(open) => {
+                    setGifPickerOpen(open);
+                    // When the GIF picker closes (via selection, Esc, or click
+                    // outside), ensure focus is returned to the textarea so
+                    // Enter cannot re-activate the GIF trigger button.
+                    if (!open && textareaRef.current) {
+                      textareaRef.current.focus();
+                    }
+                  }}
+                >
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <PopoverTrigger asChild>
@@ -945,6 +963,25 @@ export function MessageComposer({
                           size="icon"
                           className="h-7 w-7"
                           aria-label="Insert GIF"
+                          // Match the emoji/mention buttons: when the GIF
+                          // button is focused and Enter is pressed, either
+                          // send the message (if there is content) or simply
+                          // prevent Radix from toggling the popover again.
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              if (hasTypedContent(message) || pendingFiles.length > 0) {
+                                handleSend();
+                              }
+                            }
+                          }}
+                          onKeyUp={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              e.stopPropagation();
+                            }
+                          }}
                         >
                           <ImageIcon className="h-3.5 w-3.5" />
                         </Button>

@@ -940,7 +940,7 @@ function MembersPermissionsSubTab({
     <div>
       {/* Horizontal member selector */}
       <div className="px-5 py-2.5 border-b border-[#E4E7EB]">
-        <div className="flex items-center gap-1 overflow-x-auto scrollbar-thin">
+        <div className="flex items-center gap-1 overflow-x-auto scrollbar-thin pb-1">
           {channelMembers.map((member) => {
             const isSelected = member.user_id === selectedUserId;
             const isOwner = member.is_owner;

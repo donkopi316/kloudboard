@@ -100,6 +100,7 @@ export function RoomView({
   const [isAtBottom, setIsAtBottom] = useState(true);
   const [newMessageCount, setNewMessageCount] = useState(0);
   const { addTask, editTask } = useTasks(userId);
+  const hasLoadedOnceRef = useRef<Map<string, boolean>>(new Map());
 
   // Stable, per-client ordering: assign a local_order ONCE per logical message.
   const localOrderMapRef = useRef<Map<string, number>>(new Map());
@@ -259,6 +260,9 @@ export function RoomView({
 
   const debugLogMessagesOrder = useCallback(
     (label: string, list: ChannelMessageWithUser[]) => {
+      if (process.env.NODE_ENV === "production") {
+        return;
+      }
       try {
         // Only log for the active channel to keep noise down.
         const payload = list.map((m) => ({
@@ -282,21 +286,40 @@ export function RoomView({
     if (!channel) return;
     if (loadMessagesInFlightRef.current) return;
     loadMessagesInFlightRef.current = true;
-    if (!options?.silent) {
+    const channelId = channel.id;
+    const hasLoadedOnce = hasLoadedOnceRef.current.get(channelId) === true;
+    const silent = options?.silent === true || hasLoadedOnce;
+
+    if (!silent) {
       setInitialLoading(true);
     }
     try {
-      const { data, error } = await supabase
-        .from("channel_messages")
-        .select("*")
-        .eq("channel_id", channel.id)
-        .eq("is_deleted", false)
-        .is("parent_id", null)
-        .order("sort_index", { ascending: true });
+      // Always load messages through the backend API so that
+      // channel scoping and permissions are enforced server-side.
+      const res = await apiFetch(
+        `/api/projects/${projectId}/chat/channels/${channelId}/messages?limit=100`
+      );
 
-      if (error) throw error;
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => null);
+        const message =
+          (errBody && (errBody.error || errBody.message)) ||
+          `Failed to load messages (status ${res.status})`;
+        throw new Error(message);
+      }
 
-      const snapshotMessages: ChannelMessageWithUser[] = (data || []).map(
+      const body = await res.json().catch(() => null);
+      const rawMessages =
+        (body && (body.messages || body.data || body.results || body.items)) ||
+        [];
+
+      // Extra safety: only keep messages that actually belong to this channel.
+      const scopedMessages =
+        (rawMessages as any[]).filter(
+          (msg) => msg && msg.channel_id === channelId
+        ) || [];
+
+      const snapshotMessages: ChannelMessageWithUser[] = scopedMessages.map(
         (msg) => {
           const member = teamMembers.find((tm) => tm.user_id === msg.user_id);
           const messageWithUser: ChannelMessageWithUser = {
@@ -343,8 +366,12 @@ export function RoomView({
           } as ChannelMessageWithUser);
         }
 
-        // 2) Preserve optimistic / newer messages that are not yet in the snapshot.
+        // 2) Preserve optimistic / newer messages that are not yet in the snapshot,
+        //    BUT only if they belong to this channel. This prevents messages from
+        //    a previously viewed channel from leaking into the current one when
+        //    that channel has no persisted messages yet.
         const preservedOptimistic = prev.filter((m) => {
+          if (m.channel_id !== channel.id) return false;
           const byId = m.id && snapshotMessages.some((s) => s.id === m.id);
           const byClientId =
             m.client_id &&
@@ -362,7 +389,7 @@ export function RoomView({
 
         const cacheKey = getMessagesCacheKey({
           projectId,
-          channelId: channel.id,
+          channelId,
         });
         setCachedMessages(cacheKey, mergedWithOptimistic);
 
@@ -388,7 +415,7 @@ export function RoomView({
         await supabase
           .from("channel_members")
           .update({ last_read_at: new Date().toISOString() })
-          .eq("channel_id", channel.id)
+          .eq("channel_id", channelId)
           .eq("user_id", userId);
       } catch (e) {
         // channel_members table may not exist
@@ -398,23 +425,24 @@ export function RoomView({
         await supabase
           .from("chat_inbox")
           .update({ read: true })
-          .eq("channel_id", channel.id)
+          .eq("channel_id", channelId)
           .eq("user_id", userId)
           .eq("read", false);
       } catch (e) {
         // chat_inbox table may not exist
       }
 
-      // Only auto-scroll on the very first load; silent/background merges
+      // Only auto-scroll on the very first visible load; silent/background merges
       // should not move the user's scroll position.
-      if (!options?.silent) {
+      if (!silent) {
         setTimeout(() => {
           messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
         }, 100);
       }
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") return;
-      const message = error instanceof Error ? error.message : "Failed to load messages";
+      const message =
+        error instanceof Error ? error.message : "Failed to load messages";
       toast({
         title: "Error",
         description: message,
@@ -422,11 +450,12 @@ export function RoomView({
       });
     } finally {
       loadMessagesInFlightRef.current = false;
-      if (!options?.silent) {
+      if (!silent) {
         setInitialLoading(false);
+        hasLoadedOnceRef.current.set(channelId, true);
       }
     }
-  }, [channel, supabase, teamMembers, userId, toast]);
+  }, [channel?.id, projectId, supabase, teamMembers, userId, toast, sortMessages, getOrAssignLocalOrder, debugLogMessagesOrder]);
 
   // Re-enrich messages when teamMembers updates (fixes "Unknown User" race condition)
   useEffect(() => {
@@ -463,11 +492,16 @@ export function RoomView({
       return;
     }
 
+    // Clear out messages immediately when switching to a different channel so
+    // the previous channel's conversation never appears under the new header,
+    // even briefly while the new messages are loading.
+    setMessages([]);
+    pendingOptimisticIdsRef.current = [];
+
     // Capture lastReadAt once when switching channels
     const membership = channel.members?.find((m: any) => m.user_id === userId);
     lastReadAtRef.current = membership?.last_read_at || null;
 
-    pendingOptimisticIdsRef.current = [];
     setNewMessageCount(0);
 
     // Always load a fresh snapshot for this channel; do NOT restore from cache,
@@ -527,6 +561,12 @@ export function RoomView({
 
     const handleIncomingMessage = (baseMessage: ChannelMessageWithUser) => {
       const newMessage = baseMessage;
+
+      // Defensive: ignore any realtime messages that are not for the
+      // currently active channel, even if they slip through filters.
+      if (newMessage.channel_id && newMessage.channel_id !== channel.id) {
+        return;
+      }
 
       if (newMessage.parent_id) {
         // Thread reply: play sound when chat_audio_replies is on (no main-feed toast)
@@ -626,11 +666,7 @@ export function RoomView({
         // can briefly move the message out of view.
         setNewMessageCount(0);
       } else {
-        const el = scrollContainerRef.current;
-        const atBottom = el ? Math.abs(el.scrollTop) < 50 : true;
-        if (atBottom) {
-          // Keep non-own messages in view, but avoid smooth scrolling which can
-          // visually look like messages disappearing/reappearing under motion.
+        if (isAtBottom) {
           messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
         } else {
           setNewMessageCount(prev => prev + 1);
@@ -880,7 +916,11 @@ export function RoomView({
       debugLogMessagesOrder("send:after", next);
       return next;
     });
-    setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
+    if (isAtBottom) {
+      queueMicrotask(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
+      });
+    }
 
     setSendingCount((c) => c + 1);
     try {
@@ -1063,10 +1103,11 @@ export function RoomView({
       debugLogMessagesOrder("send-gif:after", next);
       return next;
     });
-    setTimeout(
-      () => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }),
-      50
-    );
+    if (isAtBottom) {
+      queueMicrotask(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
+      });
+    }
 
     setSendingCount((c) => c + 1);
     try {

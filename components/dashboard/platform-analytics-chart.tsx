@@ -362,6 +362,22 @@ export function PlatformAnalyticsChart({
     };
   }, [stats, platforms, metric, timePeriod, selectedPlatforms, effectiveGranularity, getDateRange]);
 
+  // When the chart is empty, show when we last received analytics data
+  // for the currently selected platforms.
+  const { start: activeRangeStart } = useMemo(() => getDateRange(), [getDateRange]);
+  const latestSelectedPlatformsUpdate = useMemo(() => {
+    let latestMs: number | null = null;
+    stats.forEach((s) => {
+      if (!selectedPlatforms.has(s.platform)) return;
+      const dateStr = s.period_start;
+      if (!dateStr) return;
+      const ms = new Date(dateStr).getTime();
+      if (!Number.isFinite(ms)) return;
+      if (latestMs === null || ms > latestMs) latestMs = ms;
+    });
+    return latestMs;
+  }, [stats, selectedPlatforms]);
+
   // Headline value: sum of latest data point across platforms
   const { headlineValue, percentChange } = useMemo(() => {
     if (!hasData || chartData.length === 0) return { headlineValue: 0, percentChange: null };
@@ -668,6 +684,11 @@ export function PlatformAnalyticsChart({
             <p className="text-xs text-gray-500 max-w-[260px]">
               No {METRIC_LABELS[metric].toLowerCase()} data for the selected period.
             </p>
+            {latestSelectedPlatformsUpdate != null && latestSelectedPlatformsUpdate < activeRangeStart.getTime() && (
+              <p className="text-[11px] text-gray-500 max-w-[260px] mt-1">
+                Latest update: {format(new Date(latestSelectedPlatformsUpdate), "MMM d, yyyy")}
+              </p>
+            )}
           </div>
         ) : (
           <ResponsiveContainer width="100%" height="100%">

@@ -751,11 +751,10 @@ export function EditBoardModal({
                       key={c}
                       type="button"
                       onClick={() => setColor(c)}
-                      className={`h-7 w-7 rounded-full border transition-all ${
-                        color === c
+                      className={`h-7 w-7 rounded-full border transition-all ${color === c
                           ? "ring-2 ring-offset-1 ring-gray-900 border-gray-900"
                           : "border-gray-200 hover:border-gray-400"
-                      }`}
+                        }`}
                       style={{ backgroundColor: c }}
                     />
                   ))}
@@ -1006,6 +1005,7 @@ export function EditBoardModal({
             )}
             <div className="ml-auto flex items-center gap-2">
               <Button
+                type="button"
                 variant="ghost"
                 size="sm"
                 onClick={handleClose}

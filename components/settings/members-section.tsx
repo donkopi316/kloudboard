@@ -285,6 +285,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
   } | null>(null);
   const [saving, setSaving] = useState(false);
   const [showUnsavedWarning, setShowUnsavedWarning] = useState(false);
+  const [showAdminConfirm, setShowAdminConfirm] = useState(false);
 
   const [originalTier, setOriginalTier] = useState<RoleTier>('member');
   const [originalPayoutRules, setOriginalPayoutRules] = useState<PayoutRule[]>([]);
@@ -825,7 +826,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
   // Synthetic owner: prepended by backend with id = user_id; they have no project_members row and cannot be updated here
   const isSyntheticOwner = Boolean(editingMember?.is_owner && editingMember?.id === editingMember?.user_id);
 
-  async function handleSaveMember() {
+  async function handleSaveMember(skipAdminConfirm = false) {
     if (!editingMember) return;
     if (isSyntheticOwner) {
       toast({
@@ -833,6 +834,19 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
         description: "Project owner settings cannot be changed via team member settings.",
         variant: "destructive",
       });
+      return;
+    }
+
+    const targetApiTier = uiRoleTierToApi(memberTier);
+    const isPromotingToAdmin =
+      !skipAdminConfirm &&
+      originalTier !== "member" &&
+      memberTier === "member" &&
+      targetApiTier === "admin";
+
+    // If we are promoting this member to admin for the first time (non-member → member tier), require explicit confirmation.
+    if (isPromotingToAdmin) {
+      setShowAdminConfirm(true);
       return;
     }
 
@@ -849,7 +863,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
         headers,
         credentials: "include",
         body: JSON.stringify({
-          role_tier: uiRoleTierToApi(memberTier),
+          role_tier: targetApiTier,
           permissions: { ...permissionsToSave, channel_permissions: channelPermissions },
         }),
       });
@@ -987,7 +1001,9 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
   }
 
   function formatDate(dateString: string) {
-    return new Date(dateString).toLocaleDateString("en-US", {
+    if (!dateString) return "";
+    const d = new Date(dateString);
+    return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-US", {
       month: "short",
       day: "numeric",
       year: "numeric",
@@ -1035,6 +1051,14 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
       );
     }
 
+    if (label === "Admin") {
+      return (
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium text-red-700 bg-red-50 border border-red-200">
+          Admin
+        </span>
+      );
+    }
+
     if (label === "Guest") {
       return (
         <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium text-gray-600 bg-gray-100">
@@ -1043,7 +1067,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
       );
     }
 
-    // Member
+    // Member (default)
     return (
       <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium text-purple-700 bg-purple-50 border border-purple-200">
         Member
@@ -1153,12 +1177,15 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                         {getRoleBadge(member.role_tier || member.role || null, memberIsOwner)}
                       </div>
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        {getRoleLabel({
+                        {[member.email, getRoleLabel({
                           roleTier: member.role_tier,
                           role: member.role,
                           userType: member.user_type,
                           isOwner: memberIsOwner,
-                        }).label} · Joined {formatDate(member.joined_at)}
+                        }).label, (() => {
+                          const dateStr = formatDate(member.joined_at || member.created_at || "");
+                          return dateStr ? `Joined ${dateStr}` : "";
+                        })()].filter(Boolean).join(" · ")}
                       </p>
                     </div>
                   </div>
@@ -2174,7 +2201,12 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
               <Button variant="ghost" size="sm" onClick={handleCloseDialog} disabled={saving}>
                 Cancel
               </Button>
-              <Button variant="dark" size="sm" onClick={handleSaveMember} disabled={saving || isSyntheticOwner}>
+              <Button
+                variant="dark"
+                size="sm"
+                onClick={() => { void handleSaveMember(); }}
+                disabled={saving || isSyntheticOwner}
+              >
                 {saving ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -2234,6 +2266,39 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
               className="bg-red-50 text-red-600 border border-red-200 hover:bg-red-100"
             >
               Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Promote to Admin Confirmation */}
+      <AlertDialog open={showAdminConfirm} onOpenChange={setShowAdminConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {editingMember ? `Make ${getDisplayName(editingMember)} an admin?` : "Make this member an admin?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Admins can manage project settings, billing, team members, and other high-impact permissions. Only make someone an admin if you fully trust them with these controls.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => {
+                setShowAdminConfirm(false);
+              }}
+              className="h-8 px-4 text-sm"
+            >
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setShowAdminConfirm(false);
+                void handleSaveMember(true);
+              }}
+              className="bg-black text-white hover:bg-black/90 focus-visible:ring-black h-8 px-4 text-sm"
+            >
+              Yes, make admin
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
