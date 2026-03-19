@@ -19,6 +19,8 @@ interface UploadContextType {
   isUploading: boolean;
   addUploads: (files: File[], projectId: string, parentId: string | null) => void;
   retryFailed: () => void;
+  retryUpload: (id: string) => void;
+  cancelUpload: (id: string) => void;
   clearAll: () => void;
   clearCompleted: () => void;
   minimized: boolean;
@@ -61,6 +63,7 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
   const [minimized, setMinimized] = useState(false);
   const isUploadingRef = useRef(false);
   const processedFilesRef = useRef<Set<string>>(new Set());
+  const controllersRef = useRef<Map<string, AbortController>>(new Map());
 
   const isUploading = uploads.some(u => u.status === "uploading" || u.status === "pending");
 
@@ -113,6 +116,9 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
       u.id === pendingUpload.id ? { ...u, status: "uploading" as const, progress: 30 } : u
     ));
 
+    const controller = new AbortController();
+    controllersRef.current.set(pendingUpload.id, controller);
+
     try {
       let token: string | null = getAccessToken();
 
@@ -128,15 +134,50 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
         }
       }
 
-      const formData = new FormData();
-      formData.append("file", pendingUpload.file);
-      if (pendingUpload.parentId) {
-        formData.append("parent_id", pendingUpload.parentId);
-      }
-
-      const headers: HeadersInit = {};
+      const headers: HeadersInit = {
+        "Content-Type": "application/json",
+      };
       if (token) {
         headers.Authorization = `Bearer ${token}`;
+      }
+
+      const uploadUrlResponse = await fetch(
+        `/api/projects/${pendingUpload.projectId}/drive/files/upload-url`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers,
+          body: JSON.stringify({
+            fileName: pendingUpload.file.name,
+            fileSize: pendingUpload.file.size,
+            contentType: pendingUpload.file.type || "application/octet-stream",
+            parentId: pendingUpload.parentId,
+          }),
+          signal: controller.signal,
+        }
+      );
+
+      if (!uploadUrlResponse.ok) {
+        const errorData = await uploadUrlResponse.json().catch(() => ({}));
+        if (errorData.code === "STORAGE_LIMIT_EXCEEDED") {
+          throw new Error("Storage limit reached");
+        }
+        if (errorData.code === "FILE_TOO_LARGE") {
+          throw new Error("File too large");
+        }
+        throw new Error(errorData.error || "Upload failed");
+      }
+
+      const { uploadUrl, storagePath } = await uploadUrlResponse.json();
+
+      const putResponse = await fetch(uploadUrl, {
+        method: "PUT",
+        body: pendingUpload.file,
+        signal: controller.signal,
+      });
+
+      if (!putResponse.ok) {
+        throw new Error("Upload failed");
       }
 
       const rawBase =
@@ -144,24 +185,29 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
         process.env.NEXT_PUBLIC_BASE_URL ||
         "http://localhost:5000";
       const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
-      const url = `${base}/api/projects/${pendingUpload.projectId}/drive/files`;
+      const finalizeUrl = `${base}/api/projects/${pendingUpload.projectId}/drive/files/complete`;
 
-      const response = await fetch(url, {
+      const finalizeResponse = await fetch(finalizeUrl, {
         method: "POST",
         credentials: "include",
         headers,
-        body: formData,
+        body: JSON.stringify({
+          name: pendingUpload.file.name,
+          size: pendingUpload.file.size,
+          mimeType: pendingUpload.file.type || "application/octet-stream",
+          storagePath,
+          parentId: pendingUpload.parentId,
+        }),
+        signal: controller.signal,
       });
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
+      if (!finalizeResponse.ok) {
+        const errorData = await finalizeResponse.json().catch(() => ({}));
         if (errorData.code === "STORAGE_LIMIT_EXCEEDED") {
           throw new Error("Storage limit reached");
         }
         throw new Error(errorData.error || "Upload failed");
       }
-
-      const responseData = await response.json().catch(() => null);
 
       setUploads(prev => prev.map(u =>
         u.id === pendingUpload.id ? { ...u, status: "complete" as const, progress: 100 } : u
@@ -184,10 +230,22 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
 
       if (errorMessage === "Storage limit reached") {
         onStorageLimitHit?.();
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("driveStorageLimitHit", {
+              detail: {
+                projectId: pendingUpload.projectId,
+                parentId: pendingUpload.parentId,
+                fileName: pendingUpload.file.name,
+              },
+            }),
+          );
+        }
       }
+    } finally {
+      controllersRef.current.delete(pendingUpload.id);
+      isUploadingRef.current = false;
     }
-
-    isUploadingRef.current = false;
   }, [uploads, onStorageLimitHit]);
 
   useEffect(() => {
@@ -203,7 +261,35 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
     ));
   }, []);
 
+  const retryUpload = useCallback((id: string) => {
+    setUploads(prev =>
+      prev.map(u =>
+        u.id === id && u.status === "error"
+          ? { ...u, status: "pending" as const, progress: 0, error: undefined }
+          : u,
+      ),
+    );
+  }, []);
+
+  const cancelUpload = useCallback((id: string) => {
+    const controller = controllersRef.current.get(id);
+    if (controller) {
+      controller.abort();
+      controllersRef.current.delete(id);
+    }
+
+    setUploads(prev =>
+      prev.map(u =>
+        u.id === id && (u.status === "pending" || u.status === "uploading")
+          ? { ...u, status: "error" as const, error: "Canceled by user" }
+          : u,
+      ),
+    );
+  }, []);
+
   const clearAll = useCallback(() => {
+    controllersRef.current.forEach((controller) => controller.abort());
+    controllersRef.current.clear();
     setUploads([]);
     processedFilesRef.current.clear();
   }, []);
@@ -225,6 +311,8 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
       isUploading,
       addUploads,
       retryFailed,
+      retryUpload,
+      cancelUpload,
       clearAll,
       clearCompleted,
       minimized,

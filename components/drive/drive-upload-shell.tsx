@@ -14,11 +14,15 @@ const GlobalUploadPanel = dynamic(
 
 interface DriveUploadShellProps {
   children: ReactNode;
+  onStorageLimitHit?: () => void;
 }
 
-export function DriveUploadShell({ children }: DriveUploadShellProps) {
+export function DriveUploadShell({
+  children,
+  onStorageLimitHit,
+}: DriveUploadShellProps) {
   return (
-    <UploadProvider>
+    <UploadProvider onStorageLimitHit={onStorageLimitHit}>
       {children}
       <GlobalUploadPanel />
     </UploadProvider>

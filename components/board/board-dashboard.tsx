@@ -44,30 +44,28 @@ export function BoardDashboard({
 
     let cancelled = false;
 
-    async function fetchAllBoardMembers() {
-      const entries: [string, Set<string>][] = await Promise.all(
-        boards.map(async (board) => {
-          try {
-            const res = await apiFetch(
-              `/api/projects/${projectId}/boards/${board.id}/members`
-            );
-            if (res.ok) {
-              const data = await res.json();
-              const ids = (data.members || []).map((m: { user_id: string }) => m.user_id);
-              return [board.id, new Set<string>(ids)] as [string, Set<string>];
-            }
-          } catch (err) {
-            console.warn(`Failed to fetch members for board ${board.id}:`, err);
+    async function fetchBoardMembers() {
+      try {
+        const res = await apiFetch(`/api/projects/${projectId}/boards/summary`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const members: Array<{ board_id: string; user_id: string }> = data.boardMembers || [];
+        const map = new Map<string, Set<string>>();
+        for (const m of members) {
+          if (!map.has(m.board_id)) {
+            map.set(m.board_id, new Set<string>());
           }
-          return [board.id, new Set<string>()] as [string, Set<string>];
-        })
-      );
-      if (!cancelled) {
-        setBoardMemberMap(Object.fromEntries(entries));
+          map.get(m.board_id)!.add(m.user_id);
+        }
+        if (!cancelled) {
+          setBoardMemberMap(Object.fromEntries(map));
+        }
+      } catch (err) {
+        console.warn("Failed to fetch board member summaries:", err);
       }
     }
 
-    fetchAllBoardMembers();
+    fetchBoardMembers();
     return () => { cancelled = true; };
   }, [projectId, boards]);
 

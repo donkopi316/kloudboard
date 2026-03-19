@@ -525,11 +525,19 @@ export default function ProjectDrivePage() {
       }, 300);
     };
 
+    const handleStorageLimit = (event: CustomEvent) => {
+      const { projectId: uploadProjectId } = event.detail;
+      if (uploadProjectId !== projectId) return;
+      setStorageBlockedOpen(true);
+    };
+
     if (typeof window !== 'undefined') {
       window.addEventListener('fileUploadCompleted', handleUploadComplete as EventListener);
+      window.addEventListener('driveStorageLimitHit', handleStorageLimit as EventListener);
 
       return () => {
         window.removeEventListener('fileUploadCompleted', handleUploadComplete as EventListener);
+        window.removeEventListener('driveStorageLimitHit', handleStorageLimit as EventListener);
         if (uploadEventRefreshTimeoutRef.current) {
           clearTimeout(uploadEventRefreshTimeoutRef.current);
         }
@@ -1081,7 +1089,7 @@ export default function ProjectDrivePage() {
   }
 
   return (
-    <DriveUploadShell>
+    <DriveUploadShell onStorageLimitHit={() => setStorageBlockedOpen(true)}>
       <PageLayout>
         <PageNavbar
           title={
@@ -1351,10 +1359,6 @@ export default function ProjectDrivePage() {
           onOpenChange={setUploadModalOpen}
           projectId={projectId}
           folders={files.filter((f) => f.type === "folder")}
-          onUploadComplete={() => {
-            requestAnimationFrame(() => fetchFiles(false));
-          }}
-          onStorageLimitHit={() => setStorageBlockedOpen(true)}
         />
 
         <CreateFolderModal

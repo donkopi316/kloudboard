@@ -266,10 +266,20 @@ function DrivePageContent() {
         refreshQuota();
       }
     };
+
+    const handleStorageLimit = (event: CustomEvent) => {
+      const { projectId: uploadProjectId } = event.detail;
+      const pid = getProjectId();
+      if (uploadProjectId !== pid) return;
+      setStorageBlockedOpen(true);
+    };
     if (typeof window !== "undefined") {
       window.addEventListener("fileUploadCompleted", handleUploadComplete as EventListener);
-      return () =>
+      window.addEventListener("driveStorageLimitHit", handleStorageLimit as EventListener);
+      return () => {
         window.removeEventListener("fileUploadCompleted", handleUploadComplete as EventListener);
+        window.removeEventListener("driveStorageLimitHit", handleStorageLimit as EventListener);
+      };
     }
   }, [fetchFiles, refreshQuota, currentFolder]);
 
@@ -644,14 +654,6 @@ function DrivePageContent() {
         onOpenChange={setUploadModalOpen}
         projectId={getProjectId() || undefined}
         folders={files.filter((f) => f.type === "folder")}
-        onUploadComplete={() => {
-          // Defer refetch so it runs after modal close and list updates reliably
-          requestAnimationFrame(() => {
-            fetchFiles();
-            refreshQuota();
-          });
-        }}
-        onStorageLimitHit={() => setStorageBlockedOpen(true)}
       />
 
       <CreateFolderModal

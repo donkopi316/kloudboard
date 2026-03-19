@@ -1003,7 +1003,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                     <button
                       type="button"
                       onClick={createColumnInstantly}
-                      className="ml-3 mr-1 mt-1 h-12 flex items-center gap-2 shrink-0 px-3 py-2 rounded-xl border border-dashed border-gray-200 bg-white/70 hover:bg-gray-50 hover:border-gray-300 hover:shadow-sm transition-all text-sm text-gray-600"
+                      className="ml-3 mr-1 h-12 flex items-center gap-2 shrink-0 px-3 py-2 rounded-xl border border-dashed border-gray-200 bg-white/70 hover:bg-gray-50 hover:border-gray-300 hover:shadow-sm transition-all text-sm text-gray-600"
                     >
                       <Plus className="h-4 w-4 text-gray-500" />
                       <span className="font-medium whitespace-nowrap">Add another column</span>

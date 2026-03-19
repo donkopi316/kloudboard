@@ -12,10 +12,10 @@ import { Upload, X, Folder, ChevronRight, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
-import { getAuthHeaders } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { DriveFile } from "@/lib/types/drive.types";
-import { MAX_FILE_SIZE_BYTES, isFileTooLarge } from "@/lib/file-upload";
+import { MAX_FILE_SIZE_BYTES, isFileTooLarge, formatMaxFileSize } from "@/lib/file-upload";
+import { useUploadContext } from "@/contexts/upload-context";
 
 const MAX_FILES = 10;
 
@@ -46,6 +46,7 @@ export function UploadModal({
   const [selectedFolder, setSelectedFolder] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+  const uploadContext = useUploadContext();
 
   // Reset everything when modal closes
   useEffect(() => {
@@ -88,7 +89,7 @@ export function UploadModal({
       if (isFileTooLarge(file, MAX_FILE_SIZE_BYTES)) {
         toast({
           title: "File too large",
-          description: `${file.name} exceeds 100MB limit`,
+          description: `${file.name} exceeds the maximum size of ${formatMaxFileSize()}`,
           variant: "destructive",
         });
         continue;
@@ -128,192 +129,19 @@ export function UploadModal({
     if (!projectId || pendingFiles.length === 0 || uploading) return;
 
     setUploading(true);
-    const authHeaders = await getAuthHeaders();
 
-    type UploadResult =
-      | { status: "ok"; name: string }
-      | { status: "fail"; name: string }
-      | { status: "storage_limit"; name: string }
-      | { status: "config_error"; name: string };
+    try {
+      uploadContext.addUploads(pendingFiles, projectId, selectedFolder);
 
-    const uploadViaApi = async (file: File): Promise<UploadResult> => {
-      try {
-        const formData = new FormData();
-        formData.append("file", file);
-        if (selectedFolder) formData.append("parent_id", selectedFolder);
-
-        const response = await fetch(
-          `/api/projects/${projectId}/drive/files`,
-          {
-            method: "POST",
-            body: formData,
-            credentials: "include",
-            headers: authHeaders,
-          }
-        );
-
-        if (!response.ok) {
-          const data = await response.json().catch(() => ({}));
-          if ((data as any).code === "STORAGE_LIMIT_EXCEEDED") {
-            return { status: "storage_limit", name: file.name };
-          }
-          if ((data as any).code === "UPLOAD_NOT_CONFIGURED") {
-            return { status: "config_error", name: file.name };
-          }
-          return { status: "fail", name: file.name };
-        }
-
-        return { status: "ok", name: file.name };
-      } catch {
-        return { status: "fail", name: file.name };
-      }
-    };
-
-    const uploadViaDirectUrl = async (file: File): Promise<UploadResult> => {
-      try {
-        const metaResponse = await fetch(
-          `/api/projects/${projectId}/drive/files/upload-url`,
-          {
-            method: "POST",
-            credentials: "include",
-            headers: {
-              ...authHeaders,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              fileName: file.name,
-              fileSize: file.size,
-              contentType: file.type || "application/octet-stream",
-              parentId: selectedFolder,
-            }),
-          }
-        );
-
-        if (!metaResponse.ok) {
-          const data = await metaResponse.json().catch(() => ({}));
-          if ((data as any).code === "STORAGE_LIMIT_EXCEEDED") {
-            return { status: "storage_limit", name: file.name };
-          }
-          return uploadViaApi(file);
-        }
-
-        const {
-          uploadUrl,
-          storagePath,
-          parentId,
-        }: {
-          uploadUrl: string;
-          storagePath: string;
-          parentId: string | null;
-        } = await metaResponse.json();
-
-        const directResponse = await fetch(uploadUrl, {
-          method: "PUT",
-          body: file,
-          headers: {
-            "Content-Type": file.type || "application/octet-stream",
-          },
-        });
-
-        if (!directResponse.ok) {
-          return uploadViaApi(file);
-        }
-
-        const finalizeResponse = await fetch(
-          `/api/projects/${projectId}/drive/files/complete`,
-          {
-            method: "POST",
-            credentials: "include",
-            headers: {
-              ...authHeaders,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              fileName: file.name,
-              fileSize: file.size,
-              contentType: file.type || "application/octet-stream",
-              storagePath,
-              parentId,
-            }),
-          }
-        );
-
-        if (!finalizeResponse.ok) {
-          return uploadViaApi(file);
-        }
-
-        return { status: "ok", name: file.name };
-      } catch {
-        return uploadViaApi(file);
-      }
-    };
-
-    const uploadSingle = async (file: File): Promise<UploadResult> => {
-      const isTextFile =
-        file.type === "text/plain" ||
-        file.type === "text/markdown" ||
-        [".txt", ".md", ".markdown", ".text"].some((ext) =>
-          file.name.toLowerCase().endsWith(ext)
-        );
-
-      if (isTextFile) {
-        return uploadViaApi(file);
-      }
-
-      return uploadViaDirectUrl(file);
-    };
-
-    // Upload files in parallel so users aren't blocked by sequential waits.
-    const results = await Promise.all(pendingFiles.map(uploadSingle));
-
-    const succeeded = results
-      .filter((r) => r.status === "ok")
-      .map((r) => r.name);
-    const failed = results
-      .filter((r) => r.status === "fail" || r.status === "config_error")
-      .map((r) => r.name);
-    const hitStorageLimit = results.some((r) => r.status === "storage_limit");
-    const configError = results.some((r) => r.status === "config_error");
-
-    if (hitStorageLimit) {
-      onStorageLimitHit?.();
-    }
-
-    if (succeeded.length > 0) {
-      onUploadComplete?.();
-      if (typeof window !== "undefined" && projectId) {
-        window.dispatchEvent(
-          new CustomEvent("fileUploadCompleted", {
-            detail: { projectId, parentId: selectedFolder ?? null },
-          })
-        );
-      }
-    }
-
-    if (failed.length === 0 && succeeded.length > 0) {
       toast({
-        title: "Upload complete",
-        description: `${succeeded.length} file(s) uploaded`,
+        title: "Upload started",
+        description: `${pendingFiles.length} file(s) are uploading in the background.`,
       });
+
       onOpenChange(false);
-    } else if (failed.length > 0 && succeeded.length > 0) {
-      toast({
-        title: "Partial upload",
-        description: `${succeeded.length} of ${pendingFiles.length} uploaded. Failed: ${failed.join(", ")}`,
-        variant: "destructive",
-      });
-      onOpenChange(false);
-    } else if (failed.length > 0 && succeeded.length === 0 && !hitStorageLimit) {
-      toast({
-        title: configError ? "Upload storage not configured" : "Upload failed",
-        description: configError
-          ? "Set B2 env vars (NEXT_PUBLIC_B2_ENDPOINT, NEXT_PUBLIC_B2_APPLICATION_KEY_ID, NEXT_PUBLIC_B2_APPLICATION_KEY) in .env to enable file uploads."
-          : `Failed to upload: ${failed.join(", ")}`,
-        variant: "destructive",
-      });
+    } finally {
+      setUploading(false);
     }
-
-    setUploading(false);
   };
 
   const availableFolders = folders.filter((f) => f.type === "folder");
@@ -369,6 +197,9 @@ export function UploadModal({
               >
                 Browse Files
               </label>
+              <p className="mt-3 text-xs text-muted-foreground">
+                Maximum file size: {formatMaxFileSize()}
+              </p>
             </div>
 
             {pendingFiles.length > 0 && (

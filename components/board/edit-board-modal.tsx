@@ -204,6 +204,17 @@ function getMemberInitials(member: BoardMemberInfo): string {
   return member.email.charAt(0).toUpperCase();
 }
 
+function normalizeBoardColor(rawColor?: string | null): string | null {
+  if (!rawColor) return null;
+  const trimmed = rawColor.trim();
+  if (!trimmed) return null;
+  // If the user entered a bare 6‑digit hex code (e.g. "FF0000"), prefix with '#'
+  if (/^[0-9a-fA-F]{6}$/.test(trimmed)) {
+    return `#${trimmed}`;
+  }
+  return trimmed;
+}
+
 export function EditBoardModal({
   open,
   onOpenChange,
@@ -250,7 +261,7 @@ export function EditBoardModal({
     name.trim() !== board.name ||
     (description.trim() || "") !== (board.description || "") ||
     (emoji?.trim() || "") !== (board.emoji || "") ||
-    (color?.trim() || "") !== (board.color || "");
+    (normalizeBoardColor(color) || "") !== (normalizeBoardColor(board.color) || "");
   const membersDirty = !setsEqual(selectedMemberIds, originalMemberIds);
   const stagesOrderDirty =
     stages.length === originalStages.length &&
@@ -356,6 +367,7 @@ export function EditBoardModal({
     try {
       // Save board details if changed
       if (boardDirty) {
+        const normalizedColor = normalizeBoardColor(color);
         const res = await apiFetch(
           `/api/projects/${projectId}/boards/${board.id}`,
           {
@@ -364,7 +376,7 @@ export function EditBoardModal({
               name: name.trim(),
               description: description.trim() || null,
               emoji: emoji?.trim() || null,
-              color: color?.trim() || null,
+              color: normalizedColor,
             }),
           }
         );

@@ -10,6 +10,21 @@ import {
 } from "@/lib/b2/client";
 import { writeDriveFile, deleteDriveFile } from "@/lib/drive-storage";
 
+const ONE_GB = 1024 * 1024 * 1024;
+const DEFAULT_MAX_FILE_SIZE_BYTES = ONE_GB;
+
+function getDriveMaxFileSizeBytes(): number {
+  const raw =
+    process.env.DRIVE_MAX_FILE_SIZE_BYTES ||
+    process.env.NEXT_PUBLIC_DRIVE_MAX_FILE_SIZE_BYTES;
+  if (!raw) return DEFAULT_MAX_FILE_SIZE_BYTES;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return DEFAULT_MAX_FILE_SIZE_BYTES;
+  }
+  return Math.min(parsed, 5 * ONE_GB);
+}
+
 interface RouteContext {
   params: Promise<{
     projectId: string;
@@ -535,10 +550,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
     }
 
-    const MAX_FILE_SIZE = 100 * 1024 * 1024;
-    if (file.size > MAX_FILE_SIZE) {
+    const maxFileSizeBytes = getDriveMaxFileSizeBytes();
+    if (file.size > maxFileSizeBytes) {
       return NextResponse.json(
-        { error: "File too large. Maximum size is 100MB." },
+        {
+          error: "File too large for this project.",
+          code: "FILE_TOO_LARGE",
+          limitBytes: maxFileSizeBytes,
+        },
         { status: 400 }
       );
     }

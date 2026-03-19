@@ -3,6 +3,21 @@ import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { ensureProjectAccess } from "@/lib/api-project-permissions";
 import { B2_BUCKETS, getSignedUploadUrl } from "@/lib/b2";
 
+const ONE_GB = 1024 * 1024 * 1024;
+const DEFAULT_MAX_FILE_SIZE_BYTES = ONE_GB;
+
+function getDriveMaxFileSizeBytes(): number {
+  const raw =
+    process.env.DRIVE_MAX_FILE_SIZE_BYTES ||
+    process.env.NEXT_PUBLIC_DRIVE_MAX_FILE_SIZE_BYTES;
+  if (!raw) return DEFAULT_MAX_FILE_SIZE_BYTES;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return DEFAULT_MAX_FILE_SIZE_BYTES;
+  }
+  return Math.min(parsed, 5 * ONE_GB);
+}
+
 interface RouteContext {
   params: Promise<{
     projectId: string;
@@ -58,10 +73,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   const serviceClient = createServiceClient();
 
-  const MAX_FILE_SIZE = 100 * 1024 * 1024;
-  if (fileSize > MAX_FILE_SIZE) {
+  const maxFileSizeBytes = getDriveMaxFileSizeBytes();
+  if (fileSize > maxFileSizeBytes) {
     return NextResponse.json(
-      { error: "File too large. Maximum size is 100MB." },
+      {
+        error: "File too large for this project.",
+        code: "FILE_TOO_LARGE",
+        limitBytes: maxFileSizeBytes,
+      },
       { status: 400 },
     );
   }

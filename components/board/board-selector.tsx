@@ -29,6 +29,16 @@ interface BoardSelectorProps {
   onTemplateHintDismissed?: () => void;
 }
 
+function normalizeBoardColor(rawColor?: string | null): string | undefined {
+  if (!rawColor) return undefined;
+  const trimmed = rawColor.trim();
+  // If the user entered a 6‑digit hex code without '#', normalize it
+  if (/^[0-9a-fA-F]{6}$/.test(trimmed)) {
+    return `#${trimmed}`;
+  }
+  return trimmed;
+}
+
 export function BoardSelector({
   boards,
   selectedBoardId,
@@ -61,6 +71,7 @@ export function BoardSelector({
     onTemplateHintDismissed?.();
   };
   const selectedBoard = boards.find((b) => b.id === selectedBoardId);
+  const selectedColor = normalizeBoardColor(selectedBoard?.color);
   const displayName = selectedBoard?.name || "Select board";
 
   return (
@@ -88,10 +99,10 @@ export function BoardSelector({
               <span
                 className="h-5 w-5 rounded-sm flex items-center justify-center shrink-0"
                 style={{
-                  backgroundColor: selectedBoard?.color
-                    ? `${selectedBoard.color}18`
+                  backgroundColor: selectedColor
+                    ? `${selectedColor}18`
                     : "#f3f4f6",
-                  color: selectedBoard?.color || "#9ca3af",
+                  color: selectedColor || "#9ca3af",
                 }}
               >
                 <BoardIcon size={12} strokeWidth={1.5} />
@@ -111,6 +122,7 @@ export function BoardSelector({
             </div>
           ) : (
             boards.map((board) => {
+              const boardColor = normalizeBoardColor(board.color);
               const isSelected = board.id === selectedBoardId;
               return (
                 <DropdownMenuItem
@@ -134,8 +146,8 @@ export function BoardSelector({
                     <div
                       className="h-5 w-5 rounded flex items-center justify-center shrink-0"
                       style={{
-                        backgroundColor: board.color ? `${board.color}18` : "#f3f4f6",
-                        color: board.color || "#9ca3af",
+                        backgroundColor: boardColor ? `${boardColor}18` : "#f3f4f6",
+                        color: boardColor || "#9ca3af",
                       }}
                     >
                       <BoardIcon

@@ -40,59 +40,65 @@ async function fetchKanbanData(
   projectId: string,
   boardId?: string
 ): Promise<KanbanData> {
-  const stagesUrl = boardId
-    ? `/api/projects/${projectId}/stages?board_id=${boardId}`
-    : `/api/projects/${projectId}/stages`;
-
   const timingEnabled =
     process.env.NODE_ENV === "development" &&
     typeof performance !== "undefined" &&
     typeof performance.now === "function";
 
-  let stagesDurationMs: number | null = null;
-  let videosDurationMs: number | null = null;
-
-  const stagesPromise = (async () => {
-    const start = timingEnabled ? performance.now() : Date.now();
-    const res = await apiFetch(stagesUrl);
-    if (timingEnabled) stagesDurationMs = performance.now() - start;
-    return res;
-  })();
-
-  const videosPromise = (async () => {
-    const videosUrl = boardId
-      ? `/api/projects/${projectId}/videos?limit=500&board_id=${boardId}`
-      : `/api/projects/${projectId}/videos?limit=500`;
-    const start = timingEnabled ? performance.now() : Date.now();
-    const res = await apiFetch(videosUrl);
-    if (timingEnabled) videosDurationMs = performance.now() - start;
-    return res;
-  })();
-
-  const [stagesRes, videosRes] = await Promise.all([stagesPromise, videosPromise]);
-
-  if (timingEnabled && stagesDurationMs != null && videosDurationMs != null) {
-    // eslint-disable-next-line no-console
-    console.log("[Perf] Kanban fetch (stages/videos):", {
-      stagesMs: Math.round(stagesDurationMs),
-      videosMs: Math.round(videosDurationMs),
-    });
-  }
-
   let stages: KanbanStage[] = [];
-  if (stagesRes.status === 404) {
-    stages = [];
-  } else if (stagesRes.ok) {
-    const data = await stagesRes.json();
-    stages = data.stages || [];
-  }
-
   let allVideos: KanbanVideo[] = [];
-  if (videosRes.status === 404) {
-    allVideos = [];
-  } else if (videosRes.ok) {
-    const data = await videosRes.json();
-    allVideos = data.videos || [];
+
+  if (boardId) {
+    const start = timingEnabled ? performance.now() : Date.now();
+    const res = await apiFetch(`/api/projects/${projectId}/boards/${boardId}/kanban`);
+    if (timingEnabled) {
+      // eslint-disable-next-line no-console
+      console.log("[Perf] Kanban fetch (single /kanban):", {
+        totalMs: Math.round(performance.now() - start),
+      });
+    }
+    if (res.ok) {
+      const data = await res.json();
+      stages = data.stages || [];
+      allVideos = data.videos || [];
+    }
+  } else {
+    const stagesUrl = `/api/projects/${projectId}/stages`;
+    const videosUrl = `/api/projects/${projectId}/videos?limit=500`;
+    let stagesDurationMs: number | null = null;
+    let videosDurationMs: number | null = null;
+
+    const stagesPromise = (async () => {
+      const t = timingEnabled ? performance.now() : Date.now();
+      const r = await apiFetch(stagesUrl);
+      if (timingEnabled) stagesDurationMs = performance.now() - t;
+      return r;
+    })();
+    const videosPromise = (async () => {
+      const t = timingEnabled ? performance.now() : Date.now();
+      const r = await apiFetch(videosUrl);
+      if (timingEnabled) videosDurationMs = performance.now() - t;
+      return r;
+    })();
+
+    const [stagesRes, videosRes] = await Promise.all([stagesPromise, videosPromise]);
+
+    if (timingEnabled && stagesDurationMs != null && videosDurationMs != null) {
+      // eslint-disable-next-line no-console
+      console.log("[Perf] Kanban fetch (stages/videos):", {
+        stagesMs: Math.round(stagesDurationMs),
+        videosMs: Math.round(videosDurationMs),
+      });
+    }
+
+    if (stagesRes.ok) {
+      const data = await stagesRes.json();
+      stages = data.stages || [];
+    }
+    if (videosRes.ok) {
+      const data = await videosRes.json();
+      allVideos = data.videos || [];
+    }
   }
 
   // Normalize completion/archived status so that cards with status "Completed"
