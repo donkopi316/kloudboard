@@ -129,14 +129,14 @@ export function BoardCard({ board, onSelect, onSettings, members = [], stats }: 
     >
       <div className="flex flex-col h-full px-4 py-3.5">
         {/* Title row */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           {board.emoji && (
-            <span className="text-base leading-none shrink-0" aria-hidden>
+            <span className="text-[22px] leading-none shrink-0" aria-hidden>
               {board.emoji}
             </span>
           )}
           <h3
-            className="text-[13px] font-semibold truncate flex-1 min-w-0"
+            className="text-[18px] font-semibold truncate flex-1 min-w-0"
             style={{ color: light ? "#111827" : "#ffffff" }}
           >
             {board.name}

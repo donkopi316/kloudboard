@@ -100,12 +100,19 @@ interface Category {
 
 interface PayoutEntry {
   id: string;
+  freelancer_user_id?: string;
   freelancer_name: string;
   freelancer_email: string;
   avatar_url?: string;
   video_title: string;
   amount: number;
-  status: "pending_approval" | "approved_unpaid" | "paid" | "denied";
+  status:
+    | "pending_approval"
+    | "approved_unpaid"
+    | "pending_payout"
+    | "link_sent"
+    | "paid"
+    | "denied";
   created_at: string;
 }
 
@@ -137,6 +144,9 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
   });
   const [payoutModalOpen, setPayoutModalOpen] = useState(false);
   const [selectedPayout, setSelectedPayout] = useState<PayoutEntry | null>(null);
+  const [payoutDetailTab, setPayoutDetailTab] = useState<"details" | "history">("details");
+  const [freelancerHistory, setFreelancerHistory] = useState<PayoutEntry[]>([]);
+  const [freelancerHistoryLoading, setFreelancerHistoryLoading] = useState(false);
   const [isCapturing, setIsCapturing] = useState(false);
   const [showCustomize, setShowCustomize] = useState(false);
   const [captureMode, setCaptureMode] = useState<'copy' | 'download' | null>(null);
@@ -169,6 +179,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
   const maxPayoutItemsRef = useRef(maxPayoutItems);
   maxPayoutItemsRef.current = maxPayoutItems;
   const loadingProjectIdRef = useRef<string | null>(null);
+  const freelancerHistoryRequestIdRef = useRef<string | null>(null);
 
   const router = useRouter();
   const supabase = createClient();
@@ -345,6 +356,76 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
     }
   }, [projectId, supabase]);
 
+  const loadFreelancerHistory = useCallback(
+    async (freelancerUserId: string | null | undefined, requestPayoutId: string) => {
+      if (!projectId) return;
+
+      // Guard against out-of-order responses when user clicks multiple payouts quickly.
+      if (freelancerHistoryRequestIdRef.current !== requestPayoutId) return;
+
+      if (!freelancerUserId) {
+        setFreelancerHistory([]);
+        setFreelancerHistoryLoading(false);
+        return;
+      }
+
+      setFreelancerHistoryLoading(true);
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        const token = session?.access_token;
+        if (!token) {
+          setFreelancerHistory([]);
+          return;
+        }
+
+        const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
+        const res = await fetch(
+          `${baseUrl}/projects/${projectId}/economy/payout-lines?status=paid,denied&freelancer_user_id=${encodeURIComponent(
+            freelancerUserId,
+          )}&limit=10`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            credentials: "include",
+          },
+        );
+
+        if (!res.ok) {
+          setFreelancerHistory([]);
+          return;
+        }
+
+        const data = await res.json().catch(() => ({}));
+        const payouts = (data?.payout_lines ?? []) as PayoutEntry[];
+
+        const sorted = Array.isArray(payouts)
+          ? [...payouts].sort(
+              (a, b) =>
+                new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+            )
+          : [];
+
+        if (freelancerHistoryRequestIdRef.current === requestPayoutId) {
+          setFreelancerHistory(sorted);
+        }
+      } catch (err) {
+        console.error("[EconomyAdminView] loadFreelancerHistory error:", err);
+        if (freelancerHistoryRequestIdRef.current === requestPayoutId) {
+          setFreelancerHistory([]);
+        }
+      } finally {
+        if (freelancerHistoryRequestIdRef.current === requestPayoutId) {
+          setFreelancerHistoryLoading(false);
+        }
+      }
+    },
+    [projectId, supabase],
+  );
+
   const loadWalletBalance = useCallback(async (): Promise<number> => {
     try {
       const cacheBust = `?t=${Date.now()}`;
@@ -436,6 +517,19 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
   useEffect(() => {
     if (payMethodTarget) loadWalletBalance();
   }, [payMethodTarget, loadWalletBalance]);
+
+  useEffect(() => {
+    if (!selectedPayout) {
+      freelancerHistoryRequestIdRef.current = null;
+      setFreelancerHistory([]);
+      setFreelancerHistoryLoading(false);
+      setPayoutDetailTab("details");
+      return;
+    }
+
+    freelancerHistoryRequestIdRef.current = selectedPayout.id;
+    void loadFreelancerHistory(selectedPayout.freelancer_user_id, selectedPayout.id);
+  }, [selectedPayout, loadFreelancerHistory]);
 
   // Calculate how many items fully fit in each card's content area
   useEffect(() => {
@@ -1181,7 +1275,10 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                           <div
                             key={payout.id}
                             className="px-4 py-2 hover:bg-gray-50/50 transition-colors cursor-pointer flex items-center gap-3"
-                            onClick={() => setSelectedPayout(payout)}
+                            onClick={() => {
+                              setPayoutDetailTab("details");
+                              setSelectedPayout(payout);
+                            }}
                           >
                             <Avatar className="h-7 w-7 shrink-0">
                               {payout.avatar_url && (
@@ -1549,7 +1646,17 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
       </Dialog>
 
       {/* Payout Quick Action Modal */}
-      <Dialog open={!!selectedPayout} onOpenChange={(open) => { if (!open) setSelectedPayout(null); }}>
+      <Dialog
+        open={!!selectedPayout}
+        onOpenChange={(open) => {
+          if (open) return;
+          freelancerHistoryRequestIdRef.current = null;
+          setPayoutDetailTab("details");
+          setFreelancerHistory([]);
+          setFreelancerHistoryLoading(false);
+          setSelectedPayout(null);
+        }}
+      >
         <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
           <DialogTitle className="sr-only">Payout Details</DialogTitle>
           <DialogDescription className="sr-only">Quick action for this payout.</DialogDescription>
@@ -1577,32 +1684,97 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                 </span>
               </div>
 
-              {/* Content */}
-              <div className="px-5 py-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <p className="text-xs text-gray-500 mb-1">Amount</p>
-                    <p className="text-xl font-bold text-gray-900">{formatCurrency(selectedPayout.amount)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500 mb-1">Date</p>
-                    <p className="text-sm font-medium text-gray-900">
-                      {new Date(selectedPayout.created_at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500 mb-1">Email</p>
-                    <p className="text-sm text-gray-900">{selectedPayout.freelancer_email}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-500 mb-1">Description</p>
-                    <p className="text-sm text-gray-400 italic">None</p>
-                  </div>
-                </div>
+              {/* Tab bar */}
+              <div className="flex items-center gap-0 px-5 border-b border-[#E4E7EB]">
+                {(["details", "history"] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setPayoutDetailTab(tab)}
+                    className={`px-4 py-2.5 text-[13px] font-medium border-b-2 transition-colors -mb-px ${
+                      payoutDetailTab === tab
+                        ? "border-gray-900 text-gray-900"
+                        : "border-transparent text-gray-400 hover:text-gray-600"
+                    }`}
+                  >
+                    {tab === "details" ? "Details" : "History"}
+                  </button>
+                ))}
               </div>
 
+              {/* Content */}
+              {payoutDetailTab === "details" ? (
+                <div className="px-5 py-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <p className="text-xs text-gray-500 mb-1">Amount</p>
+                      <p className="text-xl font-bold text-gray-900">{formatCurrency(selectedPayout.amount)}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-gray-500 mb-1">Date</p>
+                      <p className="text-sm font-medium text-gray-900">
+                        {new Date(selectedPayout.created_at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-gray-500 mb-1">Email</p>
+                      <p className="text-sm text-gray-900">{selectedPayout.freelancer_email}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-gray-500 mb-1">Description</p>
+                      <p className="text-sm text-gray-400 italic">None</p>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="px-5 py-4">
+                  {freelancerHistoryLoading ? (
+                    <div className="flex items-center gap-2 text-sm text-gray-500">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Loading history...
+                    </div>
+                  ) : freelancerHistory.length === 0 ? (
+                    <div className="flex items-center justify-center py-10">
+                      <p className="text-xs text-gray-400">No previous payments</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-0">
+                      {freelancerHistory.map((entry) => (
+                        <div
+                          key={entry.id}
+                          className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors"
+                        >
+                          <div className="flex-1 min-w-0">
+                            <p className="text-[13px] font-medium text-gray-900 truncate">
+                              {entry.video_title || "Unknown project"}
+                            </p>
+                            <p className="text-[12px] text-gray-400 mt-0.5 tabular-nums">
+                              {new Date(entry.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-3 flex-shrink-0">
+                            <p className="text-[14px] font-semibold text-gray-900 tabular-nums w-16 text-right">
+                              {formatCurrency(entry.amount)}
+                            </p>
+                            <span
+                              className={`text-[10px] font-medium px-2 py-0.5 rounded-full flex-shrink-0 ${
+                                entry.status === "paid"
+                                  ? "bg-emerald-100 text-emerald-700"
+                                  : "bg-red-100 text-red-700"
+                              }`}
+                            >
+                              {entry.status === "paid" ? "Paid" : "Denied"}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Footer */}
-              {can("economy_approve_payouts") && (
+              {payoutDetailTab === "details" && can("economy_approve_payouts") && (
                 <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
                   <Button
                     variant="ghost"

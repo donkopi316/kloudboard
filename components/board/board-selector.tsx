@@ -80,11 +80,11 @@ export function BoardSelector({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
-            className="flex items-center gap-2 px-1 py-0.5 -mx-1 rounded-md text-[13px] font-semibold text-[#1a2530] hover:bg-gray-100 transition-colors disabled:opacity-50"
+            className="flex items-center gap-2.5 px-1 py-0.5 -mx-1 rounded-md text-[15px] font-semibold text-[#1a2530] hover:bg-gray-100 transition-colors disabled:opacity-50"
             disabled={loading}
           >
             {selectedBoard?.image_url ? (
-              <span className="h-5 w-5 rounded-sm overflow-hidden border border-gray-200 bg-gray-100 shrink-0">
+              <span className="h-7 w-7 rounded-sm overflow-hidden border border-gray-200 bg-gray-100 shrink-0">
                 <img
                   src={selectedBoard.image_url}
                   alt={`${selectedBoard.name} cover`}
@@ -92,12 +92,12 @@ export function BoardSelector({
                 />
               </span>
             ) : selectedBoard?.emoji ? (
-              <span className="h-5 w-5 rounded-sm flex items-center justify-center shrink-0 bg-gray-100 text-base leading-none">
+              <span className="h-7 w-7 rounded-sm flex items-center justify-center shrink-0 bg-gray-100 text-[20px] leading-none">
                 {selectedBoard.emoji}
               </span>
             ) : (
               <span
-                className="h-5 w-5 rounded-sm flex items-center justify-center shrink-0"
+                className="h-7 w-7 rounded-sm flex items-center justify-center shrink-0"
                 style={{
                   backgroundColor: selectedColor
                     ? `${selectedColor}18`
@@ -105,7 +105,7 @@ export function BoardSelector({
                   color: selectedColor || "#9ca3af",
                 }}
               >
-                <BoardIcon size={12} strokeWidth={1.5} />
+                <BoardIcon size={18} strokeWidth={2} />
               </span>
             )}
             <span className="max-w-[160px] truncate">{displayName}</span>
@@ -131,7 +131,7 @@ export function BoardSelector({
                   className={`flex items-center gap-2.5 py-2 ${isSelected ? "bg-gray-50" : ""}`}
                 >
                   {board.image_url ? (
-                    <div className="h-5 w-5 rounded-sm overflow-hidden border border-gray-200 bg-gray-100 shrink-0">
+                    <div className="h-7 w-7 rounded-sm overflow-hidden border border-gray-200 bg-gray-100 shrink-0">
                       <img
                         src={board.image_url}
                         alt={`${board.name} cover`}
@@ -139,24 +139,24 @@ export function BoardSelector({
                       />
                     </div>
                   ) : board.emoji ? (
-                    <div className="h-5 w-5 rounded flex items-center justify-center shrink-0 bg-gray-100 text-base leading-none">
+                    <div className="h-7 w-7 rounded flex items-center justify-center shrink-0 bg-gray-100 text-[20px] leading-none">
                       {board.emoji}
                     </div>
                   ) : (
                     <div
-                      className="h-5 w-5 rounded flex items-center justify-center shrink-0"
+                      className="h-7 w-7 rounded flex items-center justify-center shrink-0"
                       style={{
                         backgroundColor: boardColor ? `${boardColor}18` : "#f3f4f6",
                         color: boardColor || "#9ca3af",
                       }}
                     >
                       <BoardIcon
-                        size={12}
-                        strokeWidth={1.5}
+                        size={18}
+                        strokeWidth={2}
                       />
                     </div>
                   )}
-                  <span className="flex-1 truncate text-[13px]">{board.name}</span>
+                  <span className="flex-1 truncate text-[15px]">{board.name}</span>
                   {isSelected && (
                     <Check className="h-3.5 w-3.5 text-gray-500 shrink-0" />
                   )}
@@ -166,10 +166,10 @@ export function BoardSelector({
           )}
           {onCreateBoard && (
             <DropdownMenuItem onClick={onCreateBoard} className="gap-2.5 py-2 text-gray-500">
-              <div className="h-5 w-5 rounded bg-gray-100 flex items-center justify-center shrink-0">
+              <div className="h-7 w-7 rounded bg-gray-100 flex items-center justify-center shrink-0">
                 <Plus className="h-3 w-3 text-gray-400" />
               </div>
-              <span className="text-[13px]">New board</span>
+              <span className="text-[15px]">New board</span>
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>

@@ -463,7 +463,7 @@ export function DashboardHomeView({
                 <Calendar className="h-3.5 w-3.5 text-gray-500" />
                 <h3 className="text-xs font-semibold text-gray-900">Due This Week</h3>
                 {summaryUpcomingCards.length > 0 && (
-                  <span className="text-[10px] font-bold text-white bg-gray-900 px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
+                  <span className="inline-block h-[18px] w-[18px] shrink-0 rounded-full bg-gray-900 text-center text-[10px] font-bold leading-[18px] tabular-nums text-white">
                     {summaryUpcomingCards.length}
                   </span>
                 )}

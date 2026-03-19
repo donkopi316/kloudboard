@@ -879,9 +879,15 @@ export function ReviewViewer({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
-        return;
-      }
+      const isEditableTarget =
+        e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+
+      // Let undo/redo hotkeys work even while the user is focused inside comment inputs.
+      // This is specifically for annotation undo/redo (draw strokes + related actions).
+      const isUndoRedoHotkey =
+        (e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === "z" || e.key.toLowerCase() === "y");
+
+      if (isEditableTarget && !isUndoRedoHotkey) return;
 
       switch (e.key) {
         case " ":
@@ -962,9 +968,12 @@ export function ReviewViewer({
           }
           break;
         case "z":
+        case "Z":
           if ((e.ctrlKey || e.metaKey) && e.shiftKey) {
+            e.preventDefault();
             handleRedo();
           } else if (e.ctrlKey || e.metaKey) {
+            e.preventDefault();
             handleUndo();
           }
           break;
@@ -1001,7 +1010,7 @@ export function ReviewViewer({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [hasAnnotations, drawingTool, isPlaying, isMuted]);
+  }, [hasAnnotations, drawingTool, isPlaying, isMuted, historyIndex, annotationHistory]);
 
   useEffect(() => {
     return () => {
@@ -4089,6 +4098,19 @@ export function ReviewViewer({
                         <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-blue-50 text-blue-600 text-[11px] font-medium">
                           <Pencil className="h-2.5 w-2.5" />
                           {annotations.length} annotation{annotations.length !== 1 && "s"}
+                          <button
+                            type="button"
+                            onClick={handleUndo}
+                            disabled={historyIndex < 0}
+                            title="Undo"
+                            aria-label="Undo"
+                            className={cn(
+                              "ml-0.5 text-blue-400 hover:text-blue-700 transition-colors inline-flex items-center justify-center",
+                              historyIndex < 0 && "opacity-40 pointer-events-none"
+                            )}
+                          >
+                            <Undo2 className="h-3 w-3" />
+                          </button>
                           <button
                             onClick={() => {
                               setAnnotations([]);

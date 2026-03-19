@@ -720,7 +720,11 @@ export function EditBoardModal({
                         )}
                       </Button>
                     </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0 border-0 shadow-lg" align="start">
+                    <PopoverContent
+                      className="w-auto p-0 border-0 shadow-lg overscroll-contain"
+                      align="start"
+                      onWheelCapture={(e) => e.stopPropagation()}
+                    >
                       <EmojiPickerBase
                         onEmojiClick={(data) => {
                           setEmoji(data.emoji);

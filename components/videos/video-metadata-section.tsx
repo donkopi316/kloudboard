@@ -6,8 +6,8 @@ import { apiFetch } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { AvatarImage } from "@/components/ui/avatar-image";
+import { Avatar, AvatarFallback, AvatarImage as RadixAvatarImage } from "@/components/ui/avatar";
+import { AvatarImage as UserAvatarImage } from "@/components/ui/avatar-image";
 import {
   Tooltip,
   TooltipContent,
@@ -19,7 +19,6 @@ import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { useToast } from "@/hooks/use-toast";
 import { Tag, User, Calendar, Plus, X, Check, CheckCircle2, Loader2, Mail } from "lucide-react";
 import { VideoLabel, VideoAssignee } from "@/lib/types/video.types";
-import { createClient } from "@/lib/supabase/client";
 
 interface VideoMetadataSectionProps {
   projectId: string;
@@ -267,16 +266,31 @@ export function VideoMetadataSection({
 
   const handleAddAssignee = async (userId: string) => {
     setMemberActionUserId(userId);
+    const previousAssignees = Array.isArray(assignees) ? assignees : [];
+    const member = (Array.isArray(teamMembers) ? teamMembers : []).find((m) => m.user_id === userId);
+    const optimisticAssignee: VideoAssignee = {
+      id: `optimistic-${userId}`,
+      video_id: videoId,
+      user_id: userId,
+      assigned_at: new Date().toISOString(),
+      user: member
+        ? {
+          id: member.user_id,
+          email: member.email || "",
+          full_name: member.full_name || undefined,
+          avatar_url: member.avatar_url || undefined,
+        }
+        : undefined,
+    };
+    setAssignees((prev) => {
+      const safe = Array.isArray(prev) ? prev : [];
+      if (safe.some((a) => a.user_id === userId)) return safe;
+      return [...safe, optimisticAssignee];
+    });
     try {
-      const headers: HeadersInit = { "Content-Type": "application/json" };
-      const supabase = createClient();
-      if (supabase) {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
-      }
       const response = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/assignees`, {
         method: "POST",
-        headers,
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId }),
         credentials: "include",
       });
@@ -308,6 +322,7 @@ export function VideoMetadataSection({
         return;
       }
       if (response.status === 409) {
+        setAssignees(previousAssignees);
         toast({
           title: "Already assigned",
           description: data.error ?? "User is already assigned to this card.",
@@ -316,17 +331,21 @@ export function VideoMetadataSection({
         return;
       }
       if (response.ok) {
-        fetchAssignees();
+        const inserted = data?.assignee;
+        if (inserted?.id) {
+          setAssignees((prev) =>
+            Array.isArray(prev)
+              ? prev.map((a) => (a.user_id === userId ? { ...a, id: inserted.id, assigned_at: inserted.assigned_at ?? a.assigned_at } : a))
+              : prev,
+          );
+        }
+        // Avoid a second assignees API request; optimistic state is already visible.
         onUpdate();
         // Create in-app notification for the assigned user (same DB as Inbox)
         const title = (videoTitle && String(videoTitle).trim()) || "video";
-        try {
-          const notifRes = await fetch("/api/notifications/create", {
+        void fetch("/api/notifications/create", {
             method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              ...(headers.Authorization ? { Authorization: headers.Authorization } : {}),
-            },
+            headers: { "Content-Type": "application/json" },
             credentials: "include",
             body: JSON.stringify({
               user_id: userId,
@@ -335,14 +354,17 @@ export function VideoMetadataSection({
               message: `You were assigned to "${title}"`,
               link: `/board?video=${videoId}`,
             }),
+          })
+          .then(async (notifRes) => {
+            if (!notifRes.ok) {
+              console.warn("[VideoMetadataSection] create notification:", await notifRes.text());
+            }
+          })
+          .catch((e) => {
+            console.warn("[VideoMetadataSection] create notification:", e);
           });
-          if (!notifRes.ok) {
-            console.warn("[VideoMetadataSection] create notification:", await notifRes.text());
-          }
-        } catch (e) {
-          console.warn("[VideoMetadataSection] create notification:", e);
-        }
       } else {
+        setAssignees(previousAssignees);
         const errorMsg = data.error || "Error";
         const detailsMsg = data.details || data.hint || "Could not add member.";
         const fullMsg = `${errorMsg}: ${detailsMsg}`;
@@ -364,6 +386,7 @@ export function VideoMetadataSection({
         });
       }
     } catch (error) {
+      setAssignees(previousAssignees);
       toast({
         title: "Error",
         description: "Could not add member. Try again.",
@@ -376,20 +399,16 @@ export function VideoMetadataSection({
 
   const handleRemoveAssignee = async (userId: string) => {
     setMemberActionUserId(userId);
+    const previousAssignees = Array.isArray(assignees) ? assignees : [];
+    setAssignees((prev) => (Array.isArray(prev) ? prev.filter((a) => a.user_id !== userId) : prev));
     try {
-      const headers: HeadersInit = {};
-      const supabase = createClient();
-      if (supabase) {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
-      }
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/videos/${videoId}/assignees?userId=${userId}`,
-        { method: "DELETE", headers, credentials: "include" }
+        { method: "DELETE", credentials: "include" }
       );
 
       if (response.status === 204) {
-        fetchAssignees();
+        // No refetch needed; UI already updated optimistically.
         onUpdate();
         return;
       }
@@ -413,6 +432,7 @@ export function VideoMetadataSection({
         data.migrationRequired ||
         /video_assignees.*(does not exist|not found|was not found)|relation.*video_assignees|database migration/i.test(details + " " + errorMsg);
       if (isTableMissing) {
+        setAssignees(previousAssignees);
         toast({
           title: "Feature not available",
           description: "Assignees feature requires database migration. Run supabase-migrations/apply-assignees.sql in Supabase SQL Editor.",
@@ -421,9 +441,10 @@ export function VideoMetadataSection({
         return;
       }
       if (response.ok) {
-        fetchAssignees();
+        // No refetch needed; UI already updated optimistically.
         onUpdate();
       } else {
+        setAssignees(previousAssignees);
         const msg = data.details ?? data.error ?? "Could not remove member.";
         toast({
           title: data.error ?? "Error",
@@ -432,6 +453,7 @@ export function VideoMetadataSection({
         });
       }
     } catch (error) {
+      setAssignees(previousAssignees);
       toast({
         title: "Error",
         description: "Could not remove member. Try again.",
@@ -621,7 +643,7 @@ export function VideoMetadataSection({
                   </div>
                 )}
                 <div className={`sm:flex ${isUpdatingDueDate ? "pointer-events-none select-none" : ""}`}>
-                  <div className="bg-white flex-shrink-0">
+                  <div className="bg-white shrink-0">
                     <div className="px-3 pt-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
                       Day
                     </div>
@@ -820,7 +842,7 @@ export function VideoMetadataSection({
                     return (
                       <div
                         key={member.id ?? member.user_id}
-                        className="flex items-center justify-between p-2.5 rounded-xl hover:bg-gray-50 transition-colors border border-transparent hover:border-gray-200"
+                        className="flex items-center justify-between gap-2 p-2.5 rounded-xl hover:bg-gray-50 transition-colors border border-transparent hover:border-gray-200"
                         style={{ cursor: isLoading ? "wait" : "pointer" }}
                         onClick={() => {
                           if (isLoading) return;
@@ -829,14 +851,14 @@ export function VideoMetadataSection({
                             : handleAddAssignee(member.user_id);
                         }}
                       >
-                        <div className="flex items-center gap-2">
-                          <Avatar className="h-7 w-7 border border-border">
-                            <AvatarImage src={member.avatar_url || undefined} />
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          <Avatar className="h-7 w-7 shrink-0 border border-border">
+                            <RadixAvatarImage src={member.avatar_url || undefined} alt={member.full_name || member.email || "Unknown"} />
                             <AvatarFallback className="flex items-center justify-center bg-primary text-primary-foreground">
                               <Mail className="h-3.5 w-3.5" />
                             </AvatarFallback>
                           </Avatar>
-                          <span className="text-sm font-medium text-foreground">
+                          <span className="text-sm font-medium text-foreground truncate">
                             {member.full_name || member.email || "Unknown"}
                           </span>
                         </div>
@@ -872,7 +894,7 @@ export function VideoMetadataSection({
                     <TooltipTrigger asChild>
                       <div className="relative group">
                         <div className="ring-2 ring-white rounded-full">
-                          <AvatarImage
+                          <UserAvatarImage
                             src={teamMember?.avatar_url}
                             alt={displayName}
                             fallbackText={displayName}
