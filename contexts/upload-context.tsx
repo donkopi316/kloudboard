@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useCallback, useRef, useEffect, ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { getAccessToken } from "@/lib/utils/token";
+import { putFileWithProgress } from "@/lib/upload-with-progress";
 
 export interface UploadItem {
   id: string;
@@ -113,7 +114,7 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
     isUploadingRef.current = true;
 
     setUploads(prev => prev.map(u =>
-      u.id === pendingUpload.id ? { ...u, status: "uploading" as const, progress: 30 } : u
+      u.id === pendingUpload.id ? { ...u, status: "uploading" as const, progress: 0 } : u
     ));
 
     const controller = new AbortController();
@@ -134,6 +135,10 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
         }
       }
 
+      const normalizedContentType = (
+        pendingUpload.file.type || "application/octet-stream"
+      ).split(";")[0].trim();
+
       const headers: HeadersInit = {
         "Content-Type": "application/json",
       };
@@ -150,7 +155,7 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
           body: JSON.stringify({
             fileName: pendingUpload.file.name,
             fileSize: pendingUpload.file.size,
-            contentType: pendingUpload.file.type || "application/octet-stream",
+            contentType: normalizedContentType,
             parentId: pendingUpload.parentId,
           }),
           signal: controller.signal,
@@ -170,31 +175,52 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
 
       const { uploadUrl, storagePath } = await uploadUrlResponse.json();
 
-      const putResponse = await fetch(uploadUrl, {
-        method: "PUT",
-        body: pendingUpload.file,
-        signal: controller.signal,
-      });
+      // Signed URL ready — small slice before the heavy PUT.
+      setUploads(prev =>
+        prev.map(u =>
+          u.id === pendingUpload.id ? { ...u, progress: 5 } : u,
+        ),
+      );
 
-      if (!putResponse.ok) {
-        throw new Error("Upload failed");
-      }
+      let lastReportedProgress = 5;
+      await putFileWithProgress(
+        uploadUrl,
+        pendingUpload.file,
+        normalizedContentType,
+        (loaded, total) => {
+          if (total <= 0) return;
+          // Map PUT bytes to 5%–95% of overall flow; finalize uses 95%–100%.
+          const overall = 5 + Math.round((loaded / total) * 90);
+          if (overall <= lastReportedProgress) return;
+          lastReportedProgress = overall;
+          setUploads(prev =>
+            prev.map(u =>
+              u.id === pendingUpload.id ? { ...u, progress: overall } : u,
+            ),
+          );
+        },
+        controller.signal,
+      );
 
-      const rawBase =
-        process.env.NEXT_PUBLIC_BACKEND_URL ||
-        process.env.NEXT_PUBLIC_BASE_URL ||
-        "http://localhost:5000";
-      const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
-      const finalizeUrl = `${base}/api/projects/${pendingUpload.projectId}/drive/files/complete`;
+      setUploads(prev =>
+        prev.map(u =>
+          u.id === pendingUpload.id ? { ...u, progress: 95 } : u,
+        ),
+      );
+
+      // Use the same Next.js origin as the upload-url call above.
+      // The finalize endpoint is a Next.js route, so hard-coding backend ports
+      // (e.g. localhost:5000) breaks with 404s.
+      const finalizeUrl = `/api/projects/${pendingUpload.projectId}/drive/files/complete`;
 
       const finalizeResponse = await fetch(finalizeUrl, {
         method: "POST",
         credentials: "include",
         headers,
         body: JSON.stringify({
-          name: pendingUpload.file.name,
-          size: pendingUpload.file.size,
-          mimeType: pendingUpload.file.type || "application/octet-stream",
+          fileName: pendingUpload.file.name,
+          fileSize: pendingUpload.file.size,
+          contentType: normalizedContentType,
           storagePath,
           parentId: pendingUpload.parentId,
         }),
@@ -223,7 +249,12 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
         }));
       }
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : "Upload failed";
+      const errorMessage =
+        error instanceof DOMException && error.name === "AbortError"
+          ? "Canceled by user"
+          : error instanceof Error
+            ? error.message
+            : "Upload failed";
       setUploads(prev => prev.map(u =>
         u.id === pendingUpload.id ? { ...u, status: "error" as const, error: errorMessage } : u
       ));

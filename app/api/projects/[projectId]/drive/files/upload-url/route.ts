@@ -113,7 +113,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   const safeContentType =
     typeof contentType === "string" && contentType.trim()
-      ? contentType
+      ? contentType.split(";")[0].trim()
       : "application/octet-stream";
 
   let uploadUrl: string;
