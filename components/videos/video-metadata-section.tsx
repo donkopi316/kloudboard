@@ -17,8 +17,31 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { useToast } from "@/hooks/use-toast";
-import { Tag, User, Calendar, Plus, X, Check, CheckCircle2, Loader2, Mail } from "lucide-react";
+import { Tag, User, Calendar, Plus, X, Check, CheckCircle2, Loader2, Mail, Palette } from "lucide-react";
 import { VideoLabel, VideoAssignee } from "@/lib/types/video.types";
+
+const LABEL_COLOR_PRESETS = [
+  "#ef4444",
+  "#f97316",
+  "#eab308",
+  "#22c55e",
+  "#3b82f6",
+  "#8b5cf6",
+  "#ec4899",
+  "#6b7280",
+] as const;
+
+function normalizeLabelHex(raw: string | undefined): string {
+  const t = (raw ?? "").trim();
+  if (/^#[0-9A-Fa-f]{6}$/.test(t)) return t.toLowerCase();
+  if (/^#[0-9A-Fa-f]{3}$/.test(t)) {
+    const r = t[1]!;
+    const g = t[2]!;
+    const b = t[3]!;
+    return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
+  }
+  return "#6b7280";
+}
 
 interface VideoMetadataSectionProps {
   projectId: string;
@@ -54,9 +77,12 @@ export function VideoMetadataSection({
   const [assignees, setAssignees] = useState<VideoAssignee[] | null>(initialAssignees ?? null);
   const [teamMembers, setTeamMembers] = useState<any[] | null>(initialTeamMembers ?? null);
   const [newLabelName, setNewLabelName] = useState("");
-  const newLabelColor = "#3b82f6";
+  const [newLabelColor, setNewLabelColor] = useState("#3b82f6");
   const [isCreatingLabel, setIsCreatingLabel] = useState(false);
   const [pendingLabelId, setPendingLabelId] = useState<string | null>(null);
+  const [colorEditOpenFor, setColorEditOpenFor] = useState<string | null>(null);
+  const [colorEditDraft, setColorEditDraft] = useState("#6b7280");
+  const [updatingLabelId, setUpdatingLabelId] = useState<string | null>(null);
   const [checklistTitle, setChecklistTitle] = useState("Checklist");
   const [isChecklistPopoverOpen, setIsChecklistPopoverOpen] = useState(false);
   const [isCreatingChecklist, setIsCreatingChecklist] = useState(false);
@@ -176,12 +202,14 @@ export function VideoMetadataSection({
       return;
     }
 
+    const color = normalizeLabelHex(newLabelColor);
+
     setIsCreatingLabel(true);
     try {
       const response = await apiFetch(`/api/projects/${projectId}/labels`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, color: newLabelColor }),
+        body: JSON.stringify({ name, color }),
         credentials: "include",
       });
 
@@ -212,6 +240,45 @@ export function VideoMetadataSection({
       });
     } finally {
       setIsCreatingLabel(false);
+    }
+  };
+
+  const handleSaveLabelColor = async (labelId: string) => {
+    const color = normalizeLabelHex(colorEditDraft);
+    if (updatingLabelId === labelId) return;
+    setUpdatingLabelId(labelId);
+    try {
+      const response = await apiFetch(`/api/projects/${projectId}/labels/${labelId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ color }),
+        credentials: "include",
+      });
+      if (response.ok) {
+        setColorEditOpenFor(null);
+        await fetchLabels();
+        onUpdate();
+        toast({ title: "Label color updated" });
+      } else {
+        const text = await response.text();
+        let description = "Could not update label.";
+        try {
+          const json = JSON.parse(text);
+          if (json.message) description = json.message;
+          else if (json.error) description = json.error;
+        } catch {
+          if (text) description = text;
+        }
+        toast({ title: "Could not update label", description, variant: "destructive" });
+      }
+    } catch (error) {
+      toast({
+        title: "Could not update label",
+        description: error instanceof Error ? error.message : "Network or server error.",
+        variant: "destructive",
+      });
+    } finally {
+      setUpdatingLabelId(null);
     }
   };
 
@@ -344,17 +411,17 @@ export function VideoMetadataSection({
         // Create in-app notification for the assigned user (same DB as Inbox)
         const title = (videoTitle && String(videoTitle).trim()) || "video";
         void fetch("/api/notifications/create", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-            body: JSON.stringify({
-              user_id: userId,
-              type: "task_assigned",
-              title: "Task assigned to you",
-              message: `You were assigned to "${title}"`,
-              link: `/board?video=${videoId}`,
-            }),
-          })
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            user_id: userId,
+            type: "task_assigned",
+            title: "Task assigned to you",
+            message: `You were assigned to "${title}"`,
+            link: `/board?video=${videoId}`,
+          }),
+        })
           .then(async (notifRes) => {
             if (!notifRes.ok) {
               console.warn("[VideoMetadataSection] create notification:", await notifRes.text());
@@ -565,42 +632,145 @@ export function VideoMetadataSection({
               Labels
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-64 p-0 rounded-xl border border-[#E4E7EB] shadow-lg overflow-hidden bg-white" align="start">
+          <PopoverContent className="w-72 p-0 rounded-xl border border-[#E4E7EB] shadow-lg overflow-hidden bg-white" align="start">
             <div className="p-2 space-y-0.5 max-h-52 overflow-y-auto">
               {labels.map((label) => {
                 const isAssigned = (Array.isArray(assignedLabels) ? assignedLabels : []).some((al: { id?: string; label_id?: string }) => (al.id ?? al.label_id) === label.id);
                 const isPending = pendingLabelId === label.id;
+                const rowBusy = isPending || updatingLabelId === label.id;
                 return (
-                  <button
+                  <div
                     key={label.id}
-                    className={`group/label w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors ${isAssigned ? 'bg-blue-50 hover:bg-red-50' : 'hover:bg-gray-50'}`}
-                    style={{ pointerEvents: isPending ? "none" : undefined, opacity: isPending ? 0.6 : 1 }}
-                    onClick={() => !isPending && (isAssigned ? handleRemoveLabel(label.id) : handleAddLabel(label.id))}
+                    className={`group/label flex items-center gap-0.5 rounded-lg transition-colors ${isAssigned ? "bg-blue-50" : ""}`}
                   >
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: label.color }}
-                    />
-                    <span className="text-[13px] font-medium text-gray-700 flex-1 truncate">{label.name}</span>
-                    {isPending && <Loader2 className="h-3 w-3 animate-spin text-gray-400" />}
-                    {isAssigned && !isPending && (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-blue-500 shrink-0 group-hover/label:hidden" />
-                        <X className="h-3.5 w-3.5 text-red-400 shrink-0 hidden group-hover/label:block" />
-                      </>
-                    )}
-                  </button>
+                    <button
+                      type="button"
+                      className={`group/labelrow flex flex-1 min-w-0 items-center gap-2.5 px-2 py-2 rounded-lg text-left transition-colors ${isAssigned ? "hover:bg-red-50/80" : "hover:bg-gray-50"}`}
+                      style={{ pointerEvents: rowBusy ? "none" : undefined, opacity: rowBusy ? 0.6 : 1 }}
+                      onClick={() =>
+                        !rowBusy && (isAssigned ? handleRemoveLabel(label.id) : handleAddLabel(label.id))
+                      }
+                    >
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: label.color }}
+                      />
+                      <span className="text-[13px] font-medium text-gray-700 flex-1 truncate">{label.name}</span>
+                      {isPending && <Loader2 className="h-3 w-3 animate-spin text-gray-400 shrink-0" />}
+                      {isAssigned && !isPending && (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-blue-500 shrink-0 group-hover/labelrow:hidden" />
+                          <X className="h-3.5 w-3.5 text-red-400 shrink-0 hidden group-hover/labelrow:block" />
+                        </>
+                      )}
+                    </button>
+                    <Popover
+                      open={colorEditOpenFor === label.id}
+                      onOpenChange={(open) => {
+                        if (open) {
+                          setColorEditOpenFor(label.id);
+                          setColorEditDraft(normalizeLabelHex(label.color));
+                        } else {
+                          setColorEditOpenFor((prev) => (prev === label.id ? null : prev));
+                        }
+                      }}
+                    >
+                      <PopoverTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 shrink-0 text-gray-400 hover:text-gray-700 rounded-lg"
+                          disabled={rowBusy}
+                          aria-label={`Change color for ${label.name}`}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <Palette className="h-3.5 w-3.5" />
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent
+                        className="w-auto p-3 rounded-xl border border-[#E4E7EB] shadow-lg z-230"
+                        align="end"
+                        side="left"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="space-y-2">
+                          <p className="text-xs font-medium text-gray-600">Label color</p>
+                          <div className="flex flex-wrap gap-1">
+                            {LABEL_COLOR_PRESETS.map((c) => (
+                              <button
+                                key={c}
+                                type="button"
+                                className={`h-6 w-6 rounded-full border-2 shrink-0 ${normalizeLabelHex(colorEditDraft) === c ? "border-gray-900" : "border-transparent"}`}
+                                style={{ backgroundColor: c }}
+                                onClick={() => setColorEditDraft(c)}
+                                aria-label={`Preset ${c}`}
+                              />
+                            ))}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="color"
+                              value={normalizeLabelHex(colorEditDraft)}
+                              onChange={(e) => setColorEditDraft(e.target.value)}
+                              className="h-8 w-8 rounded-md border border-gray-200 bg-transparent cursor-pointer shrink-0"
+                              aria-label="Pick label color"
+                            />
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="w-full h-8 bg-gray-900 hover:bg-gray-800 text-white"
+                            disabled={updatingLabelId === label.id}
+                            onClick={() => handleSaveLabelColor(label.id)}
+                          >
+                            {updatingLabelId === label.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              "Save"
+                            )}
+                          </Button>
+                        </div>
+                      </PopoverContent>
+                    </Popover>
+                  </div>
                 );
               })}
             </div>
-            <div className="p-2 border-t border-[#E4E7EB]">
-              <div className="flex gap-1.5">
+            <div className="p-2 border-t border-[#E4E7EB] space-y-2">
+              <div className="flex flex-wrap gap-1 px-0.5">
+                {LABEL_COLOR_PRESETS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={`h-5 w-5 rounded-full border-2 shrink-0 ${normalizeLabelHex(newLabelColor) === c ? "border-gray-900" : "border-transparent"}`}
+                    style={{ backgroundColor: c }}
+                    onClick={() => setNewLabelColor(c)}
+                    aria-label={`New label color ${c}`}
+                  />
+                ))}
+              </div>
+              <div className="flex gap-1.5 items-center">
+                <input
+                  type="color"
+                  value={normalizeLabelHex(newLabelColor)}
+                  onChange={(e) => setNewLabelColor(e.target.value)}
+                  className="h-8 w-8 rounded-md border border-gray-200 bg-transparent cursor-pointer shrink-0"
+                  aria-label="New label color"
+                  disabled={isCreatingLabel}
+                />
                 <Input
                   placeholder="New label…"
                   value={newLabelName}
                   onChange={(e) => setNewLabelName(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleCreateLabel(); } }}
-                  className="h-8 text-[13px] rounded-lg border-[#E4E7EB] bg-white focus-visible:ring-gray-300 focus-visible:border-gray-400 placeholder:text-gray-400"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleCreateLabel();
+                    }
+                  }}
+                  className="h-8 text-[13px] rounded-lg border-[#E4E7EB] bg-white focus-visible:ring-gray-300 focus-visible:border-gray-400 placeholder:text-gray-400 flex-1 min-w-0"
+                  disabled={isCreatingLabel}
                 />
                 <Button
                   type="button"

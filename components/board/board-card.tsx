@@ -168,7 +168,11 @@ export function BoardCard({ board, onSelect, onSettings, members = [], stats }: 
 
         {board.description && (
           <p
-            className="text-xs line-clamp-1 mt-0.5"
+            className={
+              board.emoji
+                ? "text-xs line-clamp-1 mt-0.5 pl-[calc(22px+0.625rem)]"
+                : "text-xs line-clamp-1 mt-0.5"
+            }
             style={{ color: light ? "rgba(0,0,0,0.45)" : "rgba(255,255,255,0.6)" }}
           >
             {board.description}

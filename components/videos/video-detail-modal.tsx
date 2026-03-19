@@ -54,7 +54,9 @@ export function VideoDetailModal({
   const [video, setVideo] = useState<VideoWithDetails | null>(null);
   const [stages, setStages] = useState<KanbanStage[]>([]);
   const [newChecklistItem, setNewChecklistItem] = useState<Record<string, string>>({});
+  const [isAddingChecklistItem, setIsAddingChecklistItem] = useState<Record<string, boolean>>({});
   const [isEditingDescription, setIsEditingDescription] = useState(false);
+  const [isUpdatingDescription, setIsUpdatingDescription] = useState(false);
   const [description, setDescription] = useState("");
   const [newFinancial, setNewFinancial] = useState({
     type: "income" as "income" | "expense",
@@ -201,6 +203,8 @@ export function VideoDetailModal({
   };
 
   const handleUpdateDescription = async () => {
+    if (isUpdatingDescription) return;
+    setIsUpdatingDescription(true);
     try {
       const response = await apiFetch(`/api/projects/${projectId}/videos/${videoId}`, {
         method: "PATCH",
@@ -215,6 +219,8 @@ export function VideoDetailModal({
       }
     } catch (error) {
       toast({ title: "Failed to update description", variant: "destructive" });
+    } finally {
+      setIsUpdatingDescription(false);
     }
   };
 
@@ -297,7 +303,33 @@ export function VideoDetailModal({
 
   const handleAddChecklistItem = async (headerId: string) => {
     const itemText = newChecklistItem[headerId]?.trim();
-    if (!video || !itemText) return;
+    if (!video || !itemText || isAddingChecklistItem[headerId]) return;
+
+    const stageName = video.status || "default";
+    const now = new Date().toISOString();
+    const optimisticId = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const optimisticItem: VideoChecklistItem = {
+      id: optimisticId,
+      video_id: video.id,
+      title: itemText,
+      is_completed: false,
+      order_index: (video.checklist_items?.length || 0) + 1,
+      is_header: false,
+      stage_name: stageName,
+      created_at: now,
+      updated_at: now,
+    };
+
+    setIsAddingChecklistItem((prev) => ({ ...prev, [headerId]: true }));
+    setNewChecklistItem((prev) => ({ ...prev, [headerId]: "" }));
+    setVideo((prev) =>
+      prev
+        ? {
+          ...prev,
+          checklist_items: [...(prev.checklist_items || []), optimisticItem],
+        }
+        : null
+    );
 
     try {
       const response = await apiFetch(
@@ -314,11 +346,52 @@ export function VideoDetailModal({
       );
 
       if (response.ok) {
-        setNewChecklistItem((prev) => ({ ...prev, [headerId]: "" }));
-        handleVideoUpdated();
+        const data = await response.json().catch(() => null);
+        const serverItem =
+          data?.checklist_item ||
+          data?.item ||
+          data?.data?.checklist_item ||
+          data?.data?.item ||
+          null;
+
+        if (serverItem) {
+          setVideo((prev) =>
+            prev
+              ? {
+                ...prev,
+                checklist_items: (prev.checklist_items || []).map((i) =>
+                  i.id === optimisticId ? { ...i, ...serverItem } : i
+                ),
+              }
+              : null
+          );
+        }
+        setActivityRefreshKey((k) => k + 1);
+        onSuccess?.();
+      } else {
+        setVideo((prev) =>
+          prev
+            ? {
+              ...prev,
+              checklist_items: (prev.checklist_items || []).filter((i) => i.id !== optimisticId),
+            }
+            : null
+        );
+        setNewChecklistItem((prev) => ({ ...prev, [headerId]: itemText }));
       }
     } catch (error) {
       console.error("Error adding checklist item:", error);
+      setVideo((prev) =>
+        prev
+          ? {
+            ...prev,
+            checklist_items: (prev.checklist_items || []).filter((i) => i.id !== optimisticId),
+          }
+          : null
+      );
+      setNewChecklistItem((prev) => ({ ...prev, [headerId]: itemText }));
+    } finally {
+      setIsAddingChecklistItem((prev) => ({ ...prev, [headerId]: false }));
     }
   };
 
@@ -839,20 +912,24 @@ export function VideoDetailModal({
 
                     {/* Description row */}
                     <div className="flex items-start min-h-[28px] mt-2 pt-2 border-t border-gray-200/60">
-                      <span className="text-[12px] text-gray-500 w-[72px] shrink-0 pt-1">Description</span>
-                      <div className="flex-1">
+                      <span className="text-[12px] text-gray-500 w-[72px] shrink-0 pt-2 leading-5">
+                        Description
+                      </span>
+                      <div className="flex-1 min-w-0">
                         {isEditingDescription ? (
-                          <div className="space-y-2">
+                          <div className="space-y-2 min-w-0">
                             <Textarea
                               value={description}
                               onChange={(e) => setDescription(e.target.value)}
                               onBlur={() => {
+                                if (isUpdatingDescription) return;
                                 setIsEditingDescription(false);
                                 setDescription(video.description || "");
                               }}
                               placeholder="Add a description..."
                               rows={2}
-                              className="resize-none text-[13px] border-gray-200 bg-white shadow-sm focus:border-gray-300 focus:ring-gray-300"
+                              className="min-w-0 w-full resize-none px-2 py-2 text-[13px] border-gray-200 bg-white shadow-sm focus:border-gray-300 focus:ring-gray-300 whitespace-pre-wrap wrap-anywhere"
+                              disabled={isUpdatingDescription}
                               autoFocus
                             />
                             <div className="flex justify-end">
@@ -861,19 +938,27 @@ export function VideoDetailModal({
                                   e.preventDefault();
                                   handleUpdateDescription();
                                 }}
+                                disabled={isUpdatingDescription}
                                 className="px-3 py-1.5 text-[11px] font-medium bg-gray-900 text-white rounded-md hover:bg-gray-800 transition-colors"
                               >
-                                Save
+                                {isUpdatingDescription ? (
+                                  <span className="inline-flex items-center gap-1.5">
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    Saving...
+                                  </span>
+                                ) : (
+                                  "Save"
+                                )}
                               </button>
                             </div>
                           </div>
                         ) : (
                           <div
-                            className="text-[13px] text-gray-700 leading-relaxed px-2 py-1 -mx-2 rounded-md cursor-text hover:bg-white transition-colors whitespace-pre-wrap"
+                            className="min-w-0 max-w-full text-[13px] text-gray-700 leading-relaxed px-2 py-2 rounded-md cursor-text hover:bg-white transition-colors whitespace-pre-wrap wrap-anywhere"
                             onClick={() => setIsEditingDescription(true)}
                           >
                             {video.description ? (
-                              <span>{video.description}</span>
+                              video.description
                             ) : (
                               <span className="text-gray-400">None</span>
                             )}
@@ -1005,11 +1090,15 @@ export function VideoDetailModal({
                                     />
                                     <Button
                                       onClick={() => handleAddChecklistItem(headerId)}
-                                      disabled={!newChecklistItem[headerId]?.trim()}
+                                      disabled={!newChecklistItem[headerId]?.trim() || !!isAddingChecklistItem[headerId]}
                                       size="sm"
                                       className="h-8 px-3 bg-gray-900 hover:bg-gray-800 text-white disabled:bg-gray-200 disabled:text-gray-400"
                                     >
-                                      <Plus className="h-3.5 w-3.5" />
+                                      {isAddingChecklistItem[headerId] ? (
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                      ) : (
+                                        <Plus className="h-3.5 w-3.5" />
+                                      )}
                                     </Button>
                                   </div>
                                 )}
