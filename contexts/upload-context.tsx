@@ -4,12 +4,14 @@ import { createContext, useContext, useState, useCallback, useRef, useEffect, Re
 import { createClient } from "@/lib/supabase/client";
 import { getAccessToken } from "@/lib/utils/token";
 import { putFileWithProgress } from "@/lib/upload-with-progress";
+import { apiFetch } from "@/lib/api-client";
 
 export interface UploadItem {
   id: string;
   file: File;
   projectId: string;
   parentId: string | null;
+  videoId?: string;
   progress: number;
   status: "pending" | "uploading" | "complete" | "error";
   error?: string;
@@ -18,7 +20,12 @@ export interface UploadItem {
 interface UploadContextType {
   uploads: UploadItem[];
   isUploading: boolean;
-  addUploads: (files: File[], projectId: string, parentId: string | null) => void;
+  addUploads: (
+    files: File[],
+    projectId: string,
+    parentId: string | null,
+    options?: { videoId?: string },
+  ) => void;
   retryFailed: () => void;
   retryUpload: (id: string) => void;
   cancelUpload: (id: string) => void;
@@ -81,11 +88,17 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [isUploading]);
 
-  const addUploads = useCallback((files: File[], projectId: string, parentId: string | null) => {
+  const addUploads = useCallback((
+    files: File[],
+    projectId: string,
+    parentId: string | null,
+    options?: { videoId?: string },
+  ) => {
     const newUploads: UploadItem[] = [];
+    const videoId = options?.videoId;
 
     for (const file of files) {
-      const fileKey = `${projectId}-${parentId}-${file.name}-${file.size}-${file.lastModified}`;
+      const fileKey = `${projectId}-${parentId}-${videoId ?? "none"}-${file.name}-${file.size}-${file.lastModified}`;
 
       if (processedFilesRef.current.has(fileKey)) continue;
 
@@ -95,6 +108,7 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
         file,
         projectId,
         parentId,
+        videoId,
         progress: 0,
         status: "pending",
       });
@@ -235,16 +249,50 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
         throw new Error(errorData.error || "Upload failed");
       }
 
-      setUploads(prev => prev.map(u =>
-        u.id === pendingUpload.id ? { ...u, status: "complete" as const, progress: 100 } : u
-      ));
+      // Board card attachments: create the video_attachments row only after the Drive object exists.
+      if (pendingUpload.videoId) {
+        // Call the backend directly to avoid Next.js API route collisions.
+        const fromDriveResponse = await apiFetch(
+          `/api/projects/${pendingUpload.projectId}/videos/${pendingUpload.videoId}/attachments/from-drive`,
+          {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              storagePath,
+              fileName: pendingUpload.file.name,
+              fileSize: pendingUpload.file.size,
+              contentType: normalizedContentType,
+            }),
+            signal: controller.signal,
+          },
+        );
+
+        if (!fromDriveResponse.ok) {
+          const errorData = await fromDriveResponse.json().catch(() => ({}));
+          throw new Error(
+            errorData.error ||
+              errorData.message ||
+              "Failed to create board attachment record",
+          );
+        }
+      }
+
+      setUploads(prev =>
+        prev.map(u =>
+          u.id === pendingUpload.id ? { ...u, status: "complete" as const, progress: 100 } : u
+        ),
+      );
 
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('fileUploadCompleted', {
           detail: {
             projectId: pendingUpload.projectId,
             parentId: pendingUpload.parentId,
-            fileName: pendingUpload.file.name
+            videoId: pendingUpload.videoId,
+            storagePath,
+            fileName: pendingUpload.file.name,
+            fileSize: pendingUpload.file.size,
+            lastModified: pendingUpload.file.lastModified,
           }
         }));
       }

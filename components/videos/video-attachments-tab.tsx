@@ -36,6 +36,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { MAX_FILE_SIZE_BYTES, isFileTooLarge } from "@/lib/file-upload";
+import { useUploadContextSafe } from "@/contexts/upload-context";
 
 interface VideoAttachmentsTabProps {
   projectId: string;
@@ -399,6 +400,12 @@ export function VideoAttachmentsTab({
   const [folders, setFolders] = useState<{ id: string; name: string; parent_id: string | null }[]>([]);
   const [loadingFolders, setLoadingFolders] = useState(false);
   const { toast } = useToast();
+  const uploadContext = useUploadContextSafe();
+  const pendingDriveUploadRef = useRef<null | {
+    fileName: string;
+    fileSize: number;
+    lastModified: number;
+  }>(null);
 
   useEffect(() => {
     if (!previewMode && !initialAttachments) {
@@ -458,6 +465,72 @@ export function VideoAttachmentsTab({
     }
   };
 
+  useEffect(() => {
+    if (!uploadContext) return;
+    const handleUploadCompleted = (event: Event) => {
+      const detail = (event as CustomEvent).detail as
+        | undefined
+        | {
+            projectId?: string;
+            videoId?: string;
+            fileName?: string;
+            fileSize?: number;
+            lastModified?: number;
+          };
+
+      if (!detail) return;
+      if (detail.projectId !== projectId) return;
+      if (detail.videoId !== videoId) return;
+      if (!pendingDriveUploadRef.current) return;
+
+      const { fileName, fileSize, lastModified } = pendingDriveUploadRef.current;
+      if (
+        detail.fileName === fileName &&
+        detail.fileSize === fileSize &&
+        detail.lastModified === lastModified
+      ) {
+        pendingDriveUploadRef.current = null;
+        setUploading(false);
+        fetchAttachments();
+        onChange?.();
+        toast({ title: "Success", description: "Attachment uploaded" });
+      }
+    };
+
+    window.addEventListener("fileUploadCompleted", handleUploadCompleted as EventListener);
+    return () => {
+      window.removeEventListener(
+        "fileUploadCompleted",
+        handleUploadCompleted as EventListener,
+      );
+    };
+  }, [fetchAttachments, onChange, projectId, toast, uploadContext, videoId]);
+
+  useEffect(() => {
+    if (!uploadContext) return;
+    if (!pendingDriveUploadRef.current) return;
+
+    const pending = pendingDriveUploadRef.current;
+    const matching = uploadContext.uploads.find((u) => {
+      if (u.videoId !== videoId) return false;
+      return (
+        u.file.name === pending.fileName &&
+        u.file.size === pending.fileSize &&
+        u.file.lastModified === pending.lastModified
+      );
+    });
+
+    if (matching?.status === "error") {
+      pendingDriveUploadRef.current = null;
+      setUploading(false);
+      toast({
+        title: "Error",
+        description: matching.error || "Failed to upload attachment",
+        variant: "destructive",
+      });
+    }
+  }, [toast, uploadContext?.uploads, videoId]);
+
   const handleDelete = async (attachmentId: string) => {
     try {
       const response = await apiFetch(
@@ -514,62 +587,34 @@ export function VideoAttachmentsTab({
     try {
       setUploading(true);
 
-      // 1. Upload as board card attachment
-      const formData = new FormData();
-      formData.append("file", pendingFile);
+      if (!uploadContext) {
+        throw new Error("Upload system not available");
+      }
 
-      const response = await apiFetch(
-        `/api/projects/${projectId}/videos/${videoId}/attachments`,
-        { method: "POST", body: formData, credentials: "include" },
+      pendingDriveUploadRef.current = {
+        fileName: pendingFile.name,
+        fileSize: pendingFile.size,
+        lastModified: pendingFile.lastModified,
+      };
+
+      // Upload directly to Drive via the shared signed-URL pipeline.
+      // `UploadContext` will only mark this upload complete after it creates the
+      // corresponding `video_attachments` row via `/attachments/from-drive`.
+      uploadContext.addUploads(
+        [pendingFile],
+        projectId,
+        selectedFolder ?? null,
+        { videoId },
       );
 
-      if (!response.ok) {
-        let description = "Failed to upload attachment";
-        try {
-          const contentType = response.headers.get("content-type") ?? "";
-          if (contentType.includes("application/json")) {
-            const data = await response.json();
-            const msg = data?.message ?? data?.error;
-            if (msg && typeof msg === "string") description = msg;
-          }
-        } catch {
-          // ignore
-        }
-        toast({ title: "Error", description, variant: "destructive" });
-        return;
-      }
-
-      const newAttachment = await response.json();
-      setAttachments([...attachments, newAttachment]);
-      onChange?.();
-
-      // 2. Also save a copy to the selected Drive folder via server-side copy
-      //    to avoid uploading the same large file twice from the browser.
-      if (selectedFolder !== undefined) {
-        try {
-          await fetch(
-            `/api/projects/${projectId}/drive/copy-from-url`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                sourceUrl: newAttachment.file_url,
-                fileName: pendingFile.name,
-                parentId: selectedFolder,
-              }),
-            }
-          );
-        } catch (error) {
-          console.error("Failed to copy attachment to Drive from URL", error);
-        }
-      }
-
-      toast({ title: "Success", description: "Attachment uploaded" });
+      toast({
+        title: "Upload started",
+        description: "Attachment is uploading in the background.",
+      });
     } catch (error) {
       console.error("Error uploading attachment:", error);
       toast({ title: "Error", description: "Failed to upload attachment", variant: "destructive" });
     } finally {
-      setUploading(false);
       setPendingFile(null);
       setShowFolderPicker(false);
       setSelectedFolder(null);

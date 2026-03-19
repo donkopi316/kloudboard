@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import { KanbanStage } from "@/lib/types/video.types";
@@ -137,6 +138,15 @@ export function useKanbanData(
 
 export function useInvalidateKanban() {
   const queryClient = useQueryClient();
-  return (projectId: string) =>
-    queryClient.invalidateQueries({ queryKey: [KANBAN_QUERY_KEY, projectId] });
+  return useCallback(
+    (projectId: string, boardId?: string) =>
+      queryClient.invalidateQueries({
+        // Keep the invalidation key aligned with `useKanbanData()`'s queryKey.
+        // Otherwise React Query may not refetch the board data.
+        queryKey: boardId
+          ? [KANBAN_QUERY_KEY, projectId, boardId]
+          : [KANBAN_QUERY_KEY, projectId],
+      }),
+    [queryClient],
+  );
 }

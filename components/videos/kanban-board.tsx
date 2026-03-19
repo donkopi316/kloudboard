@@ -284,6 +284,40 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     boardId,
   });
 
+  useEffect(() => {
+    if (previewMode) return;
+
+    const handleUploadCompleted = (event: Event) => {
+      const detail = (event as CustomEvent).detail as
+        | undefined
+        | {
+            projectId?: string;
+            parentId?: string;
+            videoId?: string;
+            storagePath?: string;
+            fileName?: string;
+            fileSize?: number;
+            lastModified?: number;
+          };
+
+      if (!detail) return;
+      if (!detail.projectId || detail.projectId !== projectId) return;
+      // Only trigger kanban refresh when the upload is tied to a specific board video.
+      if (!detail.videoId) return;
+
+      // Force a fresh query so `VideoCard` receives updated `video.attachments`.
+      invalidateKanban(projectId, boardId);
+    };
+
+    window.addEventListener("fileUploadCompleted", handleUploadCompleted as EventListener);
+    return () => {
+      window.removeEventListener(
+        "fileUploadCompleted",
+        handleUploadCompleted as EventListener,
+      );
+    };
+  }, [previewMode, projectId, boardId, invalidateKanban]);
+
   const prevBoardContextRef = useRef({ projectId, boardId });
   // When switching project or board, clear local state so previous columns/cards
   // don't remain visible. Do not clear on every mount (e.g. when parent only bumps refreshKey).
