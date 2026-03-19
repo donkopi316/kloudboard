@@ -321,6 +321,15 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     setArchivedVideos(data.archivedVideos as unknown as Video[]);
   }, [previewMode, kanbanQuery.data, kanbanQuery.isError]);
 
+  // Render-time sources: when React Query has data ready, prefer it
+  // to avoid a 1-frame mismatch caused by local state clearing.
+  const stagesForRender = kanbanQuery.data?.stages ?? stages;
+  const videosForRender =
+    (kanbanQuery.data?.videos as unknown as Video[] | undefined) ?? videos;
+  const archivedVideosForRender =
+    (kanbanQuery.data?.archivedVideos as unknown as Video[] | undefined) ??
+    archivedVideos;
+
   const createColumnInstantly = async () => {
     if (previewMode) return;
 
@@ -329,7 +338,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
 
-      const columnNumber = stages.length + 1;
+      const columnNumber = stagesForRender.length + 1;
       const columnName = `Column ${columnNumber}`;
 
       const res = await apiFetch(`/api/projects/${projectId}/stages`, {
@@ -356,7 +365,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
             board_id: boardId ?? "",
             name: created.name,
             color: created.color ?? "#6B7280",
-            order_index: created.order_index ?? stages.length + 1,
+            order_index: created.order_index ?? stagesForRender.length + 1,
             created_at: created.created_at ?? new Date().toISOString(),
             updated_at: created.updated_at ?? new Date().toISOString(),
           };
@@ -534,7 +543,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
 
   const videosByStatus = useMemo(() => {
     const map = new Map<string, Video[]>();
-    for (const v of videos) {
+    for (const v of videosForRender) {
       const key = v.status;
       const list = map.get(key);
       if (list) {
@@ -544,7 +553,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       }
     }
     return map;
-  }, [videos]);
+  }, [videosForRender]);
 
 
   const handleDragStart = (event: DragStartEvent) => {
@@ -864,7 +873,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     });
   };
 
-  const filteredArchivedVideos = archivedVideos.filter((v) =>
+  const filteredArchivedVideos = archivedVideosForRender.filter((v) =>
     v.title.toLowerCase().includes(archiveSearch.toLowerCase())
   );
 
@@ -908,9 +917,9 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     <div className="flex flex-col h-full w-full overflow-hidden">
       { }
       <div className="flex flex-col flex-1 w-full min-w-0 overflow-x-auto overflow-y-hidden">
-        {!previewMode && kanbanQuery.isLoading ? (
+        {!previewMode && (kanbanQuery.isLoading || kanbanQuery.isFetching || !kanbanQuery.data) ? (
           <KanbanSkeleton />
-        ) : stages.length === 0 ? (
+        ) : stagesForRender.length === 0 ? (
           <div className="h-full w-full flex items-start justify-center pt-24">
             <BoardSetupWizard
               projectId={projectId}
@@ -940,10 +949,10 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
               <div className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden">
                 <div className="inline-flex h-full pb-4 -ml-3">
                   <SortableContext
-                    items={stages.map((s) => `column::${s.id}`)}
+                    items={stagesForRender.map((s) => `column::${s.id}`)}
                     strategy={horizontalListSortingStrategy}
                   >
-                    {stages.map((stage) => {
+                    {stagesForRender.map((stage) => {
                       const stageVideos = getVideosForStage(stage.name);
                       return (
                         <SortableContext
@@ -955,14 +964,18 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                             projectId={projectId}
                             stage={stage}
                             videos={stageVideos}
-                            allStages={canMoveVideos ? stages.map(s => ({ id: s.id, name: s.name })) : undefined}
+                            allStages={
+                              canMoveVideos
+                                ? stagesForRender.map((s) => ({ id: s.id, name: s.name }))
+                                : undefined
+                            }
                             onVideoClick={onEditVideo}
                             onAddItem={canCreateVideo ? (stageName) => onCreateVideo(stageName) : undefined}
                             onRename={canManageStages ? (newName) => renameColumn(stage.id, newName) : undefined}
                             onDelete={canManageStages ? () => deleteColumn(stage.id, stage.name) : undefined}
                             onVideoStatusChange={handleVideoStatusChange}
                             onVideoComplete={canCompleteVideo ? (videoId) => {
-                              const video = videos.find(v => v.id === videoId);
+                              const video = videosForRender.find((v) => v.id === videoId);
                               if (video) {
                                 if (video.is_completed) {
                                   toast({
@@ -1028,9 +1041,9 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                         <span className="text-sm font-medium text-gray-700">
                           Completed
                         </span>
-                        {archivedVideos.length > 0 && (
+                        {archivedVideosForRender.length > 0 && (
                           <span className="ml-auto text-xs font-medium text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">
-                            {archivedVideos.length}
+                            {archivedVideosForRender.length}
                           </span>
                         )}
                       </div>
@@ -1077,9 +1090,9 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                       </div>
 
                       {/* Count badge */}
-                      {archivedVideos.length > 0 && (
+                      {archivedVideosForRender.length > 0 && (
                         <span className="text-[11px] font-medium text-gray-500 bg-gray-100 group-hover:bg-gray-200 px-2 py-1 rounded-full tabular-nums transition-colors">
-                          {archivedVideos.length}
+                          {archivedVideosForRender.length}
                         </span>
                       )}
 

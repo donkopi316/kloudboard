@@ -52,8 +52,8 @@ export function SharedReviewClient({
     }
   };
 
-  // Wait for auth to resolve — AuthProvider will redirect to /login if no session
-  if (loading || !user) {
+  // Wait for auth to resolve (but allow unauthenticated guests to view the review UI).
+  if (loading) {
     return (
       <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#e8e8ec]">
         <div className="flex flex-col items-center gap-3">
@@ -64,8 +64,9 @@ export function SharedReviewClient({
     );
   }
 
-  // If user is not a member and hasn't accepted yet, show the accept modal
-  const needsAccept = !isMember && !hasAccepted;
+  const isUnauthenticated = !user;
+  // If the user is authenticated but not a member (and hasn't accepted yet), show the accept modal
+  const needsAccept = !!user && !isMember && !hasAccepted;
 
   if (needsAccept) {
     return (
@@ -81,12 +82,13 @@ export function SharedReviewClient({
   }
 
   // User is either a member or just accepted as guest
-  const isGuest = !isMember && hasAccepted;
+  const isGuest = !isMember && (isUnauthenticated || hasAccepted);
+  const effectiveShowWelcome = showWelcome && !isUnauthenticated;
 
   return (
     <>
       {/* Welcome splash — full overlay, auto-fades */}
-      {showWelcome && (
+      {effectiveShowWelcome && (
         <div className={`fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm transition-opacity duration-700 ${welcomeFading ? "opacity-0" : "opacity-100"}`}>
           <div className="animate-in fade-in zoom-in-90 duration-500 text-center">
             <p className="text-4xl font-bold text-white">
@@ -108,9 +110,10 @@ export function SharedReviewClient({
         projectId={projectId}
         onClose={handleClose}
         guestMode={isGuest}
+        shareToken={shareToken}
         viewOnly={!canComment}
         guestReviewer={
-          isGuest && user
+          isGuest && user && !isUnauthenticated
             ? {
                 name:
                   (user as { full_name?: string }).full_name ||

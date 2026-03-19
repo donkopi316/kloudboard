@@ -44,12 +44,40 @@ async function fetchKanbanData(
     ? `/api/projects/${projectId}/stages?board_id=${boardId}`
     : `/api/projects/${projectId}/stages`;
 
-  const [stagesRes, videosRes] = await Promise.all([
-    apiFetch(stagesUrl),
-    boardId
-      ? apiFetch(`/api/projects/${projectId}/videos?limit=500&board_id=${boardId}`)
-      : apiFetch(`/api/projects/${projectId}/videos?limit=500`),
-  ]);
+  const timingEnabled =
+    process.env.NODE_ENV === "development" &&
+    typeof performance !== "undefined" &&
+    typeof performance.now === "function";
+
+  let stagesDurationMs: number | null = null;
+  let videosDurationMs: number | null = null;
+
+  const stagesPromise = (async () => {
+    const start = timingEnabled ? performance.now() : Date.now();
+    const res = await apiFetch(stagesUrl);
+    if (timingEnabled) stagesDurationMs = performance.now() - start;
+    return res;
+  })();
+
+  const videosPromise = (async () => {
+    const videosUrl = boardId
+      ? `/api/projects/${projectId}/videos?limit=500&board_id=${boardId}`
+      : `/api/projects/${projectId}/videos?limit=500`;
+    const start = timingEnabled ? performance.now() : Date.now();
+    const res = await apiFetch(videosUrl);
+    if (timingEnabled) videosDurationMs = performance.now() - start;
+    return res;
+  })();
+
+  const [stagesRes, videosRes] = await Promise.all([stagesPromise, videosPromise]);
+
+  if (timingEnabled && stagesDurationMs != null && videosDurationMs != null) {
+    // eslint-disable-next-line no-console
+    console.log("[Perf] Kanban fetch (stages/videos):", {
+      stagesMs: Math.round(stagesDurationMs),
+      videosMs: Math.round(videosDurationMs),
+    });
+  }
 
   let stages: KanbanStage[] = [];
   if (stagesRes.status === 404) {

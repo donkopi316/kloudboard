@@ -50,9 +50,11 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
     setUser(null);
     // Don't redirect to login on invite page — allow unauthenticated users to view the invite
     if (!pathname?.startsWith("/invite")) {
-      // For share pages, redirect to login with return URL so they come back after auth
-      const redirect = pathname?.startsWith("/share") ? `?redirect=${encodeURIComponent(pathname)}` : "";
-      router.push(`/login${redirect}`);
+      // Share/review pages should stay accessible for unauthenticated guests (guest identity prompt on submit).
+      if (!pathname?.startsWith("/share")) {
+        const redirect = pathname ? `?redirect=${encodeURIComponent(pathname)}` : "";
+        router.push(`/login${redirect}`);
+      }
     }
   };
 

@@ -102,6 +102,16 @@ export function RoomView({
   const { addTask, editTask } = useTasks(userId);
   const hasLoadedOnceRef = useRef<Map<string, boolean>>(new Map());
 
+  // Dev-only perf instrumentation: measure time until first visible message load finishes.
+  const messagesPerfStartRef = useRef<number | null>(null);
+  const messagesPerfLoggedRef = useRef(false);
+
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development") return;
+    messagesPerfStartRef.current = null;
+    messagesPerfLoggedRef.current = false;
+  }, [channel?.id]);
+
   // Stable, per-client ordering: assign a local_order ONCE per logical message.
   const localOrderMapRef = useRef<Map<string, number>>(new Map());
   const nextLocalOrderRef = useRef(0);
@@ -291,6 +301,9 @@ export function RoomView({
     const silent = options?.silent === true || hasLoadedOnce;
 
     if (!silent) {
+      if (process.env.NODE_ENV === "development" && typeof performance !== "undefined") {
+        messagesPerfStartRef.current = performance.now();
+      }
       setInitialLoading(true);
     }
     try {
@@ -371,6 +384,7 @@ export function RoomView({
         //    a previously viewed channel from leaking into the current one when
         //    that channel has no persisted messages yet.
         const preservedOptimistic = prev.filter((m) => {
+          if ((m as any).__fromCache) return false;
           if (m.channel_id !== channel.id) return false;
           const byId = m.id && snapshotMessages.some((s) => s.id === m.id);
           const byClientId =
@@ -453,6 +467,18 @@ export function RoomView({
       if (!silent) {
         setInitialLoading(false);
         hasLoadedOnceRef.current.set(channelId, true);
+
+        if (
+          process.env.NODE_ENV === "development" &&
+          messagesPerfStartRef.current != null &&
+          typeof performance !== "undefined"
+        ) {
+          const durationMs = performance.now() - messagesPerfStartRef.current;
+          // eslint-disable-next-line no-console
+          console.log("[Perf] Chat messages first load ready:", `${Math.round(durationMs)}ms`);
+          messagesPerfLoggedRef.current = true;
+          messagesPerfStartRef.current = null;
+        }
       }
     }
   }, [channel?.id, projectId, supabase, teamMembers, userId, toast, sortMessages, getOrAssignLocalOrder, debugLogMessagesOrder]);
@@ -504,8 +530,26 @@ export function RoomView({
 
     setNewMessageCount(0);
 
-    // Always load a fresh snapshot for this channel; do NOT restore from cache,
-    // so newly sent messages cannot be overwritten by stale state.
+    // Fast-path: restore cached messages so the UI doesn't feel empty while
+    // we fetch a fresh snapshot. We mark cached entries and ensure the merge
+    // logic does not preserve them when they fall outside the fresh snapshot.
+    const cacheKey = getMessagesCacheKey({
+      projectId,
+      channelId: channel.id,
+    });
+    const cachedMessages = getCachedMessages(cacheKey);
+    if (cachedMessages && cachedMessages.length > 0) {
+      setMessages(
+        cachedMessages.map((m) => ({
+          ...(m as any),
+          __fromCache: true,
+        })) as ChannelMessageWithUser[],
+      );
+      hasLoadedOnceRef.current.set(channel.id, true);
+      loadMessages({ silent: true });
+      return;
+    }
+
     loadMessages();
   }, [channel?.id, projectId, userId, loadMessages]);
 
@@ -1342,7 +1386,7 @@ export function RoomView({
   return (
     <div className="flex-1 min-h-0 flex bg-white overflow-hidden">
       <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
-        <div className="flex-shrink-0">
+        <div className="shrink-0">
           <RoomHeader
             channel={channel}
             userId={userId}
@@ -1400,12 +1444,12 @@ export function RoomView({
         </div>
 
         {typingUsers.length > 0 && (
-          <div className="flex-shrink-0">
+          <div className="shrink-0">
             <TypingIndicator users={typingUsers} />
           </div>
         )}
 
-        <div className="flex-shrink-0">
+        <div className="shrink-0">
           <MessageComposer
             onSendMessage={handleSendMessage}
             onSendGif={handleSendGif}

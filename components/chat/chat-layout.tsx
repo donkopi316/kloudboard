@@ -8,6 +8,7 @@ import { RoomView } from "./room-view";
 import { CreateChannelModal } from "./create-channel-modal";
 import { StartDMModal } from "./start-dm-modal";
 import { InboxView } from "./inbox-view";
+import { ChatSkeleton } from "./chat-skeleton";
 import { apiFetch } from "@/lib/api-client";
 import { useToast } from "@/hooks/use-toast";
 import { usePresenceContext } from "@/app/(dashboard)/layout-client";
@@ -75,6 +76,17 @@ export function ChatLayout({
   const loadChannelsInFlightRef = useRef(false);
   const loadChannelsRefreshNeededRef = useRef(false);
   const loadChannelsDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Dev-only perf instrumentation: measure time until the channel list is ready.
+  const channelsPerfStartRef = useRef<number | null>(null);
+  const channelsPerfLoggedRef = useRef(false);
+
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development") return;
+    if (typeof performance === "undefined" || typeof performance.now !== "function") return;
+    channelsPerfStartRef.current = performance.now();
+    channelsPerfLoggedRef.current = false;
+  }, [projectId, userId]);
 
   const loadChannels = useCallback(async () => {
     if (loadChannelsInFlightRef.current) {
@@ -186,6 +198,20 @@ export function ChatLayout({
     } finally {
       loadChannelsInFlightRef.current = false;
       setLoading(false);
+
+      if (
+        process.env.NODE_ENV === "development" &&
+        !channelsPerfLoggedRef.current &&
+        channelsPerfStartRef.current != null &&
+        typeof performance !== "undefined"
+      ) {
+        const durationMs = performance.now() - channelsPerfStartRef.current;
+        // eslint-disable-next-line no-console
+        console.log("[Perf] Chat channels first ready:", `${Math.round(durationMs)}ms`);
+        channelsPerfLoggedRef.current = true;
+        channelsPerfStartRef.current = null;
+      }
+
       if (loadChannelsRefreshNeededRef.current) {
         loadChannelsRefreshNeededRef.current = false;
         queueMicrotask(() => loadChannels());
@@ -325,6 +351,12 @@ export function ChatLayout({
         </div>
       </div>
     );
+  }
+
+  // Prevent the "Welcome to Chat" empty-state flash by rendering a skeleton
+  // until channels have been loaded (selectedChannel can be null briefly).
+  if (loading) {
+    return <ChatSkeleton />;
   }
 
   return (

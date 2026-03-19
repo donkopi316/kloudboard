@@ -3,7 +3,7 @@
 import { useState, useCallback, useRef } from "react";
 import { DriveFile } from "@/lib/types/drive.types";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Folder, File, FileText, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FolderInput, Share2, Link2Off, Eye, GripVertical, Copy } from "lucide-react";
+import { Folder, File, FileText, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FolderInput, Share2, Link2Off, Eye, GripVertical, Copy, Link2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,6 +15,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { isReviewable, formatFileSize } from "@/lib/utils/file-types";
+import { useToast } from "@/hooks/use-toast";
+import { getOrCreateReviewShareUrl } from "@/lib/drive/review-links";
 
 interface DriveListViewProps {
   projectId: string;
@@ -64,6 +66,7 @@ export function DriveListView({
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const dragLeaveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const triggerRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const { toast } = useToast();
 
   return (
     <div className="rounded-lg border border-[#E4E7EB]">
@@ -223,6 +226,34 @@ export function DriveListView({
                       <DropdownMenuItem onClick={() => onReviewFile(file)}>
                         <Eye className="h-4 w-4 mr-2" />
                         Review
+                      </DropdownMenuItem>
+                    )}
+                    {file.type === "file" && isFileReviewable(file) && (
+                      <DropdownMenuItem
+                        onClick={async () => {
+                          const url = await getOrCreateReviewShareUrl(projectId, file.id);
+                          if (!url) {
+                            toast({
+                              title: "Could not create review link",
+                              description: "Please try again in a moment.",
+                              variant: "destructive",
+                            });
+                            return;
+                          }
+                          try {
+                            await navigator.clipboard.writeText(url);
+                            toast({
+                              title: "Review link copied",
+                              description: file.name,
+                            });
+                          } catch {
+                            // Fallback: show the URL so the user can copy it manually
+                            window.prompt("Review link", url);
+                          }
+                        }}
+                      >
+                        <Link2 className="h-4 w-4 mr-2" />
+                        Share review link
                       </DropdownMenuItem>
                     )}
                     {file.type === "file" && onDownload && (

@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { DriveFile } from "@/lib/types/drive.types";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Folder, File, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FileVideo, FileAudio, FileText, FileSpreadsheet, FileCode, Play, Presentation, Share2, FolderInput, Copy } from "lucide-react";
+import { Folder, File, Star, Users, MoreVertical, Download, Trash2, Pencil, ExternalLink, FileVideo, FileAudio, FileText, FileSpreadsheet, FileCode, Play, Presentation, Share2, FolderInput, Copy, Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -13,6 +13,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { useToast } from "@/hooks/use-toast";
+import { getOrCreateReviewShareUrl } from "@/lib/drive/review-links";
 
 const IMAGE_EXTENSIONS = /\.(png|jpe?g|gif|webp|bmp|svg|ico)(\?|$)/i;
 const isImage = (mimeType?: string, fileName?: string) =>
@@ -125,6 +127,7 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
   const cardRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const mimeType = file.mime_type || file.mimeType;
+  const { toast } = useToast();
 
   const [isDragOver, setIsDragOver] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -247,6 +250,9 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
   const imageUrl = file.url || resolvedImageUrl;
   const showImagePreview = isImageFile && imageUrl && !imageError;
   const showVideoPreview = isVideo(mimeType) && imageUrl && !imageError;
+  const canShareReviewLink =
+    file.type === "file" &&
+    (isImageFile || isVideoFile || isPdf(mimeType) || isAudio(mimeType));
 
   const getFileIcon = () => {
     if (isKloudboardDoc(mimeType)) {
@@ -356,6 +362,34 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
               <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onDuplicate(); }}>
                 <Copy className="h-4 w-4 mr-2" />
                 Duplicate
+              </DropdownMenuItem>
+            )}
+            {canShareReviewLink && projectId && (
+              <DropdownMenuItem
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  const url = await getOrCreateReviewShareUrl(projectId, file.id);
+                  if (!url) {
+                    toast({
+                      title: "Could not create review link",
+                      description: "Please try again in a moment.",
+                      variant: "destructive",
+                    });
+                    return;
+                  }
+                  try {
+                    await navigator.clipboard.writeText(url);
+                    toast({
+                      title: "Review link copied",
+                      description: file.name,
+                    });
+                  } catch {
+                    window.prompt("Review link", url);
+                  }
+                }}
+              >
+                <Link2 className="h-4 w-4 mr-2" />
+                Share review link
               </DropdownMenuItem>
             )}
             {file.type === "folder" && (file.shared && onUnshare ? (

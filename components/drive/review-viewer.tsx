@@ -107,6 +107,7 @@ import { ShareReviewModal } from "@/components/drive/share-review-modal";
 import { ReviewAIBar } from "@/components/drive/review-ai-bar";
 import { useAiPanel } from "@/contexts/ai-panel-context";
 import { GlobalAiChatPanel } from "@/components/ai-chat-panel";
+import { GuestReviewerPrompt } from "@/components/drive/guest-reviewer-prompt";
 import {
   getFileCategory,
   getReviewLabel,
@@ -114,6 +115,7 @@ import {
   hasTimestampSupport,
   hasSpatialSupport,
 } from "@/lib/utils/file-types";
+import type { GuestReviewer } from "@/lib/types/drive.types";
 
 const REVIEW_KLOUDIE_BUTTON_SIZE = 48;
 const REVIEW_KLOUDIE_PADDING = 16;
@@ -271,6 +273,9 @@ interface ReviewComment {
   user_id?: string;
   reviewer_id?: string;
   parent_id?: string;
+  /** Set on guest-only reviews (user_id null); used for display when reviewer is not from users table */
+  guest_name?: string | null;
+  guest_email?: string | null;
   reviewer?: {
     user_id: string;
     full_name?: string;
@@ -296,7 +301,7 @@ interface ReviewViewerProps {
     mime_type?: string;
     url?: string;
     /**
-     * Optional original source URL to use when copying this file into Drive.
+   * Optional original source URL to use when copying this file into Drive.
      * For example, a raw B2 chat-attachment URL, while `url` may be a proxied
      * API route used only for displaying the media in the browser.
      */
@@ -312,10 +317,15 @@ interface ReviewViewerProps {
     videoId: string;
     videoTitle?: string;
   };
-  /** Guest mode for external reviewers — limited tools, no annotations */
+  /** Guest mode for external reviewers — limited tools, typically no spatial markup */
   guestMode?: boolean;
   /** Guest reviewer identity (name/email) for unauthenticated reviewers */
-  guestReviewer?: { name: string; email: string };
+  guestReviewer?: GuestReviewer;
+  /**
+   * Share token used to authorize guest GET/POST requests (e.g. from `/share/review/:token`).
+   * Required when `guestMode` is enabled without an authenticated session.
+   */
+  shareToken?: string;
 }
 
 type DrawingTool = "freehand" | "circle" | "rectangle" | "arrow" | "line" | null;
@@ -338,6 +348,7 @@ export function ReviewViewer({
   videoContext,
   guestMode = false,
   guestReviewer,
+  shareToken,
 }: ReviewViewerProps) {
   const { toast } = useToast();
   const fileMimeType = file.mimeType || file.mime_type;
@@ -359,6 +370,10 @@ export function ReviewViewer({
   const [comments, setComments] = useState<ReviewComment[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [guestIdentity, setGuestIdentity] = useState<GuestReviewer | null>(guestReviewer ?? null);
+  const [showGuestReviewerPrompt, setShowGuestReviewerPrompt] = useState(false);
+  const [pendingGuestSubmit, setPendingGuestSubmit] = useState<((identity: GuestReviewer) => Promise<void>) | null>(null);
+  const pendingGuestSubmitRef = useRef<((identity: GuestReviewer) => Promise<void>) | null>(null);
 
   const [isDrawing, setIsDrawing] = useState(false);
   const [drawingTool, setDrawingTool] = useState<DrawingTool>(null);
@@ -510,6 +525,41 @@ export function ReviewViewer({
   }, [file.id, projectId, initialMediaUrl, resolvedMediaUrl]);
 
   const displayUrl = resolvedMediaUrl || (file as any).url || (file as any).file_url || (file as any).thumbnail_url || null;
+
+  // Guest identity is needed only when `guestMode` is enabled and the visitor can comment.
+  useEffect(() => {
+    if (!guestMode || viewOnly) {
+      setShowGuestReviewerPrompt(false);
+      setPendingGuestSubmit(null);
+      pendingGuestSubmitRef.current = null;
+      setGuestIdentity(guestReviewer ?? null);
+      return;
+    }
+
+    // If we already have an authenticated guest identity from props, use it.
+    if (guestReviewer) {
+      setGuestIdentity(guestReviewer);
+      setShowGuestReviewerPrompt(false);
+      setPendingGuestSubmit(null);
+      pendingGuestSubmitRef.current = null;
+      return;
+    }
+
+    if (typeof window === "undefined") return;
+    if (!shareToken) return;
+
+    const storageKey = `kloud_guest_reviewer:${shareToken}:${file.id}`;
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<GuestReviewer>;
+      if (typeof parsed?.name === "string" && typeof parsed?.email === "string") {
+        setGuestIdentity({ name: parsed.name, email: parsed.email });
+      }
+    } catch {
+      // ignore
+    }
+  }, [guestMode, viewOnly, guestReviewer, shareToken, file.id]);
 
   // When the reviewed file changes, reset zoom/pan so each asset opens in a sensible fit view
   useEffect(() => {
@@ -1007,12 +1057,20 @@ export function ReviewViewer({
         items.map((item) => {
           const uid = item.user_id || item.reviewer_id || item.reviewer?.user_id;
           const user = uid ? userMap.get(uid) : null;
+          const guestName = item.guest_name?.trim();
+          const guestEmail = item.guest_email?.trim();
+          const fullName =
+            guestName ||
+            (item.reviewer?.full_name && item.reviewer.full_name !== "Unknown" ? item.reviewer.full_name : null) ||
+            user?.full_name ||
+            undefined;
+          const email = guestEmail || item.reviewer?.email || user?.email || undefined;
           return {
             ...item,
             reviewer: {
               user_id: uid || item.reviewer?.user_id || "",
-              full_name: (item.reviewer?.full_name && item.reviewer.full_name !== "Unknown" ? item.reviewer.full_name : null) || user?.full_name || undefined,
-              email: item.reviewer?.email || user?.email || undefined,
+              full_name: fullName,
+              email,
               avatar_url: item.reviewer?.avatar_url || user?.avatar_url || undefined,
             },
             replies: item.replies?.length ? enrich(item.replies) : item.replies,
@@ -1048,9 +1106,15 @@ export function ReviewViewer({
       return;
     }
     try {
+      const reviewsEndpoint = guestMode
+        ? `/api/projects/${projectId}/drive/files/${file.id}/reviews/guest`
+        : `/api/projects/${projectId}/drive/files/${file.id}/reviews`;
+      const guestHeaders = guestMode
+        ? { "x-review-share-token": shareToken ?? "" }
+        : undefined;
       const response = await apiFetch(
-        `/api/projects/${projectId}/drive/files/${file.id}/reviews`,
-        { method: "GET", credentials: "include" }
+        reviewsEndpoint,
+        { method: "GET", credentials: "include", headers: guestHeaders }
       );
       if (response.ok) {
         const data = await response.json();
@@ -1070,7 +1134,7 @@ export function ReviewViewer({
     } finally {
       setLoading(false);
     }
-  }, [projectId, file.id, viewOnly, nestReplies, enrichCommentsWithUsers]);
+  }, [projectId, file.id, viewOnly, guestMode, shareToken, nestReplies, enrichCommentsWithUsers]);
 
   useEffect(() => {
     fetchReviews();
@@ -1756,52 +1820,12 @@ export function ReviewViewer({
     // Use the frozen annotation timestamp if set, otherwise live currentTime
     const ts = annotationTimestamp ?? currentTime;
 
-    setSubmitting(true);
-    try {
-      if (viewOnly) {
-        const localComment: ReviewComment = {
-          id: `local-${Date.now()}`,
-          content: commentText.trim() || (annotations.length > 0 ? "Added annotations" : commentMarker ? (commentMarker.width && commentMarker.height ? "Marked region" : "Marked location") : ""),
-          timestamp_seconds: hasTimestamps ? ts : undefined,
-          position_x: commentMarker?.x,
-          position_y: commentMarker?.y,
-          marker_width: commentMarker?.width,
-          marker_height: commentMarker?.height,
-          resolved: false,
-          created_at: new Date().toISOString(),
-          annotations: annotations.length > 0 ? annotations.map((a) => ({
-            id: `ann-${Date.now()}-${Math.random()}`,
-            type: a.type,
-            color: a.color,
-            stroke_width: 3,
-            points: a.points,
-          })) : undefined,
-        };
-        setComments((prev) => [...prev, localComment]);
-        setNewComment("");
-        setPinComment("");
-        setAnnotations([]);
-        setAnnotationHistory([]);
-        setHistoryIndex(-1);
-        setDrawingTool(null);
-        setShowDrawingTools(false);
-        setCommentMarker(null);
-        setIsPlacingMarker(false);
-        unfreezeVideo();
-        toast({
-          title: "Annotation added",
-          description: "Note: This is a preview only and won't be saved. Save the file to Drive first to persist reviews.",
-        });
-        setSubmitting(false);
-        return;
-      }
-
-      const response = await apiFetch(
-        `/api/projects/${projectId}/drive/files/${file.id}/reviews`,
-        {
-          method: "POST",
-          credentials: "include",
-          body: JSON.stringify({
+    const submit = async (guest?: GuestReviewer) => {
+      setSubmitting(true);
+      try {
+        if (viewOnly) {
+          const localComment: ReviewComment = {
+            id: `local-${Date.now()}`,
             content:
               commentText.trim() ||
               (annotations.length > 0
@@ -1811,53 +1835,149 @@ export function ReviewViewer({
                     ? "Marked region"
                     : "Marked location"
                   : ""),
-            timestamp_seconds: hasTimestamps ? ts : null,
+            timestamp_seconds: hasTimestamps ? ts : undefined,
             position_x: commentMarker?.x,
             position_y: commentMarker?.y,
             marker_width: commentMarker?.width,
             marker_height: commentMarker?.height,
+            resolved: false,
+            created_at: new Date().toISOString(),
             annotations:
               annotations.length > 0
                 ? annotations.map((a) => ({
+                    id: `ann-${Date.now()}-${Math.random()}`,
                     type: a.type,
                     color: a.color,
-                    strokeWidth: 3,
+                    stroke_width: 3,
                     points: a.points,
                   }))
                 : undefined,
-          }),
+          };
+          setComments((prev) => [...prev, localComment]);
+          setNewComment("");
+          setPinComment("");
+          setAnnotations([]);
+          setAnnotationHistory([]);
+          setHistoryIndex(-1);
+          setDrawingTool(null);
+          setShowDrawingTools(false);
+          setCommentMarker(null);
+          setIsPlacingMarker(false);
+          unfreezeVideo();
+          toast({
+            title: "Annotation added",
+            description:
+              "Note: This is a preview only and won't be saved. Save the file to Drive first to persist reviews.",
+          });
+          return;
         }
-      );
 
-      if (!response.ok) throw new Error("Failed to add comment");
+        const isGuest = guestMode;
+        const contentValue =
+          commentText.trim() ||
+          (annotations.length > 0
+            ? "Added annotations"
+            : commentMarker
+              ? commentMarker.width && commentMarker.height
+                ? "Marked region"
+                : "Marked location"
+              : "");
+        if (!contentValue) {
+          toast({
+            title: "Error",
+            description: "Please enter comment text or add a marker.",
+            variant: "destructive",
+          });
+          setSubmitting(false);
+          return;
+        }
+        const response = await apiFetch(
+          isGuest
+            ? `/api/projects/${projectId}/drive/files/${file.id}/reviews/guest`
+            : `/api/projects/${projectId}/drive/files/${file.id}/reviews`,
+          {
+            method: "POST",
+            credentials: "include",
+            headers: isGuest ? { "x-review-share-token": shareToken ?? "" } : undefined,
+            body: JSON.stringify({
+              ...(isGuest && guest ? { guest: { name: guest.name.trim(), email: guest.email.trim().toLowerCase() } } : {}),
+              content: contentValue,
+              timestamp_seconds: hasTimestamps ? ts : null,
+              position_x: commentMarker?.x,
+              position_y: commentMarker?.y,
+              marker_width: commentMarker?.width,
+              marker_height: commentMarker?.height,
+              annotations:
+                annotations.length > 0
+                  ? annotations.map((a) => ({
+                      type: a.type,
+                      color: a.color,
+                      strokeWidth: 3,
+                      points: a.points,
+                    }))
+                  : undefined,
+            }),
+          }
+        );
 
-      const data = await response.json();
-      const [enrichedReview] = await enrichCommentsWithUsers([data.review]);
-      setComments((prev) => [...prev, enrichedReview]);
-      setNewComment("");
-      setPinComment("");
-      setAnnotations([]);
-      setAnnotationHistory([]);
-      setHistoryIndex(-1);
-      // Clear the current marker for this comment but keep the active tool/mode
-      // so users can smoothly add another annotation without re-selecting it.
-      setCommentMarker(null);
-      unfreezeVideo();
+        if (!response.ok) {
+          const errBody = await response.json().catch(() => ({}));
+          const msg = (errBody as { message?: string }).message || response.statusText || "Failed to add comment";
+          throw new Error(msg);
+        }
 
-      toast({
-        title: "Comment added",
-        description: "Your review has been saved",
-      });
-    } catch (error) {
-      console.error("Error adding comment:", error);
-      toast({
-        title: "Error",
-        description: "Failed to add comment",
-        variant: "destructive",
-      });
-    } finally {
-      setSubmitting(false);
+        const data = await response.json();
+        const [enrichedReview] = await enrichCommentsWithUsers([data.review]);
+        setComments((prev) => [...prev, enrichedReview]);
+        setNewComment("");
+        setPinComment("");
+        setAnnotations([]);
+        setAnnotationHistory([]);
+        setHistoryIndex(-1);
+        // Clear the current marker for this comment but keep the active tool/mode
+        // so users can smoothly add another annotation without re-selecting it.
+        setCommentMarker(null);
+        unfreezeVideo();
+
+        toast({
+          title: "Comment added",
+          description: "Your review has been saved",
+        });
+      } catch (error) {
+        console.error("Error adding comment:", error);
+        const description = error instanceof Error ? error.message : "Failed to add comment";
+        toast({
+          title: "Error",
+          description,
+          variant: "destructive",
+        });
+      } finally {
+        setSubmitting(false);
+      }
+    };
+
+    if (guestMode && !viewOnly) {
+      const hasValidGuest =
+        guestIdentity &&
+        typeof guestIdentity.name === "string" &&
+        guestIdentity.name.trim() !== "" &&
+        typeof guestIdentity.email === "string" &&
+        guestIdentity.email.trim() !== "" &&
+        guestIdentity.email.includes("@");
+      if (!hasValidGuest) {
+        const callback = async (identity: GuestReviewer) => {
+          await submit(identity);
+        };
+        setPendingGuestSubmit(callback);
+        pendingGuestSubmitRef.current = callback;
+        setShowGuestReviewerPrompt(true);
+        return;
+      }
+      await submit(guestIdentity);
+      return;
     }
+
+    await submit();
   };
 
   const handleToggleResolve = async (commentId: string) => {
@@ -1949,55 +2069,130 @@ export function ReviewViewer({
   const handleReply = async (parentId: string) => {
     if (!replyContent.trim()) return;
 
-    setSubmittingReply(true);
-    try {
-      const response = await apiFetch(
-        `/api/projects/${projectId}/drive/files/${file.id}/reviews`,
-        {
-          method: "POST",
-          credentials: "include",
-          body: JSON.stringify({
-            content: replyContent.trim(),
-            parent_id: parentId,
-          }),
+    const submitReply = async (guest?: GuestReviewer) => {
+      setSubmittingReply(true);
+      try {
+        const isGuest = guestMode;
+        const replyText = replyContent.trim();
+        if (!replyText) {
+          setSubmittingReply(false);
+          return;
         }
-      );
-
-      if (!response.ok) throw new Error("Failed to add reply");
-
-      const data = await response.json();
-      const [enrichedReply] = await enrichCommentsWithUsers([data.review]);
-
-      setComments((prev) =>
-        prev.map((c) => {
-          if (c.id === parentId) {
-            return {
-              ...c,
-              replies: [...(c.replies || []), enrichedReply],
-            };
+        const response = await apiFetch(
+          isGuest
+            ? `/api/projects/${projectId}/drive/files/${file.id}/reviews/guest`
+            : `/api/projects/${projectId}/drive/files/${file.id}/reviews`,
+          {
+            method: "POST",
+            credentials: "include",
+            headers: isGuest ? { "x-review-share-token": shareToken ?? "" } : undefined,
+            body: JSON.stringify({
+              ...(isGuest && guest
+                ? { guest: { name: guest.name.trim(), email: guest.email.trim().toLowerCase() } }
+                : {}),
+              content: replyText,
+              parent_id: parentId,
+            }),
           }
-          return c;
-        })
-      );
+        );
 
-      setReplyContent("");
-      setReplyingTo(null);
+        if (!response.ok) {
+          const errBody = await response.json().catch(() => ({}));
+          const msg = (errBody as { message?: string }).message || response.statusText || "Failed to add reply";
+          throw new Error(msg);
+        }
 
-      setExpandedComments((prev) => new Set([...prev, parentId]));
+        const data = await response.json();
+        const [enrichedReply] = await enrichCommentsWithUsers([data.review]);
 
-      toast({
-        title: "Reply added",
-        description: "Your reply has been posted",
-      });
-    } catch (error) {
-      console.error("Error adding reply:", error);
+        setComments((prev) =>
+          prev.map((c) => {
+            if (c.id === parentId) {
+              return {
+                ...c,
+                replies: [...(c.replies || []), enrichedReply],
+              };
+            }
+            return c;
+          })
+        );
+
+        setReplyContent("");
+        setReplyingTo(null);
+
+        setExpandedComments((prev) => new Set([...prev, parentId]));
+
+        toast({
+          title: "Reply added",
+          description: "Your reply has been posted",
+        });
+      } catch (error) {
+        console.error("Error adding reply:", error);
+        const description = error instanceof Error ? error.message : "Failed to add reply";
+        toast({
+          title: "Error",
+          description,
+          variant: "destructive",
+        });
+      } finally {
+        setSubmittingReply(false);
+      }
+    };
+
+    if (guestMode && !viewOnly) {
+      const hasValidGuest =
+        guestIdentity &&
+        typeof guestIdentity.name === "string" &&
+        guestIdentity.name.trim() !== "" &&
+        typeof guestIdentity.email === "string" &&
+        guestIdentity.email.trim() !== "" &&
+        guestIdentity.email.includes("@");
+      if (!hasValidGuest) {
+        const callback = async (identity: GuestReviewer) => {
+          await submitReply(identity);
+        };
+        setPendingGuestSubmit(callback);
+        pendingGuestSubmitRef.current = callback;
+        setShowGuestReviewerPrompt(true);
+        return;
+      }
+      await submitReply(guestIdentity);
+      return;
+    }
+
+    await submitReply();
+  };
+
+  const handleGuestReviewerSubmit = async (reviewer: GuestReviewer) => {
+    const name = typeof reviewer.name === "string" ? reviewer.name.trim() : "";
+    const email = typeof reviewer.email === "string" ? reviewer.email.trim().toLowerCase() : "";
+    if (!name || !email || !email.includes("@")) {
       toast({
         title: "Error",
-        description: "Failed to add reply",
+        description: "Please enter your name and a valid email.",
         variant: "destructive",
       });
-    } finally {
-      setSubmittingReply(false);
+      return;
+    }
+    const validReviewer: GuestReviewer = { name, email };
+
+    if (typeof window !== "undefined" && shareToken) {
+      const storageKey = `kloud_guest_reviewer:${shareToken}:${file.id}`;
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(validReviewer));
+      } catch {
+        // ignore storage failures
+      }
+    }
+
+    setGuestIdentity(validReviewer);
+    setShowGuestReviewerPrompt(false);
+
+    const action = pendingGuestSubmitRef.current;
+    setPendingGuestSubmit(null);
+    pendingGuestSubmitRef.current = null;
+    if (typeof action === "function") {
+      await action(validReviewer);
     }
   };
 
@@ -2093,7 +2288,13 @@ export function ReviewViewer({
   };
 
   const getReviewerName = (comment: ReviewComment) => {
-    return comment.reviewer?.full_name || comment.reviewer?.email?.split("@")[0] || "Unknown";
+    return (
+      comment.reviewer?.full_name ||
+      comment.reviewer?.email?.split("@")[0] ||
+      (comment.guest_name && comment.guest_name.trim()) ||
+      (comment.guest_email && comment.guest_email.split("@")[0]) ||
+      "Unknown"
+    );
   };
 
   const getReviewerInitial = (comment: ReviewComment) => {
@@ -3476,7 +3677,7 @@ export function ReviewViewer({
                             <div className="flex items-center gap-2 mb-1.5">
                               <Avatar className="h-7 w-7">
                                 <AvatarImage src={comment.reviewer?.avatar_url} />
-                                <AvatarFallback className="bg-blue-600 text-[10px] text-white">
+                                <AvatarFallback className="bg-gray-200 text-[10px] font-medium text-gray-700">
                                   {getReviewerInitial(comment)}
                                 </AvatarFallback>
                               </Avatar>
@@ -3717,7 +3918,7 @@ export function ReviewViewer({
                                 <div key={reply.id} className="group/reply flex gap-2">
                                   <Avatar className="h-5 w-5 shrink-0 mt-0.5">
                                     <AvatarImage src={reply.reviewer?.avatar_url} />
-                                    <AvatarFallback className="bg-gray-400 text-[9px] text-white">
+                                    <AvatarFallback className="bg-gray-200 text-[9px] font-medium text-gray-700">
                                       {getReviewerInitial(reply)}
                                     </AvatarFallback>
                                   </Avatar>
@@ -3919,6 +4120,22 @@ export function ReviewViewer({
                     className="resize-none border-none shadow-none bg-transparent px-3.5 py-3 text-sm text-gray-900 placeholder:text-gray-400 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0"
                   />
 
+                  {showGuestReviewerPrompt && guestMode && !viewOnly && (
+                    <div className="px-3 pb-2">
+                      <GuestReviewerPrompt
+                        variant="inline"
+                        fileName={file.name}
+                        canComment={!viewOnly}
+                        onCancel={() => {
+                          setShowGuestReviewerPrompt(false);
+                          setPendingGuestSubmit(null);
+                          pendingGuestSubmitRef.current = null;
+                        }}
+                        onSubmit={(reviewer) => void handleGuestReviewerSubmit(reviewer)}
+                      />
+                    </div>
+                  )}
+
                   {/* Always-visible toolbar with annotation tools + conditional action buttons */}
                   <div className="flex items-center px-2.5 pb-2.5 gap-1">
                     {/* Annotation tools — left side */}
@@ -3984,70 +4201,75 @@ export function ReviewViewer({
                           </TooltipTrigger>
                           <TooltipContent>Drag / Reposition</TooltipContent>
                         </Tooltip>
-
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <button
-                              className={cn(
-                                "h-7 w-7 shrink-0 rounded-md flex items-center justify-center transition-all",
-                                ((isPlacingMarker && markerMode === "region") || (commentMarker && commentMarker.width))
-                                  ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
-                                  : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
-                              )}
-                              onClick={() => {
-                                if (isPlacingMarker && markerMode === "region") {
-                                  setIsPlacingMarker(false);
-                                  setCommentMarker(null);
-                                } else {
-                                  guardModeSwitch(() => {
-                                    closeDrawingTools();
-                                    setInteractionMode("default");
-                                    setIsPanning(false);
+                        {!guestMode && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                className={cn(
+                                  "h-7 w-7 shrink-0 rounded-md flex items-center justify-center transition-all",
+                                  ((isPlacingMarker && markerMode === "region") ||
+                                    (commentMarker && commentMarker.width))
+                                    ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
+                                    : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
+                                )}
+                                onClick={() => {
+                                  if (isPlacingMarker && markerMode === "region") {
+                                    setIsPlacingMarker(false);
                                     setCommentMarker(null);
-                                    setPinComment("");
-                                    setIsPlacingMarker(true);
-                                    setMarkerMode("region");
-                                  });
-                                }
-                              }}
-                            >
-                              <Square className="h-3.5 w-3.5" />
-                            </button>
-                          </TooltipTrigger>
-                          <TooltipContent>Mark Region</TooltipContent>
-                        </Tooltip>
+                                  } else {
+                                    guardModeSwitch(() => {
+                                      closeDrawingTools();
+                                      setInteractionMode("default");
+                                      setIsPanning(false);
+                                      setCommentMarker(null);
+                                      setPinComment("");
+                                      setIsPlacingMarker(true);
+                                      setMarkerMode("region");
+                                    });
+                                  }
+                                }}
+                              >
+                                <Square className="h-3.5 w-3.5" />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent>Mark Region</TooltipContent>
+                          </Tooltip>
+                        )}
 
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <button
-                              className={cn(
-                                "h-7 w-7 shrink-0 rounded-md flex items-center justify-center transition-all",
-                                ((isPlacingMarker && markerMode === "click") || (commentMarker && !commentMarker.width))
-                                  ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
-                                  : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
-                              )}
-                              onClick={() => {
-                                if (isPlacingMarker && markerMode === "click") {
-                                  setIsPlacingMarker(false);
-                                  setCommentMarker(null);
-                                } else {
-                                  guardModeSwitch(() => {
-                                    closeDrawingTools();
-                                    setInteractionMode("default");
-                                    setIsPanning(false);
+                        {!guestMode && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                className={cn(
+                                  "h-7 w-7 shrink-0 rounded-md flex items-center justify-center transition-all",
+                                  ((isPlacingMarker && markerMode === "click") ||
+                                    (commentMarker && !commentMarker.width))
+                                    ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
+                                    : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
+                                )}
+                                onClick={() => {
+                                  if (isPlacingMarker && markerMode === "click") {
+                                    setIsPlacingMarker(false);
                                     setCommentMarker(null);
-                                    setPinComment("");
-                                    setIsPlacingMarker(true);
-                                    setMarkerMode("click");
-                                  });
-                                }
-                              }}
-                            >
-                              <MapPin className="h-3.5 w-3.5" />
-                            </button>
-                          </TooltipTrigger>
-                          <TooltipContent>Mark Point</TooltipContent>
-                        </Tooltip>
+                                  } else {
+                                    guardModeSwitch(() => {
+                                      closeDrawingTools();
+                                      setInteractionMode("default");
+                                      setIsPanning(false);
+                                      setCommentMarker(null);
+                                      setPinComment("");
+                                      setIsPlacingMarker(true);
+                                      setMarkerMode("click");
+                                    });
+                                  }
+                                }}
+                              >
+                                <MapPin className="h-3.5 w-3.5" />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent>Mark Point</TooltipContent>
+                          </Tooltip>
+                        )}
                       </>
                     )}
 
