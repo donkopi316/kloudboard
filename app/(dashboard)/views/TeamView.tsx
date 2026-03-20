@@ -13,7 +13,7 @@ import { Loader2, UserPlus, Crown, Trash2, Mail, Clock, Shield } from "lucide-re
 import { useToast } from "@/hooks/use-toast";
 import { ProjectMember, ProjectInvitation } from "@/lib/types/team.types";
 import { InviteMemberDialog, FREE_WORKSPACE_SEAT_LIMIT } from "@/components/team/invite-member-dialog";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { useAuth } from "@/contexts/auth-context";
 import { getDisplayName, getUserInitials } from "@/lib/utils/user";
 import { getRoleLabel } from "@/lib/permissions/role-labels";
@@ -28,7 +28,7 @@ export default function TeamPage() {
   const supabase = createClient();
   const { toast } = useToast();
   const { user: authUser, loading: authLoading } = useAuth();
-  const { permissions, loading: permissionsLoading } = useProjectPermissions(currentProjectId);
+  const { permissions, loading: permissionsLoading } = useProjectPermissionsContext();
 
   const loadTeamData = useCallback(async (projectId: string) => {
     try {

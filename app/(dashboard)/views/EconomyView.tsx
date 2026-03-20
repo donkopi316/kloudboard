@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import type { PermissionKey } from "@/lib/permissions/types";
 import { useEconomyData, PayoutTab } from "@/hooks/use-economy-data";
 import { Loader2, FolderPlus, DollarSign, ChevronRight } from "lucide-react";
@@ -57,7 +57,7 @@ export default function EconomyPage() {
   const router = useRouter();
   const supabase = createClient();
   const { user: authUser } = useAuth();
-  const { can, loading: permissionsLoading, isOwner, tier } = useProjectPermissions(currentProjectId);
+  const { can, loading: permissionsLoading, isOwner, tier } = useProjectPermissionsContext();
 
   const userId = authUser?.id || undefined;
 

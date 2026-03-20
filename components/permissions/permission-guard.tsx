@@ -2,8 +2,7 @@
 
 import { ReactNode } from "react";
 import { PermissionKey } from "@/lib/permissions";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
-import { useProject } from "@/hooks/use-project";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 
 interface PermissionGuardProps {
   require: PermissionKey | PermissionKey[];
@@ -20,8 +19,7 @@ export function PermissionGuard({
   children,
   showLoading = false,
 }: PermissionGuardProps) {
-  const { projectId } = useProject();
-  const { helpers, loading } = useProjectPermissions(projectId);
+  const { helpers, loading } = useProjectPermissionsContext();
 
   if (loading && showLoading) {
     return <div className="animate-pulse h-4 w-24 bg-muted rounded" />;
@@ -49,8 +47,7 @@ interface PermissionGateProps {
 }
 
 export function PermissionGate({ require, children }: PermissionGateProps) {
-  const { projectId } = useProject();
-  const { helpers } = useProjectPermissions(projectId);
+  const { helpers } = useProjectPermissionsContext();
 
   if (!helpers) {
     return <>{children(false, 'Loading')}</>;
@@ -74,8 +71,7 @@ interface RequireOwnerProps {
 }
 
 export function RequireOwner({ fallback = null, children }: RequireOwnerProps) {
-  const { projectId } = useProject();
-  const { isOwner, loading } = useProjectPermissions(projectId);
+  const { isOwner, loading } = useProjectPermissionsContext();
 
   if (loading) return null;
   if (!isOwner) return <>{fallback}</>;
@@ -89,8 +85,7 @@ interface RequireAdminProps {
 }
 
 export function RequireAdmin({ fallback = null, children }: RequireAdminProps) {
-  const { projectId } = useProject();
-  const { tier, isOwner, loading } = useProjectPermissions(projectId);
+  const { tier, isOwner, loading } = useProjectPermissionsContext();
 
   const isAdminTier = (tier as unknown as string) === 'admin';
 

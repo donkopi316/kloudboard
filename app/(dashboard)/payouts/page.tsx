@@ -44,7 +44,8 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
 import { useAuth } from "@/contexts/auth-context";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
+import { useProjectContext } from "@/contexts/project-context";
 import { useMultiSelect } from "@/hooks/use-multi-select";
 import { SelectionToolbar } from "@/components/economy/selection-toolbar";
 import { AddPayoutModal, type PayoutFormData } from "@/components/economy/add-payout-modal";
@@ -173,8 +174,8 @@ export default function PayoutsPage() {
   const router = useRouter();
   const { toast } = useToast();
   const { user: authUser } = useAuth();
-  const [currentProjectId, setCurrentProjectId] = useState<string>("");
-  const { can } = useProjectPermissions(currentProjectId || null);
+  const { projectId: currentProjectId } = useProjectContext();
+  const { can } = useProjectPermissionsContext();
   const canAddPayout = can("economy_add_payout");
   const [payouts, setPayouts] = useState<PayoutEntry[]>([]);
   const [bonusModalOpen, setBonusModalOpen] = useState(false);
@@ -272,15 +273,6 @@ export default function PayoutsPage() {
 
   useEffect(() => {
     if (!authUser) router.push("/login");
-    const savedProjectId = localStorage.getItem("selectedProjectId");
-    if (savedProjectId) setCurrentProjectId(savedProjectId);
-
-    const handleProjectChange = (event: Event) => {
-      const customEvent = event as CustomEvent<string>;
-      setCurrentProjectId(customEvent.detail);
-    };
-    window.addEventListener("projectChange", handleProjectChange);
-    return () => window.removeEventListener("projectChange", handleProjectChange);
   }, [authUser, router]);
 
   // ─── Unique members for filter ─────────────────────────────────────────────

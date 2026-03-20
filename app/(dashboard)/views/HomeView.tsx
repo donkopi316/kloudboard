@@ -66,7 +66,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { KanbanStage } from "@/lib/types/video.types";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { useAuth } from "@/contexts/auth-context";
 import { FreelancerHomeView } from "@/components/dashboard/freelancer-home-view";
 import { DashboardHomeView } from "@/components/dashboard/dashboard-home-view";
@@ -127,7 +127,7 @@ export default function DashboardPage() {
   const INBOX_DISMISSED_STORAGE_KEY = "kloud-inbox-dismissed";
 
   const { user: authUser, loading: authLoading } = useAuth();
-  const { can, loading: permissionsLoading, isOwner, tier } = useProjectPermissions(currentProjectId);
+  const { can, loading: permissionsLoading, isOwner, tier } = useProjectPermissionsContext();
   const isFreelancerTier = (tier as unknown as string) === "freelancer";
   const isAdminTier = (tier as unknown as string) === "admin";
 

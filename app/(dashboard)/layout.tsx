@@ -3,17 +3,22 @@
 import { useEffect, useState, createContext, useContext, useRef } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { DashboardLayout } from "@/components/dashboard-layout";
 import { usePresence } from "@/hooks/use-presence";
 import { UploadProvider } from "@/contexts/upload-context";
-import { tokenCall } from "@/lib/axios";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
+import { useProjectsQuery } from "@/hooks/use-projects";
 import { ActiveChatChannelProvider } from "@/contexts/active-chat-channel-context";
 import { TasksProvider } from "@/contexts/tasks-context";
 import { getCurrentUserId } from "@/lib/utils";
 import { unlockAudioForPlayback } from "@/lib/notifications/notification-helpers";
+import { ProjectProvider } from "@/contexts/project-context";
+import {
+  useProjectPermissions,
+  ProjectPermissionsProvider,
+} from "@/hooks/use-project-permissions";
 
-// Lazy-load non-critical UI to improve first load; behavior and props unchanged
 const OnboardingModal = dynamic(
   () => import("@/components/onboarding-modal").then((m) => ({ default: m.OnboardingModal })),
   { ssr: false }
@@ -70,9 +75,24 @@ const PresenceContext = createContext<PresenceContextType>({
 
 export const usePresenceContext = () => useContext(PresenceContext);
 
+function PermissionsGate({
+  projectId,
+  children,
+}: {
+  projectId: string;
+  children: React.ReactNode;
+}) {
+  const permsResult = useProjectPermissions(projectId || null);
+
+  return (
+    <ProjectPermissionsProvider value={permsResult}>
+      {children}
+    </ProjectPermissionsProvider>
+  );
+}
+
 function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   const { user, loading: authLoading } = useAuth();
-  const [projects, setProjects] = useState<any[]>([]);
   const audioUnlockedRef = useRef(false);
 
   useEffect(() => {
@@ -95,72 +115,61 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     };
   }, []);
   const [currentProjectId, setCurrentProjectId] = useState<string>("");
-  const [loading, setLoading] = useState(true);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [isFirstProject, setIsFirstProject] = useState(true);
   const router = useRouter();
-  const isLoadingRef = useRef(false);
+  const initDoneRef = useRef(false);
 
+  // Use React Query for projects — cached across navigations, instant on re-mount
+  const {
+    data: projectsData,
+    isLoading: projectsLoading,
+  } = useProjectsQuery(user?.id ?? null);
+
+  const projects = (projectsData ?? []).map((p: any) => ({
+    id: String(p.id),
+    name: (p.name ?? "Untitled") as string,
+    user_id: p.user_id,
+    logo_url: p.logo_url ?? null,
+  }));
+  const loading = authLoading || (!!user && projectsLoading && projects.length === 0);
+
+  // Derive currentProjectId and onboarding state from projects data
   useEffect(() => {
-    async function loadData() {
-      if (isLoadingRef.current) {
-        return;
-      }
+    if (!user || projectsLoading || initDoneRef.current) return;
+    initDoneRef.current = true;
 
-      isLoadingRef.current = true;
-
-      try {
-        if (!user) {
-          router.push("/login");
-          return;
-        }
-
-        // Redirect to pending invitation before any beta check
-        const pendingInvitation = localStorage.getItem("pendingInvitation");
-        if (pendingInvitation) {
-          localStorage.removeItem("pendingInvitation");
-          router.push(`/invite/${pendingInvitation}`);
-          return;
-        }
-
-        // Load projects
-        const { data: projectsResponse } = await tokenCall.get("/projects");
-        const projectsData =
-          projectsResponse?.data?.projects || projectsResponse?.projects || [];
-
-        if (projectsData) {
-          setProjects(projectsData);
-          const hasProfile = !!user?.user_metadata?.full_name;
-          setIsFirstProject(projectsData.length === 0 && !hasProfile);
-
-          if (projectsData.length === 0) {
-            setShowOnboarding(true);
-          } else {
-            const savedProjectId = localStorage.getItem("selectedProjectId");
-            const initialProjectId =
-              savedProjectId &&
-                projectsData.some((p: { id: string }) => p.id === savedProjectId)
-                ? savedProjectId
-                : projectsData[0].id;
-
-            setCurrentProjectId(initialProjectId);
-            localStorage.setItem("selectedProjectId", initialProjectId);
-          }
-        }
-
-        setLoading(false);
-      } catch (error) {
-        router.push("/login");
-        return;
-      } finally {
-        isLoadingRef.current = false;
-      }
+    const pendingInvitation = localStorage.getItem("pendingInvitation");
+    if (pendingInvitation) {
+      localStorage.removeItem("pendingInvitation");
+      router.push(`/invite/${pendingInvitation}`);
+      return;
     }
 
-    if (!authLoading) {
-      loadData();
+    const hasProfile = !!user?.user_metadata?.full_name;
+    setIsFirstProject(projects.length === 0 && !hasProfile);
+
+    if (projects.length === 0) {
+      setShowOnboarding(true);
+    } else {
+      const savedProjectId = localStorage.getItem("selectedProjectId");
+      const initialProjectId =
+        savedProjectId &&
+          projects.some((p: { id: string }) => p.id === savedProjectId)
+          ? savedProjectId
+          : projects[0].id;
+
+      setCurrentProjectId(initialProjectId);
+      localStorage.setItem("selectedProjectId", initialProjectId);
     }
-  }, [router, authLoading, user]);
+  }, [user, projectsLoading, projects, router]);
+
+  // Redirect to login if not authenticated
+  useEffect(() => {
+    if (!authLoading && !user) {
+      router.push("/login");
+    }
+  }, [authLoading, user, router]);
 
   useEffect(() => {
     const handleProjectChange = (event: Event) => {
@@ -183,8 +192,8 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   }, []);
 
   const { isOnline, getUserPresence } = usePresence(currentProjectId, user?.id || "");
+  const queryClient = useQueryClient();
 
-  // Do not render children until auth has resolved — otherwise pages see authUser=null and redirect to login before session is restored
   if (authLoading) {
     return (
       <PresenceContext.Provider value={{ isOnline: () => false, getUserPresence: () => undefined }}>
@@ -209,26 +218,21 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     const wasFirstProject = isFirstProject;
 
     try {
-      const { data: projectsResponse } = await tokenCall.get("/projects");
-      const projectsData =
-        projectsResponse?.data?.projects || projectsResponse?.projects || [];
+      // Invalidate and refetch the projects query so React Query cache is up to date
+      await queryClient.invalidateQueries({ queryKey: ["projects"] });
 
-      if (projectsData) {
-        setProjects(projectsData);
-        setCurrentProjectId(projectId);
-        localStorage.setItem("selectedProjectId", projectId);
+      setCurrentProjectId(projectId);
+      localStorage.setItem("selectedProjectId", projectId);
 
-        window.dispatchEvent(
-          new CustomEvent("projectChange", { detail: projectId }),
-        );
-      }
+      window.dispatchEvent(
+        new CustomEvent("projectChange", { detail: projectId }),
+      );
     } catch (error) {
       console.error("Error handling onboarding complete:", error);
     }
 
     setShowOnboarding(false);
 
-    // Show Discord modal only after first-time onboarding (profile + project setup)
     if (wasFirstProject) {
       try { localStorage.removeItem("showDiscordHighlight"); } catch { }
       setTimeout(() => {
@@ -238,7 +242,6 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   };
 
   const handleOnboardingClose = () => {
-    // Only allow closing if user already has at least one project
     if (!isFirstProject && projects.length > 0) {
       setShowOnboarding(false);
     }
@@ -249,42 +252,49 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
       <UploadProvider>
         <TasksProvider currentUserId={user ? getCurrentUserId(user) : undefined}>
           <ActiveChatChannelProvider>
-            <DashboardLayout
-              userEmail={user?.email || ""}
-              userName={user?.user_metadata?.full_name || ""}
-              userAvatarUrl={user?.user_metadata?.avatar_url || ""}
-              projects={projects}
-              currentProjectId={currentProjectId}
+            <ProjectProvider
+              initialProjectId={currentProjectId}
+              initialProjects={projects}
             >
-              {loading ? (
-                <div className="flex min-h-[60vh] items-center justify-center">
-                  <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                </div>
-              ) : (
-                children
-              )}
-            </DashboardLayout>
+              <PermissionsGate projectId={currentProjectId}>
+                <DashboardLayout
+                  userEmail={user?.email || ""}
+                  userName={user?.user_metadata?.full_name || ""}
+                  userAvatarUrl={user?.user_metadata?.avatar_url || ""}
+                  projects={projects}
+                  currentProjectId={currentProjectId}
+                >
+                  {loading ? (
+                    <div className="flex min-h-[60vh] items-center justify-center">
+                      <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                    </div>
+                  ) : (
+                    children
+                  )}
+                </DashboardLayout>
 
-            <OnboardingModal
-              open={showOnboarding}
-              onClose={isFirstProject ? undefined : handleOnboardingClose}
-              onComplete={handleOnboardingComplete}
-              isFirstProject={isFirstProject}
-            />
+                <OnboardingModal
+                  open={showOnboarding}
+                  onClose={isFirstProject ? undefined : handleOnboardingClose}
+                  onComplete={handleOnboardingComplete}
+                  isFirstProject={isFirstProject}
+                />
 
-            <GlobalUploadPanel />
+                <GlobalUploadPanel />
 
-            <SupportBubble />
+                <SupportBubble />
 
-            <OnboardingChecklistWidget
-              projectId={currentProjectId || ""}
-              isOwner={
-                isFirstProject ||
-                projects.length === 0 ||
-                !projects.some((p: { user_id?: string }) => p.user_id && user?.id && p.user_id !== user.id)
-              }
-            />
-            <ChatInboxToastListener />
+                <OnboardingChecklistWidget
+                  projectId={currentProjectId || ""}
+                  isOwner={
+                    isFirstProject ||
+                    projects.length === 0 ||
+                    !projects.some((p: { user_id?: string }) => p.user_id && user?.id && p.user_id !== user.id)
+                  }
+                />
+                <ChatInboxToastListener />
+              </PermissionsGate>
+            </ProjectProvider>
           </ActiveChatChannelProvider>
         </TasksProvider>
       </UploadProvider>

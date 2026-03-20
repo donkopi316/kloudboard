@@ -33,6 +33,8 @@ export function useProjectsQuery(
     queryKey: ["projects", userId ?? "anonymous"],
     queryFn: fetchProjects,
     enabled: Boolean(userId),
+    staleTime: 2 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
     initialData: initialData ?? undefined,
     initialDataUpdatedAt: initialData?.length ? 0 : undefined,
   });

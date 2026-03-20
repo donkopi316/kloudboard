@@ -11,13 +11,14 @@ import { Loader2, UserPlus, Crown, Trash2, Clock, Users, Mail, UserCheck } from 
 import { useToast } from "@/hooks/use-toast";
 import { ProjectMember, ProjectInvitation } from "@/lib/types/team.types";
 import { InviteMemberDialog, FREE_WORKSPACE_SEAT_LIMIT } from "@/components/team/invite-member-dialog";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
+import { useProjectContext } from "@/contexts/project-context";
 import { useAuth } from "@/contexts/auth-context";
 import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
 import { TeamSkeleton } from "@/components/skeletons/team-skeleton";
 
 export default function TeamPage() {
-  const [currentProjectId, setCurrentProjectId] = useState<string>("");
+  const { projectId: currentProjectId } = useProjectContext();
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [invitations, setInvitations] = useState<ProjectInvitation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -27,7 +28,7 @@ export default function TeamPage() {
   const supabase = createClient();
   const { toast } = useToast();
   const { user: authUser, loading: authLoading } = useAuth();
-  const { permissions, loading: permissionsLoading } = useProjectPermissions(currentProjectId);
+  const { permissions, loading: permissionsLoading } = useProjectPermissionsContext();
 
   const loadTeamData = useCallback(async (projectId: string) => {
     try {
@@ -62,10 +63,8 @@ export default function TeamPage() {
         return;
       }
 
-      const savedProjectId = localStorage.getItem("selectedProjectId");
-      if (savedProjectId) {
-        setCurrentProjectId(savedProjectId);
-        await loadTeamData(savedProjectId);
+      if (currentProjectId) {
+        await loadTeamData(currentProjectId);
       }
 
       setLoading(false);
@@ -74,7 +73,7 @@ export default function TeamPage() {
     if (!authLoading) {
       loadData();
     }
-  }, [authUser, authLoading, router, loadTeamData]);
+  }, [authUser, authLoading, router, loadTeamData, currentProjectId]);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && !loading) {
@@ -85,20 +84,6 @@ export default function TeamPage() {
       }
     }
   }, [loading]);
-
-  useEffect(() => {
-    const handleProjectChange = async (event: Event) => {
-      const customEvent = event as CustomEvent<string>;
-      const newProjectId = customEvent.detail;
-      setCurrentProjectId(newProjectId);
-      await loadTeamData(newProjectId);
-    };
-
-    window.addEventListener("projectChange", handleProjectChange);
-    return () => {
-      window.removeEventListener("projectChange", handleProjectChange);
-    };
-  }, [loadTeamData]);
 
   async function handleRemoveMember(memberId: string) {
     if (!confirm("Are you sure you want to remove this member?")) return;

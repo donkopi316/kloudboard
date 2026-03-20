@@ -35,7 +35,7 @@ import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
 import { TemplatesSkeleton } from "@/components/skeletons/templates-skeleton";
 import { useAuth } from "@/contexts/auth-context";
 import { useBoard } from "@/hooks/use-board";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { PageAccessDenied } from "@/components/page-access-denied";
 import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
 import type { PermissionKey } from "@/lib/permissions";
@@ -82,7 +82,7 @@ export default function TemplatesPage() {
   const { toast } = useToast();
   const { user: authUser, loading: authLoading } = useAuth();
   const { currentBoard } = useBoard(projectId || undefined);
-  const { can, loading: permissionsLoading } = useProjectPermissions(projectId || null);
+  const { can, loading: permissionsLoading } = useProjectPermissionsContext();
   const {
     templates: boardTemplates,
     loading: boardTemplatesLoading,

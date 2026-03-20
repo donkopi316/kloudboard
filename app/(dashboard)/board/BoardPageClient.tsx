@@ -23,7 +23,7 @@ import { BoardSelector } from "@/components/board/board-selector";
 import { useAuth } from "@/hooks/use-auth";
 import { useProject } from "@/hooks/use-project";
 import { useBoard } from "@/hooks/use-board";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import type { PermissionKey } from "@/lib/permissions/types";
 import { PageAccessDenied } from "@/components/page-access-denied";
 import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
@@ -88,7 +88,7 @@ function BoardPageContent() {
   const perfStartRef = useRef<number | null>(null);
   const { user, loading: authLoading } = useAuth();
   const { projectId, loading: projectLoading } = useProject();
-  const { can, isOwner, tier, loading: permissionsLoading } = useProjectPermissions(projectId || null);
+  const { can, isOwner, tier, loading: permissionsLoading } = useProjectPermissionsContext();
   const canManageBoardStructure = isOwner || tier === "owner";
   const { boardId, setBoard, boards, currentBoard, loading: boardLoading, refreshBoards, showDashboard, clearBoard } =
     useBoard(projectId);

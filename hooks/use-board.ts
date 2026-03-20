@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 
 import { apiFetch } from "@/lib/api-client";
-import { createClient } from "@/lib/supabase/client";
 import { Board } from "@/lib/types/video.types";
 
 function getDashboardKey(projectId: string) {
@@ -13,7 +12,6 @@ export function useBoard(projectId?: string) {
   const [boards, setBoards] = useState<Board[]>([]);
   const [loading, setLoading] = useState(true);
   const [showDashboard, setShowDashboard] = useState(false);
-  const supabase = createClient();
 
   const fetchBoards = useCallback(async () => {
     if (!projectId) {
@@ -24,18 +22,8 @@ export function useBoard(projectId?: string) {
 
     try {
       setLoading(true);
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const token = session?.access_token;
 
-      const response = await apiFetch(`/api/projects/${projectId}/boards`, {
-        credentials: "include",
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          "Content-Type": "application/json",
-        },
-      });
+      const response = await apiFetch(`/api/projects/${projectId}/boards`);
 
       if (response.ok) {
         const data = await response.json();
@@ -75,7 +63,7 @@ export function useBoard(projectId?: string) {
     } finally {
       setLoading(false);
     }
-  }, [projectId, supabase]);
+  }, [projectId]);
 
   useEffect(() => {
     if (projectId) {

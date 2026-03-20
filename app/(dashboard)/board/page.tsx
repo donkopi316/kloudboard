@@ -23,13 +23,14 @@ import { BoardSelector } from "@/components/board/board-selector";
 import { useAuth } from "@/hooks/use-auth";
 import { useProject } from "@/hooks/use-project";
 import { useBoard } from "@/hooks/use-board";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import type { PermissionKey } from "@/lib/permissions/types";
 import { PageAccessDenied } from "@/components/page-access-denied";
 import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
 import { useInvalidateKanban } from "@/hooks/use-kanban-data";
+import { useProjectTeam } from "@/hooks/use-project-team";
 
 const KanbanBoard = dynamic(
   () => import("@/components/videos/kanban-board").then((m) => ({ default: m.KanbanBoard })),
@@ -79,7 +80,7 @@ const BoardDashboard = dynamic(
 function BoardPageContent() {
   const { user, loading: authLoading } = useAuth();
   const { projectId, loading: projectLoading } = useProject();
-  const { can, loading: permissionsLoading, tier, boardAccessMode, guestLabelIds } = useProjectPermissions(projectId || null);
+  const { can, loading: permissionsLoading, tier, boardAccessMode, guestLabelIds } = useProjectPermissionsContext();
   const { boardId, setBoard, boards, currentBoard, loading: boardLoading, refreshBoards, showDashboard, clearBoard } = useBoard(projectId);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [createModalStatus, setCreateModalStatus] = useState<string | undefined>();
@@ -97,7 +98,15 @@ function BoardPageContent() {
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
   const [initialVideoForModal, setInitialVideoForModal] = useState<Record<string, unknown> | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [projectMembers, setProjectMembers] = useState<{ user_id: string; email: string; full_name?: string; avatar_url?: string }[]>([]);
+  const projectTeamQuery = useProjectTeam(projectId);
+  const projectMembers = projectTeamQuery.data ?? [];
+  // SaveAsTemplateModal expects `full_name?: string` (not `string | null`), so normalize null -> undefined.
+  const templateMembers = projectMembers.map((m) => ({
+    user_id: m.user_id,
+    email: m.email,
+    full_name: m.full_name ?? undefined,
+    avatar_url: m.avatar_url ?? undefined,
+  }));
   const kanbanRef = useRef<KanbanBoardHandle>(null);
   const { toast } = useToast();
   const router = useRouter();
@@ -110,28 +119,6 @@ function BoardPageContent() {
   useEffect(() => {
     setRefreshKey(prev => prev + 1);
   }, [projectId, boardId]);
-
-  useEffect(() => {
-    if (!projectId) return;
-    async function fetchMembers() {
-      try {
-        const res = await apiFetch(`/api/projects/${projectId}/team`);
-        if (res.ok) {
-          const data = await res.json();
-          const members = (data.members || []).map((m: any) => ({
-            user_id: m.user_id || m.id,
-            email: m.email ?? "",
-            full_name: m.full_name || m.name,
-            avatar_url: m.avatar_url,
-          }));
-          setProjectMembers(members);
-        }
-      } catch {
-        // silent
-      }
-    }
-    fetchMembers();
-  }, [projectId]);
 
   useEffect(() => {
     const videoId = searchParams.get("video");
@@ -530,7 +517,7 @@ function BoardPageContent() {
           projectId={projectId}
           board={currentBoard}
           onSuccess={() => { }}
-          members={projectMembers}
+          members={templateMembers}
         />
       )}
 

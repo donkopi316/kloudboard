@@ -36,7 +36,7 @@ import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api-client";
 import { useToast } from "@/hooks/use-toast";
 import { DriveUploadShell } from "@/components/drive/drive-upload-shell";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 
 export default function DrivePage() {
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
@@ -67,7 +67,7 @@ export default function DrivePage() {
   const currentProjectId = projectId || getProjectId();
   const { completedCount, isUploading } = useProjectUploads(currentProjectId);
   const { recentFiles, addRecent } = useDriveRecentFiles(currentProjectId);
-  const { can } = useProjectPermissions(currentProjectId);
+  const { can } = useProjectPermissionsContext();
   const canUpload = !!currentProjectId && can("drive_upload_files");
   const canCreateFolder = !!currentProjectId && can("drive_create_folders");
 

@@ -9,14 +9,14 @@ import { BoardSelector } from "@/components/board/board-selector";
 import { useAuth } from "@/hooks/use-auth";
 import { useProject } from "@/hooks/use-project";
 import { useBoard } from "@/hooks/use-board";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { PageAccessDenied } from "@/components/page-access-denied";
 import { TrackingView } from "@/components/board-tracking/tracking-view";
 
 function TrackingPageContent() {
   const { user, loading: authLoading } = useAuth();
   const { projectId, loading: projectLoading } = useProject();
-  const { can, loading: permissionsLoading } = useProjectPermissions(projectId || null);
+  const { can, loading: permissionsLoading } = useProjectPermissionsContext();
   const { boardId, setBoard, boards, currentBoard, loading: boardLoading } = useBoard(projectId);
 
   const loading = authLoading || projectLoading || boardLoading;

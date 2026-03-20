@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Loader2, Plus, Edit2, Trash2, Download, ExternalLink } from "lucide-react";
@@ -49,7 +49,7 @@ export default function IncomePage() {
   const router = useRouter();
   const supabase = createClient();
   const { toast } = useToast();
-  const { permissions, loading: permissionsLoading } = useProjectPermissions(currentProjectId);
+  const { permissions, loading: permissionsLoading } = useProjectPermissionsContext();
   const { user: authUser } = useAuth();
 
   useEffect(() => {

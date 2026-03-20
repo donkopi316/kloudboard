@@ -38,7 +38,7 @@ import {
   getCachedDriveFiles,
   setCachedDriveFiles,
 } from "@/lib/drive/cache";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { DriveContentSkeleton } from "@/components/skeletons/drive-skeleton";
 
 export interface DrivePageClientProps {
@@ -315,7 +315,7 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
   );
   const { completedCount, isUploading } = useProjectUploads(currentProjectId);
   const { recentFiles, addRecent } = useDriveRecentFiles(currentProjectId);
-  const { can } = useProjectPermissions(currentProjectId);
+  const { can } = useProjectPermissionsContext();
   const canShareFiles = !!currentProjectId && can("drive_share_files");
   const canUpload = !!currentProjectId && can("drive_upload_files");
   const canCreateFolder = !!currentProjectId && can("drive_create_folders");

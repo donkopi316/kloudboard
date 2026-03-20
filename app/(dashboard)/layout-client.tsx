@@ -4,7 +4,7 @@ import { useEffect, useState, createContext, useContext, useRef } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, usePathname } from "next/navigation";
 import { DashboardLayout } from "@/components/dashboard-layout";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { BetaGate } from "@/components/auth/beta-gate";
 import { usePresence } from "@/hooks/use-presence";
 import { apiFetch } from "@/lib/api-client";
@@ -111,9 +111,7 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
   const router = useRouter();
   const pathname = usePathname();
   const isLoadingRef = useRef(false);
-  const { tier, loading: permissionsLoading } = useProjectPermissions(
-    currentProjectId || null,
-  );
+  const { tier, loading: permissionsLoading } = useProjectPermissionsContext();
   const isFreelancerTier = (tier as unknown as string) === "freelancer";
   const projectsQuery = useProjectsQuery(user?.id ?? null, initialProjects ?? null);
 

@@ -14,7 +14,7 @@ import { ManageColumnsModal } from "@/components/board/manage-columns-modal";
 import { useAuth } from "@/hooks/use-auth";
 import { useProject } from "@/hooks/use-project";
 import { useBoard } from "@/hooks/use-board";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { useToast } from "@/hooks/use-toast";
 import { createClient } from "@/lib/supabase/client";
 import { apiFetch } from "@/lib/api-client";
@@ -25,7 +25,7 @@ export default function BoardPage() {
   const { user, loading: authLoading } = useAuth();
   const { projectId, loading: projectLoading } = useProject();
   const { boardId, loading: boardSelectionLoading } = useBoard(projectId ?? undefined);
-  const { can, loading: permissionsLoading } = useProjectPermissions(projectId ?? null);
+  const { can, loading: permissionsLoading } = useProjectPermissionsContext();
   const { toast } = useToast();
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [detailModalOpen, setDetailModalOpen] = useState(false);

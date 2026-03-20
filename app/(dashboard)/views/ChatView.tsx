@@ -10,7 +10,7 @@ import {
   PageNavbar,
   PageContentFullHeight,
 } from "@/components/page-layout";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import type { PermissionKey } from "@/lib/permissions/types";
 import { Lock, MessageSquare, FolderPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -41,7 +41,7 @@ export default function ChatPage() {
   const supabase = createClient();
   const { user: authUser, loading: authLoading } = useAuth();
 
-  const { can, channelPermissions, loading: permLoading } = useProjectPermissions(projectId);
+  const { can, channelPermissions, loading: permLoading } = useProjectPermissionsContext();
   const loadedProjectIdRef = useRef<string | null>(null);
 
   const loadData = useCallback(async () => {

@@ -53,18 +53,18 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
     const isOwner = project.user_id === user.id;
     if (isOwner) {
-      return NextResponse.json({ isOwner: true, permissions: null });
+      return NextResponse.json({ isOwner: true, permissions: null, role_tier: "owner", role: "owner" });
     }
 
     const { data: member, error: memberError } = await service
       .from("project_members")
-      .select("permissions")
+      .select("permissions, role_tier, role")
       .eq("project_id", projectId)
       .eq("user_id", user.id)
       .maybeSingle();
 
     if (memberError || !member) {
-      return NextResponse.json({ isOwner: false, permissions: null });
+      return NextResponse.json({ isOwner: false, permissions: null, role_tier: null, role: null });
     }
 
     const permissions =
@@ -72,7 +72,12 @@ export async function GET(request: NextRequest, context: RouteContext) {
         ? member.permissions
         : null;
 
-    return NextResponse.json({ isOwner: false, permissions });
+    return NextResponse.json({
+      isOwner: false,
+      permissions,
+      role_tier: member.role_tier ?? null,
+      role: member.role ?? null,
+    });
   } catch (err) {
     console.error("member-permissions GET:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

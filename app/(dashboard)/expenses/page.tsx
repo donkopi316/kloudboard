@@ -6,7 +6,8 @@ import { useEffect, useState, useMemo, useCallback } from "react";
 import NextDynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
+import { useProjectContext } from "@/contexts/project-context";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -121,7 +122,7 @@ function formatIntervalLabel(interval: string): string {
 }
 
 export default function ExpensesPage() {
-  const [currentProjectId, setCurrentProjectId] = useState<string>("");
+  const { projectId: currentProjectId } = useProjectContext();
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -146,7 +147,7 @@ export default function ExpensesPage() {
   const router = useRouter();
   const supabase = createClient();
   const { toast } = useToast();
-  const { permissions, loading: permissionsLoading } = useProjectPermissions(currentProjectId);
+  const { permissions, loading: permissionsLoading } = useProjectPermissionsContext();
   const { user: authUser } = useAuth();
 
   useEffect(() => {
@@ -178,25 +179,13 @@ export default function ExpensesPage() {
     async function init() {
       if (!authUser) { router.push("/login"); return; }
 
-      const savedProjectId = localStorage.getItem("selectedProjectId");
-      if (savedProjectId) {
-        setCurrentProjectId(savedProjectId);
-        await loadExpenses(savedProjectId);
+      if (currentProjectId) {
+        await loadExpenses(currentProjectId);
       }
       setLoading(false);
     }
     init();
-  }, [authUser, router, loadExpenses]);
-
-  useEffect(() => {
-    const handleProjectChange = async (event: Event) => {
-      const newProjectId = (event as CustomEvent<string>).detail;
-      setCurrentProjectId(newProjectId);
-      await loadExpenses(newProjectId);
-    };
-    window.addEventListener("projectChange", handleProjectChange);
-    return () => window.removeEventListener("projectChange", handleProjectChange);
-  }, [loadExpenses]);
+  }, [authUser, router, loadExpenses, currentProjectId]);
 
   useEffect(() => {
     const handleEconomyDataChanged = () => {

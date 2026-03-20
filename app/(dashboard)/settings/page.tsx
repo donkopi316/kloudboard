@@ -7,7 +7,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
+import { useProjectContext } from "@/contexts/project-context";
 import { SettingsLayout } from "@/components/settings/settings-layout";
 import { SettingsSkeleton } from "@/components/skeletons/settings-skeleton";
 import { GeneralSection } from "@/components/settings/general-section";
@@ -33,11 +34,12 @@ function SettingsPageContent() {
   const searchParams = useSearchParams();
   const section = searchParams.get("section") || "general";
   const { user: authUser, loading: authLoading } = useAuth();
-  const { permissions, loading: permissionsLoading, can, isOwner } = useProjectPermissions(currentProject?.id || "");
+  const { projectId: ctxProjectId } = useProjectContext();
+  const { permissions, loading: permissionsLoading, can, isOwner } = useProjectPermissionsContext();
 
   const loadProjectData = useCallback(async () => {
-    const savedProjectId = localStorage.getItem("selectedProjectId");
-    if (!savedProjectId) {
+    const projectIdToLoad = ctxProjectId;
+    if (!projectIdToLoad) {
       router.push("/dashboard");
       return;
     }
@@ -45,14 +47,14 @@ function SettingsPageContent() {
     const { data } = await supabase
       .from("projects")
       .select("*")
-      .eq("id", savedProjectId)
+      .eq("id", projectIdToLoad)
       .single();
 
     if (data) {
       setCurrentProject(data);
     }
     setLoading(false);
-  }, [router, supabase]);
+  }, [router, supabase, ctxProjectId]);
 
   useEffect(() => {
     async function init() {
@@ -74,10 +76,9 @@ function SettingsPageContent() {
   }, [authUser, authLoading, router, loadProjectData]);
 
   useEffect(() => {
-    const handleProjectChange = () => loadProjectData();
-    window.addEventListener("projectChange", handleProjectChange);
-    return () => window.removeEventListener("projectChange", handleProjectChange);
-  }, [loadProjectData]);
+    hasLoadedRef.current = false;
+    loadProjectData();
+  }, [ctxProjectId]);
 
   if (!currentProject && !loading) {
     return null;

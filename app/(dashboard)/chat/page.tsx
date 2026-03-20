@@ -10,12 +10,13 @@ import {
   PageNavbar,
   PageContentFullHeight,
 } from "@/components/page-layout";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import type { PermissionKey } from "@/lib/permissions/types";
 import { PageAccessDenied } from "@/components/page-access-denied";
 import { MessageSquare, FolderPlus, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/auth-context";
+import { useProjectContext } from "@/contexts/project-context";
 import { getCurrentUserId } from "@/lib/utils";
 import { apiFetch } from "@/lib/api-client";
 
@@ -30,19 +31,14 @@ interface TeamMember {
 }
 
 export default function ChatPage() {
-  const [projectId, setProjectId] = useState<string>(() => {
-    if (typeof window !== "undefined") {
-      return localStorage.getItem("selectedProjectId") || "";
-    }
-    return "";
-  });
+  const { projectId } = useProjectContext();
   const [isOwner, setIsOwner] = useState(false);
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
   const supabase = createClient();
   const { user: authUser, loading: authLoading } = useAuth();
-  const { can, loading: permLoading, dmAccessMode, dmAllowedMemberIds } = useProjectPermissions(projectId);
+  const { can, loading: permLoading, dmAccessMode, dmAllowedMemberIds } = useProjectPermissionsContext();
 
   const noChatAccess = !permLoading && !can("page_chat");
 
@@ -150,29 +146,13 @@ export default function ChatPage() {
       return;
     }
 
-    const savedProjectId = localStorage.getItem("selectedProjectId");
-    if (!savedProjectId) {
+    if (!projectId) {
       setLoading(false);
       return;
     }
 
-    setProjectId(savedProjectId);
-    loadProjectData(savedProjectId).finally(() => setLoading(false));
-  }, [authUser, authLoading, loadProjectData, router]);
-
-  useEffect(() => {
-    const handleProjectChange = (event: Event) => {
-      const customEvent = event as CustomEvent<string>;
-      const newProjectId = customEvent.detail;
-      setProjectId(newProjectId);
-      loadProjectData(newProjectId);
-    };
-
-    window.addEventListener("projectChange", handleProjectChange);
-    return () => {
-      window.removeEventListener("projectChange", handleProjectChange);
-    };
-  }, [loadProjectData]);
+    loadProjectData(projectId).finally(() => setLoading(false));
+  }, [authUser, authLoading, loadProjectData, router, projectId]);
 
   if (authLoading || loading || permLoading) {
     return <ChatSkeleton />;

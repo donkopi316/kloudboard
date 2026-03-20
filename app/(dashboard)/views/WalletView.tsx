@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { useEconomyData } from "@/hooks/use-economy-data";
 import { Loader2, FolderPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,7 @@ export default function WalletPage() {
 
   const router = useRouter();
   const supabase = createClient();
-  const { can, loading: permissionsLoading } = useProjectPermissions(currentProjectId);
+  const { can, loading: permissionsLoading } = useProjectPermissionsContext();
 
   const {
     wallet,

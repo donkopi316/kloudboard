@@ -6,7 +6,8 @@ import { useEffect, useState, useMemo, useCallback } from "react";
 import NextDynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
+import { useProjectContext } from "@/contexts/project-context";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -127,7 +128,7 @@ function formatIntervalLabel(interval: string): string {
 }
 
 export default function IncomePage() {
-  const [currentProjectId, setCurrentProjectId] = useState<string>("");
+  const { projectId: currentProjectId } = useProjectContext();
   const [income, setIncome] = useState<Income[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -157,7 +158,7 @@ export default function IncomePage() {
   const router = useRouter();
   const supabase = createClient();
   const { toast } = useToast();
-  const { permissions, loading: permissionsLoading } = useProjectPermissions(currentProjectId);
+  const { permissions, loading: permissionsLoading } = useProjectPermissionsContext();
   const { user: authUser } = useAuth();
 
   useEffect(() => {
@@ -208,25 +209,13 @@ export default function IncomePage() {
     async function init() {
       if (!authUser) { router.push("/login"); return; }
 
-      const savedProjectId = localStorage.getItem("selectedProjectId");
-      if (savedProjectId) {
-        setCurrentProjectId(savedProjectId);
-        await loadIncome(savedProjectId);
+      if (currentProjectId) {
+        await loadIncome(currentProjectId);
       }
       setLoading(false);
     }
     init();
-  }, [authUser, router, loadIncome]);
-
-  useEffect(() => {
-    const handleProjectChange = async (event: Event) => {
-      const newProjectId = (event as CustomEvent<string>).detail;
-      setCurrentProjectId(newProjectId);
-      await loadIncome(newProjectId);
-    };
-    window.addEventListener("projectChange", handleProjectChange);
-    return () => window.removeEventListener("projectChange", handleProjectChange);
-  }, [loadIncome]);
+  }, [authUser, router, loadIncome, currentProjectId]);
 
   // Expand recurring items into virtual occurrences
   const expandedIncome = useMemo(() => expandRecurring(income), [income]);

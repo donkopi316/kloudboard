@@ -4,6 +4,19 @@ import {
   TeamCounts,
   getStorageWarningLevel,
 } from "@/lib/storage";
+import { apiFetch } from "@/lib/api-client";
+
+const DEFAULT_QUOTA: StorageQuota = {
+  limit: 10 * 1024 * 1024 * 1024,
+  used: 0,
+  remaining: 10 * 1024 * 1024 * 1024,
+  percentUsed: 0,
+  isBlocked: false,
+  breakdown: { fromOwner: 10 * 1024 * 1024 * 1024, fromMembers: 0, fromExtraPacks: 0 },
+  extraPacks: 0,
+};
+
+const DEFAULT_TEAM_COUNTS: TeamCounts = { owners: 1, members: 0, guests: 0 };
 
 interface UseStorageQuotaResult {
   quota: StorageQuota | null;
@@ -33,41 +46,12 @@ export function useStorageQuota(
       setLoading(true);
       setError(null);
 
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000/api';
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      const response = await fetch(`${baseUrl}/projects/${projectId}/storage`, {
-        credentials: "include",
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          'Content-Type': 'application/json',
-        },
-      });
+      const response = await apiFetch(`/api/projects/${projectId}/storage`);
 
       if (!response.ok) {
         if (response.status === 404) {
-          const defaultLimit = 10 * 1024 * 1024 * 1024;
-          setQuota({
-            limit: defaultLimit,
-            used: 0,
-            remaining: defaultLimit,
-            percentUsed: 0,
-            isBlocked: false,
-            breakdown: {
-              fromOwner: defaultLimit,
-              fromMembers: 0,
-              fromExtraPacks: 0,
-            },
-            extraPacks: 0,
-          });
-          setTeamCounts({
-            owners: 1,
-            members: 0,
-            guests: 0,
-          });
+          setQuota(DEFAULT_QUOTA);
+          setTeamCounts(DEFAULT_TEAM_COUNTS);
           setLoading(false);
           return;
         }
@@ -78,25 +62,8 @@ export function useStorageQuota(
       setQuota(data.quota);
       setTeamCounts(data.teamCounts);
     } catch (err) {
-      const defaultLimit = 10 * 1024 * 1024 * 1024;
-      setQuota({
-        limit: defaultLimit,
-        used: 0,
-        remaining: defaultLimit,
-        percentUsed: 0,
-        isBlocked: false,
-        breakdown: {
-          fromOwner: defaultLimit,
-          fromMembers: 0,
-          fromExtraPacks: 0,
-        },
-        extraPacks: 0,
-      });
-      setTeamCounts({
-        owners: 1,
-        members: 0,
-        guests: 0,
-      });
+      setQuota(DEFAULT_QUOTA);
+      setTeamCounts(DEFAULT_TEAM_COUNTS);
     } finally {
       setLoading(false);
     }

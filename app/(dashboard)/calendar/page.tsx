@@ -20,7 +20,8 @@ import { DayView } from "@/components/calendar/views/day-view";
 import { isSameDay, parseISO, format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth-context";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
+import { useProjectContext } from "@/contexts/project-context";
 import { apiFetch } from "@/lib/api-client";
 import { PageAccessDenied } from "@/components/page-access-denied";
 import type { PermissionKey } from "@/lib/permissions/types";
@@ -62,7 +63,8 @@ function CalendarPageContent() {
     events,
   } = useCalendar();
 
-  const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
+  const { projectId: ctxProjectId } = useProjectContext();
+  const currentProjectId = ctxProjectId || null;
   const [eventDialogOpen, setEventDialogOpen] = useState(false);
   const [detailsDialogOpen, setDetailsDialogOpen] = useState(false);
   const [eventDetailDialogOpen, setEventDetailDialogOpen] = useState(false);
@@ -91,7 +93,7 @@ function CalendarPageContent() {
   const { toast } = useToast();
   const router = useRouter();
   const { user: authUser } = useAuth();
-  const { can, loading: permissionsLoading } = useProjectPermissions(currentProjectId);
+  const { can, loading: permissionsLoading } = useProjectPermissionsContext();
   // Only fetch when Economy is accessible (sidebar) AND user has can_view_economy (backend check)
   const canViewEconomy = can("page_economy") && can("economy_view_overview");
   const canCreateCalendarEvents = can("calendar_create_events");
@@ -337,26 +339,7 @@ function CalendarPageContent() {
     }
   };
 
-  useEffect(() => {
-    const applySavedProject = () => {
-      const savedProjectId = localStorage.getItem("selectedProjectId");
-      if (savedProjectId) {
-        setCurrentProjectId(savedProjectId);
-      }
-    };
-    applySavedProject();
-    const t = setTimeout(applySavedProject, 200);
-
-    const handleProjectChange = (e: CustomEvent) => {
-      setCurrentProjectId(e.detail);
-    };
-
-    window.addEventListener("projectChange" as any, handleProjectChange);
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener("projectChange" as any, handleProjectChange);
-    };
-  }, []);
+  // projectId is now provided by ProjectContext from the layout
 
   useEffect(() => {
     if (!currentProjectId) return;

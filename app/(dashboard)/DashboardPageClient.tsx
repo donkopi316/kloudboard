@@ -2,7 +2,7 @@
 
 import { useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { DashboardTabs } from "@/components/dashboard/dashboard-tabs";
 import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
 import type { PermissionKey } from "@/lib/permissions/types";
@@ -16,6 +16,7 @@ import {
   StatsCardsSkeleton,
   PlatformsTableSkeleton,
 } from "@/components/skeletons/dashboard-skeleton";
+import { useProjectContext } from "@/contexts/project-context";
 
 interface DashboardPageClientProps {
   initialProjectId?: string | null;
@@ -27,34 +28,12 @@ export default function DashboardPageClient({
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [currentProjectId, setCurrentProjectId] = useState<string | null>(
-    () => {
-      if (typeof window !== "undefined") {
-        return (
-          localStorage.getItem("selectedProjectId") || initialProjectId || null
-        );
-      }
-      return initialProjectId ?? null;
-    },
-  );
+  const { projectId: currentProjectId } = useProjectContext();
   const [showOnboardingSuccess] = useState(
     () => searchParams.get("onboardingComplete") === "1",
   );
   const { can, loading: permissionsLoading } =
-    useProjectPermissions(currentProjectId);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    setCurrentProjectId(
-      localStorage.getItem("selectedProjectId") || initialProjectId || null,
-    );
-    const onProjectChange = (e: Event) => {
-      const customEvent = e as CustomEvent<string>;
-      setCurrentProjectId(customEvent.detail ?? null);
-    };
-    window.addEventListener("projectChange", onProjectChange);
-    return () => window.removeEventListener("projectChange", onProjectChange);
-  }, [initialProjectId]);
+    useProjectPermissionsContext();
 
   // Clear onboardingComplete from URL after landing; signal sidebar to show "Bank Information Connected"
   useEffect(() => {

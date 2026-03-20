@@ -35,7 +35,7 @@ import {
 import { BoardIcon } from "@/components/icons/board-icon";
 import { cn } from "@/lib/utils";
 import { getDisplayName, getUserInitials } from "@/lib/utils/user";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import type { PermissionKey } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/client";
 import { tokenCall } from "@/lib/axios";
@@ -180,7 +180,7 @@ export function DashboardSidebar({
   const router = useRouter();
   const supabase = createClient();
   const { user, logout } = useAuth();
-  const { can, loading: permissionsLoading, isOwner } = useProjectPermissions(currentProjectId ?? null);
+  const { can, loading: permissionsLoading, isOwner } = useProjectPermissionsContext();
   const { data: notificationPreferences } = useNotificationPreferences(userId);
 
   useEffect(() => {

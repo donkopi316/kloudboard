@@ -28,7 +28,7 @@ import { KloudIcon } from "@/components/icons/kloud-icon";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDistanceToNow } from "date-fns";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import type { PermissionKey } from "@/lib/permissions";
 
 export interface GlobalSearchModalProps {
@@ -101,7 +101,7 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
   const CACHE_MS = 30_000; // reuse data if modal reopened within 30s
   const router = useRouter();
   const pathname = usePathname();
-  const { can, loading: permissionsLoading } = useProjectPermissions(currentProjectId ?? null);
+  const { can, loading: permissionsLoading } = useProjectPermissionsContext();
 
   // Match sidebar: item is inactive when user lacks the required permission for the current project
   const hasAccessToPage = useCallback(

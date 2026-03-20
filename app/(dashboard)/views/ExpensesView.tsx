@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Loader2, Plus, Edit2, Trash2, Download, ExternalLink } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { ExpenseModal } from "@/components/expense-modal";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { User } from "@supabase/supabase-js";
 import { useAuth } from "@/contexts/auth-context";
 interface Expense {
@@ -47,7 +47,7 @@ export default function ExpensesPage() {
   const router = useRouter();
   const supabase = createClient();
   const { toast } = useToast();
-  const { permissions, loading: permissionsLoading } = useProjectPermissions(currentProjectId);
+  const { permissions, loading: permissionsLoading } = useProjectPermissionsContext();
   const { user: authUser } = useAuth();
 
   useEffect(() => {

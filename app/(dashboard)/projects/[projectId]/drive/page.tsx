@@ -49,7 +49,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api-client";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { PageAccessDenied } from "@/components/page-access-denied";
 import type { PermissionKey } from "@/lib/permissions/types";
 import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
@@ -66,7 +66,7 @@ export default function ProjectDrivePage() {
   const searchParams = useSearchParams();
   const projectId = params.projectId as string;
   const { toast } = useToast();
-  const { can, tier, loading: permissionsLoading } = useProjectPermissions(projectId);
+  const { can, tier, loading: permissionsLoading } = useProjectPermissionsContext();
   const isGuest = tier === "guest";
   const canAccessDrive =
     can("page_drive") && (can("drive_view_files") || can("drive_upload_files"));

@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { SettingsLayout } from "@/components/settings/settings-layout";
 import { SettingsSkeleton } from "@/components/skeletons/settings-skeleton";
 import { GeneralSection } from "@/components/settings/general-section";
@@ -24,7 +24,7 @@ export default function SettingsPage() {
   const searchParams = useSearchParams();
   const section = searchParams.get("section") || "general";
   const { user: authUser, loading: authLoading } = useAuth();
-  const { permissions, loading: permissionsLoading, can, isOwner } = useProjectPermissions(currentProject?.id || "");
+  const { permissions, loading: permissionsLoading, can, isOwner } = useProjectPermissionsContext();
 
   const loadProjectData = useCallback(async () => {
     const savedProjectId = localStorage.getItem("selectedProjectId");
