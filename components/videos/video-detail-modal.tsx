@@ -1009,6 +1009,17 @@ export function VideoDetailModal({
                       dueDate={video.due_date}
                       currentStatus={video.status}
                       onUpdate={handleVideoUpdated}
+                      onChecklistCreated={(item) => {
+                        setVideo((prev) =>
+                          prev
+                            ? {
+                              ...prev,
+                              checklist_items: [...(prev.checklist_items || []), item],
+                            }
+                            : null
+                        );
+                        setActivityRefreshKey((k) => k + 1);
+                      }}
                       can={can}
                       initialAssignedLabels={video.labels as any[] | null}
                       initialAssignees={video.assignees as any[] | null}

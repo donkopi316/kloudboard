@@ -52,6 +52,12 @@ interface VideoMetadataSectionProps {
   /** Current video status (e.g. "todo") so new checklist items appear in the current stage. */
   currentStatus?: string;
   onUpdate: () => void;
+  /**
+   * Lightweight callback for checklist header creation.
+   * Receives the server-returned item so the parent can optimistically update
+   * without a full board refresh or video re-fetch.
+   */
+  onChecklistCreated?: (item: any) => void;
   /** Permission check; when not provided, all sections are shown. */
   can?: (permission: string) => boolean;
   /** Optional pre-fetched data to avoid duplicate requests on first load. */
@@ -67,6 +73,7 @@ export function VideoMetadataSection({
   dueDate,
   currentStatus,
   onUpdate,
+  onChecklistCreated,
   can = () => true,
   initialAssignedLabels,
   initialAssignees,
@@ -586,9 +593,15 @@ export function VideoMetadataSection({
       });
 
       if (response.ok) {
+        const data = await response.json().catch(() => null);
+        const createdItem = data?.item || data?.checklist_item;
         setChecklistTitle("Checklist");
         setIsChecklistPopoverOpen(false);
-        onUpdate();
+        if (onChecklistCreated && createdItem) {
+          onChecklistCreated(createdItem);
+        } else {
+          onUpdate();
+        }
         toast({ title: "Checklist created" });
       } else {
         toast({ title: "Failed to create checklist", variant: "destructive" });

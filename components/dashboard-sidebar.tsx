@@ -265,10 +265,10 @@ export function DashboardSidebar({
     };
   }, [currentProjectId, userId, supabase, fetchCatchUpCount]);
 
-  // Eagerly prefetch the most common dashboard routes once on mount in the background
+  // Eagerly prefetch the most common dashboard routes and their heavy component
+  // chunks once on mount in the background so first navigation feels instant.
   useEffect(() => {
     if (!hasMounted) return;
-    // Prefetch key routes so first navigation feels instant
     const routesToPrefetch = [
       "/dashboard",
       "/chat",
@@ -280,6 +280,18 @@ export function DashboardSidebar({
     routesToPrefetch.forEach((path) => {
       router.prefetch(path);
     });
+
+    // Also preload the JS chunks for view components (separate from route prefetch).
+    // Use requestIdleCallback so this doesn't compete with the current page's rendering.
+    const preloadChunks = () => {
+      const viewKeys = ["board", "chat", "economy", "calendar"];
+      viewKeys.forEach((key) => preloadDashboardView(key));
+    };
+    if (typeof requestIdleCallback === "function") {
+      requestIdleCallback(preloadChunks, { timeout: 4000 });
+    } else {
+      setTimeout(preloadChunks, 2000);
+    }
   }, [hasMounted, router, currentProjectId]);
 
   const handleLogout = () => {
