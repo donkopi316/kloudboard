@@ -73,6 +73,7 @@ export function VideoMetadataSection({
   initialTeamMembers,
 }: VideoMetadataSectionProps) {
   const [labels, setLabels] = useState<VideoLabel[] | null>(null);
+  const [isLabelsPopoverOpen, setIsLabelsPopoverOpen] = useState(false);
   const [assignedLabels, setAssignedLabels] = useState<any[] | null>(initialAssignedLabels ?? null);
   const [assignees, setAssignees] = useState<VideoAssignee[] | null>(initialAssignees ?? null);
   const [teamMembers, setTeamMembers] = useState<any[] | null>(initialTeamMembers ?? null);
@@ -90,7 +91,8 @@ export function VideoMetadataSection({
   const [memberActionUserId, setMemberActionUserId] = useState<string | null>(null);
   const { toast } = useToast();
 
-  const isLoading = labels === null || assignedLabels === null || assignees === null || teamMembers === null;
+  // Labels list is only needed inside the Labels popover; don't block the modal on it.
+  const isLoading = assignedLabels === null || assignees === null || teamMembers === null;
 
   useEffect(() => {
     fetchAllData();
@@ -117,9 +119,7 @@ export function VideoMetadataSection({
   const fetchAllData = async () => {
     const tasks: Promise<void>[] = [];
 
-    if (!labels) {
-      tasks.push(fetchLabels());
-    }
+    if (isLabelsPopoverOpen && labels === null) tasks.push(fetchLabels());
     if (!initialAssignedLabels) {
       tasks.push(fetchAssignedLabels());
     }
@@ -134,6 +134,14 @@ export function VideoMetadataSection({
       await Promise.all(tasks);
     }
   };
+
+  useEffect(() => {
+    // Lazy-load labels when opening the Labels popover.
+    if (!isLabelsPopoverOpen) return;
+    if (labels !== null) return;
+    void fetchLabels();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLabelsPopoverOpen]);
 
   const fetchLabels = async () => {
     try {
@@ -592,36 +600,12 @@ export function VideoMetadataSection({
     }
   };
 
-  if (isLoading) {
-    return (
-      <div className="mb-4 space-y-3">
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="h-8 w-20 rounded-md bg-gray-300 animate-pulse" />
-          <div className="h-8 w-20 rounded-md bg-gray-300 animate-pulse" />
-          <div className="h-8 w-24 rounded-md bg-gray-300 animate-pulse" />
-          <div className="h-8 w-24 rounded-md bg-gray-300 animate-pulse" />
-        </div>
-
-        <div className="flex gap-2">
-          <div className="h-7 w-32 rounded-full bg-gray-200 animate-pulse" />
-          <div className="h-7 w-24 rounded-full bg-gray-200 animate-pulse" />
-        </div>
-
-        <div className="flex gap-2">
-          <div className="h-6 w-16 rounded-md bg-gray-200 animate-pulse" />
-          <div className="h-6 w-20 rounded-md bg-gray-200 animate-pulse" />
-          <div className="h-6 w-14 rounded-md bg-gray-200 animate-pulse" />
-        </div>
-      </div>
-    );
-  }
-
   return (
     <>
       { }
       <div className="flex items-center gap-2 flex-wrap mb-4">
         { }
-        <Popover>
+        <Popover open={isLabelsPopoverOpen} onOpenChange={setIsLabelsPopoverOpen}>
           <PopoverTrigger asChild>
             <Button
               variant="outline"
@@ -634,7 +618,8 @@ export function VideoMetadataSection({
           </PopoverTrigger>
           <PopoverContent className="w-72 p-0 rounded-xl border border-[#E4E7EB] shadow-lg overflow-hidden bg-white" align="start">
             <div className="p-2 space-y-0.5 max-h-52 overflow-y-auto">
-              {labels.map((label) => {
+              {labels ? (
+                labels.map((label) => {
                 const isAssigned = (Array.isArray(assignedLabels) ? assignedLabels : []).some((al: { id?: string; label_id?: string }) => (al.id ?? al.label_id) === label.id);
                 const isPending = pendingLabelId === label.id;
                 const rowBusy = isPending || updatingLabelId === label.id;
@@ -735,7 +720,12 @@ export function VideoMetadataSection({
                     </Popover>
                   </div>
                 );
-              })}
+                })
+              ) : (
+                <div className="py-6 flex items-center justify-center">
+                  <Loader2 className="h-4 w-4 animate-spin text-gray-400" />
+                </div>
+              )}
             </div>
             <div className="p-2 border-t border-[#E4E7EB] space-y-2">
               <div className="flex flex-wrap gap-1 px-0.5">

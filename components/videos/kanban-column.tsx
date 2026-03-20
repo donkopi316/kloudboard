@@ -5,7 +5,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { KanbanStage } from "@/lib/types/video.types";
 import { SortableVideoCard } from "./VideoCard";
-import { Circle, Plus, MoreHorizontal, Pencil, Check, Trash2, GripVertical } from "lucide-react";
+import { Plus, MoreHorizontal, Pencil, Check, Trash2, GripVertical } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -100,6 +100,20 @@ function GhostCard({ video }: { video: Video }) {
   );
 }
 
+const DEFAULT_STAGE_COLOR = "#6b7280";
+
+function StageColorDot({ color }: { color: string }) {
+  const bg = color?.trim() || DEFAULT_STAGE_COLOR;
+  return (
+    <div
+      className="h-2.5 w-2.5 rounded-full shrink-0 ring-1 ring-black/10"
+      style={{ backgroundColor: bg }}
+      title="Column color"
+      aria-hidden
+    />
+  );
+}
+
 function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, onAddItem, onRename, onDelete, onVideoStatusChange, onVideoComplete, onVideoDelete, isDragging, activeVideo, isHighlighted, canManageStages }: KanbanColumnProps) {
   const {
     attributes,
@@ -162,7 +176,7 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
         <div className="flex flex-col w-[340px] rounded-xl px-2.5 py-2.5 bg-blue-50/60 ring-2 ring-blue-400 ring-inset">
           {/* Header */}
           <div className="flex items-center gap-1.5 mb-2.5">
-            <Circle className="h-[14px] w-[14px] text-blue-400 flex-shrink-0 stroke-[2]" />
+            <StageColorDot color={stage.color} />
             <span className="text-[13px] font-medium text-blue-600">
               {stage.name}
             </span>
@@ -221,7 +235,7 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
               <GripVertical className="h-3.5 w-3.5" />
             </button>
           )}
-          <Circle className="h-[14px] w-[14px] text-gray-400 flex-shrink-0 stroke-[2]" />
+          <StageColorDot color={stage.color} />
 
           {isEditing ? (
             <div className="flex items-center gap-1">

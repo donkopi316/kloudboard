@@ -13,6 +13,7 @@ import { PageLayout, PageNavbar, PageToolbar, PageContentNoScroll } from "@/comp
 import { ManageColumnsModal } from "@/components/board/manage-columns-modal";
 import { useAuth } from "@/hooks/use-auth";
 import { useProject } from "@/hooks/use-project";
+import { useBoard } from "@/hooks/use-board";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { useToast } from "@/hooks/use-toast";
 import { createClient } from "@/lib/supabase/client";
@@ -23,6 +24,7 @@ import type { KanbanStage } from "@/lib/types/video.types";
 export default function BoardPage() {
   const { user, loading: authLoading } = useAuth();
   const { projectId, loading: projectLoading } = useProject();
+  const { boardId, loading: boardSelectionLoading } = useBoard(projectId ?? undefined);
   const { can, loading: permissionsLoading } = useProjectPermissions(projectId ?? null);
   const { toast } = useToast();
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -49,8 +51,12 @@ export default function BoardPage() {
   useEffect(() => {
     if (!projectId) return;
     let cancelled = false;
+    const stagesPath =
+      boardId && boardId.trim().length > 0
+        ? `/api/projects/${projectId}/stages?board_id=${encodeURIComponent(boardId)}`
+        : `/api/projects/${projectId}/stages`;
     Promise.all([
-      apiFetch(`/api/projects/${projectId}/stages`, { credentials: "include" }).then((r) => (r.ok ? r.json() : { stages: [] })),
+      apiFetch(stagesPath, { credentials: "include" }).then((r) => (r.ok ? r.json() : { stages: [] })),
       apiFetch(`/api/projects/${projectId}/team`, { credentials: "include" }).then((r) => (r.ok ? r.json() : { members: [] })),
     ]).then(([stagesData, teamData]) => {
       if (cancelled) return;
@@ -59,7 +65,7 @@ export default function BoardPage() {
       setBoardTeamMembers(teamData.members ?? []);
     });
     return () => { cancelled = true; };
-  }, [projectId, refreshKey]);
+  }, [projectId, refreshKey, boardId]);
 
   useEffect(() => {
     const videoId = searchParams.get("video");
@@ -88,14 +94,21 @@ export default function BoardPage() {
   const refreshStagesOnly = useCallback(async () => {
     if (!projectId) return;
     try {
-      const r = await apiFetch(`/api/projects/${projectId}/stages`, { credentials: "include" });
+      const stagesPath =
+        boardId && boardId.trim().length > 0
+          ? `/api/projects/${projectId}/stages?board_id=${encodeURIComponent(boardId)}`
+          : `/api/projects/${projectId}/stages`;
+      const r = await apiFetch(stagesPath, { credentials: "include" });
       const data = await (r.ok ? r.json() : { stages: [] });
       console.log("[BoardView] Refreshed stages:", data.stages);
       setBoardStages(data.stages ?? []);
+      // Kanban cards depend on `stage.name` via `videos.status`. Force a full
+      // kanban refresh so cards are refetched with the migrated status values.
+      setRefreshKey((prev) => prev + 1);
     } catch {
       // ignore
     }
-  }, [projectId]);
+  }, [projectId, boardId]);
 
   const handleTemplateClick = (stageName: string, template: { name: string; description?: string }) => {
     if (!projectId) return;
@@ -229,7 +242,7 @@ export default function BoardPage() {
                 variant="outline"
                 size="sm"
                 onClick={() => setManageColumnsOpen(true)}
-                className="bg-white !rounded-[5px]"
+                className="bg-white rounded-[5px]!"
               >
                 <Layout className="h-4 w-4 mr-2" />
                 Manage Columns
@@ -239,7 +252,7 @@ export default function BoardPage() {
               variant="outline"
               size="sm"
               onClick={handleManageTemplates}
-              className="bg-white !rounded-[5px]"
+              className="bg-white rounded-[5px]!"
             >
               <Settings className="h-4 w-4 mr-2" />
               Templates
@@ -249,7 +262,7 @@ export default function BoardPage() {
             <Button
               onClick={handleCreateVideo}
               size="sm"
-              className="bg-[#2463eb] text-white hover:bg-[#4a7cf5] !rounded-[5px]"
+              className="bg-[#2463eb] text-white hover:bg-[#4a7cf5] rounded-[5px]!"
             >
               <Plus className="h-4 w-4 mr-2" />
               New Item
@@ -266,6 +279,7 @@ export default function BoardPage() {
             <KanbanBoard
               key={refreshKey}
               projectId={projectId}
+              boardId={boardId || undefined}
               refreshTrigger={refreshKey}
               initialStages={boardStages.length > 0 ? boardStages : undefined}
               onCreateVideo={handleCreateVideo}
@@ -297,6 +311,7 @@ export default function BoardPage() {
           }}
           videoId={selectedVideoId}
           projectId={projectId}
+          boardId={boardId || undefined}
           onSuccess={handleSuccess}
           initialStages={boardStages}
           initialTeamMembers={boardTeamMembers}

@@ -57,29 +57,60 @@ export function VideoCommentsTab({
   const [newComment, setNewComment] = useState("");
   const [editingComment, setEditingComment] = useState<VideoComment | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [loading, setLoading] = useState(!initialComments && !initialActivity);
+  const [loading, setLoading] = useState(false);
   const { toast } = useToast();
 
+  // Keep local tab state in sync when switching cards.
   useEffect(() => {
-    // On first load, if we have initial data from /details, use it and skip refetch.
-    if (activityRefreshKey === 0) {
-      const needsComments = !initialComments;
-      const needsActivity = !initialActivity;
-      if (!needsComments && !needsActivity) {
-        setLoading(false);
+    setComments(initialComments ?? []);
+  }, [videoId, initialComments]);
+
+  useEffect(() => {
+    setLogs(initialActivity ?? []);
+  }, [videoId, initialActivity]);
+
+  useEffect(() => {
+    const refreshRequested = activityRefreshKey !== undefined && activityRefreshKey !== 0;
+    const commentsMissing = initialComments === undefined;
+    const activityMissing = initialActivity === undefined;
+
+    // Lazy rule: only fetch comments when the tab is "chat".
+    const shouldFetchComments = mode === "chat" && (commentsMissing || refreshRequested);
+    // Activity logs can be refreshed whenever `activityRefreshKey` changes.
+    const shouldFetchLogs = activityMissing || refreshRequested;
+
+    if (!shouldFetchComments && !shouldFetchLogs) {
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      if (mode === "activity") {
+        if (shouldFetchLogs && !cancelled) {
+          setLoading(true);
+          await fetchLogs();
+          if (!cancelled) setLoading(false);
+        }
         return;
       }
-    }
-    fetchData();
-  }, [projectId, videoId, activityRefreshKey, initialComments, initialActivity]);
 
-  const fetchData = async () => {
-    setLoading(true);
-    await fetchComments();
-    setLoading(false);
-    // Load activity in background so comments show immediately
-    fetchLogs();
-  };
+      // mode === "chat"
+      if (shouldFetchComments && !cancelled) {
+        setLoading(true);
+        await fetchComments();
+        if (!cancelled) setLoading(false);
+      }
+      // Load logs in background (no UI skeleton for chat mode).
+      if (shouldFetchLogs && !cancelled) {
+        fetchLogs();
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, videoId, mode, activityRefreshKey, initialComments, initialActivity]);
 
   const fetchComments = async () => {
     try {
@@ -331,19 +362,7 @@ export function VideoCommentsTab({
 
     return (
       <div className="space-y-3 max-h-[400px] overflow-y-auto pr-1">
-        {loading ? (
-          <div className="space-y-3">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="flex gap-2">
-                <div className="h-5 w-5 rounded-full bg-gray-200/60 animate-pulse shrink-0" />
-                <div className="flex-1 space-y-1.5">
-                  <div className="h-3 w-3/4 rounded bg-gray-200/60 animate-pulse" />
-                  <div className="h-2.5 w-1/4 rounded bg-gray-200/60 animate-pulse" />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : activityItems.length === 0 ? (
+        {activityItems.length === 0 ? (
           <p className="text-[12px] text-gray-400 text-center py-8">
             No activity yet
           </p>

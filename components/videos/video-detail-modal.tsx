@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api-client";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -8,14 +9,27 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Circle, Check, X, MessageSquare, ChevronDown, Plus, Users, MoreHorizontal, Trash2, CheckCircle2, Loader2, Pencil } from "lucide-react";
+import { KANBAN_QUERY_KEY, type KanbanData } from "@/hooks/use-kanban-data";
+import { Check, X, ChevronDown, Plus, Users, MoreHorizontal, Trash2, CheckCircle2, Loader2, Pencil } from "lucide-react";
 import { VideoWithDetails, VideoChecklistItem, VideoFinancial, KanbanStage } from "@/lib/types/video.types";
+
+function uniqueKanbanStagesById(stages: KanbanStage[]): KanbanStage[] {
+  const seen = new Set<string>();
+  const out: KanbanStage[] = [];
+  for (const s of stages) {
+    const id = s?.id;
+    if (typeof id !== "string" || id.length === 0) continue;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push(s);
+  }
+  return out;
+}
 import { VideoCommentsTab } from "./video-comments-tab";
 import { VideoAttachmentsTab } from "./video-attachments-tab";
 import { VideoMetadataSection } from "./video-metadata-section";
 import { VideoCompletionModal } from "./video-completion-modal";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { SimpleTooltip } from "@/components/ui/tooltip";
 
 interface VideoDetailModalProps {
   open: boolean;
@@ -34,6 +48,8 @@ interface VideoDetailModalProps {
    * so we don't refetch the same resources when opening the modal.
    */
   initialStages?: KanbanStage[];
+  /** When set, stage list is loaded for this board only (avoids duplicate column names across boards). */
+  boardId?: string | null;
   initialTeamMembers?: any[];
 }
 
@@ -49,6 +65,7 @@ export function VideoDetailModal({
   can,
   onOpenInBoard,
   initialStages,
+  boardId,
   initialTeamMembers,
 }: VideoDetailModalProps) {
   const [video, setVideo] = useState<VideoWithDetails | null>(null);
@@ -75,6 +92,8 @@ export function VideoDetailModal({
   const [editingTitleValue, setEditingTitleValue] = useState("");
   const titleInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const fetchSeqRef = useRef(0);
 
   useEffect(() => {
     if (open && videoId) {
@@ -84,9 +103,29 @@ export function VideoDetailModal({
         setStages([]);
         setTeamMembers([]);
       } else {
+        // Dismiss the "modal waiting for video" skeleton immediately.
+        // We still fetch the real payload in `fetchVideo()`; this is just to keep UI responsive.
+        const stubStatus =
+          (initialStages && initialStages.length > 0 ? initialStages[0]?.name : null) || "default";
+        setVideo({
+          id: videoId,
+          project_id: projectId,
+          board_id: boardId ?? undefined,
+          title: "",
+          description: "",
+          status: stubStatus,
+          custom_fields: {},
+          is_archived: false,
+          due_date: undefined,
+          order_index: 0,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        } as any);
+        setDescription("");
+
         fetchVideo();
         if (initialStages && initialStages.length > 0) {
-          setStages(initialStages);
+          setStages(uniqueKanbanStagesById(initialStages));
         } else {
           fetchStages();
         }
@@ -97,19 +136,53 @@ export function VideoDetailModal({
         }
       }
     }
-  }, [open, videoId, projectId, previewMode, previewVariant, initialStages, initialTeamMembers]);
+
+    // Invalidate any in-flight fetches when the modal closes / switches cards.
+    return () => {
+      fetchSeqRef.current += 1;
+    };
+  }, [open, videoId, projectId, previewMode, previewVariant, initialStages, boardId, initialTeamMembers]);
 
   const fetchVideo = async () => {
     if (!videoId) return;
 
     try {
-      const response = await apiFetch(
-        `/api/projects/${projectId}/videos/${videoId}/details`,
+      const seq = ++fetchSeqRef.current;
+
+      // 1) Fast payload: render the modal immediately.
+      const fastResponse = await apiFetch(
+        // Request a fast/lean payload first so the modal renders immediately.
+        `/api/projects/${projectId}/videos/${videoId}/details?fast=1`,
       );
-      if (response.ok) {
-        const data = await response.json();
-        setVideo(data.video);
-        setDescription(data.video.description || "");
+
+      if (fastResponse.ok) {
+        const fastData = await fastResponse.json();
+        const fastVideo = fastData.video as VideoWithDetails | undefined | null;
+        if (seq === fetchSeqRef.current) {
+          setVideo(fastVideo ?? null);
+          setDescription(fastVideo?.description || "");
+        }
+
+        // Keep the kanban list in sync with label changes (labels might be missing in fast payload).
+        if (fastVideo?.id) {
+          const kanbanKey = boardId
+            ? ([KANBAN_QUERY_KEY, projectId, boardId] as const)
+            : ([KANBAN_QUERY_KEY, projectId] as const);
+
+          queryClient.setQueryData<KanbanData>(kanbanKey, (old) => {
+            if (!old) return old;
+            const apply = (arr: any[]) =>
+              (arr || []).map((v) =>
+                v?.id === fastVideo.id ? { ...v, labels: fastVideo.labels || [] } : v,
+              );
+
+            return {
+              ...old,
+              videos: apply(old.videos as any[]),
+              archivedVideos: apply(old.archivedVideos as any[]),
+            };
+          });
+        }
       }
     } catch (error) {
       console.error("Error fetching video:", error);
@@ -156,10 +229,14 @@ export function VideoDetailModal({
 
   const fetchStages = async () => {
     try {
-      const response = await apiFetch(`/api/projects/${projectId}/stages`);
+      const qs =
+        boardId && String(boardId).trim().length > 0
+          ? `?board_id=${encodeURIComponent(String(boardId).trim())}`
+          : "";
+      const response = await apiFetch(`/api/projects/${projectId}/stages${qs}`);
       if (response.ok) {
         const data = await response.json();
-        setStages(data.stages || []);
+        setStages(uniqueKanbanStagesById(data.stages || []));
       }
     } catch (error) {
       console.error("Error fetching stages:", error);
@@ -631,27 +708,8 @@ export function VideoDetailModal({
   const completedItems = currentStageTaskItems.filter((i) => i.is_completed).length;
   const totalItems = currentStageTaskItems.length;
 
-  const [showStatusDropdown, setShowStatusDropdown] = useState(false);
   const [activeRightTab, setActiveRightTab] = useState<"activity" | "chat">("activity");
   const [activityRefreshKey, setActivityRefreshKey] = useState(0);
-  const statusDropdownRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (statusDropdownRef.current && !statusDropdownRef.current.contains(event.target as Node)) {
-        setShowStatusDropdown(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  const handleStatusSelect = (stageName: string) => {
-    if (stageName !== video?.status) {
-      handleStatusChange(stageName);
-    }
-    setShowStatusDropdown(false);
-  };
 
   const hasChecklist = currentStageItems.length > 0;
   const hasAttachments = video?.attachments && video.attachments.length > 0;
@@ -738,36 +796,55 @@ export function VideoDetailModal({
             <div className="px-6 pt-5 pb-4 border-b border-gray-100">
               <div className="flex items-center gap-3">
                 {/* Status pill */}
-                <div className="relative shrink-0" ref={statusDropdownRef}>
-                  <button
-                    onClick={() => setShowStatusDropdown(!showStatusDropdown)}
-                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border shadow-sm transition-all ${video.completed_at
-                      ? "border-green-200 bg-green-50 hover:bg-green-100"
-                      : "border-gray-200 bg-white hover:bg-gray-50"
-                      }`}
-                  >
-                    {video.completed_at && (
-                      <CheckCircle2 className="h-3.5 w-3.5 text-green-600 fill-green-100" />
-                    )}
-                    <span className={`text-[12px] font-medium ${video.completed_at ? "text-green-700" : "text-gray-700"}`}>{video.status}</span>
-                    <ChevronDown className={`h-3.5 w-3.5 ${video.completed_at ? "text-green-400" : "text-gray-400"}`} />
-                  </button>
-
-                  {showStatusDropdown && stages.length > 0 && (
-                    <div className="absolute top-10 left-0 z-50 bg-white border border-gray-200 rounded-lg shadow-xl py-1.5 min-w-[180px]">
-                      {stages.map((stage) => (
+                <div className="relative shrink-0">
+                  {stages.length > 0 ? (
+                    <DropdownMenu modal={false}>
+                      <DropdownMenuTrigger asChild>
                         <button
-                          key={stage.id}
-                          onClick={() => handleStatusSelect(stage.name)}
-                          className={`w-full px-3 py-2 text-left text-[13px] hover:bg-gray-50 flex items-center gap-2.5 transition-colors ${video.status === stage.name ? 'bg-gray-50' : ''
+                          type="button"
+                          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border shadow-sm transition-all ${video.completed_at
+                            ? "border-green-200 bg-green-50 hover:bg-green-100"
+                            : "border-gray-200 bg-white hover:bg-gray-50"
                             }`}
                         >
-                          <span className="text-gray-700 flex-1">{stage.name}</span>
-                          {video.status === stage.name && (
-                            <Check className="h-4 w-4 text-blue-500" />
+                          {video.completed_at && (
+                            <CheckCircle2 className="h-3.5 w-3.5 text-green-600 fill-green-100" />
                           )}
+                          <span className={`text-[12px] font-medium ${video.completed_at ? "text-green-700" : "text-gray-700"}`}>{video.status}</span>
+                          <ChevronDown className={`h-3.5 w-3.5 ${video.completed_at ? "text-green-400" : "text-gray-400"}`} />
                         </button>
-                      ))}
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start" side="bottom" className="min-w-[180px]">
+                        {stages.map((stage) => (
+                          <DropdownMenuItem
+                            key={stage.id}
+                            disabled={video.status === stage.name}
+                            className="text-[13px] gap-2.5"
+                            onSelect={() => {
+                              if (video.status !== stage.name) {
+                                handleStatusChange(stage.name);
+                              }
+                            }}
+                          >
+                            <span className="text-gray-700 flex-1">{stage.name}</span>
+                            {video.status === stage.name && (
+                              <Check className="h-4 w-4 text-blue-500 shrink-0" />
+                            )}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  ) : (
+                    <div
+                      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border shadow-sm ${video.completed_at
+                        ? "border-green-200 bg-green-50"
+                        : "border-gray-200 bg-white"
+                        }`}
+                    >
+                      {video.completed_at && (
+                        <CheckCircle2 className="h-3.5 w-3.5 text-green-600 fill-green-100" />
+                      )}
+                      <span className={`text-[12px] font-medium ${video.completed_at ? "text-green-700" : "text-gray-700"}`}>{video.status}</span>
                     </div>
                   )}
                 </div>

@@ -167,7 +167,7 @@ function BoardPageContent() {
   };
   const handleManageTemplates = () => router.push("/templates");
   const handleSuccess = () => {
-    if (projectId) invalidateKanban(projectId);
+    if (projectId) invalidateKanban(projectId, boardId);
   };
   const handleCreateBoard = () => setCreateBoardModalOpen(true);
   const handleEditBoard = () => setEditBoardModalOpen(true);
@@ -462,6 +462,7 @@ function BoardPageContent() {
           onOpenChange={setDetailModalOpen}
           videoId={selectedVideoId}
           projectId={projectId ?? ""}
+          boardId={boardId || undefined}
           onSuccess={handleSuccess}
           previewMode={previewMode}
           previewVariant={previewVariant}

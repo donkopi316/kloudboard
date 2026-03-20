@@ -621,15 +621,9 @@ export function VideoAttachmentsTab({
     }
   };
 
-  if (loading) {
-    return (
-      <div className="grid grid-cols-3 gap-3">
-        {[1, 2, 3].map((i) => (
-          <div key={i} className="h-36 bg-gray-100 rounded-xl animate-pulse" />
-        ))}
-      </div>
-    );
-  }
+  // Do not block the UI while attachments are loading.
+  // We render the empty/dropzone state immediately; once the request completes,
+  // this component updates with real attachments (if any).
 
   return (
     <>

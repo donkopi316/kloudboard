@@ -1,12 +1,18 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Circle, Calendar, Check, Loader2, Paperclip, ArrowRight, Trash2, CheckCircle2, ExternalLink, MoreHorizontal, Play } from "lucide-react";
 import { format } from "date-fns";
 import { SimpleTooltip } from "@/components/ui/tooltip";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { apiFetch } from "@/lib/api-client";
 import { getAttachmentImageUrl, setAttachmentImageUrl } from "@/lib/attachment-image-cache";
 
@@ -126,7 +132,6 @@ export const VideoCard = React.memo(function VideoCard({
     return null;
   }
 
-  const [showStatusDropdown, setShowStatusDropdown] = useState(false);
   const [thumbnailObjectUrl, setThumbnailObjectUrl] = useState<string | null>(null);
   const [, setThumbnailLoadFailed] = useState(false);
   const [videoLoadFailed, setVideoLoadFailed] = useState(false);
@@ -138,13 +143,14 @@ export const VideoCard = React.memo(function VideoCard({
   const [attachmentsFetchAttempted, setAttachmentsFetchAttempted] = useState(false);
   const [showVideoControls, setShowVideoControls] = useState(false);
   const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
-  const statusContainerRef = useRef<HTMLDivElement>(null);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
 
   // Context menu state
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const [showMoveSubmenu, setShowMoveSubmenu] = useState(false);
   const contextMenuRef = useRef<HTMLDivElement>(null);
+  /** Ignore card open briefly after status change so Radix/menu close does not "click through" to the card. */
+  const suppressCardOpenUntilRef = useRef(0);
 
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
@@ -193,12 +199,15 @@ export const VideoCard = React.memo(function VideoCard({
   } : { total: 0, completed: 0 };
   const checklistComplete = checklistStats.completed === checklistStats.total && checklistStats.total > 0;
 
-  const attachmentsFromProps = video.attachments || [];
-  const attachments = attachmentsFromProps.length > 0 ? attachmentsFromProps : fetchedAttachments;
+  // Preserve "known empty" attachments coming from the board payload.
+  // Only fetch lazily when the modal/board payload does not include `attachments`.
+  const hasKnownAttachments = Array.isArray(video.attachments);
+  const attachmentsFromProps = hasKnownAttachments ? video.attachments : undefined;
+  const attachments = hasKnownAttachments ? (attachmentsFromProps || []) : fetchedAttachments;
   const shouldFetchAttachments =
     projectId &&
     video.id &&
-    attachmentsFromProps.length === 0 &&
+    !hasKnownAttachments &&
     !isFetchingAttachments &&
     fetchedAttachments.length === 0 &&
     !attachmentsFetchAttempted;
@@ -358,18 +367,6 @@ export const VideoCard = React.memo(function VideoCard({
     return () => { cancelled = true; };
   }, [projectId, video.id, hasImages, firstAttachmentId]);
 
-  const handleStatusClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setShowStatusDropdown(!showStatusDropdown);
-  };
-
-  const handleStatusSelect = (stageName: string) => {
-    if (onStatusChange && stageName !== video.status) {
-      onStatusChange(stageName);
-    }
-    setShowStatusDropdown(false);
-  };
-
   // Resolve the image URL for a given attachment
   const getImageSrc = useCallback(
     (attachment: { id: string; file_url: string }, index: number) => {
@@ -405,7 +402,11 @@ export const VideoCard = React.memo(function VideoCard({
           : "shadow-sm hover:shadow-md hover:bg-gray-50/50 border-gray-100 hover:border-gray-200"
         }
       `}
-      onClick={onClick}
+      onClick={(e) => {
+        if (Date.now() < suppressCardOpenUntilRef.current) return;
+        if ((e.target as HTMLElement).closest("[data-sortable-no-drag]")) return;
+        onClick();
+      }}
       onContextMenu={handleContextMenu}
     >
       {/* Cover image — shown inline when attachments exist */}
@@ -495,54 +496,64 @@ export const VideoCard = React.memo(function VideoCard({
       <div className="px-3 py-2.5 flex flex-col flex-1">
         {/* Main row: status + title + labels + assignees + complete */}
         <div className="flex items-center gap-2 min-w-0">
-          <div
-            className="relative shrink-0"
-            ref={statusContainerRef}
-            tabIndex={-1}
-            onBlur={(e) => {
-              if (
-                statusContainerRef.current &&
-                e.relatedTarget instanceof Node &&
-                statusContainerRef.current.contains(e.relatedTarget)
-              ) {
-                return;
-              }
-              setShowStatusDropdown(false);
-            }}
-          >
-            <SimpleTooltip content="Change status" side="top">
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleStatusClick(e);
-                }}
-                className={`rounded-full hover:bg-blue-50 p-0.5 -m-0.5 transition-colors group/status ${checklistComplete ? 'text-blue-500' : 'text-gray-300 hover:text-blue-500'
-                  }`}
-              >
-                <Circle className="h-[14px] w-[14px] stroke-[2] group-hover/status:hidden" />
-                <Check className="h-[14px] w-[14px] stroke-[2.5] hidden group-hover/status:block" />
-              </button>
-            </SimpleTooltip>
-
-            {showStatusDropdown && stages.length > 0 && (
-              <div className="absolute top-6 left-0 z-50 bg-white border border-gray-100 rounded-xl shadow-lg py-1.5 min-w-[140px]">
-                {stages.map((stage) => (
-                  <button
-                    key={stage.id}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleStatusSelect(stage.name);
-                    }}
-                    className="w-full px-3 py-2 text-left text-[12px] text-gray-700 hover:bg-gray-50 flex items-center gap-2 transition-colors"
-                  >
-                    <Circle className={`h-3 w-3 stroke-[2] ${video.status === stage.name ? 'text-gray-700' : 'text-gray-300'}`} />
-                    <span>{stage.name}</span>
-                    {video.status === stage.name && (
-                      <Check className="h-3 w-3 ml-auto text-gray-500" />
-                    )}
-                  </button>
-                ))}
-              </div>
+          <div className="relative shrink-0" data-sortable-no-drag>
+            {stages.length > 0 && onStatusChange ? (
+              <DropdownMenu modal>
+                <SimpleTooltip content="Change status" side="top">
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className={`rounded-full hover:bg-blue-50 p-0.5 -m-0.5 transition-colors group/status ${checklistComplete ? 'text-blue-500' : 'text-gray-300 hover:text-blue-500'
+                        }`}
+                    >
+                      <Circle className="h-[14px] w-[14px] stroke-[2] group-hover/status:hidden" />
+                      <Check className="h-[14px] w-[14px] stroke-[2.5] hidden group-hover/status:block" />
+                    </button>
+                  </DropdownMenuTrigger>
+                </SimpleTooltip>
+                <DropdownMenuContent
+                  align="start"
+                  side="bottom"
+                  sideOffset={4}
+                  className="min-w-[140px]"
+                  onCloseAutoFocus={(e) => e.preventDefault()}
+                >
+                  {stages.map((stage) => (
+                    <DropdownMenuItem
+                      key={stage.id}
+                      disabled={video.status === stage.name}
+                      className="text-[12px] gap-2"
+                      onSelect={() => {
+                        if (video.status !== stage.name) {
+                          suppressCardOpenUntilRef.current = Date.now() + 400;
+                          onStatusChange(stage.name);
+                        }
+                      }}
+                    >
+                      <Circle className={`h-3 w-3 stroke-[2] ${video.status === stage.name ? 'text-gray-700' : 'text-gray-300'}`} />
+                      <span>{stage.name}</span>
+                      {video.status === stage.name && (
+                        <Check className="h-3 w-3 ml-auto text-gray-500" />
+                      )}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <SimpleTooltip content="Change status" side="top">
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => e.stopPropagation()}
+                  className={`rounded-full hover:bg-blue-50 p-0.5 -m-0.5 transition-colors group/status ${checklistComplete ? 'text-blue-500' : 'text-gray-300 hover:text-blue-500'
+                    }`}
+                >
+                  <Circle className="h-[14px] w-[14px] stroke-[2] group-hover/status:hidden" />
+                  <Check className="h-[14px] w-[14px] stroke-[2.5] hidden group-hover/status:block" />
+                </button>
+              </SimpleTooltip>
             )}
           </div>
 
@@ -603,6 +614,8 @@ export const VideoCard = React.memo(function VideoCard({
           )}
 
           <button
+            type="button"
+            data-sortable-no-drag
             onClick={(e) => {
               e.stopPropagation();
               const rect = e.currentTarget.getBoundingClientRect();
@@ -700,6 +713,7 @@ export const VideoCard = React.memo(function VideoCard({
                       onClick={(e) => {
                         e.stopPropagation();
                         if (video.status !== stage.name) {
+                          suppressCardOpenUntilRef.current = Date.now() + 400;
                           onStatusChange(stage.name);
                           setContextMenu(null);
                         }
@@ -779,6 +793,24 @@ export function SortableVideoCard({ video, onClick, stages, onStatusChange, onCo
     isDragging,
   } = useSortable({ id: video.id });
 
+  const mergedListeners = useMemo(() => {
+    if (!listeners) return undefined;
+    const original = (listeners as { onPointerDown?: (e: React.PointerEvent) => void })
+      .onPointerDown;
+    if (!original) return listeners;
+    return {
+      ...listeners,
+      onPointerDown: (e: React.PointerEvent) => {
+        if (
+          (e.target as HTMLElement | null)?.closest?.("[data-sortable-no-drag]")
+        ) {
+          return;
+        }
+        original(e);
+      },
+    };
+  }, [listeners]);
+
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -819,7 +851,7 @@ export function SortableVideoCard({ video, onClick, stages, onStatusChange, onCo
       innerRef={setRefs}
       style={style}
       attributes={attributes}
-      listeners={listeners}
+      listeners={mergedListeners}
     />
   );
 }

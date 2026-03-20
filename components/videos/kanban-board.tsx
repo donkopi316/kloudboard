@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useImperativeHandle, forwardRef, useRef, useMemo } from "react";
+import { useState, useEffect, useImperativeHandle, forwardRef, useRef, useMemo, useCallback } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api-client";
 import {
@@ -43,11 +44,16 @@ import {
   ChevronRight,
   ChevronLeft,
   Layout,
-  Circle,
   Plus,
+  Loader2,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { useKanbanData, useInvalidateKanban } from "@/hooks/use-kanban-data";
+import {
+  useKanbanData,
+  useInvalidateKanban,
+  KANBAN_QUERY_KEY,
+  type KanbanData,
+} from "@/hooks/use-kanban-data";
 import { KanbanSkeleton } from "@/components/skeletons/kanban-skeleton";
 import { BoardSetupWizard } from "@/components/board/board-setup-wizard";
 import { cn } from "@/lib/utils";
@@ -276,13 +282,64 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   const [showArchive, setShowArchive] = useState(false);
   const [archiveSearch, setArchiveSearch] = useState("");
   const [showCelebration, setShowCelebration] = useState(false);
+  const [addingColumn, setAddingColumn] = useState(false);
   const { toast } = useToast();
+  const queryClient = useQueryClient();
 
   const invalidateKanban = useInvalidateKanban();
   const kanbanQuery = useKanbanData(projectId, {
     enabled: !previewMode,
     boardId,
   });
+
+  const kanbanQueryKey = useMemo(
+    () =>
+      boardId
+        ? ([KANBAN_QUERY_KEY, projectId, boardId] as const)
+        : ([KANBAN_QUERY_KEY, projectId] as const),
+    [projectId, boardId],
+  );
+
+  const patchKanbanVideoStatusInCache = useCallback(
+    (videoId: string, newStatus: string) => {
+      if (previewMode) return;
+      queryClient.setQueryData<KanbanData>(kanbanQueryKey, (old) => {
+        if (!old) return old;
+        return {
+          ...old,
+          videos: old.videos.map((v) =>
+            v.id === videoId ? { ...v, status: newStatus } : v,
+          ),
+        };
+      });
+    },
+    [previewMode, queryClient, kanbanQueryKey],
+  );
+
+  const replaceKanbanVideosInCache = useCallback(
+    (nextVideos: Video[]) => {
+      if (previewMode) return;
+      queryClient.setQueryData<KanbanData>(kanbanQueryKey, (old) => {
+        if (!old) return old;
+        return { ...old, videos: nextVideos as KanbanData["videos"] };
+      });
+    },
+    [previewMode, queryClient, kanbanQueryKey],
+  );
+
+  const appendStageToKanbanCache = useCallback(
+    (stage: KanbanStage) => {
+      if (previewMode) return;
+      queryClient.setQueryData<KanbanData>(kanbanQueryKey, (old) => {
+        if (!old) return old;
+        const next = [...old.stages, stage].sort(
+          (a, b) => a.order_index - b.order_index,
+        );
+        return { ...old, stages: next };
+      });
+    },
+    [previewMode, queryClient, kanbanQueryKey],
+  );
 
   useEffect(() => {
     if (previewMode) return;
@@ -291,14 +348,14 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       const detail = (event as CustomEvent).detail as
         | undefined
         | {
-            projectId?: string;
-            parentId?: string;
-            videoId?: string;
-            storagePath?: string;
-            fileName?: string;
-            fileSize?: number;
-            lastModified?: number;
-          };
+          projectId?: string;
+          parentId?: string;
+          videoId?: string;
+          storagePath?: string;
+          fileName?: string;
+          fileSize?: number;
+          lastModified?: number;
+        };
 
       if (!detail) return;
       if (!detail.projectId || detail.projectId !== projectId) return;
@@ -365,8 +422,9 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     archivedVideos;
 
   const createColumnInstantly = async () => {
-    if (previewMode) return;
+    if (previewMode || addingColumn) return;
 
+    setAddingColumn(true);
     try {
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
@@ -403,7 +461,10 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
             created_at: created.created_at ?? new Date().toISOString(),
             updated_at: created.updated_at ?? new Date().toISOString(),
           };
-          setStages((prev) => [...prev, newStage].sort((a, b) => a.order_index - b.order_index));
+          appendStageToKanbanCache(newStage);
+          setStages((prev) =>
+            [...prev, newStage].sort((a, b) => a.order_index - b.order_index),
+          );
         } else {
           invalidateKanban(projectId);
         }
@@ -421,14 +482,16 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         description: "Failed to create column",
         variant: "destructive",
       });
+    } finally {
+      setAddingColumn(false);
     }
   };
 
   const handleVideoStatusChange = async (videoId: string, newStatus: string) => {
-    // Update local state immediately
     setVideos((prev) =>
-      prev.map((v) => (v.id === videoId ? { ...v, status: newStatus } : v))
+      prev.map((v) => (v.id === videoId ? { ...v, status: newStatus } : v)),
     );
+    patchKanbanVideoStatusInCache(videoId, newStatus);
 
     if (previewMode) return;
 
@@ -449,20 +512,40 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
 
       if (!res.ok) {
         console.error("Error updating video status");
-        invalidateKanban(projectId);
+        invalidateKanban(projectId, boardId);
       }
     } catch (error) {
       console.error("Error updating video status:", error);
-      invalidateKanban(projectId);
+      invalidateKanban(projectId, boardId);
     }
   };
 
   const renameColumn = async (stageId: string, newName: string) => {
     if (previewMode) return;
 
-    // Optimistically update column name immediately to avoid flicker
-    setStages((prev) =>
-      prev.map((s) => (s.id === stageId ? { ...s, name: newName } : s))
+    const oldName = stagesRef.current.find((s) => s.id === stageId)?.name;
+    if (!oldName || oldName === newName) return;
+
+    // Optimistically update stage name AND dependent card status so cards
+    // remain visible immediately after rename.
+    queryClient.setQueryData<KanbanData>(kanbanQueryKey, (old) => {
+      if (!old) return old;
+      return {
+        ...old,
+        stages: old.stages.map((s) => (s.id === stageId ? { ...s, name: newName } : s)),
+        videos: old.videos.map((v) =>
+          v.status === oldName ? { ...v, status: newName } : v,
+        ),
+        archivedVideos: old.archivedVideos.map((v) =>
+          v.status === oldName ? { ...v, status: newName } : v,
+        ),
+      };
+    });
+
+    setStages((prev) => prev.map((s) => (s.id === stageId ? { ...s, name: newName } : s)));
+    setVideos((prev) => prev.map((v) => (v.status === oldName ? { ...v, status: newName } : v)));
+    setArchivedVideos((prev) =>
+      prev.map((v) => (v.status === oldName ? { ...v, status: newName } : v)),
     );
 
     try {
@@ -488,9 +571,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
           description: error.error || "Failed to rename column",
           variant: "destructive",
         });
-        if (!previewMode) {
-          invalidateKanban(projectId);
-        }
+        invalidateKanban(projectId, boardId);
       }
     } catch (error) {
       toast({
@@ -498,9 +579,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         description: "Failed to rename column",
         variant: "destructive",
       });
-      if (!previewMode) {
-        invalidateKanban(projectId);
-      }
+      invalidateKanban(projectId, boardId);
     }
   };
 
@@ -694,6 +773,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
             result.push(...(statusMap.get(v.status) || []));
           }
         }
+        replaceKanbanVideosInCache(result);
         return result;
       });
       return;
@@ -843,9 +923,10 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     // Cross-column move - update status
     setVideos((prev) =>
       prev.map((v) =>
-        v.id === videoId ? { ...v, status: newStatus as string } : v
-      )
+        v.id === videoId ? { ...v, status: newStatus as string } : v,
+      ),
     );
+    patchKanbanVideoStatusInCache(videoId, newStatus as string);
 
     try {
       const supabase = createClient();
@@ -869,7 +950,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
           description: "Failed to move item",
           variant: "destructive",
         });
-        invalidateKanban(projectId);
+        invalidateKanban(projectId, boardId);
       }
     } catch (error) {
       console.error("Error updating video status:", error);
@@ -878,7 +959,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         description: "Failed to move item",
         variant: "destructive",
       });
-      invalidateKanban(projectId);
+      invalidateKanban(projectId, boardId);
     }
   };
 
@@ -981,7 +1062,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
               onDragEnd={handleDragEnd}
             >
               <div className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden">
-                <div className="inline-flex h-full pb-4 -ml-3">
+                <div className="inline-flex h-full pb-4 -ml-3 pr-10">
                   <SortableContext
                     items={stagesForRender.map((s) => `column::${s.id}`)}
                     strategy={horizontalListSortingStrategy}
@@ -1036,11 +1117,33 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                   {canManageStages && !previewMode && (
                     <button
                       type="button"
+                      disabled={addingColumn}
+                      aria-busy={addingColumn}
                       onClick={createColumnInstantly}
-                      className="ml-3 mr-1 h-12 flex items-center gap-2 shrink-0 px-3 py-2 rounded-xl border border-dashed border-gray-200 bg-white/70 hover:bg-gray-50 hover:border-gray-300 hover:shadow-sm transition-all text-sm text-gray-600"
+                      className={cn(
+                        "ml-3 h-12 flex items-center gap-2 shrink-0 px-3 py-2 rounded-xl border border-dashed border-gray-200 bg-white/70 hover:bg-gray-50 hover:border-gray-300 hover:shadow-sm transition-all text-sm text-gray-600",
+                        addingColumn &&
+                        "opacity-80 cursor-wait hover:bg-white/70 hover:border-gray-200 hover:shadow-none",
+                      )}
                     >
-                      <Plus className="h-4 w-4 text-gray-500" />
-                      <span className="font-medium whitespace-nowrap">Add another column</span>
+                      {addingColumn ? (
+                        <>
+                          <Loader2
+                            className="h-4 w-4 text-gray-500 animate-spin shrink-0"
+                            aria-hidden
+                          />
+                          <span className="font-medium whitespace-nowrap">
+                            Adding column…
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="h-4 w-4 text-gray-500 shrink-0" />
+                          <span className="font-medium whitespace-nowrap">
+                            Add another column
+                          </span>
+                        </>
+                      )}
                     </button>
                   )}
                 </div>
@@ -1050,7 +1153,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
               {canCompleteVideo && (
                 <div
                   className={cn(
-                    "flex flex-col shrink-0 ml-1 mb-4 transition-all duration-300 ease-in-out rounded-xl",
+                    "flex flex-col shrink-0 ml-3 mb-4 transition-all duration-300 ease-in-out rounded-xl",
                     showArchive
                       ? "w-72 bg-gray-100/80 border border-gray-200"
                       : "w-14 cursor-pointer bg-gray-100/60 hover:bg-gray-100 border border-gray-200 hover:border-gray-300 hover:shadow-sm"

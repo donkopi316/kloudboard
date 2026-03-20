@@ -857,6 +857,7 @@ export function DashboardHomeView({
           onOpenChange={(open) => { if (!open) setSelectedVideoId(null); }}
           projectId={projectId}
           videoId={selectedVideoId}
+          boardId={kanbanVideos.find((v) => v.id === selectedVideoId)?.board_id}
           onSuccess={() => { setSelectedVideoId(null); onRefresh?.(); }}
           onOpenInBoard={() => {
             const vid = selectedVideoId;
