@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState, useCallback, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
@@ -19,6 +20,7 @@ import { PageAccessDenied } from "@/components/page-access-denied";
 import { useAuth } from "@/contexts/auth-context";
 import type { PermissionKey } from "@/lib/permissions/types";
 import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
+import { fetchProjectTeam } from "@/hooks/use-project-team";
 
 function SettingsPageContent() {
   const [currentProject, setCurrentProject] = useState<any>(null);
@@ -34,6 +36,7 @@ function SettingsPageContent() {
   const { user: authUser, loading: authLoading } = useAuth();
   const { projectId: ctxProjectId } = useProjectContext();
   const { permissions, loading: permissionsLoading, can, isOwner } = useProjectPermissionsContext();
+  const queryClient = useQueryClient();
 
   const loadProjectData = useCallback(async () => {
     const projectIdToLoad = ctxProjectId;
@@ -77,6 +80,16 @@ function SettingsPageContent() {
     hasLoadedRef.current = false;
     loadProjectData();
   }, [ctxProjectId]);
+
+  // Start loading team data as soon as project is known so Billing/Members open without a second wait.
+  useEffect(() => {
+    if (!ctxProjectId) return;
+    void queryClient.prefetchQuery({
+      queryKey: ["project-team", ctxProjectId],
+      queryFn: () => fetchProjectTeam(ctxProjectId),
+      staleTime: 5 * 60 * 1000,
+    });
+  }, [ctxProjectId, queryClient]);
 
   if (!currentProject && !loading) {
     return null;

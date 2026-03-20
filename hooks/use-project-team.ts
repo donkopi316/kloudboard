@@ -29,7 +29,8 @@ interface ProjectTeamResponse {
   invitations?: unknown[];
 }
 
-async function fetchProjectTeam(
+/** Exported for prefetching (e.g. Settings) so Billing/Members share one request. */
+export async function fetchProjectTeam(
   projectId: string | null | undefined
 ): Promise<ProjectTeamResponse> {
   if (!projectId) {
