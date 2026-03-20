@@ -200,7 +200,72 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
       twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
       const dateFilter = twelveMonthsAgo.toISOString().split("T")[0];
 
-      const [incomeRes, expensesRes, incomeCatRes, expenseCatRes] =
+      const fetchSocialRevenue = async (): Promise<Income[]> => {
+        try {
+          const connRes = await apiFetch("/api/social/connections");
+          if (!connRes.ok) return [];
+          const conns: SocialConnection[] = await connRes.json();
+          const activeConns = Array.isArray(conns)
+            ? conns.filter((c) => c.is_connected)
+            : [];
+          if (activeConns.length === 0) return [];
+
+          const connIds = activeConns.map((c) => c.id);
+          const { data: statsData } = await supabase
+            .from("social_channel_stats")
+            .select("*")
+            .in("connection_id", connIds)
+            .gte("fetched_at", dateFilter);
+
+          if (!statsData || statsData.length === 0) return [];
+
+          const latestByConn = new Map<string, SocialChannelStats>();
+          (statsData as SocialChannelStats[]).forEach((stat) => {
+            const prev = latestByConn.get(stat.connection_id);
+            if (
+              !prev ||
+              new Date(stat.fetched_at) > new Date(prev.fetched_at)
+            ) {
+              latestByConn.set(stat.connection_id, stat);
+            }
+          });
+
+          const entries: Income[] = [];
+          const now = new Date();
+
+          latestByConn.forEach((stat, connId) => {
+            if (!stat.estimated_revenue || stat.estimated_revenue <= 0) return;
+            const conn = activeConns.find((c) => c.id === connId);
+            if (!conn) return;
+
+            const platformName =
+              PLATFORM_CONFIGS[conn.platform as SocialPlatform]?.name ||
+              conn.platform;
+            const monthlyAmount =
+              Math.round((stat.estimated_revenue / 12) * 100) / 100;
+
+            for (let i = 0; i < 12; i++) {
+              const d = new Date(now.getFullYear(), now.getMonth() - i, 15);
+              const monthStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+              entries.push({
+                id: `platform-${conn.platform}-${monthStr}`,
+                name: `${platformName} Revenue`,
+                amount: monthlyAmount,
+                date: `${monthStr}-15`,
+                is_recurring: false,
+                project_id: pid,
+                _platform: conn.platform,
+              });
+            }
+          });
+
+          return entries;
+        } catch {
+          return [];
+        }
+      };
+
+      const [incomeRes, expensesRes, incomeCatRes, expenseCatRes, socialIncome] =
         await Promise.all([
           supabase
             .from("income")
@@ -216,6 +281,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
             .order("date", { ascending: false }),
           supabase.from("categories").select("*").eq("type", "income"),
           supabase.from("categories").select("*").eq("type", "expense"),
+          fetchSocialRevenue(),
         ]);
 
       const income = incomeRes.data || [];
@@ -226,93 +292,14 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
       setExpenses(expenses);
       setIncomeCategories(incomeCategories);
       setExpenseCategories(expenseCategories);
+      setPlatformIncome(socialIncome);
 
-      let platformIncome: Income[] = [];
-      try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        if (session) {
-          const connRes = await apiFetch("/api/social/connections", {
-            headers: { Authorization: `Bearer ${session.access_token}` },
-          });
-          if (connRes.ok) {
-            const conns: SocialConnection[] = await connRes.json();
-            const activeConns = Array.isArray(conns)
-              ? conns.filter((c) => c.is_connected)
-              : [];
-            if (activeConns.length > 0) {
-              const connIds = activeConns.map((c) => c.id);
-              const { data: statsData } = await supabase
-                .from("social_channel_stats")
-                .select("*")
-                .in("connection_id", connIds)
-                .gte("fetched_at", dateFilter);
-
-              if (statsData && statsData.length > 0) {
-                const latestByConn = new Map<string, SocialChannelStats>();
-                (statsData as SocialChannelStats[]).forEach((stat) => {
-                  const prev = latestByConn.get(stat.connection_id);
-                  if (
-                    !prev ||
-                    new Date(stat.fetched_at) > new Date(prev.fetched_at)
-                  ) {
-                    latestByConn.set(stat.connection_id, stat);
-                  }
-                });
-
-                const entries: Income[] = [];
-                const now = new Date();
-
-                latestByConn.forEach((stat, connId) => {
-                  if (
-                    !stat.estimated_revenue ||
-                    stat.estimated_revenue <= 0
-                  )
-                    return;
-                  const conn = activeConns.find((c) => c.id === connId);
-                  if (!conn) return;
-
-                  const platformName =
-                    PLATFORM_CONFIGS[conn.platform as SocialPlatform]?.name ||
-                    conn.platform;
-                  const monthlyAmount =
-                    Math.round((stat.estimated_revenue / 12) * 100) / 100;
-
-                  for (let i = 0; i < 12; i++) {
-                    const d = new Date(
-                      now.getFullYear(),
-                      now.getMonth() - i,
-                      15
-                    );
-                    const monthStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-                    entries.push({
-                      id: `platform-${conn.platform}-${monthStr}`,
-                      name: `${platformName} Revenue`,
-                      amount: monthlyAmount,
-                      date: `${monthStr}-15`,
-                      is_recurring: false,
-                      project_id: pid,
-                      _platform: conn.platform,
-                    });
-                  }
-                });
-
-                platformIncome = entries;
-                setPlatformIncome(entries);
-              }
-            }
-          }
-        }
-      } catch (err) {
-        console.error("Error loading social revenue:", err);
-      }
       return {
         income,
         expenses,
         incomeCategories,
         expenseCategories,
-        platformIncome,
+        platformIncome: socialIncome,
       };
     },
     [supabase]
@@ -321,25 +308,9 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
   const loadPendingPayouts = useCallback(async (): Promise<PayoutEntry[]> => {
     if (!projectId) return [];
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const token = session?.access_token;
-      if (!token) {
-        setPendingPayouts([]);
-        return [];
-      }
-      const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
       const limit = maxPayoutItemsRef.current;
-      const res = await fetch(
-        `${baseUrl}/projects/${projectId}/economy/payout-lines?status=pending_approval,approved_unpaid,pending_payout,link_sent&limit=${limit}`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          credentials: "include",
-        }
+      const res = await apiFetch(
+        `/api/projects/${projectId}/economy/payout-lines?status=pending_approval,approved_unpaid,pending_payout,link_sent&limit=${limit}`,
       );
       if (!res.ok) {
         setPendingPayouts([]);
@@ -354,7 +325,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
       setPendingPayouts([]);
       return [];
     }
-  }, [projectId, supabase]);
+  }, [projectId]);
 
   const loadFreelancerHistory = useCallback(
     async (freelancerUserId: string | null | undefined, requestPayoutId: string) => {
@@ -496,17 +467,14 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
     }
     if (loadingProjectIdRef.current === projectId) return;
     loadingProjectIdRef.current = projectId;
-    loadData(projectId)
-      .then((data) =>
-        Promise.all([loadPendingPayouts(), loadWalletBalance()]).then(
-          ([pendingPayouts, walletBalance]) => ({
-            ...data,
-            pendingPayouts,
-            walletBalance,
-          })
-        )
+    Promise.all([
+      loadData(projectId),
+      loadPendingPayouts(),
+      loadWalletBalance(),
+    ])
+      .then(([data, pendingPayouts, walletBalance]) =>
+        setCachedEconomyData(cacheKey, { ...data, pendingPayouts, walletBalance })
       )
-      .then((blob) => setCachedEconomyData(cacheKey, blob))
       .finally(() => {
         loadingProjectIdRef.current = null;
         setLoading(false);

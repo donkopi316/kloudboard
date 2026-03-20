@@ -54,6 +54,7 @@ import { CalendarEvent } from "@/components/calendar/calendar-context";
 
 function CalendarPageContent() {
   const perfStartRef = useRef<number | null>(null);
+  const googleSyncDoneRef = useRef(false);
   const {
     currentDate,
     setCurrentDate,
@@ -342,36 +343,25 @@ function CalendarPageContent() {
   // projectId is now provided by ProjectContext from the layout
 
   useEffect(() => {
-    if (!currentProjectId) return;
-
-    if (filters.videos) {
-      fetchDeadlines();
-    }
-    fetchMeetings();
-    fetchCalendarEvents();
-  }, [currentProjectId, filters.videos]);
+    googleSyncDoneRef.current = false;
+  }, [currentProjectId]);
 
   useEffect(() => {
     if (!currentProjectId || permissionsLoading) return;
-
-    if (canViewEconomy) {
-      fetchEconomyData();
-    } else {
-      setSubscriptions([]);
-      setRecurringExpenses([]);
-    }
-  }, [currentProjectId, permissionsLoading, canViewEconomy, filters.expenses]);
+    fetchCalendarData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentProjectId, permissionsLoading, canViewEconomy, filters.videos, filters.expenses]);
 
   useEffect(() => {
     const onVisibilityChange = () => {
-      if (document.visibilityState === "visible" && currentProjectId) {
-        fetchMeetings();
-        fetchCalendarEvents();
+      if (document.visibilityState === "visible" && currentProjectId && !permissionsLoading) {
+        fetchCalendarData({ skipSync: true });
       }
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => document.removeEventListener("visibilitychange", onVisibilityChange);
-  }, [currentProjectId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentProjectId, permissionsLoading]);
 
   useEffect(() => {
     const combinedEvents: any[] = [];
@@ -447,30 +437,9 @@ function CalendarPageContent() {
 
   const fetchDeadlines = async () => {
     if (!currentProjectId) return;
-
-    setLoading(true);
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http:";
-      const supabase = createClient();
-
-      let token: string | undefined;
-      try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        token = session?.access_token;
-      } catch (authError) {
-        console.warn("Auth session error in fetchDeadlines:", authError);
-      }
-
-      const response = await fetch(
-        `${baseUrl}/projects/${currentProjectId}/videos`,
-        {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            "Content-Type": "application/json",
-          },
-        },
+      const response = await apiFetch(
+        `/api/projects/${currentProjectId}/videos`,
       );
       if (response.ok) {
         const { videos } = await response.json();
@@ -488,22 +457,11 @@ function CalendarPageContent() {
     } catch (error) {
       console.error("Error fetching deadlines:", error);
       toast({ title: "Failed to load deadlines", variant: "destructive" });
-    } finally {
-      setLoading(false);
     }
   };
 
   const fetchMeetings = async () => {
     try {
-      // Sync from Google first so meetings deleted there are removed here
-      try {
-        await apiFetch("/api/meetings/sync-from-google", {
-          method: "POST",
-          credentials: "include",
-        });
-      } catch {
-        // Ignore sync errors; still load meetings
-      }
       const response = await apiFetch(
         `/api/meetings?projectId=${currentProjectId}`,
         { credentials: "include" },
@@ -743,15 +701,195 @@ function CalendarPageContent() {
     return dates;
   };
 
+  const processEconomyResponse = (
+    costs: any[],
+    expenseList: any[],
+  ) => {
+    const expenseEvents: CalendarEvent[] = [];
+    const now = new Date();
+    now.setHours(0, 0, 0, 0);
+
+    (costs || []).forEach((cost: any) => {
+      if (
+        cost.type === "recurring" &&
+        cost.frequency &&
+        cost.category === "wage"
+      ) {
+        const startDate = cost.next_payment_date
+          ? new Date(cost.next_payment_date)
+          : now;
+        const dates = generateRecurringDatesFromStart(
+          cost.frequency,
+          startDate,
+          now,
+          3,
+        );
+        dates.forEach((date, index) => {
+          expenseEvents.push({
+            id: `wage-${cost.id}-${index}`,
+            title: `👤 ${cost.member_name || cost.name}`,
+            description: `Wage: $${cost.amount} ${cost.frequency}`,
+            event_date: date.toISOString(),
+            all_day: true,
+            type: "expense",
+            color: "#f59e0b",
+            uniqueKey: `wage-${cost.id}-${date.toISOString()}`,
+            amount: cost.amount,
+            frequency: cost.frequency,
+          });
+        });
+      }
+    });
+
+    const subscriptionExpenses = (expenseList || [])
+      .filter((e: any) => e.is_recurring && e.category === "subscription")
+      .map((e: any) => ({
+        id: e.id,
+        name: e.name,
+        amount: e.amount,
+        date: e.recurring_start_date || e.date,
+        recurring_interval: e.recurring_interval,
+      }));
+    setSubscriptions(subscriptionExpenses);
+
+    if (filters.expenses) {
+      (expenseList || []).forEach((expense: any) => {
+        if (!expense.date) return;
+        const expenseStartDate = new Date(
+          expense.recurring_start_date || expense.date,
+        );
+        expenseStartDate.setHours(0, 0, 0, 0);
+        if (expense.is_recurring && expense.recurring_interval) {
+          const dates = generateRecurringDatesFromStart(
+            expense.recurring_interval,
+            expenseStartDate,
+            now,
+            3,
+          );
+          dates.forEach((date, index) => {
+            expenseEvents.push({
+              id: `expense-recurring-${expense.id}-${index}`,
+              title: `🔄 ${expense.name}`,
+              description: `Recurring ${expense.recurring_interval}: $${expense.amount}`,
+              event_date: date.toISOString(),
+              all_day: true,
+              type: "expense",
+              color: "#8b5cf6",
+              uniqueKey: `expense-recurring-${expense.id}-${date.toISOString()}`,
+              amount: expense.amount,
+              frequency: expense.recurring_interval,
+            });
+          });
+        } else {
+          const expenseDate = new Date(expense.date);
+          expenseDate.setHours(0, 0, 0, 0);
+          if (expenseDate >= now) {
+            expenseEvents.push({
+              id: `expense-${expense.id}`,
+              title: `💰 ${expense.name}`,
+              description: `Expense: $${expense.amount}`,
+              event_date: expense.date,
+              all_day: true,
+              type: "expense",
+              color: "#ef4444",
+              uniqueKey: `expense-${expense.id}`,
+              amount: expense.amount,
+            });
+          }
+        }
+      });
+      setRecurringExpenses(expenseEvents);
+    } else {
+      setRecurringExpenses([]);
+    }
+  };
+
+  const fetchCalendarData = async (opts?: { skipSync?: boolean }) => {
+    if (!currentProjectId) return;
+    setLoading(true);
+    try {
+      const includeExpenses = canViewEconomy;
+      const params = new URLSearchParams({
+        videos: filters.videos ? "1" : "0",
+        meetings: "1",
+        events: "1",
+        expenses: includeExpenses ? "1" : "0",
+      });
+      const response = await apiFetch(
+        `/api/projects/${currentProjectId}/calendar/summary?${params}`,
+      );
+      if (!response.ok) return;
+      const data = await response.json();
+
+      if (filters.videos) {
+        const itemsWithDates = (data.videos || [])
+          .filter((v: any) => v.due_date)
+          .map((v: any) => ({
+            id: v.id,
+            title: v.title,
+            due_date: v.due_date,
+            status: v.status,
+            project_id: currentProjectId,
+          }));
+        setDeadlineEvents(itemsWithDates);
+      } else {
+        setDeadlineEvents([]);
+      }
+
+      const activeMeetings = (data.meetings || []).filter(
+        (m: any) => m.sync_status !== "deleted",
+      );
+      setMeetings(activeMeetings);
+
+      setCalendarEvents(data.events || []);
+
+      if (includeExpenses) {
+        processEconomyResponse(data.recurringCosts || [], data.expenses || []);
+      } else {
+        setSubscriptions([]);
+        setRecurringExpenses([]);
+      }
+    } catch (error) {
+      console.error("Error fetching calendar data:", error);
+    } finally {
+      setLoading(false);
+    }
+
+    if (!opts?.skipSync && !googleSyncDoneRef.current) {
+      googleSyncDoneRef.current = true;
+      apiFetch("/api/meetings/sync-from-google", {
+        method: "POST",
+        credentials: "include",
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((syncData) => {
+          if (syncData?.removed > 0) {
+            apiFetch(`/api/meetings?projectId=${currentProjectId}`, {
+              credentials: "include",
+            })
+              .then((res) => (res.ok ? res.text() : null))
+              .then((text) => {
+                if (!text) return;
+                try {
+                  const d = JSON.parse(text);
+                  setMeetings(
+                    (d.meetings || []).filter(
+                      (m: any) => m.sync_status !== "deleted",
+                    ),
+                  );
+                } catch {}
+              })
+              .catch(() => {});
+          }
+        })
+        .catch(() => {});
+    }
+  };
+
   const handleEventCreated = async () => {
     setDetailsDialogOpen(false);
     setEventToEdit(undefined);
-    await Promise.all([
-      fetchDeadlines(),
-      fetchMeetings(),
-      fetchCalendarEvents(),
-      ...(canViewEconomy ? [fetchEconomyData()] : []),
-    ]);
+    await fetchCalendarData({ skipSync: true });
   };
 
   const handleDayClick = (date: Date) => {
