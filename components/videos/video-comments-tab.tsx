@@ -362,10 +362,20 @@ export function VideoCommentsTab({
 
     return (
       <div className="space-y-3 max-h-[400px] overflow-y-auto pr-1">
-        {activityItems.length === 0 ? (
-          <p className="text-[12px] text-gray-400 text-center py-8">
-            No activity yet
-          </p>
+        {loading ? (
+          <div className="space-y-3">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="flex gap-2.5">
+                <div className="h-6 w-6 rounded-full bg-gray-200/60 animate-pulse shrink-0" />
+                <div className="flex-1 space-y-1.5">
+                  <div className="h-3 w-3/4 bg-gray-200/60 rounded animate-pulse" />
+                  <div className="h-2.5 w-1/4 bg-gray-200/60 rounded animate-pulse" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : activityItems.length === 0 ? (
+          <p className="text-[12px] text-gray-400 text-center py-8">No activity yet</p>
         ) : (
           activityItems.map((log) => {
             const user = resolveUser(log.user_id, log.user);
@@ -386,9 +396,7 @@ export function VideoCommentsTab({
                     <span className="font-medium text-gray-800">{userName}</span>
                     <span className="text-gray-500 ml-1">{renderLogMessage(log)}</span>
                   </div>
-                  <span className="text-[10px] text-gray-400">
-                    {formatDate(log.created_at)}
-                  </span>
+                  <span className="text-[10px] text-gray-400">{formatDate(log.created_at)}</span>
                 </div>
               </div>
             );

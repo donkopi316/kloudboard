@@ -51,8 +51,8 @@ export default function BoardPage() {
   const previewVariant = previewParam ? (parseInt(previewParam) || 3) as 1 | 2 | 3 : 3;
 
   const handleCreateVideo = () => setCreateModalOpen(true);
-  const handleEditVideo = (videoId: string) => {
-    setSelectedVideoId(videoId);
+  const handleEditVideo = (_videoId: string, _initialVideo?: Record<string, unknown> | null) => {
+    setSelectedVideoId(_videoId);
     setDetailModalOpen(true);
   };
   const handleManageTemplates = () => router.push("/templates");

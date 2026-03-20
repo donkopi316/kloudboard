@@ -194,8 +194,8 @@ function BoardPageContent() {
     setCreateModalStatus(status);
     setCreateModalOpen(true);
   };
-  const handleEditVideo = (videoId: string) => {
-    setSelectedVideoId(videoId);
+  const handleEditVideo = (_videoId: string, _initialVideo?: Record<string, unknown> | null) => {
+    setSelectedVideoId(_videoId);
     setDetailModalOpen(true);
   };
   const handleManageTemplates = () => router.push("/templates");

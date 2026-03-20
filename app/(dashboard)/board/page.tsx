@@ -95,6 +95,7 @@ function BoardPageContent() {
   const [deleting, setDeleting] = useState(false);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
+  const [initialVideoForModal, setInitialVideoForModal] = useState<Record<string, unknown> | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [projectMembers, setProjectMembers] = useState<{ user_id: string; email: string; full_name?: string; avatar_url?: string }[]>([]);
   const kanbanRef = useRef<KanbanBoardHandle>(null);
@@ -140,6 +141,7 @@ function BoardPageContent() {
         setBoard(boardParam);
       }
       setSelectedVideoId(videoId);
+      setInitialVideoForModal(null);
       setDetailModalOpen(true);
       router.replace("/board", { scroll: false });
     }
@@ -161,8 +163,9 @@ function BoardPageContent() {
     setCreateModalStatus(status);
     setCreateModalOpen(true);
   };
-  const handleEditVideo = (videoId: string) => {
+  const handleEditVideo = (videoId: string, initialVideo?: Record<string, unknown> | null) => {
     setSelectedVideoId(videoId);
+    setInitialVideoForModal(initialVideo ?? null);
     setDetailModalOpen(true);
   };
   const handleManageTemplates = () => router.push("/templates");
@@ -459,11 +462,15 @@ function BoardPageContent() {
       {selectedVideoId && (
         <VideoDetailModal
           open={detailModalOpen}
-          onOpenChange={setDetailModalOpen}
+          onOpenChange={(open) => {
+            setDetailModalOpen(open);
+            if (!open) setInitialVideoForModal(null);
+          }}
           videoId={selectedVideoId}
           projectId={projectId ?? ""}
           boardId={boardId || undefined}
           onSuccess={handleSuccess}
+          initialVideo={initialVideoForModal}
           previewMode={previewMode}
           previewVariant={previewVariant}
         />

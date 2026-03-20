@@ -704,11 +704,10 @@ export const VideoCard = React.memo(function VideoCard({
                   {stages.map((stage) => (
                     <button
                       key={stage.id}
-                      className={`w-full px-3 py-2 text-left text-[13px] flex items-center gap-2.5 transition-colors ${
-                        video.status === stage.name
+                      className={`w-full px-3 py-2 text-left text-[13px] flex items-center gap-2.5 transition-colors ${video.status === stage.name
                           ? "text-gray-400 cursor-default"
                           : "text-gray-700 hover:bg-gray-50"
-                      }`}
+                        }`}
                       disabled={video.status === stage.name}
                       onClick={(e) => {
                         e.stopPropagation();

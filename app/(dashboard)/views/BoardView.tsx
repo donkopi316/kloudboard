@@ -313,6 +313,7 @@ export default function BoardPage() {
           projectId={projectId}
           boardId={boardId || undefined}
           onSuccess={handleSuccess}
+          initialVideo={initialVideoForModal}
           initialStages={boardStages}
           initialTeamMembers={boardTeamMembers}
           can={(permission) => can(permission as PermissionKey)}

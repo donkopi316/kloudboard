@@ -51,6 +51,11 @@ interface VideoDetailModalProps {
   /** When set, stage list is loaded for this board only (avoids duplicate column names across boards). */
   boardId?: string | null;
   initialTeamMembers?: any[];
+  /**
+   * Optional pre-fetched/optimistic payload from the board card list.
+   * When provided, the modal is prefilled immediately to avoid showing an empty frame.
+   */
+  initialVideo?: Partial<VideoWithDetails> | null;
 }
 
 
@@ -67,6 +72,7 @@ export function VideoDetailModal({
   initialStages,
   boardId,
   initialTeamMembers,
+  initialVideo,
 }: VideoDetailModalProps) {
   const [video, setVideo] = useState<VideoWithDetails | null>(null);
   const [stages, setStages] = useState<KanbanStage[]>([]);
@@ -105,23 +111,45 @@ export function VideoDetailModal({
       } else {
         // Dismiss the "modal waiting for video" skeleton immediately.
         // We still fetch the real payload in `fetchVideo()`; this is just to keep UI responsive.
-        const stubStatus =
+        const fallbackStatus =
           (initialStages && initialStages.length > 0 ? initialStages[0]?.name : null) || "default";
-        setVideo({
+
+        const prefill =
+          initialVideo && (initialVideo as any).id === videoId ? (initialVideo as any) : null;
+
+        const resolvedStatus = prefill?.status || fallbackStatus;
+
+        // Keep a fully-populated card frame immediately; fill missing fields once `fetchVideo()` resolves.
+        const baseStub: VideoWithDetails = {
           id: videoId,
           project_id: projectId,
           board_id: boardId ?? undefined,
-          title: "",
-          description: "",
-          status: stubStatus,
-          custom_fields: {},
-          is_archived: false,
-          due_date: undefined,
-          order_index: 0,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        } as any);
-        setDescription("");
+          title: prefill?.title || "",
+          description: prefill?.description || "",
+          status: resolvedStatus,
+          custom_fields: prefill?.custom_fields || {},
+          is_archived: Boolean(prefill?.is_archived) || false,
+          archived_at: prefill?.archived_at,
+          completed_at: prefill?.completed_at,
+          due_date: prefill?.due_date,
+          order_index: typeof prefill?.order_index === "number" ? prefill?.order_index : 0,
+          created_at: prefill?.created_at || new Date().toISOString(),
+          updated_at: prefill?.updated_at || new Date().toISOString(),
+          // Optional details (may be missing from the board payload).
+          template: prefill?.template,
+          checklist_items: prefill?.checklist_items,
+          financials: prefill?.financials,
+          script: prefill?.script,
+          labels: prefill?.labels,
+          assignees: prefill?.assignees,
+          comments: prefill?.comments,
+          attachments: prefill?.attachments,
+          activity: prefill?.activity,
+          comment_count: prefill?.comment_count,
+        } as any;
+
+        setVideo(prefill ? ({ ...baseStub, ...prefill, status: resolvedStatus } as any) : baseStub);
+        setDescription(prefill?.description || baseStub.description || "");
 
         fetchVideo();
         if (initialStages && initialStages.length > 0) {
@@ -141,7 +169,7 @@ export function VideoDetailModal({
     return () => {
       fetchSeqRef.current += 1;
     };
-  }, [open, videoId, projectId, previewMode, previewVariant, initialStages, boardId, initialTeamMembers]);
+  }, [open, videoId, projectId, previewMode, previewVariant, initialStages, boardId, initialTeamMembers, initialVideo]);
 
   const fetchVideo = async () => {
     if (!videoId) return;

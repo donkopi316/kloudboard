@@ -236,7 +236,7 @@ interface KanbanBoardProps {
   /** When provided in preview mode, uses these videos instead of mock data or fetching. */
   initialVideos?: Video[];
   onCreateVideo: (status?: string) => void;
-  onEditVideo: (videoId: string) => void;
+  onEditVideo: (videoId: string, initialVideo?: Record<string, unknown> | null) => void;
   onManageStages?: () => void;
   onManageChecklists?: () => void;
   previewMode?: boolean;
@@ -1084,7 +1084,6 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                                 ? stagesForRender.map((s) => ({ id: s.id, name: s.name }))
                                 : undefined
                             }
-                            onVideoClick={onEditVideo}
                             onAddItem={canCreateVideo ? (stageName) => onCreateVideo(stageName) : undefined}
                             onRename={canManageStages ? (newName) => renameColumn(stage.id, newName) : undefined}
                             onDelete={canManageStages ? () => deleteColumn(stage.id, stage.name) : undefined}
@@ -1107,6 +1106,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                             isDragging={isDragging && !activeStage}
                             activeVideo={activeVideo}
                             canManageStages={canManageStages}
+                            onVideoClick={(video) => onEditVideo(video.id, video as any)}
                           />
                         </SortableContext>
                       );
@@ -1201,7 +1201,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                               key={video.id}
                               video={video}
                               projectId={projectId}
-                              onClick={() => onEditVideo(video.id)}
+                              onClick={() => onEditVideo(video.id, video as any)}
                             />
                           ))
                         )}

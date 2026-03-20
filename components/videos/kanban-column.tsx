@@ -73,7 +73,7 @@ interface KanbanColumnProps {
   stage: KanbanStage;
   videos: Video[];
   allStages?: Stage[];
-  onVideoClick: (videoId: string) => void;
+  onVideoClick: (video: Video) => void;
   onAddItem?: (stageName: string) => void;
   onRename?: (newName: string) => void;
   onDelete?: () => void;
@@ -334,7 +334,7 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
               key={video.id}
               projectId={projectId}
               video={video}
-              onClick={() => onVideoClick(video.id)}
+              onClick={() => onVideoClick(video)}
               stages={allStages}
               onStatusChange={(newStatus) => onVideoStatusChange?.(video.id, newStatus)}
               onComplete={onVideoComplete ? () => onVideoComplete(video.id) : undefined}
