@@ -5,7 +5,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { KanbanStage } from "@/lib/types/video.types";
 import { SortableVideoCard } from "./VideoCard";
-import { Plus, MoreHorizontal, Pencil, Check, Trash2, GripVertical } from "lucide-react";
+import { Plus, MoreHorizontal, Pencil, Check, Trash2, GripVertical, Loader2 } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,6 +28,7 @@ interface Video {
   title: string;
   description?: string;
   status: string;
+  kanban_stage_id?: string | null;
   due_date?: string;
   template?: {
     id: string;
@@ -75,9 +76,14 @@ interface KanbanColumnProps {
   allStages?: Stage[];
   onVideoClick: (video: Video) => void;
   onAddItem?: (stageName: string) => void;
-  onRename?: (newName: string) => void;
+  /** Resolves true when the backend persisted the new name */
+  onRename?: (newName: string) => Promise<boolean>;
   onDelete?: () => void;
-  onVideoStatusChange?: (videoId: string, newStatus: string) => void;
+  onVideoStatusChange?: (
+    videoId: string,
+    newStatus: string,
+    targetStageId?: string,
+  ) => void;
   onVideoComplete?: (videoId: string) => void;
   onVideoDelete?: (videoId: string) => void;
   isDragging?: boolean;
@@ -138,31 +144,48 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
 
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState(stage.name);
+  const [isRenameSaving, setIsRenameSaving] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const headerEditRef = useRef<HTMLDivElement>(null);
+  /** True during pointer path to Save — blur often fires with relatedTarget=null before mousedown. */
+  const commitIntentRef = useRef(false);
 
   useEffect(() => {
     if (isEditing && inputRef.current) {
+      commitIntentRef.current = false;
       inputRef.current.focus();
       inputRef.current.select();
     }
   }, [isEditing]);
 
-  const handleSubmit = () => {
+  useEffect(() => {
+    if (!isEditing) setEditName(stage.name);
+  }, [stage.name, isEditing]);
+
+  const handleSubmit = async () => {
+    commitIntentRef.current = false;
     const trimmedName = editName.trim();
     if (trimmedName && trimmedName !== stage.name && canManageStages && onRename) {
-      onRename(trimmedName);
+      setIsRenameSaving(true);
+      try {
+        const ok = await onRename(trimmedName);
+        if (ok) setIsEditing(false);
+      } finally {
+        setIsRenameSaving(false);
+      }
     } else {
       setEditName(stage.name);
+      setIsEditing(false);
     }
-    setIsEditing(false);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      handleSubmit();
+      if (!isRenameSaving) void handleSubmit();
     } else if (e.key === "Escape") {
+      if (isRenameSaving) return;
       setEditName(stage.name);
       setIsEditing(false);
     }
@@ -238,29 +261,53 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
           <StageColorDot color={stage.color} />
 
           {isEditing ? (
-            <div className="flex items-center gap-1">
+            <div
+              ref={headerEditRef}
+              className="flex items-center gap-1"
+              onPointerDownCapture={(e) => {
+                const t = e.target as HTMLElement | null;
+                if (t?.closest?.('button[title="Save"]')) {
+                  commitIntentRef.current = true;
+                }
+              }}
+            >
               <input
                 ref={inputRef}
                 type="text"
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
                 onKeyDown={handleKeyDown}
-                onBlur={() => {
+                onBlur={(e) => {
+                  if (isRenameSaving) return;
+                  if (commitIntentRef.current) {
+                    return;
+                  }
+                  const next = e.relatedTarget as Node | null;
+                  if (next && headerEditRef.current?.contains(next)) {
+                    return;
+                  }
                   setEditName(stage.name);
                   setIsEditing(false);
                 }}
-                className="text-[13px] font-medium text-gray-900 bg-white border-2 border-gray-900 rounded px-2 py-1 outline-none min-w-0 w-auto shadow-sm"
+                disabled={isRenameSaving}
+                className="text-[13px] font-medium text-gray-900 bg-white border-2 border-gray-900 rounded px-2 py-1 outline-none min-w-0 w-auto shadow-sm disabled:opacity-60"
               />
               <button
                 type="button"
                 onMouseDown={(e) => {
                   e.preventDefault();
-                  handleSubmit();
+                  if (!isRenameSaving) void handleSubmit();
                 }}
-                className="p-1.5 bg-gray-900 text-white rounded hover:bg-gray-800 transition-colors"
+                disabled={isRenameSaving}
+                aria-busy={isRenameSaving}
+                className="p-1.5 bg-gray-900 text-white rounded hover:bg-gray-800 transition-colors disabled:opacity-80 disabled:pointer-events-none min-w-[28px] min-h-[28px] flex items-center justify-center"
                 title="Save"
               >
-                <Check className="h-3 w-3" />
+                {isRenameSaving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                ) : (
+                  <Check className="h-3 w-3" aria-hidden />
+                )}
               </button>
             </div>
           ) : (
@@ -336,7 +383,9 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
               video={video}
               onClick={() => onVideoClick(video)}
               stages={allStages}
-              onStatusChange={(newStatus) => onVideoStatusChange?.(video.id, newStatus)}
+              onStatusChange={(targetStageId, targetName) =>
+                onVideoStatusChange?.(video.id, targetName, targetStageId)
+              }
               onComplete={onVideoComplete ? () => onVideoComplete(video.id) : undefined}
             />
           ))}

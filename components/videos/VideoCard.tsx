@@ -26,6 +26,7 @@ interface Video {
   title: string;
   description?: string;
   status: string;
+  kanban_stage_id?: string | null;
   due_date?: string;
   created_at?: string;
   parent_name?: string;
@@ -76,11 +77,14 @@ interface Video {
   priority?: "urgent" | "high" | "medium" | "low";
 }
 
+/** When set, identifies the column even if another column shares the same title */
+type StatusChangeHandler = (targetStageId: string, targetName: string) => void;
+
 interface VideoCardProps {
   video: Video;
   onClick: () => void;
   stages?: Stage[];
-  onStatusChange?: (newStatus: string) => void;
+  onStatusChange?: StatusChangeHandler;
   onComplete?: () => void;
   onDelete?: () => void;
   projectId?: string;
@@ -151,6 +155,14 @@ export const VideoCard = React.memo(function VideoCard({
   const contextMenuRef = useRef<HTMLDivElement>(null);
   /** Ignore card open briefly after status change so Radix/menu close does not "click through" to the card. */
   const suppressCardOpenUntilRef = useRef(0);
+
+  const isCardInStage = useCallback(
+    (stage: Stage) =>
+      video.kanban_stage_id
+        ? video.kanban_stage_id === stage.id
+        : video.status === stage.name,
+    [video.kanban_stage_id, video.status],
+  );
 
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
@@ -523,18 +535,18 @@ export const VideoCard = React.memo(function VideoCard({
                   {stages.map((stage) => (
                     <DropdownMenuItem
                       key={stage.id}
-                      disabled={video.status === stage.name}
+                      disabled={isCardInStage(stage)}
                       className="text-[12px] gap-2"
                       onSelect={() => {
-                        if (video.status !== stage.name) {
+                        if (!isCardInStage(stage)) {
                           suppressCardOpenUntilRef.current = Date.now() + 400;
-                          onStatusChange(stage.name);
+                          onStatusChange(stage.id, stage.name);
                         }
                       }}
                     >
-                      <Circle className={`h-3 w-3 stroke-[2] ${video.status === stage.name ? 'text-gray-700' : 'text-gray-300'}`} />
+                      <Circle className={`h-3 w-3 stroke-[2] ${isCardInStage(stage) ? 'text-gray-700' : 'text-gray-300'}`} />
                       <span>{stage.name}</span>
-                      {video.status === stage.name && (
+                      {isCardInStage(stage) && (
                         <Check className="h-3 w-3 ml-auto text-gray-500" />
                       )}
                     </DropdownMenuItem>
@@ -704,23 +716,23 @@ export const VideoCard = React.memo(function VideoCard({
                   {stages.map((stage) => (
                     <button
                       key={stage.id}
-                      className={`w-full px-3 py-2 text-left text-[13px] flex items-center gap-2.5 transition-colors ${video.status === stage.name
+                      className={`w-full px-3 py-2 text-left text-[13px] flex items-center gap-2.5 transition-colors ${isCardInStage(stage)
                           ? "text-gray-400 cursor-default"
                           : "text-gray-700 hover:bg-gray-50"
                         }`}
-                      disabled={video.status === stage.name}
+                      disabled={isCardInStage(stage)}
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (video.status !== stage.name) {
+                        if (!isCardInStage(stage)) {
                           suppressCardOpenUntilRef.current = Date.now() + 400;
-                          onStatusChange(stage.name);
+                          onStatusChange(stage.id, stage.name);
                           setContextMenu(null);
                         }
                       }}
                     >
-                      <Circle className={`h-3 w-3 stroke-[2] ${video.status === stage.name ? "text-blue-500" : "text-gray-300"}`} />
+                      <Circle className={`h-3 w-3 stroke-[2] ${isCardInStage(stage) ? "text-blue-500" : "text-gray-300"}`} />
                       {stage.name}
-                      {video.status === stage.name && (
+                      {isCardInStage(stage) && (
                         <Check className="h-3 w-3 ml-auto text-blue-500" />
                       )}
                     </button>
@@ -773,7 +785,7 @@ interface SortableVideoCardProps {
   video: Video;
   onClick: () => void;
   stages?: Stage[];
-  onStatusChange?: (newStatus: string) => void;
+  onStatusChange?: StatusChangeHandler;
   onComplete?: () => void;
   onDelete?: () => void;
   projectId?: string;

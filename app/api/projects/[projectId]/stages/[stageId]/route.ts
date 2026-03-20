@@ -80,6 +80,26 @@ export async function PATCH(
     }
 
     const serviceClient = createServiceClient();
+
+    const renaming =
+      typeof updates.name === "string" && updates.name.trim().length > 0;
+
+    let prior: { name: string; board_id: string | null } | null = null;
+    if (renaming) {
+      const { data: existing } = await serviceClient
+        .from("kanban_stages")
+        .select("name, board_id")
+        .eq("id", stageId)
+        .eq("project_id", projectId)
+        .maybeSingle();
+      if (existing) {
+        prior = {
+          name: existing.name,
+          board_id: existing.board_id ?? null,
+        };
+      }
+    }
+
     const { data: rows, error: updateError } = await serviceClient
       .from("kanban_stages")
       .update(updates)
@@ -102,7 +122,24 @@ export async function PATCH(
       );
     }
 
-    return NextResponse.json({ stage: rows[0] }, { status: 200 });
+    const updated = rows[0];
+    // Cards tied by `kanban_stage_id` get the new display name in `status`.
+    if (
+      prior &&
+      typeof updated?.name === "string" &&
+      updated.name !== prior.name
+    ) {
+      const { error: videoErr } = await serviceClient
+        .from("videos")
+        .update({ status: updated.name })
+        .eq("project_id", projectId)
+        .eq("kanban_stage_id", stageId);
+      if (videoErr) {
+        console.error("[Stage PATCH] video status migration failed:", videoErr);
+      }
+    }
+
+    return NextResponse.json({ stage: updated }, { status: 200 });
   } catch (error: any) {
     if (error?.code === "UND_ERR_CONNECT_TIMEOUT" ||
       error?.cause?.code === "UND_ERR_CONNECT_TIMEOUT" ||

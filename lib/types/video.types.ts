@@ -65,6 +65,7 @@ export interface Video {
   title: string;
   description?: string;
   status: string;
+  kanban_stage_id?: string | null;
   script_id?: string;
   video_url?: string;
   thumbnail_url?: string;

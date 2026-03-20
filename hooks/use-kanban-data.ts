@@ -10,6 +10,7 @@ export interface KanbanVideo {
   title: string;
   description?: string;
   status: string;
+  kanban_stage_id?: string | null;
   is_completed?: boolean;
   is_archived?: boolean;
   completed_at?: string;

@@ -1,6 +1,6 @@
 /**
- * Client-side API client. All requests go directly to the backend URL so that
- * no API request is handled by the Next.js server—the backend is the sole processor.
+ * Client-side API client. Most requests go to the Nest backend (NEXT_PUBLIC_BACKEND_URL).
+ * A small set of paths are handled by Next.js API routes (same origin); see isNextApiPath.
  */
 import { ensureAuthToken } from "@/lib/axios";
 
@@ -33,7 +33,7 @@ function isNextApiPath(path: string): boolean {
   const p = path.startsWith("/") ? path : `/${path}`;
   const normalized = p.split("?")[0];
   // Only treat specific routes as Next.js API routes.
-  // Project stages and drive files list are handled by the backend Nest app.
+  // Project kanban stages are handled by the Nest API (persists to DB via backend).
   const isDriveFoldersList =
     /^\/api\/projects\/[^/]+\/drive\/folders\/?$/.test(normalized);
   return (
@@ -54,7 +54,7 @@ function isNextApiPath(path: string): boolean {
 
 /**
  * Fetch from the backend directly (same path as before, e.g. /api/projects/...).
- * Paths for member-permissions and project stages go to this app's API routes instead.
+ * Paths for member-permissions (and a few others) go to this app's API routes instead.
  * When NEXT_PUBLIC_API_TIMING is set to "1", logs basic timing information so
  * you can see which endpoints are slow without opening browser DevTools.
  * On 401 from the backend, retries once after syncing the token from the current Supabase session.
