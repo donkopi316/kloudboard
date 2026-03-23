@@ -428,10 +428,10 @@ index 3d4466621..f0f3d2048 100644
              recentFiles={recentFiles}
              onOpenRecentFile={handleOpenRecentFile}
            />
-diff --git a/app/dashboard/economy/wallet/page.tsx b/app/dashboard/economy/wallet/page.tsx
+diff --git a/app/economy/wallet/page.tsx b/app/economy/wallet/page.tsx
 index 0b26ec670..e658b47e1 100644
---- a/app/dashboard/economy/wallet/page.tsx
-+++ b/app/dashboard/economy/wallet/page.tsx
+--- a/app/economy/wallet/page.tsx
++++ b/app/economy/wallet/page.tsx
 @@ -8,7 +8,7 @@ import { useToast } from "@/hooks/use-toast";
  import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
  import { AddFundsModal, type AddFundsFormData } from "@/components/economy/add-funds-modal";
@@ -2401,8 +2401,8 @@ index 4633c7fff..d9003935c 100644
  
 +    const getNavigationTarget = () => {
 +        if (isDeadline) return `/dashboard/board?video=${event.id}`;
-+        if (isExpense) return '/dashboard/economy?tab=expenses';
-+        if (isSubscription) return '/dashboard/economy?tab=subscriptions';
++        if (isExpense) return '/economy?tab=expenses';
++        if (isSubscription) return '/economy?tab=subscriptions';
 +        return null;
 +    };
 +
@@ -2499,7 +2499,7 @@ index dbc8e8260..0a1c38f61 100644
                                              {getSubscriptionsForDay().map((sub) => (
                                                  <div
                                                      key={sub.uniqueKey || sub.id}
--                                                    onClick={() => router.push('/dashboard/economy?tab=subscriptions')}
+-                                                    onClick={() => router.push('/economy?tab=subscriptions')}
 +                                                    onClick={(e) => onEventClick(sub, { x: e.clientX, y: e.clientY })}
                                                      className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-gray-50 border border-gray-200 rounded-md text-xs font-medium text-gray-700 cursor-pointer hover:bg-gray-100 transition-colors"
                                                  >
@@ -2528,7 +2528,7 @@ index d456f87e7..5c238c017 100644
                                      const handleClick = (e: React.MouseEvent) => {
                                          e.stopPropagation();
 -                                        if (event.type === 'expense') {
--                                            router.push('/dashboard/economy?tab=expenses');
+-                                            router.push('/economy?tab=expenses');
 -                                        } else if (onEventClick) {
 +                                        if (onEventClick) {
                                              onEventClick(event, { x: e.clientX, y: e.clientY });
@@ -2558,7 +2558,7 @@ index 2fa8b9ade..32e369f6b 100644
                                                      key={sub.uniqueKey || sub.id}
                                                      onClick={(e) => {
                                                          e.stopPropagation();
--                                                        router.push('/dashboard/economy?tab=subscriptions');
+-                                                        router.push('/economy?tab=subscriptions');
 +                                                        onEventClick(sub, { x: e.clientX, y: e.clientY });
                                                      }}
                                                      className="flex items-center gap-1.5 px-2 py-1 bg-gray-50 border border-gray-200 rounded text-[10px] font-medium text-gray-700 truncate cursor-pointer hover:bg-gray-100 transition-colors"

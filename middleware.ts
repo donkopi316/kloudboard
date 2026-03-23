@@ -15,6 +15,7 @@ export async function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     "/dashboard/:path*",
+    "/projects/:path*",
     "/export/:path*",
     "/editor-00",
     "/auth/session-sync",

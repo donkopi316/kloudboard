@@ -119,9 +119,11 @@ export async function updateSession(request: NextRequest) {
     "/invite",
     "/api",
   ];
-  // Dashboard routes: allow through so client can restore session from localStorage
+  // Dashboard + project switch URLs: allow through so client can restore session from localStorage
   // (middleware only sees cookies; email/password login may store session there).
-  const isDashboardRoute = request.nextUrl.pathname.startsWith("/dashboard");
+  const isDashboardRoute =
+    request.nextUrl.pathname.startsWith("/dashboard") ||
+    request.nextUrl.pathname.startsWith("/projects");
   const isPublicRoute =
     publicRoutes.some((route) => request.nextUrl.pathname.startsWith(route)) ||
     isDashboardRoute;

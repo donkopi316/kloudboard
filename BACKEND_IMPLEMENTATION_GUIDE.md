@@ -397,7 +397,7 @@ Get economy summary stats.
 
 ### Frontend Files
 - `components/economy/economy-dashboard-section.tsx`
-- `app/dashboard/economy/page.tsx`
+- `app/economy/page.tsx`
 
 ---
 
