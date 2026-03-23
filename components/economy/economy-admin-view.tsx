@@ -327,6 +327,36 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
     }
   }, [projectId]);
 
+  const markFundingPendingForPay = useCallback(async () => {
+    if (!payMethodTarget || !projectId) return;
+    const { data: sessionResult } = await supabase.auth.getSession();
+    const token = sessionResult.session?.access_token;
+    if (!token) {
+      throw new Error("You must be signed in to continue.");
+    }
+    const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
+    const res = await fetch(
+      `${baseUrl}/projects/${projectId}/economy/payout-lines/mark-funding-pending`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ payout_line_ids: [payMethodTarget.id] }),
+      },
+    );
+    if (!res.ok) {
+      let description = "Could not update payout status.";
+      try {
+        const errBody = await res.json();
+        description = errBody?.message ?? errBody?.error ?? description;
+      } catch {
+        // ignore
+      }
+      throw new Error(description);
+    }
+    await loadPendingPayouts();
+  }, [payMethodTarget, projectId, supabase, loadPendingPayouts]);
+
   const loadFreelancerHistory = useCallback(
     async (freelancerUserId: string | null | undefined, requestPayoutId: string) => {
       if (!projectId) return;
@@ -900,14 +930,6 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
         }
       }
 
-      if (method === "dots") {
-        const url: string | undefined =
-          data?.payout_links?.[0]?.url || data?.url || undefined;
-        if (url && typeof window !== "undefined") {
-          window.open(url, "_blank", "noopener,noreferrer");
-        }
-      }
-
       toast({
         title: "Payout started",
         description: `${formatCurrency(payout.amount)} payout for ${payout.freelancer_name} is being processed.`,
@@ -920,6 +942,42 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
         description: "An unexpected error occurred while starting the payout.",
         variant: "destructive",
       });
+    }
+  };
+
+  const executePayoutWithCard = async (payoutId: string, paymentIntentId: string) => {
+    try {
+      const { data: sessionResult } = await supabase.auth.getSession();
+      const token = sessionResult.session?.access_token;
+      if (!token) {
+        toast({ title: "Unable to pay out", description: "You must be signed in.", variant: "destructive" });
+        return;
+      }
+      const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
+      const res = await fetch(
+        `${baseUrl}/projects/${projectId}/economy/payout-lines/payout-with-card`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ payout_line_ids: [payoutId], payment_intent_id: paymentIntentId }),
+        },
+      );
+      if (!res.ok) {
+        let description = "Failed to process card payout.";
+        try { const errBody = await res.json(); description = errBody?.message || errBody?.error || description; } catch {}
+        toast({ title: "Unable to pay out", description, variant: "destructive" });
+        return;
+      }
+      const payout = pendingPayouts.find(p => p.id === payoutId);
+      toast({
+        title: "Payout started",
+        description: `${formatCurrency(payout?.amount ?? 0)} payout is being processed.`,
+      });
+      await loadPendingPayouts();
+    } catch (err) {
+      console.error("Error executing card payout:", err);
+      toast({ title: "Unable to pay out", description: "An unexpected error occurred.", variant: "destructive" });
     }
   };
 
@@ -1513,17 +1571,19 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
         payoutName={payMethodTarget?.name || ""}
         payoutAmount={payMethodTarget?.amount || 0}
         walletBalance={walletBalance}
+        onFundingPending={markFundingPendingForPay}
         onSelectWallet={async () => {
           if (!payMethodTarget) return;
           const payout = pendingPayouts.find(p => p.id === payMethodTarget.id);
           if (!payout) return;
           await executePayout(payout, "wallet");
         }}
-        onSelectStripe={async () => {
+        onSelectCardDirect={async (paymentIntentId: string) => {
           if (!payMethodTarget) return;
-          const payout = pendingPayouts.find(p => p.id === payMethodTarget.id);
-          if (!payout) return;
-          await executePayout(payout, "dots");
+          await executePayoutWithCard(payMethodTarget.id, paymentIntentId);
+        }}
+        onRefreshBalance={async () => {
+          await loadWalletBalance();
         }}
       />
 

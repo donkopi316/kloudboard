@@ -85,8 +85,12 @@ export default function EconomyPage() {
     refresh,
   } = useEconomyData(currentProjectId, userId);
 
-  // Determine if user is a freelancer (can see wallet but not overview)
-  const isFreelancer = !isOwner && can("economy_view_wallet") && !can("economy_view_overview");
+  // My Earnings: freelancers + Team Members (role_tier `admin`) when they don't have full economy overview
+  const isTeamMemberTier = (tier as unknown as string) === "admin";
+  const isFreelancer =
+    !isOwner &&
+    !can("economy_view_overview") &&
+    (can("economy_view_wallet") || isTeamMemberTier);
   const isAdmin = isOwner || can("economy_view_overview");
 
   useEffect(() => {

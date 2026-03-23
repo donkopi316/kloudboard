@@ -60,15 +60,24 @@ export default function EconomyPageClient({
   const [activeView, setActiveView] = useState<EconomyView>("admin");
 
   const router = useRouter();
-  const { can, loading: permissionsLoading, tier } =
+  const { can, loading: permissionsLoading, tier, isOwner, permissions } =
     useProjectPermissionsContext();
   const { user: authUser } = useAuth();
 
+  const isTeamMemberTier = (tier as unknown as string) === "admin";
+  const isTeamMemberByRole =
+    typeof permissions?.role === "string" &&
+    permissions.role.toLowerCase().includes("team member");
+  const isTeamMember = !isOwner && (isTeamMemberTier || isTeamMemberByRole);
+
   // Align with sidebar: page is accessible with either Economy or My Earnings (page_wallet)
-  const canAccessPage = can("page_economy") || can("page_wallet");
+  const canAccessPage =
+    can("page_economy") || can("page_wallet") || isTeamMember;
   const hasAdminView = can("economy_view_overview");
   const hasWalletView =
-    can("economy_view_wallet") || (can("page_wallet") && !hasAdminView);
+    can("economy_view_wallet") ||
+    (can("page_wallet") && !hasAdminView) ||
+    isTeamMember;
   const isFreelancerTier = (tier as unknown as string) === "freelancer";
 
   // Sync active view with available permissions. Freelancers always land on My Earnings.

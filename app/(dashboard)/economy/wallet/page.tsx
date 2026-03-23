@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { Plus, ArrowDownRight, ArrowUpRight, Wallet, Search, Banknote, TrendingDown, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
@@ -36,13 +37,32 @@ const TYPE_CONFIG: Record<WalletTransactionType, { label: string; color: string;
 
 export default function WalletPage() {
   const { toast } = useToast();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
   const [addFundsOpen, setAddFundsOpen] = useState(false);
+  const [addFundsInitialAmount, setAddFundsInitialAmount] = useState<string | undefined>(undefined);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<"all" | WalletTransactionType>("all");
 
   const summary = useMemo(() => computeWalletSummary(transactions), [transactions]);
+
+  useEffect(() => {
+    if (searchParams.get("addFunds") !== "1") return;
+    const sf = searchParams.get("shortfall");
+    const t = window.setTimeout(() => {
+      if (sf != null && sf !== "" && !Number.isNaN(Number(sf)) && Number(sf) > 0) {
+        setAddFundsInitialAmount(sf);
+      } else {
+        setAddFundsInitialAmount(undefined);
+      }
+      setAddFundsOpen(true);
+      router.replace(pathname, { scroll: false });
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [searchParams, pathname, router]);
 
   const filteredTransactions = useMemo(() => {
     let result = transactions;
@@ -291,7 +311,11 @@ export default function WalletPage() {
         {/* Modals */}
         <AddFundsModal
           isOpen={addFundsOpen}
-          onClose={() => setAddFundsOpen(false)}
+          initialAmount={addFundsInitialAmount}
+          onClose={() => {
+            setAddFundsOpen(false);
+            setAddFundsInitialAmount(undefined);
+          }}
           onSubmit={handleAddFunds}
         />
         <WithdrawModal

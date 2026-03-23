@@ -1,8 +1,6 @@
  "use client";
 
-export const dynamic = "force-dynamic";
-
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import NextDynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -32,21 +30,12 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import Link from "next/link";
 import { format, startOfMonth, endOfMonth, subMonths, subDays, startOfQuarter, startOfYear } from "date-fns";
-import { exportItemsToCSV } from "@/lib/economy/export-csv";
-import { generateReceiptPDF } from "@/lib/economy/generate-receipt-pdf";
-import { generateIndividualReceipts, generateIndividualReceiptsNoZip } from "@/lib/economy/generate-receipts-zip";
-const PayoutsChart = NextDynamic(
-  () =>
-    import("@/components/economy/payouts-chart").then((m) => m.PayoutsChart),
-  { ssr: false },
-);
 import { useToast } from "@/hooks/use-toast";
 import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { useMultiSelect } from "@/hooks/use-multi-select";
 import { SelectionToolbar } from "@/components/economy/selection-toolbar";
-import { AddPayoutModal, type PayoutFormData } from "@/components/economy/add-payout-modal";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -54,13 +43,9 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { PayMethodModal } from "@/components/economy/pay-method-modal";
 import { computeWalletSummary } from "@/lib/mock-data/wallet";
 import { apiFetch } from "@/lib/api-client";
 import type { WalletTransaction } from "@/lib/types/wallet.types";
-import { AddFundsModal, type AddFundsFormData } from "@/components/economy/add-funds-modal";
-import { WithdrawModal, type WithdrawFormData } from "@/components/economy/withdraw-modal";
-import { LinkAppAchModal } from "@/components/economy/link-app-ach-modal";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -83,8 +68,42 @@ import {
 } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import type { DateRange } from "react-day-picker";
+import type { PayoutFormData } from "@/components/economy/add-payout-modal";
+import type { AddFundsFormData } from "@/components/economy/add-funds-modal";
+import type { WithdrawFormData } from "@/components/economy/withdraw-modal";
 import { createClient } from "@/lib/supabase/client";
 import { getBackendUrl } from "@/lib/api-client";
+
+// Lazy-load heavy components that are only shown on interaction
+const PayoutsChart = NextDynamic(
+  () => import("@/components/economy/payouts-chart").then((m) => m.PayoutsChart),
+  { ssr: false, loading: () => <div className="h-full w-full animate-pulse bg-gray-100 rounded-lg" /> },
+);
+const AddPayoutModal = NextDynamic(
+  () => import("@/components/economy/add-payout-modal").then((m) => m.AddPayoutModal),
+  { ssr: false },
+);
+const PayMethodModal = NextDynamic(
+  () => import("@/components/economy/pay-method-modal").then((m) => m.PayMethodModal),
+  { ssr: false },
+);
+const AddFundsModal = NextDynamic(
+  () => import("@/components/economy/add-funds-modal").then((m) => m.AddFundsModal),
+  { ssr: false },
+);
+const WithdrawModal = NextDynamic(
+  () => import("@/components/economy/withdraw-modal").then((m) => m.WithdrawModal),
+  { ssr: false },
+);
+const LinkAppAchModal = NextDynamic(
+  () => import("@/components/economy/link-app-ach-modal").then((m) => m.LinkAppAchModal),
+  { ssr: false },
+);
+
+// Lazy-load export utilities (only needed on user action)
+const loadExportCSV = () => import("@/lib/economy/export-csv");
+const loadReceiptPDF = () => import("@/lib/economy/generate-receipt-pdf");
+const loadReceiptsZip = () => import("@/lib/economy/generate-receipts-zip");
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -151,9 +170,9 @@ function StatusBadge({ status }: { status: PayoutStatus }) {
   }
   if (status === "pending_payout") {
     return (
-      <span className="h-6 px-2.5 rounded-full bg-violet-50 border border-violet-100 text-[11px] font-medium text-violet-700 flex items-center gap-1.5">
-        <span className="h-1.5 w-1.5 rounded-full bg-violet-400" />
-        Processing
+      <span className="h-6 px-2.5 rounded-full bg-amber-50 border border-amber-100 text-[11px] font-medium text-amber-800 flex items-center gap-1.5">
+        <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+        Pending
       </span>
     );
   }
@@ -216,11 +235,11 @@ function PayoutsPageInner() {
     [walletTransactions]
   );
 
-  // Load wallet balance and recent deposits from backend so they persist across refresh.
+  const [initialLoading, setInitialLoading] = useState(true);
+
   const loadWallet = useCallback(async () => {
     try {
-      const cacheBust = `?t=${Date.now()}`;
-      const res = await apiFetch(`/api/wallet/transactions${cacheBust}`, { cache: "no-store" });
+      const res = await apiFetch("/api/wallet/transactions", { cache: "no-store" });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.message ?? json.error ?? "Failed to load wallet transactions");
       const list = Array.isArray(json.transactions) ? json.transactions : [];
@@ -235,21 +254,14 @@ function PayoutsPageInner() {
           status: t.status,
         })
       );
-      // Compute running balance and sort newest first.
       const summary = computeWalletSummary(txs);
       setWalletBalance(summary.balance);
       setWalletTransactions(txs.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
-    } catch (e) {
-      // eslint-disable-next-line no-console
-      console.error("[PayoutsPage] Failed to load wallet transactions:", e);
+    } catch {
       setWalletBalance(0);
       setWalletTransactions([]);
     }
   }, []);
-
-  useEffect(() => {
-    loadWallet();
-  }, [loadWallet]);
 
   const loadAppBankStatus = useCallback(async () => {
     try {
@@ -264,10 +276,6 @@ function PayoutsPageInner() {
       setAppBankConnected(null);
     }
   }, []);
-
-  useEffect(() => {
-    loadAppBankStatus();
-  }, [loadAppBankStatus]);
 
   const handleAddFunds = async (data: AddFundsFormData) => {
     const amount = Number(data.amount);
@@ -388,6 +396,12 @@ function PayoutsPageInner() {
   const [filterMembers, setFilterMembers] = useState<Set<string>>(new Set());
   const [filterDateRange, setFilterDateRange] = useState<DateRange | undefined>(undefined);
   const [filterSearch, setFilterSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(filterSearch), 200);
+    return () => clearTimeout(timer);
+  }, [filterSearch]);
 
   // ─── Sort state ──────────────────────────────────────────────────────────────
 
@@ -414,12 +428,13 @@ function PayoutsPageInner() {
     return () => window.removeEventListener("projectChanged", handleProjectChange);
   }, [authUser, authLoading, router]);
 
-  // Load payouts from backend for the current project (reusable so approve/deny can refetch)
+  // Reusable Supabase client ref to avoid re-creating on every action
+  const supabaseRef = useRef(createClient());
+
   const loadPayouts = useCallback(async () => {
     if (!currentProjectId) return;
     try {
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
+      const { data: { session } } = await supabaseRef.current.auth.getSession();
       const token = session?.access_token;
       if (!token) {
         setPayouts([]);
@@ -428,7 +443,7 @@ function PayoutsPageInner() {
 
       const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
       const res = await fetch(
-        `${baseUrl}/projects/${currentProjectId}/economy/payout-lines?status=pending_approval,approved_unpaid,pending_payout,link_sent,paid,denied&limit=500`,
+        `${baseUrl}/projects/${currentProjectId}/economy/payout-lines?status=pending_approval,approved_unpaid,pending_payout,link_sent,paid,denied&limit=200`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -439,7 +454,6 @@ function PayoutsPageInner() {
       );
 
       if (!res.ok) {
-        console.error("Failed to load payout lines:", res.status, await res.text().catch(() => ""));
         setPayouts([]);
         return;
       }
@@ -459,15 +473,18 @@ function PayoutsPageInner() {
       }));
 
       setPayouts(mapped);
-    } catch (err) {
-      console.error("Error loading payouts:", err);
+    } catch {
       setPayouts([]);
     }
   }, [currentProjectId]);
 
+  // Fire all three data loads in parallel on mount / project change
   useEffect(() => {
-    loadPayouts();
-  }, [loadPayouts]);
+    if (!currentProjectId) return;
+    setInitialLoading(true);
+    Promise.all([loadPayouts(), loadWallet(), loadAppBankStatus()])
+      .finally(() => setInitialLoading(false));
+  }, [loadPayouts, loadWallet, loadAppBankStatus, currentProjectId]);
 
   // ─── Unique members for filter ─────────────────────────────────────────────
 
@@ -478,7 +495,7 @@ function PayoutsPageInner() {
 
   // ─── Filter + sort logic ──────────────────────────────────────────────────
 
-  const hasActiveFilters = filterStatuses.size > 0 || filterMembers.size > 0 || !!filterDateRange?.from || filterSearch !== "";
+  const hasActiveFilters = filterStatuses.size > 0 || filterMembers.size > 0 || !!filterDateRange?.from || debouncedSearch !== "";
 
   // Pre-filter by view tab
   const tabFilteredPayouts = useMemo(() => {
@@ -524,8 +541,8 @@ function PayoutsPageInner() {
   const filteredPayouts = useMemo(() => {
     let result = tabFilteredPayouts;
 
-    if (filterSearch) {
-      const q = filterSearch.toLowerCase();
+    if (debouncedSearch) {
+      const q = debouncedSearch.toLowerCase();
       result = result.filter(p => p.freelancer_name.toLowerCase().includes(q) || p.video_title.toLowerCase().includes(q));
     }
     if (filterStatuses.size > 0) {
@@ -543,7 +560,7 @@ function PayoutsPageInner() {
       });
     }
     return result;
-  }, [tabFilteredPayouts, filterStatuses, filterMembers, filterDateRange, filterSearch]);
+  }, [tabFilteredPayouts, filterStatuses, filterMembers, filterDateRange, debouncedSearch]);
 
   const sortedPayouts = useMemo(() => {
     if (!sortField || !sortDir) return filteredPayouts;
@@ -622,8 +639,7 @@ function PayoutsPageInner() {
       description: `Approve ${formatCurrency(amount)} payout for ${name}? This will move it to the payment queue.`,
       variant: "default",
       action: async () => {
-        const supabase = createClient();
-        const { data: { session } } = await supabase.auth.getSession();
+        const { data: { session } } = await supabaseRef.current.auth.getSession();
         const token = session?.access_token;
         if (!token) {
           toast({ title: "Unable to approve payout", description: "You must be signed in to approve payouts.", variant: "destructive" });
@@ -691,11 +707,39 @@ function PayoutsPageInner() {
     setPayMethodTarget({ id, name, amount });
   };
 
+  const markFundingPendingForPay = useCallback(async () => {
+    if (!payMethodTarget || !currentProjectId) return;
+    const { data: { session } } = await supabaseRef.current.auth.getSession();
+    const token = session?.access_token;
+    if (!token) {
+      throw new Error("Not signed in.");
+    }
+    const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
+    const res = await fetch(
+      `${baseUrl}/projects/${currentProjectId}/economy/payout-lines/mark-funding-pending`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify({ payout_line_ids: [payMethodTarget.id] }),
+      },
+    );
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message ?? err.error ?? "Could not update payout status");
+    }
+    setPayouts((prev) =>
+      prev.map((p) => (p.id === payMethodTarget.id ? { ...p, status: "pending_payout" } : p)),
+    );
+  }, [payMethodTarget, currentProjectId]);
+
   const handlePayViaWallet = async () => {
     if (!payMethodTarget || !currentProjectId) return;
     try {
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
+      const { data: { session } } = await supabaseRef.current.auth.getSession();
       const token = session?.access_token;
       if (!token) {
         toast({ title: "Error", description: "Not signed in.", variant: "destructive" });
@@ -735,11 +779,10 @@ function PayoutsPageInner() {
     }
   };
 
-  const handlePayViaStripe = async () => {
+  const handlePayViaCardDirect = async (paymentIntentId: string) => {
     if (!payMethodTarget || !currentProjectId) return;
     try {
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
+      const { data: { session } } = await supabaseRef.current.auth.getSession();
       const token = session?.access_token;
       if (!token) {
         toast({ title: "Error", description: "Not signed in.", variant: "destructive" });
@@ -747,7 +790,7 @@ function PayoutsPageInner() {
       }
       const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
       const res = await fetch(
-        `${baseUrl}/projects/${currentProjectId}/economy/payout-lines/payout`,
+        `${baseUrl}/projects/${currentProjectId}/economy/payout-lines/payout-with-card`,
         {
           method: "POST",
           headers: {
@@ -757,26 +800,25 @@ function PayoutsPageInner() {
           credentials: "include",
           body: JSON.stringify({
             payout_line_ids: [payMethodTarget.id],
-            payment_method: "dots",
+            payment_intent_id: paymentIntentId,
           }),
         },
       );
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.message ?? err.error ?? "Failed to send payment link");
+        throw new Error(err.message ?? err.error ?? "Card payment failed");
       }
-      // Backend sets status to link_sent for dots; show as processing until paid via webhook
       updateStatus(
         payMethodTarget.id,
-        "link_sent",
-        "Payment link sent",
+        "paid",
+        "Payment completed",
         undefined,
-        `Payment link sent to ${payMethodTarget.name} via Bank transfer`,
+        `Card payment completed for ${payMethodTarget.name}`,
       );
       setPayMethodTarget(null);
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Failed to send payment link";
-      toast({ title: "Payment link failed", description: message, variant: "destructive" });
+      const message = e instanceof Error ? e.message : "Card payment failed";
+      toast({ title: "Payment failed", description: message, variant: "destructive" });
     }
   };
 
@@ -864,10 +906,9 @@ function PayoutsPageInner() {
     [selectedItems],
   );
 
-  // Clear selection on filter/sort/tab change
   useEffect(() => {
     clearSelection();
-  }, [filterStatuses, filterMembers, filterDateRange, filterSearch, sortField, sortDir, viewTab, clearSelection]);
+  }, [filterStatuses, filterMembers, filterDateRange, debouncedSearch, sortField, sortDir, viewTab, clearSelection]);
 
   const requestBulkApprove = useCallback(() => {
     const items = selectedItems.filter(p => p.status === "pending_approval");
@@ -879,8 +920,7 @@ function PayoutsPageInner() {
       description: `Approve ${items.length} payout${items.length > 1 ? "s" : ""} totaling ${formatCurrency(total)}?`,
       variant: "default",
       action: async () => {
-        const supabase = createClient();
-        const { data: { session } } = await supabase.auth.getSession();
+        const { data: { session } } = await supabaseRef.current.auth.getSession();
         const token = session?.access_token;
         if (!token) {
           toast({ title: "Unable to approve payouts", description: "You must be signed in to approve payouts.", variant: "destructive" });
@@ -936,7 +976,7 @@ function PayoutsPageInner() {
 
   // ─── Smart CSV export: selected rows or all visible ──────────────────────
 
-  const handleExportCSV = useCallback(() => {
+  const handleExportCSV = useCallback(async () => {
     const source = selectedCount > 0 ? selectedItems : currentPayouts;
     const items = source.map((p) => ({
       id: p.id,
@@ -945,6 +985,7 @@ function PayoutsPageInner() {
       date: p.created_at,
       category_name: p.video_title,
     }));
+    const { exportItemsToCSV } = await loadExportCSV();
     exportItemsToCSV(items, "payout");
   }, [selectedItems, selectedCount, currentPayouts]);
 
@@ -965,15 +1006,18 @@ function PayoutsPageInner() {
     }));
   }, [paidSelectedItems]);
 
-  const handleGenerateReceipt = useCallback(() => {
+  const handleGenerateReceipt = useCallback(async () => {
+    const { generateReceiptPDF } = await loadReceiptPDF();
     generateReceiptPDF({ title: "Payout Receipt", items: getSelectedReceiptItems() });
   }, [getSelectedReceiptItems]);
 
-  const handleGenerateIndividualReceipts = useCallback(() => {
+  const handleGenerateIndividualReceipts = useCallback(async () => {
+    const { generateIndividualReceipts } = await loadReceiptsZip();
     generateIndividualReceipts({ title: "Payout Invoice", items: getSelectedReceiptItems() });
   }, [getSelectedReceiptItems]);
 
-  const handleGenerateIndividualReceiptsNoZip = useCallback(() => {
+  const handleGenerateIndividualReceiptsNoZip = useCallback(async () => {
+    const { generateIndividualReceiptsNoZip } = await loadReceiptsZip();
     generateIndividualReceiptsNoZip({ title: "Payout Invoice", items: getSelectedReceiptItems() });
   }, [getSelectedReceiptItems]);
 
@@ -1033,7 +1077,7 @@ function PayoutsPageInner() {
   const allStatuses: { value: PayoutStatus; label: string }[] = [
     { value: "pending_approval", label: "Pending" },
     { value: "approved_unpaid", label: "Ready" },
-    { value: "pending_payout", label: "Processing" },
+    { value: "pending_payout", label: "Pending" },
     { value: "link_sent", label: "Link sent" },
     { value: "paid", label: "Paid" },
     { value: "denied", label: "Denied" },
@@ -1075,6 +1119,81 @@ function PayoutsPageInner() {
     const to = (filterDateRange.to || filterDateRange.from).getTime();
     return datePresets.find(p => p.from.getTime() === from && p.to.getTime() === to)?.label ?? null;
   }, [filterDateRange, datePresets]);
+
+  if (initialLoading && payouts.length === 0) {
+    return (
+      <PageLayout>
+        <PageNavbar
+          title={
+            <div className="flex items-center gap-1">
+              <Link href="/economy" className="text-gray-400 hover:text-gray-600 transition-colors">Economy</Link>
+              <span className="text-gray-300 mx-0.5">/</span>
+              <span>Payouts</span>
+            </div>
+          }
+        />
+        <PageContent scrollable={false}>
+          <div className="flex flex-col h-full gap-4">
+            <div className="grid grid-cols-12 gap-4 flex-shrink-0">
+              <div className="col-span-7 bg-white rounded-xl border border-[#E4E7EB] px-6 py-5 h-[280px]">
+                <div className="h-4 w-28 bg-gray-100 rounded animate-pulse mb-3" />
+                <div className="h-8 w-24 bg-gray-100 rounded animate-pulse mb-6" />
+                <div className="h-full max-h-[180px] bg-gray-50 rounded-lg animate-pulse" />
+              </div>
+              <div className="col-span-5 flex flex-col gap-4 h-[280px]">
+                <div className="grid grid-cols-3 gap-3 flex-shrink-0">
+                  {[0, 1, 2].map(i => (
+                    <div key={i} className="bg-white rounded-xl border border-[#E4E7EB] px-4 py-3.5">
+                      <div className="h-3 w-16 bg-gray-100 rounded animate-pulse mb-2" />
+                      <div className="h-6 w-14 bg-gray-100 rounded animate-pulse" />
+                    </div>
+                  ))}
+                </div>
+                <div className="bg-white rounded-xl border border-[#E4E7EB] flex-1">
+                  <div className="px-4 py-3 border-b border-[#E4E7EB]">
+                    <div className="h-4 w-16 bg-gray-100 rounded animate-pulse" />
+                  </div>
+                  <div className="p-4 space-y-3">
+                    {[0, 1].map(i => (
+                      <div key={i} className="flex items-center gap-3">
+                        <div className="h-7 w-7 rounded-full bg-gray-100 animate-pulse" />
+                        <div className="h-4 flex-1 bg-gray-100 rounded animate-pulse" />
+                        <div className="h-4 w-12 bg-gray-100 rounded animate-pulse" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="bg-white rounded-xl border border-[#E4E7EB] flex-1">
+              <div className="px-5 py-3 border-b border-[#E4E7EB]">
+                <div className="flex items-center gap-4">
+                  {[0, 1, 2, 3].map(i => (
+                    <div key={i} className="h-4 w-16 bg-gray-100 rounded animate-pulse" />
+                  ))}
+                </div>
+              </div>
+              <div className="p-4 space-y-3">
+                {[0, 1, 2, 3, 4].map(i => (
+                  <div key={i} className="flex items-center gap-4 py-2">
+                    <div className="h-4 w-4 bg-gray-100 rounded animate-pulse" />
+                    <div className="h-8 w-8 rounded-full bg-gray-100 animate-pulse" />
+                    <div className="flex-1 space-y-1">
+                      <div className="h-4 w-28 bg-gray-100 rounded animate-pulse" />
+                      <div className="h-3 w-20 bg-gray-50 rounded animate-pulse" />
+                    </div>
+                    <div className="h-4 w-12 bg-gray-100 rounded animate-pulse" />
+                    <div className="h-4 w-12 bg-gray-100 rounded animate-pulse" />
+                    <div className="h-6 w-16 bg-gray-100 rounded-full animate-pulse" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </PageContent>
+      </PageLayout>
+    );
+  }
 
   return (
     <PageLayout>
@@ -1718,8 +1837,9 @@ function PayoutsPageInner() {
           payoutName={payMethodTarget?.name || ""}
           payoutAmount={payMethodTarget?.amount || 0}
           walletBalance={walletBalance}
+          onFundingPending={markFundingPendingForPay}
           onSelectWallet={handlePayViaWallet}
-          onSelectStripe={handlePayViaStripe}
+          onSelectCardDirect={handlePayViaCardDirect}
         />
 
         {/* Wallet Modals */}

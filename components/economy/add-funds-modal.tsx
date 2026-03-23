@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -70,6 +70,8 @@ interface AddFundsModalProps {
   onOpenLinkAppAch?: () => void;
   /** Whether the app's bank account is clearly connected (for status messaging). */
   appBankConnected?: boolean | null;
+  /** When the modal opens, prefill the amount field (e.g. wallet shortfall from a payout flow). */
+  initialAmount?: string;
 }
 
 const stripePublishableKey =
@@ -82,7 +84,18 @@ const stripePublishableKey =
 const stripePromise = stripePublishableKey ? loadStripe(stripePublishableKey) : Promise.resolve(null);
 
 function AddFundsFormBody(props: AddFundsModalProps) {
-  const { onSubmit, onCardDepositSuccess, fundingSources = [], onRefreshFundingSources, onRemoveFundingSource, onOpenLinkAppAch, appBankConnected, onClose } = props;
+  const {
+    isOpen,
+    initialAmount,
+    onSubmit,
+    onCardDepositSuccess,
+    fundingSources = [],
+    onRefreshFundingSources,
+    onRemoveFundingSource,
+    onOpenLinkAppAch,
+    appBankConnected,
+    onClose,
+  } = props;
   const stripe = useStripe();
   const elements = useElements();
   const [addCardOpen, setAddCardOpen] = useState(false);
@@ -92,6 +105,16 @@ function AddFundsFormBody(props: AddFundsModalProps) {
     resolver: zodResolver(formSchema),
     defaultValues: { amount: "", method: "bank_transfer", note: "" },
   });
+
+  useEffect(() => {
+    if (!isOpen) {
+      form.reset({ amount: "", method: "bank_transfer", note: "" });
+      return;
+    }
+    if (initialAmount != null && initialAmount !== "") {
+      form.setValue("amount", initialAmount);
+    }
+  }, [isOpen, initialAmount, form]);
 
   const method = form.watch("method");
   const cardSources = fundingSources.filter((s) => s.type === "card");
@@ -445,18 +468,13 @@ export function AddFundsModal({
   onRemoveFundingSource,
   onOpenLinkAppAch,
   appBankConnected,
+  initialAmount,
 }: AddFundsModalProps) {
-  const form = useForm<AddFundsFormData>({
-    resolver: zodResolver(formSchema),
-    defaultValues: { amount: "", method: "bank_transfer", note: "" },
-  });
-
   return (
     <Dialog
       open={isOpen}
       onOpenChange={(open) => {
         if (!open) {
-          form.reset();
           onClose();
         }
       }}
@@ -476,6 +494,7 @@ export function AddFundsModal({
         <Elements stripe={stripePromise}>
           <AddFundsFormBody
             isOpen={isOpen}
+            initialAmount={initialAmount}
             onClose={onClose}
             onSubmit={onSubmit}
             onCardDepositSuccess={onCardDepositSuccess}

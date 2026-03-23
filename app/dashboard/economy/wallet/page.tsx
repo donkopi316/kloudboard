@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { Suspense, useState, useMemo, useEffect, useCallback } from "react";
 import Link from "next/link";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { Plus, ArrowDownRight, ArrowUpRight, Wallet, Search, Banknote, TrendingDown, TrendingUp, Landmark, ChevronDown, ChevronRight, User, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
@@ -13,6 +14,8 @@ import { LinkAppAchModal } from "@/components/economy/link-app-ach-modal";
 import { MOCK_WALLET_TRANSACTIONS, computeAvailableWalletSummary } from "@/lib/mock-data/wallet";
 import type { WalletTransaction, WalletTransactionType, WalletSummary } from "@/lib/types/wallet.types";
 import { apiFetch } from "@/lib/api-client";
+
+export const dynamic = "force-dynamic";
 
 type ApiTransaction = { id: string; type: "deposit" | "withdrawal" | "payout"; amount: number; description: string; date: string; status?: string };
 
@@ -93,11 +96,15 @@ const MOCK_PAYOUTS_ONLY = MOCK_WALLET_TRANSACTIONS.filter((t) => t.type === "pay
 // via /api/wallet/transactions. This avoids showing mock data on first render.
 const initialTransactions: WalletTransaction[] = [];
 
-export default function WalletPage() {
+function WalletPageContent() {
   const { toast } = useToast();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [transactions, setTransactions] = useState<WalletTransaction[]>(initialTransactions);
   const [transactionsLoaded, setTransactionsLoaded] = useState(false);
   const [addFundsOpen, setAddFundsOpen] = useState(false);
+  const [addFundsInitialAmount, setAddFundsInitialAmount] = useState<string | undefined>(undefined);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [linkAppAchOpen, setLinkAppAchOpen] = useState(false);
   const [fundingSources, setFundingSources] = useState<FundingSource[]>([]);
@@ -240,6 +247,21 @@ export default function WalletPage() {
   useEffect(() => {
     loadAppBankStatus();
   }, [loadAppBankStatus]);
+
+  useEffect(() => {
+    if (searchParams.get("addFunds") !== "1") return;
+    const sf = searchParams.get("shortfall");
+    const t = window.setTimeout(() => {
+      if (sf != null && sf !== "" && !Number.isNaN(Number(sf)) && Number(sf) > 0) {
+        setAddFundsInitialAmount(sf);
+      } else {
+        setAddFundsInitialAmount(undefined);
+      }
+      setAddFundsOpen(true);
+      router.replace(pathname, { scroll: false });
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [searchParams, pathname, router]);
 
   useEffect(() => {
     if (adminTransfersOpen && adminTransfers.length === 0 && !adminTransfersLoading) loadAdminTransfers();
@@ -502,7 +524,10 @@ export default function WalletPage() {
             <Button
               size="sm"
               className="h-7 gap-1.5 text-xs bg-gray-900 text-white hover:bg-gray-800 shadow-sm"
-              onClick={() => setAddFundsOpen(true)}
+              onClick={() => {
+                setAddFundsInitialAmount(undefined);
+                setAddFundsOpen(true);
+              }}
             >
               <Plus className="h-3 w-3" />
               Add Funds
@@ -844,7 +869,11 @@ export default function WalletPage() {
         {/* Modals */}
         <AddFundsModal
           isOpen={addFundsOpen}
-          onClose={() => setAddFundsOpen(false)}
+          initialAmount={addFundsInitialAmount}
+          onClose={() => {
+            setAddFundsOpen(false);
+            setAddFundsInitialAmount(undefined);
+          }}
           onSubmit={handleAddFunds}
           onCardDepositSuccess={(transaction: CardDepositTransaction) => {
             if (transaction?.id != null && typeof transaction.amount === "number" && transaction.created_at) {
@@ -900,5 +929,13 @@ export default function WalletPage() {
         />
       </PageContent>
     </PageLayout>
+  );
+}
+
+export default function WalletPage() {
+  return (
+    <Suspense fallback={<PageLayout><PageContent><div className="p-6 text-sm text-gray-500">Loading wallet...</div></PageContent></PageLayout>}>
+      <WalletPageContent />
+    </Suspense>
   );
 }

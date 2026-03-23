@@ -523,14 +523,31 @@ export const GUEST_DEFAULTS: Permissions = {
   memory_delete: false,
 };
 
-export function getDefaultPermissions(tier: RoleTier): Permissions {
-  switch (tier) {
+/**
+ * Default permissions for invite role "Team Member" (DB role_tier: `admin`).
+ * Includes My Earnings (wallet / economy_view_wallet) like freelancers, plus team + economy page.
+ */
+export const TEAM_MEMBER_ADMIN_DEFAULTS: Permissions = {
+  ...FREELANCER_DEFAULTS,
+  page_team: true,
+  page_economy: true,
+  team_view_members: true,
+  team_view_roles: true,
+};
+
+export function getDefaultPermissions(tier: RoleTier | string): Permissions {
+  const t = tier as string;
+  switch (t) {
     case 'owner':
       return { ...OWNER_DEFAULTS };
     case 'member':
       return { ...MEMBER_DEFAULTS };
     case 'guest':
       return { ...GUEST_DEFAULTS };
+    case 'freelancer':
+      return { ...FREELANCER_DEFAULTS };
+    case 'admin':
+      return { ...TEAM_MEMBER_ADMIN_DEFAULTS };
     default:
       return { ...MEMBER_DEFAULTS };
   }

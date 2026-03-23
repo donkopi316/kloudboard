@@ -51,8 +51,8 @@ const statusConfig: Record<
     variant: "default",
   },
   pending_payout: {
-    label: "Processing",
-    color: "bg-blue-50 text-blue-700 hover:!bg-blue-50 cursor-default",
+    label: "Pending",
+    color: "bg-amber-50 text-amber-800 hover:!bg-amber-50 cursor-default",
     variant: "default",
   },
   link_sent: {

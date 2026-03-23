@@ -142,6 +142,22 @@ export async function fetchPermissionsForUser(
     };
   }
 
+  // Team Member (invite role): DB role_tier is `admin`. Ensure My Earnings is always available
+  // even when custom JSONB enabled economy admin (overview) but omitted wallet flags.
+  const isTeamMemberTier = effectiveTierStr === "admin";
+  const isTeamMemberByRole =
+    typeof apiResult.role === "string" &&
+    apiResult.role.toLowerCase().includes("team member");
+  if (!isOwner && resolvedJsonb != null && (isTeamMemberTier || isTeamMemberByRole)) {
+    resolvedJsonb = {
+      ...resolvedJsonb,
+      economy_view_wallet: true,
+      economy_request_payout: true,
+      page_wallet: true,
+      page_economy: true,
+    };
+  }
+
   const rawPerms = hasApiPerms ? (apiPermissions as Record<string, unknown>) : null;
   const channelPermsRaw = rawPerms && typeof rawPerms === "object" && "channel_permissions" in rawPerms
     ? (rawPerms as { channel_permissions?: Record<string, Record<string, boolean>> }).channel_permissions
