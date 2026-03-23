@@ -338,8 +338,19 @@ export function PlatformAnalyticsChart({
       }
 
       const existing = statsByPlatformBucket[stat.platform][key];
-      if (!existing || getMetricValue(stat) > getMetricValue(existing)) {
+      if (!existing) {
         statsByPlatformBucket[stat.platform][key] = stat;
+      } else {
+        // Sum daily values when aggregating into weekly/monthly buckets
+        statsByPlatformBucket[stat.platform][key] = {
+          ...existing,
+          subscribers_count: (existing.subscribers_count || 0) + (stat.subscribers_count || 0),
+          total_views: (existing.total_views || 0) + (stat.total_views || 0),
+          likes_count: (existing.likes_count || 0) + (stat.likes_count || 0),
+          total_watch_hours: (existing.total_watch_hours || 0) + (stat.total_watch_hours || 0),
+          estimated_revenue: (existing.estimated_revenue || 0) + (stat.estimated_revenue || 0),
+          ad_revenue: (existing.ad_revenue || 0) + (stat.ad_revenue || 0),
+        };
       }
     });
 
@@ -520,7 +531,7 @@ export function PlatformAnalyticsChart({
   }, [chartData, hasData, platforms]);
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex flex-col h-full">
+    <div className="flex flex-col h-full">
       {/* Tab bar: metric tabs + period dropdown */}
       <div className="flex items-center justify-between px-5 py-2 border-b border-gray-100">
         <div className="flex items-center gap-0.5">

@@ -1,45 +1,10 @@
 "use client";
 
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
-import dynamic from "next/dynamic";
 
 import { apiFetch } from "@/lib/api-client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { Button } from "@/components/ui/button";
-import {
-  Plus,
-  RefreshCw,
-  Settings,
-  ArrowUpRight,
-  ArrowDownRight,
-  Users,
-  Eye,
-  Heart,
-  Clock,
-  DollarSign,
-  LayoutGrid,
-  CheckCircle2,
-  AlertCircle,
-  Calendar,
-} from "lucide-react";
-import {
-  SiYoutube,
-  SiInstagram,
-  SiTiktok,
-  SiFacebook,
-  SiX,
-} from "react-icons/si";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import {
-  AreaChart,
-  Area,
-  ResponsiveContainer,
-} from "recharts";
 
 import {
   PageLayout,
@@ -47,30 +12,18 @@ import {
   PageContent,
 } from "@/components/page-layout";
 import { ConnectSocialsModal } from "@/components/dashboard/connect-socials-modal";
-const PlatformAnalyticsChart = dynamic(
-  () =>
-    import("@/components/dashboard/platform-analytics-chart").then(
-      (m) => m.PlatformAnalyticsChart,
-    ),
-  { ssr: false },
-);
 import {
   SocialConnection,
   SocialChannelStats,
   SocialPlatform,
   ALL_PLATFORMS,
   PLATFORM_CONFIGS,
-  formatNumber,
-  formatRevenue,
 } from "@/lib/types/social.types";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
-import { KanbanStage } from "@/lib/types/video.types";
 import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { useAuth } from "@/contexts/auth-context";
-import { FreelancerHomeView } from "@/components/dashboard/freelancer-home-view";
 import { DashboardHomeView } from "@/components/dashboard/dashboard-home-view";
-import type { ChartMetric, TimePeriod } from "@/components/dashboard/platform-analytics-chart";
 import { useKanbanData, useInvalidateKanban } from "@/hooks/use-kanban-data";
 import { useSocialConnections } from "@/hooks/use-social-connections";
 import { useNotificationsApi } from "@/hooks/use-notifications-api";
@@ -136,7 +89,7 @@ export default function DashboardPage() {
     (!isFreelancerTier &&
       tier !== "guest" &&
       tier !== null &&
-      (isOwner || can("economy_view_overview")));
+      (isOwner || can("dashboard_view_analytics")));
 
   const kanbanQuery = useKanbanData(currentProjectId);
   const kanbanStages = kanbanQuery.data?.stages ?? [];
@@ -191,7 +144,7 @@ export default function DashboardPage() {
         ? false
         : debugViewOverride === "freelancer"
           ? false
-          : (isOwner || can("economy_view_overview"));
+          : (isOwner || can("dashboard_view_analytics"));
 
 
   const handleConnect = async (platform: SocialPlatform) => {
@@ -297,21 +250,6 @@ export default function DashboardPage() {
   const supabase = createClient();
   const { toast } = useToast();
 
-  const platformIcons: Record<SocialPlatform, React.ReactNode> = {
-    youtube: <SiYoutube className="h-4 w-4 text-red-600" />,
-    instagram: <SiInstagram className="h-4 w-4 text-pink-600" />,
-    tiktok: <SiTiktok className="h-4 w-4" />,
-    facebook: <SiFacebook className="h-4 w-4 text-blue-600" />,
-    twitter: <SiX className="h-4 w-4" />,
-  };
-
-  const platformNames: Record<SocialPlatform, string> = {
-    youtube: "YouTube",
-    instagram: "Instagram",
-    tiktok: "TikTok",
-    facebook: "Facebook",
-    twitter: "X (Twitter)",
-  };
 
   const fetchStatsForPlatform = useCallback(
     async (platform: SocialPlatform) => {
@@ -688,19 +626,6 @@ export default function DashboardPage() {
   const hasConnections = connections.length > 0;
   const connectedPlatforms = connections.map((c) => c.platform);
 
-  // Active metric synced between KPI cards and chart
-  const [activeMetric, setActiveMetric] = useState<ChartMetric>("followers");
-  const [activeTimePeriod, setActiveTimePeriod] = useState<TimePeriod>("12m");
-
-  // Track selected platforms from chart for stat cards
-  const [selectedPlatformsForStats, setSelectedPlatformsForStats] = useState<SocialPlatform[]>([]);
-
-  // Update selected platforms when connections change (initial load)
-  useEffect(() => {
-    if (selectedPlatformsForStats.length === 0 && connectedPlatforms.length > 0) {
-      setSelectedPlatformsForStats(connectedPlatforms as SocialPlatform[]);
-    }
-  }, [connectedPlatforms, selectedPlatformsForStats.length]);
 
   // Fetch deadline reminder notifications for the dashboard Inbox column (only unread so count persists after refresh)
   useEffect(() => {
@@ -740,37 +665,6 @@ export default function DashboardPage() {
     }
   }, [currentProjectId]);
 
-  // Callback for chart platform selection changes
-  const handlePlatformSelectionChange = useCallback((platforms: SocialPlatform[]) => {
-    setSelectedPlatformsForStats(platforms);
-  }, []);
-
-  // Filter connections based on selected platforms
-  const filteredConnectionsForStats = connections.filter((c) =>
-    selectedPlatformsForStats.includes(c.platform as SocialPlatform)
-  );
-
-  // Calculate totals for stat cards (based on selected platforms)
-  const totalFollowers = filteredConnectionsForStats.reduce((acc, connection) => {
-    const stat = stats[connection.id];
-    return acc + (stat?.subscribers_count || 0);
-  }, 0);
-
-  const totalVideos = filteredConnectionsForStats.reduce((acc, connection) => {
-    const stat = stats[connection.id];
-    return acc + (stat?.total_videos || 0);
-  }, 0);
-
-  const totalViews = filteredConnectionsForStats.reduce((acc, connection) => {
-    const stat = stats[connection.id];
-    return acc + (stat?.total_views || 0);
-  }, 0);
-
-  const totalEngagements = filteredConnectionsForStats.reduce((acc, connection) => {
-    const stat = stats[connection.id];
-    return acc + (stat?.likes_count || 0);
-  }, 0);
-
   // Prepare chart data - add platform info to stats; use fetched_at when period_start is null (backend only sets fetched_at)
   const chartStats = allHistoricalStats
     .map((stat) => {
@@ -785,115 +679,16 @@ export default function DashboardPage() {
         total_watch_hours: stat.total_watch_hours,
         estimated_revenue: stat.estimated_revenue,
         ad_revenue: stat.ad_revenue,
-        period_start: stat.period_start ?? stat.fetched_at ?? undefined,
+        // Normalize to date-only so multiple scrapes per day collapse to one bucket
+        period_start: stat.period_start
+          ? stat.period_start
+          : stat.fetched_at
+            ? stat.fetched_at.slice(0, 10)
+            : undefined,
       };
     })
     .filter((s): s is NonNullable<typeof s> => s != null);
 
-  const handleTimePeriodChange = useCallback((period: TimePeriod) => {
-    setActiveTimePeriod(period);
-  }, []);
-
-  // Completed cards this month (needed for KPI calculations)
-  const completedThisMonthForKPI = useMemo(() => {
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
-
-    const userCompleted = authUser?.id
-      ? completedVideos.filter((v) =>
-        v.assignees?.some((a) => a.user_id === authUser.id),
-      )
-      : completedVideos;
-
-    return userCompleted.filter((v) => {
-      const d = new Date((v as any).completed_at || (v as any).updated_at);
-      return d >= monthStart && d <= monthEnd;
-    });
-  }, [completedVideos, authUser?.id]);
-
-  // KPI data for stat cards - Project Management metrics
-  const kpiData = useMemo(() => {
-    // Calculate total cards across all boards
-    const totalCards = kanbanVideos.length;
-    const totalCompleted = completedVideos.length;
-
-    // Calculate average completion time (days from created_at to updated_at for completed cards this month)
-    const completedWithinMonth = completedThisMonthForKPI;
-    const avgCompletionTime = completedWithinMonth.length > 0
-      ? Math.round(
-        completedWithinMonth.reduce((acc: number, v: any) => {
-          const created = new Date(v.created_at || v.updated_at || Date.now());
-          const completed = new Date((v as any).completed_at || v.updated_at || Date.now());
-          const days = (completed.getTime() - created.getTime()) / (1000 * 60 * 60 * 24);
-          return acc + days;
-        }, 0) / completedWithinMonth.length
-      )
-      : 0;
-
-    // Calculate cards by priority
-    const highPriorityCards = kanbanVideos.filter((v) => v.priority === "high" || v.priority === "urgent").length;
-
-    // Cards with upcoming deadlines (next 7 days)
-    const now = new Date();
-    const weekFromNow = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-    const upcomingDeadlineCount = kanbanVideos.filter(
-      (v) => v.due_date && new Date(v.due_date) >= now && new Date(v.due_date) <= weekFromNow
-    ).length;
-
-    return [
-      {
-        key: "total_cards",
-        label: "Total Cards",
-        icon: <LayoutGrid size={14} />,
-        value: totalCards,
-        formattedValue: totalCards.toString(),
-        pctChange: null,
-        isNew: false,
-        sparkline: [],
-      },
-      {
-        key: "completed_month",
-        label: "Completed",
-        icon: <CheckCircle2 size={14} />,
-        value: completedThisMonthForKPI.length,
-        formattedValue: completedThisMonthForKPI.length.toString(),
-        pctChange: null,
-        isNew: false,
-        sparkline: [],
-      },
-      {
-        key: "avg_completion",
-        label: "Avg. Time",
-        icon: <Clock size={14} />,
-        value: avgCompletionTime,
-        formattedValue: `${avgCompletionTime}d`,
-        pctChange: null,
-        isNew: false,
-        sparkline: [],
-      },
-      {
-        key: "high_priority",
-        label: "High Priority",
-        icon: <AlertCircle size={14} />,
-        value: highPriorityCards,
-        formattedValue: highPriorityCards.toString(),
-        pctChange: null,
-        isNew: false,
-        sparkline: [],
-      },
-      {
-        key: "upcoming",
-        label: "Due This Week",
-        icon: <Calendar size={14} />,
-        value: upcomingDeadlineCount,
-        formattedValue: upcomingDeadlineCount.toString(),
-        pctChange: null,
-        isNew: false,
-        sparkline: [],
-      },
-    ];
-  }, [kanbanVideos, completedVideos, completedThisMonthForKPI]);
 
   // Generate inbox items from kanban data for the dashboard Inbox.
   // We use all active kanban cards here (not just assigned ones) so the Inbox
@@ -1042,154 +837,6 @@ export default function DashboardPage() {
         }
       />
       <PageContent>
-        {/* Owner/Admin only — social stats, analytics, platform performance */}
-        {hasAdminView && !loading && (
-          <div className="space-y-4 mb-6">
-            {/* Platform Analytics section header */}
-            <div className="flex items-center justify-between">
-              <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Platform Analytics</h2>
-              {hasConnections && (
-                <div className="flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    className="h-8 gap-2 rounded-xl bg-gray-900 hover:bg-gray-800 text-white text-xs"
-                    onClick={() => setShowConnectModal(true)}
-                  >
-                    <Settings className="h-3.5 w-3.5" />
-                    Manage Channels
-                  </Button>
-                </div>
-              )}
-            </div>
-
-            {/* Inline stat summary */}
-            <div className="flex items-center gap-4 flex-wrap">
-              <span><span className="text-sm font-semibold">{formatNumber(totalFollowers)}</span>{" "}<span className="text-xs text-muted-foreground">Followers</span></span>
-              <span className="text-xs text-muted-foreground">·</span>
-              <span><span className="text-sm font-semibold">{formatNumber(totalVideos)}</span>{" "}<span className="text-xs text-muted-foreground">Content</span></span>
-              <span className="text-xs text-muted-foreground">·</span>
-              <span><span className="text-sm font-semibold">{formatNumber(totalViews)}</span>{" "}<span className="text-xs text-muted-foreground">Views</span></span>
-              <span className="text-xs text-muted-foreground">·</span>
-              <span><span className="text-sm font-semibold">{formatNumber(totalEngagements)}</span>{" "}<span className="text-xs text-muted-foreground">Likes</span></span>
-            </div>
-
-            {/* Platform Analytics Chart */}
-            <PlatformAnalyticsChart
-              stats={chartStats}
-              allPlatforms={ALL_PLATFORMS}
-              connectedPlatforms={connectedPlatforms as SocialPlatform[]}
-              onPlatformSelectionChange={handlePlatformSelectionChange}
-            />
-
-            {/* Platform Details */}
-            {hasConnections && (
-              <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-                <div className="px-6 py-5 border-b border-gray-100">
-                  <h3 className="text-base font-semibold flex items-center gap-3">
-                    <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center">
-                      <ArrowUpRight size={16} className="text-muted-foreground" />
-                    </div>
-                    Platform Performance
-                  </h3>
-                </div>
-                <div className="divide-y divide-gray-100">
-                  {connections.map((connection) => {
-                    const stat = stats[connection.id];
-                    const platform = connection.platform as SocialPlatform;
-                    return (
-                      <div
-                        key={connection.id}
-                        className="px-6 py-4 flex items-center justify-between hover:bg-gray-50 transition-colors"
-                      >
-                        <div className="flex items-center gap-4">
-                          <div className="p-2.5 bg-white rounded-xl shadow-sm border border-gray-100">
-                            {platformIcons[platform]}
-                          </div>
-                          <div>
-                            <p className="text-sm font-medium">
-                              {connection.platform_username || platformNames[platform]}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              {platformNames[platform]}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-8">
-                          <div className="text-right">
-                            <p className="text-sm font-semibold">
-                              {formatNumber(stat?.subscribers_count || 0)}
-                            </p>
-                            <p className="text-xs text-muted-foreground">Followers</p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-sm font-semibold">
-                              {formatNumber(stat?.total_videos || 0)}
-                            </p>
-                            <p className="text-xs text-muted-foreground">Contents</p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-sm font-semibold">
-                              {formatNumber(stat?.total_views || 0)}
-                            </p>
-                            <p className="text-xs text-muted-foreground">Views</p>
-                          </div>
-                          <div className="text-right">
-                            {PLATFORM_CONFIGS[platform]?.revenueIsEstimated ? (
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <p className="text-sm font-semibold cursor-help underline decoration-dotted decoration-muted-foreground/50">
-                                    {formatRevenue(stat?.estimated_revenue || 0)}
-                                  </p>
-                                </TooltipTrigger>
-                                <TooltipContent>
-                                  <p>Our estimate (not provided by X)</p>
-                                </TooltipContent>
-                              </Tooltip>
-                            ) : (
-                              <p className="text-sm font-semibold">
-                                {formatRevenue(stat?.estimated_revenue || 0)}
-                              </p>
-                            )}
-                            <p className="text-xs text-muted-foreground">
-                              Revenue
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Empty State — Connect platforms */}
-            {!hasConnections && (
-              <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-                <div className="text-center py-16 px-6">
-                  <div className="h-16 w-16 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-4">
-                    <Plus size={24} className="text-muted-foreground" />
-                  </div>
-                  <h3 className="text-lg font-semibold mb-2">
-                    Connect your first platform
-                  </h3>
-                  <p className="text-sm text-muted-foreground mb-6 max-w-md mx-auto">
-                    Link your social media accounts to start tracking performance
-                    metrics and grow your audience.
-                  </p>
-                  <Button
-                    size="lg"
-                    className="gap-2 rounded-xl bg-gray-900 hover:bg-gray-800 text-white"
-                    onClick={() => setShowConnectModal(true)}
-                  >
-                    <Plus className="h-4 w-4" />
-                    Connect Platform
-                  </Button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
         <DashboardHomeView
           userId={authUser?.id}
           projectId={currentProjectId}
@@ -1202,6 +849,14 @@ export default function DashboardPage() {
           onRefresh={() => {
             invalidateKanban(currentProjectId);
           }}
+          hasAdminView={hasAdminView}
+          chartStats={chartStats}
+          connectedPlatforms={connectedPlatforms as SocialPlatform[]}
+          socialLoading={loading}
+          connections={connections}
+          stats={stats}
+
+          onConnectPlatform={() => setShowConnectModal(true)}
         />
       </PageContent>
 

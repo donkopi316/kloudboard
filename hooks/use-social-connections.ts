@@ -36,11 +36,16 @@ async function fetchSocialConnections(): Promise<SocialConnectionsData> {
     return { connections, stats: {}, allHistoricalStats: [] };
   }
   const connectionIds = connections.map((c) => c.id);
+  // Only fetch stats from last 18 months to prevent unbounded payloads
+  const eighteenMonthsAgo = new Date();
+  eighteenMonthsAgo.setMonth(eighteenMonthsAgo.getMonth() - 18);
   const { data: statsData } = await supabase
     .from("social_channel_stats")
     .select("*")
     .in("connection_id", connectionIds)
-    .order("fetched_at", { ascending: false });
+    .gte("fetched_at", eighteenMonthsAgo.toISOString())
+    .order("fetched_at", { ascending: false })
+    .limit(2000);
   const allHistoricalStats = (statsData ?? []) as SocialChannelStats[];
   const latestStats: Record<string, SocialChannelStats> = {};
   allHistoricalStats.forEach((stat) => {
