@@ -317,6 +317,8 @@ export default function WalletPage() {
             setAddFundsInitialAmount(undefined);
           }}
           onSubmit={handleAddFunds}
+          /* Mock wallet: no ACH link flow on this route; allow bank transfer in the form. */
+          appBankConnected
         />
         <WithdrawModal
           isOpen={withdrawOpen}
