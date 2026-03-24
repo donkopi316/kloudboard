@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
+import { invalidateOnboardingChecklist } from "@/components/onboarding-checklist/use-onboarding-checklist";
 import { useProfileOnboardingForm } from "./use-profile-onboarding-form";
 import { ProfileOnboardingHeader } from "./profile-onboarding-header";
 import { ProfileOnboardingFooter } from "./profile-onboarding-footer";
@@ -34,6 +36,7 @@ export function ProfileOnboardingModal({
   const { formData: profileData, updateField: updateProfileField } = useProfileOnboardingForm();
   const { formData: projectData, updateField: updateProjectField, toggleArrayItem } = useOnboardingForm();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
 
   const totalSteps = isInvitedUser ? INVITED_USER_STEPS : DIRECT_SIGNUP_STEPS;
 
@@ -62,6 +65,7 @@ export function ProfileOnboardingModal({
       // Save profile data
       const profileService = new ProfileOnboardingService();
       await profileService.saveProfileOnboarding(profileData, isInvitedUser);
+      await invalidateOnboardingChecklist(queryClient);
 
       if (isInvitedUser) {
         onComplete();

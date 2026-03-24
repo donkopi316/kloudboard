@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
@@ -22,6 +23,7 @@ import { AvatarImage } from "@/components/ui/avatar-image";
 import { AvailabilityStep } from "@/components/profile-onboarding/steps/availability-step";
 import { DEFAULT_AVAILABILITY } from "@/components/profile-onboarding/config";
 import type { ProfileOnboardingFormData } from "@/components/profile-onboarding/types";
+import { invalidateOnboardingChecklist } from "@/components/onboarding-checklist/use-onboarding-checklist";
 
 function PayPalIcon({ className }: { className?: string }) {
   return (
@@ -137,6 +139,7 @@ export function FreelancerOnboardingModal({
   const [timezone, setTimezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York");
   const [availability, setAvailability] = useState<Record<string, { enabled: boolean; start: string; end: string }>>(() => ({ ...DEFAULT_AVAILABILITY }));
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const supabase = createClient();
 
   const formatVenmoPhone = (value: string): string => {
@@ -656,6 +659,7 @@ export function FreelancerOnboardingModal({
         const data = await res.json().catch(() => ({}));
         throw new Error(data.message ?? data.error ?? "Failed to save schedule");
       }
+      await invalidateOnboardingChecklist(queryClient);
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "Failed to save schedule";
       toast({
@@ -665,7 +669,7 @@ export function FreelancerOnboardingModal({
       });
       throw e;
     }
-  }, [timezone, availability, toast]);
+  }, [timezone, availability, toast, queryClient]);
 
   const handleNext = () => {
     if (step === 1 && step1Valid) {

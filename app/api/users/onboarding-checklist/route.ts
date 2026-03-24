@@ -1,6 +1,23 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 
+/** True when profile onboarding includes a saved timezone + weekly availability (matches PATCH /users/profile-onboarding). */
+function hasAvailabilityOnboarding(profileOnboarding: unknown): boolean {
+  if (!profileOnboarding || typeof profileOnboarding !== "object") {
+    return false;
+  }
+  const po = profileOnboarding as Record<string, unknown>;
+  const tz = po.timezone;
+  if (typeof tz !== "string" || !tz.trim()) {
+    return false;
+  }
+  const av = po.availability;
+  if (!av || typeof av !== "object" || Array.isArray(av)) {
+    return false;
+  }
+  return Object.keys(av as Record<string, unknown>).length > 0;
+}
+
 export async function GET(request: NextRequest) {
   try {
     const supabase = await createClient();
@@ -42,7 +59,9 @@ export async function GET(request: NextRequest) {
         const [profileResult, linkedResult] = await Promise.all([
           service
             .from("users")
-            .select("bank_details_completed_at, payout_method, payout_details")
+            .select(
+              "bank_details_completed_at, payout_method, payout_details, profile_onboarding",
+            )
             .eq("id", userId)
             .maybeSingle(),
           service
@@ -54,6 +73,15 @@ export async function GET(request: NextRequest) {
 
         const profile = profileResult.data;
         const profileError = profileResult.error;
+
+        if (
+          !profileError &&
+          hasAvailabilityOnboarding(
+            (profile as { profile_onboarding?: unknown } | null)?.profile_onboarding,
+          )
+        ) {
+          completed.push("set_availability");
+        }
 
         const hasBankCompleted =
           !profileError && !!profile?.bank_details_completed_at;

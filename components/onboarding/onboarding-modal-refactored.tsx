@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
+import { invalidateOnboardingChecklist } from "@/components/onboarding-checklist/use-onboarding-checklist";
 import { X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useOnboardingForm } from "./use-onboarding-form";
@@ -84,6 +86,7 @@ export function OnboardingModal({
       if (isFirstProject) {
         const profileService = new ProfileOnboardingService();
         await profileService.saveProfileOnboarding(profileData, false);
+        await invalidateOnboardingChecklist(queryClient);
       }
       const projectId = await onboardingService.createProject(
         formData,

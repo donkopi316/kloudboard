@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
 import { OWNER_CHECKLIST_ITEMS, INVITED_CHECKLIST_ITEMS } from "./config";
 import type { ChecklistItem } from "./types";
@@ -23,6 +23,11 @@ async function fetchChecklist(projectId?: string): Promise<string[]> {
   const data = await res.json();
   const completed = data?.completed_items || data?.data?.completed_items;
   return Array.isArray(completed) ? completed : [];
+}
+
+/** Invalidate after saving timezone/availability via profile onboarding (any project id). */
+export function invalidateOnboardingChecklist(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: ["onboardingChecklist"] });
 }
 
 export function useOnboardingChecklistQuery(projectId?: string) {
