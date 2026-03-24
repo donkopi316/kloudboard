@@ -38,6 +38,7 @@ export function OnboardingModal({
   const [loading, setLoading] = useState(false);
   const submittingRef = useRef(false);
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const { formData, updateField, toggleArrayItem } = useOnboardingForm();
   const { formData: profileData, updateField: updateProfileField } =
     useProfileOnboardingForm();
