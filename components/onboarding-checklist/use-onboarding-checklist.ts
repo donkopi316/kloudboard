@@ -1,25 +1,28 @@
 import { useState, useCallback } from "react";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import { tokenCall } from "@/lib/axios";
+import { createClient } from "@/lib/supabase/client";
 import { OWNER_CHECKLIST_ITEMS, INVITED_CHECKLIST_ITEMS } from "./config";
 import type { ChecklistItem } from "./types";
 
 const DISMISSED_KEY = "onboarding_checklist_dismissed";
 
 async function fetchChecklist(projectId?: string): Promise<string[]> {
-  try {
-    const { data } = await tokenCall.get<{
-      completed_items?: string[];
-      data?: { completed_items?: string[] };
-    }>("/users/onboarding-checklist", {
-      params: projectId ? { projectId } : undefined,
-    });
-    const completed =
-      data?.completed_items ?? data?.data?.completed_items;
-    return Array.isArray(completed) ? completed : [];
-  } catch {
-    return [];
-  }
+  const supabase = createClient();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const token = session?.access_token;
+  const url = projectId
+    ? `/api/users/onboarding-checklist?projectId=${encodeURIComponent(projectId)}`
+    : "/api/users/onboarding-checklist";
+  const res = await fetch(url, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    credentials: "include",
+  });
+  if (!res.ok) return [];
+  const data = await res.json();
+  const completed = data?.completed_items || data?.data?.completed_items;
+  return Array.isArray(completed) ? completed : [];
 }
 
 /** Invalidate after saving timezone/availability via profile onboarding (any project id). */
