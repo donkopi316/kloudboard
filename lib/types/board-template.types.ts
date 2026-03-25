@@ -23,6 +23,8 @@ export interface BoardTemplate {
 }
 
 export interface BoardTemplateStage {
+  /** Present when the API returns stable ids; optional for template-only previews. */
+  id?: string;
   name: string;
   color: string;
   order_index: number;

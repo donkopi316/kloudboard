@@ -25,8 +25,8 @@ export function useReviewPresence(
 ) {
   const [viewers, setViewers] = useState<ReviewViewer[]>([]);
   const [supported, setSupported] = useState(true);
-  const heartbeatRef = useRef<ReturnType<typeof setInterval>>();
-  const pollRef = useRef<ReturnType<typeof setInterval>>();
+  const heartbeatRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
+  const pollRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
   const basePath = projectId && fileId
     ? `/api/projects/${projectId}/drive/${fileId}/review/presence`
@@ -47,7 +47,9 @@ export function useReviewPresence(
     if (!basePath || !supported) return;
     try {
       const query = options?.shareToken ? `?token=${options.shareToken}` : "";
-      const data = await apiFetch(`${basePath}${query}`, { method: "GET" });
+      const res = await apiFetch(`${basePath}${query}`, { method: "GET" });
+      if (!res.ok) return;
+      const data = (await res.json()) as { viewers?: ReviewViewer[] };
       if (Array.isArray(data?.viewers)) {
         setViewers(data.viewers);
       }
@@ -68,8 +70,8 @@ export function useReviewPresence(
     pollRef.current = setInterval(fetchViewers, POLL_INTERVAL);
 
     return () => {
-      clearInterval(heartbeatRef.current);
-      clearInterval(pollRef.current);
+      if (heartbeatRef.current !== undefined) clearInterval(heartbeatRef.current);
+      if (pollRef.current !== undefined) clearInterval(pollRef.current);
       // Best-effort leave signal
       if (basePath && supported) {
         const query = options?.shareToken ? `?token=${options.shareToken}` : "";

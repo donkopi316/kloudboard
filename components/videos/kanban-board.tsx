@@ -157,6 +157,8 @@ interface Video {
   title: string;
   description?: string;
   status: string;
+  /** Stable column id when set; required for duplicate stage titles. */
+  kanban_stage_id?: string | null;
   is_completed?: boolean;
   is_archived?: boolean;
   completed_at?: string;
@@ -462,8 +464,8 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     }
   };
 
-  const renameColumn = async (stageId: string, newName: string) => {
-    if (previewMode) return;
+  const renameColumn = async (stageId: string, newName: string): Promise<boolean> => {
+    if (previewMode) return false;
 
     // Optimistically update column name immediately to avoid flicker
     setStages((prev) =>
@@ -496,7 +498,9 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         if (!previewMode) {
           invalidateKanban(projectId);
         }
+        return false;
       }
+      return true;
     } catch (error) {
       toast({
         title: "Error",
@@ -506,6 +510,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       if (!previewMode) {
         invalidateKanban(projectId);
       }
+      return false;
     }
   };
 
@@ -1213,7 +1218,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                                 ? stagesForRender.map((s) => ({ id: s.id, name: s.name }))
                                 : undefined
                             }
-                            onVideoClick={onEditVideo}
+                            onVideoClick={(video) => onEditVideo(video.id)}
                             onAddItem={canCreateVideo ? (stageName) => onCreateVideo(stageName) : undefined}
                             onRename={canManageStages ? (newName) => renameColumn(stage.id, newName) : undefined}
                             onDelete={canManageStages ? () => deleteColumn(stage.id, stage.name) : undefined}
