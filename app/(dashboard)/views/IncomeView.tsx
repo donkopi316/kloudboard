@@ -8,7 +8,8 @@ import { createClient } from "@/lib/supabase/client";
 import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Loader2, Plus, Edit2, Trash2, Download, ExternalLink } from "lucide-react";
+import { Plus, Edit2, Trash2, Download, ExternalLink } from "lucide-react";
+import { IncomeSkeleton } from "@/components/skeletons/income-skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { IncomeModal } from "@/components/income-modal";
 import { User } from "@supabase/supabase-js";
@@ -208,11 +209,7 @@ export default function IncomePage() {
   };
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <Loader2 className="h-8 w-8 animate-spin text-[#2563eb]" />
-      </div>
-    );
+    return <IncomeSkeleton />;
   }
 
   if (!currentProjectId) {

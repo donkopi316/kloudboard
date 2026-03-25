@@ -57,6 +57,7 @@ import {
 } from "@/lib/economy/cache";
 import { SocialConnection, SocialChannelStats, SocialPlatform, PLATFORM_CONFIGS } from "@/lib/types/social.types";
 import { PayMethodModal } from "@/components/economy/pay-method-modal";
+import { LinkAppAchModal } from "@/components/economy/link-app-ach-modal";
 import { computeWalletSummary } from "@/lib/mock-data/wallet";
 import type { WalletTransaction } from "@/lib/types/wallet.types";
 import { SiYoutube, SiInstagram, SiTiktok, SiFacebook, SiX } from "react-icons/si";
@@ -162,6 +163,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
   const [pendingPayouts, setPendingPayouts] = useState<PayoutEntry[]>([]);
   const [payMethodTarget, setPayMethodTarget] = useState<{ id: string; name: string; amount: number } | null>(null);
   const [walletBalance, setWalletBalance] = useState(0);
+  const [linkAppAchOpen, setLinkAppAchOpen] = useState(false);
 
   // Refs for screenshot capture
   const captureRef = useRef<HTMLDivElement>(null);
@@ -1067,6 +1069,30 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
     }
   };
 
+  const handleDeleteIncomeFromModal = async (id: string) => {
+    const { error } = await supabase.from("income").delete().eq("id", id);
+    if (error) {
+      toast({ title: "Error", description: "Failed to delete income.", variant: "destructive" });
+      return;
+    }
+    setIncome(income.filter((i) => i.id !== id));
+    toast({ title: "Income deleted" });
+    setIncomeModalOpen(false);
+    setSelectedIncome(null);
+  };
+
+  const handleDeleteExpenseFromModal = async (id: string) => {
+    const { error } = await supabase.from("expenses").delete().eq("id", id);
+    if (error) {
+      toast({ title: "Error", description: "Failed to delete expense.", variant: "destructive" });
+      return;
+    }
+    setExpenses(expenses.filter((e) => e.id !== id));
+    toast({ title: "Expense deleted" });
+    setExpenseModalOpen(false);
+    setSelectedExpense(null);
+  };
+
   // Permission-based visibility
   const showChart = can("economy_view_chart");
   const showSubscriptions = can("economy_view_subscriptions");
@@ -1553,6 +1579,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
         isOpen={incomeModalOpen}
         onClose={() => { setIncomeModalOpen(false); setSelectedIncome(null); }}
         onSuccess={async () => { await loadData(projectId); setSelectedIncome(null); }}
+        onDelete={handleDeleteIncomeFromModal}
         projectId={projectId}
         income={selectedIncome}
       />
@@ -1560,7 +1587,8 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
       <ExpenseModal
         isOpen={expenseModalOpen}
         onClose={() => { setExpenseModalOpen(false); setSelectedExpense(null); }}
-        onSuccess={async () => { await loadData(projectId); setSelectedExpense(null); }}
+        onSuccess={async () => { await Promise.all([loadData(projectId), loadPendingPayouts()]); setSelectedExpense(null); }}
+        onDelete={handleDeleteExpenseFromModal}
         projectId={projectId}
         expense={selectedExpense}
       />
@@ -1582,9 +1610,16 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
           if (!payMethodTarget) return;
           await executePayoutWithCard(payMethodTarget.id, paymentIntentId);
         }}
-        onRefreshBalance={async () => {
-          await loadWalletBalance();
+        onRefreshBalance={async () => { await loadWalletBalance(); }}
+        onLinkBankAccount={() => {
+          setPayMethodTarget(null);
+          setLinkAppAchOpen(true);
         }}
+      />
+
+      <LinkAppAchModal
+        isOpen={linkAppAchOpen}
+        onClose={() => setLinkAppAchOpen(false)}
       />
 
       <AddPayoutModal
@@ -1689,7 +1724,20 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
           <DialogTitle className="sr-only">Payout Details</DialogTitle>
           <DialogDescription className="sr-only">Quick action for this payout.</DialogDescription>
 
-          {selectedPayout && (
+          {selectedPayout && (() => {
+            const payoutStatus = (selectedPayout as any).status as string;
+            const isReadyToPay = payoutStatus === "approved_unpaid";
+            const isAwaitingClaim = payoutStatus === "pending_payout" || payoutStatus === "link_sent";
+            let statusLabel = "Needs review";
+            let statusClass = "bg-amber-100 text-amber-700";
+            if (isReadyToPay) {
+              statusLabel = "Ready to pay";
+              statusClass = "bg-blue-100 text-blue-700";
+            } else if (isAwaitingClaim) {
+              statusLabel = "Pending";
+              statusClass = "bg-violet-100 text-violet-700";
+            }
+            return (
             <>
               {/* Header */}
               <div className="flex items-center gap-4 pl-5 pr-12 py-4 border-b border-[#E4E7EB]">
@@ -1707,8 +1755,8 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                   <h2 className="text-base font-semibold text-gray-900">{selectedPayout.freelancer_name}</h2>
                   <p className="text-sm text-gray-500 truncate">{selectedPayout.video_title}</p>
                 </div>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-100 text-amber-700 flex-shrink-0">
-                  Needs review
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium ${statusClass} flex-shrink-0`}>
+                  {statusLabel}
                 </span>
               </div>
 
@@ -1802,7 +1850,34 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
               )}
 
               {/* Footer */}
-              {payoutDetailTab === "details" && can("economy_approve_payouts") && (
+              {payoutDetailTab === "details" && isReadyToPay && can("economy_approve_payouts") && (
+                <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-gray-500 border border-gray-200 hover:text-red-600 hover:border-red-200 hover:bg-red-50"
+                    onClick={() => {
+                      const p = selectedPayout;
+                      setSelectedPayout(null);
+                      requestDeny(p);
+                    }}
+                  >
+                    Deny
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="bg-gray-900 text-white hover:bg-gray-800"
+                    onClick={() => {
+                      const p = selectedPayout;
+                      setSelectedPayout(null);
+                      handlePayNow(p);
+                    }}
+                  >
+                    Pay Now
+                  </Button>
+                </div>
+              )}
+              {payoutDetailTab === "details" && !isReadyToPay && !isAwaitingClaim && can("economy_approve_payouts") && (
                 <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
                   <Button
                     variant="ghost"
@@ -1830,7 +1905,8 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                 </div>
               )}
             </>
-          )}
+            );
+          })()}
         </DialogContent>
       </Dialog>
 

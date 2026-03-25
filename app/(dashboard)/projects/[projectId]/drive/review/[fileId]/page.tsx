@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { getSafeSession } from "@/lib/supabase/client";
 import { ReviewViewer } from "@/components/drive/review-viewer";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { DriveFile } from "@/lib/types/drive.types";
 
 export default function ReviewPage() {
@@ -59,8 +60,8 @@ export default function ReviewPage() {
     return (
       <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#e8e8ec]">
         <div className="flex flex-col items-center gap-3">
-          <div className="h-8 w-8 rounded-full border-2 border-gray-300 border-t-gray-900 animate-spin" />
-          <p className="text-sm text-gray-500">Loading review...</p>
+          <Skeleton className="h-8 w-8 rounded-full" />
+          <Skeleton className="h-4 w-32" />
         </div>
       </div>
     );

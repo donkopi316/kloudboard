@@ -38,6 +38,8 @@ interface PayMethodModalProps {
    * — before wallet pay runs, after card is confirmed with Stripe, or after bank transfer deposit is created.
    */
   onFundingPending?: () => void | Promise<void>;
+  /** Opens the bank account linking flow */
+  onLinkBankAccount?: () => void;
 }
 
 function formatCurrency(amount: number) {
@@ -71,6 +73,7 @@ function PayMethodModalInner({
   onAddFunds,
   onRefreshBalance,
   onFundingPending,
+  onLinkBankAccount,
 }: PayMethodModalProps) {
   const stripe = useStripe();
   const elements = useElements();
@@ -439,9 +442,21 @@ function PayMethodModalInner({
           {selectedMethod === "bank_transfer" && !bankTransferSubmitted && (
             <div className="ml-7 pl-3 border-l-2 border-gray-200 space-y-2">
               {achStatus === false && (
-                <p className="text-xs text-amber-600">
-                  No bank account linked. Link your bank account in the Wallet settings before using bank transfer.
-                </p>
+                <div className="space-y-2">
+                  <p className="text-xs text-amber-600">
+                    No bank account linked. Link your bank account before using bank transfer.
+                  </p>
+                  {onLinkBankAccount && (
+                    <button
+                      type="button"
+                      onClick={onLinkBankAccount}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-gray-300 bg-white text-xs font-medium text-gray-700 hover:bg-gray-900 hover:text-white hover:border-gray-900 transition-colors"
+                    >
+                      <Landmark className="h-3 w-3" />
+                      Link bank account
+                    </button>
+                  )}
+                </div>
               )}
               {achStatus === true && (
                 <p className="text-xs text-gray-500">
@@ -487,7 +502,6 @@ function PayMethodModalInner({
               confirming ||
               topUpProcessing ||
               !selectedMethod ||
-              (selectedMethod === "wallet" && effectiveInsufficient && topUpDone === false && !showTopUp) ||
               (selectedMethod === "wallet" && showTopUp && !topUpDone) ||
               (selectedMethod === "bank_transfer" && achStatus === false) ||
               bankTransferSubmitted

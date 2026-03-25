@@ -67,6 +67,7 @@ function FolderRow({
   const [isDragOver, setIsDragOver] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const dragLeaveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rowRef = useRef<HTMLDivElement>(null);
 
   const handleDragStart = useCallback((e: React.DragEvent) => {
@@ -110,8 +111,17 @@ function FolderRow({
         isDragOver && "border-primary ring-2 ring-primary/25 bg-primary/[0.06]",
         isDragging && "opacity-30"
       )}
-      onClick={onSelect}
-      onDoubleClick={onOpen}
+      onClick={() => {
+        if (clickTimerRef.current) clearTimeout(clickTimerRef.current);
+        clickTimerRef.current = setTimeout(() => {
+          onSelect();
+          clickTimerRef.current = null;
+        }, 200);
+      }}
+      onDoubleClick={() => {
+        if (clickTimerRef.current) { clearTimeout(clickTimerRef.current); clickTimerRef.current = null; }
+        onOpen();
+      }}
       draggable
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}

@@ -28,6 +28,15 @@ import {
   FieldError,
 } from "@/components/ui/field";
 import { CreatableCombobox } from "@/components/ui/creatable-combobox";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogCancel,
+} from "@/components/ui/alert-dialog";
 import { Loader2, Wallet } from "lucide-react";
 import { AITransactionInput } from "@/components/ai-transaction-input";
 import { useAuth } from "@/contexts/auth-context";
@@ -62,6 +71,7 @@ interface IncomeModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  onDelete?: (id: string) => void | Promise<void>;
   projectId: string;
   income?: {
     id: string;
@@ -78,8 +88,10 @@ interface IncomeModalProps {
   } | null;
 }
 
-export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: IncomeModalProps) {
+export function IncomeModal({ isOpen, onClose, onSuccess, onDelete, projectId, income }: IncomeModalProps) {
   const [loading, setLoading] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [paymentSources, setPaymentSources] = useState<Array<{ id: string; name: string }>>([]);
   const [nextPaymentDate, setNextPaymentDate] = useState("");
@@ -112,6 +124,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
       loadCategories();
       loadPaymentSources();
       setNextPaymentManuallyEdited(false);
+      setConfirmDelete(false);
 
       if (income) {
         form.reset({
@@ -733,21 +746,68 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
           </div>
 
           {/* Footer */}
-          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
-              <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={loading}>
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                size="sm"
-                disabled={loading}
-                className="bg-gray-900 text-white hover:bg-gray-800"
-              >
-                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {income ? "Save" : "Add"}
-              </Button>
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-between">
+              <div>
+                {income && onDelete && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs text-red-500 hover:text-red-600 hover:bg-red-50"
+                    onClick={() => setConfirmDelete(true)}
+                  >
+                    Delete
+                  </Button>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={loading}>
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={loading}
+                  className="bg-gray-900 text-white hover:bg-gray-800"
+                >
+                  {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {income ? "Save" : "Add"}
+                </Button>
+              </div>
           </div>
         </form>
+
+        {/* Delete Confirmation */}
+        <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+          <AlertDialogContent className="max-w-sm rounded-2xl border-[#E4E7EB]">
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete income</AlertDialogTitle>
+              <AlertDialogDescription>
+                Are you sure you want to delete &quot;{income?.name}&quot;? This action cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+              <Button
+                className="bg-red-600 text-white hover:bg-red-700 rounded-xl"
+                disabled={deleting}
+                onClick={async () => {
+                  if (!income || !onDelete) return;
+                  setDeleting(true);
+                  try {
+                    await onDelete(income.id);
+                  } finally {
+                    setDeleting(false);
+                    setConfirmDelete(false);
+                  }
+                }}
+              >
+                {deleting && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
+                Delete
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </DialogContent>
     </Dialog>
   );

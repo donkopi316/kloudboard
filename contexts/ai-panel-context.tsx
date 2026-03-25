@@ -9,11 +9,15 @@ interface AiSelectedContext {
   to: number;
 }
 
+export type AiPanelTab = "chat" | "sop-review";
+
 interface AiPanelContextValue {
   isOpen: boolean;
-  open: () => void;
+  open: (tab?: AiPanelTab) => void;
   close: () => void;
   toggle: () => void;
+  activeTab: AiPanelTab;
+  setActiveTab: (tab: AiPanelTab) => void;
   selectedContext: AiSelectedContext | null;
   setSelectedContext: (ctx: AiSelectedContext | null) => void;
   clearSelectedContext: () => void;
@@ -24,10 +28,14 @@ const AiPanelContext = createContext<AiPanelContextValue | null>(null);
 
 export function AiPanelProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<AiPanelTab>("chat");
   const [selectedContext, setSelectedContext] = useState<AiSelectedContext | null>(null);
   const editorRef = useRef<Editor | null>(null);
 
-  const open = useCallback(() => setIsOpen(true), []);
+  const open = useCallback((tab?: AiPanelTab) => {
+    if (tab) setActiveTab(tab);
+    setIsOpen(true);
+  }, []);
   const close = useCallback(() => setIsOpen(false), []);
   const toggle = useCallback(() => setIsOpen((prev) => !prev), []);
   const clearSelectedContext = useCallback(() => setSelectedContext(null), []);
@@ -39,6 +47,8 @@ export function AiPanelProvider({ children }: { children: ReactNode }) {
         open,
         close,
         toggle,
+        activeTab,
+        setActiveTab,
         selectedContext,
         setSelectedContext,
         clearSelectedContext,

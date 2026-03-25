@@ -534,7 +534,7 @@ export default function AnalyticsPage() {
                           <p className="text-sm font-semibold">
                             {formatNumber(stat?.total_videos || 0)}
                           </p>
-                          <p className="text-xs text-muted-foreground">Contents</p>
+                          <p className="text-xs text-muted-foreground">{PLATFORM_CONFIGS[platform]?.contentLabel || 'Posts'}</p>
                         </div>
                         <div className="text-right">
                           <p className="text-sm font-semibold">

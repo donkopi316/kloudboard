@@ -4,6 +4,7 @@ import { Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { setAccessToken } from "@/lib/utils/token";
+import { Skeleton } from "@/components/ui/skeleton";
 
 function SessionSyncContent() {
   const router = useRouter();
@@ -23,6 +24,25 @@ function SessionSyncContent() {
 
         if (!cancelled && session?.access_token && !error) {
           setAccessToken(session.access_token);
+
+          // Track affiliate referral if user signed up via a template link
+          const refCode = localStorage.getItem("kloudboard_ref");
+          if (refCode && session.user?.email) {
+            try {
+              const { getBackendUrl } = await import("@/lib/api-client");
+              await fetch(`${getBackendUrl()}/api/auth/track-referral`, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${session.access_token}`,
+                },
+                body: JSON.stringify({ ref_code: refCode, email: session.user.email }),
+              });
+              localStorage.removeItem("kloudboard_ref");
+            } catch {
+              // non-critical — don't block auth flow
+            }
+          }
         }
       } catch (err) {
         console.warn("[session-sync] Failed to sync session:", err);
@@ -42,8 +62,8 @@ function SessionSyncContent() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#f4f4f6]">
       <div className="flex flex-col items-center gap-4">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#2463eb] border-t-transparent" />
-        <p className="text-sm text-muted-foreground">Completing sign in...</p>
+        <Skeleton className="h-8 w-8 rounded-full" />
+        <Skeleton className="h-4 w-40" />
       </div>
     </div>
   );
@@ -60,8 +80,8 @@ export default function SessionSyncPage() {
       fallback={
         <div className="min-h-screen flex items-center justify-center bg-[#f4f4f6]">
           <div className="flex flex-col items-center gap-4">
-            <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#2463eb] border-t-transparent" />
-            <p className="text-sm text-muted-foreground">Completing sign in...</p>
+            <Skeleton className="h-8 w-8 rounded-full" />
+            <Skeleton className="h-4 w-40" />
           </div>
         </div>
       }

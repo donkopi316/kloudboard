@@ -28,7 +28,21 @@ import {
   MoreHorizontal,
   Eye,
   LayoutTemplate,
+  Copy,
+  Check,
+  Gift,
+  Columns3,
+  Tag,
+  Lock,
+  ExternalLink,
 } from "lucide-react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { CreateTemplateModal } from "@/components/templates/create-template-modal";
 import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
@@ -44,6 +58,24 @@ import { UseTemplateModal } from "@/components/board-templates/use-template-moda
 import { VisibilityBadge } from "@/components/board-templates/visibility-badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import type { BoardTemplateListItem, MarketplaceTemplateItem } from "@/lib/types/board-template.types";
+
+function TemplCopyButton({ url }: { url: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className="h-8 w-8 p-0 shrink-0"
+      onClick={() => {
+        navigator.clipboard.writeText(url);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }}
+    >
+      {copied ? <Check className="h-3 w-3 text-green-600" /> : <Copy className="h-3 w-3" />}
+    </Button>
+  );
+}
 
 function formatRelativeDate(dateString: string): string {
   const date = new Date(dateString);
@@ -91,6 +123,7 @@ export default function TemplatesPage() {
     marketplaceTemplates,
     marketplaceLoading,
     fetchMarketplaceTemplates,
+    updateTemplateVisibility,
   } = useBoardTemplates();
 
   useEffect(() => {
@@ -379,125 +412,126 @@ export default function TemplatesPage() {
                   </Button>
                 </div>
               ) : (
-                <div className="mt-4">
-                  {/* Table header */}
-                  <div className="grid grid-cols-[1fr_180px_180px_140px] gap-4 px-5 pb-3 border-b border-[#E4E7EB]">
-                    <span className="text-[13px] font-medium text-gray-500">Name</span>
-                    <span className="text-[13px] font-medium text-gray-500">Last Updated</span>
-                    <span className="text-[13px] font-medium text-gray-500">Created By</span>
-                    <span className="text-[13px] font-medium text-gray-500">Created</span>
-                  </div>
+                <div className="mt-4 space-y-3">
+                  {boardTemplates.map((template: BoardTemplateListItem) => {
+                    const shareUrl = `${typeof window !== "undefined" ? window.location.origin : ""}/b/${(template as any).slug || template.id}`;
+                    return (
+                      <div
+                        key={template.id}
+                        className="rounded-xl border border-[#E4E7EB] bg-white hover:border-gray-300 transition-all"
+                      >
+                        <div className="px-5 py-4">
+                          {/* Row 1: Name + visibility + updated */}
+                          <div className="flex items-center gap-2.5 mb-3">
+                            <h3 className="text-sm font-semibold text-gray-900 truncate">{template.name}</h3>
+                            <Select
+                              value={template.visibility || "private"}
+                              onValueChange={async (value) => {
+                                const ok = await updateTemplateVisibility(template.id, value as any);
+                                if (ok) {
+                                  toast({ title: `Template is now ${value}` });
+                                  fetchBoardTemplates();
+                                } else {
+                                  toast({ title: "Failed to update visibility", variant: "destructive" });
+                                }
+                              }}
+                            >
+                              <SelectTrigger className="h-6 w-auto gap-1 px-2 text-[10px] font-medium border-0 shadow-none bg-gray-100 rounded-md [&>svg]:h-3 [&>svg]:w-3">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="private">
+                                  <span className="flex items-center gap-1.5">
+                                    <Lock className="h-3 w-3 text-gray-400" />
+                                    Private
+                                  </span>
+                                </SelectItem>
+                                <SelectItem value="shared">
+                                  <span className="flex items-center gap-1.5">
+                                    <ExternalLink className="h-3 w-3 text-amber-500" />
+                                    Shared
+                                  </span>
+                                </SelectItem>
+                                <SelectItem value="marketplace">
+                                  <span className="flex items-center gap-1.5">
+                                    <Globe className="h-3 w-3 text-emerald-500" />
+                                    Marketplace
+                                  </span>
+                                </SelectItem>
+                              </SelectContent>
+                            </Select>
+                            <span className="text-[11px] text-gray-400 ml-auto shrink-0">
+                              Updated {formatRelativeDate(template.updated_at).toLowerCase()}
+                            </span>
+                          </div>
 
-                  {/* Table rows */}
-                  {boardTemplates.map((template: BoardTemplateListItem) => (
-                    <div
-                      key={template.id}
-                      className="grid grid-cols-[1fr_180px_180px_140px] gap-4 px-5 py-3.5 border-b border-[#E4E7EB] last:border-b-0 hover:bg-gray-50/60 transition-colors cursor-pointer group"
-                      onClick={() => router.push(`/templates/${template.id}`)}
-                    >
-                      {/* Name + visibility badge */}
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="text-sm text-gray-900 truncate">
-                          {template.name}
-                        </span>
-                        <VisibilityBadge visibility={template.visibility || "private"} />
-                        {/* Row actions on hover */}
-                        <div className="ml-auto flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setUseTemplateModal({ id: template.id, name: template.name });
-                            }}
-                            className="p-1.5 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
-                            title="Use template"
-                          >
-                            <LayoutTemplate className="h-3.5 w-3.5" />
-                          </button>
-                          <DropdownMenu
-                            open={openMenuForId === template.id}
-                            onOpenChange={(open) =>
-                              setOpenMenuForId(open ? template.id : null)
-                            }
-                          >
-                            <DropdownMenuTrigger asChild>
-                              <button
-                                onClick={(e) => e.stopPropagation()}
-                                className="p-1.5 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+                          {/* Row 2: Stats */}
+                          <div className="flex items-center gap-4 text-[11px] text-gray-400 mb-3">
+                            <span className="flex items-center gap-1">
+                              <Columns3 className="h-3 w-3" />
+                              {template.stage_count || 0} columns
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <Tag className="h-3 w-3" />
+                              {(template as any).label_count || 0} labels
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <LayoutGrid className="h-3 w-3" />
+                              {template.card_count || 0} cards
+                            </span>
+                            {template.use_count > 0 && (
+                              <span>{template.use_count} {template.use_count === 1 ? "use" : "uses"}</span>
+                            )}
+                          </div>
+
+                          {/* Row 3: Share link (if shared/public) */}
+                          {(template.visibility === "shared" || template.visibility === "marketplace") && (
+                            <div className="flex items-center gap-1.5 mb-3">
+                              <div className="flex-1 h-8 px-3 rounded-lg border border-[#E4E7EB] bg-gray-50 flex items-center min-w-0">
+                                <span className="text-[11px] text-gray-500 truncate">{shareUrl}</span>
+                              </div>
+                              <TemplCopyButton url={shareUrl} />
+                            </div>
+                          )}
+
+                          {/* Row 4: Actions */}
+                          <div className="flex items-center gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs gap-1.5"
+                              onClick={() => {
+                                const url = `/b/${(template as any).slug || template.id}`;
+                                window.open(url, "_blank");
+                              }}
+                            >
+                              <Eye className="h-3 w-3" />
+                              Preview
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 text-xs gap-1.5 text-gray-500"
+                              onClick={() => setUseTemplateModal({ id: template.id, name: template.name })}
+                            >
+                              <Copy className="h-3 w-3" />
+                              Duplicate
+                            </Button>
+                            <div className="ml-auto">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 w-7 p-0 text-gray-400 hover:text-red-500 hover:bg-red-50"
+                                onClick={() => handleDeleteTemplate(template, "board")}
                               >
-                                <MoreHorizontal className="h-3.5 w-3.5" />
-                              </button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-40">
-                              <DropdownMenuItem
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  router.push(`/templates/${template.id}`);
-                                }}
-                              >
-                                <Eye className="h-4 w-4 mr-2" />
-                                Preview
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  setOpenMenuForId(null);
-                                  setUseTemplateModal({ id: template.id, name: template.name });
-                                }}
-                              >
-                                <LayoutTemplate className="h-4 w-4 mr-2" />
-                                Use template
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  setOpenMenuForId(null);
-                                  handleDeleteTemplate(template, "board");
-                                }}
-                                className="text-red-600 focus:text-red-600"
-                              >
-                                <Trash2 className="h-4 w-4 mr-2" />
-                                Delete
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </div>
                         </div>
                       </div>
-
-                      {/* Last updated */}
-                      <div className="flex items-center">
-                        <span className="text-sm text-gray-500">
-                          Updated {formatRelativeDate(template.updated_at).toLowerCase()}
-                        </span>
-                      </div>
-
-                      {/* Created by */}
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <Avatar className="h-7 w-7 shrink-0">
-                          {template.creator_avatar_url && (
-                            <AvatarImage src={template.creator_avatar_url} />
-                          )}
-                          <AvatarFallback className="text-[10px] font-medium bg-gray-100 text-gray-600">
-                            {template.creator_name
-                              ? template.creator_name.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2)
-                              : "?"}
-                          </AvatarFallback>
-                        </Avatar>
-                        <span className="text-sm text-gray-700 truncate">
-                          {template.creator_name || "Unknown"}
-                        </span>
-                      </div>
-
-                      {/* Created */}
-                      <div className="flex items-center">
-                        <span className="text-sm text-gray-500">
-                          {formatRelativeDate(template.created_at)}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 

@@ -7,7 +7,8 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { useEconomyData } from "@/hooks/use-economy-data";
-import { Loader2, FolderPlus } from "lucide-react";
+import { FolderPlus } from "lucide-react";
+import { WalletSkeleton } from "@/components/skeletons/wallet-skeleton";
 import { Button } from "@/components/ui/button";
 import { PageLayout, PageNavbar, PageContentFullHeight } from "@/components/page-layout";
 import { WalletSection } from "@/components/economy/wallet-section";
@@ -67,11 +68,8 @@ export default function WalletPage() {
   if (initialLoading || permissionsLoading) {
     return (
       <PageLayout>
-        <PageContentFullHeight className="flex items-center justify-center">
-          <div className="flex items-center gap-2">
-            <Loader2 className="h-6 w-6 animate-spin text-[#2563eb]" />
-            <span>Loading...</span>
-          </div>
+        <PageContentFullHeight>
+          <WalletSkeleton />
         </PageContentFullHeight>
       </PageLayout>
     );

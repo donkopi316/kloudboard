@@ -23,11 +23,12 @@ import { ActivityFeed } from "./activity-feed";
 interface TrackingViewProps {
   projectId: string;
   boardId: string;
+  onCardClick?: (videoId: string) => void;
 }
 
 const PERIODS: TimePeriod[] = ["7d", "14d", "30d", "3m", "6m", "12m", "all"];
 
-export function TrackingView({ projectId, boardId }: TrackingViewProps) {
+export function TrackingView({ projectId, boardId, onCardClick }: TrackingViewProps) {
   const [timePeriod, setTimePeriod] = useState<TimePeriod>("30d");
   const analytics = useBoardTrackingAnalytics(projectId, boardId, timePeriod);
 
@@ -105,7 +106,7 @@ export function TrackingView({ projectId, boardId }: TrackingViewProps) {
       {/* Bottleneck + Activity */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <BottleneckChart data={analytics.bottleneckData} />
-        <ActivityFeed data={analytics.recentActivity} />
+        <ActivityFeed data={analytics.recentActivity} onItemClick={onCardClick} />
       </div>
     </div>
   );

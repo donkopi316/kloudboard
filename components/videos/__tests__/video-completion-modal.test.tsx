@@ -36,5 +36,4 @@ describe("VideoCompletionModal", () => {
       expect(onComplete).toHaveBeenCalled();
     });
   });
-}
-
+});

@@ -7,7 +7,8 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Loader2, Plus, Edit2, Trash2, Download, ExternalLink } from "lucide-react";
+import { Plus, Edit2, Trash2, Download, ExternalLink } from "lucide-react";
+import { ExpensesSkeleton } from "@/components/skeletons/expenses-skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { ExpenseModal } from "@/components/expense-modal";
 import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
@@ -243,9 +244,7 @@ export default function ExpensesPage() {
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <Loader2 className="h-8 w-8 animate-spin text-[#2563eb]" />
-          </div>
+          <ExpensesSkeleton />
         ) : (
           <>
             <Card className="bg-white shadow-sm border-gray-200">

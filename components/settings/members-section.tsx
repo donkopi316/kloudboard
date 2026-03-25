@@ -569,13 +569,16 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
     setOriginalTier(tier);
 
     const savedPermissions = (member as any).permissions;
+    // Use the actual DB tier (e.g. "admin") for defaults, not the UI-mapped tier ("member"),
+    // because MEMBER_DEFAULTS is all-false while TEAM_MEMBER_ADMIN_DEFAULTS has sensible defaults.
+    const dbTier = (member.role_tier || "freelancer") as RoleTier;
     let perms: Partial<Permissions>;
     if (savedPermissions && Object.keys(savedPermissions).length > 0) {
       perms = isLegacyPermissions(savedPermissions as Record<string, unknown>)
         ? fromDbPermissions(savedPermissions as Parameters<typeof fromDbPermissions>[0])
         : (savedPermissions as Partial<Permissions>);
     } else {
-      perms = getDefaultPermissions(tier);
+      perms = getDefaultPermissions(dbTier);
     }
     // Sanitize economy/wallet permissions: zeros out child permissions when their page gate is off.
     perms = sanitizeEconomyPermissions(perms) as Partial<Permissions>;
@@ -761,7 +764,10 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
 
   function handleTierChange(newTier: RoleTier) {
     setMemberTier(newTier);
-    setMemberPermissions(getDefaultPermissions(newTier));
+    // Use the API tier for defaults so "member" (UI) maps to "admin" (API) defaults,
+    // which has sensible permissions enabled, unlike MEMBER_DEFAULTS which is all-false.
+    const apiTier = uiRoleTierToApi(newTier);
+    setMemberPermissions(getDefaultPermissions(apiTier));
 
     if (newTier === 'guest' && driveItems.length === 0) {
       loadDriveItems();
@@ -2324,8 +2330,10 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
           {/* Content */}
           <div className="px-5 py-4">
             {rolesLoading ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
+              <div className="space-y-3 px-5 py-4">
+                {[1, 2, 3].map((i) => (
+                  <Skeleton key={i} className="h-10 w-full rounded-lg" />
+                ))}
               </div>
             ) : roleTemplates.length === 0 ? (
               <div className="text-center py-8">

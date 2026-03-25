@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useImperativeHandle, forwardRef, useRef, useMemo, useCallback } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api-client";
 import {
@@ -44,33 +43,17 @@ import {
   ChevronRight,
   ChevronLeft,
   Layout,
+  Circle,
   Plus,
-  Loader2,
+  X,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import {
-  useKanbanData,
-  useInvalidateKanban,
-  KANBAN_QUERY_KEY,
-  type KanbanData,
-} from "@/hooks/use-kanban-data";
+import { useKanbanData, useInvalidateKanban } from "@/hooks/use-kanban-data";
 import { KanbanSkeleton } from "@/components/skeletons/kanban-skeleton";
 import { BoardSetupWizard } from "@/components/board/board-setup-wizard";
 import { cn } from "@/lib/utils";
-
-/** Resolve which column a card belongs to; duplicate stage titles require `kanban_stage_id`. */
-function effectiveStageIdForVideo(
-  v: { status: string; kanban_stage_id?: string | null | undefined },
-  stages: KanbanStage[],
-): string {
-  const sid =
-    typeof v.kanban_stage_id === "string" ? v.kanban_stage_id.trim() : "";
-  if (sid) return sid;
-  const matches = stages
-    .filter((s) => s.name === v.status)
-    .sort((a, b) => a.order_index - b.order_index);
-  return matches[0]?.id ?? "";
-}
 
 function CompletionDropZone({
   isOver,
@@ -174,7 +157,7 @@ interface Video {
   title: string;
   description?: string;
   status: string;
-  /** Stable column id when set; avoids merging cards across same-named columns */
+  /** Stable column id when set; required for duplicate stage titles. */
   kanban_stage_id?: string | null;
   is_completed?: boolean;
   is_archived?: boolean;
@@ -252,7 +235,7 @@ interface KanbanBoardProps {
   /** When provided in preview mode, uses these videos instead of mock data or fetching. */
   initialVideos?: Video[];
   onCreateVideo: (status?: string) => void;
-  onEditVideo: (videoId: string, initialVideo?: Record<string, unknown> | null) => void;
+  onEditVideo: (videoId: string) => void;
   onManageStages?: () => void;
   onManageChecklists?: () => void;
   previewMode?: boolean;
@@ -298,108 +281,21 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   const [showArchive, setShowArchive] = useState(false);
   const [archiveSearch, setArchiveSearch] = useState("");
   const [showCelebration, setShowCelebration] = useState(false);
-  const [addingColumn, setAddingColumn] = useState(false);
+  const [boardSearchOpen, setBoardSearchOpen] = useState(false);
+  const [boardSearchQuery, setBoardSearchQuery] = useState("");
+  const [boardSearchIndex, setBoardSearchIndex] = useState(0);
+  const boardSearchRef = useRef<HTMLInputElement>(null);
+  const [addColumnOpen, setAddColumnOpen] = useState(false);
+  const [addColumnName, setAddColumnName] = useState("");
+  const [addColumnLoading, setAddColumnLoading] = useState(false);
+  const addColumnRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
-  const queryClient = useQueryClient();
 
   const invalidateKanban = useInvalidateKanban();
   const kanbanQuery = useKanbanData(projectId, {
     enabled: !previewMode,
     boardId,
   });
-
-  const kanbanQueryKey = useMemo(
-    () =>
-      boardId
-        ? ([KANBAN_QUERY_KEY, projectId, boardId] as const)
-        : ([KANBAN_QUERY_KEY, projectId] as const),
-    [projectId, boardId],
-  );
-
-  const patchKanbanVideoStatusInCache = useCallback(
-    (
-      videoId: string,
-      newStatus: string,
-      kanbanStageId?: string | null,
-    ) => {
-      if (previewMode) return;
-      queryClient.setQueryData<KanbanData>(kanbanQueryKey, (old) => {
-        if (!old) return old;
-        return {
-          ...old,
-          videos: old.videos.map((v) => {
-            if (v.id !== videoId) return v;
-            const next: KanbanData["videos"][number] = { ...v, status: newStatus };
-            if (kanbanStageId !== undefined) {
-              (next as { kanban_stage_id?: string | null }).kanban_stage_id =
-                kanbanStageId;
-            }
-            return next;
-          }),
-        };
-      });
-    },
-    [previewMode, queryClient, kanbanQueryKey],
-  );
-
-  const replaceKanbanVideosInCache = useCallback(
-    (nextVideos: Video[]) => {
-      if (previewMode) return;
-      queryClient.setQueryData<KanbanData>(kanbanQueryKey, (old) => {
-        if (!old) return old;
-        return { ...old, videos: nextVideos as KanbanData["videos"] };
-      });
-    },
-    [previewMode, queryClient, kanbanQueryKey],
-  );
-
-  const appendStageToKanbanCache = useCallback(
-    (stage: KanbanStage) => {
-      if (previewMode) return;
-      queryClient.setQueryData<KanbanData>(kanbanQueryKey, (old) => {
-        if (!old) return old;
-        const next = [...old.stages, stage].sort(
-          (a, b) => a.order_index - b.order_index,
-        );
-        return { ...old, stages: next };
-      });
-    },
-    [previewMode, queryClient, kanbanQueryKey],
-  );
-
-  useEffect(() => {
-    if (previewMode) return;
-
-    const handleUploadCompleted = (event: Event) => {
-      const detail = (event as CustomEvent).detail as
-        | undefined
-        | {
-          projectId?: string;
-          parentId?: string;
-          videoId?: string;
-          storagePath?: string;
-          fileName?: string;
-          fileSize?: number;
-          lastModified?: number;
-        };
-
-      if (!detail) return;
-      if (!detail.projectId || detail.projectId !== projectId) return;
-      // Only trigger kanban refresh when the upload is tied to a specific board video.
-      if (!detail.videoId) return;
-
-      // Force a fresh query so `VideoCard` receives updated `video.attachments`.
-      invalidateKanban(projectId, boardId);
-    };
-
-    window.addEventListener("fileUploadCompleted", handleUploadCompleted as EventListener);
-    return () => {
-      window.removeEventListener(
-        "fileUploadCompleted",
-        handleUploadCompleted as EventListener,
-      );
-    };
-  }, [previewMode, projectId, boardId, invalidateKanban]);
 
   const prevBoardContextRef = useRef({ projectId, boardId });
   // When switching project or board, clear local state so previous columns/cards
@@ -438,26 +334,22 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     setArchivedVideos(data.archivedVideos as unknown as Video[]);
   }, [previewMode, kanbanQuery.data, kanbanQuery.isError]);
 
-  // Render-time sources: when React Query has data ready, prefer it
-  // to avoid a 1-frame mismatch caused by local state clearing.
-  const stagesForRender = kanbanQuery.data?.stages ?? stages;
-  const videosForRender =
-    (kanbanQuery.data?.videos as unknown as Video[] | undefined) ?? videos;
-  const archivedVideosForRender =
-    (kanbanQuery.data?.archivedVideos as unknown as Video[] | undefined) ??
-    archivedVideos;
+  // Local state is primary — it receives optimistic updates from drag/drop,
+  // status changes, deletes, etc. React Query syncs into it via the effect above.
+  const stagesForRender = stages;
+  const videosForRender = videos;
+  const archivedVideosForRender = archivedVideos;
 
-  const createColumnInstantly = async () => {
-    if (previewMode || addingColumn) return;
+  const createColumnInstantly = async (customName?: string) => {
+    if (previewMode) return;
 
-    setAddingColumn(true);
     try {
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
 
       const columnNumber = stagesForRender.length + 1;
-      const columnName = `Column ${columnNumber}`;
+      const columnName = customName?.trim() || `Column ${columnNumber}`;
 
       const res = await apiFetch(`/api/projects/${projectId}/stages`, {
         method: "POST",
@@ -487,12 +379,11 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
             created_at: created.created_at ?? new Date().toISOString(),
             updated_at: created.updated_at ?? new Date().toISOString(),
           };
-          appendStageToKanbanCache(newStage);
-          setStages((prev) =>
-            [...prev, newStage].sort((a, b) => a.order_index - b.order_index),
-          );
+          setStages((prev) => [...prev, newStage].sort((a, b) => a.order_index - b.order_index));
+          toast({ title: `"${created.name}" column added` });
         } else {
           invalidateKanban(projectId);
+          toast({ title: "Column added" });
         }
       } else {
         const error = await res.json();
@@ -508,35 +399,22 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         description: "Failed to create column",
         variant: "destructive",
       });
-    } finally {
-      setAddingColumn(false);
     }
   };
 
-  const handleVideoStatusChange = async (
-    videoId: string,
-    newStatus: string,
-    targetStageId?: string,
-  ) => {
-    const nameMatches = stagesForRender.filter((s) => s.name === newStatus);
-    const resolvedStageId =
-      targetStageId ??
-      (nameMatches.length === 1 ? nameMatches[0].id : undefined);
-
+  const handleVideoStatusChange = async (videoId: string, newStatus: string, targetStageId?: string) => {
+    // Update local state immediately
     setVideos((prev) =>
       prev.map((v) =>
         v.id === videoId
           ? {
               ...v,
               status: newStatus,
-              ...(resolvedStageId
-                ? { kanban_stage_id: resolvedStageId }
-                : {}),
+              ...(targetStageId ? { kanban_stage_id: targetStageId } : {}),
             }
-          : v,
-      ),
+          : v
+      )
     );
-    patchKanbanVideoStatusInCache(videoId, newStatus, resolvedStageId);
 
     if (previewMode) return;
 
@@ -545,10 +423,6 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
 
-      const patchBody = resolvedStageId
-        ? { kanban_stage_id: resolvedStageId }
-        : { status: newStatus };
-
       const res = await apiFetch(`/api/projects/${projectId}/videos/${videoId}`, {
         method: "PATCH",
         credentials: "include",
@@ -556,112 +430,86 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify(patchBody),
+        // Prefer stage-id updates so duplicate stage titles don't merge in the UI.
+        body: JSON.stringify(targetStageId ? { kanban_stage_id: targetStageId } : { status: newStatus }),
       });
 
       if (!res.ok) {
         console.error("Error updating video status");
-        invalidateKanban(projectId, boardId);
+        invalidateKanban(projectId);
       }
     } catch (error) {
       console.error("Error updating video status:", error);
-      invalidateKanban(projectId, boardId);
+      invalidateKanban(projectId);
     }
   };
 
-  const renameColumn = async (
-    stageId: string,
-    newName: string,
-    /** Header title before edit — guarantees we never skip PATCH when cache/state is out of sync */
-    previousTitle: string,
-  ): Promise<boolean> => {
-    if (previewMode) return false;
+  const handleVideoDelete = async (videoId: string) => {
+    if (previewMode) return;
 
-    const trimmed = newName.trim();
-    if (!trimmed) return false;
+    // Optimistic removal
+    setVideos((prev) => prev.filter((v) => v.id !== videoId));
 
-    const cached = queryClient.getQueryData<KanbanData>(kanbanQueryKey);
-    const stageList = cached?.stages ?? stagesRef.current;
-    const fromRow = stageList.find((s) => s.id === stageId);
-    const oldName = (fromRow?.name ?? previousTitle).trim();
-    if (!oldName || oldName === trimmed) return false;
-
-    const nameDupes = (cached?.stages ?? stageList).filter((s) => s.name === oldName)
-      .length;
-
-    // Optimistically update stage title; only touch cards in *this* column (by stage id).
-    queryClient.setQueryData<KanbanData>(kanbanQueryKey, (old) => {
-      if (!old) return old;
-      const bumpVideo = (v: KanbanData["videos"][number]) => {
-        if ((v as { kanban_stage_id?: string }).kanban_stage_id === stageId) {
-          return { ...v, status: trimmed };
-        }
-        if (
-          !(v as { kanban_stage_id?: string }).kanban_stage_id &&
-          v.status === oldName &&
-          nameDupes <= 1
-        ) {
-          return { ...v, status: trimmed };
-        }
-        return v;
-      };
-      return {
-        ...old,
-        stages: old.stages.map((s) => (s.id === stageId ? { ...s, name: trimmed } : s)),
-        videos: old.videos.map(bumpVideo),
-        archivedVideos: old.archivedVideos.map(bumpVideo),
-      };
-    });
-
-    setStages((prev) => prev.map((s) => (s.id === stageId ? { ...s, name: trimmed } : s)));
-    setVideos((prev) =>
-      prev.map((v) => {
-        if (v.kanban_stage_id === stageId) return { ...v, status: trimmed };
-        if (!v.kanban_stage_id && v.status === oldName && nameDupes <= 1) {
-          return { ...v, status: trimmed };
-        }
-        return v;
-      }),
-    );
-    setArchivedVideos((prev) =>
-      prev.map((v) => {
-        if (v.kanban_stage_id === stageId) return { ...v, status: trimmed };
-        if (!v.kanban_stage_id && v.status === oldName && nameDupes <= 1) {
-          return { ...v, status: trimmed };
-        }
-        return v;
-      }),
-    );
-
-    // Nest backend: PATCH kanban_stages + migrate videos.status (StagesService.updateStage)
     try {
-      const res = await apiFetch(`/api/projects/${projectId}/stages/${stageId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: trimmed }),
+      const res = await apiFetch(`/api/projects/${projectId}/videos/${videoId}`, {
+        method: "DELETE",
       });
 
       if (!res.ok) {
-        const error = await res.json().catch(() => ({}));
+        // Revert on failure
+        invalidateKanban(projectId);
+      }
+    } catch {
+      invalidateKanban(projectId);
+    }
+  };
+
+  const renameColumn = async (stageId: string, newName: string): Promise<boolean> => {
+    if (previewMode) return false;
+
+    // Optimistically update column name immediately to avoid flicker
+    setStages((prev) =>
+      prev.map((s) => (s.id === stageId ? { ...s, name: newName } : s))
+    );
+
+    try {
+      const supabase = createClient();
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+
+      const res = await apiFetch(`/api/projects/${projectId}/stages/${stageId}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ name: newName }),
+      });
+
+      if (!res.ok) {
+        // Revert to server state on failure
+        const error = await res.json();
         toast({
           title: "Error",
-          description:
-            (error as { message?: string; error?: string }).message ||
-            (error as { error?: string }).error ||
-            "Failed to rename column",
+          description: error.error || "Failed to rename column",
           variant: "destructive",
         });
-        invalidateKanban(projectId, boardId);
+        if (!previewMode) {
+          invalidateKanban(projectId);
+        }
         return false;
       }
       return true;
-    } catch {
+    } catch (error) {
       toast({
         title: "Error",
         description: "Failed to rename column",
         variant: "destructive",
       });
-      invalidateKanban(projectId, boardId);
+      if (!previewMode) {
+        invalidateKanban(projectId);
+      }
       return false;
     }
   };
@@ -669,10 +517,13 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   const deleteColumn = async (stageId: string, stageName: string) => {
     if (previewMode) return;
 
-    // Check if column has videos (by stage id so duplicate titles don’t merge)
-    const columnVideos = videosForRender.filter(
-      (v) => effectiveStageIdForVideo(v, stagesForRender) === stageId,
-    );
+    // Check if column has videos
+    const sameNameCount = stagesForRender.filter((s) => s.name === stageName).length;
+    const columnVideos = videos.filter((v) => {
+      if (v.kanban_stage_id) return String(v.kanban_stage_id) === stageId;
+      // Back-compat: if there are no duplicate stage titles, status name uniquely identifies the stage.
+      return sameNameCount === 1 ? v.status === stageName : false;
+    });
     if (columnVideos.length > 0) {
       toast({
         title: "Cannot delete column",
@@ -739,17 +590,49 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     }
   }, [initialStages]);
 
+  // IMPORTANT: Stage titles (`stage.name`) are not unique and must never be used as the grouping key.
+  // Cards should be grouped by their stable `kanban_stage_id` so duplicate titles don't merge columns in the UI.
+  const stageIdByUniqueName = useMemo(() => {
+    const counts = new Map<string, number>();
+    const idByName = new Map<string, string>();
+
+    for (const s of stagesForRender) {
+      counts.set(s.name, (counts.get(s.name) ?? 0) + 1);
+      idByName.set(s.name, s.id);
+    }
+
+    const unique = new Map<string, string>();
+    for (const [name, count] of counts.entries()) {
+      if (count === 1) {
+        const id = idByName.get(name);
+        if (id) unique.set(name, id);
+      }
+    }
+    return unique;
+  }, [stagesForRender]);
+
+  const resolveStageIdForVideo = useCallback(
+    (v: Video): string | null => {
+      if (v.kanban_stage_id) return String(v.kanban_stage_id);
+      // Back-compat fallback: only safe if the stage title is unique.
+      const stageName = v.status;
+      if (!stageName) return null;
+      return stageIdByUniqueName.get(stageName) ?? null;
+    },
+    [stageIdByUniqueName]
+  );
+
   const videosByStageId = useMemo(() => {
     const map = new Map<string, Video[]>();
     for (const v of videosForRender) {
-      const sid = effectiveStageIdForVideo(v, stagesForRender);
-      if (!sid) continue;
-      const list = map.get(sid);
+      const key = resolveStageIdForVideo(v);
+      if (!key) continue;
+      const list = map.get(key);
       if (list) list.push(v);
-      else map.set(sid, [v]);
+      else map.set(key, [v]);
     }
     return map;
-  }, [videosForRender, stagesForRender]);
+  }, [videosForRender, resolveStageIdForVideo]);
 
 
   const handleDragStart = (event: DragStartEvent) => {
@@ -809,55 +692,57 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     const activeVideo = videosForRender.find((v) => v.id === activeId);
     if (!activeVideo) return;
 
-    const activeColId = effectiveStageIdForVideo(activeVideo, stagesForRender);
+    const activeStageId = resolveStageIdForVideo(activeVideo);
+    if (!activeStageId) return;
 
-    let overColId: string | undefined;
+    let overStageId: string | undefined;
 
+    // Check if hovering over a column (column::stageId)
     if (overId.startsWith("column::")) {
-      overColId = overId.replace("column::", "");
+      const overStageIdCandidate = overId.replace("column::", "");
+      const overStage = stagesForRender.find((s) => s.id === overStageIdCandidate);
+      if (overStage) overStageId = overStage.id;
     } else {
-      const named = stagesForRender.find((s) => s.name === overId);
-      if (named) overColId = named.id;
-      else {
-        const overVideo = videosForRender.find((v) => v.id === overId);
-        if (overVideo) {
-          overColId = effectiveStageIdForVideo(overVideo, stagesForRender);
-        }
+      const overVideo = videosForRender.find((v) => v.id === overId);
+      if (overVideo) {
+        overStageId = resolveStageIdForVideo(overVideo) ?? undefined;
       }
     }
 
-    if (!overColId) return;
+    if (!overStageId) return;
 
     // Same column: reorder
-    if (activeColId === overColId) {
+    if (activeStageId === overStageId) {
       const overVideo = videosForRender.find((v) => v.id === overId);
       if (!overVideo) return;
       setVideos((prev) => {
-        const sameColVideos = prev.filter(
-          (v) => effectiveStageIdForVideo(v, stagesForRender) === activeColId,
-        );
-        const oldIndex = sameColVideos.findIndex((v) => v.id === activeId);
-        const newIndex = sameColVideos.findIndex((v) => v.id === overId);
+        const sameStageVideos = prev.filter((v) => resolveStageIdForVideo(v) === activeStageId);
+        const oldIndex = sameStageVideos.findIndex((v) => v.id === activeId);
+        const newIndex = sameStageVideos.findIndex((v) => v.id === overId);
         if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) return prev;
-        const reordered = arrayMove(sameColVideos, oldIndex, newIndex);
-        const colMap = new Map<string, Video[]>();
-        for (const v of prev) {
-          const cid = effectiveStageIdForVideo(v, stagesForRender);
-          if (cid === activeColId) continue;
-          if (!colMap.has(cid)) colMap.set(cid, []);
-          colMap.get(cid)!.push(v);
-        }
-        colMap.set(activeColId, reordered);
-        const seenColIds = new Set<string>();
+        const reordered = arrayMove(sameStageVideos, oldIndex, newIndex);
+
+        // Rebuild the full array preserving order of other stage groups.
+        // (dnd-kit only reorders within the active stage; other stages must keep their relative order)
         const result: Video[] = [];
+        const stageMap = new Map<string, Video[]>();
         for (const v of prev) {
-          const cid = effectiveStageIdForVideo(v, stagesForRender);
-          if (!seenColIds.has(cid)) {
-            seenColIds.add(cid);
-            result.push(...(colMap.get(cid) || []));
+          const stageKey = resolveStageIdForVideo(v) ?? "__unassigned__";
+          if (stageKey === activeStageId) continue;
+          if (!stageMap.has(stageKey)) stageMap.set(stageKey, []);
+          stageMap.get(stageKey)!.push(v);
+        }
+        stageMap.set(activeStageId, reordered);
+
+        // Maintain original ordering by stage-group first appearance
+        const seenStageKeys = new Set<string>();
+        for (const v of prev) {
+          const stageKey = resolveStageIdForVideo(v) ?? "__unassigned__";
+          if (!seenStageKeys.has(stageKey)) {
+            seenStageKeys.add(stageKey);
+            result.push(...(stageMap.get(stageKey) || []));
           }
         }
-        replaceKanbanVideosInCache(result);
         return result;
       });
       return;
@@ -942,38 +827,30 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       return;
     }
 
+    // Determine where it was dropped
     const overId = over.id as string;
-    let targetStage: KanbanStage | null = null;
+    let newStageId: string | null = null;
     if (overId.startsWith("column::")) {
-      const oid = overId.replace("column::", "");
-      targetStage = stagesForRender.find((s) => s.id === oid) ?? null;
-    } else if (stagesForRender.some((s) => s.name === overId)) {
-      targetStage = stagesForRender.find((s) => s.name === overId) ?? null;
+      const overStageId = overId.replace("column::", "");
+      const overStage = stagesForRender.find((s) => s.id === overStageId);
+      if (overStage) newStageId = overStage.id;
     } else {
       const overVideo = videosForRender.find((v) => v.id === overId);
-      if (overVideo) {
-        const cid = effectiveStageIdForVideo(overVideo, stagesForRender);
-        targetStage = stagesForRender.find((s) => s.id === cid) ?? null;
-      }
+      if (overVideo) newStageId = resolveStageIdForVideo(overVideo);
     }
 
-    if (!targetStage || !video) return;
-
-    const newStatus = targetStage.name;
-    const newStageId = targetStage.id;
+    if (!newStageId) return;
 
     // Same column reorder — persist new order (same principle as Edit Board column order: two-phase PATCH)
-    if (effectiveStageIdForVideo(video, stagesForRender) === newStageId && !previewMode) {
-      const sameStatusVideos = videosForRender.filter(
-        (v) => effectiveStageIdForVideo(v, stagesForRender) === newStageId,
-      );
-      if (sameStatusVideos.length === 0) return;
+    if (video && resolveStageIdForVideo(video) === newStageId && !previewMode) {
+      const sameStageVideos = videos.filter((v) => resolveStageIdForVideo(v) === newStageId);
+      if (sameStageVideos.length === 0) return;
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
       const offset = 10000;
       try {
-        const bumpPromises = sameStatusVideos.map((v, index) =>
+        const bumpPromises = sameStageVideos.map((v, index) =>
           apiFetch(`/api/projects/${projectId}/videos/${v.id}`, {
             method: "PATCH",
             credentials: "include",
@@ -988,7 +865,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         if (bumpResults.some((res) => !res.ok)) {
           throw new Error("Failed to update order");
         }
-        const normalizePromises = sameStatusVideos.map((v, index) =>
+        const normalizePromises = sameStageVideos.map((v, index) =>
           apiFetch(`/api/projects/${projectId}/videos/${v.id}`, {
             method: "PATCH",
             credentials: "include",
@@ -1010,15 +887,16 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       return;
     }
 
-    // Cross-column move — persist stage id so duplicate column titles stay distinct
+    // Cross-column move - update status
+    const targetStage = stagesForRender.find((s) => s.id === newStageId);
+    const targetStatusName = targetStage?.name ?? video?.status ?? "";
     setVideos((prev) =>
       prev.map((v) =>
         v.id === videoId
-          ? { ...v, status: newStatus, kanban_stage_id: newStageId }
-          : v,
-      ),
+          ? { ...v, kanban_stage_id: newStageId, status: targetStatusName }
+          : v
+      )
     );
-    patchKanbanVideoStatusInCache(videoId, newStatus, newStageId);
 
     try {
       const supabase = createClient();
@@ -1032,17 +910,27 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ kanban_stage_id: newStageId }),
+        // Send both for robustness:
+        // - `kanban_stage_id` keeps duplicate column titles from merging in the UI.
+        // - `status` is a fallback if backend can't resolve the stage id for any reason.
+        body: JSON.stringify({ kanban_stage_id: newStageId, status: targetStatusName }),
       });
 
       if (!res.ok) {
-        console.error("Error updating video status");
+        let errBody: string | null = null;
+        try {
+          errBody = await res.text();
+        } catch {
+          errBody = null;
+        }
+        const msg = errBody ? errBody.slice(0, 240) : `HTTP ${res.status}`;
+        console.error("Error updating video status", { resStatus: res.status, msg });
         toast({
           title: "Error",
-          description: "Failed to move item",
+          description: `Failed to move item: ${msg}`,
           variant: "destructive",
         });
-        invalidateKanban(projectId, boardId);
+        invalidateKanban(projectId);
       }
     } catch (error) {
       console.error("Error updating video status:", error);
@@ -1051,7 +939,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         description: "Failed to move item",
         variant: "destructive",
       });
-      invalidateKanban(projectId, boardId);
+      invalidateKanban(projectId);
     }
   };
 
@@ -1084,6 +972,63 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     v.title.toLowerCase().includes(archiveSearch.toLowerCase())
   );
 
+  // ─── Board Search (Ctrl+F) ───
+  const allBoardCards = useMemo(() => {
+    const results: { id: string; title: string; stage: string; completed: boolean }[] = [];
+    for (const v of videosForRender) {
+      results.push({ id: v.id, title: v.title, stage: v.status, completed: false });
+    }
+    for (const v of archivedVideosForRender) {
+      results.push({ id: v.id, title: v.title, stage: "Completed", completed: true });
+    }
+    return results;
+  }, [videosForRender, archivedVideosForRender]);
+
+  const boardSearchResults = useMemo(() => {
+    if (!boardSearchQuery.trim()) return allBoardCards;
+    const q = boardSearchQuery.toLowerCase();
+    return allBoardCards.filter(
+      (r) => r.title.toLowerCase().includes(q) || r.stage.toLowerCase().includes(q)
+    );
+  }, [boardSearchQuery, allBoardCards]);
+
+  // Intercept Ctrl+F / Cmd+F to open board search instead of browser search
+  useEffect(() => {
+    if (previewMode) return;
+    const handler = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "f") {
+        e.preventDefault();
+        setBoardSearchOpen(true);
+        setBoardSearchQuery("");
+        setBoardSearchIndex(0);
+        setTimeout(() => boardSearchRef.current?.focus(), 50);
+      }
+      if (e.key === "Escape" && boardSearchOpen) {
+        setBoardSearchOpen(false);
+        setBoardSearchQuery("");
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [boardSearchOpen, previewMode]);
+
+  const handleBoardSearchNav = (direction: "up" | "down") => {
+    if (boardSearchResults.length === 0) return;
+    setBoardSearchIndex((prev) => {
+      if (direction === "down") return (prev + 1) % boardSearchResults.length;
+      return (prev - 1 + boardSearchResults.length) % boardSearchResults.length;
+    });
+  };
+
+  const handleBoardSearchSelect = (id: string, completed: boolean) => {
+    if (completed) {
+      setShowArchive(true);
+    }
+    onEditVideo(id);
+    setBoardSearchOpen(false);
+    setBoardSearchQuery("");
+  };
+
   const getVideosForStage = (stageId: string) => {
     return videosByStageId.get(stageId) ?? [];
   };
@@ -1101,7 +1046,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
               <p className="font-semibold mb-2">To set up the database:</p>
               <ol className="list-decimal list-inside space-y-1">
                 <li>Go to your Supabase dashboard</li>
-                <li>Click "SQL Editor" in the sidebar</li>
+                <li>Click &quot;SQL Editor&quot; in the sidebar</li>
                 <li>Create a new query</li>
                 <li>Copy and paste the migration file content</li>
                 <li>Run the query</li>
@@ -1121,10 +1066,107 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   }
 
   return (
-    <div className="flex flex-col h-full w-full overflow-hidden">
+    <div className="flex flex-col h-full w-full overflow-hidden relative">
+      {/* Board Search (Ctrl+F) — backdrop + centered modal */}
+      {boardSearchOpen && !previewMode && (
+        <>
+          <div
+            className="fixed inset-0 z-40 bg-black/25"
+            onClick={() => { setBoardSearchOpen(false); setBoardSearchQuery(""); }}
+          />
+          <div className="absolute top-12 left-1/2 -translate-x-1/2 z-50 w-full max-w-lg animate-in fade-in slide-in-from-top-2 duration-150">
+            <div className="mx-4 bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden">
+              {/* Search input */}
+              <div className="flex items-center gap-3 px-4 h-12 border-b border-gray-100">
+                <Search className="h-4 w-4 text-gray-400 shrink-0" />
+                <input
+                  ref={boardSearchRef}
+                  type="text"
+                  value={boardSearchQuery}
+                  onChange={(e) => { setBoardSearchQuery(e.target.value); setBoardSearchIndex(0); }}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowDown") { e.preventDefault(); handleBoardSearchNav("down"); }
+                    if (e.key === "ArrowUp") { e.preventDefault(); handleBoardSearchNav("up"); }
+                    if (e.key === "Enter" && boardSearchResults.length > 0) {
+                      e.preventDefault();
+                      const r = boardSearchResults[boardSearchIndex];
+                      handleBoardSearchSelect(r.id, r.completed);
+                    }
+                    if (e.key === "Escape") {
+                      setBoardSearchOpen(false);
+                      setBoardSearchQuery("");
+                    }
+                  }}
+                  placeholder="Search all cards..."
+                  className="flex-1 text-[14px] text-gray-900 placeholder:text-gray-400 bg-transparent outline-none"
+                  autoFocus
+                />
+                <span className="text-[11px] text-gray-400 tabular-nums shrink-0">
+                  {boardSearchResults.length} {boardSearchResults.length === 1 ? "card" : "cards"}
+                </span>
+                <kbd className="hidden sm:inline-flex items-center rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-mono text-gray-400">
+                  esc
+                </kbd>
+              </div>
+
+              {/* Results list — always visible */}
+              <div className="max-h-[320px] overflow-y-auto">
+                {boardSearchResults.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-8 px-4">
+                    <Search className="h-5 w-5 text-gray-300 mb-2" />
+                    <p className="text-sm text-gray-400">No cards found</p>
+                  </div>
+                ) : (
+                  <div className="py-1">
+                    {boardSearchResults.map((r, i) => (
+                      <button
+                        key={r.id}
+                        onClick={() => handleBoardSearchSelect(r.id, r.completed)}
+                        className={cn(
+                          "w-full flex items-center gap-3 px-4 py-2.5 text-left transition-colors",
+                          i === boardSearchIndex ? "bg-gray-100" : "hover:bg-gray-50"
+                        )}
+                      >
+                        <Circle className={cn(
+                          "h-3.5 w-3.5 shrink-0 stroke-[2]",
+                          r.completed ? "text-blue-500" : "text-gray-300"
+                        )} />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[13px] font-medium text-gray-900 truncate">
+                            {r.title}
+                          </p>
+                        </div>
+                        <span className={cn(
+                          "text-[10px] font-medium px-2 py-0.5 rounded-full shrink-0",
+                          r.completed ? "bg-blue-50 text-blue-600" : "bg-gray-100 text-gray-500"
+                        )}>
+                          {r.stage}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Footer hint */}
+              <div className="flex items-center gap-3 px-4 py-2 border-t border-gray-100 text-[11px] text-gray-400">
+                <span className="flex items-center gap-1">
+                  <kbd className="rounded bg-gray-100 px-1 py-0.5 font-mono text-[10px]">↑↓</kbd>
+                  navigate
+                </span>
+                <span className="flex items-center gap-1">
+                  <kbd className="rounded bg-gray-100 px-1 py-0.5 font-mono text-[10px]">↵</kbd>
+                  open
+                </span>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
       { }
       <div className="flex flex-col flex-1 w-full min-w-0 overflow-x-auto overflow-y-hidden">
-        {!previewMode && (kanbanQuery.isLoading || kanbanQuery.isFetching || !kanbanQuery.data) ? (
+        {!previewMode && (kanbanQuery.isLoading || (!kanbanQuery.data && !stages.length)) ? (
           <KanbanSkeleton />
         ) : stagesForRender.length === 0 ? (
           <div className="h-full w-full flex items-start justify-center pt-24">
@@ -1154,7 +1196,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
               onDragEnd={handleDragEnd}
             >
               <div className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden">
-                <div className="inline-flex h-full pb-4 -ml-3 pr-10">
+                <div className="inline-flex h-full pb-4 -ml-3">
                   <SortableContext
                     items={stagesForRender.map((s) => `column::${s.id}`)}
                     strategy={horizontalListSortingStrategy}
@@ -1176,12 +1218,9 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                                 ? stagesForRender.map((s) => ({ id: s.id, name: s.name }))
                                 : undefined
                             }
+                            onVideoClick={(video) => onEditVideo(video.id)}
                             onAddItem={canCreateVideo ? (stageName) => onCreateVideo(stageName) : undefined}
-                            onRename={
-                              canManageStages
-                                ? (newName) => renameColumn(stage.id, newName, stage.name)
-                                : undefined
-                            }
+                            onRename={canManageStages ? (newName) => renameColumn(stage.id, newName) : undefined}
                             onDelete={canManageStages ? () => deleteColumn(stage.id, stage.name) : undefined}
                             onVideoStatusChange={handleVideoStatusChange}
                             onVideoComplete={canCompleteVideo ? (videoId) => {
@@ -1199,48 +1238,84 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                                 setCompletionModalOpen(true);
                               }
                             } : undefined}
+                            onVideoDelete={handleVideoDelete}
                             isDragging={isDragging && !activeStage}
                             activeVideo={activeVideo}
                             canManageStages={canManageStages}
-                            onVideoClick={(video) => onEditVideo(video.id, video as any)}
                           />
                         </SortableContext>
                       );
                     })}
                   </SortableContext>
 
-                  {/* Quick-add column button at right edge (Trello-style) */}
+                  {/* Quick-add column — Trello-style inline form */}
                   {canManageStages && !previewMode && (
-                    <button
-                      type="button"
-                      disabled={addingColumn}
-                      aria-busy={addingColumn}
-                      onClick={createColumnInstantly}
-                      className={cn(
-                        "ml-3 h-12 flex items-center gap-2 shrink-0 px-3 py-2 rounded-xl border border-dashed border-gray-200 bg-white/70 hover:bg-gray-50 hover:border-gray-300 hover:shadow-sm transition-all text-sm text-gray-600",
-                        addingColumn &&
-                        "opacity-80 cursor-wait hover:bg-white/70 hover:border-gray-200 hover:shadow-none",
-                      )}
-                    >
-                      {addingColumn ? (
-                        <>
-                          <Loader2
-                            className="h-4 w-4 text-gray-500 animate-spin shrink-0"
-                            aria-hidden
+                    <div className="ml-3 mr-1 shrink-0 w-[280px] self-start">
+                      {addColumnOpen ? (
+                        <div className="rounded-xl bg-gray-100/80 p-2.5">
+                          <input
+                            ref={addColumnRef}
+                            type="text"
+                            value={addColumnName}
+                            onChange={(e) => setAddColumnName(e.target.value)}
+                            onKeyDown={async (e) => {
+                              if (e.key === "Enter" && addColumnName.trim()) {
+                                e.preventDefault();
+                                setAddColumnLoading(true);
+                                await createColumnInstantly(addColumnName);
+                                setAddColumnName("");
+                                setAddColumnLoading(false);
+                                setTimeout(() => addColumnRef.current?.focus(), 50);
+                              }
+                              if (e.key === "Escape") {
+                                setAddColumnOpen(false);
+                                setAddColumnName("");
+                              }
+                            }}
+                            placeholder="Enter column name..."
+                            className="w-full px-3 py-2 rounded-lg bg-white border border-gray-200 text-[13px] text-gray-900 placeholder:text-gray-400 outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400/20"
+                            autoFocus
+                            disabled={addColumnLoading}
                           />
-                          <span className="font-medium whitespace-nowrap">
-                            Adding column…
-                          </span>
-                        </>
+                          <div className="flex items-center gap-2 mt-2">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!addColumnName.trim()) return;
+                                setAddColumnLoading(true);
+                                await createColumnInstantly(addColumnName);
+                                setAddColumnName("");
+                                setAddColumnLoading(false);
+                                setTimeout(() => addColumnRef.current?.focus(), 50);
+                              }}
+                              disabled={!addColumnName.trim() || addColumnLoading}
+                              className="px-3 py-1.5 rounded-lg bg-blue-500 text-white text-[12px] font-medium hover:bg-blue-600 disabled:opacity-50 transition-colors"
+                            >
+                              Add column
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setAddColumnOpen(false); setAddColumnName(""); }}
+                              className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-200/60 transition-colors"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
                       ) : (
-                        <>
-                          <Plus className="h-4 w-4 text-gray-500 shrink-0" />
-                          <span className="font-medium whitespace-nowrap">
-                            Add another column
-                          </span>
-                        </>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAddColumnOpen(true);
+                            setTimeout(() => addColumnRef.current?.focus(), 50);
+                          }}
+                          className="w-full h-10 flex items-center gap-2 px-3 rounded-xl bg-gray-100/60 hover:bg-gray-100 text-gray-500 hover:text-gray-700 transition-all text-[13px] font-medium"
+                        >
+                          <Plus className="h-4 w-4" />
+                          Add another column
+                        </button>
                       )}
-                    </button>
+                    </div>
                   )}
                 </div>
               </div>
@@ -1249,7 +1324,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
               {canCompleteVideo && (
                 <div
                   className={cn(
-                    "flex flex-col shrink-0 ml-3 mb-4 transition-all duration-300 ease-in-out rounded-xl",
+                    "flex flex-col shrink-0 ml-1 mb-4 transition-all duration-300 ease-in-out rounded-xl",
                     showArchive
                       ? "w-72 bg-gray-100/80 border border-gray-200"
                       : "w-14 cursor-pointer bg-gray-100/60 hover:bg-gray-100 border border-gray-200 hover:border-gray-300 hover:shadow-sm"
@@ -1297,7 +1372,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                               key={video.id}
                               video={video}
                               projectId={projectId}
-                              onClick={() => onEditVideo(video.id, video as any)}
+                              onClick={() => onEditVideo(video.id)}
                             />
                           ))
                         )}

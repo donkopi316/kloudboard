@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, UserPlus, Crown, Trash2, Mail, Clock, Shield } from "lucide-react";
+import { TeamSkeleton } from "@/components/skeletons/team-skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { ProjectMember, ProjectInvitation } from "@/lib/types/team.types";
 import { InviteMemberDialog, FREE_WORKSPACE_SEAT_LIMIT } from "@/components/team/invite-member-dialog";
@@ -215,11 +216,7 @@ export default function TeamPage() {
   }
 
   if (authLoading || loading || permissionsLoading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <Loader2 className="h-8 w-8 animate-spin text-[#2563eb]" />
-      </div>
-    );
+    return <TeamSkeleton />;
   }
 
   if (!permissions) {

@@ -35,8 +35,11 @@ export function WorkspaceUsageButton() {
       .then((data) => {
         if (cancelled) return;
         const members = data?.data?.members ?? data?.members ?? [];
-        // The team endpoint already includes the owner in the members list
-        setSeatCount(Array.isArray(members) ? members.length : 1);
+        // Only count owners + members (not guests) for seat usage
+        const billableMembers = Array.isArray(members)
+          ? members.filter((m: any) => m.role_tier !== "guest" && m.role !== "guest")
+          : [];
+        setSeatCount(Math.max(1, billableMembers.length));
       })
       .catch(() => { });
     return () => { cancelled = true; };
