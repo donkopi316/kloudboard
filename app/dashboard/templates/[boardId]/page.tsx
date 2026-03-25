@@ -10,8 +10,8 @@ import { UseTemplateModal } from "@/components/board-templates/use-template-moda
 import { AlertTriangle, ArrowLeft, LayoutTemplate } from "lucide-react";
 import { KanbanSkeleton } from "@/components/skeletons/kanban-skeleton";
 import type { BoardTemplatePreview } from "@/lib/types/board-template.types";
+import { getTemplateCardStageName } from "@/lib/board-template-utils";
 import type { KanbanStage } from "@/lib/types/video.types";
-import type { KanbanVideo } from "@/hooks/use-kanban-data";
 
 function boardIdFromParams(boardIdParam: string | string[] | undefined): string {
   if (typeof boardIdParam === "string") return boardIdParam;
@@ -19,9 +19,7 @@ function boardIdFromParams(boardIdParam: string | string[] | undefined): string 
   return "";
 }
 
-export default function TemplatePreviewPage() {
-  const params = useParams();
-  const boardId = boardIdFromParams(params?.boardId as string | string[] | undefined);
+function TemplatePreviewForBoardId({ boardId }: { boardId: string }) {
   const router = useRouter();
   const { fetchTemplatePreview } = useBoardTemplates();
 
@@ -30,11 +28,6 @@ export default function TemplatePreviewPage() {
   const [useTemplateOpen, setUseTemplateOpen] = useState(false);
 
   useEffect(() => {
-    if (!boardId) {
-      setPreview(null);
-      setLoading(false);
-      return;
-    }
     let cancelled = false;
     async function load() {
       setLoading(true);
@@ -55,7 +48,7 @@ export default function TemplatePreviewPage() {
       (preview?.stages || []).map((s, i) => ({
         id: `stage-${i}`,
         project_id: "preview",
-        board_id: boardId || "preview",
+        board_id: boardId,
         name: s.name,
         color: s.color,
         order_index: s.order_index,
@@ -65,17 +58,17 @@ export default function TemplatePreviewPage() {
     [preview?.stages, boardId],
   );
 
-  // Match KanbanBoard stage ids (`stage-${i}`) so cards appear in the right column even when stage names repeat.
   const previewVideos = useMemo(() => {
     const stages = preview?.stages || [];
     return (preview?.cards || []).map((card, i) => {
-      const stageIndex = stages.findIndex((s) => s.name === card.stage_name);
+      const column = getTemplateCardStageName(card);
+      const stageIndex = stages.findIndex((s) => (s.name ?? "").trim() === column);
       const kanban_stage_id = stageIndex >= 0 ? `stage-${stageIndex}` : null;
       return {
         id: `card-${i}`,
         title: card.title,
         description: card.description,
-        status: card.stage_name,
+        status: column,
         kanban_stage_id,
         checklist_stats: { total: card.checklist_items?.length || 0, completed: 0 },
         financial_summary: { income: 0, expenses: 0, net: 0 },
@@ -93,17 +86,6 @@ export default function TemplatePreviewPage() {
       };
     });
   }, [preview]);
-
-  if (!boardId) {
-    return (
-      <PageLayout>
-        <PageNavbar title="Templates" />
-        <div className="flex flex-1 items-center justify-center p-8">
-          <p className="text-sm text-gray-500">Invalid template link.</p>
-        </div>
-      </PageLayout>
-    );
-  }
 
   if (loading) {
     return (
@@ -224,7 +206,7 @@ export default function TemplatePreviewPage() {
             previewMode
             can={() => false}
             onCreateVideo={() => {}}
-            onEditVideo={(_video: KanbanVideo) => {}}
+            onEditVideo={() => {}}
           />
         </div>
       </PageContent>
@@ -237,4 +219,22 @@ export default function TemplatePreviewPage() {
       />
     </PageLayout>
   );
+}
+
+export default function TemplatePreviewPage() {
+  const params = useParams();
+  const boardId = boardIdFromParams(params?.boardId as string | string[] | undefined);
+
+  if (!boardId) {
+    return (
+      <PageLayout>
+        <PageNavbar title="Templates" />
+        <div className="flex flex-1 items-center justify-center p-8">
+          <p className="text-sm text-gray-500">Invalid template link.</p>
+        </div>
+      </PageLayout>
+    );
+  }
+
+  return <TemplatePreviewForBoardId boardId={boardId} />;
 }

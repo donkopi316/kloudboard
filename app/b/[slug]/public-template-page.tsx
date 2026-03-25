@@ -29,10 +29,11 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type {
-  BoardTemplate,
+  BoardTemplatePublicRow,
   BoardTemplateStage,
   BoardTemplateCard,
 } from "@/lib/types/board-template.types";
+import { getTemplateCardStageName } from "@/lib/board-template-utils";
 
 /* ─── Read-only kanban board preview — pixel-identical to the real board ── */
 
@@ -89,9 +90,13 @@ function PreviewColumn({
   cards: BoardTemplateCard[];
   labels: { name: string; color: string }[];
 }) {
+  const stageName = (stage.name ?? "").trim();
   const stageCards = useMemo(
-    () => cards.filter((c) => c.stage_name === stage.name).sort((a, b) => a.order_index - b.order_index),
-    [cards, stage.name]
+    () =>
+      cards
+        .filter((c) => getTemplateCardStageName(c) === stageName)
+        .sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0)),
+    [cards, stageName]
   );
 
   return (
@@ -156,7 +161,7 @@ function KanbanPreview({
 /* ─── Main page ─────────────────────────────────────────────────────── */
 
 interface PublicTemplatePageProps {
-  template: BoardTemplate | null;
+  template: BoardTemplatePublicRow | null;
   slug: string;
   refCode?: string;
 }
@@ -196,11 +201,21 @@ export function PublicTemplatePage({
           const { apiFetch } = await import("@/lib/api-client");
           const res = await apiFetch("/api/projects");
           if (res.ok) {
-            const data = await res.json();
-            const projectList = (data.projects || []).map((p: any) => ({
-              id: p.id,
-              name: p.name,
-            }));
+            const data: unknown = await res.json();
+            const rows =
+              data &&
+              typeof data === "object" &&
+              "projects" in data &&
+              Array.isArray((data as { projects: unknown }).projects)
+                ? (data as { projects: Array<{ id?: unknown; name?: unknown }> })
+                    .projects
+                : [];
+            const projectList = rows
+              .map((p) => ({
+                id: typeof p.id === "string" ? p.id : "",
+                name: typeof p.name === "string" ? p.name : "",
+              }))
+              .filter((p) => p.id !== "");
             setProjects(projectList);
 
             if (projectList.length > 0) {
@@ -268,24 +283,24 @@ export function PublicTemplatePage({
     );
   }
 
-  const creatorInitials = template.creator_name
-    ? template.creator_name
-        .split(" ")
-        .map((n) => n[0])
-        .join("")
-        .toUpperCase()
-        .slice(0, 2)
-    : "?";
-
-  const snapshot = (template as any).snapshot || {};
-  const includeLabels = (template as any).include_labels !== false;
-  const includeCards = (template as any).include_cards !== false;
-  const stages = template.stages || snapshot.stages || snapshot.columns || [];
-  const labels = includeLabels ? (template.labels || snapshot.labels || []) : [];
-  const cards = includeCards ? (template.cards || snapshot.cards || []) : [];
+  const row = template;
+  const snapshot = row.snapshot ?? {};
+  const includeLabels = row.include_labels !== false;
+  const includeCards = row.include_cards !== false;
+  const stages =
+    row.stages ??
+    snapshot.stages ??
+    snapshot.columns ??
+    [];
+  const labels = includeLabels
+    ? row.labels ?? snapshot.labels ?? []
+    : [];
+  const cards: BoardTemplateCard[] = includeCards
+    ? row.cards ?? snapshot.cards ?? []
+    : [];
 
   const checklistItemCount = cards.reduce(
-    (sum: number, card: any) => sum + (card.checklist_items?.length || 0),
+    (sum, card) => sum + (card.checklist_items?.length ?? 0),
     0
   );
 

@@ -1,20 +1,26 @@
 import { Metadata } from "next";
 import { PublicTemplatePage } from "./public-template-page";
+import type { BoardTemplatePublicRow } from "@/lib/types/board-template.types";
 
 function getBackendBase() {
   const raw = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
   return raw.replace(/\/$/, "").replace(/\/api\/?$/, "");
 }
 
-async function fetchTemplate(slug: string) {
+async function fetchTemplate(slug: string): Promise<BoardTemplatePublicRow | null> {
   try {
     const res = await fetch(
       `${getBackendBase()}/api/board-templates/${slug}`,
       { next: { revalidate: 60 } }
     );
     if (res.ok) {
-      const data = await res.json();
-      return data.template || null;
+      const data: unknown = await res.json();
+      if (data && typeof data === "object" && "template" in data) {
+        const row = (data as { template: BoardTemplatePublicRow | null | undefined })
+          .template;
+        return row ?? null;
+      }
+      return null;
     }
   } catch {
     // silent

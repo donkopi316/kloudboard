@@ -22,6 +22,21 @@ export interface BoardTemplate {
   updated_at: string;
 }
 
+/** Snapshot JSON on `board_templates` rows (columns/cards may only exist here). */
+export interface BoardTemplateSnapshotJson {
+  columns?: BoardTemplateStage[];
+  stages?: BoardTemplateStage[];
+  labels?: BoardTemplateLabel[];
+  cards?: BoardTemplateCard[];
+}
+
+/** Row shape from GET `/api/board-templates/:slug` including DB snapshot fields. */
+export type BoardTemplatePublicRow = BoardTemplate & {
+  snapshot?: BoardTemplateSnapshotJson;
+  include_cards?: boolean;
+  include_labels?: boolean;
+};
+
 export interface BoardTemplateStage {
   /** Present when the API returns stable ids; optional for template-only previews. */
   id?: string;
