@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useImperativeHandle, forwardRef, useRef, useMemo } from "react";
+import { useState, useEffect, useImperativeHandle, forwardRef, useRef, useMemo, useCallback } from "react";
 
 import { apiFetch } from "@/lib/api-client";
 import {
@@ -400,10 +400,18 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     }
   };
 
-  const handleVideoStatusChange = async (videoId: string, newStatus: string) => {
+  const handleVideoStatusChange = async (videoId: string, newStatus: string, targetStageId?: string) => {
     // Update local state immediately
     setVideos((prev) =>
-      prev.map((v) => (v.id === videoId ? { ...v, status: newStatus } : v))
+      prev.map((v) =>
+        v.id === videoId
+          ? {
+              ...v,
+              status: newStatus,
+              ...(targetStageId ? { kanban_stage_id: targetStageId } : {}),
+            }
+          : v
+      )
     );
 
     if (previewMode) return;
@@ -420,7 +428,8 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ status: newStatus }),
+        // Prefer stage-id updates so duplicate stage titles don't merge in the UI.
+        body: JSON.stringify(targetStageId ? { kanban_stage_id: targetStageId } : { status: newStatus }),
       });
 
       if (!res.ok) {
@@ -504,7 +513,12 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     if (previewMode) return;
 
     // Check if column has videos
-    const columnVideos = videos.filter(v => v.status === stageName);
+    const sameNameCount = stagesForRender.filter((s) => s.name === stageName).length;
+    const columnVideos = videos.filter((v) => {
+      if (v.kanban_stage_id) return String(v.kanban_stage_id) === stageId;
+      // Back-compat: if there are no duplicate stage titles, status name uniquely identifies the stage.
+      return sameNameCount === 1 ? v.status === stageName : false;
+    });
     if (columnVideos.length > 0) {
       toast({
         title: "Cannot delete column",
@@ -571,19 +585,49 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     }
   }, [initialStages]);
 
-  const videosByStatus = useMemo(() => {
-    const map = new Map<string, Video[]>();
-    for (const v of videosForRender) {
-      const key = v.status;
-      const list = map.get(key);
-      if (list) {
-        list.push(v);
-      } else {
-        map.set(key, [v]);
+  // IMPORTANT: Stage titles (`stage.name`) are not unique and must never be used as the grouping key.
+  // Cards should be grouped by their stable `kanban_stage_id` so duplicate titles don't merge columns in the UI.
+  const stageIdByUniqueName = useMemo(() => {
+    const counts = new Map<string, number>();
+    const idByName = new Map<string, string>();
+
+    for (const s of stagesForRender) {
+      counts.set(s.name, (counts.get(s.name) ?? 0) + 1);
+      idByName.set(s.name, s.id);
+    }
+
+    const unique = new Map<string, string>();
+    for (const [name, count] of counts.entries()) {
+      if (count === 1) {
+        const id = idByName.get(name);
+        if (id) unique.set(name, id);
       }
     }
+    return unique;
+  }, [stagesForRender]);
+
+  const resolveStageIdForVideo = useCallback(
+    (v: Video): string | null => {
+      if (v.kanban_stage_id) return String(v.kanban_stage_id);
+      // Back-compat fallback: only safe if the stage title is unique.
+      const stageName = v.status;
+      if (!stageName) return null;
+      return stageIdByUniqueName.get(stageName) ?? null;
+    },
+    [stageIdByUniqueName]
+  );
+
+  const videosByStageId = useMemo(() => {
+    const map = new Map<string, Video[]>();
+    for (const v of videosForRender) {
+      const key = resolveStageIdForVideo(v);
+      if (!key) continue;
+      const list = map.get(key);
+      if (list) list.push(v);
+      else map.set(key, [v]);
+    }
     return map;
-  }, [videosForRender]);
+  }, [videosForRender, resolveStageIdForVideo]);
 
 
   const handleDragStart = (event: DragStartEvent) => {
@@ -643,51 +687,55 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     const activeVideo = videosForRender.find((v) => v.id === activeId);
     if (!activeVideo) return;
 
-    const activeStatus = activeVideo.status;
+    const activeStageId = resolveStageIdForVideo(activeVideo);
+    if (!activeStageId) return;
 
-    let overStatus: string | undefined;
+    let overStageId: string | undefined;
 
     // Check if hovering over a column (column::stageId)
     if (overId.startsWith("column::")) {
-      const overStageId = overId.replace("column::", "");
-      const overStage = stagesForRender.find((s) => s.id === overStageId);
-      if (overStage) overStatus = overStage.name;
-    } else if (stagesForRender.some((s) => s.name === overId)) {
-      overStatus = overId;
+      const overStageIdCandidate = overId.replace("column::", "");
+      const overStage = stagesForRender.find((s) => s.id === overStageIdCandidate);
+      if (overStage) overStageId = overStage.id;
     } else {
       const overVideo = videosForRender.find((v) => v.id === overId);
       if (overVideo) {
-        overStatus = overVideo.status;
+        overStageId = resolveStageIdForVideo(overVideo) ?? undefined;
       }
     }
 
-    if (!overStatus) return;
+    if (!overStageId) return;
 
     // Same column: reorder
-    if (activeStatus === overStatus) {
+    if (activeStageId === overStageId) {
       const overVideo = videosForRender.find((v) => v.id === overId);
       if (!overVideo) return;
       setVideos((prev) => {
-        const sameStatusVideos = prev.filter((v) => v.status === activeStatus);
-        const oldIndex = sameStatusVideos.findIndex((v) => v.id === activeId);
-        const newIndex = sameStatusVideos.findIndex((v) => v.id === overId);
+        const sameStageVideos = prev.filter((v) => resolveStageIdForVideo(v) === activeStageId);
+        const oldIndex = sameStageVideos.findIndex((v) => v.id === activeId);
+        const newIndex = sameStageVideos.findIndex((v) => v.id === overId);
         if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) return prev;
-        const reordered = arrayMove(sameStatusVideos, oldIndex, newIndex);
-        // Rebuild the full array preserving order of other statuses
+        const reordered = arrayMove(sameStageVideos, oldIndex, newIndex);
+
+        // Rebuild the full array preserving order of other stage groups.
+        // (dnd-kit only reorders within the active stage; other stages must keep their relative order)
         const result: Video[] = [];
-        const statusMap = new Map<string, Video[]>();
+        const stageMap = new Map<string, Video[]>();
         for (const v of prev) {
-          if (v.status === activeStatus) continue;
-          if (!statusMap.has(v.status)) statusMap.set(v.status, []);
-          statusMap.get(v.status)!.push(v);
+          const stageKey = resolveStageIdForVideo(v) ?? "__unassigned__";
+          if (stageKey === activeStageId) continue;
+          if (!stageMap.has(stageKey)) stageMap.set(stageKey, []);
+          stageMap.get(stageKey)!.push(v);
         }
-        statusMap.set(activeStatus, reordered);
-        // Maintain original ordering by status group
-        const seenStatuses = new Set<string>();
+        stageMap.set(activeStageId, reordered);
+
+        // Maintain original ordering by stage-group first appearance
+        const seenStageKeys = new Set<string>();
         for (const v of prev) {
-          if (!seenStatuses.has(v.status)) {
-            seenStatuses.add(v.status);
-            result.push(...(statusMap.get(v.status) || []));
+          const stageKey = resolveStageIdForVideo(v) ?? "__unassigned__";
+          if (!seenStageKeys.has(stageKey)) {
+            seenStageKeys.add(stageKey);
+            result.push(...(stageMap.get(stageKey) || []));
           }
         }
         return result;
@@ -776,30 +824,28 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
 
     // Determine where it was dropped
     const overId = over.id as string;
-    let newStatus: string | null = null;
+    let newStageId: string | null = null;
     if (overId.startsWith("column::")) {
       const overStageId = overId.replace("column::", "");
       const overStage = stagesForRender.find((s) => s.id === overStageId);
-      if (overStage) newStatus = overStage.name;
-    } else if (stagesForRender.some((stage) => stage.name === overId)) {
-      newStatus = overId;
+      if (overStage) newStageId = overStage.id;
     } else {
       const overVideo = videosForRender.find((v) => v.id === overId);
-      if (overVideo) newStatus = overVideo.status;
+      if (overVideo) newStageId = resolveStageIdForVideo(overVideo);
     }
 
-    if (!newStatus) return;
+    if (!newStageId) return;
 
     // Same column reorder — persist new order (same principle as Edit Board column order: two-phase PATCH)
-    if (video && video.status === newStatus && !previewMode) {
-      const sameStatusVideos = videos.filter((v) => v.status === newStatus);
-      if (sameStatusVideos.length === 0) return;
+    if (video && resolveStageIdForVideo(video) === newStageId && !previewMode) {
+      const sameStageVideos = videos.filter((v) => resolveStageIdForVideo(v) === newStageId);
+      if (sameStageVideos.length === 0) return;
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
       const offset = 10000;
       try {
-        const bumpPromises = sameStatusVideos.map((v, index) =>
+        const bumpPromises = sameStageVideos.map((v, index) =>
           apiFetch(`/api/projects/${projectId}/videos/${v.id}`, {
             method: "PATCH",
             credentials: "include",
@@ -814,7 +860,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         if (bumpResults.some((res) => !res.ok)) {
           throw new Error("Failed to update order");
         }
-        const normalizePromises = sameStatusVideos.map((v, index) =>
+        const normalizePromises = sameStageVideos.map((v, index) =>
           apiFetch(`/api/projects/${projectId}/videos/${v.id}`, {
             method: "PATCH",
             credentials: "include",
@@ -837,9 +883,13 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     }
 
     // Cross-column move - update status
+    const targetStage = stagesForRender.find((s) => s.id === newStageId);
+    const targetStatusName = targetStage?.name ?? video?.status ?? "";
     setVideos((prev) =>
       prev.map((v) =>
-        v.id === videoId ? { ...v, status: newStatus as string } : v
+        v.id === videoId
+          ? { ...v, kanban_stage_id: newStageId, status: targetStatusName }
+          : v
       )
     );
 
@@ -855,14 +905,24 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ status: newStatus }),
+        // Send both for robustness:
+        // - `kanban_stage_id` keeps duplicate column titles from merging in the UI.
+        // - `status` is a fallback if backend can't resolve the stage id for any reason.
+        body: JSON.stringify({ kanban_stage_id: newStageId, status: targetStatusName }),
       });
 
       if (!res.ok) {
-        console.error("Error updating video status");
+        let errBody: string | null = null;
+        try {
+          errBody = await res.text();
+        } catch {
+          errBody = null;
+        }
+        const msg = errBody ? errBody.slice(0, 240) : `HTTP ${res.status}`;
+        console.error("Error updating video status", { resStatus: res.status, msg });
         toast({
           title: "Error",
-          description: "Failed to move item",
+          description: `Failed to move item: ${msg}`,
           variant: "destructive",
         });
         invalidateKanban(projectId);
@@ -964,8 +1024,8 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     setBoardSearchQuery("");
   };
 
-  const getVideosForStage = (stageName: string) => {
-    return videosByStatus.get(stageName) ?? [];
+  const getVideosForStage = (stageId: string) => {
+    return videosByStageId.get(stageId) ?? [];
   };
 
   if (error) {
@@ -981,7 +1041,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
               <p className="font-semibold mb-2">To set up the database:</p>
               <ol className="list-decimal list-inside space-y-1">
                 <li>Go to your Supabase dashboard</li>
-                <li>Click "SQL Editor" in the sidebar</li>
+                <li>Click &quot;SQL Editor&quot; in the sidebar</li>
                 <li>Create a new query</li>
                 <li>Copy and paste the migration file content</li>
                 <li>Run the query</li>
@@ -1137,7 +1197,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                     strategy={horizontalListSortingStrategy}
                   >
                     {stagesForRender.map((stage) => {
-                      const stageVideos = getVideosForStage(stage.name);
+                      const stageVideos = getVideosForStage(stage.id);
                       return (
                         <SortableContext
                           key={stage.id}
