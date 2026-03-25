@@ -38,6 +38,9 @@ export interface KanbanData {
 
 export const KANBAN_QUERY_KEY = "kanban";
 
+/** Avoid stale board data after mutations: Nest sets Cache-Control on GET /kanban (max-age=10). */
+const KANBAN_FETCH_INIT: RequestInit = { cache: "no-store" };
+
 async function fetchKanbanData(
   projectId: string,
   boardId?: string
@@ -53,7 +56,10 @@ async function fetchKanbanData(
   if (boardId) {
     // Try combined endpoint first; fall back to separate endpoints if not available
     const start = timingEnabled ? performance.now() : Date.now();
-    const res = await apiFetch(`/api/projects/${projectId}/boards/${boardId}/kanban`);
+    const res = await apiFetch(
+      `/api/projects/${projectId}/boards/${boardId}/kanban`,
+      KANBAN_FETCH_INIT
+    );
     if (timingEnabled) {
       // eslint-disable-next-line no-console
       console.log("[Perf] Kanban fetch (single /kanban):", {
@@ -67,8 +73,14 @@ async function fetchKanbanData(
     } else {
       // Combined endpoint not available — use separate endpoints
       const [stagesRes, videosRes] = await Promise.all([
-        apiFetch(`/api/projects/${projectId}/stages?board_id=${boardId}`),
-        apiFetch(`/api/projects/${projectId}/videos?limit=500&board_id=${boardId}`),
+        apiFetch(
+          `/api/projects/${projectId}/stages?board_id=${boardId}`,
+          KANBAN_FETCH_INIT
+        ),
+        apiFetch(
+          `/api/projects/${projectId}/videos?limit=500&board_id=${boardId}`,
+          KANBAN_FETCH_INIT
+        ),
       ]);
       if (stagesRes.ok) {
         const data = await stagesRes.json();
@@ -87,13 +99,13 @@ async function fetchKanbanData(
 
     const stagesPromise = (async () => {
       const t = timingEnabled ? performance.now() : Date.now();
-      const r = await apiFetch(stagesUrl);
+      const r = await apiFetch(stagesUrl, KANBAN_FETCH_INIT);
       if (timingEnabled) stagesDurationMs = performance.now() - t;
       return r;
     })();
     const videosPromise = (async () => {
       const t = timingEnabled ? performance.now() : Date.now();
-      const r = await apiFetch(videosUrl);
+      const r = await apiFetch(videosUrl, KANBAN_FETCH_INIT);
       if (timingEnabled) videosDurationMs = performance.now() - t;
       return r;
     })();
@@ -155,14 +167,14 @@ export function useKanbanData(
 export function useInvalidateKanban() {
   const queryClient = useQueryClient();
   return useCallback(
-    (projectId: string, boardId?: string) =>
-      queryClient.invalidateQueries({
-        // Keep the invalidation key aligned with `useKanbanData()`'s queryKey.
-        // Otherwise React Query may not refetch the board data.
-        queryKey: boardId
-          ? [KANBAN_QUERY_KEY, projectId, boardId]
-          : [KANBAN_QUERY_KEY, projectId],
-      }),
+    (projectId: string, boardId?: string) => {
+      const queryKey = boardId
+        ? [KANBAN_QUERY_KEY, projectId, boardId]
+        : [KANBAN_QUERY_KEY, projectId];
+      // Refetch immediately so the board updates after create/move (invalidate alone can lag;
+      // GET /kanban also had Cache-Control caching in the browser before KANBAN_FETCH_INIT).
+      return queryClient.refetchQueries({ queryKey });
+    },
     [queryClient],
   );
 }

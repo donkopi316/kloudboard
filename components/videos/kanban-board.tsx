@@ -349,7 +349,9 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       const token = session?.access_token;
 
       const columnNumber = stagesForRender.length + 1;
-      const columnName = customName?.trim() || `Column ${columnNumber}`;
+      const nameFromArg =
+        typeof customName === "string" ? customName.trim() : "";
+      const columnName = nameFromArg || `Column ${columnNumber}`;
 
       const res = await apiFetch(`/api/projects/${projectId}/stages`, {
         method: "POST",
@@ -591,35 +593,33 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   }, [initialStages]);
 
   // IMPORTANT: Stage titles (`stage.name`) are not unique and must never be used as the grouping key.
-  // Cards should be grouped by their stable `kanban_stage_id` so duplicate titles don't merge columns in the UI.
-  const stageIdByUniqueName = useMemo(() => {
-    const counts = new Map<string, number>();
-    const idByName = new Map<string, string>();
-
+  // Cards should be grouped by their stable `kanban_stage_id`. For legacy rows missing that id,
+  // map status → stage: use the first column with that title (lowest order_index), matching createVideo.
+  const primaryStageIdByStatusName = useMemo(() => {
+    const byName = new Map<string, KanbanStage[]>();
     for (const s of stagesForRender) {
-      counts.set(s.name, (counts.get(s.name) ?? 0) + 1);
-      idByName.set(s.name, s.id);
+      const list = byName.get(s.name) ?? [];
+      list.push(s);
+      byName.set(s.name, list);
     }
-
-    const unique = new Map<string, string>();
-    for (const [name, count] of counts.entries()) {
-      if (count === 1) {
-        const id = idByName.get(name);
-        if (id) unique.set(name, id);
-      }
+    const pick = new Map<string, string>();
+    for (const [name, list] of byName.entries()) {
+      const sorted = [...list].sort(
+        (a, b) => (a.order_index ?? 0) - (b.order_index ?? 0)
+      );
+      if (sorted[0]) pick.set(name, sorted[0].id);
     }
-    return unique;
+    return pick;
   }, [stagesForRender]);
 
   const resolveStageIdForVideo = useCallback(
     (v: Video): string | null => {
       if (v.kanban_stage_id) return String(v.kanban_stage_id);
-      // Back-compat fallback: only safe if the stage title is unique.
       const stageName = v.status;
       if (!stageName) return null;
-      return stageIdByUniqueName.get(stageName) ?? null;
+      return primaryStageIdByStatusName.get(stageName) ?? null;
     },
-    [stageIdByUniqueName]
+    [primaryStageIdByStatusName]
   );
 
   const videosByStageId = useMemo(() => {

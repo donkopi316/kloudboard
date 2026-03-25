@@ -33,7 +33,10 @@ function isNextApiPath(path: string): boolean {
   const p = path.startsWith("/") ? path : `/${path}`;
   const normalized = p.split("?")[0];
   // Only treat specific routes as Next.js API routes.
-  // Project kanban stages are handled by the Nest API (persists to DB via backend).
+  // Project stages: same-origin handlers in app/api/.../stages (matches next.config rewrites
+  // exclusion). Using the backend URL here fails with ERR_CONNECTION_REFUSED when Nest is down.
+  const isProjectStages =
+    /^\/api\/projects\/[^/]+\/stages(?:\/[^/]+)?$/.test(normalized);
   const isDriveFoldersList =
     /^\/api\/projects\/[^/]+\/drive\/folders\/?$/.test(normalized);
   return (
@@ -42,6 +45,7 @@ function isNextApiPath(path: string): boolean {
     /^\/api\/projects\/[^/]+\/templates(\/[^/]+)?$/.test(normalized) ||
     // GET drive/folders (list) only; drive/files list and folder create go to backend.
     isDriveFoldersList ||
+    isProjectStages ||
     normalized === "/api/notifications/self"
   );
 }
