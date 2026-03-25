@@ -29,7 +29,10 @@ import { PageAccessDenied } from "@/components/page-access-denied";
 import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
-import { useInvalidateKanban } from "@/hooks/use-kanban-data";
+import { useInvalidateKanban, useKanbanData, type KanbanData, KANBAN_QUERY_KEY, type KanbanVideo } from "@/hooks/use-kanban-data";
+import { useQueryClient } from "@tanstack/react-query";
+import { kanbanCardToInitialVideo } from "@/lib/kanban-card-to-initial-video";
+import type { VideoWithDetails } from "@/lib/types/video.types";
 import { useProjectTeam } from "@/hooks/use-project-team";
 
 const KanbanBoard = dynamic(
@@ -96,7 +99,7 @@ function BoardPageContent() {
   const [deleting, setDeleting] = useState(false);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
-  const [initialVideoForModal, setInitialVideoForModal] = useState<Record<string, unknown> | null>(null);
+  const [initialVideoForModal, setInitialVideoForModal] = useState<Partial<VideoWithDetails> | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const projectTeamQuery = useProjectTeam(projectId);
   const projectMembers = projectTeamQuery.data ?? [];
@@ -113,8 +116,18 @@ function BoardPageContent() {
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const invalidateKanban = useInvalidateKanban();
+  const queryClient = useQueryClient();
+  const { data: kanbanData } = useKanbanData(projectId || "", {
+    enabled: Boolean(projectId && boardId),
+    boardId,
+  });
 
   const loading = authLoading || projectLoading || boardLoading;
+
+  useEffect(() => {
+    if (!projectId || !boardId) return;
+    void import("@/components/videos/video-detail-modal");
+  }, [projectId, boardId]);
 
   useEffect(() => {
     setRefreshKey(prev => prev + 1);
@@ -127,12 +140,22 @@ function BoardPageContent() {
       if (boardParam) {
         setBoard(boardParam);
       }
+      const resolvedBoardId = boardParam || boardId;
+      const cacheKey = resolvedBoardId
+        ? ([KANBAN_QUERY_KEY, projectId, resolvedBoardId] as const)
+        : ([KANBAN_QUERY_KEY, projectId] as const);
+      const data = queryClient.getQueryData<KanbanData>(cacheKey);
+      const v = data
+        ? [...(data.videos || []), ...(data.archivedVideos || [])].find((x) => x.id === videoId)
+        : undefined;
+      setInitialVideoForModal(
+        v ? kanbanCardToInitialVideo(v, projectId, resolvedBoardId ?? null) : null
+      );
       setSelectedVideoId(videoId);
-      setInitialVideoForModal(null);
       setDetailModalOpen(true);
       router.replace("/board", { scroll: false });
     }
-  }, [searchParams, projectId, router, setBoard]);
+  }, [searchParams, projectId, router, setBoard, queryClient, boardId]);
 
   useEffect(() => {
     if (searchParams.get("hint") === "save-template") {
@@ -150,11 +173,15 @@ function BoardPageContent() {
     setCreateModalStatus(status);
     setCreateModalOpen(true);
   };
-  const handleEditVideo = (videoId: string, initialVideo?: Record<string, unknown> | null) => {
-    setSelectedVideoId(videoId);
-    setInitialVideoForModal(initialVideo ?? null);
-    setDetailModalOpen(true);
-  };
+  const handleEditVideo = useCallback(
+    (video: KanbanVideo) => {
+      if (!projectId) return;
+      setSelectedVideoId(video.id);
+      setInitialVideoForModal(kanbanCardToInitialVideo(video, projectId, boardId ?? null));
+      setDetailModalOpen(true);
+    },
+    [projectId, boardId]
+  );
   const handleManageTemplates = () => router.push("/templates");
   const handleSuccess = () => {
     if (projectId) invalidateKanban(projectId, boardId);
@@ -458,6 +485,8 @@ function BoardPageContent() {
           boardId={boardId || undefined}
           onSuccess={handleSuccess}
           initialVideo={initialVideoForModal}
+          initialStages={kanbanData?.stages}
+          initialTeamMembers={projectMembers}
           previewMode={previewMode}
           previewVariant={previewVariant}
         />

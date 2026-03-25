@@ -178,7 +178,7 @@ export default function TemplatePreviewPage() {
             previewMode
             can={() => false}
             onCreateVideo={() => {}}
-            onEditVideo={() => {}}
+            onEditVideo={(_video) => {}}
           />
         </div>
       </PageContent>

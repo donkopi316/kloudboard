@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState, useRef } from "react";
+import { Suspense, useCallback, useEffect, useState, useRef } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import Link from "next/link";
@@ -30,7 +30,10 @@ import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-ro
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
 import { useProjectTeam } from "@/hooks/use-project-team";
-import { useInvalidateKanban } from "@/hooks/use-kanban-data";
+import { useInvalidateKanban, useKanbanData, type KanbanData, KANBAN_QUERY_KEY, type KanbanVideo } from "@/hooks/use-kanban-data";
+import { useQueryClient } from "@tanstack/react-query";
+import { kanbanCardToInitialVideo } from "@/lib/kanban-card-to-initial-video";
+import type { VideoWithDetails } from "@/lib/types/video.types";
 
 const KanbanBoard = dynamic(
   () => import("@/components/videos/kanban-board").then((m) => ({ default: m.KanbanBoard })),
@@ -99,6 +102,7 @@ function BoardPageContent() {
   const [deleting, setDeleting] = useState(false);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
+  const [initialVideoForModal, setInitialVideoForModal] = useState<Partial<VideoWithDetails> | null>(null);
   const projectTeamQuery = useProjectTeam(projectId);
   const projectMembers = projectTeamQuery.data ?? [];
   const templateMembers: { user_id: string; email: string; full_name?: string; avatar_url?: string }[] =
@@ -113,6 +117,11 @@ function BoardPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const invalidateKanban = useInvalidateKanban();
+  const queryClient = useQueryClient();
+  const { data: kanbanData } = useKanbanData(projectId || "", {
+    enabled: Boolean(projectId && boardId),
+    boardId,
+  });
 
   // Dev-only performance logging for Board page
   useEffect(() => {
@@ -130,6 +139,11 @@ function BoardPageContent() {
     permissionsLoading ||
     boardLoading ||
     projectTeamQuery.isLoading;
+
+  useEffect(() => {
+    if (!projectId || !boardId) return;
+    void import("@/components/videos/video-detail-modal");
+  }, [projectId, boardId]);
 
   // Log time until initial board data is ready (dev only)
   useEffect(() => {
@@ -156,11 +170,22 @@ function BoardPageContent() {
       if (boardParam) {
         setBoard(boardParam);
       }
+      const resolvedBoardId = boardParam || boardId;
+      const cacheKey = resolvedBoardId
+        ? ([KANBAN_QUERY_KEY, projectId, resolvedBoardId] as const)
+        : ([KANBAN_QUERY_KEY, projectId] as const);
+      const data = queryClient.getQueryData<KanbanData>(cacheKey);
+      const v = data
+        ? [...(data.videos || []), ...(data.archivedVideos || [])].find((x) => x.id === videoId)
+        : undefined;
+      setInitialVideoForModal(
+        v ? kanbanCardToInitialVideo(v, projectId, resolvedBoardId ?? null) : null
+      );
       setSelectedVideoId(videoId);
       setDetailModalOpen(true);
       router.replace("/dashboard/board", { scroll: false });
     }
-  }, [searchParams, projectId, router, setBoard]);
+  }, [searchParams, projectId, router, setBoard, queryClient, boardId]);
 
   // When navigating with ?board=id (e.g. after "Use template" creates a board), select that board and refresh list
   useEffect(() => {
@@ -187,10 +212,15 @@ function BoardPageContent() {
     setCreateModalStatus(status);
     setCreateModalOpen(true);
   };
-  const handleEditVideo = (_videoId: string, _initialVideo?: Record<string, unknown> | null) => {
-    setSelectedVideoId(_videoId);
-    setDetailModalOpen(true);
-  };
+  const handleEditVideo = useCallback(
+    (video: KanbanVideo) => {
+      if (!projectId) return;
+      setSelectedVideoId(video.id);
+      setInitialVideoForModal(kanbanCardToInitialVideo(video, projectId, boardId ?? null));
+      setDetailModalOpen(true);
+    },
+    [projectId, boardId]
+  );
   const handleManageTemplates = () => router.push("/templates");
   const handleSuccess = () => {
     if (projectId) {
@@ -471,14 +501,19 @@ function BoardPageContent() {
       {selectedVideoId && (
         <VideoDetailModal
           open={detailModalOpen}
-          onOpenChange={setDetailModalOpen}
+          onOpenChange={(open) => {
+            setDetailModalOpen(open);
+            if (!open) setInitialVideoForModal(null);
+          }}
           videoId={selectedVideoId}
           projectId={projectId ?? ""}
           boardId={boardId || undefined}
+          initialVideo={initialVideoForModal}
+          initialStages={kanbanData?.stages}
+          initialTeamMembers={projectMembers}
           onSuccess={handleSuccess}
           previewMode={previewMode}
           previewVariant={previewVariant}
-          initialTeamMembers={projectMembers}
           can={(permission) => can(permission as PermissionKey)}
         />
       )}

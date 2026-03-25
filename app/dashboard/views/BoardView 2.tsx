@@ -18,7 +18,9 @@ import { useToast } from "@/hooks/use-toast";
 import { createClient } from "@/lib/supabase/client";
 import { apiFetch } from "@/lib/api-client";
 import type { PermissionKey } from "@/lib/permissions/types";
-import type { KanbanStage } from "@/lib/types/video.types";
+import type { KanbanStage, VideoWithDetails } from "@/lib/types/video.types";
+import type { KanbanVideo } from "@/hooks/use-kanban-data";
+import { kanbanCardToInitialVideo } from "@/lib/kanban-card-to-initial-video";
 
 export default function BoardPage() {
   const { user, loading: authLoading } = useAuth();
@@ -28,7 +30,7 @@ export default function BoardPage() {
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
-  const [initialVideoForModal, setInitialVideoForModal] = useState<Record<string, unknown> | null>(null);
+  const [initialVideoForModal, setInitialVideoForModal] = useState<Partial<VideoWithDetails> | null>(null);
   const [creatingFromTemplate, setCreatingFromTemplate] = useState<{ stageName: string; template: { name: string; description?: string } } | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [manageColumnsOpen, setManageColumnsOpen] = useState(false);
@@ -70,11 +72,12 @@ export default function BoardPage() {
   }, [searchParams, projectId, router]);
 
   const handleCreateVideo = () => setCreateModalOpen(true);
-  const handleEditVideo = (videoId: string, initialVideo?: Record<string, unknown> | null) => {
-    setSelectedVideoId(videoId);
-    setInitialVideoForModal(initialVideo ?? null);
+  const handleEditVideo = useCallback((video: KanbanVideo) => {
+    if (!projectId) return;
+    setSelectedVideoId(video.id);
+    setInitialVideoForModal(kanbanCardToInitialVideo(video, projectId, null));
     setDetailModalOpen(true);
-  };
+  }, [projectId]);
   const handleManageTemplates = () => router.push("/dashboard/templates");
   const handleSuccess = (createdVideo?: { id: string; title: string; status: string;[k: string]: unknown }) => {
     if (createdVideo) {
@@ -131,7 +134,7 @@ export default function BoardPage() {
         const videoId = video?.id ?? data.id;
         if (videoId) {
           setSelectedVideoId(videoId);
-          setInitialVideoForModal(video || null);
+          setInitialVideoForModal((video as Partial<VideoWithDetails>) || null);
           setRefreshKey(prev => prev + 1);
         }
         setCreatingFromTemplate(null);

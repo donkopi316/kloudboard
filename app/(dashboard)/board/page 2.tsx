@@ -15,6 +15,7 @@ import { EditBoardModal } from "@/components/board/edit-board-modal";
 import { useAuth } from "@/hooks/use-auth";
 import { useProject } from "@/hooks/use-project";
 import { useBoard } from "@/hooks/use-board";
+import type { KanbanVideo } from "@/hooks/use-kanban-data";
 
 export default function BoardPage() {
   const { user, loading: authLoading } = useAuth();
@@ -51,8 +52,8 @@ export default function BoardPage() {
   const previewVariant = previewParam ? (parseInt(previewParam) || 3) as 1 | 2 | 3 : 3;
 
   const handleCreateVideo = () => setCreateModalOpen(true);
-  const handleEditVideo = (_videoId: string, _initialVideo?: Record<string, unknown> | null) => {
-    setSelectedVideoId(_videoId);
+  const handleEditVideo = (video: KanbanVideo) => {
+    setSelectedVideoId(video.id);
     setDetailModalOpen(true);
   };
   const handleManageTemplates = () => router.push("/templates");

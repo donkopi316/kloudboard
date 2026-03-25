@@ -50,7 +50,7 @@ import {
   ArrowDown,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { useKanbanData, useInvalidateKanban } from "@/hooks/use-kanban-data";
+import { useKanbanData, useInvalidateKanban, type KanbanVideo } from "@/hooks/use-kanban-data";
 import { KanbanSkeleton } from "@/components/skeletons/kanban-skeleton";
 import { BoardSetupWizard } from "@/components/board/board-setup-wizard";
 import { cn } from "@/lib/utils";
@@ -235,7 +235,7 @@ interface KanbanBoardProps {
   /** When provided in preview mode, uses these videos instead of mock data or fetching. */
   initialVideos?: Video[];
   onCreateVideo: (status?: string) => void;
-  onEditVideo: (videoId: string) => void;
+  onEditVideo: (video: KanbanVideo) => void;
   onManageStages?: () => void;
   onManageChecklists?: () => void;
   previewMode?: boolean;
@@ -408,10 +408,10 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
       prev.map((v) =>
         v.id === videoId
           ? {
-              ...v,
-              status: newStatus,
-              ...(targetStageId ? { kanban_stage_id: targetStageId } : {}),
-            }
+            ...v,
+            status: newStatus,
+            ...(targetStageId ? { kanban_stage_id: targetStageId } : {}),
+          }
           : v
       )
     );
@@ -1024,7 +1024,12 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     if (completed) {
       setShowArchive(true);
     }
-    onEditVideo(id);
+    const video =
+      videosForRender.find((x) => x.id === id) ??
+      archivedVideosForRender.find((x) => x.id === id);
+    if (video) {
+      onEditVideo(video as unknown as KanbanVideo);
+    }
     setBoardSearchOpen(false);
     setBoardSearchQuery("");
   };
@@ -1218,7 +1223,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                                 ? stagesForRender.map((s) => ({ id: s.id, name: s.name }))
                                 : undefined
                             }
-                            onVideoClick={(video) => onEditVideo(video.id)}
+                            onVideoClick={(video) => onEditVideo(video as unknown as KanbanVideo)}
                             onAddItem={canCreateVideo ? (stageName) => onCreateVideo(stageName) : undefined}
                             onRename={canManageStages ? (newName) => renameColumn(stage.id, newName) : undefined}
                             onDelete={canManageStages ? () => deleteColumn(stage.id, stage.name) : undefined}
@@ -1372,7 +1377,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
                               key={video.id}
                               video={video}
                               projectId={projectId}
-                              onClick={() => onEditVideo(video.id)}
+                              onClick={() => onEditVideo(video as unknown as KanbanVideo)}
                             />
                           ))
                         )}

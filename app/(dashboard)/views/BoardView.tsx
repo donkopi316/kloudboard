@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Settings, Layout, FolderPlus, Trello } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,9 @@ import { useToast } from "@/hooks/use-toast";
 import { createClient } from "@/lib/supabase/client";
 import { apiFetch } from "@/lib/api-client";
 import type { PermissionKey } from "@/lib/permissions/types";
-import type { KanbanStage } from "@/lib/types/video.types";
+import type { KanbanStage, VideoWithDetails } from "@/lib/types/video.types";
+import { kanbanCardToInitialVideo } from "@/lib/kanban-card-to-initial-video";
+import { KANBAN_QUERY_KEY, type KanbanData, type KanbanVideo } from "@/hooks/use-kanban-data";
 
 export default function BoardPage() {
   const { user, loading: authLoading } = useAuth();
@@ -30,7 +33,7 @@ export default function BoardPage() {
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
-  const [initialVideoForModal, setInitialVideoForModal] = useState<Record<string, unknown> | null>(null);
+  const [initialVideoForModal, setInitialVideoForModal] = useState<Partial<VideoWithDetails> | null>(null);
   const [creatingFromTemplate, setCreatingFromTemplate] = useState<{ stageName: string; template: { name: string; description?: string } } | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [manageColumnsOpen, setManageColumnsOpen] = useState(false);
@@ -40,6 +43,7 @@ export default function BoardPage() {
   const [optimisticVideo, setOptimisticVideo] = useState<{ id: string; title: string; status: string;[k: string]: unknown } | null>(null);
   const router = useRouter();
   const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
   const supabase = createClient();
 
   const loading = authLoading || projectLoading || permissionsLoading;
@@ -70,18 +74,38 @@ export default function BoardPage() {
   useEffect(() => {
     const videoId = searchParams.get("video");
     if (videoId && projectId) {
+      const resolvedBoardId = boardId || undefined;
+      const cacheKey = resolvedBoardId
+        ? ([KANBAN_QUERY_KEY, projectId, resolvedBoardId] as const)
+        : ([KANBAN_QUERY_KEY, projectId] as const);
+      const data = queryClient.getQueryData<KanbanData>(cacheKey);
+      const v = data
+        ? [...(data.videos || []), ...(data.archivedVideos || [])].find((x) => x.id === videoId)
+        : undefined;
+      setInitialVideoForModal(
+        v ? kanbanCardToInitialVideo(v, projectId, resolvedBoardId ?? null) : null
+      );
       setSelectedVideoId(videoId);
       setDetailModalOpen(true);
       router.replace("/board", { scroll: false });
     }
-  }, [searchParams, projectId, router]);
+  }, [searchParams, projectId, router, queryClient, boardId]);
+
+  useEffect(() => {
+    if (!projectId || !boardId) return;
+    void import("@/components/videos/video-detail-modal");
+  }, [projectId, boardId]);
 
   const handleCreateVideo = () => setCreateModalOpen(true);
-  const handleEditVideo = (videoId: string, initialVideo?: Record<string, unknown> | null) => {
-    setSelectedVideoId(videoId);
-    setInitialVideoForModal(initialVideo ?? null);
-    setDetailModalOpen(true);
-  };
+  const handleEditVideo = useCallback(
+    (video: KanbanVideo) => {
+      if (!projectId) return;
+      setSelectedVideoId(video.id);
+      setInitialVideoForModal(kanbanCardToInitialVideo(video, projectId, boardId ?? null));
+      setDetailModalOpen(true);
+    },
+    [projectId, boardId]
+  );
   const handleManageTemplates = () => router.push("/templates");
   const handleSuccess = (createdVideo?: { id: string; title: string; status: string;[k: string]: unknown }) => {
     if (createdVideo) {
@@ -143,7 +167,7 @@ export default function BoardPage() {
         const videoId = video?.id ?? data.id;
         if (videoId) {
           setSelectedVideoId(videoId);
-          setInitialVideoForModal(video || null);
+          setInitialVideoForModal((video as Partial<VideoWithDetails>) || null);
           setRefreshKey(prev => prev + 1);
         }
         setCreatingFromTemplate(null);

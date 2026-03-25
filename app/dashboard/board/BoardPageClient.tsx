@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState, useRef, useMemo } from "react";
+import { Suspense, useCallback, useEffect, useState, useRef, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import Link from "next/link";
@@ -25,12 +25,20 @@ import { useProject } from "@/hooks/use-project";
 import { useBoard } from "@/hooks/use-board";
 import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import type { PermissionKey } from "@/lib/permissions/types";
-import { PageAccessDenied } from "@/components/page-access-denied";
 import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
 import { useProjectTeam } from "@/hooks/use-project-team";
-import { useInvalidateKanban } from "@/hooks/use-kanban-data";
+import {
+  useInvalidateKanban,
+  useKanbanData,
+  type KanbanData,
+  KANBAN_QUERY_KEY,
+  type KanbanVideo,
+} from "@/hooks/use-kanban-data";
+import { useQueryClient } from "@tanstack/react-query";
+import { kanbanCardToInitialVideo } from "@/lib/kanban-card-to-initial-video";
+import type { VideoWithDetails } from "@/lib/types/video.types";
 
 const KanbanBoard = dynamic(
   () => import("@/components/videos/kanban-board").then((m) => ({ default: m.KanbanBoard })),
@@ -74,14 +82,7 @@ const SaveAsTemplateModal = dynamic(
 
 const BoardDashboard = dynamic(
   () => import("@/components/board/board-dashboard").then((m) => ({ default: m.BoardDashboard })),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="h-full min-h-[400px] flex items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-      </div>
-    ),
-  }
+  { ssr: false, loading: () => <KanbanSkeleton /> },
 );
 
 function BoardPageContent() {
@@ -89,7 +90,7 @@ function BoardPageContent() {
   const { user, loading: authLoading } = useAuth();
   const { projectId, loading: projectLoading } = useProject();
   const { can, isOwner, tier, loading: permissionsLoading } = useProjectPermissions(projectId || null);
-  const canManageBoardStructure = isOwner || tier === "member";
+  const canManageBoardStructure = isOwner || tier === "owner";
   const { boardId, setBoard, boards, currentBoard, loading: boardLoading, refreshBoards, showDashboard, clearBoard } =
     useBoard(projectId);
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -106,6 +107,7 @@ function BoardPageContent() {
   const [deleting, setDeleting] = useState(false);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
+  const [initialVideoForModal, setInitialVideoForModal] = useState<Partial<VideoWithDetails> | null>(null);
   const projectTeamQuery = useProjectTeam(projectId);
   const projectMembers =
     projectTeamQuery.data ??
@@ -126,6 +128,11 @@ function BoardPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const invalidateKanban = useInvalidateKanban();
+  const queryClient = useQueryClient();
+  const { data: kanbanData } = useKanbanData(projectId || "", {
+    enabled: Boolean(projectId && boardId),
+    boardId,
+  });
 
   // Dev-only performance logging for Board page
   useEffect(() => {
@@ -143,6 +150,11 @@ function BoardPageContent() {
     permissionsLoading ||
     boardLoading ||
     projectTeamQuery.isLoading;
+
+  useEffect(() => {
+    if (!projectId || !boardId) return;
+    void import("@/components/videos/video-detail-modal");
+  }, [projectId, boardId]);
 
   // Log time until initial board data is ready (dev only)
   useEffect(() => {
@@ -169,11 +181,31 @@ function BoardPageContent() {
       if (boardParam) {
         setBoard(boardParam);
       }
+      const resolvedBoardId = boardParam || boardId;
+      const cacheKey = resolvedBoardId
+        ? ([KANBAN_QUERY_KEY, projectId, resolvedBoardId] as const)
+        : ([KANBAN_QUERY_KEY, projectId] as const);
+      const data = queryClient.getQueryData<KanbanData>(cacheKey);
+      const v = data
+        ? [...(data.videos || []), ...(data.archivedVideos || [])].find((x) => x.id === videoId)
+        : undefined;
+      setInitialVideoForModal(
+        v ? kanbanCardToInitialVideo(v, projectId, resolvedBoardId ?? null) : null,
+      );
       setSelectedVideoId(videoId);
       setDetailModalOpen(true);
       router.replace("/dashboard/board", { scroll: false });
     }
-  }, [searchParams, projectId, router, setBoard]);
+  }, [searchParams, projectId, router, setBoard, queryClient, boardId]);
+
+  useEffect(() => {
+    const boardParam = searchParams.get("board");
+    if (boardParam && projectId && !searchParams.get("video")) {
+      refreshBoards();
+      setBoard(boardParam);
+      router.replace("/dashboard/board", { scroll: false });
+    }
+  }, [searchParams, projectId, router, setBoard, refreshBoards]);
 
   useEffect(() => {
     if (searchParams.get("hint") === "save-template") {
@@ -190,14 +222,19 @@ function BoardPageContent() {
     setCreateModalStatus(status);
     setCreateModalOpen(true);
   };
-  const handleEditVideo = (_videoId: string, _initialVideo?: Record<string, unknown> | null) => {
-    setSelectedVideoId(_videoId);
-    setDetailModalOpen(true);
-  };
+  const handleEditVideo = useCallback(
+    (video: KanbanVideo) => {
+      if (!projectId) return;
+      setSelectedVideoId(video.id);
+      setInitialVideoForModal(kanbanCardToInitialVideo(video, projectId, boardId ?? null));
+      setDetailModalOpen(true);
+    },
+    [projectId, boardId],
+  );
   const handleManageTemplates = () => router.push("/dashboard/templates");
   const handleSuccess = () => {
     if (projectId) {
-      invalidateKanban(projectId);
+      invalidateKanban(projectId, boardId ?? undefined);
     }
   };
   const handleCreateBoard = () => setCreateBoardModalOpen(true);
@@ -474,13 +511,20 @@ function BoardPageContent() {
       {selectedVideoId && (
         <VideoDetailModal
           open={detailModalOpen}
-          onOpenChange={setDetailModalOpen}
+          onOpenChange={(open) => {
+            setDetailModalOpen(open);
+            if (!open) setInitialVideoForModal(null);
+          }}
           videoId={selectedVideoId}
           projectId={projectId ?? ""}
+          boardId={boardId || undefined}
+          boardName={currentBoard?.name}
+          initialVideo={initialVideoForModal}
+          initialStages={kanbanData?.stages}
+          initialTeamMembers={projectMembers}
           onSuccess={handleSuccess}
           previewMode={previewMode}
           previewVariant={previewVariant}
-          initialTeamMembers={projectMembers}
           can={(permission) => can(permission as PermissionKey)}
         />
       )}
