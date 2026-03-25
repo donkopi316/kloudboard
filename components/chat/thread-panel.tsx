@@ -16,7 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { X, Smile, SmilePlus, MoreVertical, Copy, Pencil, Trash2, MessageSquare } from "lucide-react";
+import { X, Smile, SmilePlus, MoreVertical, Copy, Pencil, Trash2 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { format } from "date-fns";
 import { apiFetch } from "@/lib/api-client";
@@ -548,44 +548,39 @@ export function ThreadPanel({
   const replyCount = replies.length;
 
   return (
-    <div className="w-96 border-l border-border bg-background flex flex-col h-full">
-      { }
-      <div className="p-4 border-b border-border flex items-center justify-between flex-shrink-0">
-        <div className="flex items-center gap-2">
-          <MessageSquare className="h-5 w-5" />
-          <h3 className="font-semibold">Thread</h3>
-        </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7 text-gray-400 hover:text-gray-600"
+    <div className="w-[380px] border-l border-gray-200 bg-white flex flex-col h-full">
+      {/* Header */}
+      <div className="h-14 px-5 border-b border-[#E4E7EB] flex items-center justify-between flex-shrink-0">
+        <h3 className="text-sm font-semibold text-gray-900">Thread</h3>
+        <button
+          className="h-7 w-7 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
           onClick={onClose}
         >
           <X className="h-4 w-4" />
-        </Button>
+        </button>
       </div>
 
       {/* Scrollable content: parent message + replies */}
       <ScrollArea className="flex-1">
         {/* Parent message */}
-        <div className="px-4 pt-4 pb-3">
+        <div className="px-5 pt-5 pb-4">
           <div className="flex gap-3">
-            <Avatar className="h-9 w-9 flex-shrink-0">
-              <AvatarImage src={parentMessage.user_avatar_url} />
-              <AvatarFallback className="text-xs">
+            <Avatar className="h-8 w-8 rounded-lg flex-shrink-0">
+              <AvatarImage src={parentMessage.user_avatar_url} className="rounded-lg" />
+              <AvatarFallback className="rounded-lg text-[11px] font-medium bg-gray-100 text-gray-600">
                 {getInitials(parentMessage.user_name || parentAuthor?.full_name || "?")}
               </AvatarFallback>
             </Avatar>
             <div className="flex-1 min-w-0">
-              <div className="flex items-baseline gap-2 mb-0.5">
-                <span className="font-semibold text-sm text-gray-900">
+              <div className="flex items-baseline gap-1.5 mb-0.5">
+                <span className="font-semibold text-[13px] text-gray-900">
                   {parentMessage.user_name || parentAuthor?.full_name || "Unknown"}
                 </span>
-                <span className="text-xs text-gray-500">
+                <span className="text-[11px] text-gray-400">
                   {format(new Date(parentMessage.created_at), "h:mm a")}
                 </span>
               </div>
-              <p className="text-sm text-gray-800 leading-relaxed break-words">
+              <p className="text-[13px] text-gray-700 leading-relaxed break-words whitespace-pre-wrap">
                 {parentMessage.content}
               </p>
             </div>
@@ -593,27 +588,29 @@ export function ThreadPanel({
         </div>
 
         {/* Reply count divider */}
-        <div className="flex items-center mx-4 my-1">
-          <div className="flex-1 h-px bg-[#E4E7EB]" />
-          <span className="mx-3 text-xs font-medium text-gray-500">
-            {loading
-              ? "Loading..."
-              : replyCount === 0
-                ? "No replies yet"
-                : `${replyCount} ${replyCount === 1 ? "reply" : "replies"}`}
-          </span>
-          <div className="flex-1 h-px bg-[#E4E7EB]" />
+        <div className="px-5 py-1">
+          <div className="flex items-center gap-3">
+            <div className="flex-1 h-px bg-gray-100" />
+            <span className="text-[11px] font-medium text-gray-400">
+              {loading
+                ? "Loading..."
+                : replyCount === 0
+                  ? "No replies yet"
+                  : `${replyCount} ${replyCount === 1 ? "reply" : "replies"}`}
+            </span>
+            <div className="flex-1 h-px bg-gray-100" />
+          </div>
         </div>
 
         {/* Replies */}
-        <div className="px-4 pb-4">
+        <div className="pb-4">
           {!loading && replies.length === 0 && (
-            <div className="text-center text-gray-400 text-sm py-6">
-              <p>Be the first to reply</p>
+            <div className="text-center py-8 px-5">
+              <p className="text-[13px] text-gray-400">Be the first to reply</p>
             </div>
           )}
           {replies.length > 0 && (
-            <div className="space-y-3 pt-2">
+            <div className="pt-1">
               {replies.map((reply) => {
                 const replyAuthor = teamMembers.find(tm => tm.user_id === reply.user_id);
                 const reviewMatch = reply.content.match(/^🔍 REVIEW_NOTIFICATION:(.+)$/);
@@ -621,27 +618,27 @@ export function ThreadPanel({
                 if (reviewMatch) {
                   const fileId = reviewMatch[1];
                   return (
-                    <div key={reply.id} className="flex gap-3">
+                    <div key={reply.id} className="px-5 py-2 flex gap-3">
                       <img
                         src="/logo.png"
                         alt="Kloudie"
-                        className="h-8 w-8 rounded-full flex-shrink-0"
+                        className="h-8 w-8 rounded-lg flex-shrink-0"
                       />
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-baseline gap-2 mb-0.5">
-                          <span className="font-semibold text-sm text-gray-900">Kloudie</span>
-                          <span className="text-xs text-gray-500">
+                        <div className="flex items-baseline gap-1.5 mb-0.5">
+                          <span className="font-semibold text-[13px] text-gray-900">Kloudie</span>
+                          <span className="text-[11px] text-gray-400">
                             {format(new Date(reply.created_at), "h:mm a")}
                           </span>
                         </div>
-                        <div className="flex items-center gap-2 p-3 bg-primary/5 rounded-lg border border-primary/20">
+                        <div className="flex items-center gap-2 px-3 py-2.5 bg-gray-50 rounded-lg border border-gray-200">
                           <div className="flex-1">
-                            <p className="text-sm font-medium">
+                            <p className="text-[13px] font-medium text-gray-900">
                               New Review from {reply.user_name || replyAuthor?.full_name || "a team member"}
                             </p>
                             <a
                               href={`/dashboard/projects/${projectId}/drive?file=${fileId}&review=true`}
-                              className="text-sm text-primary hover:underline"
+                              className="text-[13px] text-gray-500 hover:text-gray-900 hover:underline"
                             >
                               View review →
                             </a>
@@ -653,23 +650,23 @@ export function ThreadPanel({
                 }
 
                 return (
-                  <div key={reply.id} className="flex gap-3">
-                    <Avatar className="h-8 w-8 flex-shrink-0">
-                      <AvatarImage src={reply.user_avatar_url} />
-                      <AvatarFallback className="text-xs">
+                  <div key={reply.id} className="px-5 py-2 hover:bg-gray-50/60 transition-colors flex gap-3">
+                    <Avatar className="h-8 w-8 rounded-lg flex-shrink-0">
+                      <AvatarImage src={reply.user_avatar_url} className="rounded-lg" />
+                      <AvatarFallback className="rounded-lg text-[11px] font-medium bg-gray-100 text-gray-600">
                         {getInitials(reply.user_name || replyAuthor?.full_name || "?")}
                       </AvatarFallback>
                     </Avatar>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-baseline gap-2 mb-0.5">
-                        <span className="font-semibold text-sm text-gray-900">
+                      <div className="flex items-baseline gap-1.5 mb-0.5">
+                        <span className="font-semibold text-[13px] text-gray-900">
                           {reply.user_name || replyAuthor?.full_name || "Unknown"}
                         </span>
-                        <span className="text-xs text-gray-500">
+                        <span className="text-[11px] text-gray-400">
                           {format(new Date(reply.created_at), "h:mm a")}
                         </span>
                       </div>
-                      <p className="text-sm text-gray-800 leading-relaxed break-words">
+                      <p className="text-[13px] text-gray-700 leading-relaxed break-words whitespace-pre-wrap">
                         {reply.content}
                       </p>
                     </div>
@@ -682,8 +679,8 @@ export function ThreadPanel({
       </ScrollArea>
 
       {/* Reply composer */}
-      <div className="flex-shrink-0 border-t border-[#E4E7EB] p-3">
-        <div className="rounded-lg border border-[#E4E7EB] bg-white focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary transition-shadow overflow-hidden">
+      <div className="flex-shrink-0 px-4 pb-4 pt-2">
+        <div className="rounded-xl border border-[#E4E7EB] bg-white shadow-sm overflow-hidden transition-shadow focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary">
           <textarea
             placeholder="Reply..."
             value={replyContent}
@@ -694,13 +691,13 @@ export function ThreadPanel({
                 handleSendReply();
               }
             }}
-            className="w-full px-3 py-2.5 text-sm resize-none focus:outline-none bg-transparent min-h-[72px] max-h-[140px] placeholder:text-gray-400"
+            className="w-full px-3.5 py-3 text-sm resize-none focus:outline-none bg-transparent min-h-[84px] max-h-[160px] placeholder:text-gray-400"
             disabled={sending}
             rows={2}
           />
-          <div className="flex items-center justify-between px-2 py-1.5 border-t border-[#E4E7EB]">
+          <div className="flex items-center justify-between px-2 py-1.5 border-t border-[#E4E7EB] bg-gray-50/50">
             <span className="text-[11px] text-gray-400">
-              <kbd className="px-1 py-0.5 rounded bg-gray-50 border border-[#E4E7EB] font-mono text-[10px]">↵</kbd>
+              <kbd className="px-1 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">↵</kbd>
               {" "}to send
             </span>
             <Button
@@ -709,7 +706,7 @@ export function ThreadPanel({
               onClick={handleSendReply}
               disabled={!replyContent.trim() || sending}
             >
-              {sending ? "Sending..." : "Send"}
+              {sending ? "Sending..." : "Reply"}
             </Button>
           </div>
         </div>

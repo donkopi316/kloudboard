@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import { Plus, Loader2, ArrowUp, ArrowDown, Sparkles, AppWindow, Workflow, Code2, BarChart3, FileText, Server } from "lucide-react";
+import { Plus, Loader2, ArrowUp, ArrowDown, Sparkles, PenTool, Video, BarChart3, FileText, Lightbulb, CalendarCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AgentStatusBar, type AgentStatus } from "./agent-status-bar";
 
@@ -15,40 +15,40 @@ const COMING_SOON_RESPONSE = "I'm not live yet, I'll come soon!";
 
 const capabilities = [
   {
-    icon: AppWindow,
-    title: "Build Apps",
-    description: "Create web apps, internal tools, and prototypes",
-    prompt: "Help me build a ",
+    icon: PenTool,
+    title: "Write Copy",
+    description: "Scripts, captions, briefs, emails, and marketing copy",
+    prompt: "Write a script for ",
   },
   {
-    icon: Workflow,
-    title: "Automate Workflows",
-    description: "Set up triggers, schedules, and automated pipelines",
-    prompt: "Set up an automation that ",
+    icon: Lightbulb,
+    title: "Brainstorm Ideas",
+    description: "Content angles, video concepts, and campaign themes",
+    prompt: "Give me content ideas for ",
   },
   {
-    icon: Code2,
-    title: "Write & Edit Code",
-    description: "Debug, refactor, and write code across your project",
-    prompt: "Help me debug ",
+    icon: Video,
+    title: "Review Content",
+    description: "Get feedback on videos, thumbnails, and creative assets",
+    prompt: "Review this video and ",
   },
   {
     icon: BarChart3,
-    title: "Analyze Data",
-    description: "Query databases, generate reports, visualize insights",
-    prompt: "Analyze the data for ",
+    title: "Analyze Performance",
+    description: "Break down metrics, spot trends, and find what works",
+    prompt: "Analyze the performance of ",
+  },
+  {
+    icon: CalendarCheck,
+    title: "Plan & Organize",
+    description: "Content calendars, production timelines, and task breakdowns",
+    prompt: "Help me plan a content schedule for ",
   },
   {
     icon: FileText,
-    title: "Create Content",
-    description: "Draft briefs, emails, docs, and marketing copy",
-    prompt: "Write a draft for ",
-  },
-  {
-    icon: Server,
-    title: "Manage Infrastructure",
-    description: "Deploy, monitor, and configure your stack",
-    prompt: "Help me set up ",
+    title: "Repurpose Content",
+    description: "Turn one piece into many — clips, threads, newsletters",
+    prompt: "Repurpose this into ",
   },
 ];
 
@@ -222,9 +222,9 @@ export function PlaygroundChat() {
           >
             {/* Avatar + Heading */}
             <img src="/kloudie.jpeg" alt="Kloudie" className="h-12 w-12 rounded-2xl mb-4" />
-            <h1 className="text-[22px] font-semibold text-gray-900 tracking-[-0.02em]">What should we work on?</h1>
+            <h1 className="text-[22px] font-semibold text-gray-900 tracking-[-0.02em]">What can I help you create?</h1>
             <p className="text-[13px] text-gray-400 mt-1 mb-8">
-              Full agent workspace — build, automate, code, and deploy
+              Your creative assistant — write, plan, review, and repurpose content
             </p>
 
             {/* Composer first — the main focal point */}

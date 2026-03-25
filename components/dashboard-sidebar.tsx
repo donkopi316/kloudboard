@@ -386,13 +386,52 @@ export function DashboardSidebar({
     return can(item.permissionKey);
   };
 
-  // Show all items immediately; once permissions have loaded, hide items the user can't access
+  // Cache visible nav keys in localStorage so the sidebar renders instantly on refresh.
+  const NAV_CACHE_KEY = "kloud-nav-cache";
+
+  // Read cached visible keys synchronously on first render
+  const [cachedNavKeys] = useState<Set<string> | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = localStorage.getItem(NAV_CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed?.projectId === currentProjectId && Array.isArray(parsed?.keys)) {
+        return new Set<string>(parsed.keys);
+      }
+    } catch { /* ignore */ }
+    return null;
+  });
+
+  // Owners see everything immediately (no flash). Non-owners use cache while loading.
   const navItems = allNavItems.filter((item) => {
     if ("divider" in item || "sectionLabel" in item) return true;
     if (!("permissionKey" in item) || item.permissionKey == null) return true;
-    if (!currentProjectId || permissionsLoading) return true;
+    if (isOwner) return true;
+    if (permissionsLoading || !currentProjectId) {
+      // Use cached nav keys if available, otherwise hide gated items
+      if (cachedNavKeys && "permissionKey" in item && item.permissionKey) {
+        return cachedNavKeys.has(item.permissionKey);
+      }
+      return false;
+    }
     return hasAccess(item);
   });
+
+  // Persist visible nav keys after permissions load (and when permissions change)
+  useEffect(() => {
+    if (permissionsLoading || !currentProjectId || isOwner) return;
+    const visibleKeys = allNavItems
+      .filter((item) => "permissionKey" in item && item.permissionKey && hasAccess(item))
+      .map((item) => ("permissionKey" in item ? item.permissionKey : ""))
+      .filter(Boolean);
+    try {
+      localStorage.setItem(
+        NAV_CACHE_KEY,
+        JSON.stringify({ projectId: currentProjectId, keys: visibleKeys }),
+      );
+    } catch { /* ignore */ }
+  }, [permissionsLoading, currentProjectId, isOwner, can]);
 
   // Nav Item Component
   const NavItem = ({
@@ -663,7 +702,7 @@ export function DashboardSidebar({
           >
             <div className="min-w-0">
               <p className="text-[13px] font-medium text-gray-200 truncate">Share kloudboard</p>
-              <p className="text-[11px] text-gray-500 truncate">50% lifetime commission</p>
+              <p className="text-[11px] text-gray-500 truncate">40% lifetime commission</p>
             </div>
             <Gift className="h-4 w-4 shrink-0 text-gray-400" />
           </a>

@@ -64,6 +64,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       .maybeSingle();
 
     if (memberError || !member) {
+      console.log("[member-permissions] No member row found for user:", user.id, "project:", projectId, "error:", memberError?.message);
       return NextResponse.json({ isOwner: false, permissions: null, role_tier: null, role: null });
     }
 
@@ -71,6 +72,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
       member.permissions != null && typeof member.permissions === "object"
         ? member.permissions
         : null;
+
+    const permKeyCount = permissions ? Object.keys(permissions).filter(k => k.startsWith("page_")).length : 0;
+    console.log("[member-permissions] user:", user.id, "role_tier:", member.role_tier, "role:", member.role, "has_permissions:", !!permissions, "page_keys:", permKeyCount);
 
     return NextResponse.json({
       isOwner: false,

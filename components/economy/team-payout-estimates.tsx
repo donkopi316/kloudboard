@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Loader2, AlertCircle, Users } from "lucide-react";
+import { AlertCircle, Users } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface UpcomingPayout {
   memberId: string;
@@ -141,8 +142,10 @@ export function TeamPayoutEstimates({ projectId }: TeamPayoutEstimatesProps) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-8">
-        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+      <div className="space-y-3 py-4">
+        {[1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-12 w-full rounded-lg" />
+        ))}
       </div>
     );
   }

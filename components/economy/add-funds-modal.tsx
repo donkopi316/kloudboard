@@ -13,7 +13,7 @@ import {
   useStripe,
   useElements,
 } from "@stripe/react-stripe-js";
-import { Loader2, Wallet, Plus, Landmark, Trash2 } from "lucide-react";
+import { Loader2, Wallet, Plus, Landmark, Trash2, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, FieldLabel, FieldError } from "@/components/ui/field";
@@ -72,6 +72,8 @@ interface AddFundsModalProps {
   appBankConnected?: boolean | null;
   /** When the modal opens, prefill the amount field (e.g. wallet shortfall from a payout flow). */
   initialAmount?: string;
+  /** When provided, shows a back arrow in the header instead of the wallet icon. */
+  onBack?: () => void;
 }
 
 const stripePublishableKey =
@@ -469,6 +471,7 @@ export function AddFundsModal({
   onOpenLinkAppAch,
   appBankConnected,
   initialAmount,
+  onBack,
 }: AddFundsModalProps) {
   return (
     <Dialog
@@ -483,9 +486,19 @@ export function AddFundsModal({
         <DialogTitle className="sr-only">Add Funds</DialogTitle>
         <DialogDescription className="sr-only">Deposit money into your wallet.</DialogDescription>
         <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
-          <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
-            <Wallet className="h-4 w-4 text-gray-500" />
-          </div>
+          {onBack ? (
+            <button
+              type="button"
+              onClick={onBack}
+              className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0 hover:bg-gray-200 transition-colors"
+            >
+              <ArrowLeft className="h-4 w-4 text-gray-500" />
+            </button>
+          ) : (
+            <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
+              <Wallet className="h-4 w-4 text-gray-500" />
+            </div>
+          )}
           <div className="flex-1">
             <h2 className="text-lg font-semibold text-gray-900">Add Funds</h2>
             <p className="text-sm text-gray-500">Deposit money into your wallet</p>

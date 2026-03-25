@@ -12,7 +12,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Check, X, DollarSign, MoreHorizontal, ExternalLink, AlertCircle, Loader2, Edit, Eye, Undo2 } from "lucide-react";
+import { Check, X, DollarSign, MoreHorizontal, ExternalLink, AlertCircle, Edit, Eye, Undo2 } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
 
 interface PayoutLinesTableProps {
@@ -332,7 +333,11 @@ export function PayoutLinesTable({
 
       {loading && (
         <div className="absolute inset-0 bg-background/50 flex items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin" />
+          <div className="space-y-2 w-3/4">
+            {[1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-10 w-full rounded" />
+            ))}
+          </div>
         </div>
       )}
 

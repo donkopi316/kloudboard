@@ -29,9 +29,18 @@ import {
   FieldError,
 } from "@/components/ui/field";
 import { CreatableCombobox } from "@/components/ui/creatable-combobox";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogCancel,
+} from "@/components/ui/alert-dialog";
 import { Loader2, CreditCard, X } from "lucide-react";
 import { AITransactionInput } from "@/components/ai-transaction-input";
-import { apiFetch } from "@/lib/api-client";
+import { apiFetch, getBackendUrl } from "@/lib/api-client";
 import { useAuth } from "@/contexts/auth-context";
 
 /** Normalize assigned_to from DB (array, JSON string, or single ID) into string[] */
@@ -71,6 +80,7 @@ const expenseFormSchema = z.object({
   recurring_interval: z.enum(["weekly", "monthly", "yearly", "custom"]),
   recurring_start_date: z.string(),
   custom_days: z.string().optional(),
+  create_payout: z.boolean(),
 });
 
 type ExpenseFormData = z.infer<typeof expenseFormSchema>;
@@ -85,6 +95,7 @@ interface ExpenseModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  onDelete?: (id: string) => void | Promise<void>;
   projectId: string;
   expense?: {
     id: string;
@@ -102,8 +113,10 @@ interface ExpenseModalProps {
   } | null;
 }
 
-export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }: ExpenseModalProps) {
+export function ExpenseModal({ isOpen, onClose, onSuccess, onDelete, projectId, expense }: ExpenseModalProps) {
   const [loading, setLoading] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [paymentSources, setPaymentSources] = useState<Array<{ id: string; name: string }>>([]);
   const [projectMembers, setProjectMembers] = useState<Array<{ user_id: string; email: string; full_name: string | null }>>([]);
@@ -135,6 +148,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
       is_recurring: false,
       recurring_interval: "monthly",
       recurring_start_date: new Date().toISOString().split("T")[0],
+      create_payout: false,
     },
   });
 
@@ -142,6 +156,15 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
   const watchedDate = form.watch("date");
   const watchedInterval = form.watch("recurring_interval");
   const watchedCustomDays = form.watch("custom_days");
+  const watchedAssignedTo = form.watch("assigned_to");
+  const hasAssignees = Array.isArray(watchedAssignedTo) && watchedAssignedTo.length > 0;
+
+  // Uncheck create_payout when assignees are cleared
+  useEffect(() => {
+    if (!hasAssignees) {
+      form.setValue("create_payout", false);
+    }
+  }, [hasAssignees, form]);
 
   useEffect(() => {
     if (isOpen) {
@@ -149,6 +172,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
       loadPaymentSources();
       loadProjectMembers();
       setNextPaymentManuallyEdited(false);
+      setConfirmDelete(false);
 
       if (expense) {
         form.reset({
@@ -164,6 +188,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
           recurring_interval: expense.recurring_interval?.startsWith('custom_') ? 'custom' : (expense.recurring_interval as "weekly" | "monthly" | "yearly") || "monthly",
           recurring_start_date: expense.recurring_start_date || new Date().toISOString().split("T")[0],
           custom_days: expense.recurring_interval?.startsWith('custom_') ? expense.recurring_interval.replace('custom_', '') : '',
+          create_payout: false,
         });
       } else {
         form.reset({
@@ -179,6 +204,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
           recurring_interval: "monthly",
           recurring_start_date: new Date().toISOString().split("T")[0],
           custom_days: "",
+          create_payout: false,
         });
       }
     }
@@ -482,12 +508,74 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
 
       if (error) throw error;
 
-      toast({
-        title: expense ? "Expense updated" : "Expense added",
-        description: expense
-          ? "Your expense has been updated successfully."
-          : "Your expense has been recorded successfully.",
-      });
+      // Create payout requests for assigned members if checkbox is checked
+      let payoutsFailed = 0;
+      let payoutsAttempted = false;
+      if (formData.create_payout && assignedTo.length > 0 && !expense) {
+        payoutsAttempted = true;
+        const perPersonAmount = Math.round((amount / assignedTo.length) * 100) / 100;
+
+        const { data: sessionResult } = await supabase.auth.getSession();
+        const token = sessionResult.session?.access_token;
+
+        if (!token) {
+          payoutsFailed = assignedTo.length;
+          console.error("No auth token available for payout creation");
+        } else {
+          const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
+
+          for (const memberId of assignedTo) {
+            try {
+              const res = await fetch(
+                `${baseUrl}/projects/${projectId}/economy/payout-lines`,
+                {
+                  method: "POST",
+                  headers: {
+                    Authorization: `Bearer ${token}`,
+                    "Content-Type": "application/json",
+                  },
+                  credentials: "include",
+                  body: JSON.stringify({
+                    freelancer_user_id: memberId,
+                    amount: perPersonAmount,
+                    reason: `Expense: ${formData.name}`,
+                  }),
+                }
+              );
+
+              if (!res.ok) {
+                let errMsg = "Unknown error";
+                try {
+                  const errBody = await res.json();
+                  errMsg = errBody?.message || errBody?.error || errMsg;
+                } catch { /* ignore */ }
+                console.error(`Payout creation failed for ${memberId}: ${res.status} — ${errMsg}`);
+                payoutsFailed++;
+              }
+            } catch (err) {
+              console.error(`Payout creation error for ${memberId}:`, err);
+              payoutsFailed++;
+            }
+          }
+        }
+      }
+
+      if (payoutsAttempted && payoutsFailed > 0) {
+        toast({
+          title: "Expense saved, payout failed",
+          description: `Expense recorded but ${payoutsFailed} payout request${payoutsFailed > 1 ? "s" : ""} failed to create. Try adding ${payoutsFailed > 1 ? "them" : "it"} manually from the Payouts tab.`,
+          variant: "destructive",
+        });
+      } else {
+        toast({
+          title: payoutsAttempted ? "Expense & payout added" : expense ? "Expense updated" : "Expense added",
+          description: payoutsAttempted
+            ? "Expense recorded and payout request created."
+            : expense
+              ? "Your expense has been updated successfully."
+              : "Your expense has been recorded successfully.",
+        });
+      }
 
       form.reset();
       onSuccess();
@@ -743,6 +831,34 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
               )}
             />
 
+            {/* Create Payout — always visible on create, disabled without assignees */}
+            {!expense && (
+              <Controller
+                name="create_payout"
+                control={form.control}
+                render={({ field }) => (
+                  <label
+                    htmlFor="create_payout"
+                    className={`flex items-center gap-2.5 ${hasAssignees ? "cursor-pointer" : "cursor-not-allowed opacity-50"}`}
+                  >
+                    <Checkbox
+                      id="create_payout"
+                      checked={hasAssignees && field.value}
+                      onCheckedChange={(checked) => {
+                        if (hasAssignees) field.onChange(checked);
+                      }}
+                      disabled={!hasAssignees}
+                    />
+                    <span className="text-xs text-gray-500">
+                      {hasAssignees
+                        ? `Also create a payout request for the assigned ${(watchedAssignedTo?.length ?? 0) > 1 ? "members" : "member"}`
+                        : "Assign a member to also create a payout request"}
+                    </span>
+                  </label>
+                )}
+              />
+            )}
+
             {/* Recurring */}
             <div className="rounded-lg border border-[#E4E7EB] px-4 py-3">
               <Controller
@@ -853,21 +969,68 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, projectId, expense }:
           </div>
 
           {/* Footer */}
-          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
-              <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={loading}>
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                size="sm"
-                disabled={loading}
-                className="bg-gray-900 text-white hover:bg-gray-800"
-              >
-                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {expense ? "Save" : "Add"}
-              </Button>
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-between">
+              <div>
+                {expense && onDelete && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs text-red-500 hover:text-red-600 hover:bg-red-50"
+                    onClick={() => setConfirmDelete(true)}
+                  >
+                    Delete
+                  </Button>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={loading}>
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={loading}
+                  className="bg-gray-900 text-white hover:bg-gray-800"
+                >
+                  {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {expense ? "Save" : "Add"}
+                </Button>
+              </div>
           </div>
         </form>
+
+        {/* Delete Confirmation */}
+        <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+          <AlertDialogContent className="max-w-sm rounded-2xl border-[#E4E7EB]">
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete expense</AlertDialogTitle>
+              <AlertDialogDescription>
+                Are you sure you want to delete &quot;{expense?.name}&quot;? This action cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+              <Button
+                className="bg-red-600 text-white hover:bg-red-700 rounded-xl"
+                disabled={deleting}
+                onClick={async () => {
+                  if (!expense || !onDelete) return;
+                  setDeleting(true);
+                  try {
+                    await onDelete(expense.id);
+                  } finally {
+                    setDeleting(false);
+                    setConfirmDelete(false);
+                  }
+                }}
+              >
+                {deleting && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
+                Delete
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </DialogContent>
     </Dialog>
   );

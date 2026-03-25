@@ -21,9 +21,8 @@ export function useBoardTemplates() {
     setLoading(true);
     setError(null);
     try {
-      // Hit the Next.js API route that reads templates from Supabase
-      // and returns them in BoardTemplateListItem shape.
-      const res = await apiFetch("/api/boards/templates");
+      // Fetch user's templates from the NestJS backend.
+      const res = await apiFetch("/api/board-templates");
       if (res.ok) {
         const data = await res.json();
         setTemplates(data.templates || []);
@@ -40,7 +39,7 @@ export function useBoardTemplates() {
   const fetchMarketplaceTemplates = useCallback(async () => {
     setMarketplaceLoading(true);
     try {
-      const res = await apiFetch("/api/boards/templates/marketplace");
+      const res = await apiFetch("/api/board-templates/marketplace");
       if (res.ok) {
         const data = await res.json();
         setMarketplaceTemplates(data.templates || []);
@@ -55,7 +54,7 @@ export function useBoardTemplates() {
   const fetchTemplatePreview = useCallback(
     async (boardId: string): Promise<BoardTemplatePreview | null> => {
       try {
-        const res = await apiFetch(`/api/boards/templates/${boardId}/preview`);
+        const res = await apiFetch(`/api/board-templates/${boardId}/preview`);
         if (res.ok) {
           const data = await res.json();
           return data.template || data;
@@ -75,7 +74,7 @@ export function useBoardTemplates() {
       name: string
     ): Promise<{ id: string; name: string } | null> => {
       try {
-        const res = await apiFetch(`/api/boards/templates/${boardId}/use`, {
+        const res = await apiFetch(`/api/board-templates/${boardId}/use`, {
           method: "POST",
           body: JSON.stringify({ project_id: projectId, name }),
         });
@@ -94,7 +93,7 @@ export function useBoardTemplates() {
   const deleteTemplate = useCallback(
     async (templateId: string): Promise<boolean> => {
       try {
-        const res = await apiFetch(`/api/boards/templates/${templateId}`, {
+        const res = await apiFetch(`/api/board-templates/${templateId}`, {
           method: "DELETE",
         });
         return res.ok;
@@ -108,7 +107,7 @@ export function useBoardTemplates() {
   const updateTemplateVisibility = useCallback(
     async (templateId: string, visibility: BoardVisibility): Promise<boolean> => {
       try {
-        const res = await apiFetch(`/api/boards/templates/${templateId}`, {
+        const res = await apiFetch(`/api/board-templates/${templateId}`, {
           method: "PATCH",
           body: JSON.stringify({ visibility }),
         });

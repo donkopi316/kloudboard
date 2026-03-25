@@ -5,6 +5,7 @@ import { useState, useEffect, useCallback } from "react";
 import { apiFetch } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Loader2, Trash2, Users, UserCheck, User, Shield } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { TemplateManagementDialog } from "@/components/team/template-management-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { createClient } from "@/lib/supabase/client";
@@ -162,12 +163,12 @@ export function RolesSection({ projectId }: RolesSectionProps) {
           <div className="h-8 w-8 rounded-xl bg-gray-100 flex items-center justify-center">
             <Shield className="h-4 w-4 text-foreground" />
           </div>
-          <div className="flex-1">
-            <div className="h-5 w-40 bg-gray-200 rounded animate-pulse" />
-          </div>
+          <Skeleton className="h-5 w-40" />
         </div>
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
+        <div className="p-6 space-y-3">
+          {[1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-14 w-full rounded-lg" />
+          ))}
         </div>
       </div>
     );

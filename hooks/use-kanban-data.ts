@@ -51,6 +51,7 @@ async function fetchKanbanData(
   let allVideos: KanbanVideo[] = [];
 
   if (boardId) {
+    // Try combined endpoint first; fall back to separate endpoints if not available
     const start = timingEnabled ? performance.now() : Date.now();
     const res = await apiFetch(`/api/projects/${projectId}/boards/${boardId}/kanban`);
     if (timingEnabled) {
@@ -63,6 +64,20 @@ async function fetchKanbanData(
       const data = await res.json();
       stages = data.stages || [];
       allVideos = data.videos || [];
+    } else {
+      // Combined endpoint not available — use separate endpoints
+      const [stagesRes, videosRes] = await Promise.all([
+        apiFetch(`/api/projects/${projectId}/stages?board_id=${boardId}`),
+        apiFetch(`/api/projects/${projectId}/videos?limit=500&board_id=${boardId}`),
+      ]);
+      if (stagesRes.ok) {
+        const data = await stagesRes.json();
+        stages = data.stages || [];
+      }
+      if (videosRes.ok) {
+        const data = await videosRes.json();
+        allVideos = data.videos || [];
+      }
     }
   } else {
     const stagesUrl = `/api/projects/${projectId}/stages`;

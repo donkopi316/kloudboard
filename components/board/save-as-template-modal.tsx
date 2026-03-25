@@ -586,7 +586,7 @@ export function SaveAsTemplateModal({
                 <div className="flex-1 flex items-center gap-2 h-9 px-3 rounded-lg border border-[#E4E7EB] bg-gray-50 min-w-0 overflow-hidden">
                   <Link className="h-3.5 w-3.5 text-gray-400 shrink-0" />
                   <span className="text-xs text-gray-500 truncate min-w-0">
-                    {`${board.share_url || `${typeof window !== "undefined" ? window.location.origin : ""}/t/${board.slug || board.id}`}${board.affiliate_code ? `?ref=${board.affiliate_code}` : ""}`}
+                    {`${board.share_url || `${typeof window !== "undefined" ? window.location.origin : ""}/b/${board.slug || board.id}`}${board.affiliate_code ? `?ref=${board.affiliate_code}` : ""}`}
                   </span>
                 </div>
                 <Button
@@ -597,7 +597,7 @@ export function SaveAsTemplateModal({
                   onClick={() => {
                     const baseUrl =
                       board.share_url ||
-                      `${typeof window !== "undefined" ? window.location.origin : ""}/t/${board.slug || board.id}`;
+                      `${typeof window !== "undefined" ? window.location.origin : ""}/b/${board.slug || board.id}`;
                     const url = `${baseUrl}${board.affiliate_code ? `?ref=${board.affiliate_code}` : ""}`;
                     navigator.clipboard.writeText(url);
                     setCopied(true);

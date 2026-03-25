@@ -12,6 +12,7 @@ import { useBoard } from "@/hooks/use-board";
 import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { PageAccessDenied } from "@/components/page-access-denied";
 import { TrackingView } from "@/components/board-tracking/tracking-view";
+import { Skeleton } from "@/components/ui/skeleton";
 
 function TrackingPageContent() {
   const { user, loading: authLoading } = useAuth();
@@ -89,11 +90,22 @@ function TrackingPageContent() {
       />
       <PageContent>
         {loading ? (
-          <div className="flex items-center justify-center h-64">
-            <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+          <div className="p-6 space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-28 rounded-xl" />
+              ))}
+            </div>
+            <Skeleton className="h-64 rounded-xl" />
           </div>
         ) : boardId ? (
-          <TrackingView projectId={projectId!} boardId={boardId} />
+          <TrackingView
+            projectId={projectId!}
+            boardId={boardId}
+            onCardClick={(videoId) => {
+              window.location.href = `/board?video=${videoId}&board=${boardId}`;
+            }}
+          />
         ) : (
           <div className="flex items-center justify-center h-64">
             <div className="text-center">
@@ -113,8 +125,13 @@ export default function TrackingPage() {
         <PageLayout>
           <PageNavbar title="Tracking" />
           <PageContent>
-            <div className="flex items-center justify-center h-64">
-              <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+            <div className="p-6 space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {[1, 2, 3].map((i) => (
+                  <Skeleton key={i} className="h-28 rounded-xl" />
+                ))}
+              </div>
+              <Skeleton className="h-64 rounded-xl" />
             </div>
           </PageContent>
         </PageLayout>

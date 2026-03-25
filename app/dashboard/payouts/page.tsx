@@ -23,6 +23,7 @@ import {
   History,
   Clock,
   ChevronDown,
+  ChevronRight,
   Search,
   Wallet,
   Loader2,
@@ -224,6 +225,7 @@ function PayoutsPageInner() {
   const [selectedPerson, setSelectedPerson] = useState<string | null>(null);
   const [payMethodTarget, setPayMethodTarget] = useState<{ id: string; name: string; amount: number } | null>(null);
   const [addFundsOpen, setAddFundsOpen] = useState(false);
+  const [addFundsFromPay, setAddFundsFromPay] = useState<{ id: string; name: string; amount: number } | null>(null);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [walletBalance, setWalletBalance] = useState(0);
   const [walletTransactions, setWalletTransactions] = useState<WalletTransaction[]>([]);
@@ -1271,6 +1273,17 @@ function PayoutsPageInner() {
                     </div>
                   </div>
                 )}
+
+                {/* View all link */}
+                <div className="border-t border-[#E4E7EB] px-3 py-2">
+                  <Link
+                    href="/economy/wallet"
+                    className="flex items-center justify-center gap-1.5 text-[12px] font-medium text-gray-500 hover:text-gray-900 transition-colors rounded-lg py-1.5 hover:bg-gray-50"
+                  >
+                    View all transactions
+                    <ChevronRight className="h-3 w-3" />
+                  </Link>
+                </div>
               </PopoverContent>
             </Popover>
             {canAddPayout && (
@@ -1840,18 +1853,27 @@ function PayoutsPageInner() {
           onFundingPending={markFundingPendingForPay}
           onSelectWallet={handlePayViaWallet}
           onSelectCardDirect={handlePayViaCardDirect}
+          onLinkBankAccount={() => {
+            setPayMethodTarget(null);
+            setLinkAppAchOpen(true);
+          }}
         />
 
         {/* Wallet Modals */}
         <AddFundsModal
           isOpen={addFundsOpen}
-          onClose={() => setAddFundsOpen(false)}
+          onClose={() => { setAddFundsOpen(false); setAddFundsFromPay(null); }}
           onSubmit={handleAddFunds}
           onOpenLinkAppAch={() => {
             setAddFundsOpen(false);
             setLinkAppAchOpen(true);
           }}
           appBankConnected={appBankConnected}
+          onBack={addFundsFromPay ? () => {
+            setAddFundsOpen(false);
+            setPayMethodTarget(addFundsFromPay);
+            setAddFundsFromPay(null);
+          } : undefined}
         />
         <WithdrawModal
           isOpen={withdrawOpen}

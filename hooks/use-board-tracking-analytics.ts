@@ -35,6 +35,7 @@ export interface BottleneckItem {
 
 export interface ActivityItem {
   id: string;
+  videoId: string;
   title: string;
   type: "completed" | "created";
   date: string;
@@ -368,6 +369,7 @@ export function useBoardTrackingAnalytics(
       if (v.completed_at) {
         events.push({
           id: `${v.id}-completed`,
+          videoId: v.id,
           title: v.title,
           type: "completed",
           date: v.completed_at,
@@ -375,6 +377,7 @@ export function useBoardTrackingAnalytics(
       }
       events.push({
         id: `${v.id}-created`,
+        videoId: v.id,
         title: v.title,
         type: "created",
         date: v.created_at,

@@ -1,4 +1,4 @@
-import { createContext, useContext, useCallback } from "react";
+import { createContext, useContext, useCallback, useMemo, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { UserProjectPermissions } from "@/lib/types/team.types";
 import {
@@ -88,6 +88,14 @@ export async function fetchPermissionsForUser(
     Object.keys(apiPermissions).length > 0;
 
   const effectiveTier = (apiResult.role_tier ?? (isOwner ? "owner" : "freelancer")) as RoleTier;
+
+  // Debug: log what the API returned so we can trace permission issues
+  if (!isOwner) {
+    const pageKeys = hasApiPerms
+      ? Object.entries(apiPermissions as Record<string, unknown>).filter(([k]) => k.startsWith("page_")).map(([k, v]) => `${k}=${v}`)
+      : [];
+    console.log("[permissions] API response — isOwner:", isOwner, "role_tier:", apiResult.role_tier, "hasApiPerms:", hasApiPerms, "effectiveTier:", effectiveTier, "pageKeys:", pageKeys);
+  }
   const effectiveTierStr = effectiveTier as unknown as string;
   const isFreelancerTier = effectiveTierStr === "freelancer";
   const isGuestTier = effectiveTierStr === "guest";
@@ -119,7 +127,11 @@ export async function fetchPermissionsForUser(
 
   let resolvedJsonb: Partial<Permissions> | null;
   if (hasApiPerms) {
-    resolvedJsonb = toResolvedPerms(apiPermissions as Record<string, unknown>);
+    const fromApi = toResolvedPerms(apiPermissions as Record<string, unknown>);
+    // Merge with tier defaults so any keys missing from the DB JSONB fall back
+    // to the tier's default value instead of being treated as `false`.
+    const tierDefaults = getDefaultPermissions(effectiveTier) as Partial<Permissions>;
+    resolvedJsonb = { ...tierDefaults, ...fromApi };
   } else {
     resolvedJsonb =
       effectiveTier !== "owner"
@@ -282,6 +294,46 @@ function derivePermissionsResult(
 // React Query-backed hook (replaces the old useState/useEffect version)
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// localStorage cache for instant sidebar rendering
+// ---------------------------------------------------------------------------
+
+const PERMS_CACHE_KEY = "kloud-perms-cache";
+
+function readCachedPermissions(
+  projectId: string,
+  userId: string,
+): PermissionsFetchResult | undefined {
+  if (typeof window === "undefined") return undefined;
+  try {
+    const raw = localStorage.getItem(PERMS_CACHE_KEY);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw);
+    if (parsed?.projectId === projectId && parsed?.userId === userId && parsed?.data) {
+      return parsed.data as PermissionsFetchResult;
+    }
+  } catch {
+    // ignore corrupt cache
+  }
+  return undefined;
+}
+
+function writeCachedPermissions(
+  projectId: string,
+  userId: string,
+  data: PermissionsFetchResult,
+) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(
+      PERMS_CACHE_KEY,
+      JSON.stringify({ projectId, userId, data }),
+    );
+  } catch {
+    // ignore quota errors
+  }
+}
+
 export function useProjectPermissions(projectId: string | null): UseProjectPermissionsResult {
   const { user } = useAuth();
   const userId: string | undefined = user?.id ?? (user as { user?: { id?: string } })?.user?.id;
@@ -289,13 +341,32 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
 
   const enabled = Boolean(projectId && userId);
 
+  // Read cached permissions so the first render is instant
+  const cached = useMemo(
+    () => (projectId && userId ? readCachedPermissions(projectId, userId) : undefined),
+    [projectId, userId],
+  );
+
   const { data, isLoading, error: queryError } = useQuery<PermissionsFetchResult>({
     queryKey: permissionsQueryKey(projectId, userId ?? null),
     queryFn: () => fetchPermissionsForUser(projectId!, userId!),
     enabled,
     staleTime: 2 * 60 * 1000,
     gcTime: 5 * 60 * 1000,
+    initialData: cached,
+    // Mark cached data as "time zero" so React Query refetches immediately in the
+    // background while still rendering with the cache. Without this, initialData is
+    // treated as freshly fetched and the staleTime prevents a refetch — causing the
+    // sidebar to show stale permissions until the user hard-refreshes.
+    initialDataUpdatedAt: cached ? 0 : undefined,
   });
+
+  // Persist fresh permissions to localStorage when they arrive
+  useEffect(() => {
+    if (data && projectId && userId) {
+      writeCachedPermissions(projectId, userId, data);
+    }
+  }, [data, projectId, userId]);
 
   const refetch = useCallback(async () => {
     if (projectId && userId) {
@@ -305,7 +376,8 @@ export function useProjectPermissions(projectId: string | null): UseProjectPermi
     }
   }, [projectId, userId, queryClient]);
 
-  const loading = enabled ? isLoading : !projectId;
+  // If we have cached data, we're not in a loading state
+  const loading = enabled ? (isLoading && !cached) : !projectId;
 
   return derivePermissionsResult(
     data,

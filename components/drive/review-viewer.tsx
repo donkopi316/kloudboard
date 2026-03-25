@@ -70,6 +70,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiFetch } from "@/lib/api-client";
+import { useReviewPresence } from "@/hooks/use-review-presence";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { formatDistanceToNow } from "date-fns";
 import {
   Tooltip,
@@ -104,9 +106,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { SaveToDriveModal } from "@/components/drive/save-to-drive-modal";
 import { ShareReviewModal } from "@/components/drive/share-review-modal";
-import { ReviewAIBar } from "@/components/drive/review-ai-bar";
+import { ReviewAiPanel } from "@/components/drive/review-ai-panel";
 import { useAiPanel } from "@/contexts/ai-panel-context";
-import { GlobalAiChatPanel } from "@/components/ai-chat-panel";
+
 import { GuestReviewerPrompt } from "@/components/drive/guest-reviewer-prompt";
 import {
   getFileCategory,
@@ -130,14 +132,14 @@ function DraggableReviewKloudie({ containerRef, onClick }: DraggableReviewKloudi
   const dragRef = useRef<{ startX: number; startY: number; originX: number; originY: number } | null>(null);
   const hasDragged = useRef(false);
 
-  // Initial position – right middle of the container
+  // Initial position – bottom-right corner of the container
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     const rect = container.getBoundingClientRect();
     const x = rect.width - REVIEW_KLOUDIE_BUTTON_SIZE - REVIEW_KLOUDIE_PADDING;
-    const y = rect.height / 2 - REVIEW_KLOUDIE_BUTTON_SIZE / 2;
+    const y = rect.height - REVIEW_KLOUDIE_BUTTON_SIZE - REVIEW_KLOUDIE_PADDING;
     setPos({ x, y });
   }, [containerRef]);
 
@@ -337,6 +339,65 @@ const COLORS = [
   "#f97316",
 ];
 
+/** Build a 32×32 pencil cursor for drawing tools (freehand, shapes).
+ *  Colored tip matches the active drawing colour. Hotspot at pencil tip (bottom-left). */
+function buildToolCursor(color: string): string {
+  const c = color.replace("#", "%23");
+  const svg = [
+    `<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'>`,
+    // White outline for contrast
+    `<path d='M6 26l1.5-5.5L22 6l4 4L11.5 24.5z' fill='white' stroke='white' stroke-width='2.5' stroke-linejoin='round'/>`,
+    // Pencil body — dark gray
+    `<path d='M22 6l4 4L11.5 24.5 6 26l1.5-5.5z' fill='%231f2937' stroke='%231f2937' stroke-width='1' stroke-linejoin='round'/>`,
+    // Pencil tip — active colour
+    `<path d='M6 26l1.5-5.5 4 4z' fill='${c}'/>`,
+    // Edit line detail
+    `<line x1='9' y1='19' x2='21' y2='7' stroke='white' stroke-width='1' opacity='0.4'/>`,
+    `</svg>`,
+  ].join("");
+  return `url("data:image/svg+xml,${svg}") 6 26, crosshair`;
+}
+
+/** Build a 32×32 precision crosshair cursor for region marking.
+ *  Thin lines with colored center for accuracy. */
+function buildRegionCursor(color: string): string {
+  const c = color.replace("#", "%23");
+  const svg = [
+    `<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'>`,
+    // White halo
+    `<line x1='16' y1='2' x2='16' y2='13' stroke='white' stroke-width='2.5' stroke-linecap='round'/>`,
+    `<line x1='16' y1='19' x2='16' y2='30' stroke='white' stroke-width='2.5' stroke-linecap='round'/>`,
+    `<line x1='2' y1='16' x2='13' y2='16' stroke='white' stroke-width='2.5' stroke-linecap='round'/>`,
+    `<line x1='19' y1='16' x2='30' y2='16' stroke='white' stroke-width='2.5' stroke-linecap='round'/>`,
+    // Dark crosshair
+    `<line x1='16' y1='2' x2='16' y2='13' stroke='%231f2937' stroke-width='1.2' stroke-linecap='round'/>`,
+    `<line x1='16' y1='19' x2='16' y2='30' stroke='%231f2937' stroke-width='1.2' stroke-linecap='round'/>`,
+    `<line x1='2' y1='16' x2='13' y2='16' stroke='%231f2937' stroke-width='1.2' stroke-linecap='round'/>`,
+    `<line x1='19' y1='16' x2='30' y2='16' stroke='%231f2937' stroke-width='1.2' stroke-linecap='round'/>`,
+    // Centre dot
+    `<circle cx='16' cy='16' r='3' fill='white'/>`,
+    `<circle cx='16' cy='16' r='2' fill='${c}'/>`,
+    `</svg>`,
+  ].join("");
+  return `url("data:image/svg+xml,${svg}") 16 16, crosshair`;
+}
+
+/** Build a 32×32 pin/teardrop cursor for point marking.
+ *  Same dark gray as other tools for consistency. Hotspot at pin tip. */
+function buildPinCursor(): string {
+  const svg = [
+    `<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'>`,
+    // White outline
+    `<path d='M16 3C10.48 3 6 7.48 6 13c0 8 10 16 10 16s10-8 10-16c0-5.52-4.48-10-10-10z' fill='white' stroke='white' stroke-width='2'/>`,
+    // Dark fill
+    `<path d='M16 3C10.48 3 6 7.48 6 13c0 8 10 16 10 16s10-8 10-16c0-5.52-4.48-10-10-10z' fill='%231f2937'/>`,
+    // Inner dot
+    `<circle cx='16' cy='12' r='3.5' fill='white'/>`,
+    `</svg>`,
+  ].join("");
+  return `url("data:image/svg+xml,${svg}") 16 28, pointer`;
+}
+
 export function ReviewViewer({
   file,
   projectId,
@@ -351,6 +412,7 @@ export function ReviewViewer({
   shareToken,
 }: ReviewViewerProps) {
   const { toast } = useToast();
+  const { viewers: presenceViewers } = useReviewPresence(file.id, projectId, { shareToken, enabled: !guestMode });
   const fileMimeType = file.mimeType || file.mime_type;
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -392,23 +454,26 @@ export function ReviewViewer({
   const [renderedImageSize, setRenderedImageSize] = useState<{ w: number; h: number } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  // Refs so the wheel handler (which can't re-attach on every render) always reads fresh values
+  const zoomRef = useRef(zoom);
+  const panRef = useRef(pan);
+  useEffect(() => { zoomRef.current = zoom; }, [zoom]);
+  useEffect(() => { panRef.current = pan; }, [pan]);
   const [isPanning, setIsPanning] = useState(false);
   const [panStart, setPanStart] = useState({ x: 0, y: 0 });
-  const [interactionMode, setInteractionMode] = useState<"default" | "pan">("default");
+  const [interactionMode, setInteractionMode] = useState<"default" | "pan">("pan");
   const [fitMode, setFitMode] = useState<"fit" | "fill" | "actual">("fit");
-  const [showAnnotations, setShowAnnotations] = useState(true);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const { isOpen: showAiChat, toggle: toggleAiChat, close: closeAiChat } = useAiPanel();
   const [volume, setVolume] = useState(1);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [selectedComment, setSelectedComment] = useState<string | null>(null);
+  const [selectedComments, setSelectedComments] = useState<Set<string>>(new Set());
   const [viewingAnnotations, setViewingAnnotations] = useState<{
     type: string;
     color: string;
     points: { x: number; y: number }[];
   }[] | null>(null);
-  const [isPenOverImage, setIsPenOverImage] = useState(false);
 
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [replyContent, setReplyContent] = useState("");
@@ -431,13 +496,28 @@ export function ReviewViewer({
   const [markerMode, setMarkerMode] = useState<"click" | "region">("click");
   const [commentMarker, setCommentMarker] = useState<{ x: number; y: number; width?: number; height?: number } | null>(null);
   const [isDrawingRegion, setIsDrawingRegion] = useState(false);
-  const [pinCursorPos, setPinCursorPos] = useState<{ x: number; y: number } | null>(null);
   const [regionStart, setRegionStart] = useState<{ x: number; y: number } | null>(null);
   const [isDraggingMarker, setIsDraggingMarker] = useState(false);
   const [isResizingMarker, setIsResizingMarker] = useState(false);
   const [resizeHandle, setResizeHandle] = useState<string | null>(null);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const [markerCursor, setMarkerCursor] = useState<string | null>(null);
+
+  // Mobile viewport detection
+  const [isMobile, setIsMobile] = useState(false);
+  useEffect(() => {
+    const check = () => setIsMobile(window.innerWidth < 768);
+    check();
+    window.addEventListener("resize", check);
+    return () => window.removeEventListener("resize", check);
+  }, []);
+
+
+  // Track media aspect ratio for portrait-aware padding
+  const [mediaAspectRatio, setMediaAspectRatio] = useState<number | null>(null);
+  const isPortrait = mediaAspectRatio != null && mediaAspectRatio < 1;
+  const fitPadding = fitMode === "fill" ? 0 : isPortrait ? 16 : 64;
+  const fitPaddingClass = fitMode === "fill" ? "p-0" : isPortrait ? "p-2" : "p-8";
 
   // Frozen video frame for annotation — when set, we show this image instead of the live video
   const [frozenFrame, setFrozenFrame] = useState<string | null>(null);
@@ -658,8 +738,8 @@ export function ReviewViewer({
 
   /** Wraps a mode-switch action: if there's existing markup, shows a confirmation first. */
   const guardModeSwitch = (action: () => void) => {
-    // Deselect any viewed comment
-    setSelectedComment(null);
+    // Deselect any viewed comments
+    setSelectedComments(new Set());
     setViewingAnnotations(null);
     if (isVideo) {
       freezeVideoFrame();
@@ -694,36 +774,44 @@ export function ReviewViewer({
   };
 
   const handleCommentClick = (comment: ReviewComment) => {
-    if (selectedComment === comment.id) {
-      setSelectedComment(null);
-      setViewingAnnotations(null);
-    } else {
-      // Clear any active editing state (annotations, markers, drawing tools)
-      clearAllMarkup();
+    setSelectedComments(prev => {
+      const next = new Set(prev);
+      if (next.has(comment.id)) {
+        next.delete(comment.id);
+      } else {
+        // Clear active editing state but preserve other selections' visual state
+        if (drawingTool || isPlacingMarker || commentMarker) {
+          closeDrawingTools();
+          setCommentMarker(null);
+          setIsPlacingMarker(false);
+          setPinComment("");
+        }
+        next.add(comment.id);
 
-      setSelectedComment(comment.id);
-
-      // Jump to the comment's timestamp and pause
-      if (comment.timestamp_seconds != null) {
-        const media = videoRef.current || audioRef.current;
-        if (media) {
-          media.currentTime = comment.timestamp_seconds;
-          media.pause();
-          setIsPlaying(false);
-          setSelectedTimestamp(comment.timestamp_seconds);
+        // Jump to timestamp only when selecting the first comment
+        if (prev.size === 0 && comment.timestamp_seconds != null) {
+          const media = videoRef.current || audioRef.current;
+          if (media) {
+            media.currentTime = comment.timestamp_seconds;
+            media.pause();
+            setIsPlaying(false);
+            setSelectedTimestamp(comment.timestamp_seconds);
+          }
         }
       }
 
-      if (comment.annotations && comment.annotations.length > 0) {
-        setViewingAnnotations(comment.annotations.map(a => ({
+      // Aggregate annotations from all selected & visible comments
+      const allAnnotations = comments
+        .filter(c => next.has(c.id) && c.annotations && c.annotations.length > 0)
+        .flatMap(c => c.annotations!.map(a => ({
           type: a.type,
           color: a.color,
           points: a.points,
         })));
-      } else {
-        setViewingAnnotations(null);
-      }
-    }
+      setViewingAnnotations(allAnnotations.length > 0 ? allAnnotations : null);
+
+      return next;
+    });
   };
 
   const isMac = typeof window !== "undefined" && navigator.platform.includes("Mac");
@@ -764,23 +852,6 @@ export function ReviewViewer({
 
   const handleResetView = () => {
     setPan({ x: 0, y: 0 });
-    // Recalculate zoom based on current fit mode and media dimensions
-    const img = imageRef.current;
-    const container = containerRef.current;
-    if (img && container && img.naturalWidth && img.naturalHeight) {
-      const padding = fitMode === "fill" ? 0 : 64;
-      const availW = container.clientWidth - padding;
-      const availH = container.clientHeight - padding;
-      const baseZoom = computeBaseZoom(
-        img.naturalWidth,
-        img.naturalHeight,
-        availW,
-        availH,
-        fitMode
-      );
-      setZoom(baseZoom);
-      return;
-    }
     setZoom(1);
   };
 
@@ -803,7 +874,8 @@ export function ReviewViewer({
     setIsPanning(false);
   };
 
-  // Wheel zoom: use non-passive listener so preventDefault() works (stops "Unable to preventDefault inside passive event listener").
+  // Wheel zoom: use non-passive listener so preventDefault() works.
+  // Zooms towards the cursor position by adjusting pan.
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -811,20 +883,36 @@ export function ReviewViewer({
       if (!isImage && !isVideo) return;
       e.preventDefault();
 
-      // Use a continuous zoom curve based on scroll delta so that both
-      // mouse wheels (large deltas) and trackpads (small, frequent deltas)
-      // feel smooth instead of overly sensitive.
-      const ZOOM_SENSITIVITY = 0.0005; // lower = less sensitive
+      const ZOOM_SENSITIVITY = 0.003;
       const factor = Math.exp(-e.deltaY * ZOOM_SENSITIVITY);
 
-      setZoomClamped((current) => current * factor);
+      const oldZ = zoomRef.current;
+      const oldPan = panRef.current;
+      const newZ = Math.min(5, Math.max(0.25, oldZ * factor));
+      if (newZ === oldZ) return;
+      const ratio = newZ / oldZ;
+
+      // Cursor offset from container center (screen pixels)
+      const rect = el.getBoundingClientRect();
+      const cx = e.clientX - rect.left - rect.width / 2;
+      const cy = e.clientY - rect.top - rect.height / 2;
+
+      // Adjust pan so the world point under the cursor stays at the cursor
+      // screen = worldPt * Z + pan  →  worldPt = (screen - pan) / Z
+      // After: screen = worldPt * newZ + newPan  →  newPan = screen - worldPt * newZ
+      //        = cx - ((cx - oldPan.x) / oldZ) * newZ = cx * (1 - ratio) + oldPan.x * ratio
+      const newPanX = cx * (1 - ratio) + oldPan.x * ratio;
+      const newPanY = cy * (1 - ratio) + oldPan.y * ratio;
+
+      setPan({ x: newPanX, y: newPanY });
+      setZoom(newZ);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, [isImage, isVideo]);
 
   const clearCommentSelection = useCallback(() => {
-    setSelectedComment(null);
+    setSelectedComments(new Set());
     setViewingAnnotations(null);
     setSelectedTimestamp(null);
   }, []);
@@ -1431,19 +1519,6 @@ export function ReviewViewer({
       }
     }
 
-    // Track whether the pen is currently over the actual image area or just the
-    // padded frame so we can adjust the cursor color for contrast.
-    if (drawingTool && isImage && imageRef.current) {
-      const imgRect = imageRef.current.getBoundingClientRect();
-      const overImage =
-        e.clientX >= imgRect.left &&
-        e.clientX <= imgRect.right &&
-        e.clientY >= imgRect.top &&
-        e.clientY <= imgRect.bottom;
-      if (overImage !== isPenOverImage) {
-        setIsPenOverImage(overImage);
-      }
-    }
 
     if (isDrawingRegion && regionStart) {
       const coords = getCanvasCoordinates(e);
@@ -1451,7 +1526,10 @@ export function ReviewViewer({
       const height = Math.abs(coords.y - regionStart.y);
       const x = Math.min(coords.x, regionStart.x);
       const y = Math.min(coords.y, regionStart.y);
-      setCommentMarker({ x, y, width, height });
+      // Only set the marker once the region has meaningful size (avoids rendering 0-size artifacts)
+      if (width >= 1 && height >= 1) {
+        setCommentMarker({ x, y, width, height });
+      }
       return;
     }
 
@@ -1741,22 +1819,23 @@ export function ReviewViewer({
       }
     }
 
-    if (selectedComment) {
-      const selectedCommentData = comments.find(c => c.id === selectedComment);
-      if (selectedCommentData && selectedCommentData.position_x != null && selectedCommentData.position_y != null) {
-        const x = ((selectedCommentData.position_x || 0) / 100) * cw;
-        const y = ((selectedCommentData.position_y || 0) / 100) * ch;
+    if (selectedComments.size > 0) {
+      comments
+        .filter(c => selectedComments.has(c.id) && c.position_x != null && c.position_y != null)
+        .forEach(c => {
+          const x = ((c.position_x || 0) / 100) * cw;
+          const y = ((c.position_y || 0) / 100) * ch;
 
-        if (selectedCommentData.marker_width && selectedCommentData.marker_height) {
-          const w = (selectedCommentData.marker_width / 100) * cw;
-          const h = (selectedCommentData.marker_height / 100) * ch;
-          drawRegionMarker(x, y, w, h, "rgba(139, 92, 246, 1)", 0.1);
-        } else {
-          drawPinMarker(x, y, "#111827", "");
-        }
-      }
+          if (c.marker_width && c.marker_height) {
+            const w = (c.marker_width / 100) * cw;
+            const h = (c.marker_height / 100) * ch;
+            drawRegionMarker(x, y, w, h, "rgba(139, 92, 246, 1)", 0.1);
+          } else {
+            drawPinMarker(x, y, "#111827", "");
+          }
+        });
     }
-  }, [annotations, currentPath, isDrawing, drawingTool, drawingColor, strokeWidth, viewingAnnotations, commentMarker, comments, selectedComment, showAnnotations, isImage, renderedImageSize]);
+  }, [annotations, currentPath, isDrawing, drawingTool, drawingColor, strokeWidth, viewingAnnotations, commentMarker, comments, selectedComments, isImage, renderedImageSize]);
 
   const intentionalPlayRef = useRef(false);
 
@@ -1840,7 +1919,7 @@ export function ReviewViewer({
               (annotations.length > 0
                 ? "Added annotations"
                 : commentMarker
-                  ? commentMarker.width && commentMarker.height
+                  ? (commentMarker.width && commentMarker.height)
                     ? "Marked region"
                     : "Marked location"
                   : ""),
@@ -1887,7 +1966,7 @@ export function ReviewViewer({
           (annotations.length > 0
             ? "Added annotations"
             : commentMarker
-              ? commentMarker.width && commentMarker.height
+              ? (commentMarker.width && commentMarker.height)
                 ? "Marked region"
                 : "Marked location"
               : "");
@@ -2411,23 +2490,7 @@ export function ReviewViewer({
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="fixed inset-0 z-100 flex bg-[#e8e8ec] p-2">
-        {/* Pin cursor follower */}
-        {isPlacingMarker && markerMode === "click" && pinCursorPos && (
-          <div
-            className="fixed pointer-events-none z-110"
-            style={{
-              left: pinCursorPos.x,
-              top: pinCursorPos.y,
-              transform: "translate(-50%, -100%)",
-            }}
-          >
-            <svg width="28" height="36" viewBox="0 0 28 36" fill="none">
-              <path d="M14 0C6.268 0 0 6.268 0 14c0 10.5 14 22 14 22s14-11.5 14-22C28 6.268 21.732 0 14 0z" fill="#111827" />
-              <circle cx="14" cy="13" r="4" fill="white" />
-            </svg>
-          </div>
-        )}
+      <div className={cn("fixed inset-0 z-100 flex bg-[#e8e8ec]", isMobile ? "p-0" : "p-2")}>
         {/* Escape hint */}
         {showEscapeHint && (
           <div className="absolute top-6 left-1/2 -translate-x-1/2 z-110 animate-in fade-in slide-in-from-top-2 duration-200">
@@ -2455,15 +2518,44 @@ export function ReviewViewer({
                 <X className="h-5 w-5" />
               </Button>
               <div className="shrink-0">
-                <h2 className="text-sm font-semibold truncate max-w-[300px] text-gray-900">{file.name}</h2>
+                <h2 className={cn("text-sm font-semibold truncate text-gray-900", isMobile ? "max-w-[150px]" : "max-w-[300px]")}>{file.name}</h2>
                 <p className="text-[11px] text-gray-400 mt-0.5">
                   {getReviewLabel(fileMimeType)}
                   {zoom !== 1 && ` · ${Math.round(zoom * 100)}%`}
                 </p>
               </div>
 
-              {/* Share review — link preview + copy + settings */}
-              {!guestMode && !viewOnly && (
+              {/* Presence indicators */}
+              {presenceViewers.length > 0 && (
+                <>
+                  <div className="h-5 w-px bg-gray-200 shrink-0" />
+                  <div className="flex items-center -space-x-2 shrink-0">
+                    {presenceViewers.slice(0, 5).map((v) => (
+                      <Tooltip key={v.user_id}>
+                        <TooltipTrigger asChild>
+                          <div>
+                            <Avatar className="h-7 w-7 border-2 border-white">
+                              <AvatarImage src={v.avatar_url} />
+                              <AvatarFallback className="bg-gray-200 text-[9px] font-medium text-gray-600">
+                                {v.full_name?.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase() || "?"}
+                              </AvatarFallback>
+                            </Avatar>
+                          </div>
+                        </TooltipTrigger>
+                        <TooltipContent>{v.full_name}</TooltipContent>
+                      </Tooltip>
+                    ))}
+                    {presenceViewers.length > 5 && (
+                      <div className="h-7 w-7 rounded-full bg-gray-100 border-2 border-white flex items-center justify-center text-[10px] font-medium text-gray-600">
+                        +{presenceViewers.length - 5}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {/* Share review — link preview + copy + settings (hidden on mobile) */}
+              {!guestMode && !viewOnly && !isMobile && (
                 <>
                   <div className="h-5 w-px bg-gray-200 shrink-0" />
                   <div className="flex items-center h-8 rounded-lg border border-[#E4E7EB] overflow-hidden shrink-0">
@@ -2521,22 +2613,6 @@ export function ReviewViewer({
             </div>
 
             <div className="flex items-center gap-2">
-              {hasAnnotations && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => setShowAnnotations(!showAnnotations)}
-                      className="h-8 w-8 text-gray-500 hover:text-gray-900 hover:bg-gray-100"
-                    >
-                      {showAnnotations ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>{showAnnotations ? "Hide Annotations" : "Show Annotations"}</TooltipContent>
-                </Tooltip>
-              )}
-
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -2673,18 +2749,21 @@ export function ReviewViewer({
                   isPanning && "cursor-grabbing"
                 )}
                 onMouseDown={handlePanStart}
-                onMouseMove={isPanning ? handlePanMove : undefined}
+                onMouseMove={handlePanMove}
                 onMouseUp={handlePanEnd}
                 onMouseLeave={handlePanEnd}
               >
                 <div
                   className={cn(
                     "absolute inset-0 flex items-center justify-center",
-                    fitMode === "fill" ? "p-0" : "p-8"
+                    fitPaddingClass
                   )}
                 >
                   <div
-                    className="relative flex items-center justify-center transition-transform duration-100 max-h-full max-w-full"
+                    className={cn(
+                      "relative flex items-center justify-center max-h-full max-w-full",
+                      !isPanning && "transition-transform duration-100"
+                    )}
                     style={{
                       transform: `scale(${zoom}) translate(${pan.x / zoom}px, ${pan.y / zoom}px)`,
                     }}
@@ -2710,19 +2789,12 @@ export function ReviewViewer({
                           )}
                           onLoadedMetadata={(e) => {
                             const video = e.currentTarget;
-                            const container = containerRef.current;
-                            if (!container || !video.videoWidth || !video.videoHeight) return;
-                            const availW = container.clientWidth;
-                            const availH = container.clientHeight;
+                            if (!video.videoWidth || !video.videoHeight) return;
+                            setMediaAspectRatio(video.videoWidth / video.videoHeight);
+                            // CSS max-h-full/max-w-full object-contain handles initial fit.
+                            // Zoom starts at 1 (= "fit to screen"); user can zoom from there.
                             setPan({ x: 0, y: 0 });
-                            const baseZoom = computeBaseZoom(
-                              video.videoWidth,
-                              video.videoHeight,
-                              availW,
-                              availH,
-                              fitMode
-                            );
-                            setZoom(baseZoom);
+                            setZoom(1);
                           }}
                           onClick={!isAnnotationMode ? togglePlayPause : undefined}
                           onPlay={() => {
@@ -2756,41 +2828,28 @@ export function ReviewViewer({
                           <div className="absolute inset-0 z-6" />
                         )}
                         {/* Annotation canvas — always rendered, pointer-events toggled by tool state */}
-                        {showAnnotations && (
+                        {(
                           <canvas
                             ref={canvasRef}
-                            className={cn(
-                              "absolute inset-0 h-full w-full z-10",
-                              drawingTool ? "cursor-crosshair" : "",
-                              !markerCursor && isPlacingMarker && markerMode === "click"
-                                ? "cursor-none"
-                                : !markerCursor && isPlacingMarker
-                                  ? "cursor-crosshair"
-                                  : ""
-                            )}
-                            style={
-                              drawingTool
-                                ? (isImage && isPenOverImage
-                                  ? { cursor: "url('/pen-cursor.svg') 8 12, crosshair" }
-                                  : { cursor: "crosshair" })
-                                : commentMarker && !drawingTool && markerCursor
-                                  ? { cursor: markerCursor }
-                                  : undefined
-                            }
+                            className="absolute inset-0 h-full w-full z-10"
+                            style={{
+                              cursor: drawingTool
+                                ? buildToolCursor(drawingColor)
+                                : markerCursor
+                                  ? markerCursor
+                                  : isPlacingMarker && markerMode === "click"
+                                    ? buildPinCursor()
+                                    : isPlacingMarker && markerMode === "region"
+                                      ? buildRegionCursor(drawingColor)
+                                      : undefined,
+                              pointerEvents: interactionMode === "pan" && !drawingTool && !isPlacingMarker && !commentMarker ? "none" : undefined,
+                            }}
                             draggable={false}
                             onDragStart={(e) => e.preventDefault()}
                             onMouseDown={handleCanvasMouseDown}
-                            onMouseMove={(e) => {
-                              handleCanvasMouseMove(e);
-                              if (isPlacingMarker && markerMode === "click") {
-                                setPinCursorPos({ x: e.clientX, y: e.clientY });
-                              }
-                            }}
+                            onMouseMove={handleCanvasMouseMove}
                             onMouseUp={handleCanvasMouseUp}
-                            onMouseLeave={() => {
-                              handleCanvasMouseUp();
-                              setPinCursorPos(null);
-                            }}
+                            onMouseLeave={handleCanvasMouseUp}
                           />
                         )}
                         {/* Inline pin comment popup for video */}
@@ -2873,18 +2932,80 @@ export function ReviewViewer({
                             </div>
                           );
                         })()}
-                        {/* Region marker overlay for video */}
-                        {commentMarker && commentMarker.width && commentMarker.height && !isDrawingRegion && (
-                          <div
-                            className="absolute z-20 pointer-events-none"
-                            style={{
-                              left: `${commentMarker.x}%`,
-                              top: `${commentMarker.y}%`,
-                              width: `${commentMarker.width}%`,
-                              height: `${commentMarker.height}%`,
-                            }}
-                          />
-                        )}
+                        {/* Region marker overlay + comment box for video */}
+                        {commentMarker && !!commentMarker.width && !!commentMarker.height && !isDrawingRegion && (() => {
+                          const regionRight = commentMarker.x + commentMarker.width;
+                          const regionBottom = commentMarker.y + commentMarker.height;
+                          const flipH = regionRight > 70;
+                          const flipV = regionBottom > 75;
+                          return (
+                            <div
+                              className="absolute z-20 pointer-events-auto"
+                              style={{
+                                left: flipH ? `${commentMarker.x}%` : `${regionRight}%`,
+                                top: flipV ? `${commentMarker.y}%` : `${commentMarker.y}%`,
+                                transform: `scale(${1 / zoom})`,
+                              }}
+                            >
+                              <div
+                                className="absolute w-[280px] bg-white rounded-xl shadow-[0_8px_30px_-4px_rgba(0,0,0,0.15),0_0_0_1px_rgba(0,0,0,0.06)] overflow-hidden"
+                                style={{
+                                  ...(flipH ? { right: 4, left: "auto" } : { left: 8 }),
+                                  ...(flipV ? { bottom: 4, top: "auto" } : { top: 4 }),
+                                }}
+                                onClick={(e) => e.stopPropagation()}
+                                onMouseDown={(e) => e.stopPropagation()}
+                              >
+                                <div className="px-3.5 pt-3 pb-1.5 flex items-center gap-2">
+                                  <Square className="h-3.5 w-3.5 text-gray-400" />
+                                  <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wide">Region comment</span>
+                                </div>
+                                <div className="px-3.5 pb-2">
+                                  <Textarea
+                                    placeholder="Write a comment..."
+                                    value={pinComment}
+                                    onChange={(e) => setPinComment(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter" && !e.shiftKey) {
+                                        e.preventDefault();
+                                        handleAddComment(pinComment);
+                                      }
+                                      if (e.key === "Escape") {
+                                        e.stopPropagation();
+                                        setCommentMarker(null);
+                                        setPinComment("");
+                                        setIsPlacingMarker(true);
+                                      }
+                                    }}
+                                    autoFocus
+                                    rows={2}
+                                    className="w-full resize-none border-none shadow-none bg-transparent text-[13px] text-gray-900 placeholder:text-gray-400 p-0 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 min-h-0 leading-relaxed"
+                                  />
+                                </div>
+                                <div className="px-3 py-2.5 border-t border-[#E4E7EB] bg-gray-50/50 flex items-center justify-end gap-2">
+                                  <button
+                                    className="h-7 px-2.5 text-[12px] font-medium text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
+                                    onClick={() => {
+                                      setCommentMarker(null);
+                                      setPinComment("");
+                                      setIsPlacingMarker(true);
+                                    }}
+                                  >
+                                    Cancel
+                                  </button>
+                                  <button
+                                    className="h-7 px-3 flex items-center gap-1.5 rounded-md bg-gray-900 hover:bg-gray-800 text-white text-[12px] font-medium transition-colors disabled:opacity-40"
+                                    onClick={() => handleAddComment(pinComment)}
+                                    disabled={submitting}
+                                  >
+                                    {submitting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
+                                    Send
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </>
                     )}
                     {isImage && displayUrl && (
@@ -2893,7 +3014,7 @@ export function ReviewViewer({
                         <div
                           className={cn(
                             "relative bg-white/90 rounded-2xl shadow-2xl",
-                            fitMode === "fill" ? "p-0 overflow-hidden" : "p-8"
+                            fitMode === "fill" ? "p-0 overflow-hidden" : fitPaddingClass
                           )}
                         >
                           <img
@@ -2909,69 +3030,40 @@ export function ReviewViewer({
                             draggable={false}
                             onLoad={(e) => {
                               const img = e.currentTarget;
-                              const container = containerRef.current;
-                              if (!container) return;
-                              // Available space (container minus padding)
-                              const padding = fitMode === "fill" ? 0 : 64;
-                              const availW = container.clientWidth - padding;
-                              const availH = container.clientHeight - padding;
-                              const natW = img.naturalWidth;
-                              const natH = img.naturalHeight;
-                              // Base reset: start each image at a sensible fit/fill view
+                              setMediaAspectRatio(img.naturalWidth / img.naturalHeight);
+                              // CSS max-h-full/max-w-full object-contain handles initial fit.
+                              // Zoom starts at 1 (= "fit to screen"); user can zoom from there.
                               setPan({ x: 0, y: 0 });
-                              const baseZoom = computeBaseZoom(
-                                natW,
-                                natH,
-                                availW,
-                                availH,
-                                fitMode
-                              );
-                              setZoom(baseZoom);
+                              setZoom(1);
                               // Track rendered size for accurate canvas alignment
-                              const renderW = natW * baseZoom;
-                              const renderH = natH * baseZoom;
-                              setRenderedImageSize({ w: renderW, h: renderH });
+                              setRenderedImageSize({ w: img.clientWidth, h: img.clientHeight });
                             }}
                           />
-                          {showAnnotations && (
+                          {(
                             <canvas
                               ref={canvasRef}
-                              className={cn(
-                                "absolute inset-0 h-full w-full",
-                                drawingTool ? "cursor-crosshair" : "",
-                                !markerCursor && isPlacingMarker && markerMode === "click"
-                                  ? "cursor-none"
-                                  : !markerCursor && isPlacingMarker
-                                    ? "cursor-crosshair"
-                                    : ""
-                              )}
-                              style={
-                                drawingTool
-                                  ? (isImage && isPenOverImage
-                                    ? { cursor: "url('/pen-cursor.svg') 8 12, crosshair" }
-                                    : { cursor: "crosshair" })
-                                  : commentMarker && !drawingTool && markerCursor
-                                    ? { cursor: markerCursor }
-                                    : undefined
-                              }
+                              className="absolute inset-0 h-full w-full"
+                              style={{
+                                cursor: drawingTool
+                                  ? buildToolCursor(drawingColor)
+                                  : markerCursor
+                                    ? markerCursor
+                                    : isPlacingMarker && markerMode === "click"
+                                      ? buildPinCursor()
+                                      : isPlacingMarker && markerMode === "region"
+                                        ? buildRegionCursor(drawingColor)
+                                        : undefined,
+                                pointerEvents: interactionMode === "pan" && !drawingTool && !isPlacingMarker && !commentMarker ? "none" : undefined,
+                              }}
                               draggable={false}
                               onDragStart={(e) => e.preventDefault()}
                               onMouseDown={handleCanvasMouseDown}
-                              onMouseMove={(e) => {
-                                handleCanvasMouseMove(e);
-                                if (isPlacingMarker && markerMode === "click") {
-                                  setPinCursorPos({ x: e.clientX, y: e.clientY });
-                                }
-                              }}
+                              onMouseMove={handleCanvasMouseMove}
                               onMouseUp={handleCanvasMouseUp}
-                              onMouseLeave={() => {
-                                handleCanvasMouseUp();
-                                setPinCursorPos(null);
-                              }}
+                              onMouseLeave={handleCanvasMouseUp}
                             />
                           )}
                         </div>
-                        {/* Pin cursor follower — rendered outside transform via portal-like fixed positioning */}
                         {/* Inline pin comment popup */}
                         {commentMarker && !commentMarker.width && !commentMarker.height && !isDrawingRegion && markerMode !== "region" && (() => {
                           const flipH = commentMarker.x > 70;
@@ -3005,6 +3097,80 @@ export function ReviewViewer({
                                 <div className="px-3.5 pt-3 pb-1.5 flex items-center gap-2">
                                   <MapPin className="h-3.5 w-3.5 text-gray-400" />
                                   <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wide">Pin comment</span>
+                                </div>
+                                <div className="px-3.5 pb-2">
+                                  <Textarea
+                                    placeholder="Write a comment..."
+                                    value={pinComment}
+                                    onChange={(e) => setPinComment(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter" && !e.shiftKey) {
+                                        e.preventDefault();
+                                        handleAddComment(pinComment);
+                                      }
+                                      if (e.key === "Escape") {
+                                        e.stopPropagation();
+                                        setCommentMarker(null);
+                                        setPinComment("");
+                                        setIsPlacingMarker(true);
+                                      }
+                                    }}
+                                    autoFocus
+                                    rows={2}
+                                    className="w-full resize-none border-none shadow-none bg-transparent text-[13px] text-gray-900 placeholder:text-gray-400 p-0 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 min-h-0 leading-relaxed"
+                                  />
+                                </div>
+                                <div className="px-3 py-2.5 border-t border-[#E4E7EB] bg-gray-50/50 flex items-center justify-end gap-2">
+                                  <button
+                                    className="h-7 px-2.5 text-[12px] font-medium text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md transition-colors"
+                                    onClick={() => {
+                                      setCommentMarker(null);
+                                      setPinComment("");
+                                      setIsPlacingMarker(true);
+                                    }}
+                                  >
+                                    Cancel
+                                  </button>
+                                  <button
+                                    className="h-7 px-3 flex items-center gap-1.5 rounded-md bg-gray-900 hover:bg-gray-800 text-white text-[12px] font-medium transition-colors disabled:opacity-40"
+                                    onClick={() => handleAddComment(pinComment)}
+                                    disabled={submitting}
+                                  >
+                                    {submitting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
+                                    Send
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })()}
+                        {/* Region marker overlay + comment box for image */}
+                        {commentMarker && !!commentMarker.width && !!commentMarker.height && !isDrawingRegion && (() => {
+                          const regionRight = commentMarker.x + commentMarker.width;
+                          const regionBottom = commentMarker.y + commentMarker.height;
+                          const flipH = regionRight > 70;
+                          const flipV = regionBottom > 75;
+                          return (
+                            <div
+                              className="absolute z-20 pointer-events-auto"
+                              style={{
+                                left: flipH ? `${commentMarker.x}%` : `${regionRight}%`,
+                                top: flipV ? `${commentMarker.y}%` : `${commentMarker.y}%`,
+                                transform: `scale(${1 / zoom})`,
+                              }}
+                            >
+                              <div
+                                className="absolute w-[280px] bg-white rounded-xl shadow-[0_8px_30px_-4px_rgba(0,0,0,0.15),0_0_0_1px_rgba(0,0,0,0.06)] overflow-hidden"
+                                style={{
+                                  ...(flipH ? { right: 4, left: "auto" } : { left: 8 }),
+                                  ...(flipV ? { bottom: 4, top: "auto" } : { top: 4 }),
+                                }}
+                                onClick={(e) => e.stopPropagation()}
+                                onMouseDown={(e) => e.stopPropagation()}
+                              >
+                                <div className="px-3.5 pt-3 pb-1.5 flex items-center gap-2">
+                                  <Square className="h-3.5 w-3.5 text-gray-400" />
+                                  <span className="text-[11px] font-medium text-gray-400 uppercase tracking-wide">Region comment</span>
                                 </div>
                                 <div className="px-3.5 pb-2">
                                   <Textarea
@@ -3104,8 +3270,7 @@ export function ReviewViewer({
                     </div>
                   )}
 
-                  {!guestMode && isVideo && <ReviewAIBar aiChatOpen={showAiChat} onToggleAiChat={toggleAiChat} />}
-                  {!guestMode && !isVideo && (
+                  {!guestMode && (
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <DraggableReviewKloudie containerRef={containerRef} onClick={toggleAiChat} />
@@ -3144,8 +3309,13 @@ export function ReviewViewer({
                         >
                           <div
                             className={cn(
-                              "h-3 w-3 rounded-full bg-[#2563EB] shadow-sm transition-transform hover:scale-150",
-                              selectedComment === comment.id && "scale-150 ring-2 ring-[#2563EB]/30"
+                              "h-3 w-3 rounded-full shadow-sm transition-transform hover:scale-150",
+                              comment.resolved ? "bg-emerald-500" : "bg-amber-500",
+                              selectedComments.has(comment.id) && (
+                                comment.resolved
+                                  ? "scale-150 ring-2 ring-emerald-500/30"
+                                  : "scale-150 ring-2 ring-amber-500/30"
+                              )
                             )}
                           />
                         </div>
@@ -3437,9 +3607,25 @@ export function ReviewViewer({
               )}
             </div>
 
+            {/* Mobile floating comments button */}
+            {isMobile && sidebarCollapsed && (
+              <button
+                className="fixed bottom-20 right-4 z-50 h-12 w-12 rounded-full bg-gray-900 text-white shadow-lg flex items-center justify-center"
+                onClick={() => setSidebarCollapsed(false)}
+              >
+                <MessageSquare className="h-5 w-5" />
+                {comments.length > 0 && (
+                  <span className="absolute -top-1 -right-1 h-5 min-w-[20px] rounded-full bg-amber-500 text-[10px] font-bold text-white flex items-center justify-center px-1">
+                    {comments.length}
+                  </span>
+                )}
+              </button>
+            )}
+
+            {/* Desktop sidebar — hidden on mobile (Sheet used instead) */}
             <div className={cn(
               "flex flex-col border-r border-[#E4E7EB] bg-white transition-all duration-300 min-h-0 order-first",
-              sidebarCollapsed ? "w-0 overflow-hidden border-r-0" : "w-[340px]"
+              isMobile ? "hidden" : sidebarCollapsed ? "w-0 overflow-hidden border-r-0" : "w-[340px]"
             )}>
               {/* Header */}
               <div className="border-b border-[#E4E7EB] px-5 py-4">
@@ -3461,9 +3647,18 @@ export function ReviewViewer({
               {/* Toolbar Row */}
               <div className="border-b border-[#E4E7EB] px-4 py-2 flex items-center justify-between">
                 <span className="text-[11px] text-gray-400 font-medium">
-                  {hasActiveFilters || commentSearch.trim()
-                    ? `${filteredComments.length} of ${comments.length}`
-                    : 'All comments'}
+                  {selectedComments.size > 0
+                    ? (
+                      <button
+                        className="text-primary hover:text-primary/80 transition-colors"
+                        onClick={() => { setSelectedComments(new Set()); setViewingAnnotations(null); }}
+                      >
+                        Clear selection ({selectedComments.size})
+                      </button>
+                    )
+                    : hasActiveFilters || commentSearch.trim()
+                      ? `${filteredComments.length} of ${comments.length}`
+                      : 'All comments'}
                 </span>
                 <div className="flex items-center gap-0.5">
                   {/* Filter */}
@@ -3673,14 +3868,19 @@ export function ReviewViewer({
                         <div
                           key={comment.id}
                           className={cn(
-                            "group rounded-lg border border-[#E4E7EB] transition-all cursor-pointer",
-                            selectedComment === comment.id
+                            "group relative rounded-lg border border-[#E4E7EB] transition-all cursor-pointer",
+                            selectedComments.has(comment.id)
                               ? "border-primary/40 ring-1 ring-primary/20 bg-primary/6"
                               : "bg-white hover:bg-gray-50",
                             comment.resolved && "opacity-60"
                           )}
                           onClick={() => handleCommentClick(comment)}
                         >
+                          {selectedComments.has(comment.id) && (
+                            <div className="absolute top-2 right-2 h-4 w-4 rounded-full bg-primary flex items-center justify-center z-10">
+                              <Check className="h-2.5 w-2.5 text-white" />
+                            </div>
+                          )}
                           <div className="p-3">
                             {/* Row 1: Avatar + Name + Time ... #N + Globe */}
                             <div className="flex items-center gap-2 mb-1.5">
@@ -3764,7 +3964,7 @@ export function ReviewViewer({
                                       <span
                                         className={cn(
                                           "inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[11px] font-medium leading-none",
-                                          selectedComment === comment.id
+                                          selectedComments.has(comment.id)
                                             ? "bg-orange-500 text-white"
                                             : "bg-orange-50 text-orange-600"
                                         )}
@@ -3777,7 +3977,7 @@ export function ReviewViewer({
                                       <span
                                         className={cn(
                                           "inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[11px] font-medium leading-none",
-                                          selectedComment === comment.id
+                                          selectedComments.has(comment.id)
                                             ? "bg-blue-500 text-white"
                                             : "bg-blue-50 text-blue-600"
                                         )}
@@ -4077,9 +4277,9 @@ export function ReviewViewer({
               <div className="mt-auto p-3 pt-0">
                 <div className="rounded-2xl border border-[#E4E7EB] bg-white shadow-sm overflow-hidden">
                   {/* Active markup badges */}
-                  {(annotations.length > 0 || (commentMarker && commentMarker.width && commentMarker.height)) && (
+                  {(annotations.length > 0 || (commentMarker && !!commentMarker.width && !!commentMarker.height)) && (
                     <div className="flex items-center gap-1.5 px-3 pt-2.5 flex-wrap">
-                      {commentMarker && commentMarker.width && commentMarker.height && (
+                      {commentMarker && !!commentMarker.width && !!commentMarker.height && (
                         <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-blue-50 text-blue-600 text-[11px] font-medium">
                           <Square className="h-2.5 w-2.5" />
                           Region
@@ -4265,7 +4465,7 @@ export function ReviewViewer({
                                 className={cn(
                                   "h-7 w-7 shrink-0 rounded-md flex items-center justify-center transition-all",
                                   ((isPlacingMarker && markerMode === "click") ||
-                                    (commentMarker && !commentMarker.width))
+                                    (commentMarker && !commentMarker.width && markerMode === "click"))
                                     ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
                                     : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
                                 )}
@@ -4335,6 +4535,92 @@ export function ReviewViewer({
           </div>
         </div>
 
+        {/* Mobile comments sheet */}
+        {isMobile && (
+          <Sheet open={!sidebarCollapsed} onOpenChange={(open) => setSidebarCollapsed(!open)}>
+            <SheetContent side="bottom" className="h-[60vh] p-0 rounded-t-2xl">
+              <div className="flex flex-col h-full">
+                {/* Sheet header */}
+                <div className="border-b border-[#E4E7EB] px-5 py-3 flex items-center justify-between shrink-0">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-[13px] font-medium tracking-tight text-gray-900">Comments</h3>
+                    <span className="text-[11px] text-gray-400 bg-gray-100/80 rounded-full px-2 py-0.5 font-medium">
+                      {comments.length}
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => setSidebarCollapsed(true)}
+                    className="h-7 w-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {/* Comments list */}
+                <ScrollArea className="flex-1 min-h-0">
+                  <div className="p-3 space-y-2">
+                    {filteredComments.map((comment) => {
+                      const commentNumber = comments.indexOf(comment) + 1;
+                      return (
+                        <div
+                          key={comment.id}
+                          className={cn(
+                            "group relative rounded-lg border border-[#E4E7EB] transition-all cursor-pointer p-3",
+                            selectedComments.has(comment.id)
+                              ? "border-primary/40 ring-1 ring-primary/20 bg-primary/6"
+                              : "bg-white",
+                            comment.resolved && "opacity-60"
+                          )}
+                          onClick={() => handleCommentClick(comment)}
+                        >
+                          <div className="flex items-center gap-2 mb-1">
+                            <Avatar className="h-6 w-6">
+                              <AvatarImage src={comment.reviewer?.avatar_url} />
+                              <AvatarFallback className="bg-gray-200 text-[9px] font-medium text-gray-700">
+                                {getReviewerInitial(comment)}
+                              </AvatarFallback>
+                            </Avatar>
+                            <span className="text-[12px] font-medium text-gray-900 truncate">{getReviewerName(comment)}</span>
+                            <span className="text-[10px] text-gray-400 ml-auto shrink-0">#{commentNumber}</span>
+                          </div>
+                          <p className="text-[12px] text-gray-600 line-clamp-2">{comment.content}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </ScrollArea>
+
+                {/* Mobile comment input */}
+                <div className="border-t border-[#E4E7EB] p-3 shrink-0">
+                  <div className="flex gap-2">
+                    <Input
+                      placeholder="Add a comment..."
+                      value={newComment}
+                      onChange={(e) => setNewComment(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                          e.preventDefault();
+                          handleAddComment();
+                        }
+                      }}
+                      disabled={submitting}
+                      className="flex-1 h-9 text-sm bg-white border-[#E4E7EB]"
+                    />
+                    <Button
+                      size="icon"
+                      onClick={() => handleAddComment()}
+                      disabled={!newComment.trim() || submitting}
+                      className="h-9 w-9 bg-gray-900 hover:bg-gray-800"
+                    >
+                      {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </SheetContent>
+          </Sheet>
+        )}
+
         {/* AI Panel — same structure as dashboard-layout.tsx (hidden for guests) */}
         {!guestMode && (
           <div className={cn(
@@ -4342,7 +4628,7 @@ export function ReviewViewer({
             showAiChat ? "w-[340px] ml-2" : "w-0 ml-0"
           )}>
             <div className="w-[340px] h-full rounded-2xl overflow-hidden bg-white shadow-[0_8px_40px_-8px_rgba(0,0,0,0.12),0_0_0_1px_rgba(0,0,0,0.04)]">
-              <GlobalAiChatPanel />
+              <ReviewAiPanel isVideo={!!isVideo} />
             </div>
           </div>
         )}

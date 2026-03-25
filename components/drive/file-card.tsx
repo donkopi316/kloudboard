@@ -274,16 +274,26 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
     return <File className="h-9 w-9 text-muted-foreground" strokeWidth={1.5} />;
   };
 
+  const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const handleClick = (e: React.MouseEvent) => {
-    // Single click always selects — double-click to open
-    onSelect();
+    // Delay selection so a double-click can cancel it
+    if (clickTimerRef.current) clearTimeout(clickTimerRef.current);
+    clickTimerRef.current = setTimeout(() => {
+      onSelect();
+      clickTimerRef.current = null;
+    }, 200);
   };
 
   const handleDoubleClick = () => {
+    // Cancel the pending single-click selection
+    if (clickTimerRef.current) {
+      clearTimeout(clickTimerRef.current);
+      clickTimerRef.current = null;
+    }
     if (file.type === "folder") {
       onOpen(file);
     } else if (docHref) {
-      // Doc files navigate via Link — but also support double-click open
       window.location.href = docHref;
     } else {
       onOpen({ ...file, url: imageUrl || file.url });

@@ -12,13 +12,14 @@ import { Loader2, CheckCircle, XCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import Link from "next/link";
 import { useAuth } from "@/contexts/auth-context";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const FreelancerOnboardingModal = nextDynamic(
   () =>
     import("@/components/onboarding/freelancer/freelancer-onboarding-modal").then((m) => ({
       default: m.FreelancerOnboardingModal,
     })),
-  { ssr: false, loading: () => <div className="min-h-[400px] flex items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div> }
+  { ssr: false, loading: () => <div className="min-h-[400px] flex items-center justify-center"><Skeleton className="h-[400px] w-full max-w-md rounded-xl" /></div> }
 );
 
 interface PageProps {
@@ -320,7 +321,7 @@ export default function InvitationPage({ params }: PageProps) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         {pageBg}
-        <Loader2 className="h-8 w-8 animate-spin text-white" />
+        <Skeleton className="h-[400px] w-full max-w-md rounded-2xl" />
       </div>
     );
   }
