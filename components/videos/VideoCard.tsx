@@ -640,7 +640,7 @@ export const VideoCard = React.memo(function VideoCard({
           </button>
         </div>
 
-        {/* Metadata row: due date, checklist, comments, attachments */}
+        {/* Metadata row: due date, checklist, comments, attachments — always reserve min-height */}
         {(video.due_date || checklistStats.total > 0 || (video.comment_count && video.comment_count > 0) || (video.attachments && video.attachments.length > 0)) && (
           <div className="flex items-center gap-3 mt-1.5 ml-[22px] text-[11px] text-gray-400">
             {video.due_date && (

@@ -38,13 +38,7 @@ function isNextApiPath(path: string): boolean {
     /^\/api\/projects\/[^/]+\/drive\/folders\/?$/.test(normalized);
   return (
     normalized.includes("/member-permissions") ||
-    // Board templates + related helpers
-    normalized.startsWith("/api/boards/templates") ||
-    normalized.startsWith("/api/board-templates") ||
-    /\/api\/projects\/[^/]+\/boards\/[^/]+\/save-as-template$/.test(
-      normalized
-    ) ||
-    // Project templates
+    // Project templates (legacy Next.js routes)
     /^\/api\/projects\/[^/]+\/templates(\/[^/]+)?$/.test(normalized) ||
     // GET drive/folders (list) only; drive/files list and folder create go to backend.
     isDriveFoldersList ||

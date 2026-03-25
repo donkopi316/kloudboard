@@ -17,7 +17,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { Loader2, Plus, Pencil, Trash2, FileText } from "lucide-react";
+import { Plus, Pencil, Trash2, FileText } from "lucide-react";
+import { TemplatesSkeleton } from "@/components/skeletons/templates-skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { CreateTemplateModal } from "@/components/templates/create-template-modal";
 import { useAuth } from "@/contexts/auth-context";
@@ -210,9 +211,7 @@ export default function TemplatesPage() {
 
         {/* Content */}
         {loading ? (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          </div>
+          <TemplatesSkeleton />
         ) : templates.length === 0 ? (
           <Card>
             <CardContent className="flex flex-col items-center justify-center py-16">

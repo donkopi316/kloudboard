@@ -19,7 +19,8 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
-import { LayoutTemplate, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { BoardIcon } from "@/components/icons/board-icon";
 import { TemplatePreview } from "@/components/board-templates/template-preview";
 import type { BoardTemplate } from "@/lib/types/board-template.types";
 
@@ -59,7 +60,7 @@ export function ApplyTemplateModal({
     setLoading(true);
     try {
       const res = await apiFetch(
-        `/api/board-templates/${template.id}/apply`,
+        `/api/board-templates/${template.slug || template.id}/use`,
         {
           method: "POST",
           body: JSON.stringify({
@@ -74,6 +75,12 @@ export function ApplyTemplateModal({
         toast({ title: "Board created from template" });
         onOpenChange(false);
         onSuccess(data.board.id, data.board.project_id);
+      } else if (res.status === 403) {
+        toast({
+          title: "Permission denied",
+          description: "You don't have permission to import templates in this project. Ask the project owner to grant you access.",
+          variant: "destructive",
+        });
       } else {
         const err = await res.json().catch(() => ({}));
         toast({
@@ -115,7 +122,7 @@ export function ApplyTemplateModal({
         {/* Header */}
         <div className="flex items-center gap-3 px-5 py-4 border-b border-[#E4E7EB]">
           <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
-            <LayoutTemplate className="h-4 w-4 text-gray-500" />
+            <BoardIcon size={16} className="text-gray-500" />
           </div>
           <div className="flex-1 min-w-0">
             <h2 className="text-base font-semibold text-gray-900">

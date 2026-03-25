@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api-client";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel } from "@/components/ui/alert-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,6 +42,8 @@ interface VideoDetailModalProps {
   previewVariant?: 1 | 2 | 3; // 1: minimal, 2: with checklist, 3: full (checklist + attachments)
   /** When provided, renders an "Open in Board" button in the header. */
   onOpenInBoard?: () => void;
+  /** Board name for auto-folder in Drive uploads. */
+  boardName?: string;
   /** Permission check; when not provided, all actions are allowed (e.g. preview). */
   can?: (permission: string) => boolean;
   /**
@@ -67,6 +70,7 @@ export function VideoDetailModal({
   onSuccess,
   previewMode = false,
   previewVariant = 3,
+  boardName,
   can,
   onOpenInBoard,
   initialStages,
@@ -1236,6 +1240,7 @@ export function VideoDetailModal({
                       // Prefer the fetched video id (may differ from initial prop during modal open).
                       videoId={video?.id || videoId || ""}
                       videoTitle={video.title}
+                      boardName={boardName}
                       initialAttachments={video.attachments}
                       previewMode={previewMode}
                       onChange={handleVideoUpdated}
@@ -1294,23 +1299,31 @@ export function VideoDetailModal({
       </DialogContent>
 
       {/* Delete Confirmation Dialog */}
-      <Dialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
-        <DialogContent className="sm:max-w-[400px] p-0 gap-0 border-gray-200 rounded-xl shadow-xl">
-          <DialogHeader className="px-5 pt-5 pb-0">
-            <DialogTitle className="text-base font-semibold text-gray-900">Delete card</DialogTitle>
-            <DialogDescription className="text-sm text-gray-500 mt-1">
-              Are you sure you want to delete &apos;{video?.title}&apos;? This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="px-5 py-4 flex justify-end gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setShowDeleteConfirm(false)}
+      <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
+        <AlertDialogContent className="sm:max-w-[400px] p-0 gap-0 border-[#E4E7EB] rounded-2xl shadow-2xl">
+          <div className="flex items-center gap-3 px-5 py-4 border-b border-[#E4E7EB]">
+            <div className="h-9 w-9 rounded-full bg-red-50 flex items-center justify-center shrink-0">
+              <Trash2 className="h-4 w-4 text-red-500" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <AlertDialogTitle className="text-base font-semibold text-gray-900">Delete card</AlertDialogTitle>
+              <AlertDialogDescription className="text-xs text-gray-500 mt-0.5">
+                This action cannot be undone
+              </AlertDialogDescription>
+            </div>
+          </div>
+          <div className="px-5 py-4">
+            <p className="text-sm text-gray-600">
+              Are you sure you want to permanently delete <span className="font-medium text-gray-900">&quot;{video?.title}&quot;</span>?
+            </p>
+          </div>
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2 rounded-b-2xl">
+            <AlertDialogCancel
               disabled={isDeleting}
+              className="border-0 shadow-none"
             >
               Cancel
-            </Button>
+            </AlertDialogCancel>
             <Button
               size="sm"
               className="bg-red-600 text-white hover:bg-red-700 shadow-sm"
@@ -1318,11 +1331,11 @@ export function VideoDetailModal({
               disabled={isDeleting}
             >
               {isDeleting && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              Delete
+              Delete card
             </Button>
           </div>
-        </DialogContent>
-      </Dialog>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Delete Checklist Confirmation */}
       <Dialog open={!!pendingChecklistDelete} onOpenChange={(open) => { if (!open) setPendingChecklistDelete(null); }}>

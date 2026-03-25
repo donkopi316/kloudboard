@@ -91,7 +91,7 @@ const BOARD_COLORS = [
   "#AA00FF", // neon grape
 ];
 
-function boardFallbackColor(id: string): string {
+export function boardFallbackColor(id: string): string {
   let hash = 0;
   for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0;
   return BOARD_COLORS[Math.abs(hash) % BOARD_COLORS.length];
@@ -101,19 +101,21 @@ function boardFallbackColor(id: string): string {
  * Determine if a hex colour is light enough to need dark text.
  * Returns true when text should be dark (#111), false for white text.
  */
-function isLightColor(hex: string): boolean {
+export function isLightColor(hex: string): boolean {
   const c = hex.replace("#", "");
+  if (c.length < 6) return true;
   const r = parseInt(c.substring(0, 2), 16);
   const g = parseInt(c.substring(2, 4), 16);
   const b = parseInt(c.substring(4, 6), 16);
-  // Relative luminance (sRGB)
+  // Relative luminance (sRGB) — threshold 0.5 ensures bright greens/cyans get dark text
   const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance > 0.6;
+  return luminance > 0.5;
 }
 
 export function BoardCard({ board, onSelect, onSettings, members = [], stats }: BoardCardProps) {
   const color = board.color || boardFallbackColor(board.id);
-  const light = isLightColor(color);
+  // When a cover image is set, text is always over a dark overlay
+  const light = board.image_url ? false : isLightColor(color);
   const maxVisible = 3;
   const visibleMembers = members.slice(0, maxVisible);
   const overflowCount = members.length - maxVisible;
@@ -124,10 +126,20 @@ export function BoardCard({ board, onSelect, onSettings, members = [], stats }: 
       tabIndex={0}
       onClick={() => onSelect(board.id)}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(board.id); } }}
-      className="text-left w-full h-full rounded-xl hover:shadow-lg transition-all duration-150 group overflow-hidden cursor-pointer"
+      className="text-left w-full h-[130px] rounded-xl hover:shadow-lg transition-all duration-150 group overflow-hidden cursor-pointer relative"
       style={{ backgroundColor: color }}
     >
-      <div className="flex flex-col h-full px-4 py-3.5">
+      {board.image_url && (
+        <img
+          src={board.image_url}
+          alt=""
+          className="absolute inset-0 w-full h-full object-cover"
+        />
+      )}
+      {board.image_url && (
+        <div className="absolute inset-0 bg-black/40" />
+      )}
+      <div className={`flex flex-col h-full px-4 py-3.5 ${board.image_url ? "relative z-10" : ""}`}>
         {/* Title row */}
         <div className="flex items-center gap-2.5">
           {board.emoji && (

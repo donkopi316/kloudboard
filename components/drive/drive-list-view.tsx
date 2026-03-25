@@ -66,6 +66,7 @@ export function DriveListView({
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const dragLeaveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const triggerRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { toast } = useToast();
 
   return (
@@ -103,8 +104,17 @@ export function DriveListView({
                 dragOverRowId === file.id && file.type === "folder" && "bg-primary/[0.06] ring-1 ring-inset ring-primary/30",
                 draggingRowId === file.id && "opacity-30"
               )}
-              onClick={() => onSelectItem(file.id)}
-              onDoubleClick={() => file.type === "folder" ? onOpenFolder(file) : onPreviewFile(file)}
+              onClick={() => {
+                if (clickTimerRef.current) clearTimeout(clickTimerRef.current);
+                clickTimerRef.current = setTimeout(() => {
+                  onSelectItem(file.id);
+                  clickTimerRef.current = null;
+                }, 200);
+              }}
+              onDoubleClick={() => {
+                if (clickTimerRef.current) { clearTimeout(clickTimerRef.current); clickTimerRef.current = null; }
+                file.type === "folder" ? onOpenFolder(file) : onPreviewFile(file);
+              }}
               onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); triggerRefs.current.get(file.id)?.click(); }}
               draggable
               onDragStart={(e) => {

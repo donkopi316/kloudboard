@@ -11,6 +11,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Brain, PlusCircle, Trash2, Loader2, CheckCircle2, XCircle, Star } from "lucide-react";
+import { MemorySkeleton } from "@/components/skeletons/memory-skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { Database, MemoryType } from "@/lib/types/database.types";
 import { tokenCall } from "@/lib/axios";
@@ -201,11 +202,7 @@ export default function MemoryPage() {
   };
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-[#2563eb]" />
-      </div>
-    );
+    return <MemorySkeleton />;
   }
 
   return (

@@ -15,6 +15,7 @@ import { getCurrentUserId } from "@/lib/utils";
 import { unlockAudioForPlayback } from "@/lib/notifications/notification-helpers";
 import { useProjectsQuery } from "@/hooks/use-projects";
 import { initPerformanceMetrics } from "@/lib/performance-metrics";
+import { Skeleton } from "@/components/ui/skeleton";
 
 // Lazy-load non-critical UI to improve first load; behavior and props unchanged
 const OnboardingModal = dynamic(
@@ -267,8 +268,17 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
           projects={[]}
           currentProjectId=""
         >
-          <div className="flex min-h-[60vh] items-center justify-center">
-            <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+          <div className="flex-1 p-6 space-y-6">
+            <div className="space-y-2">
+              <Skeleton className="h-8 w-40" />
+              <Skeleton className="h-4 w-48" />
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              {[1, 2, 3, 4].map((i) => (
+                <Skeleton key={i} className="h-24 rounded-xl" />
+              ))}
+            </div>
+            <Skeleton className="h-64 rounded-xl" />
           </div>
         </DashboardLayout>
       </PresenceContext.Provider>

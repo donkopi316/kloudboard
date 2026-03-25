@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { ReviewViewer } from "@/components/drive/review-viewer";
 import { GuestAcceptModal } from "@/components/drive/guest-accept-modal";
 import { useAuth } from "@/contexts/auth-context";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { ReviewShareMode } from "@/lib/types/drive.types";
 
 interface SharedReviewClientProps {
@@ -57,8 +58,8 @@ export function SharedReviewClient({
     return (
       <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#e8e8ec]">
         <div className="flex flex-col items-center gap-3">
-          <div className="h-8 w-8 rounded-full border-2 border-gray-300 border-t-gray-900 animate-spin" />
-          <p className="text-sm text-gray-500">Loading review...</p>
+          <Skeleton className="h-8 w-8 rounded-full" />
+          <Skeleton className="h-4 w-32" />
         </div>
       </div>
     );

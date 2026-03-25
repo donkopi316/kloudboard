@@ -51,6 +51,8 @@ export interface PlatformConfig {
   hasRevenue: boolean;
   /** True when revenue is our estimate (e.g. X/Twitter), not provided by the platform. */
   revenueIsEstimated?: boolean;
+  /** Label for the content count (e.g. "Videos", "Posts"). Defaults to "Posts". */
+  contentLabel?: string;
 }
 
 export const PLATFORM_CONFIGS: Record<SocialPlatform, PlatformConfig> = {
@@ -64,6 +66,7 @@ export const PLATFORM_CONFIGS: Record<SocialPlatform, PlatformConfig> = {
     description: 'Connect your YouTube to track views, subscribers, and revenue',
     metrics: ['subscribers', 'views', 'watch_hours', 'videos', 'revenue'],
     hasRevenue: true,
+    contentLabel: 'Videos',
   },
   instagram: {
     id: 'instagram',
@@ -87,6 +90,7 @@ export const PLATFORM_CONFIGS: Record<SocialPlatform, PlatformConfig> = {
     metrics: ['followers', 'views', 'likes', 'videos', 'revenue'],
     hasRevenue: true,
     revenueIsEstimated: true,
+    contentLabel: 'Videos',
   },
   facebook: {
     id: 'facebook',

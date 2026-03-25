@@ -74,14 +74,7 @@ const SaveAsTemplateModal = dynamic(
 
 const BoardDashboard = dynamic(
   () => import("@/components/board/board-dashboard").then((m) => ({ default: m.BoardDashboard })),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="h-full min-h-[400px] flex items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-      </div>
-    ),
-  }
+  { ssr: false, loading: () => <KanbanSkeleton /> }
 );
 
 function BoardPageContent() {

@@ -30,9 +30,10 @@ export function ShareTemplatePopover({
   const [toggling, setToggling] = useState(false);
   const { toast } = useToast();
 
+  const identifier = template.slug || template.id;
   const shareUrl = template.share_url
     ? `${template.share_url}${template.affiliate_code ? `?ref=${template.affiliate_code}` : ""}`
-    : `${typeof window !== "undefined" ? window.location.origin : ""}/t/${template.slug}${template.affiliate_code ? `?ref=${template.affiliate_code}` : ""}`;
+    : `${typeof window !== "undefined" ? window.location.origin : ""}/b/${identifier}${template.affiliate_code ? `?ref=${template.affiliate_code}` : ""}`;
 
   const handleCopy = async () => {
     try {

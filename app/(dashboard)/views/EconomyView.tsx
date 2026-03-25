@@ -8,7 +8,8 @@ import { createClient } from "@/lib/supabase/client";
 import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import type { PermissionKey } from "@/lib/permissions/types";
 import { useEconomyData, PayoutTab } from "@/hooks/use-economy-data";
-import { Loader2, FolderPlus, DollarSign, ChevronRight } from "lucide-react";
+import { FolderPlus, DollarSign, ChevronRight } from "lucide-react";
+import { EconomySkeleton } from "@/components/skeletons/economy-skeleton";
 import { PayoutLineWithDetails } from "@/lib/types/economy.types";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -228,11 +229,8 @@ export default function EconomyPage() {
   if (initialLoading || permissionsLoading) {
     return (
       <PageLayout>
-        <PageContentFullHeight className="flex items-center justify-center">
-          <div className="flex items-center gap-2">
-            <Loader2 className="h-6 w-6 animate-spin text-[#2563eb]" />
-            <span>Loading...</span>
-          </div>
+        <PageContentFullHeight>
+          <EconomySkeleton />
         </PageContentFullHeight>
       </PageLayout>
     );

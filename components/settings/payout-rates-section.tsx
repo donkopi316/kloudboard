@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
 import { Loader2, DollarSign, Calendar, Clock, Pencil } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { getDisplayName, getUserInitials } from "@/lib/utils/user";
 
@@ -215,8 +216,12 @@ export function PayoutRatesSection({ projectId }: PayoutRatesSectionProps) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      <div className="space-y-4 py-6">
+        <Skeleton className="h-6 w-40" />
+        <Skeleton className="h-4 w-64" />
+        {[1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-16 w-full rounded-xl" />
+        ))}
       </div>
     );
   }

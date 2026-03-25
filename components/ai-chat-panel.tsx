@@ -41,7 +41,7 @@ function isBigTask(input: string): boolean {
   return WORKSPACE_KEYWORDS.some((kw) => lower.includes(kw));
 }
 
-export function GlobalAiChatPanel() {
+export function GlobalAiChatPanel({ hideHeader = false }: { hideHeader?: boolean } = {}) {
   const { isOpen, close, selectedContext, clearSelectedContext, editorRef } = useAiPanel();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -185,46 +185,50 @@ export function GlobalAiChatPanel() {
   return (
     <div className="h-full flex flex-col bg-white">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 h-[52px] shrink-0">
-        <div className="flex items-center gap-2.5">
-          <img src="/kloudie.jpeg" alt="Kloudie" className="h-[22px] w-[22px] rounded" />
-          <div>
-            <span className="text-[13px] font-semibold text-gray-900 tracking-[-0.01em]">Kloudie</span>
+      {!hideHeader && (
+        <>
+          <div className="flex items-center justify-between px-4 h-[52px] shrink-0">
+            <div className="flex items-center gap-2.5">
+              <img src="/kloudie.jpeg" alt="Kloudie" className="h-[22px] w-[22px] rounded" />
+              <div>
+                <span className="text-[13px] font-semibold text-gray-900 tracking-[-0.01em]">Kloudie</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-1">
+              {messages.length > 0 && (
+                <button
+                  onClick={handleNewChat}
+                  className="h-7 w-7 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100/80 transition-all"
+                  title="New conversation"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </button>
+              )}
+              <button
+                onClick={close}
+                className="h-7 w-7 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100/80 transition-all"
+                title="Close (⌘J)"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
-        </div>
-        <div className="flex items-center gap-1">
-          {messages.length > 0 && (
-            <button
-              onClick={handleNewChat}
-              className="h-7 w-7 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100/80 transition-all"
-              title="New conversation"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-            </button>
-          )}
-          <button
-            onClick={close}
-            className="h-7 w-7 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100/80 transition-all"
-            title="Close (⌘J)"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
 
-      {/* Separator + workspace link (hidden on /kloudie) */}
-      {pathname !== "/kloudie" && (
-        <div className="px-4 pb-2">
-          <Link
-            href="/kloudie"
-            className="flex items-center gap-1.5 text-[11px] font-medium text-gray-400 hover:text-gray-600 transition-colors"
-          >
-            Need full agent tools? Open workspace
-            <ArrowUpRight className="h-3 w-3" />
-          </Link>
-        </div>
+          {/* Separator + workspace link (hidden on /kloudie) */}
+          {pathname !== "/kloudie" && (
+            <div className="px-4 pb-2">
+              <Link
+                href="/kloudie"
+                className="flex items-center gap-1.5 text-[11px] font-medium text-gray-400 hover:text-gray-600 transition-colors"
+              >
+                Need full agent tools? Open workspace
+                <ArrowUpRight className="h-3 w-3" />
+              </Link>
+            </div>
+          )}
+          <div className="mx-4 h-px bg-gradient-to-r from-transparent via-gray-200 to-transparent" />
+        </>
       )}
-      <div className="mx-4 h-px bg-gradient-to-r from-transparent via-gray-200 to-transparent" />
 
       {/* Selected context block */}
       {selectedContext && selectedContext.text && (
@@ -252,17 +256,17 @@ export function GlobalAiChatPanel() {
       <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
         {messages.length === 0 && (
           <div className="flex flex-col items-center justify-center h-full pb-8">
-            <p className="text-[13px] text-gray-500 mt-1 text-center px-6 leading-relaxed font-medium">
+            <p className="text-[13px] text-gray-900 text-center px-6 leading-relaxed font-semibold">
               {selectedContext?.text
-                ? "Ready to work with your selected text"
-                : "Quick answers while you work"}
+                ? "Ready to work with your selection"
+                : "What can I help you with?"}
             </p>
-            <p className="text-[12px] text-gray-300 mt-1.5 text-center px-8 leading-relaxed">
+            <p className="text-[12px] text-gray-400 mt-1 text-center px-6 leading-relaxed">
               {selectedContext?.text
-                ? "Tell me what to do with this selection"
-                : "Ask questions, get help with text, or brainstorm ideas"}
+                ? "Tell me what to do with this text"
+                : "I can review your work, answer questions, write copy, or help you think through ideas."}
             </p>
-            <div className="mt-4 flex items-center gap-1.5 text-[11px] text-gray-300">
+            <div className="mt-3 flex items-center gap-1.5 text-[11px] text-gray-300">
               <kbd className="inline-flex items-center gap-0.5 rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] text-gray-400">⌘J</kbd>
               <span>to toggle</span>
             </div>
@@ -351,7 +355,7 @@ export function GlobalAiChatPanel() {
             value={input}
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}
-            placeholder={selectedContext?.text ? "What should I do with this text?" : "Message kloudie..."}
+            placeholder={selectedContext?.text ? "What should I do with this text?" : "Ask Kloudie anything..."}
             rows={1}
             className="flex-1 bg-transparent text-sm text-gray-800 placeholder:text-gray-400 resize-none focus:outline-none max-h-[120px] leading-[1.5] py-[10px]"
             disabled={isStreaming}

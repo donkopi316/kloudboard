@@ -13,12 +13,16 @@ export function TemplatePreview({
   cards,
   compact = false,
 }: TemplatePreviewProps) {
-  const sortedStages = [...stages].sort(
-    (a, b) => a.order_index - b.order_index
+  const stagesList = Array.isArray(stages) ? stages : [];
+  const cardsList = Array.isArray(cards) ? cards : [];
+
+  const sortedStages = [...stagesList].sort(
+    (a, b) => (a.order_index ?? 0) - (b.order_index ?? 0)
   );
 
-  const cardsByStage = cards.reduce<Record<string, number>>((acc, card) => {
-    acc[card.stage_name] = (acc[card.stage_name] || 0) + 1;
+  const cardsByStage = cardsList.reduce<Record<string, number>>((acc, card) => {
+    const key = card.stage_name || (card as any).status || "";
+    acc[key] = (acc[key] || 0) + 1;
     return acc;
   }, {});
 

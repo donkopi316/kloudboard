@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { KanbanBoard } from "@/components/videos/kanban-board";
 import { useBoardTemplates } from "@/hooks/use-board-templates";
 import { UseTemplateModal } from "@/components/board-templates/use-template-modal";
-import { AlertTriangle, ArrowLeft, LayoutTemplate, Loader2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, LayoutTemplate } from "lucide-react";
+import { KanbanSkeleton } from "@/components/skeletons/kanban-skeleton";
 import type { BoardTemplatePreview } from "@/lib/types/board-template.types";
 import type { KanbanStage } from "@/lib/types/video.types";
 
@@ -81,8 +82,8 @@ export default function TemplatePreviewPage() {
             </div>
           }
         />
-        <div className="flex-1 flex items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
+        <div className="flex-1 p-6">
+          <KanbanSkeleton />
         </div>
       </PageLayout>
     );

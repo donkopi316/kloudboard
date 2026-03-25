@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useToast } from "@/hooks/use-toast";
-import { apiFetch } from "@/lib/api-client";
+import { apiFetch, getBackendUrl, getAuthHeaders } from "@/lib/api-client";
 import {
   X,
   Image as ImageIcon,
@@ -17,31 +16,25 @@ import {
   File,
   Upload,
   HardDrive,
-  FolderOpen,
-  Folder,
-  ChevronRight,
   Loader2,
 } from "lucide-react";
 import { VideoAttachment } from "@/lib/types/video.types";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { SaveToDriveModal } from "@/components/drive/save-to-drive-modal";
 import { getAttachmentImageUrl, setAttachmentImageUrl } from "@/lib/attachment-image-cache";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { cn } from "@/lib/utils";
 import { MAX_FILE_SIZE_BYTES, isFileTooLarge } from "@/lib/file-upload";
-import { useUploadContextSafe } from "@/contexts/upload-context";
+import dynamic from "next/dynamic";
+
+const ReviewViewer = dynamic(
+  () => import("@/components/drive/review-viewer").then((m) => ({ default: m.ReviewViewer })),
+  { ssr: false }
+);
 
 interface VideoAttachmentsTabProps {
   projectId: string;
   videoId: string;
   videoTitle?: string;
+  boardName?: string;
   initialAttachments?: VideoAttachment[];
   previewMode?: boolean;
   onChange?: () => void;
@@ -158,15 +151,16 @@ function AttachmentCard({
   projectId,
   videoId,
   onDelete,
+  onReview,
   previewMode,
 }: {
   attachment: VideoAttachment;
   projectId: string;
   videoId: string;
   onDelete: () => void;
+  onReview: () => void;
   previewMode?: boolean;
 }) {
-  const router = useRouter();
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [imageSrc, setImageSrc] = useState<string | null>(null);
@@ -265,10 +259,7 @@ function AttachmentCard({
 
   const handleReviewClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    // Files are automatically uploaded to drive's "All Uploads" section
-    // Navigate directly to drive with the file id for review
-    const driveFileId = (attachment as any).drive_file_id || attachment.id;
-    router.push(`/drive?review=${driveFileId}`);
+    onReview();
   };
 
   return (
@@ -338,10 +329,19 @@ function AttachmentCard({
           <p className="text-[12px] font-medium text-gray-800 truncate mb-1" title={fileName}>
             {fileName}
           </p>
-          <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${colorClass}`}>
-            <Icon className="h-2.5 w-2.5" />
-            {label}
-          </span>
+          <div className="flex items-center justify-between">
+            <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${colorClass}`}>
+              <Icon className="h-2.5 w-2.5" />
+              {label}
+            </span>
+            <button
+              onClick={handleReviewClick}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 transition-colors"
+            >
+              <Eye className="h-2.5 w-2.5" />
+              Review
+            </button>
+          </div>
         </div>
       </div>
 
@@ -384,6 +384,7 @@ export function VideoAttachmentsTab({
   projectId,
   videoId,
   videoTitle,
+  boardName,
   initialAttachments,
   previewMode = false,
   onChange,
@@ -394,18 +395,9 @@ export function VideoAttachmentsTab({
   const [showDriveSync, setShowDriveSync] = useState(false);
   const [selectedForSync, setSelectedForSync] = useState<VideoAttachment | null>(null);
   const [driveFolderId, setDriveFolderId] = useState<string | null>(null);
-  const [pendingFile, setPendingFile] = useState<File | null>(null);
-  const [showFolderPicker, setShowFolderPicker] = useState(false);
-  const [selectedFolder, setSelectedFolder] = useState<string | null>(null);
-  const [folders, setFolders] = useState<{ id: string; name: string; parent_id: string | null }[]>([]);
-  const [loadingFolders, setLoadingFolders] = useState(false);
+  const [reviewFile, setReviewFile] = useState<{ id: string; name: string; type: "file"; mime_type?: string; url: string } | null>(null);
+  const folderIdCacheRef = useRef<Record<string, string>>({});
   const { toast } = useToast();
-  const uploadContext = useUploadContextSafe();
-  const pendingDriveUploadRef = useRef<null | {
-    fileName: string;
-    fileSize: number;
-    lastModified: number;
-  }>(null);
 
   useEffect(() => {
     if (!previewMode && !initialAttachments) {
@@ -416,24 +408,57 @@ export function VideoAttachmentsTab({
     }
   }, [projectId, videoId, previewMode, initialAttachments]);
 
-  useEffect(() => {
-    if (!showFolderPicker) return;
-    async function fetchFolders() {
-      setLoadingFolders(true);
-      try {
-        const response = await apiFetch(`/api/projects/${projectId}/drive/folders`);
-        if (response.ok) {
-          const data = await response.json();
-          setFolders(data.folders || []);
+  // Auto-create folder structure: {boardName}/{cardTitle}/ in Drive
+  const ensureAutoFolder = useCallback(async (boardName: string, cardTitle: string): Promise<string | null> => {
+    const cacheKey = `${boardName}/${cardTitle}`;
+    if (folderIdCacheRef.current[cacheKey]) return folderIdCacheRef.current[cacheKey];
+
+    try {
+      // Fetch existing folders
+      const foldersRes = await apiFetch(`/api/projects/${projectId}/drive/folders`);
+      if (!foldersRes.ok) return null;
+      const { folders: allFolders } = await foldersRes.json();
+      const folderList: { id: string; name: string; parent_id: string | null }[] = allFolders || [];
+
+      // Find or create board folder (root level)
+      let boardFolder = folderList.find((f) => f.name === boardName && !f.parent_id);
+      if (!boardFolder) {
+        const authHeaders = await getAuthHeaders();
+        const res = await fetch(`${getBackendUrl()}/api/projects/${projectId}/drive/files`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...authHeaders },
+          body: JSON.stringify({ name: boardName, parentId: null }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          boardFolder = { id: data.id || data.file?.id, name: boardName, parent_id: null };
         }
-      } catch (error) {
-        console.error("Error fetching folders:", error);
-      } finally {
-        setLoadingFolders(false);
       }
+      if (!boardFolder?.id) return null;
+
+      // Find or create card folder (inside board folder)
+      let cardFolder = folderList.find((f) => f.name === cardTitle && f.parent_id === boardFolder!.id);
+      if (!cardFolder) {
+        const authHeaders = await getAuthHeaders();
+        const res = await fetch(`${getBackendUrl()}/api/projects/${projectId}/drive/files`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...authHeaders },
+          body: JSON.stringify({ name: cardTitle, parentId: boardFolder.id }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          cardFolder = { id: data.id || data.file?.id, name: cardTitle, parent_id: boardFolder.id };
+        }
+      }
+      if (!cardFolder?.id) return null;
+
+      folderIdCacheRef.current[cacheKey] = cardFolder.id;
+      return cardFolder.id;
+    } catch (error) {
+      console.error("Failed to ensure auto-folder:", error);
+      return null;
     }
-    fetchFolders();
-  }, [showFolderPicker, projectId]);
+  }, [projectId]);
 
   const fetchAttachments = async () => {
     try {
@@ -465,72 +490,6 @@ export function VideoAttachmentsTab({
     }
   };
 
-  useEffect(() => {
-    if (!uploadContext) return;
-    const handleUploadCompleted = (event: Event) => {
-      const detail = (event as CustomEvent).detail as
-        | undefined
-        | {
-            projectId?: string;
-            videoId?: string;
-            fileName?: string;
-            fileSize?: number;
-            lastModified?: number;
-          };
-
-      if (!detail) return;
-      if (detail.projectId !== projectId) return;
-      if (detail.videoId !== videoId) return;
-      if (!pendingDriveUploadRef.current) return;
-
-      const { fileName, fileSize, lastModified } = pendingDriveUploadRef.current;
-      if (
-        detail.fileName === fileName &&
-        detail.fileSize === fileSize &&
-        detail.lastModified === lastModified
-      ) {
-        pendingDriveUploadRef.current = null;
-        setUploading(false);
-        fetchAttachments();
-        onChange?.();
-        toast({ title: "Success", description: "Attachment uploaded" });
-      }
-    };
-
-    window.addEventListener("fileUploadCompleted", handleUploadCompleted as EventListener);
-    return () => {
-      window.removeEventListener(
-        "fileUploadCompleted",
-        handleUploadCompleted as EventListener,
-      );
-    };
-  }, [fetchAttachments, onChange, projectId, toast, uploadContext, videoId]);
-
-  useEffect(() => {
-    if (!uploadContext) return;
-    if (!pendingDriveUploadRef.current) return;
-
-    const pending = pendingDriveUploadRef.current;
-    const matching = uploadContext.uploads.find((u) => {
-      if (u.videoId !== videoId) return false;
-      return (
-        u.file.name === pending.fileName &&
-        u.file.size === pending.fileSize &&
-        u.file.lastModified === pending.lastModified
-      );
-    });
-
-    if (matching?.status === "error") {
-      pendingDriveUploadRef.current = null;
-      setUploading(false);
-      toast({
-        title: "Error",
-        description: matching.error || "Failed to upload attachment",
-        variant: "destructive",
-      });
-    }
-  }, [toast, uploadContext?.uploads, videoId]);
-
   const handleDelete = async (attachmentId: string) => {
     try {
       const response = await apiFetch(
@@ -561,7 +520,7 @@ export function VideoAttachmentsTab({
     }
   };
 
-  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
@@ -575,55 +534,84 @@ export function VideoAttachmentsTab({
       return;
     }
 
-    setPendingFile(file);
-    setSelectedFolder(null);
-    setShowFolderPicker(true);
     event.target.value = "";
-  };
-
-  const handleConfirmUpload = async () => {
-    if (!pendingFile) return;
 
     try {
       setUploading(true);
 
-      if (!uploadContext) {
-        throw new Error("Upload system not available");
-      }
+      // 1. Upload as card attachment
+      const formData = new FormData();
+      formData.append("file", file);
 
-      pendingDriveUploadRef.current = {
-        fileName: pendingFile.name,
-        fileSize: pendingFile.size,
-        lastModified: pendingFile.lastModified,
-      };
-
-      // Upload directly to Drive via the shared signed-URL pipeline.
-      // `UploadContext` will only mark this upload complete after it creates the
-      // corresponding `video_attachments` row via `/attachments/from-drive`.
-      uploadContext.addUploads(
-        [pendingFile],
-        projectId,
-        selectedFolder ?? null,
-        { videoId },
+      const response = await apiFetch(
+        `/api/projects/${projectId}/videos/${videoId}/attachments`,
+        { method: "POST", body: formData, credentials: "include" },
       );
 
-      toast({
-        title: "Upload started",
-        description: "Attachment is uploading in the background.",
-      });
+      if (!response.ok) {
+        let description = "Failed to upload attachment";
+        try {
+          const contentType = response.headers.get("content-type") ?? "";
+          if (contentType.includes("application/json")) {
+            const data = await response.json();
+            const msg = data?.message ?? data?.error;
+            if (msg && typeof msg === "string") description = msg;
+          }
+        } catch {
+          // ignore
+        }
+        toast({ title: "Error", description, variant: "destructive" });
+        return;
+      }
+
+      const newAttachment = await response.json();
+      setAttachments((prev) => [...prev, newAttachment]);
+      onChange?.();
+
+      // 2. Copy to Drive — auto-create folder structure if board context available
+      let targetFolderId: string | null = null;
+      if (boardName && videoTitle) {
+        targetFolderId = await ensureAutoFolder(boardName, videoTitle);
+      }
+
+      try {
+        await fetch(
+          `/api/projects/${projectId}/drive/copy-from-url`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              sourceUrl: newAttachment.file_url,
+              fileName: file.name,
+              parentId: targetFolderId,
+            }),
+          }
+        );
+      } catch (error) {
+        console.error("Failed to copy attachment to Drive:", error);
+      }
+
+      const folderPath = boardName && videoTitle && targetFolderId
+        ? `Saved to Drive > ${boardName} > ${videoTitle}`
+        : "Saved to Drive > All Uploads";
+      toast({ title: "Uploaded", description: folderPath });
     } catch (error) {
       console.error("Error uploading attachment:", error);
       toast({ title: "Error", description: "Failed to upload attachment", variant: "destructive" });
     } finally {
-      setPendingFile(null);
-      setShowFolderPicker(false);
-      setSelectedFolder(null);
+      setUploading(false);
     }
   };
 
-  // Do not block the UI while attachments are loading.
-  // We render the empty/dropzone state immediately; once the request completes,
-  // this component updates with real attachments (if any).
+  if (loading) {
+    return (
+      <div className="grid grid-cols-3 gap-3">
+        {[1, 2, 3].map((i) => (
+          <div key={i} className="h-36 bg-gray-100 rounded-xl animate-pulse" />
+        ))}
+      </div>
+    );
+  }
 
   return (
     <>
@@ -674,6 +662,13 @@ export function VideoAttachmentsTab({
                 projectId={projectId}
                 videoId={videoId}
                 onDelete={() => handleDelete(attachment.id)}
+                onReview={() => setReviewFile({
+                  id: attachment.id,
+                  name: attachment.name || "file",
+                  type: "file",
+                  mime_type: attachment.file_type,
+                  url: `/api/projects/${projectId}/videos/${videoId}/attachments/${attachment.id}/file`,
+                })}
                 previewMode={previewMode}
               />
             ))}
@@ -697,149 +692,15 @@ export function VideoAttachmentsTab({
         </div>
       )}
 
-      {/* Folder destination picker for new attachments */}
-      <Dialog
-        open={showFolderPicker}
-        onOpenChange={(open) => {
-          if (!open && !uploading) {
-            setPendingFile(null);
-            setShowFolderPicker(false);
-            setSelectedFolder(null);
-          }
-        }}
-      >
-        <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
-          <DialogTitle className="sr-only">Choose destination folder</DialogTitle>
-          <DialogDescription className="sr-only">Select a Drive folder to save the attachment</DialogDescription>
-
-          {/* Header */}
-          <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
-            <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
-              <FolderOpen className="h-4 w-4 text-gray-500" />
-            </div>
-            <div className="flex-1">
-              <h2 className="text-lg font-semibold text-gray-900">Choose destination</h2>
-              <p className="text-sm text-gray-500">
-                {pendingFile ? `Save "${pendingFile.name}" to Drive` : "Select a folder"}
-              </p>
-            </div>
-          </div>
-
-          {/* Content */}
-          <div className="px-5 py-4">
-            {loadingFolders ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
-              </div>
-            ) : (
-              <ScrollArea className="h-[260px]">
-                <div className="space-y-1">
-                  {/* All Uploads (root) */}
-                  <button
-                    onClick={() => setSelectedFolder(null)}
-                    className={cn(
-                      "w-full flex items-center gap-3 py-2.5 px-3 rounded-lg text-left transition-all duration-150",
-                      selectedFolder === null
-                        ? "bg-primary/10 border border-primary"
-                        : "hover:bg-accent border border-transparent"
-                    )}
-                  >
-                    <div className={cn(
-                      "h-9 w-9 rounded-lg flex items-center justify-center",
-                      selectedFolder === null ? "bg-primary/20" : "bg-gray-100"
-                    )}>
-                      <Upload size={18} className={cn(
-                        selectedFolder === null ? "text-primary" : "text-gray-400"
-                      )} />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <span className={cn(
-                        "text-sm block font-medium",
-                        selectedFolder === null ? "text-primary" : "text-gray-900"
-                      )}>
-                        All Uploads
-                      </span>
-                      <span className="text-xs text-gray-500">Root level (no folder)</span>
-                    </div>
-                    {selectedFolder === null && (
-                      <ChevronRight size={16} className="text-primary" />
-                    )}
-                  </button>
-
-                  {/* Folder list */}
-                  {folders.map((folder) => (
-                    <button
-                      key={folder.id}
-                      onClick={() => setSelectedFolder(folder.id)}
-                      className={cn(
-                        "w-full flex items-center gap-3 py-2.5 px-3 rounded-lg text-left transition-all duration-150",
-                        selectedFolder === folder.id
-                          ? "bg-primary/10 border border-primary"
-                          : "hover:bg-accent border border-transparent"
-                      )}
-                    >
-                      <div className={cn(
-                        "h-9 w-9 rounded-lg flex items-center justify-center",
-                        selectedFolder === folder.id ? "bg-primary/20" : "bg-gray-100"
-                      )}>
-                        <Folder size={18} className={cn(
-                          selectedFolder === folder.id ? "text-primary" : "text-gray-400"
-                        )} fill="currentColor" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <span className={cn(
-                          "text-sm block truncate",
-                          selectedFolder === folder.id ? "text-primary font-medium" : "text-gray-900"
-                        )}>
-                          {folder.name}
-                        </span>
-                      </div>
-                      {selectedFolder === folder.id && (
-                        <ChevronRight size={16} className="text-primary" />
-                      )}
-                    </button>
-                  ))}
-
-                  {folders.length === 0 && (
-                    <div className="py-8 text-center">
-                      <Folder className="h-10 w-10 mx-auto text-gray-300 mb-2" />
-                      <p className="text-sm text-gray-500">No folders yet</p>
-                      <p className="text-xs text-gray-400 mt-1">File will be uploaded to All Uploads</p>
-                    </div>
-                  )}
-                </div>
-              </ScrollArea>
-            )}
-          </div>
-
-          {/* Footer */}
-          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setPendingFile(null);
-                setShowFolderPicker(false);
-                setSelectedFolder(null);
-              }}
-              disabled={uploading}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              className="bg-gray-900 text-white hover:bg-gray-800"
-              disabled={uploading}
-              onClick={handleConfirmUpload}
-            >
-              {uploading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Upload here
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      {/* Review Viewer Overlay */}
+      {reviewFile && (
+        <ReviewViewer
+          file={reviewFile}
+          projectId={projectId}
+          onClose={() => setReviewFile(null)}
+          videoContext={{ videoId, videoTitle: videoTitle || "" }}
+        />
+      )}
 
       {/* Save to Drive Modal for syncing all attachments */}
       {showDriveSync && selectedForSync && (

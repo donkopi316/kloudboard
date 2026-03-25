@@ -1,7 +1,8 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 import { useEffect, useState, useMemo, useCallback } from "react";
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,20 +24,31 @@ import {
   History,
   Clock,
   ChevronDown,
+  ChevronRight,
   Search,
   Wallet,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import Link from "next/link";
 import { format, startOfMonth, endOfMonth, subMonths, subDays, startOfQuarter, startOfYear } from "date-fns";
+import { exportItemsToCSV } from "@/lib/economy/export-csv";
+import { generateReceiptPDF } from "@/lib/economy/generate-receipt-pdf";
+import { generateIndividualReceipts, generateIndividualReceiptsNoZip } from "@/lib/economy/generate-receipts-zip";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+} from "recharts";
 import { useToast } from "@/hooks/use-toast";
 import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
 import { useAuth } from "@/contexts/auth-context";
-import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
-import { useProjectContext } from "@/contexts/project-context";
+import { useProjectPermissions } from "@/hooks/use-project-permissions";
 import { useMultiSelect } from "@/hooks/use-multi-select";
 import { SelectionToolbar } from "@/components/economy/selection-toolbar";
-import type { PayoutFormData } from "@/components/economy/add-payout-modal";
+import { AddPayoutModal, type PayoutFormData } from "@/components/economy/add-payout-modal";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -44,10 +56,12 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import { PayMethodModal } from "@/components/economy/pay-method-modal";
 import { computeWalletSummary } from "@/lib/mock-data/wallet";
 import type { WalletTransaction } from "@/lib/types/wallet.types";
-import type { AddFundsFormData } from "@/components/economy/add-funds-modal";
-import type { WithdrawFormData } from "@/components/economy/withdraw-modal";
+import { AddFundsModal, type AddFundsFormData } from "@/components/economy/add-funds-modal";
+import { WithdrawModal, type WithdrawFormData } from "@/components/economy/withdraw-modal";
+import { LinkAppAchModal } from "@/components/economy/link-app-ach-modal";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -71,32 +85,6 @@ import {
 } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import type { DateRange } from "react-day-picker";
-
-// Lazy-load heavy components
-const PayoutsChart = dynamic(
-  () => import("@/components/economy/payouts-chart").then((m) => m.PayoutsChart),
-  { ssr: false, loading: () => <div className="h-full w-full animate-pulse bg-gray-100 rounded-lg" /> },
-);
-const AddPayoutModal = dynamic(
-  () => import("@/components/economy/add-payout-modal").then((m) => m.AddPayoutModal),
-  { ssr: false },
-);
-const PayMethodModal = dynamic(
-  () => import("@/components/economy/pay-method-modal").then((m) => m.PayMethodModal),
-  { ssr: false },
-);
-const AddFundsModal = dynamic(
-  () => import("@/components/economy/add-funds-modal").then((m) => m.AddFundsModal),
-  { ssr: false },
-);
-const WithdrawModal = dynamic(
-  () => import("@/components/economy/withdraw-modal").then((m) => m.WithdrawModal),
-  { ssr: false },
-);
-
-const loadExportCSV = () => import("@/lib/economy/export-csv");
-const loadReceiptPDF = () => import("@/lib/economy/generate-receipt-pdf");
-const loadReceiptsZip = () => import("@/lib/economy/generate-receipts-zip");
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -162,9 +150,9 @@ function StatusBadge({ status }: { status: PayoutStatus }) {
   }
   if (status === "pending_payout") {
     return (
-      <span className="h-6 px-2.5 rounded-full bg-amber-50 border border-amber-100 text-[11px] font-medium text-amber-800 flex items-center gap-1.5">
-        <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-        Pending
+      <span className="h-6 px-2.5 rounded-full bg-violet-50 border border-violet-100 text-[11px] font-medium text-violet-700 flex items-center gap-1.5">
+        <span className="h-1.5 w-1.5 rounded-full bg-violet-400" />
+        Processing
       </span>
     );
   }
@@ -187,8 +175,8 @@ export default function PayoutsPage() {
   const router = useRouter();
   const { toast } = useToast();
   const { user: authUser } = useAuth();
-  const { projectId: currentProjectId } = useProjectContext();
-  const { can } = useProjectPermissionsContext();
+  const [currentProjectId, setCurrentProjectId] = useState<string>("");
+  const { can } = useProjectPermissions(currentProjectId || null);
   const canAddPayout = can("economy_add_payout");
   const [payouts, setPayouts] = useState<PayoutEntry[]>([]);
   const [bonusModalOpen, setBonusModalOpen] = useState(false);
@@ -207,6 +195,8 @@ export default function PayoutsPage() {
   const [selectedPerson, setSelectedPerson] = useState<string | null>(null);
   const [payMethodTarget, setPayMethodTarget] = useState<{ id: string; name: string; amount: number } | null>(null);
   const [addFundsOpen, setAddFundsOpen] = useState(false);
+  const [addFundsFromPay, setAddFundsFromPay] = useState<{ id: string; name: string; amount: number } | null>(null);
+  const [linkAppAchOpen, setLinkAppAchOpen] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [walletBalance, setWalletBalance] = useState(0);
   const [walletTransactions, setWalletTransactions] = useState<WalletTransaction[]>([]);
@@ -286,6 +276,15 @@ export default function PayoutsPage() {
 
   useEffect(() => {
     if (!authUser) router.push("/login");
+    const savedProjectId = localStorage.getItem("selectedProjectId");
+    if (savedProjectId) setCurrentProjectId(savedProjectId);
+
+    const handleProjectChange = (event: Event) => {
+      const customEvent = event as CustomEvent<string>;
+      setCurrentProjectId(customEvent.detail);
+    };
+    window.addEventListener("projectChange", handleProjectChange);
+    return () => window.removeEventListener("projectChange", handleProjectChange);
   }, [authUser, router]);
 
   // ─── Unique members for filter ─────────────────────────────────────────────
@@ -470,22 +469,15 @@ export default function PayoutsPage() {
     setPayMethodTarget({ id, name, amount });
   };
 
-  const handleFundingPendingMock = useCallback(async () => {
-    if (!payMethodTarget) return;
-    setPayouts((prev) =>
-      prev.map((p) => (p.id === payMethodTarget.id ? { ...p, status: "pending_payout" } : p)),
-    );
-  }, [payMethodTarget]);
-
   const handlePayViaWallet = () => {
     if (!payMethodTarget) return;
-    updateStatus(payMethodTarget.id, "paid", `Paid ${payMethodTarget.name}`);
+    updateStatus(payMethodTarget.id, "pending_payout", `Payment processing for ${payMethodTarget.name} via Wallet`);
     setPayMethodTarget(null);
   };
 
-  const handlePayViaCardDirect = (_paymentIntentId: string) => {
+  const handlePayViaStripe = () => {
     if (!payMethodTarget) return;
-    updateStatus(payMethodTarget.id, "paid", `Paid ${payMethodTarget.name}`);
+    updateStatus(payMethodTarget.id, "pending_payout", `Payment processing for ${payMethodTarget.name} via Stripe`);
     setPayMethodTarget(null);
   };
 
@@ -614,7 +606,7 @@ export default function PayoutsPage() {
 
   // ─── Smart CSV export: selected rows or all visible ──────────────────────
 
-  const handleExportCSV = useCallback(async () => {
+  const handleExportCSV = useCallback(() => {
     const source = selectedCount > 0 ? selectedItems : currentPayouts;
     const items = source.map((p) => ({
       id: p.id,
@@ -623,7 +615,6 @@ export default function PayoutsPage() {
       date: p.created_at,
       category_name: p.video_title,
     }));
-    const { exportItemsToCSV } = await loadExportCSV();
     exportItemsToCSV(items, "payout");
   }, [selectedItems, selectedCount, currentPayouts]);
 
@@ -644,18 +635,15 @@ export default function PayoutsPage() {
     }));
   }, [paidSelectedItems]);
 
-  const handleGenerateReceipt = useCallback(async () => {
-    const { generateReceiptPDF } = await loadReceiptPDF();
+  const handleGenerateReceipt = useCallback(() => {
     generateReceiptPDF({ title: "Payout Receipt", items: getSelectedReceiptItems() });
   }, [getSelectedReceiptItems]);
 
-  const handleGenerateIndividualReceipts = useCallback(async () => {
-    const { generateIndividualReceipts } = await loadReceiptsZip();
+  const handleGenerateIndividualReceipts = useCallback(() => {
     generateIndividualReceipts({ title: "Payout Invoice", items: getSelectedReceiptItems() });
   }, [getSelectedReceiptItems]);
 
-  const handleGenerateIndividualReceiptsNoZip = useCallback(async () => {
-    const { generateIndividualReceiptsNoZip } = await loadReceiptsZip();
+  const handleGenerateIndividualReceiptsNoZip = useCallback(() => {
     generateIndividualReceiptsNoZip({ title: "Payout Invoice", items: getSelectedReceiptItems() });
   }, [getSelectedReceiptItems]);
 
@@ -715,7 +703,7 @@ export default function PayoutsPage() {
   const allStatuses: { value: PayoutStatus; label: string }[] = [
     { value: "pending_approval", label: "Pending" },
     { value: "approved_unpaid", label: "Ready" },
-    { value: "pending_payout", label: "Pending" },
+    { value: "pending_payout", label: "Processing" },
     { value: "paid", label: "Paid" },
     { value: "denied", label: "Denied" },
   ];
@@ -833,6 +821,17 @@ export default function PayoutsPage() {
                     </div>
                   </div>
                 )}
+
+                {/* View all link */}
+                <div className="border-t border-[#E4E7EB] px-3 py-2">
+                  <Link
+                    href="/economy/wallet"
+                    className="flex items-center justify-center gap-1.5 text-[12px] font-medium text-gray-500 hover:text-gray-900 transition-colors rounded-lg py-1.5 hover:bg-gray-50"
+                  >
+                    View all transactions
+                    <ChevronRight className="h-3 w-3" />
+                  </Link>
+                </div>
               </PopoverContent>
             </Popover>
             {canAddPayout && (
@@ -876,7 +875,40 @@ export default function PayoutsPage() {
                 </div>
               </div>
               <div className="flex-1 min-h-0">
-                <PayoutsChart chartData={chartData} />
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartData} barCategoryGap="20%">
+                    <XAxis
+                      dataKey="month"
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 10, fill: "#9CA3AF" }}
+                      dy={8}
+                    />
+                    <YAxis
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 10, fill: "#9CA3AF" }}
+                      tickFormatter={(v: number) => `$${v}`}
+                      width={45}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "#fff",
+                        border: "1px solid #E4E7EB",
+                        borderRadius: 12,
+                        fontSize: 12,
+                        boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
+                      }}
+                      formatter={(value: number | undefined, name?: string) => [
+                        formatCurrency(value ?? 0),
+                        name === "paid" ? "Paid" : "Pending",
+                      ]}
+                      cursor={{ fill: "rgba(0,0,0,0.03)" }}
+                    />
+                    <Bar dataKey="paid" stackId="a" fill="#3B82F6" radius={[0, 0, 0, 0]} />
+                    <Bar dataKey="pending" stackId="a" fill="#E5E7EB" radius={[3, 3, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
             </div>
 
@@ -1367,16 +1399,34 @@ export default function PayoutsPage() {
           payoutName={payMethodTarget?.name || ""}
           payoutAmount={payMethodTarget?.amount || 0}
           walletBalance={walletBalance}
-          onFundingPending={handleFundingPendingMock}
           onSelectWallet={handlePayViaWallet}
-          onSelectCardDirect={handlePayViaCardDirect}
+          onSelectCardDirect={async (paymentIntentId: string) => {
+            if (!payMethodTarget) return;
+            updateStatus(payMethodTarget.id, "pending_payout", `Payment processing for ${payMethodTarget.name} via Card`);
+            setPayMethodTarget(null);
+          }}
+          onRefreshBalance={async () => {}}
+          onLinkBankAccount={() => {
+            setPayMethodTarget(null);
+            setLinkAppAchOpen(true);
+          }}
+        />
+
+        <LinkAppAchModal
+          isOpen={linkAppAchOpen}
+          onClose={() => setLinkAppAchOpen(false)}
         />
 
         {/* Wallet Modals */}
         <AddFundsModal
           isOpen={addFundsOpen}
-          onClose={() => setAddFundsOpen(false)}
+          onClose={() => { setAddFundsOpen(false); setAddFundsFromPay(null); }}
           onSubmit={handleAddFunds}
+          onBack={addFundsFromPay ? () => {
+            setAddFundsOpen(false);
+            setPayMethodTarget(addFundsFromPay);
+            setAddFundsFromPay(null);
+          } : undefined}
         />
         <WithdrawModal
           isOpen={withdrawOpen}
