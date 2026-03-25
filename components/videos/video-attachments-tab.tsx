@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, type MutableRefObject } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch, getBackendUrl, getAuthHeaders } from "@/lib/api-client";
 import {
@@ -38,6 +38,283 @@ interface VideoAttachmentsTabProps {
   initialAttachments?: VideoAttachment[];
   previewMode?: boolean;
   onChange?: () => void;
+}
+
+function formatUploadBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB"] as const;
+  let n = bytes;
+  let u = 0;
+  while (n >= 1024 && u < units.length - 1) {
+    n /= 1024;
+    u++;
+  }
+  const decimals = u === 0 ? 0 : n < 100 ? 1 : 0;
+  return `${n.toFixed(decimals)} ${units[u]}`;
+}
+
+/** Short label for UI (extension kept; middle ellipsis). Full name via `title` on the element. */
+function truncateFileNameForDisplay(fileName: string, maxChars: number): string {
+  const n = fileName.trim();
+  if (!n || n.length <= maxChars) return n;
+  const lastDot = n.lastIndexOf(".");
+  const ext = lastDot > 0 ? n.slice(lastDot) : "";
+  const base = lastDot > 0 ? n.slice(0, lastDot) : n;
+  const reserve = ext.length + 1;
+  if (maxChars <= reserve + 6) {
+    return `${n.slice(0, Math.max(1, maxChars - 1))}…`;
+  }
+  const midBudget = maxChars - reserve - 1;
+  const headChars = Math.max(4, Math.ceil(midBudget * 0.58));
+  const tailChars = midBudget - headChars - 1;
+  if (tailChars < 4) {
+    return `${n.slice(0, maxChars - 1)}…`;
+  }
+  return `${base.slice(0, headChars)}…${base.slice(-tailChars)}${ext}`;
+}
+
+interface ActiveAttachmentUpload {
+  fileName: string;
+  total: number;
+  loaded: number;
+}
+
+async function uploadAttachmentWithAuthRetry(
+  url: string,
+  file: File,
+  authHeaders: Record<string, string>,
+  onProgress: (loaded: number, total: number) => void,
+  xhrRef: MutableRefObject<XMLHttpRequest | null>,
+): Promise<{ ok: boolean; status: number; bodyText: string }> {
+  const buildForm = () => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return fd;
+  };
+
+  const applyAuth = (xhr: XMLHttpRequest, headers: Record<string, string>) => {
+    for (const [k, v] of Object.entries(headers)) {
+      if (k.toLowerCase() === "content-type") continue;
+      xhr.setRequestHeader(k, v);
+    }
+  };
+
+  const runOnce = (headers: Record<string, string>) =>
+    new Promise<{ ok: boolean; status: number; bodyText: string }>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhrRef.current = xhr;
+      xhr.open("POST", url);
+      xhr.withCredentials = true;
+      applyAuth(xhr, headers);
+      xhr.upload.onprogress = (e) => {
+        const total = e.lengthComputable && e.total > 0 ? e.total : file.size;
+        onProgress(e.loaded, total > 0 ? total : file.size);
+      };
+      // Last progress event sometimes omits exactly 100%; this fires when the body is fully sent,
+      // before the HTTP response arrives (the gap where the UI used to look "stuck" on Uploading...).
+      xhr.upload.onload = () => {
+        const t = file.size > 0 ? file.size : 1;
+        onProgress(t, t);
+      };
+      xhr.onload = () => {
+        xhrRef.current = null;
+        resolve({
+          ok: xhr.status >= 200 && xhr.status < 300,
+          status: xhr.status,
+          bodyText: xhr.responseText,
+        });
+      };
+      xhr.onerror = () => {
+        xhrRef.current = null;
+        reject(new Error("Network error"));
+      };
+      xhr.onabort = () => {
+        xhrRef.current = null;
+        reject(new DOMException("Aborted", "AbortError"));
+      };
+      xhr.send(buildForm());
+    });
+
+  const headers = { ...authHeaders };
+  let result = await runOnce(headers);
+  if (result.status === 401) {
+    try {
+      const { createClient } = await import("@/lib/supabase/client");
+      const { setAccessToken } = await import("@/lib/utils/token");
+      const supabase = createClient();
+      const { data: refreshData } = await supabase.auth.refreshSession();
+      const session =
+        refreshData?.session ?? (await supabase.auth.getSession()).data?.session;
+      if (session?.access_token) {
+        setAccessToken(session.access_token);
+        const h2 = await getAuthHeaders();
+        result = await runOnce({ ...h2 });
+      }
+    } catch {
+      // keep first 401 result
+    }
+  }
+  return result;
+}
+
+const UPLOAD_PROGRESS_BLUE = "#2176FF";
+
+function isBytesFullySent(loaded: number, total: number): boolean {
+  if (total <= 0) return false;
+  return loaded >= total - 0.5;
+}
+
+function AttachmentUploadProgressRowIcon({ fileName }: { fileName: string }) {
+  if (isVideoFileName(fileName)) {
+    return <FileVideo className="h-5 w-5 text-gray-400" />;
+  }
+  if (isImageFileName(fileName)) {
+    return <FileImage className="h-5 w-5 text-gray-400" />;
+  }
+  return <File className="h-5 w-5 text-gray-400" />;
+}
+
+function AttachmentUploadProgressCard({
+  active,
+  onCancel,
+  onDismiss,
+}: {
+  active: ActiveAttachmentUpload;
+  onCancel: () => void;
+  onDismiss: () => void;
+}) {
+  const { fileName, total, loaded } = active;
+  const sizeTotal = total > 0 ? total : 1;
+  const pct = Math.min(100, (loaded / sizeTotal) * 100);
+  const remaining = Math.max(0, sizeTotal - loaded);
+  const awaitingServer = isBytesFullySent(loaded, sizeTotal);
+  const title = awaitingServer ? "Finishing upload" : "Uploading 1 item";
+  const subtitle = awaitingServer
+    ? "All data sent — confirming on server…"
+    : `${formatUploadBytes(loaded)} of ${formatUploadBytes(sizeTotal)} — ${formatUploadBytes(remaining)} left`;
+  const rowStatus = awaitingServer ? "Finishing…" : "Uploading…";
+
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white shadow-md overflow-hidden mb-3">
+      <div className="px-4 pt-3 pb-3 border-b border-gray-100">
+        <div className="flex items-start justify-between gap-3 mb-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-[14px] font-semibold text-gray-800 leading-snug">{title}</p>
+            <p className="text-[12px] text-gray-500 mt-0.5 leading-snug">{subtitle}</p>
+          </div>
+          <div className="flex items-center gap-1 shrink-0 pt-0.5">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="text-[12px] font-medium text-[#2176FF] hover:opacity-90 px-1.5 py-0.5"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={onDismiss}
+              className="p-1.5 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100"
+              aria-label="Close and cancel upload"
+            >
+              <X className="h-4 w-4" strokeWidth={2} />
+            </button>
+          </div>
+        </div>
+        <div
+          className="h-2.5 w-full rounded-md bg-gray-100 overflow-hidden"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(pct)}
+          aria-label={awaitingServer ? "Waiting for server response" : "Upload progress"}
+        >
+          <div
+            className={`h-full rounded-md ${awaitingServer ? "animate-pulse" : ""}`}
+            style={{
+              width: `${pct}%`,
+              backgroundColor: UPLOAD_PROGRESS_BLUE,
+              transition: "none",
+            }}
+          />
+        </div>
+      </div>
+      <div className="px-4 py-3 flex items-center gap-3">
+        <div className="h-10 w-10 rounded-lg bg-gray-100 flex items-center justify-center shrink-0">
+          <AttachmentUploadProgressRowIcon fileName={fileName} />
+        </div>
+        <div className="min-w-0 flex-1 overflow-hidden">
+          <p
+            className="text-[13px] font-medium text-gray-800 truncate"
+            title={fileName}
+          >
+            {truncateFileNameForDisplay(fileName, 56)}
+          </p>
+          <p className="text-[12px] text-gray-500">{rowStatus}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Compact progress in the grid add-file cell (avoids a second card above the grid). */
+function AttachmentUploadProgressInline({
+  active,
+  onCancel,
+  onDismiss,
+}: {
+  active: ActiveAttachmentUpload;
+  onCancel: () => void;
+  onDismiss: () => void;
+}) {
+  const { fileName, total, loaded } = active;
+  const sizeTotal = total > 0 ? total : 1;
+  const pct = Math.min(100, (loaded / sizeTotal) * 100);
+  const remaining = Math.max(0, sizeTotal - loaded);
+  const awaitingServer = isBytesFullySent(loaded, sizeTotal);
+  const byteLine = awaitingServer
+    ? "All data sent — confirming on server…"
+    : `${formatUploadBytes(loaded)} of ${formatUploadBytes(sizeTotal)} — ${formatUploadBytes(remaining)} left`;
+
+  return (
+    <div className="h-full min-h-[156px] w-full rounded-xl border-2 border-dashed border-[#2176FF]/40 bg-blue-50/50 p-3 flex flex-col justify-between gap-2">
+      <div className="flex items-start justify-between gap-2 min-h-0 w-full min-w-0">
+        <p
+          className="text-[12px] font-semibold text-gray-800 truncate min-w-0 flex-1 pr-1"
+          title={fileName}
+        >
+          {truncateFileNameForDisplay(fileName, 36)}
+        </p>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="text-[11px] font-medium text-[#2176FF] hover:opacity-90 px-1"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="p-1 rounded-md text-gray-400 hover:text-gray-600 hover:bg-white/80"
+            aria-label="Close and cancel upload"
+          >
+            <X className="h-4 w-4" strokeWidth={2} />
+          </button>
+        </div>
+      </div>
+      <div className="h-2 w-full rounded-md bg-gray-100 overflow-hidden shrink-0">
+        <div
+          className={`h-full rounded-md ${awaitingServer ? "animate-pulse" : ""}`}
+          style={{
+            width: `${pct}%`,
+            backgroundColor: UPLOAD_PROGRESS_BLUE,
+            transition: "none",
+          }}
+        />
+      </div>
+      <p className="text-[10px] text-gray-500 leading-tight shrink-0">{byteLine}</p>
+    </div>
+  );
 }
 
 function getFileExtension(url: string): string {
@@ -357,7 +634,9 @@ function AttachmentCard({
               Delete attachment?
             </h3>
             <p className="text-[13px] text-gray-500 mb-4">
-              Are you sure you want to delete "{fileName}"? This action cannot be undone.
+              Are you sure you want to delete{' '}
+              <span className="font-medium text-gray-700">{fileName}</span>? This action cannot be
+              undone.
             </p>
             <div className="flex gap-2 justify-end">
               <button
@@ -391,7 +670,10 @@ export function VideoAttachmentsTab({
 }: VideoAttachmentsTabProps) {
   const [attachments, setAttachments] = useState<VideoAttachment[]>(initialAttachments || []);
   const [loading, setLoading] = useState(!initialAttachments && !previewMode);
-  const [uploading, setUploading] = useState(false);
+  const [activeUpload, setActiveUpload] = useState<ActiveAttachmentUpload | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const uploadXhrRef = useRef<XMLHttpRequest | null>(null);
+  const uploading = activeUpload !== null;
   const [showDriveSync, setShowDriveSync] = useState(false);
   const [selectedForSync, setSelectedForSync] = useState<VideoAttachment | null>(null);
   const [driveFolderId, setDriveFolderId] = useState<string | null>(null);
@@ -520,88 +802,150 @@ export function VideoAttachmentsTab({
     }
   };
 
-  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
+  const processFileUpload = useCallback(
+    async (file: File) => {
+      if (previewMode) return;
 
-    if (isFileTooLarge(file, MAX_FILE_SIZE_BYTES)) {
-      toast({
-        title: "File too large",
-        description: `Maximum file size is ${Math.floor(MAX_FILE_SIZE_BYTES / (1024 * 1024))}MB`,
-        variant: "destructive",
-      });
-      event.target.value = "";
-      return;
-    }
-
-    event.target.value = "";
-
-    try {
-      setUploading(true);
-
-      // 1. Upload as card attachment
-      const formData = new FormData();
-      formData.append("file", file);
-
-      const response = await apiFetch(
-        `/api/projects/${projectId}/videos/${videoId}/attachments`,
-        { method: "POST", body: formData, credentials: "include" },
-      );
-
-      if (!response.ok) {
-        let description = "Failed to upload attachment";
-        try {
-          const contentType = response.headers.get("content-type") ?? "";
-          if (contentType.includes("application/json")) {
-            const data = await response.json();
-            const msg = data?.message ?? data?.error;
-            if (msg && typeof msg === "string") description = msg;
-          }
-        } catch {
-          // ignore
-        }
-        toast({ title: "Error", description, variant: "destructive" });
+      if (isFileTooLarge(file, MAX_FILE_SIZE_BYTES)) {
+        toast({
+          title: "File too large",
+          description: `Maximum file size is ${Math.floor(MAX_FILE_SIZE_BYTES / (1024 * 1024))}MB`,
+          variant: "destructive",
+        });
         return;
       }
 
-      const newAttachment = await response.json();
-      setAttachments((prev) => [...prev, newAttachment]);
-      onChange?.();
-
-      // 2. Copy to Drive — auto-create folder structure if board context available
-      let targetFolderId: string | null = null;
-      if (boardName && videoTitle) {
-        targetFolderId = await ensureAutoFolder(boardName, videoTitle);
+      if (uploadXhrRef.current) {
+        toast({
+          title: "Please wait",
+          description: "An upload is already in progress.",
+        });
+        return;
       }
+
+      const url = `${getBackendUrl()}/api/projects/${projectId}/videos/${videoId}/attachments`;
+      setActiveUpload({
+        fileName: file.name,
+        total: Math.max(file.size, 1),
+        loaded: 0,
+      });
 
       try {
-        await fetch(
-          `/api/projects/${projectId}/drive/copy-from-url`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              sourceUrl: newAttachment.file_url,
-              fileName: file.name,
-              parentId: targetFolderId,
-            }),
-          }
+        const authHeaders = await getAuthHeaders();
+        const result = await uploadAttachmentWithAuthRetry(
+          url,
+          file,
+          authHeaders,
+          (loaded, total) => {
+            setActiveUpload((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    loaded,
+                    total: total > 0 ? total : prev.total,
+                  }
+                : null,
+            );
+          },
+          uploadXhrRef,
         );
-      } catch (error) {
-        console.error("Failed to copy attachment to Drive:", error);
-      }
 
-      const folderPath = boardName && videoTitle && targetFolderId
-        ? `Saved to Drive > ${boardName} > ${videoTitle}`
-        : "Saved to Drive > All Uploads";
-      toast({ title: "Uploaded", description: folderPath });
-    } catch (error) {
-      console.error("Error uploading attachment:", error);
-      toast({ title: "Error", description: "Failed to upload attachment", variant: "destructive" });
-    } finally {
-      setUploading(false);
-    }
+        if (!result.ok) {
+          let description = "Failed to upload attachment";
+          try {
+            const data = JSON.parse(result.bodyText);
+            const msg = data?.message ?? data?.error;
+            if (msg && typeof msg === "string") description = msg;
+          } catch {
+            // ignore
+          }
+          toast({ title: "Error", description, variant: "destructive" });
+          setActiveUpload(null);
+          return;
+        }
+
+        let newAttachment: VideoAttachment;
+        try {
+          newAttachment = JSON.parse(result.bodyText) as VideoAttachment;
+        } catch {
+          toast({
+            title: "Error",
+            description: "Invalid response from server",
+            variant: "destructive",
+          });
+          setActiveUpload(null);
+          return;
+        }
+
+        setAttachments((prev) => [...prev, newAttachment]);
+        onChange?.();
+
+        // Clear progress as soon as the server accepts the file (matches activity / card list).
+        // Drive copy runs in the background so we do not show a second "Finishing" state.
+        setActiveUpload(null);
+
+        const copyFileName = file.name;
+        const copySourceUrl = newAttachment.file_url;
+        void (async () => {
+          let targetFolderId: string | null = null;
+          if (boardName && videoTitle) {
+            targetFolderId = await ensureAutoFolder(boardName, videoTitle);
+          }
+          try {
+            await fetch(`/api/projects/${projectId}/drive/copy-from-url`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                sourceUrl: copySourceUrl,
+                fileName: copyFileName,
+                parentId: targetFolderId,
+              }),
+            });
+          } catch (error) {
+            console.error("Failed to copy attachment to Drive:", error);
+          }
+          const folderPath =
+            boardName && videoTitle && targetFolderId
+              ? `Saved to Drive > ${boardName} > ${videoTitle}`
+              : "Saved to Drive > All Uploads";
+          toast({ title: "Uploaded", description: folderPath });
+        })();
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          setActiveUpload(null);
+          return;
+        }
+        console.error("Error uploading attachment:", error);
+        toast({
+          title: "Error",
+          description: "Failed to upload attachment",
+          variant: "destructive",
+        });
+        setActiveUpload(null);
+      }
+    },
+    [
+      previewMode,
+      toast,
+      projectId,
+      videoId,
+      boardName,
+      videoTitle,
+      onChange,
+      ensureAutoFolder,
+    ],
+  );
+
+  const handleFileInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) void processFileUpload(file);
   };
+
+  const abortActiveUpload = useCallback(() => {
+    uploadXhrRef.current?.abort();
+    setActiveUpload(null);
+  }, []);
 
   if (loading) {
     return (
@@ -619,7 +963,7 @@ export function VideoAttachmentsTab({
         id="attachment-upload"
         type="file"
         className="hidden"
-        onChange={handleFileUpload}
+        onChange={handleFileInputChange}
         accept="image/*,video/*,.pdf,.doc,.docx,.txt,.zip,.rar"
       />
 
@@ -633,21 +977,59 @@ export function VideoAttachmentsTab({
 
       {attachments.length === 0 ? (
         !previewMode ? (
-          <button
-            disabled={uploading}
-            onClick={() => document.getElementById("attachment-upload")?.click()}
-            className="w-full py-8 border-2 border-dashed border-gray-200 rounded-xl hover:border-gray-300 hover:bg-gray-50 transition-all flex flex-col items-center gap-2 group"
-          >
-            <div className="h-10 w-10 rounded-full bg-gray-100 group-hover:bg-gray-200 flex items-center justify-center transition-colors">
-              <Upload className="h-5 w-5 text-gray-400" />
+          uploading && activeUpload ? (
+            <AttachmentUploadProgressCard
+              active={activeUpload}
+              onCancel={abortActiveUpload}
+              onDismiss={abortActiveUpload}
+            />
+          ) : (
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+              }}
+              onDragEnter={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setDragOver(true);
+              }}
+              onDragLeave={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                  setDragOver(false);
+                }
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setDragOver(false);
+                const f = e.dataTransfer.files?.[0];
+                if (f) void processFileUpload(f);
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => document.getElementById("attachment-upload")?.click()}
+                className={`w-full py-8 border-2 border-dashed rounded-xl transition-all flex flex-col items-center gap-2 group ${
+                  dragOver
+                    ? "border-blue-300 bg-blue-50/60"
+                    : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
+                }`}
+              >
+                <div className="h-10 w-10 rounded-full bg-gray-100 group-hover:bg-gray-200 flex items-center justify-center transition-colors">
+                  <Upload className="h-5 w-5 text-gray-400" />
+                </div>
+                <span className="text-[13px] text-gray-500">
+                  Drop files here or click to upload
+                </span>
+                <span className="text-[11px] text-gray-400">
+                  Images, videos, PDFs, documents, and more
+                </span>
+              </button>
             </div>
-            <span className="text-[13px] text-gray-500">
-              {uploading ? "Uploading..." : "Drop files here or click to upload"}
-            </span>
-            <span className="text-[11px] text-gray-400">
-              Images, videos, PDFs, documents, and more
-            </span>
-          </button>
+          )
         ) : (
           <p className="text-[13px] text-gray-400 py-4 text-center">No attachments</p>
         )
@@ -673,20 +1055,57 @@ export function VideoAttachmentsTab({
               />
             ))}
 
-            {/* Add more card */}
+            {/* Add more card — progress is shown in this cell while uploading (no duplicate card above). */}
             {!previewMode && (
-              <button
-                disabled={uploading}
-                onClick={() => document.getElementById("attachment-upload")?.click()}
-                className="h-full min-h-[156px] border-2 border-dashed border-gray-200 rounded-xl hover:border-gray-300 hover:bg-gray-50 transition-all flex flex-col items-center justify-center gap-2"
+              <div
+                className="h-full min-h-[156px]"
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }}
+                onDragEnter={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setDragOver(true);
+                }}
+                onDragLeave={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                    setDragOver(false);
+                  }
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setDragOver(false);
+                  const f = e.dataTransfer.files?.[0];
+                  if (f) void processFileUpload(f);
+                }}
               >
-                <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center">
-                  <Upload className="h-4 w-4 text-gray-400" />
-                </div>
-                <span className="text-[11px] text-gray-400">
-                  {uploading ? "Uploading..." : "Add file"}
-                </span>
-              </button>
+                {uploading && activeUpload ? (
+                  <AttachmentUploadProgressInline
+                    active={activeUpload}
+                    onCancel={abortActiveUpload}
+                    onDismiss={abortActiveUpload}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => document.getElementById("attachment-upload")?.click()}
+                    className={`h-full min-h-[156px] w-full border-2 border-dashed rounded-xl transition-all flex flex-col items-center justify-center gap-2 ${
+                      dragOver
+                        ? "border-blue-300 bg-blue-50/60"
+                        : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
+                    }`}
+                  >
+                    <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center">
+                      <Upload className="h-4 w-4 text-gray-400" />
+                    </div>
+                    <span className="text-[11px] text-gray-400">Add file</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </div>
