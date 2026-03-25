@@ -167,7 +167,7 @@ export async function POST(
       );
     }
 
-    const reservedNames = ['owner', 'guest', 'admin', 'freelancer', 'manager'];
+    const reservedNames = ['owner', 'guest', 'admin', 'freelancer', 'member', 'manager'];
     if (reservedNames.includes(role.toLowerCase())) {
       return NextResponse.json(
         {
@@ -177,10 +177,10 @@ export async function POST(
       );
     }
 
-    const finalRoleTier = role_tier || 'freelancer';
-    if (finalRoleTier !== 'admin' && finalRoleTier !== 'freelancer' && finalRoleTier !== 'guest') {
+    const finalRoleTier = role_tier || 'member';
+    if (finalRoleTier !== 'member' && finalRoleTier !== 'guest') {
       return NextResponse.json(
-        { error: "role_tier must be 'admin', 'freelancer', or 'guest'" },
+        { error: "role_tier must be 'member' or 'guest'" },
         { status: 400 }
       );
     }
@@ -227,6 +227,7 @@ export async function POST(
     // Build insert row from known columns only; avoid undefined and extra keys that can break the insert
     const knownPermissionKeys = [
       "can_view_dashboard",
+      "can_view_revenue",
       "can_view_expenses",
       "can_view_income",
       "can_view_chat",
@@ -237,6 +238,34 @@ export async function POST(
       "can_manage_settings",
       "can_view_economy",
       "can_view_wallet",
+      "can_wallet_view_stats",
+      "can_wallet_view_chart",
+      "can_wallet_view_tasks",
+      "can_wallet_view_history",
+      "can_request_payout",
+      "can_view_calendar",
+      "can_calendar_view_schedule",
+      "can_calendar_create_events",
+      "can_calendar_edit_events",
+      "can_calendar_delete_events",
+      "can_calendar_manage_publishing",
+      "can_calendar_view_subscriptions",
+      "can_calendar_view_expenses",
+      "can_calendar_view_deadlines",
+      "can_view_drive",
+      "can_drive_view_files",
+      "can_drive_upload_files",
+      "can_drive_download_files",
+      "can_drive_delete_files",
+      "can_drive_create_folders",
+      "can_drive_manage_folders",
+      "can_drive_share_files",
+      "can_view_templates",
+      "can_templates_view",
+      "can_templates_create",
+      "can_templates_edit",
+      "can_templates_delete",
+      "can_templates_apply",
       "can_approve_payouts",
       "can_execute_payouts",
       "can_complete_videos",
@@ -244,6 +273,15 @@ export async function POST(
       "can_edit_videos",
       "can_delete_videos",
       "can_move_videos",
+      "can_assign_members",
+      "can_archive_videos",
+      "can_duplicate_videos",
+      "can_set_deadlines",
+      "can_set_priority",
+      "can_manage_stages",
+      "can_bulk_actions",
+      "can_add_comments",
+      "can_manage_files",
     ] as const;
     const permPayload: Record<string, boolean> = {};
     const perms = permissions && typeof permissions === "object" ? permissions : {};

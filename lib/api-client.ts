@@ -1,13 +1,11 @@
 /**
- * Client-side API client. All requests go directly to the backend URL so that
- * no API request is handled by the Next.js server—the backend is the sole processor.
+ * Client-side API client. Most requests go to the Nest backend (NEXT_PUBLIC_BACKEND_URL).
+ * A small set of paths are handled by Next.js API routes (same origin); see isNextApiPath.
  */
-import { getSafeSession } from "@/lib/supabase/client";
-import { getAccessToken } from "@/lib/utils/token";
+import { ensureAuthToken } from "@/lib/axios";
 
 const BACKEND_BASE =
   process.env.NEXT_PUBLIC_BACKEND_URL ||
-  process.env.BACKEND_URL ||
   "http://localhost:5000";
 
 export function getBackendUrl(): string {
@@ -20,11 +18,7 @@ export function getBackendUrl(): string {
  * the token used by the auth context and other API calls (e.g. /auth/get-me).
  */
 export async function getAuthHeaders(): Promise<Record<string, string>> {
-  const session = await getSafeSession();
-  if (session?.access_token) {
-    return { Authorization: `Bearer ${session.access_token}` };
-  }
-  const token = getAccessToken();
+  const token = await ensureAuthToken();
   if (token) {
     return { Authorization: `Bearer ${token}` };
   }
@@ -32,16 +26,38 @@ export async function getAuthHeaders(): Promise<Record<string, string>> {
 }
 
 /**
+ * Paths handled by Next.js API routes (not proxied to backend). Use same-origin
+ * so the request hits this app and avoids 404 when backend doesn't have the route.
+ */
+function isNextApiPath(path: string): boolean {
+  const p = path.startsWith("/") ? path : `/${path}`;
+  const normalized = p.split("?")[0];
+  // Only treat specific routes as Next.js API routes.
+  // Project kanban stages are handled by the Nest API (persists to DB via backend).
+  const isDriveFoldersList =
+    /^\/api\/projects\/[^/]+\/drive\/folders\/?$/.test(normalized);
+  return (
+    normalized.includes("/member-permissions") ||
+    // Project templates (legacy Next.js routes)
+    /^\/api\/projects\/[^/]+\/templates(\/[^/]+)?$/.test(normalized) ||
+    // GET drive/folders (list) only; drive/files list and folder create go to backend.
+    isDriveFoldersList ||
+    normalized === "/api/notifications/self"
+  );
+}
+
+/**
  * Fetch from the backend directly (same path as before, e.g. /api/projects/...).
- * Auth is added from the current session. Use this instead of fetch('/api/...')
- * so requests hit the backend, not the Next.js server.
+ * Paths for member-permissions (and a few others) go to this app's API routes instead.
+ * When NEXT_PUBLIC_API_TIMING is set to "1", logs basic timing information so
+ * you can see which endpoints are slow without opening browser DevTools.
+ * On 401 from the backend, retries once after syncing the token from the current Supabase session.
  */
 export async function apiFetch(
   path: string,
-  init?: RequestInit
+  init?: RequestInit,
+  retried = false
 ): Promise<Response> {
-  const base = getBackendUrl();
-  const url = path.startsWith("http") ? path : `${base}${path.startsWith("/") ? "" : "/"}${path}`;
   const authHeaders = await getAuthHeaders();
   const headers = new Headers(init?.headers);
   if (authHeaders.Authorization && !headers.has("Authorization")) {
@@ -50,6 +66,15 @@ export async function apiFetch(
   if (!headers.has("Content-Type") && typeof init?.body === "string") {
     headers.set("Content-Type", "application/json");
   }
+
+  const useNextApi =
+    typeof window !== "undefined" && isNextApiPath(path);
+  const url = path.startsWith("http")
+    ? path
+    : useNextApi
+      ? (path.startsWith("/") ? path : `/${path}`)
+      : `${getBackendUrl()}${path.startsWith("/") ? "" : "/"}${path}`;
+
   // So backend can build OAuth redirect_uri matching this origin (fixes redirect_uri_mismatch).
   if (typeof window !== "undefined" && path.includes("/api/social/") && !headers.has("X-Frontend-Origin")) {
     headers.set("X-Frontend-Origin", window.location.origin);
@@ -58,8 +83,70 @@ export async function apiFetch(
   if (typeof window !== "undefined" && path.includes("/api/social/") && path.includes("twitter") && !headers.has("X-Callback-Base")) {
     headers.set("X-Callback-Base", getBackendUrl().replace(/localhost/g, "127.0.0.1"));
   }
-  return fetch(url, {
+
+  const timingEnabled =
+    process.env.NEXT_PUBLIC_API_TIMING === "1" ||
+    (typeof window !== "undefined" &&
+      (window as any).__KLOUD_API_TIMING__ === true);
+  const method = init?.method ?? "GET";
+  const start =
+    typeof performance !== "undefined" && performance.now
+      ? performance.now()
+      : Date.now();
+
+  const response = await fetch(url, {
     ...init,
     headers,
+    credentials: useNextApi ? "include" : init?.credentials,
   });
+
+  if (timingEnabled) {
+    const end =
+      typeof performance !== "undefined" && performance.now
+        ? performance.now()
+        : Date.now();
+    const durationMs = end - start;
+    const sizeHeader = response.headers.get("content-length");
+    // eslint-disable-next-line no-console
+    console.debug("[apiFetch]", {
+      method,
+      url,
+      status: response.status,
+      durationMs: Number.isFinite(durationMs)
+        ? Number(durationMs.toFixed(1))
+        : durationMs,
+      bytes: sizeHeader ? Number(sizeHeader) || sizeHeader : undefined,
+    });
+  }
+
+  // Retry once on 401 when hitting the backend (token may not have been ready or may be expired)
+  if (
+    !retried &&
+    response.status === 401 &&
+    !useNextApi &&
+    typeof window !== "undefined"
+  ) {
+    try {
+      const { createClient } = await import("@/lib/supabase/client");
+      const { setAccessToken } = await import("@/lib/utils/token");
+      const supabase = createClient();
+      // Try refresh first so expired tokens get a new access token
+      const { data: refreshData } = await supabase.auth.refreshSession();
+      const session =
+        refreshData?.session ?? (await supabase.auth.getSession()).data?.session;
+      if (session?.access_token) {
+        setAccessToken(session.access_token);
+        const retryHeaders = new Headers(init?.headers);
+        retryHeaders.set("Authorization", `Bearer ${session.access_token}`);
+        if (!retryHeaders.has("Content-Type") && typeof init?.body === "string") {
+          retryHeaders.set("Content-Type", "application/json");
+        }
+        return apiFetch(path, { ...init, headers: retryHeaders }, true);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  return response;
 }

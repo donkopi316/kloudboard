@@ -29,6 +29,8 @@ export function GlobalUploadPanel() {
   const { 
     uploads, 
     retryFailed, 
+    retryUpload,
+    cancelUpload,
     clearAll, 
     minimized,
     setMinimized 
@@ -148,7 +150,7 @@ export function GlobalUploadPanel() {
                 className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 border-b border-gray-100 last:border-b-0"
               >
                 {}
-                <div className="flex-shrink-0 w-8 h-8 rounded bg-gray-100 flex items-center justify-center">
+                <div className="shrink-0 w-8 h-8 rounded bg-gray-100 flex items-center justify-center">
                   <FileIconComponent className="h-4 w-4 text-gray-500" />
                 </div>
                 
@@ -166,12 +168,24 @@ export function GlobalUploadPanel() {
                 </div>
 
                 {}
-                <div className="flex-shrink-0">
+                <div className="shrink-0">
                   {upload.status === "uploading" && (
-                    <div className="w-5 h-5 rounded-full border-2 border-blue-600 border-t-transparent animate-spin" />
+                    <button
+                      onClick={() => cancelUpload(upload.id)}
+                      className="p-1 hover:bg-gray-100 rounded"
+                      title="Cancel upload"
+                    >
+                      <X className="h-4 w-4 text-gray-500" />
+                    </button>
                   )}
                   {upload.status === "pending" && (
-                    <div className="w-5 h-5 rounded-full border-2 border-gray-300 border-t-transparent animate-spin" />
+                    <button
+                      onClick={() => cancelUpload(upload.id)}
+                      className="p-1 hover:bg-gray-100 rounded"
+                      title="Cancel upload"
+                    >
+                      <X className="h-4 w-4 text-gray-500" />
+                    </button>
                   )}
                   {upload.status === "complete" && (
                     <div className="w-5 h-5 rounded-full bg-green-500 flex items-center justify-center">
@@ -180,7 +194,7 @@ export function GlobalUploadPanel() {
                   )}
                   {upload.status === "error" && (
                     <button 
-                      onClick={retryFailed}
+                      onClick={() => retryUpload(upload.id)}
                       className="p-1 hover:bg-gray-100 rounded"
                       title="Retry"
                     >

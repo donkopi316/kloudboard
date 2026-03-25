@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
+import { invalidateOnboardingChecklist } from "@/components/onboarding-checklist/use-onboarding-checklist";
 import { X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useOnboardingForm } from "./use-onboarding-form";
@@ -16,7 +18,15 @@ import { PlatformsStep } from "./steps/platforms-step";
 import { ContentFormatsStep } from "./steps/content-formats-step";
 import { PaymentMethodStep } from "./steps/payment-method-step";
 import { isStepValid } from "./utils";
+import { FIRST_PROJECT_TOTAL_STEPS } from "./config";
+import { ProfileStep } from "@/components/profile-onboarding/steps/profile-step";
+import { AvailabilityStep } from "@/components/profile-onboarding/steps/availability-step";
+import { useProfileOnboardingForm } from "@/components/profile-onboarding/use-profile-onboarding-form";
+import { ProfileOnboardingService } from "@/components/profile-onboarding/profile-onboarding-service";
 import type { OnboardingModalProps } from "./types";
+
+// Module-level lock so only one submit runs (handles Strict Mode double-invoke / double-mount)
+let onboardingSubmitLock = false;
 
 export function OnboardingModal({
   open,
@@ -26,17 +36,41 @@ export function OnboardingModal({
 }: OnboardingModalProps) {
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
+  const submittingRef = useRef(false);
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const { formData, updateField, toggleArrayItem } = useOnboardingForm();
+  const { formData: profileData, updateField: updateProfileField } =
+    useProfileOnboardingForm();
   const onboardingService = new OnboardingService();
 
-  const totalSteps = isFirstProject ? 7 : 1;
+  const totalSteps = isFirstProject ? FIRST_PROJECT_TOTAL_STEPS : 1;
+  const isProfileSection = isFirstProject && step <= 2;
+  const headerTitle = isProfileSection
+    ? "Set up your profile"
+    : isFirstProject
+      ? "Create Your First Project"
+      : "Create New Project";
+  const headerSubtitle = isProfileSection
+    ? undefined
+    : isFirstProject
+      ? "Let's get started with setting up your workspace"
+      : "Add a new project to your workspace";
 
   const handleNext = async () => {
     const isLastStep = step === totalSteps || (step === 1 && !isFirstProject);
 
     if (isLastStep) {
-      await handleComplete();
+      if (submittingRef.current || onboardingSubmitLock) return;
+      submittingRef.current = true;
+      onboardingSubmitLock = true;
+      setLoading(true);
+      try {
+        await handleComplete();
+      } finally {
+        submittingRef.current = false;
+        onboardingSubmitLock = false;
+      }
     } else {
       setStep((prev) => prev + 1);
     }
@@ -49,15 +83,19 @@ export function OnboardingModal({
   };
 
   const handleComplete = async () => {
-    setLoading(true);
     try {
+      if (isFirstProject) {
+        const profileService = new ProfileOnboardingService();
+        await profileService.saveProfileOnboarding(profileData, false);
+        await invalidateOnboardingChecklist(queryClient);
+      }
       const projectId = await onboardingService.createProject(
         formData,
         isFirstProject
       );
 
       toast({
-        title: "🎉 Project Created!",
+        title: "Project Created!",
         description: "Your project is ready. You can now start working.",
       });
 
@@ -74,7 +112,24 @@ export function OnboardingModal({
   };
 
   const renderStep = () => {
-    switch (step) {
+    if (isFirstProject && step === 1) {
+      return (
+        <ProfileStep
+          formData={profileData}
+          updateField={updateProfileField}
+        />
+      );
+    }
+    if (isFirstProject && step === 2) {
+      return (
+        <AvailabilityStep
+          formData={profileData}
+          updateField={updateProfileField}
+        />
+      );
+    }
+    const projectStep = isFirstProject ? step - 2 : step;
+    switch (projectStep) {
       case 1:
         return (
           <ProjectNameStep
@@ -151,7 +206,12 @@ export function OnboardingModal({
 
   if (!open) return null;
 
-  const currentStepValid = isStepValid(step, formData);
+  const currentStepValid =
+    isFirstProject && step <= 2
+      ? step === 1
+        ? !!(profileData.firstName.trim() && profileData.lastName.trim())
+        : !!profileData.timezone
+      : isStepValid(isFirstProject ? step - 2 : step, formData);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
@@ -181,6 +241,9 @@ export function OnboardingModal({
           <OnboardingHeader
             isFirstProject={isFirstProject}
             currentStep={step}
+            totalSteps={isFirstProject ? FIRST_PROJECT_TOTAL_STEPS : undefined}
+            title={headerTitle}
+            subtitle={headerSubtitle}
           />
 
           <CardContent className="space-y-6 px-8 pb-8">
@@ -194,6 +257,7 @@ export function OnboardingModal({
             isStepValid={currentStepValid}
             onBack={handleBack}
             onNext={handleNext}
+            totalSteps={isFirstProject ? FIRST_PROJECT_TOTAL_STEPS : undefined}
           />
         </Card>
       </div>

@@ -9,7 +9,11 @@ import { useToast } from "@/hooks/use-toast";
 import Link from "next/link";
 import { authCall, clearPendingRequests } from "@/lib/axios";
 import axios from "axios";
-import { setAccessToken } from "@/lib/utils/token";
+import {
+  setAccessToken,
+  getAccessToken,
+  clearAccessToken,
+} from "@/lib/utils/token";
 
 export function AuthForm() {
   const searchParams = useSearchParams();
@@ -51,6 +55,20 @@ export function AuthForm() {
     handleEmailAuth();
   };
 
+  const getSignupRedirectPath = () => {
+    try {
+      const pendingToken = localStorage.getItem("pendingInvitation");
+      if (pendingToken) return `/invite/${pendingToken}`;
+    } catch {}
+    // Support redirect query param (e.g. from /share/review links)
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const redirect = params.get("redirect");
+      if (redirect?.startsWith("/")) return redirect;
+    } catch {}
+    return "/dashboard";
+  };
+
   const handleEmailAuth = async () => {
     if (isSubmittingRef.current || loadingAction) {
       return;
@@ -61,29 +79,40 @@ export function AuthForm() {
 
     try {
       if (isSignUp) {
+        const redirectPath = getSignupRedirectPath();
         const { data: signUpData, error } = await supabase.auth.signUp({
           email,
           password,
           options: {
-            emailRedirectTo: `${window.location.origin}/auth/callback?next=/login`,
+            emailRedirectTo: `${window.location.origin}/auth/callback?next=${redirectPath}`,
           },
         });
 
         if (error) throw error;
 
         if (signUpData?.user && !signUpData?.session) {
+          localStorage.setItem("justSignedUp", "true");
+          // Track referral for FirstPromoter
+          if (typeof window !== "undefined" && (window as any).fpr) {
+            (window as any).fpr("referral", { email });
+          }
           toast({
             title: "Check your email",
             description:
               "We sent you a confirmation link to complete your signup. Please check your inbox.",
           });
         } else if (signUpData?.session) {
+          localStorage.setItem("justSignedUp", "true");
+          // Track referral for FirstPromoter
+          if (typeof window !== "undefined" && (window as any).fpr) {
+            (window as any).fpr("referral", { email });
+          }
           toast({
             title: "Success",
             description: "Account created successfully! Redirecting...",
           });
           setTimeout(() => {
-            router.push("/dashboard");
+            router.push(redirectPath);
           }, 1000);
         }
       } else {
@@ -111,23 +140,25 @@ export function AuthForm() {
           );
         }
 
+        const expectedUserId = data.data.session?.user?.id;
         let verifySession = null;
-        let retries = 5;
-        while (retries > 0) {
+        const backoffDelays = [100, 200, 400, 800, 1600];
+        for (let i = 0; i < backoffDelays.length; i++) {
           const {
             data: { session },
-            error: verifyError,
           } = await supabase.auth.getSession();
 
-          if (session?.access_token === accessToken) {
+          if (
+            session?.access_token === accessToken &&
+            (!expectedUserId || session?.user?.id === expectedUserId)
+          ) {
             verifySession = session;
             break;
           }
 
-          if (retries > 1) {
-            await new Promise((resolve) => setTimeout(resolve, 200));
+          if (i < backoffDelays.length - 1) {
+            await new Promise((resolve) => setTimeout(resolve, backoffDelays[i]));
           }
-          retries--;
         }
 
         if (!verifySession || verifySession.access_token !== accessToken) {
@@ -161,18 +192,20 @@ export function AuthForm() {
           await new Promise((resolve) => setTimeout(resolve, 100));
           try {
             if (isSignUp) {
+              const retryRedirectPath = getSignupRedirectPath();
               const { data: signUpData, error: signUpError } =
                 await supabase.auth.signUp({
                   email,
                   password,
                   options: {
-                    emailRedirectTo: `${window.location.origin}/auth/callback?next=/login`,
+                    emailRedirectTo: `${window.location.origin}/auth/callback?next=${retryRedirectPath}`,
                   },
                 });
 
               if (signUpError) throw signUpError;
 
               if (signUpData?.user && !signUpData?.session) {
+                localStorage.setItem("justSignedUp", "true");
                 toast({
                   title: "Check your email",
                   description:
@@ -180,12 +213,13 @@ export function AuthForm() {
                 });
                 return;
               } else if (signUpData?.session) {
+                localStorage.setItem("justSignedUp", "true");
                 toast({
                   title: "Success",
                   description: "Account created successfully! Redirecting...",
                 });
                 setTimeout(() => {
-                  router.push("/dashboard");
+                  router.push(retryRedirectPath);
                 }, 1000);
                 return;
               }
@@ -276,28 +310,25 @@ export function AuthForm() {
     }
   };
 
-  const handleGoogleSignIn = async () => {
+  const initiateGoogleOAuth = async () => {
     setLoadingAction("google");
 
     try {
+      await supabase.auth.signOut();
+      const redirectPath = getSignupRedirectPath();
+      if (isSignUp) {
+        localStorage.setItem("justSignedUp", "true");
+      }
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
+          redirectTo: `${window.location.origin}/auth/callback?next=${redirectPath}`,
           queryParams: {
             access_type: "offline",
             prompt: "consent",
           },
         },
       });
-
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (session) {
-        setAccessToken(session.access_token);
-        // router.push("/dashboard");
-      }
 
       if (error) throw error;
     } catch (error: any) {
@@ -308,6 +339,20 @@ export function AuthForm() {
       });
       setLoadingAction(null);
     }
+  };
+
+  const handleGoogleSignIn = async () => {
+    const token = getAccessToken();
+
+    if (token) {
+      try {
+        await supabase.auth.signOut();
+        clearAccessToken();
+        clearPendingRequests();
+      } catch (_) { }
+    }
+
+    await initiateGoogleOAuth();
   };
 
   return (
@@ -376,11 +421,10 @@ export function AuthForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className={`h-12 text-[15px] rounded-xl px-4 focus-visible:ring-0 ${
-                email
-                  ? "bg-blue-50 border-blue-300 text-blue-700 focus-visible:bg-blue-50 focus-visible:border-blue-600"
-                  : "border-gray-200 focus-visible:bg-blue-50 focus-visible:border-blue-600"
-              }`}
+              className={`h-12 text-[15px] rounded-xl px-4 focus-visible:ring-0 ${email
+                ? "bg-blue-50 border-blue-300 text-blue-700 focus-visible:bg-blue-50 focus-visible:border-blue-600"
+                : "border-gray-200 focus-visible:bg-blue-50 focus-visible:border-blue-600"
+                }`}
             />
           </div>
 
@@ -401,11 +445,10 @@ export function AuthForm() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 minLength={6}
-                className={`h-12 text-[15px] rounded-xl px-4 focus-visible:ring-0 ${
-                  password
-                    ? "bg-blue-50 border-blue-300 text-gray-900 focus-visible:bg-blue-50 focus-visible:border-blue-600"
-                    : "border-gray-200 focus-visible:bg-blue-50 focus-visible:border-blue-600"
-                }`}
+                className={`h-12 text-[15px] rounded-xl px-4 focus-visible:ring-0 ${password
+                  ? "bg-blue-50 border-blue-300 text-gray-900 focus-visible:bg-blue-50 focus-visible:border-blue-600"
+                  : "border-gray-200 focus-visible:bg-blue-50 focus-visible:border-blue-600"
+                  }`}
               />
             </div>
           )}
@@ -429,6 +472,7 @@ export function AuthForm() {
           </Link>
         </p>
       </div>
+
     </div>
   );
 }

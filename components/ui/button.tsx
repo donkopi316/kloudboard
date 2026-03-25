@@ -16,7 +16,7 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90 hover:shadow-md active:scale-[0.98]",
         outline:
-          "bg-white shadow-sm hover:bg-gray-50 active:scale-[0.98]",
+          "border border-input bg-white shadow-sm hover:bg-gray-50 active:scale-[0.98]",
         secondary:
           "bg-gray-100 text-foreground shadow-sm hover:bg-gray-200/80 active:scale-[0.98]",
         ghost: "hover:bg-gray-100 hover:text-foreground",
@@ -38,20 +38,23 @@ const buttonVariants = cva(
 );
 
 export interface ButtonProps
-  extends
-    React.ButtonHTMLAttributes<HTMLButtonElement>,
+  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
+  ({ className, variant, size, asChild = false, type, ...props }, ref) => {
     const Comp = asChild ? Slot : "button";
+    const resolvedType = type ?? "button";
+
     return (
       <Comp
         className={cn(buttonVariants({ variant, size, className }))}
         ref={ref}
         suppressHydrationWarning
+        // Ensure buttons don't default to submit and cause refreshes
+        {...(!asChild && { type: resolvedType })}
         {...props}
       />
     );

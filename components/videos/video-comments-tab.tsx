@@ -6,42 +6,111 @@ import { apiFetch } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { AvatarImage } from "@/components/ui/avatar-image";
 import { useToast } from "@/hooks/use-toast";
 import { User } from "lucide-react";
 import { VideoComment, VideoActivityLog } from "@/lib/types/video.types";
 import { cn } from "@/lib/utils";
+
+interface TeamMember {
+  user_id: string;
+  email?: string;
+  full_name?: string | null;
+  avatar_url?: string | null;
+  user?: {
+    id?: string;
+    email?: string;
+    full_name?: string;
+    avatar_url?: string;
+  };
+}
 
 interface VideoCommentsTabProps {
   projectId: string;
   videoId: string;
   onChange?: () => void;
   mode?: "activity" | "chat";
+  /** When this value changes, activity list is refetched (e.g. after move, add attachment, etc.) */
+  activityRefreshKey?: number;
+  teamMembers?: TeamMember[];
+  /** Optional pre-fetched data from the details endpoint. */
+  initialComments?: VideoComment[];
+  initialActivity?: VideoActivityLog[];
 }
 
 type ActivityItem =
   | { type: "comment"; data: VideoComment; date: Date }
   | { type: "log"; data: VideoActivityLog; date: Date };
 
-export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activity" }: VideoCommentsTabProps) {
-  const [comments, setComments] = useState<VideoComment[]>([]);
-  const [logs, setLogs] = useState<VideoActivityLog[]>([]);
+export function VideoCommentsTab({
+  projectId,
+  videoId,
+  onChange,
+  mode = "activity",
+  activityRefreshKey,
+  teamMembers = [],
+  initialComments,
+  initialActivity,
+}: VideoCommentsTabProps) {
+  const [comments, setComments] = useState<VideoComment[]>(initialComments ?? []);
+  const [logs, setLogs] = useState<VideoActivityLog[]>(initialActivity ?? []);
   const [newComment, setNewComment] = useState("");
   const [editingComment, setEditingComment] = useState<VideoComment | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const { toast } = useToast();
 
+  // Keep local tab state in sync when switching cards.
   useEffect(() => {
-    fetchData();
-  }, [projectId, videoId]);
+    setComments(initialComments ?? []);
+  }, [videoId, initialComments]);
 
-  const fetchData = async () => {
-    setLoading(true);
-    await fetchComments();
-    setLoading(false);
-    // Load activity in background so comments show immediately
-    fetchLogs();
-  };
+  useEffect(() => {
+    setLogs(initialActivity ?? []);
+  }, [videoId, initialActivity]);
+
+  useEffect(() => {
+    const refreshRequested = activityRefreshKey !== undefined && activityRefreshKey !== 0;
+    const commentsMissing = initialComments === undefined;
+    const activityMissing = initialActivity === undefined;
+
+    // Lazy rule: only fetch comments when the tab is "chat".
+    const shouldFetchComments = mode === "chat" && (commentsMissing || refreshRequested);
+    // Activity logs can be refreshed whenever `activityRefreshKey` changes.
+    const shouldFetchLogs = activityMissing || refreshRequested;
+
+    if (!shouldFetchComments && !shouldFetchLogs) {
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      if (mode === "activity") {
+        if (shouldFetchLogs && !cancelled) {
+          setLoading(true);
+          await fetchLogs();
+          if (!cancelled) setLoading(false);
+        }
+        return;
+      }
+
+      // mode === "chat"
+      if (shouldFetchComments && !cancelled) {
+        setLoading(true);
+        await fetchComments();
+        if (!cancelled) setLoading(false);
+      }
+      // Load logs in background (no UI skeleton for chat mode).
+      if (shouldFetchLogs && !cancelled) {
+        fetchLogs();
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, videoId, mode, activityRefreshKey, initialComments, initialActivity]);
 
   const fetchComments = async () => {
     try {
@@ -164,37 +233,82 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
     setNewComment("");
   };
 
+  // Resolve user info by merging log.user with teamMembers data
+  const resolveUser = (userId: string, logUser?: { id: string; email?: string; full_name?: string; avatar_url?: string }) => {
+    const member = teamMembers.find((m) => m.user_id === userId);
+    const memberAvatar = member?.avatar_url || member?.user?.avatar_url;
+    const memberName = member?.full_name || member?.user?.full_name;
+    const memberEmail = member?.email || member?.user?.email;
+    return {
+      id: userId,
+      email: logUser?.email || memberEmail || undefined,
+      full_name: logUser?.full_name || memberName || undefined,
+      avatar_url: logUser?.avatar_url || memberAvatar || undefined,
+    };
+  };
+
   const renderLogMessage = (log: VideoActivityLog) => {
     const { action_type, details } = log;
+    const d = details || {};
     switch (action_type) {
       case "update_status":
         return (
           <span>
-            moved this card from <span className="font-medium">{details.from}</span> to <span className="font-medium">{details.to}</span>
+            moved this card from <span className="font-medium">{d.from}</span> to <span className="font-medium">{d.to}</span>
+          </span>
+        );
+      case "add_attachment":
+        return (
+          <span>
+            attached <span className="font-medium text-gray-800">{d.name || "a file"}</span> to this card
+          </span>
+        );
+      case "add_member":
+        return (
+          <span>
+            added {d.member_name ? <span className="font-medium">{d.member_name}</span> : "a member"} to this card
+          </span>
+        );
+      case "remove_member":
+        return (
+          <span>
+            removed {d.member_name ? <span className="font-medium">{d.member_name}</span> : "a member"} from this card
+          </span>
+        );
+      case "add_label":
+        return (
+          <span>
+            added {d.label_name ? <><span className="font-medium">{d.label_name}</span> label</> : "a label"} to this card
+          </span>
+        );
+      case "remove_label":
+        return (
+          <span>
+            removed {d.label_name ? <><span className="font-medium">{d.label_name}</span> label</> : "a label"} from this card
           </span>
         );
       case "add_checklist_item":
         return (
           <span>
-            added <span className="italic">{details.title}</span> to checklist
+            added <span className="italic">{d.title}</span> to checklist
           </span>
         );
       case "complete_checklist_item":
         return (
           <span>
-            completed <span className="italic">{details.title}</span>
+            completed <span className="italic">{d.title}</span>
           </span>
         );
       case "incomplete_checklist_item":
         return (
           <span>
-            marked <span className="italic">{details.title}</span> incomplete
+            marked <span className="italic">{d.title}</span> incomplete
           </span>
         );
       case "delete_checklist_item":
         return (
           <span>
-            deleted <span className="italic">{details.title}</span> from checklist
+            deleted <span className="italic">{d.title}</span> from checklist
           </span>
         );
       case "update_description":
@@ -208,7 +322,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
       case "assign_checklist_item":
         return (
           <span>
-            assigned <span className="italic">{details.title}</span> to {details.assigned_to ? "someone" : "unassigned"}
+            assigned <span className="italic">{d.title}</span> to {d.assigned_to ? "someone" : "unassigned"}
           </span>
         );
       case "add_comment":
@@ -230,7 +344,14 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
     if (diffMins < 60) return `${diffMins}m ago`;
     if (diffHours < 24) return `${diffHours}h ago`;
     if (diffDays < 7) return `${diffDays}d ago`;
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    // Trello-style full date for older items (e.g. "Jan 30, 2026, 1:07 AM")
+    return date.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
   };
 
   // Activity mode - show all activity logs
@@ -244,40 +365,38 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
         {loading ? (
           <div className="space-y-3">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="flex gap-2">
-                <div className="h-5 w-5 rounded-full bg-gray-200/60 animate-pulse flex-shrink-0" />
+              <div key={i} className="flex gap-2.5">
+                <div className="h-6 w-6 rounded-full bg-gray-200/60 animate-pulse shrink-0" />
                 <div className="flex-1 space-y-1.5">
-                  <div className="h-3 w-3/4 rounded bg-gray-200/60 animate-pulse" />
-                  <div className="h-2.5 w-1/4 rounded bg-gray-200/60 animate-pulse" />
+                  <div className="h-3 w-3/4 bg-gray-200/60 rounded animate-pulse" />
+                  <div className="h-2.5 w-1/4 bg-gray-200/60 rounded animate-pulse" />
                 </div>
               </div>
             ))}
           </div>
         ) : activityItems.length === 0 ? (
-          <p className="text-[12px] text-gray-400 text-center py-8">
-            No activity yet
-          </p>
+          <p className="text-[12px] text-gray-400 text-center py-8">No activity yet</p>
         ) : (
           activityItems.map((log) => {
-            const user = log.user;
-            const userName = user?.full_name || user?.email || "Unknown";
-            const userInitials = (userName[0] || "U").toUpperCase();
+            const user = resolveUser(log.user_id, log.user);
+            const userName = user.full_name || user.email || "Unknown";
 
             return (
               <div key={log.id} className="flex gap-2.5">
-                <Avatar className="h-6 w-6 mt-0.5 flex-shrink-0">
-                  <AvatarFallback className="text-[9px] font-medium bg-gray-100 text-gray-500">
-                    {userInitials}
-                  </AvatarFallback>
-                </Avatar>
+                <div className="mt-0.5 shrink-0">
+                  <AvatarImage
+                    src={user.avatar_url}
+                    alt={userName}
+                    fallbackText={userName}
+                    size="xs"
+                  />
+                </div>
                 <div className="flex-1 min-w-0">
                   <div className="text-[12px] text-gray-600 leading-relaxed">
                     <span className="font-medium text-gray-800">{userName}</span>
                     <span className="text-gray-500 ml-1">{renderLogMessage(log)}</span>
                   </div>
-                  <span className="text-[10px] text-gray-400">
-                    {formatDate(log.created_at)}
-                  </span>
+                  <span className="text-[10px] text-gray-400">{formatDate(log.created_at)}</span>
                 </div>
               </div>
             );
@@ -304,7 +423,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
           </div>
         )}
         <div className="flex gap-2.5">
-          <Avatar className="h-7 w-7 flex-shrink-0">
+          <Avatar className="h-7 w-7 shrink-0">
             <AvatarFallback className="text-[10px] bg-gray-200 text-gray-600">
               <User className="h-3.5 w-3.5" />
             </AvatarFallback>
@@ -337,7 +456,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
           <div className="space-y-3">
             {[1, 2].map((i) => (
               <div key={i} className="flex gap-2">
-                <div className="h-6 w-6 rounded-full bg-gray-200/60 animate-pulse flex-shrink-0" />
+                <div className="h-6 w-6 rounded-full bg-gray-200/60 animate-pulse shrink-0" />
                 <div className="flex-1 space-y-1.5">
                   <div className="h-3 w-3/4 rounded bg-gray-200/60 animate-pulse" />
                   <div className="h-2.5 w-1/4 rounded bg-gray-200/60 animate-pulse" />
@@ -360,7 +479,7 @@ export function VideoCommentsTab({ projectId, videoId, onChange, mode = "activit
 
               return (
                 <div key={comment.id} className="flex gap-2.5 group">
-                  <Avatar className="h-6 w-6 mt-0.5 flex-shrink-0">
+                  <Avatar className="h-6 w-6 mt-0.5 shrink-0">
                     <AvatarFallback className="text-[9px] font-medium bg-gray-200 text-gray-600">
                       {userInitials}
                     </AvatarFallback>

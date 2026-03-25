@@ -10,6 +10,7 @@ export interface LegacyPermissions {
   role: string;
   role_tier?: RoleTier;
   can_view_dashboard: boolean;
+  can_view_revenue?: boolean;
   can_view_expenses: boolean;
   can_view_income: boolean;
   can_view_chat: boolean;
@@ -20,6 +21,9 @@ export interface LegacyPermissions {
   can_manage_settings: boolean;
   can_view_economy: boolean;
   can_view_wallet: boolean;
+  can_view_calendar?: boolean;
+  can_view_drive?: boolean;
+  can_view_templates?: boolean;
   can_approve_payouts: boolean;
   can_execute_payouts: boolean;
   can_complete_videos: boolean;
@@ -30,7 +34,7 @@ export interface LegacyPermissions {
 }
 
 export function convertLegacyPermissions(legacy: LegacyPermissions): Permissions {
-  const tier = legacy.is_owner ? 'owner' : (legacy.role_tier || 'freelancer');
+  const tier = legacy.is_owner ? 'owner' : (legacy.role_tier || 'member');
   const base = getDefaultPermissions(tier);
 
   return {
@@ -39,15 +43,23 @@ export function convertLegacyPermissions(legacy: LegacyPermissions): Permissions
     page_dashboard: legacy.can_view_dashboard,
     page_board: legacy.can_view_videos,
     page_economy: legacy.can_view_economy || legacy.can_view_expenses || legacy.can_view_income,
+    page_wallet: legacy.can_view_wallet,
     page_chat: legacy.can_view_chat,
     page_team: legacy.can_view_team,
     page_settings: legacy.can_view_settings,
+    page_calendar: legacy.can_view_calendar ?? base.page_calendar,
+    page_drive: legacy.can_view_drive ?? base.page_drive,
+    page_templates: legacy.can_view_templates ?? base.page_templates,
 
+    dashboard_view_stats: legacy.can_view_dashboard,
     dashboard_view_analytics: legacy.can_view_dashboard,
-    dashboard_view_revenue: legacy.can_view_dashboard && (legacy.can_view_income || legacy.can_view_expenses),
-    dashboard_view_performance: legacy.can_view_dashboard,
+    dashboard_view_inbox: legacy.can_view_dashboard,
+    dashboard_view_platforms: legacy.can_view_dashboard,
+    dashboard_view_revenue: legacy.can_view_revenue ?? (legacy.can_view_dashboard && (legacy.can_view_income || legacy.can_view_expenses)),
+    dashboard_manage_channels: legacy.can_view_dashboard,
+    dashboard_refresh_stats: legacy.can_view_dashboard,
 
-    board_view_all_videos: legacy.can_view_videos && (tier === 'admin' || tier === 'owner'),
+    board_view_all_videos: legacy.can_view_videos && (tier === 'member' || tier === 'owner'),
     board_view_assigned_only: legacy.can_view_videos,
     board_create_video: legacy.can_create_videos,
     board_edit_video: legacy.can_edit_videos,
@@ -163,6 +175,11 @@ export function createPermissionHelpers(
     const permKey = pagePermissionMap[page.toLowerCase()];
     if (!permKey) return true;
 
+    // Economy page is accessible with either admin economy or personal wallet permission
+    if (permKey === 'page_economy') {
+      return can('page_economy') || can('page_wallet');
+    }
+
     return can(permKey);
   };
 
@@ -193,17 +210,17 @@ export function createPermissionHelpers(
 
 export const PAGE_PERMISSION_MAP: Record<string, PermissionKey> = {
   '/dashboard': 'page_dashboard',
-  '/dashboard/board': 'page_board',
-  '/dashboard/economy': 'page_economy',
-  '/dashboard/expenses': 'page_economy',
-  '/dashboard/income': 'page_economy',
-  '/dashboard/chat': 'page_chat',
-  '/dashboard/team': 'page_team',
-  '/dashboard/settings': 'page_settings',
-  '/dashboard/calendar': 'page_calendar',
-  '/dashboard/drive': 'page_drive',
-  '/dashboard/templates': 'page_templates',
-  '/dashboard/memory': 'page_memory',
+  '/board': 'page_board',
+  '/economy': 'page_economy',
+  '/expenses': 'page_economy',
+  '/income': 'page_economy',
+  '/chat': 'page_chat',
+  '/team': 'page_team',
+  '/settings': 'page_settings',
+  '/calendar': 'page_calendar',
+  '/drive': 'page_drive',
+  '/templates': 'page_templates',
+  '/memory': 'page_memory',
 };
 
 export function getRequiredPermissionForRoute(pathname: string): PermissionKey | null {

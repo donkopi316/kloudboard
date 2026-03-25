@@ -1,4 +1,108 @@
 "use client";
+import dynamic from "next/dynamic";
+import { SuggestionMode, Categories, EmojiStyle } from "emoji-picker-react";
+const EmojiPickerBase = dynamic(() => import("emoji-picker-react"), { ssr: false });
+
+const EMOJI_PICKER_CATEGORIES = [
+  { category: Categories.SUGGESTED, name: "Frequently Used" },
+  { category: Categories.SMILEYS_PEOPLE, name: "Smileys & People" },
+  { category: Categories.ANIMALS_NATURE, name: "Animals & Nature" },
+  { category: Categories.FOOD_DRINK, name: "Food & Drink" },
+  { category: Categories.TRAVEL_PLACES, name: "Travel & Places" },
+  { category: Categories.ACTIVITIES, name: "Activities" },
+  { category: Categories.OBJECTS, name: "Objects" },
+  { category: Categories.SYMBOLS, name: "Symbols" },
+  { category: Categories.FLAGS, name: "Flags" },
+];
+
+const EMOJI_PICKER_STYLE = {
+  "--epr-emoji-size": "26px",
+  "--epr-emoji-padding": "4px",
+  "--epr-category-navigation-button-size": "28px",
+  "--epr-header-padding": "10px 12px",
+  "--epr-category-label-height": "34px",
+  "--epr-search-input-height": "38px",
+} as React.CSSProperties;
+
+function ChatEmojiPicker({ onEmojiClick }: { onEmojiClick: (emoji: string) => void }) {
+  const wrapperRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+
+    let cleanup: (() => void) | undefined;
+
+    const setup = () => {
+      const nav = wrapper.querySelector(".epr-category-nav");
+      if (!nav || nav.querySelector(".epr-search-tab-btn")) return;
+
+      // Create search tab button
+      const btn = document.createElement("button");
+      btn.className = "epr-search-tab-btn";
+      btn.type = "button";
+      btn.setAttribute("aria-label", "Search emoji");
+      btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`;
+
+      // Toggle search on click
+      btn.addEventListener("click", () => {
+        const isOpen = wrapper.classList.toggle("emoji-search-open");
+        btn.classList.toggle("active", isOpen);
+        // Deactivate category tabs when search opens
+        if (isOpen) {
+          nav.querySelectorAll(".epr-cat-btn").forEach((b) => b.classList.remove("epr-active"));
+          setTimeout(() => {
+            const input = wrapper.querySelector<HTMLInputElement>(".epr-search-container input");
+            if (input) input.focus();
+          }, 60);
+        }
+      });
+
+      nav.insertBefore(btn, nav.firstChild);
+
+      // Start with search tab active by default
+      wrapper.classList.add("emoji-search-open");
+      btn.classList.add("active");
+      nav.querySelectorAll(".epr-cat-btn").forEach((b) => b.classList.remove("epr-active"));
+
+      // Close search when any category tab is clicked
+      const catBtns = nav.querySelectorAll(".epr-cat-btn");
+      const closeSearch = () => {
+        wrapper.classList.remove("emoji-search-open");
+        btn.classList.remove("active");
+      };
+      catBtns.forEach((b) => b.addEventListener("click", closeSearch));
+
+      cleanup = () => {
+        catBtns.forEach((b) => b.removeEventListener("click", closeSearch));
+      };
+    };
+
+    const timer = setTimeout(setup, 80);
+    return () => {
+      clearTimeout(timer);
+      cleanup?.();
+    };
+  }, []);
+
+  return (
+    <div ref={wrapperRef}>
+      <EmojiPickerBase
+        onEmojiClick={(emojiData) => onEmojiClick(emojiData.emoji)}
+        width={380}
+        height={420}
+        searchPlaceHolder="Search all emoji"
+        previewConfig={{ showPreview: false }}
+        emojiStyle={EmojiStyle.NATIVE}
+        skinTonesDisabled={true}
+        suggestedEmojisMode={SuggestionMode.RECENT}
+        autoFocusSearch={false}
+        categories={EMOJI_PICKER_CATEGORIES}
+        style={EMOJI_PICKER_STYLE}
+      />
+    </div>
+  );
+}
 // Utility: Should show date divider between messages
 function shouldShowDateDivider(
   current: ChannelMessageWithUser,
@@ -26,18 +130,98 @@ function isMessageSequential(
 }
 
 // Utility: Date divider component
-function DateDivider({ date }: { date: Date }) {
-  const today = new Date();
-  let label = format(date, "MMMM d, yyyy");
-  if (isToday(date)) label = "Today";
-  else if (isYesterday(date)) label = "Yesterday";
+function DateDivider({ date, onJumpToDate }: { date: Date; onJumpToDate?: (date: Date) => void }) {
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [customDate, setCustomDate] = useState("");
+
+  let label: string;
+  if (isToday(date)) {
+    label = "Today";
+  } else if (isYesterday(date)) {
+    label = "Yesterday";
+  } else {
+    label = format(date, "EEEE, MMMM do");
+  }
+
+  const handleJump = (target: Date) => {
+    onJumpToDate?.(target);
+    setPickerOpen(false);
+  };
+
+  if (!onJumpToDate) {
+    return (
+      <div className="flex items-center -mx-5 py-2">
+        <div className="flex-1 h-px bg-gray-200" />
+        <span className="mx-3 text-[11px] font-medium text-gray-500 uppercase tracking-wide bg-white border border-gray-200 px-3 py-0.5 rounded-full shadow-sm">
+          {label}
+        </span>
+        <div className="flex-1 h-px bg-gray-200" />
+      </div>
+    );
+  }
+
+  const now = new Date();
+  const lastWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7);
+  const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, now.getDate());
+
   return (
-    <div className="flex items-center my-4">
-      <div className="flex-1 h-px bg-border" />
-      <span className="mx-3 text-xs text-muted-foreground bg-background px-2 py-0.5 rounded">
-        {label}
-      </span>
-      <div className="flex-1 h-px bg-border" />
+    <div className="flex items-center -mx-5 py-2">
+      <div className="flex-1 h-px bg-gray-200" />
+      <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+        <PopoverTrigger asChild>
+          <button className="mx-3 text-[11px] font-medium text-gray-500 uppercase tracking-wide bg-white border border-gray-200 px-3 py-0.5 rounded-full shadow-sm hover:bg-gray-50 hover:border-gray-300 transition-colors cursor-pointer flex items-center gap-1">
+            {label}
+            <ChevronDown className="h-3 w-3 text-gray-400" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent className="w-52 p-0" align="center" sideOffset={4}>
+          <div className="py-1">
+            <p className="px-3 py-1.5 text-[11px] font-medium text-gray-400 uppercase tracking-wide">Jump to...</p>
+            <button
+              onClick={() => handleJump(new Date())}
+              className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
+            >
+              Today
+            </button>
+            <button
+              onClick={() => handleJump(lastWeek)}
+              className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
+            >
+              Last week
+            </button>
+            <button
+              onClick={() => handleJump(lastMonth)}
+              className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
+            >
+              Last month
+            </button>
+            <div className="border-t border-gray-100 mt-1 pt-1">
+              <div className="px-3 py-2">
+                <p className="text-sm text-gray-700 mb-1.5">Jump to a specific date</p>
+                <input
+                  type="date"
+                  value={customDate}
+                  onChange={(e) => setCustomDate(e.target.value)}
+                  max={format(new Date(), "yyyy-MM-dd")}
+                  className="w-full h-8 text-sm border border-[#E4E7EB] rounded-lg px-2 focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none"
+                />
+                {customDate && (
+                  <button
+                    onClick={() => {
+                      handleJump(new Date(customDate + "T00:00:00"));
+                      setCustomDate("");
+                    }}
+                    className="mt-1.5 w-full h-7 text-xs font-medium bg-gray-900 text-white rounded-lg hover:bg-gray-800 transition-colors"
+                  >
+                    Go
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </PopoverContent>
+      </Popover>
+      <div className="flex-1 h-px bg-gray-200" />
     </div>
   );
 }
@@ -50,7 +234,8 @@ function getInitials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-import { useState, useEffect, useCallback, useRef } from "react";
+
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { ChannelMessageWithUser } from "@/lib/types/chat.types";
 import { ReactionGroup } from "@/lib/types/reactions.types";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -61,6 +246,7 @@ import {
   Edit2,
   Trash2,
   Reply,
+  MessageSquareText,
   Smile,
   Copy,
   Pin,
@@ -69,18 +255,33 @@ import {
   FileText,
   Download,
   ExternalLink,
-  HardDrive,
+  MessageSquarePlus,
+  FolderOpen,
   LayoutGrid,
   CheckCircle2,
+  ListTodo,
+  Loader2,
+  Clock,
+  Mail,
+  MessageSquare,
+  Globe,
+  Circle,
+  ChevronDown,
+  X,
+  Hash,
+  ChevronRight,
 } from "lucide-react";
 import { SaveToDriveModal } from "@/components/drive/save-to-drive-modal";
 import { AddToBoardModal } from "@/components/chat/add-to-board-modal";
+import { ReviewViewer } from "@/components/drive/review-viewer";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
 import {
   Popover,
@@ -88,86 +289,24 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import { cn } from "@/lib/utils";
 import { format, isToday, isYesterday, formatDistanceToNow } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
-
-const QUICK_REACTIONS = ["👍", "❤️", "😂", "🎉", "🤔", "👏", "🔥", "✅"];
-
-function CodeBlock({ content }: { content: string }) {
-  const [copied, setCopied] = useState(false);
-  const { toast } = useToast();
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(content.trim());
-      setCopied(true);
-      toast({ title: "Copied to clipboard" });
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      toast({ title: "Failed to copy", variant: "destructive" });
-    }
-  };
-
-  return (
-    <div className="relative my-2 rounded-md border border-[#e4e4e7] bg-[#e4e4e7] dark:bg-[#e4e4e7] dark:border-[#e4e4e7]">
-      <button
-        type="button"
-        onClick={handleCopy}
-        className="absolute right-2 top-2 p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 text-muted-foreground hover:text-foreground transition-colors"
-        title="Copy to clipboard"
-        aria-label="Copy to clipboard"
-      >
-        {copied ? (
-          <CheckCircle2 className="h-3.5 w-3.5 text-green-600" />
-        ) : (
-          <Copy className="h-3.5 w-3.5" />
-        )}
-      </button>
-      <pre className="p-3 pr-10 overflow-x-auto text-sm font-mono text-zinc-800 dark:text-zinc-200 whitespace-pre-wrap wrap-break-word">
-        <code>{content.trim()}</code>
-      </pre>
-    </div>
-  );
-}
-
-function CardReference({
-  cardNumber,
-  projectId,
-  onCardClick,
-}: {
-  cardNumber: number;
-  projectId: string;
-  onCardClick?: (cardNumber: number) => void;
-}) {
-  const handleClick = (e: React.MouseEvent) => {
-    e.preventDefault();
-    onCardClick?.(cardNumber);
-  };
-
-  return (
-    <button
-      onClick={handleClick}
-      className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded font-medium text-sm transition-colors"
-    >
-      <span>#video{cardNumber}</span>
-    </button>
-  );
-}
+import { parseMarkdown } from "@/lib/chat/markdown-parser";
 
 function normalizeFileName(name: string): string {
   return name.replace(/×/g, "x");
@@ -181,7 +320,7 @@ const attachmentsCache = new Map<
     promise?: Promise<Record<string, string>>;
   }
 >();
-const ATTACHMENTS_CACHE_TTL = 30000;
+const ATTACHMENTS_CACHE_TTL = 60000;
 
 async function fetchChannelAttachments(
   projectId: string,
@@ -226,31 +365,18 @@ async function fetchChannelAttachments(
   return fetchPromise;
 }
 
-/** Build a display URL for chat attachment images. Uses the message-attachment image endpoint so images load reliably. */
-function getAttachmentImageDisplayUrl(
-  projectId: string,
-  channelId: string,
-  messageId: string,
-): string {
-  return `/api/projects/${projectId}/chat/channels/${channelId}/attachments/${messageId}/image`;
-}
-
 function ImageAttachment({
   fileName,
   imageUrl,
-  imageDisplayUrl,
   isLoading,
 }: {
   fileName: string;
   imageUrl: string | null;
-  /** URL to use for <img src> (e.g. proxied); falls back to imageUrl if not provided. */
-  imageDisplayUrl?: string | null;
   isLoading: boolean;
 }) {
   const [imageLoaded, setImageLoaded] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
-  const src = imageDisplayUrl ?? imageUrl;
 
   if (isLoading) {
     return (
@@ -258,15 +384,11 @@ function ImageAttachment({
         <div className="w-64 h-48 rounded-lg overflow-hidden">
           <Skeleton className="w-full h-full" />
         </div>
-        <div className="mt-1 flex items-center gap-1">
-          <Skeleton className="h-3 w-3 rounded" />
-          <Skeleton className="h-3 w-32" />
-        </div>
       </div>
     );
   }
 
-  if (!src || imageError) {
+  if (!imageUrl || imageError) {
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
         <Paperclip className="h-4 w-4" />
@@ -276,11 +398,10 @@ function ImageAttachment({
   }
 
   return (
-    <div className="mt-1">
-      <Dialog open={lightboxOpen} onOpenChange={setLightboxOpen}>
-        <button
-          type="button"
-          className="block text-left w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-lg"
+    <>
+      <div className="mt-1">
+        <div
+          className="block cursor-pointer"
           onClick={() => setLightboxOpen(true)}
         >
           <div className="relative max-w-sm">
@@ -290,7 +411,7 @@ function ImageAttachment({
               </div>
             )}
             <img
-              src={src}
+              src={imageUrl}
               alt={fileName}
               className={cn(
                 "max-w-sm max-h-64 rounded-lg border border-border shadow-sm hover:shadow-md transition-shadow cursor-pointer",
@@ -300,26 +421,167 @@ function ImageAttachment({
               onError={() => setImageError(true)}
             />
           </div>
-          <span className="text-xs text-muted-foreground mt-1 flex items-center gap-1 cursor-pointer hover:underline">
-            <Paperclip className="h-3 w-3" />
-            {fileName}
-          </span>
-        </button>
-        <DialogContent
-          className="max-w-[95vw] max-h-[95vh] w-auto p-2 gap-0 border-0 bg-black/90 text-white focus:outline-none [&>button]:text-white [&>button]:hover:bg-white/20"
+        </div>
+      </div>
+      {lightboxOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm"
           onClick={() => setLightboxOpen(false)}
+          onKeyDown={(e) => e.key === "Escape" && setLightboxOpen(false)}
         >
-          <VisuallyHidden>
-            <DialogTitle>Image: {fileName}</DialogTitle>
-          </VisuallyHidden>
+          <button
+            onClick={() => setLightboxOpen(false)}
+            className="absolute top-4 right-4 p-2 rounded-full bg-black/40 hover:bg-black/60 transition-colors"
+          >
+            <X className="h-5 w-5 text-white" />
+          </button>
           <img
-            src={src}
+            src={imageUrl}
             alt={fileName}
-            className="max-w-full max-h-[90vh] w-auto h-auto object-contain rounded"
+            className="max-w-[90vw] max-h-[90vh] rounded-lg shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           />
-        </DialogContent>
-      </Dialog>
+        </div>
+      )}
+    </>
+  );
+}
+
+const ogCache = new Map<string, { data: OGData | null; timestamp: number }>();
+const OG_CACHE_TTL = 5 * 60 * 1000;
+
+interface OGData {
+  title?: string;
+  description?: string;
+  image?: string;
+  siteName?: string;
+  favicon?: string;
+  url: string;
+}
+
+function LinkPreview({ url }: { url: string }) {
+  const [og, setOg] = useState<OGData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [imageLoaded, setImageLoaded] = useState(false);
+  const [imageError, setImageError] = useState(false);
+
+  useEffect(() => {
+    const cached = ogCache.get(url);
+    if (cached && Date.now() - cached.timestamp < OG_CACHE_TTL) {
+      setOg(cached.data);
+      setLoading(false);
+      if (!cached.data) setError(true);
+      return;
+    }
+
+    let cancelled = false;
+    const fetchOG = async () => {
+      try {
+        const res = await fetch(`/api/og-metadata?url=${encodeURIComponent(url)}`);
+        if (!res.ok) throw new Error();
+        const data: OGData = await res.json();
+        if (!data.title && !data.description && !data.image) {
+          ogCache.set(url, { data: null, timestamp: Date.now() });
+          if (!cancelled) setError(true);
+          return;
+        }
+        ogCache.set(url, { data, timestamp: Date.now() });
+        if (!cancelled) setOg(data);
+      } catch {
+        ogCache.set(url, { data: null, timestamp: Date.now() });
+        if (!cancelled) setError(true);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    fetchOG();
+    return () => { cancelled = true; };
+  }, [url]);
+
+  if (loading) {
+    return (
+      <div className="mt-2 max-w-[540px]">
+        <div className="flex border-l-[3px] border-l-gray-300 pl-4 py-1">
+          <div className="flex-1 space-y-2.5 animate-pulse">
+            <div className="flex items-center gap-2">
+              <div className="h-4 w-4 bg-gray-100 rounded" />
+              <div className="h-3.5 w-20 bg-gray-100 rounded" />
+            </div>
+            <div className="h-4 w-56 bg-gray-100 rounded" />
+            <div className="h-3.5 w-full bg-gray-100 rounded" />
+            <div className="h-3.5 w-3/4 bg-gray-100 rounded" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !og) return null;
+
+  return (
+    <div className="mt-2 max-w-[540px]">
+      <div className="border-l-[3px] border-l-gray-300 pl-4 py-1">
+        {/* Site name + favicon */}
+        <div className="flex items-center gap-2 mb-1">
+          {og.favicon && (
+            <img
+              src={og.favicon}
+              alt=""
+              className="h-[18px] w-[18px] rounded"
+              onError={(e) => {
+                (e.target as HTMLImageElement).style.display = "none";
+              }}
+            />
+          )}
+          {og.siteName && (
+            <span className="text-[13px] font-bold text-gray-900">{og.siteName}</span>
+          )}
+        </div>
+
+        {/* Title */}
+        {og.title && (
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="block text-[15px] font-semibold text-blue-600 hover:underline leading-snug line-clamp-2 mb-0.5"
+          >
+            {og.title}
+          </a>
+        )}
+
+        {/* Description */}
+        {og.description && (
+          <p className="text-[14px] text-gray-500 leading-relaxed line-clamp-3 mb-2">
+            {og.description}
+          </p>
+        )}
+
+        {/* OG Image */}
+        {og.image && !imageError && (
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="block mt-1"
+          >
+            {!imageLoaded && (
+              <div className="w-full h-48 bg-gray-50 rounded-xl animate-pulse" />
+            )}
+            <img
+              src={og.image}
+              alt={og.title || ""}
+              className={cn(
+                "max-w-full max-h-[280px] rounded-xl object-cover",
+                !imageLoaded && "h-0 overflow-hidden",
+              )}
+              onLoad={() => setImageLoaded(true)}
+              onError={() => setImageError(true)}
+            />
+          </a>
+        )}
+      </div>
     </div>
   );
 }
@@ -332,6 +594,10 @@ function MessageContent({
   attachmentUrls,
   onCardClick,
   userName,
+  teamMembers,
+  currentUserId,
+  isOnline = () => false,
+  getUserPresence = () => undefined,
 }: {
   content: string;
   projectId: string;
@@ -340,41 +606,39 @@ function MessageContent({
   attachmentUrls: Record<string, string>;
   onCardClick?: (cardNumber: number) => void;
   userName?: string;
+  teamMembers: TeamMember[];
+  currentUserId: string;
+  isOnline?: (userId: string) => boolean;
+  getUserPresence?: (userId: string) => UserPresenceInfo | undefined;
 }) {
+  const [selectedMember, setSelectedMember] = useState<TeamMember | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
   const reviewMatch = content.match(/^🔍 REVIEW_NOTIFICATION:(.+)$/);
   if (reviewMatch) {
     const fileId = reviewMatch[1];
-    const reviewUrl = `/dashboard/projects/${projectId}/drive?file=${fileId}&review=true`;
+    const reviewUrl = `/projects/${projectId}/drive?file=${fileId}&review=true`;
     return (
-      <div className="flex items-start gap-3 py-2">
-        <img
-          src="/logo.png"
-          alt="Kloudie"
-          className="h-10 w-10 rounded-full shrink-0"
-        />
-        <div className="flex-1">
-          <div className="flex items-baseline gap-2 mb-1">
-            <span className="font-semibold text-sm">Kloudie</span>
-            <span className="text-xs text-muted-foreground">System</span>
+      <a
+        href={reviewUrl}
+        className="block text-[15px] leading-[1.46] no-underline"
+      >
+        <div className="group relative flex items-center gap-3 px-3 py-2.5 rounded-lg bg-white border border-[#E4E7EB] hover:border-gray-300 hover:shadow-sm transition-all cursor-pointer">
+          <div className="h-8 w-8 rounded-lg bg-gray-900 flex items-center justify-center shrink-0">
+            <svg className="h-4 w-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
           </div>
-          <div className="flex items-center gap-2 p-3 bg-primary/5 rounded-lg border border-primary/20">
-            <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-              <span className="text-lg">🔍</span>
-            </div>
-            <div className="flex-1">
-              <p className="text-sm font-medium text-foreground">
-                New Review from {userName || "a team member"}
-              </p>
-              <a
-                href={reviewUrl}
-                className="text-sm text-primary hover:underline"
-              >
-                View review →
-              </a>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-baseline gap-2">
+              <span className="font-semibold text-sm text-gray-900">Review completed</span>
+              <span className="text-xs text-gray-500">by {userName || "a team member"}</span>
             </div>
           </div>
+          <svg className="h-4 w-4 text-gray-400 group-hover:text-gray-600 group-hover:translate-x-0.5 shrink-0 transition-all" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
         </div>
-      </div>
+      </a>
     );
   }
 
@@ -383,21 +647,34 @@ function MessageContent({
   if (isAttachment) {
     const fileName = content.replace("📎 ", "");
     const isImage = /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(fileName);
-    const imageDisplayUrl = getAttachmentImageDisplayUrl(projectId, channelId, messageId);
+    const directUrl = attachmentUrls[messageId] || null;
 
     if (isImage) {
+      // Prefer the proxied URL (handles private B2 + CORS) for our own
+      // storage-backed attachments. For external providers like Giphy we
+      // bypass the proxy and use the CDN URL directly.
+      const useProxy =
+        !!directUrl &&
+        /backblazeb2\.com/i.test(directUrl);
+
+      const imageUrl = directUrl
+        ? useProxy
+          ? `/api/chat/proxy-attachment?projectId=${encodeURIComponent(
+            projectId,
+          )}&url=${encodeURIComponent(directUrl)}`
+          : directUrl
+        : `/api/projects/${projectId}/chat/channels/${channelId}/attachments/${messageId}/image`;
+
       return (
         <ImageAttachment
           fileName={fileName}
-          imageUrl={attachmentUrls[messageId] || null}
-          imageDisplayUrl={imageDisplayUrl}
-          isLoading={false}
+          imageUrl={imageUrl}
+          isLoading={!directUrl && Object.keys(attachmentUrls).length === 0}
         />
       );
     }
 
     const fileUrl = attachmentUrls[messageId];
-    const downloadUrl = `/api/projects/${projectId}/chat/channels/${channelId}/attachments/${messageId}/download`;
     return (
       <div className="flex items-center gap-2 p-3 bg-muted/50 rounded-lg border border-border max-w-sm">
         <FileText className="h-8 w-8 text-primary shrink-0" />
@@ -412,12 +689,7 @@ function MessageContent({
             className="h-8 w-8 shrink-0"
             asChild
           >
-            <a
-              href={downloadUrl}
-              download={fileName}
-              rel="noopener noreferrer"
-              aria-label={`Download ${fileName}`}
-            >
+            <a href={fileUrl} target="_blank" rel="noopener noreferrer">
               <Download className="h-4 w-4" />
             </a>
           </Button>
@@ -426,179 +698,163 @@ function MessageContent({
     );
   }
 
-  const formattedContent = parseMarkdown(content, projectId, onCardClick);
+  const formattedContent = parseMarkdown(content, projectId, onCardClick, {
+    renderMention: (mentionText: string) => {
+      const lower = mentionText.toLowerCase();
+      const member =
+        teamMembers.find(
+          (m) => m.full_name?.toLowerCase() === lower,
+        ) ||
+        teamMembers.find(
+          (m) =>
+            m.full_name?.toLowerCase().startsWith(lower) ||
+            m.email?.split("@")[0]?.toLowerCase() === lower,
+        );
 
-  return (
-    <div className="text-sm leading-relaxed wrap-break-word">
-      {formattedContent}
-    </div>
-  );
-}
+      const display =
+        member?.full_name ||
+        member?.email?.split("@")[0] ||
+        mentionText;
 
-function parseRegularContent(
-  text: string,
-  projectId: string,
-  onCardClick?: (cardNumber: number) => void,
-): React.ReactNode {
-  const lines = text.split("\n");
-
-  const parsedLines = lines.map((line, lineIndex) => {
-    const listMatch = line.match(/^[-*]\s+(.+)$/);
-    if (listMatch) {
-      return (
-        <li key={lineIndex} className="ml-4 list-disc">
-          {parseInlineMarkdown(listMatch[1], projectId, onCardClick)}
-        </li>
-      );
-    }
-
-    return (
-      <span key={lineIndex}>
-        {parseInlineMarkdown(line, projectId, onCardClick)}
-        {lineIndex < lines.length - 1 && <br />}
-      </span>
-    );
-  });
-
-  const hasListItems = lines.some((line) => /^[-*]\s+/.test(line));
-
-  if (hasListItems) {
-    return <ul className="list-inside">{parsedLines}</ul>;
-  }
-
-  return <>{parsedLines}</>;
-}
-
-function parseMarkdown(
-  text: string,
-  projectId: string,
-  onCardClick?: (cardNumber: number) => void,
-): React.ReactNode {
-  // Split by fenced code block delimiter (```) so that ```...``` is rendered as CodeBlock
-  const parts = text.split("```");
-
-  if (parts.length >= 2) {
-    const segments: React.ReactNode[] = [];
-    parts.forEach((part, i) => {
-      if (i % 2 === 1) {
-        // Content between ``` and ```; trim to avoid leading/trailing blank lines in the block
-        const codeContent = part.trim();
-        segments.push(<CodeBlock key={`code-${i}`} content={codeContent} />);
-      } else if (part) {
-        segments.push(
-          <span key={`text-${i}`}>
-            {parseRegularContent(part, projectId, onCardClick)}
-          </span>,
+      if (!member) {
+        return (
+          <span
+            key={`mention-${mentionText}-${messageId}-${channelId}`}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blue-500/10 text-blue-500 font-semibold"
+          >
+            @{display}
+          </span>
         );
       }
-    });
-    return <>{segments}</>;
-  }
 
-  return parseRegularContent(text, projectId, onCardClick);
-}
+      const handleClick = () => {
+        setSelectedMember(member);
+        setProfileOpen(true);
+      };
 
-function parseInlineMarkdown(
-  text: string,
-  projectId: string,
-  onCardClick?: (cardNumber: number) => void,
-): React.ReactNode {
-  const parts: React.ReactNode[] = [];
-  let remaining = text;
-  let key = 0;
+      const isYou = currentUserId === member.user_id;
 
-  while (remaining.length > 0) {
-    const cardMatch = remaining.match(/^#video(\d+)/i);
-    if (cardMatch) {
-      const cardNumber = parseInt(cardMatch[1], 10);
-      parts.push(
-        <CardReference
-          key={key++}
-          cardNumber={cardNumber}
-          projectId={projectId}
-          onCardClick={onCardClick}
-        />,
-      );
-      remaining = remaining.slice(cardMatch[0].length);
-      continue;
-    }
-
-    const mentionMatch = remaining.match(/^@(\w+(?:\s\w+)?)/);
-    if (mentionMatch) {
-      parts.push(
-        <span
-          key={key++}
-          className="px-1 py-0.5 bg-primary/10 text-primary rounded font-medium"
+      return (
+        <button
+          type="button"
+          onClick={handleClick}
+          key={`mention-${member.user_id}-${messageId}`}
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blue-500/10 text-blue-500 font-semibold hover:bg-blue-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/60"
         >
-          @{mentionMatch[1]}
-        </span>,
+          <span>@{display}</span>
+          {isYou && (
+            <span className="text-[10px] font-normal text-primary/80">
+              you
+            </span>
+          )}
+        </button>
       );
-      remaining = remaining.slice(mentionMatch[0].length);
-      continue;
-    }
+    },
+  });
 
-    // Bold+italic (***...***) - check before bold/italic to avoid capturing extra asterisks
-    const boldItalicMatch = remaining.match(/^\*\*\*(.+?)\*\*\*/);
-    if (boldItalicMatch) {
-      parts.push(
-        <strong key={key++} className="font-semibold">
-          <em className="italic">{boldItalicMatch[1]}</em>
-        </strong>,
-      );
-      remaining = remaining.slice(boldItalicMatch[0].length);
-      continue;
-    }
+  // Extract full http(s) URLs for link previews (not bare domains)
+  const fullUrlMatches = content.match(/https?:\/\/[^\s<>)\]]+/gi);
+  const previewUrls = fullUrlMatches
+    ? [...new Set(fullUrlMatches.map((u) => u.replace(/[.,;:!?]+$/, "")))]
+    : [];
 
-    const boldMatch = remaining.match(/^\*\*(.+?)\*\*/);
-    if (boldMatch) {
-      parts.push(
-        <strong key={key++} className="font-semibold">
-          {boldMatch[1]}
-        </strong>,
-      );
-      remaining = remaining.slice(boldMatch[0].length);
-      continue;
-    }
+  const memberPresence =
+    selectedMember &&
+    getUserPresence(selectedMember.user_id || "");
 
-    const italicMatch = remaining.match(/^\*(.+?)\*/);
-    if (italicMatch) {
-      parts.push(
-        <em key={key++} className="italic">
-          {italicMatch[1]}
-        </em>,
-      );
-      remaining = remaining.slice(italicMatch[0].length);
-      continue;
-    }
+  const memberIsOnline =
+    selectedMember && isOnline(selectedMember.user_id || "");
 
-    const codeMatch = remaining.match(/^`([^`]*)`/);
-    if (codeMatch) {
-      parts.push(
-        <code
-          key={key++}
-          className="inline-block px-2 py-1 bg-zinc-200 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 rounded-md text-sm font-mono"
+  const isYou =
+    !!selectedMember && currentUserId === selectedMember.user_id;
+
+  return (
+    <>
+      <div className="text-[15px] leading-[1.46] wrap-break-word">
+        {formattedContent}
+        {previewUrls.map((url) => (
+          <LinkPreview key={url} url={url} />
+        ))}
+      </div>
+
+      {selectedMember && (
+        <Dialog
+          open={profileOpen}
+          onOpenChange={(open) => {
+            setProfileOpen(open);
+            if (!open) {
+              setSelectedMember(null);
+            }
+          }}
         >
-          {codeMatch[1]}
-        </code>,
-      );
-      remaining = remaining.slice(codeMatch[0].length);
-      continue;
-    }
+          <DialogContent className="max-w-sm p-0 overflow-hidden">
+            <DialogHeader className="px-4 pt-4 pb-2">
+              <DialogTitle className="text-base font-semibold text-gray-900">
+                {selectedMember.full_name ||
+                  selectedMember.email?.split("@")[0] ||
+                  "Team member"}
+                {isYou && (
+                  <span className="ml-1 text-sm font-normal text-gray-500">
+                    (you)
+                  </span>
+                )}
+              </DialogTitle>
+            </DialogHeader>
+            <div className="px-4 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="relative flex-shrink-0">
+              <Avatar className="h-12 w-12 rounded-lg">
+                    <AvatarImage src={(selectedMember as any).avatar_url} />
+                    <AvatarFallback className="rounded-lg">
+                      {getInitials(
+                        selectedMember.full_name ||
+                          selectedMember.email?.split("@")[0] ||
+                          "",
+                      )}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span
+                    className={cn(
+                      "absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white",
+                      memberIsOnline ? "bg-emerald-500" : "bg-gray-300",
+                    )}
+                  />
+                </div>
+                <div className="flex-1 min-w-0">
+                  {selectedMember.email && (
+                    <div className="flex items-center gap-2 text-xs text-gray-500">
+                      <Mail className="h-3.5 w-3.5 text-gray-400" />
+                      <span className="truncate">
+                        {selectedMember.email}
+                      </span>
+                    </div>
+                  )}
+                  {memberPresence?.timezone && (
+                    <div className="flex items-center gap-2 mt-1 text-xs text-gray-500">
+                      <Clock className="h-3.5 w-3.5 text-gray-400" />
+                      <span>
+                        {new Date().toLocaleTimeString("en-US", {
+                          timeZone: memberPresence.timezone,
+                          hour: "numeric",
+                          minute: "2-digit",
+                          hour12: true,
+                        })}{" "}
+                        local time
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
 
-    const nextSpecial = remaining.search(/[\*`@#]/);
-    if (nextSpecial === -1) {
-      parts.push(remaining);
-      break;
-    } else if (nextSpecial === 0) {
-      parts.push(remaining[0]);
-      remaining = remaining.slice(1);
-    } else {
-      parts.push(remaining.slice(0, nextSpecial));
-      remaining = remaining.slice(nextSpecial);
-    }
-  }
-
-  return <>{parts}</>;
+              <ProfileAvailabilitySummary
+                availability={memberPresence?.availability}
+              />
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
+  );
 }
 
 interface TeamMember {
@@ -607,14 +863,178 @@ interface TeamMember {
   email?: string;
   role?: string;
   full_name?: string;
-  avatar_url?: string | null;
+}
+
+const PROFILE_AVAILABILITY_DAYS = [
+  { key: "monday", label: "Mon" },
+  { key: "tuesday", label: "Tue" },
+  { key: "wednesday", label: "Wed" },
+  { key: "thursday", label: "Thu" },
+  { key: "friday", label: "Fri" },
+  { key: "saturday", label: "Sat" },
+  { key: "sunday", label: "Sun" },
+];
+
+const PROFILE_DEFAULT_AVAILABILITY: Record<string, DayAvailability> = {
+  monday: { enabled: true, start: "09:00", end: "17:00" },
+  tuesday: { enabled: true, start: "09:00", end: "17:00" },
+  wednesday: { enabled: true, start: "09:00", end: "17:00" },
+  thursday: { enabled: true, start: "09:00", end: "17:00" },
+  friday: { enabled: true, start: "09:00", end: "17:00" },
+  saturday: { enabled: false, start: "09:00", end: "17:00" },
+  sunday: { enabled: false, start: "09:00", end: "17:00" },
+};
+
+function formatTime12Short(time: string): string {
+  const [h, m] = time.split(":").map(Number);
+  const hour12 = h % 12 || 12;
+  const ampm = h < 12 ? "am" : "pm";
+  return m === 0 ? `${hour12}${ampm}` : `${hour12}:${String(m).padStart(2, "0")}${ampm}`;
+}
+
+function ProfileAvailabilitySummary({ availability }: { availability?: Record<string, DayAvailability> }) {
+  const data = availability || PROFILE_DEFAULT_AVAILABILITY;
+
+  return (
+    <div className="mt-3 pt-3 border-t border-[#E4E7EB]">
+      <p className="text-[10px] font-medium text-gray-400 uppercase tracking-wide mb-1.5">Working hours</p>
+      <div className="space-y-0.5">
+        {PROFILE_AVAILABILITY_DAYS.map(({ key, label }) => {
+          const day = data[key];
+          const enabled = day?.enabled;
+          return (
+            <div
+              key={key}
+              className={`flex items-center justify-between py-0.5 text-[11px] ${enabled ? "text-gray-500" : "text-gray-300"
+                }`}
+            >
+              <span className="w-7 font-medium">{label}</span>
+              <span>
+                {enabled
+                  ? `${formatTime12Short(day.start)} – ${formatTime12Short(day.end)}`
+                  : "Off"}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function UserProfilePopover({
+  userId,
+  userName,
+  userRole,
+  userAvatarUrl,
+  teamMembers,
+  children,
+  currentUserId,
+  isOnline = () => false,
+  getUserPresence = () => undefined,
+}: {
+  userId: string;
+  userName: string;
+  userRole?: string;
+  userAvatarUrl?: string;
+  teamMembers: TeamMember[];
+  children: React.ReactNode;
+  currentUserId?: string;
+  isOnline?: (userId: string) => boolean;
+  getUserPresence?: (userId: string) => UserPresenceInfo | undefined;
+}) {
+  const member = teamMembers.find((m) => m.user_id === userId);
+  const displayName = member?.full_name || userName;
+  const email = member?.email;
+  const role = member?.role || userRole;
+  const online = isOnline(userId);
+  const presence = getUserPresence(userId);
+  const isYou = currentUserId === userId;
+
+  const getLocalTime = (tz?: string) => {
+    if (!tz) return null;
+    try {
+      return new Date().toLocaleTimeString("en-US", {
+        timeZone: tz,
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  const localTime = getLocalTime(presence?.timezone);
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>{children}</PopoverTrigger>
+      <PopoverContent className="w-72 p-0 overflow-hidden" align="start" sideOffset={8}>
+        {/* Role banner */}
+        {role && (
+          <div className="px-4 py-2 bg-gray-50 border-b border-[#E4E7EB]">
+            <span className="text-xs font-medium text-gray-500">{role}</span>
+          </div>
+        )}
+
+        <div className="p-4">
+          {/* Avatar + name */}
+          <div className="flex items-center gap-3">
+            <div className="relative flex-shrink-0">
+              <Avatar className="h-14 w-14 rounded-lg">
+                <AvatarImage src={userAvatarUrl} className="rounded-lg" />
+                <AvatarFallback className="text-sm rounded-lg">{getInitials(displayName)}</AvatarFallback>
+              </Avatar>
+              <span className={cn(
+                "absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-white",
+                online ? "bg-emerald-500" : "bg-gray-300"
+              )} />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="font-bold text-[15px] text-gray-900 truncate">
+                {displayName}{isYou && <span className="font-normal text-gray-500"> (you)</span>}
+              </p>
+              {online ? (
+                <span className="text-xs text-emerald-600">Active</span>
+              ) : (
+                <span className="text-xs text-gray-400">Away</span>
+              )}
+            </div>
+          </div>
+
+          {/* Details */}
+          <div className="mt-3 pt-3 border-t border-[#E4E7EB] space-y-2">
+            {localTime && (
+              <div className="flex items-center gap-2 text-xs text-gray-500">
+                <Clock className="h-3.5 w-3.5 text-gray-400 flex-shrink-0" />
+                <span>{localTime} local time</span>
+              </div>
+            )}
+            {email && (
+              <div className="flex items-center gap-2 text-xs text-gray-500">
+                <Mail className="h-3.5 w-3.5 text-gray-400 flex-shrink-0" />
+                <span className="truncate">{email}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Working hours */}
+          <ProfileAvailabilitySummary availability={presence?.availability} />
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 const reactionsCache = new Map<
   string,
   { data: ReactionGroup[]; timestamp: number }
 >();
-const CACHE_TTL = 30000;
+const CACHE_TTL = 60000;
+
+// Debounce window for rapid reaction toggles on the same message/emoji
+const REACTION_DEBOUNCE_MS = 250;
 
 const bulkReactionsCache = new Map<
   string,
@@ -626,6 +1046,19 @@ const pinnedMessagesCache = new Map<
   { data: Set<string>; timestamp: number }
 >();
 
+interface DayAvailability {
+  enabled: boolean;
+  start: string;
+  end: string;
+}
+
+interface UserPresenceInfo {
+  user_id: string;
+  timezone?: string;
+  online_at?: string;
+  availability?: Record<string, DayAvailability>;
+}
+
 interface MessageListProps {
   messages: ChannelMessageWithUser[];
   loading: boolean;
@@ -635,9 +1068,15 @@ interface MessageListProps {
   onEditMessage: (messageId: string, content: string) => void;
   onDeleteMessage: (messageId: string) => void;
   onReplyInThread?: (message: ChannelMessageWithUser) => void;
+  onCreateTask?: (message: ChannelMessageWithUser) => void;
+  creatingTaskForMessageId?: string | null;
   onCardClick?: (cardNumber: number) => void;
   messagesEndRef?: React.RefObject<HTMLDivElement | null>;
-  can?: (permission: string) => boolean;
+  isOnline?: (userId: string) => boolean;
+  getUserPresence?: (userId: string) => UserPresenceInfo | undefined;
+  channelCan?: (key: string) => boolean;
+  channelName?: string;
+  lastReadAt?: string | null;
 }
 
 export function MessageList({
@@ -649,17 +1088,24 @@ export function MessageList({
   onEditMessage,
   onDeleteMessage,
   onReplyInThread,
+  onCreateTask,
+  creatingTaskForMessageId,
   onCardClick,
   messagesEndRef,
-  can = () => true,
+  isOnline = () => false,
+  getUserPresence = () => undefined,
+  channelCan = () => false,
+  channelName,
+  lastReadAt,
 }: MessageListProps) {
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [bulkReactions, setBulkReactions] = useState<
     Record<string, ReactionGroup[]>
   >({});
   const [bulkThreads, setBulkThreads] = useState<
     Record<
       string,
-      { reply_count: number; last_reply_at: string; last_replier_name?: string }
+      { reply_count: number; last_reply_at: string; last_replier_name?: string; last_reply_content?: string }
     >
   >({});
   const [attachmentUrls, setAttachmentUrls] = useState<Record<string, string>>(
@@ -670,20 +1116,45 @@ export function MessageList({
   );
   const [pinnedMessages, setPinnedMessages] = useState<any[]>([]);
   const [showPinnedBanner, setShowPinnedBanner] = useState(false);
-  const messageRefsMap = useRef<Map<string, HTMLDivElement>>(new Map());
 
-  const channelId = messages[0]?.channel_id;
+  const orderedMessages = useMemo(() => {
+    const withOrder = [...messages];
+    withOrder.sort((a, b) => {
+      const aLocal: number | undefined = (a as any).local_order;
+      const bLocal: number | undefined = (b as any).local_order;
 
-  const scrollToMessage = useCallback((messageId: string) => {
-    const el = messageRefsMap.current.get(messageId);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
-  }, []);
+      // 1. Prefer stable client-side local_order when present on both.
+      if (typeof aLocal === "number" && typeof bLocal === "number") {
+        if (aLocal !== bLocal) return aLocal - bLocal;
+      } else if (typeof aLocal === "number") {
+        return -1;
+      } else if (typeof bLocal === "number") {
+        return 1;
+      }
 
-  useEffect(() => {
-    messageRefsMap.current.clear();
-  }, [channelId]);
+      // 2. Next, sort by monotonic sort_index when available.
+      const aSort: number | undefined = (a as any).sort_index;
+      const bSort: number | undefined = (b as any).sort_index;
+      if (typeof aSort === "number" && typeof bSort === "number") {
+        if (aSort !== bSort) return aSort - bSort;
+      } else if (typeof aSort === "number") {
+        return -1;
+      } else if (typeof bSort === "number") {
+        return 1;
+      }
+
+      // 3. Fallback to created_at for legacy messages.
+      const aTime = new Date(a.created_at).getTime();
+      const bTime = new Date(b.created_at).getTime();
+      if (aTime !== bTime) return aTime - bTime;
+
+      // 4. Final deterministic tie-breaker.
+      return String(a.id).localeCompare(String(b.id));
+    });
+    return withOrder;
+  }, [messages]);
+
+  const channelId = orderedMessages[0]?.channel_id;
 
   useEffect(() => {
     if (!channelId) return;
@@ -721,41 +1192,71 @@ export function MessageList({
   }, [channelId, projectId]);
 
   useEffect(() => {
-    if (messages.length === 0 || !channelId) return;
+    if (orderedMessages.length === 0 || !channelId) return;
 
-    const hasAttachmentMessages =
-      messages.some((m) => m.content?.startsWith("📎 ")) ||
-      messages.some((m) => (m as ChannelMessageWithUser & { attachments?: string[] }).attachments?.length);
-    if (!hasAttachmentMessages) return;
+    const attachmentMessages = orderedMessages.filter((m) =>
+      m.content?.startsWith("📎 "),
+    );
+    if (attachmentMessages.length === 0) return;
 
-    const fromMessages: Record<string, string> = {};
-    for (const m of messages) {
-      const att = (m as ChannelMessageWithUser & { attachments?: string[] }).attachments;
-      if (att?.[0]) fromMessages[m.id] = att[0];
+    // Build URL map from inline attachments on each message
+    const inlineUrls: Record<string, string> = {};
+    for (const msg of attachmentMessages) {
+      if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {
+        inlineUrls[msg.id] = msg.attachments[0];
+      }
     }
-    setAttachmentUrls((prev) => ({ ...prev, ...fromMessages }));
 
+    if (Object.keys(inlineUrls).length === attachmentMessages.length) {
+      // All attachment messages have inline URLs, no need for extra fetch
+      setAttachmentUrls((prev) => ({ ...prev, ...inlineUrls }));
+      return;
+    }
+
+    // Fallback: fetch from backend endpoint for any missing URLs
     fetchChannelAttachments(projectId, channelId).then((urls) => {
-      setAttachmentUrls((prev) => ({ ...prev, ...urls }));
+      setAttachmentUrls((prev) => ({ ...prev, ...inlineUrls, ...urls }));
     });
   }, [messages, projectId, channelId]);
 
   useEffect(() => {
-    if (messages.length === 0) return;
-
+    if (orderedMessages.length === 0) return;
     if (!channelId) return;
 
-    const cacheKey = `${channelId}-${messages.length}-${messages.map((m) => m.id).join(",")}`;
+    const cacheKey = channelId;
     const cached = bulkReactionsCache.get(cacheKey);
+    const now = Date.now();
 
-    if (cached && Date.now() - cached.timestamp < 5000) {
+    // Find message IDs that don't have cached metadata yet
+    const uncachedMessageIds = orderedMessages.filter((m) => {
+      const msgCache = reactionsCache.get(`${channelId}-${m.id}`);
+      return !msgCache || now - msgCache.timestamp > CACHE_TTL;
+    }).map((m) => m.id);
+
+    // If we have a valid bulk cache and no new uncached messages, use cached data
+    if (cached && now - cached.timestamp < CACHE_TTL && uncachedMessageIds.length === 0) {
       setBulkReactions(cached.data);
+      return;
+    }
+
+    // If no uncached messages but bulk cache is stale, still skip refetch if per-message caches are valid
+    if (uncachedMessageIds.length === 0) {
+      // Build reactions from per-message cache
+      const cachedReactions: Record<string, ReactionGroup[]> = {};
+      orderedMessages.forEach((m) => {
+        const msgCache = reactionsCache.get(`${channelId}-${m.id}`);
+        if (msgCache) {
+          cachedReactions[m.id] = msgCache.data;
+        }
+      });
+      setBulkReactions((prev) => ({ ...prev, ...cachedReactions }));
       return;
     }
 
     const fetchBulkReactions = async () => {
       try {
-        const messageIds = messages.map((m) => m.id).join(",");
+        // Only fetch metadata for uncached message IDs
+        const messageIds = uncachedMessageIds.join(",");
         const response = await apiFetch(
           `/api/projects/${projectId}/chat/channels/${channelId}/messages/bulk-metadata?message_ids=${messageIds}`,
         );
@@ -763,13 +1264,19 @@ export function MessageList({
           const data = await response.json();
           const reactions = data.reactions || {};
           const threads = data.threads || {};
-          setBulkReactions(reactions);
-          setBulkThreads(threads);
+
+          // Merge new reactions with existing state
+          setBulkReactions((prev) => ({ ...prev, ...reactions }));
+          setBulkThreads((prev) => ({ ...prev, ...threads }));
+
+          // Update bulk cache with merged data
+          const mergedReactions = { ...(cached?.data || {}), ...reactions };
           bulkReactionsCache.set(cacheKey, {
-            data: reactions,
+            data: mergedReactions,
             timestamp: Date.now(),
           });
 
+          // Update per-message caches
           Object.entries(reactions).forEach(([msgId, reactionData]) => {
             reactionsCache.set(`${channelId}-${msgId}`, {
               data: reactionData as ReactionGroup[],
@@ -783,7 +1290,7 @@ export function MessageList({
     };
 
     fetchBulkReactions();
-  }, [messages, projectId, channelId]);
+  }, [orderedMessages, projectId, channelId]);
 
   const refreshPinnedMessages = useCallback(() => {
     if (!channelId) return;
@@ -814,13 +1321,33 @@ export function MessageList({
     fetchPins();
   }, [channelId, projectId]);
 
+  const handleJumpToDate = useCallback(
+    (targetDate: Date) => {
+      const targetStart = new Date(
+        targetDate.getFullYear(),
+        targetDate.getMonth(),
+        targetDate.getDate(),
+      );
+      const targetMsg = orderedMessages.find(
+        (m) => new Date(m.created_at) >= targetStart,
+      );
+      if (targetMsg) {
+        const el = document.getElementById(`msg-${targetMsg.id}`);
+        el?.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else if (orderedMessages.length > 0) {
+        messagesEndRef?.current?.scrollIntoView({ behavior: "smooth" });
+      }
+    },
+    [orderedMessages, messagesEndRef],
+  );
+
   if (loading) {
     return (
-      <ScrollArea className="h-full px-6 py-4">
+      <ScrollArea className="h-full px-5 py-2">
         <div className="space-y-6">
           {[...Array(5)].map((_, i) => (
             <div key={i} className="flex gap-3">
-              <Skeleton className="h-10 w-10 rounded-full shrink-0" />
+              <Skeleton className="h-10 w-10 rounded-lg shrink-0" />
               <div className="flex-1 space-y-2">
                 <Skeleton className="h-4 w-32" />
                 <Skeleton className="h-20 w-full" />
@@ -832,19 +1359,39 @@ export function MessageList({
     );
   }
 
-  if (messages.length === 0) {
+  if (!loading && orderedMessages.length === 0) {
     return (
-      <div className="h-full flex items-center justify-center text-muted-foreground">
-        <div className="text-center">
-          <p className="text-lg font-medium">No messages yet</p>
-          <p className="text-sm">Be the first to send a message!</p>
+      <div className="h-full flex items-center justify-center">
+        <div className="text-center px-5">
+          <div className="h-9 w-9 rounded-lg bg-gray-100 flex items-center justify-center mx-auto mb-2">
+            <Hash className="h-4.5 w-4.5 text-gray-500" />
+          </div>
+          <h3 className="text-base font-bold text-gray-900">
+            {channelName ? `Welcome to #${channelName}` : "No messages yet"}
+          </h3>
+          <p className="text-[13px] text-gray-500 mt-0.5">
+            {channelName
+              ? `This is the start of the #${channelName} channel. Send a message to get the conversation going.`
+              : "Be the first to send a message!"}
+          </p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="px-6 py-4 space-y-1">
+    <div className="px-5 py-2">
+      {/* Channel welcome */}
+      {channelName && (
+        <div className="px-0 pt-4 pb-3">
+          <div className="h-9 w-9 rounded-lg bg-gray-100 flex items-center justify-center mb-2">
+            <Hash className="h-4.5 w-4.5 text-gray-500" />
+          </div>
+          <h2 className="text-base font-bold text-gray-900">Welcome to #{channelName}</h2>
+          <p className="text-[13px] text-gray-500 mt-0.5">This is the start of the #{channelName} channel.</p>
+        </div>
+      )}
+
       {pinnedMessages.length > 0 && (
         <div className="mb-4">
           <button
@@ -870,12 +1417,7 @@ export function MessageList({
                   (m) => m.user_id === msg.user_id,
                 );
                 return (
-                  <button
-                    key={pin.id}
-                    type="button"
-                    onClick={() => scrollToMessage(msg.id)}
-                    className="flex items-start gap-2 text-sm w-full text-left rounded-md hover:bg-amber-100 dark:hover:bg-amber-900/30 transition-colors p-1.5 -m-1.5"
-                  >
+                  <div key={pin.id} className="flex items-start gap-2 text-sm">
                     <Pin className="h-3 w-3 mt-1 text-amber-600 shrink-0" />
                     <div className="flex-1 min-w-0">
                       <span className="font-medium">
@@ -889,7 +1431,7 @@ export function MessageList({
                         {msg.content?.length > 100 ? "..." : ""}
                       </span>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -897,49 +1439,63 @@ export function MessageList({
         </div>
       )}
 
-      {messages.map((message, index) => {
-        const previousMessage = index > 0 ? messages[index - 1] : null;
-        const showDateDivider = shouldShowDateDivider(message, previousMessage);
-        const isSequential = isMessageSequential(message, previousMessage);
+      {(() => {
+        const firstUnreadIndex = lastReadAt
+          ? orderedMessages.findIndex(
+              (m) =>
+                new Date(m.created_at) > new Date(lastReadAt) &&
+                m.user_id !== userId,
+            )
+          : -1;
 
-        return (
-          <div
-            key={message.id}
-            ref={(el) => {
-              if (el) messageRefsMap.current.set(message.id, el);
-            }}
-          >
-            {showDateDivider && (
-              <DateDivider date={new Date(message.created_at)} />
-            )}
-            <MessageItem
-              message={message}
-              isSequential={isSequential}
-              isOwnMessage={message.user_id === userId}
-              userId={userId}
-              projectId={projectId}
-              onEdit={onEditMessage}
-              onDelete={onDeleteMessage}
-              onReplyInThread={onReplyInThread}
-              onCardClick={onCardClick}
-              teamMembers={teamMembers}
-              initialReactions={bulkReactions[message.id] || []}
-              attachmentUrls={attachmentUrls}
-              isPinned={pinnedMessageIds.has(message.id)}
-              onPinChange={(messageId, pinned) => {
-                setPinnedMessageIds((prev) =>
-                  pinned
-                    ? new Set([...prev, messageId])
-                    : new Set([...prev].filter((id) => id !== messageId)),
-                );
-                refreshPinnedMessages();
-              }}
-              threadInfo={bulkThreads[message.id]}
-              can={can}
-            />
-          </div>
-        );
-      })}
+        return orderedMessages.map((message, index) => {
+          const previousMessage =
+            index > 0 ? orderedMessages[index - 1] : null;
+          const showDateDivider = shouldShowDateDivider(message, previousMessage);
+          const isSequential = isMessageSequential(message, previousMessage);
+
+          const stableKey = (message as any).client_id || message.id;
+
+          return (
+            <div key={stableKey} id={`msg-${message.id}`}>
+              {showDateDivider && (
+                <DateDivider date={new Date(message.created_at)} onJumpToDate={handleJumpToDate} />
+              )}
+              {index === firstUnreadIndex && (
+                <div className="flex items-center -mx-5 py-2">
+                  <div className="flex-1 h-px bg-red-400" />
+                  <span className="mx-3 text-[11px] font-semibold text-red-500 uppercase tracking-wide">New</span>
+                  <div className="flex-1 h-px bg-red-400" />
+                </div>
+              )}
+              <MessageItem
+                message={message}
+                isSequential={isSequential}
+                isOwnMessage={message.user_id === userId}
+                userId={userId}
+                projectId={projectId}
+                onEdit={onEditMessage}
+                onDelete={onDeleteMessage}
+                onReplyInThread={onReplyInThread}
+                onCreateTask={onCreateTask}
+                isCreatingTask={creatingTaskForMessageId === message.id}
+                onCardClick={onCardClick}
+                teamMembers={teamMembers}
+                initialReactions={bulkReactions[message.id] || []}
+                attachmentUrls={attachmentUrls}
+                isPinned={pinnedMessageIds.has(message.id)}
+                onPinChange={refreshPinnedMessages}
+                threadInfo={bulkThreads[message.id]}
+                isOnline={isOnline}
+                getUserPresence={getUserPresence}
+                channelCan={channelCan}
+                isEditing={editingMessageId === message.id}
+                onEditingChange={(editing) => setEditingMessageId(editing ? message.id : null)}
+              />
+            </div>
+          );
+        });
+      })()}
       {messagesEndRef && <div ref={messagesEndRef} />}
     </div>
   );
@@ -954,18 +1510,25 @@ interface MessageItemProps {
   onEdit: (messageId: string, content: string) => void;
   onDelete: (messageId: string) => void;
   onReplyInThread?: (message: ChannelMessageWithUser) => void;
+  onCreateTask?: (message: ChannelMessageWithUser) => void;
+  isCreatingTask?: boolean;
   onCardClick?: (cardNumber: number) => void;
   teamMembers: TeamMember[];
   initialReactions?: ReactionGroup[];
   attachmentUrls: Record<string, string>;
   isPinned?: boolean;
-  onPinChange?: (messageId: string, pinned: boolean) => void;
+  onPinChange?: () => void;
   threadInfo?: {
     reply_count: number;
     last_reply_at: string;
     last_replier_name?: string;
+    last_reply_content?: string;
   };
-  can?: (permission: string) => boolean;
+  isOnline?: (userId: string) => boolean;
+  getUserPresence?: (userId: string) => UserPresenceInfo | undefined;
+  channelCan?: (key: string) => boolean;
+  isEditing?: boolean;
+  onEditingChange?: (editing: boolean) => void;
 }
 
 function MessageItem({
@@ -977,6 +1540,8 @@ function MessageItem({
   onEdit,
   onDelete,
   onReplyInThread,
+  onCreateTask,
+  isCreatingTask = false,
   onCardClick,
   teamMembers,
   initialReactions = [],
@@ -984,53 +1549,54 @@ function MessageItem({
   isPinned: initialIsPinned = false,
   onPinChange,
   threadInfo,
-  can = () => true,
+  isOnline = () => false,
+  getUserPresence = () => undefined,
+  channelCan = () => true,
+  isEditing = false,
+  onEditingChange,
 }: MessageItemProps) {
   const [isHovered, setIsHovered] = useState(false);
-  const [isEditing, setIsEditing] = useState(false);
+  const setIsEditing = useCallback((editing: boolean) => {
+    onEditingChange?.(editing);
+  }, [onEditingChange]);
   const [editContent, setEditContent] = useState(message.content);
+
+  // Reset edit content when editing starts (handles switching between messages)
+  useEffect(() => {
+    if (isEditing) setEditContent(message.content);
+  }, [isEditing, message.content]);
   const [reactions, setReactions] = useState<ReactionGroup[]>(initialReactions);
   const [reactionPickerOpen, setReactionPickerOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [isPinned, setIsPinned] = useState(initialIsPinned);
   const [pinLoading, setPinLoading] = useState(false);
+  const [showImageReview, setShowImageReview] = useState(false);
   const [showSaveToDrive, setShowSaveToDrive] = useState(false);
   const [showAddToBoard, setShowAddToBoard] = useState(false);
   const [savedToDrive, setSavedToDrive] = useState(false);
   const [addedToBoard, setAddedToBoard] = useState<string | null>(null);
   const { toast } = useToast();
 
+  // Track the last time we sent a reaction toggle for each emoji on this message
+  const [lastReactionSentAt, setLastReactionSentAt] = useState<
+    Record<string, number>
+  >({});
+
   useEffect(() => {
     setIsPinned(initialIsPinned);
   }, [initialIsPinned]);
 
-  const hasAttachmentContent = message.content.startsWith("📎 ");
-  const hasAttachmentsArray = (message.attachments?.length ?? 0) > 0;
-  const isAttachment = hasAttachmentContent || hasAttachmentsArray;
-  const attachmentFileName = hasAttachmentContent
+  const isAttachment = message.content.startsWith("📎 ");
+  const attachmentFileName = isAttachment
     ? message.content.replace("📎 ", "")
-    : hasAttachmentsArray
-      ? (() => {
-        try {
-          const url = message.attachments?.[0];
-          if (typeof url === "string") {
-            const path = new URL(url).pathname;
-            const segment = path.split("/").filter(Boolean).pop();
-            return segment ? decodeURIComponent(segment) : "Attachment";
-          }
-        } catch {
-          return "Attachment";
-        }
-        return "Attachment";
-      })()
-      : null;
-  const attachmentUrl = isAttachment
-    ? (attachmentUrls[message.id] ?? message.attachments?.[0] ?? null)
     : null;
+  const attachmentUrl = isAttachment ? attachmentUrls[message.id] : null;
 
   const isImageAttachment =
-    isAttachment && attachmentFileName !== null && /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(attachmentFileName);
+    isAttachment && /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(message.content);
   const isVideoAttachment =
-    isAttachment && attachmentFileName !== null && /\.(mp4|webm|mov|avi)$/i.test(attachmentFileName);
+    isAttachment && /\.(mp4|webm|mov|avi)$/i.test(message.content);
+  const isReviewableAttachment = isImageAttachment || isVideoAttachment;
 
   const imageFileName = attachmentFileName;
   const imageUrl = attachmentUrl;
@@ -1062,15 +1628,29 @@ function MessageItem({
         const response = await apiFetch(
           `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/reactions`,
         );
-        if (response.ok) {
-          const data = await response.json();
-          const grouped = data.grouped || [];
-          setReactions(grouped);
+        if (!response.ok) {
+          return;
+        }
+        const data = await response.json();
+        const grouped = (data.grouped || []) as ReactionGroup[];
+        // If we have local optimistic state that is newer than the server cache,
+        // prefer the local version to avoid flicker.
+        setReactions((current) => {
+          const currentTotal = current.reduce(
+            (sum, r) => sum + r.count,
+            0,
+          );
+          const serverTotal = grouped.reduce(
+            (sum, r) => sum + r.count,
+            0,
+          );
+          const next = serverTotal >= currentTotal ? grouped : current;
           reactionsCache.set(cacheKey, {
-            data: grouped,
+            data: next,
             timestamp: Date.now(),
           });
-        }
+          return next;
+        });
       } catch (error) {
         console.error("Error fetching reactions:", error);
       }
@@ -1079,6 +1659,13 @@ function MessageItem({
   );
 
   const handleAddReaction = async (emoji: string) => {
+    const now = Date.now();
+    const lastSent = lastReactionSentAt[emoji];
+    if (lastSent && now - lastSent < REACTION_DEBOUNCE_MS) {
+      return;
+    }
+    setLastReactionSentAt((prev) => ({ ...prev, [emoji]: now }));
+
     const existingReaction = reactions.find(
       (r) => r.emoji === emoji && r.hasReacted,
     );
@@ -1127,6 +1714,8 @@ function MessageItem({
             description: error.error || "Failed to remove reaction",
             variant: "destructive",
           });
+          // On hard error, immediately resync from server
+          fetchReactions(true);
         }
       } else {
         const res = await apiFetch(
@@ -1145,9 +1734,9 @@ function MessageItem({
             description: error.error || "Failed to add reaction",
             variant: "destructive",
           });
+          fetchReactions(true);
         }
       }
-      fetchReactions(true);
     } catch (error) {
       console.error("Error toggling reaction:", error);
       toast({
@@ -1172,7 +1761,7 @@ function MessageItem({
           throw new Error(error.error || "Failed to unpin message");
         }
         setIsPinned(false);
-        onPinChange?.(message.id, false);
+        onPinChange?.();
         toast({
           title: "Message unpinned",
           description: "The message has been unpinned from this channel",
@@ -1187,7 +1776,7 @@ function MessageItem({
           throw new Error(error.error || "Failed to pin message");
         }
         setIsPinned(true);
-        onPinChange?.(message.id, true);
+        onPinChange?.();
         toast({
           title: "Message pinned",
           description: "The message has been pinned to this channel",
@@ -1213,17 +1802,38 @@ function MessageItem({
     setIsEditing(false);
   };
 
-  const handleCancelEdit = () => {
+  const handleCancelEdit = useCallback(() => {
     setEditContent(message.content);
     setIsEditing(false);
+  }, [message.content, setIsEditing]);
+
+  // Global Escape key to cancel edit from anywhere
+  useEffect(() => {
+    if (!isEditing) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        handleCancelEdit();
+      }
+    };
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
+  }, [isEditing, handleCancelEdit]);
+
+  const handleEditKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      handleCancelEdit();
+    } else if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      handleSaveEdit();
+    }
   };
 
   const userName = message.user_name || "Unknown User";
   const userRole = message.user_role;
   const timestamp = format(new Date(message.created_at), "h:mm a");
   const shortTimestamp = format(new Date(message.created_at), "h:mm");
-  const messageAuthor = teamMembers.find((m) => m.user_id === message.user_id);
-  const avatarUrl = message.user_avatar_url ?? messageAuthor?.avatar_url ?? undefined;
 
   const isReviewNotification = message.content.startsWith(
     "🔍 REVIEW_NOTIFICATION:",
@@ -1249,6 +1859,10 @@ function MessageItem({
           attachmentUrls={attachmentUrls}
           onCardClick={onCardClick}
           userName={userName}
+          teamMembers={teamMembers}
+          currentUserId={userId}
+          isOnline={isOnline}
+          getUserPresence={getUserPresence}
         />
       </div>
     );
@@ -1258,50 +1872,89 @@ function MessageItem({
     <div
       className={cn(
         "group relative -mx-2 px-2 rounded-md transition-colors",
-        (isSequential && !isOwnMessage) ? "py-0.5" : "py-2 mt-2",
-        isMentioned && "bg-yellow-50 border-l-2 border-yellow-400",
+        isSequential ? "py-0.5" : "pt-3 pb-1 mt-1",
+        isMentioned ? "bg-yellow-50/60 border-l-2 border-yellow-400" : "hover:bg-black/[0.04]",
       )}
-      style={{
-        backgroundColor: isHovered
-          ? isMentioned
-            ? "rgba(250, 204, 21, 0.15)"
-            : "rgba(0,0,0,0.03)"
-          : isMentioned
-            ? "rgba(254, 249, 195, 0.5)"
-            : "transparent",
-      }}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      <div className="flex gap-3">
-        {(!isSequential || isOwnMessage) ? (
-          <Avatar className="h-10 w-10 shrink-0">
-            <AvatarImage src={avatarUrl} />
-            <AvatarFallback>{getInitials(userName)}</AvatarFallback>
-          </Avatar>
+      <div className="flex items-start gap-3">
+        {!isSequential ? (
+          <UserProfilePopover
+            userId={message.user_id}
+            userName={userName}
+            userRole={userRole}
+            userAvatarUrl={message.user_avatar_url}
+            teamMembers={teamMembers}
+            currentUserId={userId}
+            isOnline={isOnline}
+            getUserPresence={getUserPresence}
+          >
+            <button className="relative shrink-0 rounded-lg hover:ring-2 hover:ring-gray-200 transition-all cursor-pointer">
+              <Avatar className="h-10 w-10 rounded-lg">
+                <AvatarImage src={message.user_avatar_url} className="rounded-lg" />
+                <AvatarFallback className="rounded-lg">{getInitials(userName)}</AvatarFallback>
+              </Avatar>
+              <span className={cn(
+                "absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white",
+                isOnline(message.user_id) ? "bg-emerald-500" : "bg-gray-300"
+              )} />
+            </button>
+          </UserProfilePopover>
         ) : (
           <div className="w-10 shrink-0 flex items-center justify-end pr-1">
-            <span
-              className={cn(
-                "text-[10px] text-muted-foreground whitespace-nowrap transition-opacity duration-100",
-                isHovered ? "opacity-100" : "opacity-0",
-              )}
-            >
-              {shortTimestamp}
-            </span>
+            <TooltipProvider delayDuration={300}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span
+                    className={cn(
+                      "text-[10px] text-muted-foreground whitespace-nowrap transition-opacity duration-100 cursor-default",
+                      isHovered ? "opacity-100" : "opacity-0",
+                    )}
+                  >
+                    {shortTimestamp}
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="left" className="text-xs">
+                  {format(new Date(message.created_at), "EEEE, MMMM d, yyyy 'at' h:mm a")}
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
           </div>
         )}
 
         <div className="flex-1 min-w-0">
-          {(!isSequential || isOwnMessage) && (
-            <div className="flex items-baseline gap-2 mb-1">
-              <span className="font-semibold text-sm">{userName}</span>
+          {!isSequential && (
+            <div className="flex items-baseline gap-1.5 mb-0.5">
+              <UserProfilePopover
+                userId={message.user_id}
+                userName={userName}
+                userRole={userRole}
+                userAvatarUrl={message.user_avatar_url}
+                teamMembers={teamMembers}
+                currentUserId={userId}
+                isOnline={isOnline}
+                getUserPresence={getUserPresence}
+              >
+                <button className="font-bold text-[15px] text-gray-900 hover:underline cursor-pointer">
+                  {userName}
+                </button>
+              </UserProfilePopover>
               {userRole && (
                 <Badge variant="secondary" className="text-xs h-5">
                   {userRole}
                 </Badge>
               )}
-              <span className="text-xs text-muted-foreground">{timestamp}</span>
+              <TooltipProvider delayDuration={300}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="text-xs text-muted-foreground cursor-default">{timestamp}</span>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" className="text-xs">
+                    {format(new Date(message.created_at), "EEEE, MMMM d, yyyy 'at' h:mm a")}
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
               {message.is_edited && (
                 <span className="text-xs text-muted-foreground">(edited)</span>
               )}
@@ -1315,56 +1968,58 @@ function MessageItem({
           )}
 
           {isEditing ? (
-            <div className="space-y-2">
-              <textarea
-                value={editContent}
-                onChange={(e) => setEditContent(e.target.value)}
-                className="w-full p-2 border rounded-md resize-none focus:outline-none focus:ring-2 focus:ring-primary"
-                rows={3}
-                autoFocus
-              />
-              <div className="flex gap-2">
-                <Button size="sm" onClick={handleSaveEdit}>
-                  Save
-                </Button>
-                <Button size="sm" variant="ghost" onClick={handleCancelEdit}>
-                  Cancel
-                </Button>
+            <div className="space-y-1.5">
+              <div className="rounded-lg border border-[#E4E7EB] bg-white shadow-sm overflow-hidden focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary transition-shadow">
+                <textarea
+                  value={editContent}
+                  onChange={(e) => setEditContent(e.target.value)}
+                  onKeyDown={handleEditKeyDown}
+                  className="w-full px-3 py-2 text-sm resize-none focus:outline-none bg-transparent min-h-[60px] max-h-[160px]"
+                  rows={2}
+                  autoFocus
+                />
+                <div className="flex items-center justify-between px-2 py-1.5 border-t border-[#E4E7EB] bg-gray-50/50">
+                  <div className="flex items-center gap-3 text-[11px] text-gray-400">
+                    <span>
+                      <kbd className="px-1 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">Esc</kbd> cancel
+                    </span>
+                    <span>
+                      <kbd className="px-1 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">&crarr;</kbd> save
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={handleCancelEdit}>
+                      Cancel
+                    </Button>
+                    <Button
+                      size="sm"
+                      className="h-7 px-3 text-xs bg-gray-900 text-white hover:bg-gray-800"
+                      onClick={handleSaveEdit}
+                      disabled={!editContent.trim() || editContent === message.content}
+                    >
+                      Save
+                    </Button>
+                  </div>
+                </div>
               </div>
             </div>
           ) : (
             <>
-              {isSequential && !isOwnMessage && isPinned && (
-                <div className="mb-1">
-                  <span className="inline-flex items-center gap-1 text-xs text-amber-600">
-                    <Pin className="h-3 w-3" />
-                    Pinned
-                  </span>
-                </div>
-              )}
               <MessageContent
-                content={
-                  isAttachment && attachmentFileName
-                    ? `📎 ${attachmentFileName}`
-                    : message.content
-                }
+                content={message.content}
                 projectId={projectId}
                 channelId={message.channel_id}
                 messageId={message.id}
-                attachmentUrls={{
-                  ...attachmentUrls,
-                  ...(attachmentUrl && message.id
-                    ? { [message.id]: attachmentUrl }
-                    : {}),
-                }}
+                attachmentUrls={attachmentUrls}
                 onCardClick={onCardClick}
                 userName={message.user_name}
+                teamMembers={teamMembers}
+                currentUserId={userId}
+                isOnline={isOnline}
+                getUserPresence={getUserPresence}
               />
-              {isSequential && !isOwnMessage && message.is_edited && (
-                <span className="text-[10px] text-muted-foreground ml-0.5">(edited)</span>
-              )}
               {reactions.length > 0 && (
-                <div className="flex flex-wrap gap-1 mt-2">
+                <div className="flex flex-wrap gap-1.5 mt-1.5">
                   {reactions.map((reaction) => (
                     <TooltipProvider key={reaction.emoji}>
                       <Tooltip>
@@ -1372,7 +2027,7 @@ function MessageItem({
                           <button
                             onClick={() => handleAddReaction(reaction.emoji)}
                             className={cn(
-                              "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-sm border transition-colors",
+                              "inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-sm border transition-colors",
                               reaction.hasReacted
                                 ? "bg-primary/10 border-primary/30 text-primary"
                                 : "bg-muted/50 border-border hover:bg-muted",
@@ -1398,129 +2053,209 @@ function MessageItem({
                         <SmilePlus className="h-3 w-3 text-muted-foreground" />
                       </button>
                     </PopoverTrigger>
-                    <PopoverContent className="w-auto p-2" align="start">
-                      <div className="grid grid-cols-4 gap-1">
-                        {QUICK_REACTIONS.map((emoji) => (
-                          <button
-                            key={emoji}
-                            onClick={() => handleAddReaction(emoji)}
-                            className="p-2 text-xl hover:bg-accent rounded transition-colors"
-                          >
-                            {emoji}
-                          </button>
-                        ))}
-                      </div>
+                    <PopoverContent className="w-full p-0 border-0" align="start" sideOffset={4}>
+                      <ChatEmojiPicker onEmojiClick={handleAddReaction} />
                     </PopoverContent>
                   </Popover>
                 </div>
               )}
 
-              {threadInfo && threadInfo.reply_count > 0 && (
-                <button
-                  onClick={() => onReplyInThread?.(message)}
-                  className="flex items-center gap-2 mt-1 text-sm text-primary hover:underline"
-                >
-                  <Reply className="h-3.5 w-3.5" />
-                  <span className="font-medium">
-                    {threadInfo.reply_count}{" "}
-                    {threadInfo.reply_count === 1 ? "reply" : "replies"}
-                  </span>
-                  {threadInfo.last_replier_name && (
-                    <span className="text-muted-foreground">
-                      from {threadInfo.last_replier_name}
+              {threadInfo && threadInfo.reply_count > 0 && (() => {
+                const lastReplier = threadInfo.last_replier_name
+                  ? teamMembers.find(m =>
+                    m.full_name === threadInfo.last_replier_name ||
+                    m.email?.split('@')[0] === threadInfo.last_replier_name
+                  )
+                  : undefined;
+                const posterMember = teamMembers.find(m => m.user_id === message.user_id);
+
+                // Deduplicate: show poster avatar + last replier avatar (if different)
+                const avatars: { name: string; url?: string }[] = [];
+                if (posterMember) {
+                  avatars.push({
+                    name: posterMember.full_name || posterMember.email?.split('@')[0] || '?',
+                    url: (posterMember as any).avatar_url,
+                  });
+                }
+                if (lastReplier && lastReplier.user_id !== message.user_id) {
+                  avatars.push({
+                    name: lastReplier.full_name || lastReplier.email?.split('@')[0] || '?',
+                    url: (lastReplier as any).avatar_url,
+                  });
+                }
+
+                return (
+                  <button
+                    onClick={() => onReplyInThread?.(message)}
+                    className="flex items-center gap-2 mt-1 group/thread hover:bg-white rounded-lg px-2 py-1 -ml-2 border border-transparent hover:border-gray-200 hover:shadow-sm transition-all cursor-pointer w-fit max-w-full"
+                  >
+                    {avatars.length > 0 && (
+                      <div className="flex -space-x-1.5 shrink-0">
+                        {avatars.map((a, i) => (
+                          <Avatar key={i} className="h-6 w-6 border-2 border-white">
+                            <AvatarImage src={a.url} />
+                            <AvatarFallback className="text-[9px]">{getInitials(a.name)}</AvatarFallback>
+                          </Avatar>
+                        ))}
+                      </div>
+                    )}
+                    <span className="text-[13px] font-semibold text-blue-600 group-hover/thread:underline whitespace-nowrap">
+                      {threadInfo.reply_count === 1 ? "1 reply" : `${threadInfo.reply_count} replies`}
                     </span>
-                  )}
-                  {threadInfo.last_reply_at && (
-                    <span className="text-muted-foreground">
-                      ·{" "}
-                      {formatDistanceToNow(new Date(threadInfo.last_reply_at), {
-                        addSuffix: true,
-                      })}
+                    <span className="text-[12px] text-muted-foreground whitespace-nowrap hidden group-hover/thread:inline">
+                      View thread
                     </span>
-                  )}
-                </button>
-              )}
+                    {threadInfo.last_reply_at && (
+                      <span className="text-[12px] text-muted-foreground whitespace-nowrap">
+                        {formatDistanceToNow(new Date(threadInfo.last_reply_at), {
+                          addSuffix: false,
+                        })}
+                      </span>
+                    )}
+                    <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/40 opacity-0 group-hover/thread:opacity-100 shrink-0 transition-opacity" />
+                  </button>
+                );
+              })()}
             </>
           )}
         </div>
 
         <div
           className={cn(
-            "absolute top-0 right-2 bg-background border border-border rounded-md shadow-sm flex transition-opacity duration-100",
+            "absolute top-0 right-2 bg-white border border-[#E4E7EB] rounded-lg shadow-sm flex p-0.5 gap-0.5 transition-all duration-100",
             isHovered && !isEditing
-              ? "opacity-100"
-              : "opacity-0 pointer-events-none",
+              ? "opacity-100 scale-100"
+              : "opacity-0 scale-95 pointer-events-none",
           )}
           style={{ transform: "translateY(-50%)" }}
         >
+          {/* Quick reaction emojis */}
+          <TooltipProvider delayDuration={200}>
+            {([["👍", "Completed"], ["👀", "Checking now"], ["🙌", "Well done"]] as const).map(([emoji, label]) => (
+              <Tooltip key={emoji}>
+                <TooltipTrigger asChild>
+                  <button
+                    onClick={() => handleAddReaction(emoji)}
+                    className="h-7 w-7 flex items-center justify-center rounded hover:bg-gray-100 transition-colors text-base"
+                  >
+                    {emoji}
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="text-xs">{label}</TooltipContent>
+              </Tooltip>
+            ))}
+          </TooltipProvider>
+
+          {/* Full emoji picker */}
           <Popover
             open={reactionPickerOpen}
             onOpenChange={setReactionPickerOpen}
           >
-            <PopoverTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8"
-                title="Add reaction"
-              >
-                <Smile className="h-4 w-4" />
-              </Button>
-            </PopoverTrigger>
+            <TooltipProvider delayDuration={200}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 text-gray-800"
+                    >
+                      <Smile className="h-4 w-4" />
+                    </Button>
+                  </PopoverTrigger>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="text-xs">Find another reaction</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
             <PopoverContent
-              className="w-auto p-2"
+              className="w-full p-0 border-0"
               align="center"
               sideOffset={4}
             >
-              <div className="grid grid-cols-4 gap-1">
-                {QUICK_REACTIONS.map((emoji) => (
-                  <button
-                    key={emoji}
-                    onClick={() => handleAddReaction(emoji)}
-                    className="p-2 text-xl hover:bg-accent rounded transition-colors"
-                  >
-                    {emoji}
-                  </button>
-                ))}
-              </div>
+              <ChatEmojiPicker onEmojiClick={handleAddReaction} />
             </PopoverContent>
           </Popover>
 
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            title="Reply in thread"
-            onClick={() => onReplyInThread?.(message)}
-          >
-            <Reply className="h-4 w-4" />
-          </Button>
+          {/* Reply in thread */}
+          {channelCan('chat_start_threads') && (
+            <TooltipProvider delayDuration={200}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7 text-gray-800"
+                    onClick={() => onReplyInThread?.(message)}
+                  >
+                    <MessageSquareText className="h-4 w-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="text-xs">Reply in thread</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          )}
 
+          {/* More actions */}
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="h-8 w-8">
-                <MoreVertical className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <TooltipProvider delayDuration={200}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon" className="h-7 w-7 text-gray-800">
+                      <MoreVertical className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="text-xs">More actions</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+            <DropdownMenuContent align="end" className="w-52" onKeyDown={(e) => {
+              const key = e.key.toLowerCase();
+              if (key === 'c') { e.preventDefault(); navigator.clipboard.writeText(message.content); toast({ title: "Copied to clipboard" }); setMoreMenuOpen(false); }
+              if (key === 'p' && channelCan('chat_pin_messages')) { e.preventDefault(); handlePinMessage(); setMoreMenuOpen(false); }
+              if (key === 't' && !isCreatingTask) { e.preventDefault(); onCreateTask?.(message); setMoreMenuOpen(false); }
+              if (key === 'e' && isOwnMessage && !isAttachment) { e.preventDefault(); setIsEditing(true); setMoreMenuOpen(false); }
+            }}>
               <DropdownMenuItem
-                onClick={() => navigator.clipboard.writeText(message.content)}
+                onClick={() => {
+                  navigator.clipboard.writeText(message.content);
+                  toast({ title: "Copied to clipboard" });
+                }}
               >
-                <Copy className="h-4 w-4 mr-2" />
-                Copy text
+                <Copy className="h-4 w-4 mr-2 text-gray-400" />
+                <span className="flex-1">Copy text</span>
+                <kbd className="ml-auto text-[10px] font-medium text-gray-400 bg-gray-100 rounded px-1.5 py-0.5">
+                  C
+                </kbd>
               </DropdownMenuItem>
-              {can("chat_pin_messages") && (
-                <DropdownMenuItem
-                  onClick={handlePinMessage}
-                  disabled={pinLoading}
-                >
-                  <Pin className="h-4 w-4 mr-2" />
+              {channelCan("chat_pin_messages") && (
+                <DropdownMenuItem onClick={handlePinMessage} disabled={pinLoading}>
+                  <Pin className="h-4 w-4 mr-2 text-gray-400" />
                   {isPinned ? "Unpin message" : "Pin message"}
                 </DropdownMenuItem>
               )}
+              <DropdownMenuItem
+                onClick={() => onCreateTask?.(message)}
+                disabled={isCreatingTask}
+              >
+                {isCreatingTask ? (
+                  <Loader2 className="h-4 w-4 mr-2 text-gray-400 animate-spin" />
+                ) : (
+                  <ListTodo className="h-4 w-4 mr-2 text-gray-400" />
+                )}
+                <span className="flex-1 flex items-center gap-1.5">{isCreatingTask ? "Creating task..." : <><span>Create task</span><span className="text-[9px] font-semibold text-gray-400 bg-gray-100 rounded px-1 py-px leading-tight">AI</span></>}</span>
+                {!isCreatingTask && (
+                  <kbd className="ml-auto text-[10px] font-medium text-gray-400 bg-gray-100 rounded px-1.5 py-0.5">T</kbd>
+                )}
+              </DropdownMenuItem>
               {isAttachment && (
                 <>
-                  <DropdownMenuSeparator />
+                  {isReviewableAttachment && attachmentUrl && (
+                    <DropdownMenuItem onClick={() => setShowImageReview(true)}>
+                      <MessageSquarePlus className="h-4 w-4 mr-2 text-gray-400" />
+                      Review {isImageAttachment ? "Image" : "Video"}
+                    </DropdownMenuItem>
+                  )}
                   {attachmentUrl && (
                     <>
                       <DropdownMenuItem
@@ -1530,7 +2265,7 @@ function MessageItem({
                         {savedToDrive ? (
                           <CheckCircle2 className="h-4 w-4 mr-2 text-green-500" />
                         ) : (
-                          <HardDrive className="h-4 w-4 mr-2" />
+                          <FolderOpen className="h-4 w-4 mr-2 text-gray-400" />
                         )}
                         {savedToDrive ? "Saved to Drive" : "Save to Drive"}
                       </DropdownMenuItem>
@@ -1541,37 +2276,42 @@ function MessageItem({
                         {addedToBoard ? (
                           <CheckCircle2 className="h-4 w-4 mr-2 text-green-500" />
                         ) : (
-                          <LayoutGrid className="h-4 w-4 mr-2" />
+                          <LayoutGrid className="h-4 w-4 mr-2 text-gray-400" />
                         )}
                         {addedToBoard ? `Added to ${addedToBoard}` : "Add to Board"}
                       </DropdownMenuItem>
                     </>
                   )}
                   {!attachmentUrl && (
-                    <DropdownMenuItem
-                      disabled
-                      className="text-muted-foreground"
-                    >
-                      <HardDrive className="h-4 w-4 mr-2" />
+                    <DropdownMenuItem disabled className="text-muted-foreground">
+                      <FolderOpen className="h-4 w-4 mr-2 text-gray-400" />
                       Loading attachment...
                     </DropdownMenuItem>
                   )}
                 </>
               )}
-              {isOwnMessage && can("chat_delete_own_messages") && (
+              {(isOwnMessage || channelCan("chat_delete_any_message")) && (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => setIsEditing(true)}>
-                    <Edit2 className="h-4 w-4 mr-2" />
-                    Edit message
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => onDelete(message.id)}
-                    className="text-destructive"
-                  >
-                    <Trash2 className="h-4 w-4 mr-2" />
-                    Delete message
-                  </DropdownMenuItem>
+                  <DropdownMenuGroup>
+                    {isOwnMessage && (
+                      <DropdownMenuItem onClick={() => setIsEditing(true)}>
+                        <Edit2 className="h-4 w-4 mr-2 text-gray-400" />
+                        Edit message
+                      </DropdownMenuItem>
+                    )}
+                    {(isOwnMessage
+                      ? channelCan("chat_delete_own_messages")
+                      : channelCan("chat_delete_any_message")) && (
+                        <DropdownMenuItem
+                          onClick={() => onDelete(message.id)}
+                          className="text-red-600 focus:text-red-600 focus:bg-red-50"
+                        >
+                          <Trash2 className="h-4 w-4 mr-2" />
+                          Delete message
+                        </DropdownMenuItem>
+                      )}
+                  </DropdownMenuGroup>
                 </>
               )}
             </DropdownMenuContent>
@@ -1579,45 +2319,75 @@ function MessageItem({
         </div>
       </div>
 
-      {showSaveToDrive && attachmentUrl && attachmentFileName && (
-        <SaveToDriveModal
-          open={showSaveToDrive}
-          onOpenChange={setShowSaveToDrive}
-          projectId={projectId}
-          file={{
-            name: attachmentFileName,
-            url: attachmentUrl,
-            mimeType: isImageAttachment ? "image/*" : isVideoAttachment ? "video/*" : undefined,
-          }}
-          onSaved={() => {
-            setSavedToDrive(true);
-            toast({
-              title: "Saved to Drive",
-              description: `${attachmentFileName} has been saved to your Drive`,
-            });
-          }}
-        />
-      )}
+      {
+        showImageReview && attachmentUrl && attachmentFileName && (
+          <ReviewViewer
+            file={{
+              id: message.id,
+              name: attachmentFileName,
+              type: "file",
+              mime_type: isImageAttachment ? "image/*" : "video/*",
+              // For images, use the proxy URL for display (handles auth/CORS),
+              // but keep the original B2 URL as source for saving to Drive.
+              url: isImageAttachment
+                ? `/api/chat/proxy-attachment?projectId=${encodeURIComponent(
+                  projectId,
+                )}&url=${encodeURIComponent(attachmentUrl)}`
+                : attachmentUrl,
+              sourceUrlForDrive: attachmentUrl,
+            }}
+            projectId={projectId}
+            onClose={() => setShowImageReview(false)}
+            viewOnly={true}
+            channelId={message.channel_id}
+            messageId={message.id}
+          />
+        )
+      }
 
-      {showAddToBoard && attachmentUrl && attachmentFileName && (
-        <AddToBoardModal
-          open={showAddToBoard}
-          onOpenChange={setShowAddToBoard}
-          projectId={projectId}
-          attachment={{
-            name: attachmentFileName,
-            url: attachmentUrl,
-            mimeType: isImageAttachment ? "image/*" : isVideoAttachment ? "video/*" : undefined,
-          }}
-          onAdded={(videoId, videoTitle) => {
-            setAddedToBoard(videoTitle);
-            toast({
-              title: "Added to Board",
-              description: `${attachmentFileName} has been added to ${videoTitle}`,
-            });
-          }}
-        />
-      )}
-    </div>
+      {
+        showSaveToDrive && attachmentUrl && attachmentFileName && (
+          <SaveToDriveModal
+            open={showSaveToDrive}
+            onOpenChange={setShowSaveToDrive}
+            projectId={projectId}
+            file={{
+              name: attachmentFileName,
+              url: attachmentUrl,
+              mimeType: isImageAttachment ? "image/*" : isVideoAttachment ? "video/*" : undefined,
+            }}
+            onSaved={() => {
+              setSavedToDrive(true);
+              toast({
+                title: "Saved to Drive",
+                description: `${attachmentFileName} has been saved to your Drive`,
+              });
+            }}
+          />
+        )
+      }
+
+      {
+        showAddToBoard && attachmentUrl && attachmentFileName && (
+          <AddToBoardModal
+            open={showAddToBoard}
+            onOpenChange={setShowAddToBoard}
+            projectId={projectId}
+            attachment={{
+              name: attachmentFileName,
+              url: attachmentUrl,
+              mimeType: isImageAttachment ? "image/*" : isVideoAttachment ? "video/*" : undefined,
+            }}
+            onAdded={(videoId, videoTitle) => {
+              setAddedToBoard(videoTitle);
+              toast({
+                title: "Added to Board",
+                description: `${attachmentFileName} has been added to ${videoTitle}`,
+              });
+            }}
+          />
+        )
+      }
+    </div >
   );
 }

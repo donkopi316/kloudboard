@@ -1,6 +1,7 @@
 "use client";
 
-import { ReactNode } from "react";
+import { ReactNode, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import {
@@ -66,6 +67,19 @@ interface SettingsLayoutProps {
 }
 
 export function SettingsLayout({ children, currentSection, isOwner, can }: SettingsLayoutProps) {
+  const router = useRouter();
+
+  // Warm Next.js for every settings section URL once (same RSC payload; avoids depending on `can` identity).
+  useEffect(() => {
+    const hrefs = new Set<string>();
+    settingsSections.forEach((section) => {
+      section.items.forEach((item) => {
+        hrefs.add(item.href || `/settings?section=${item.id}`);
+      });
+    });
+    hrefs.forEach((href) => router.prefetch(href));
+  }, [router]);
+
   return (
     <div className="flex h-full overflow-hidden bg-[#fbfbfb]">
       {/* Sidebar — mirrors DriveSidebar structure */}
@@ -93,7 +107,7 @@ export function SettingsLayout({ children, currentSection, isOwner, can }: Setti
                         return (
                           <Link
                             key={item.id}
-                            href={item.href || `/dashboard/settings?section=${item.id}`}
+                            href={item.href || `/settings?section=${item.id}`}
                             className={cn(
                               "w-full flex items-center gap-3 py-2.5 px-3 rounded-xl text-left transition-all duration-150",
                               isActive

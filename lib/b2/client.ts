@@ -17,28 +17,26 @@ export const B2_BUCKETS = {
 
 export type B2Bucket = (typeof B2_BUCKETS)[keyof typeof B2_BUCKETS];
 
+/** Returns true if B2 env vars are set so uploads/downloads can use B2. */
+export function isB2Configured(): boolean {
+  const endpoint = process.env.NEXT_PUBLIC_B2_ENDPOINT;
+  const accessKeyId = process.env.NEXT_PUBLIC_B2_APPLICATION_KEY_ID;
+  const secretAccessKey = process.env.NEXT_PUBLIC_B2_APPLICATION_KEY;
+  return Boolean(endpoint && accessKeyId && secretAccessKey);
+}
+
 function createB2Client(): S3Client {
-  const isServer = typeof window === "undefined";
-  const endpoint =
-    (isServer ? process.env.B2_ENDPOINT : null) ??
-    process.env.NEXT_PUBLIC_B2_ENDPOINT;
-  const accessKeyId =
-    (isServer ? process.env.B2_APPLICATION_KEY_ID : null) ??
-    process.env.NEXT_PUBLIC_B2_APPLICATION_KEY_ID;
-  const secretAccessKey =
-    (isServer ? process.env.B2_APPLICATION_KEY : null) ??
-    process.env.NEXT_PUBLIC_B2_APPLICATION_KEY;
-  const region =
-    (isServer ? process.env.B2_REGION : null) ??
-    process.env.NEXT_PUBLIC_B2_REGION ??
-    "us-west-004";
+  const endpoint = process.env.NEXT_PUBLIC_B2_ENDPOINT;
+  const accessKeyId = process.env.NEXT_PUBLIC_B2_APPLICATION_KEY_ID;
+  const secretAccessKey = process.env.NEXT_PUBLIC_B2_APPLICATION_KEY;
+  const region = process.env.NEXT_PUBLIC_B2_REGION ?? "us-west-004";
 
   if (!endpoint || !accessKeyId || !secretAccessKey) {
     throw new Error(
-      "Missing B2 configuration. On the server set B2_ENDPOINT, B2_APPLICATION_KEY_ID, B2_APPLICATION_KEY (or NEXT_PUBLIC_* in browser).",
+      "Missing B2 configuration. Set NEXT_PUBLIC_B2_ENDPOINT, NEXT_PUBLIC_B2_APPLICATION_KEY_ID, NEXT_PUBLIC_B2_APPLICATION_KEY in env.",
     );
   }
-
+  //des: add logging
   return new S3Client({
     endpoint,
     region,
@@ -173,18 +171,12 @@ export function getPublicUrl(bucket: B2Bucket, key: string): string {
     throw new Error("Invalid file key");
   }
 
-  const publicUrl =
-    (typeof window === "undefined"
-      ? process.env.B2_PUBLIC_URL
-      : null) ?? process.env.NEXT_PUBLIC_B2_PUBLIC_URL;
+  const publicUrl = process.env.NEXT_PUBLIC_B2_PUBLIC_URL;
   if (publicUrl) {
     return `${publicUrl.replace(/\/$/, "")}/file/${bucket}/${key}`;
   }
 
-  const region =
-    (typeof window === "undefined" ? process.env.B2_REGION : null) ??
-    process.env.NEXT_PUBLIC_B2_REGION ??
-    "us-west-004";
+  const region = process.env.NEXT_PUBLIC_B2_REGION ?? "us-west-004";
   const cluster = region.split("-").pop() || "004";
   return `https://f${cluster}.backblazeb2.com/file/${bucket}/${key}`;
 }

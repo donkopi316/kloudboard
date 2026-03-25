@@ -21,6 +21,7 @@ interface CreateVideoModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: string;
+  boardId?: string;
   initialStatus?: string;
   onSuccess: () => void;
 }
@@ -29,6 +30,7 @@ export function CreateVideoModal({
   open,
   onOpenChange,
   projectId,
+  boardId,
   initialStatus,
   onSuccess,
 }: CreateVideoModalProps) {
@@ -69,7 +71,7 @@ export function CreateVideoModal({
     if (!title.trim()) {
       toast({
         title: "Error",
-        description: "Please enter a video title",
+        description: "Please enter a title",
         variant: "destructive",
       });
       return;
@@ -87,6 +89,7 @@ export function CreateVideoModal({
           template_id: templateId || undefined,
           due_date: dueDate ? new Date(dueDate.setHours(23, 59, 59)).toISOString() : undefined,
           status: initialStatus || undefined,
+          board_id: boardId || undefined,
         }),
       });
 
@@ -107,7 +110,7 @@ export function CreateVideoModal({
 
       toast({
         title: "Success",
-        description: "Video created successfully",
+        description: "Card created successfully",
       });
 
       setTitle("");
@@ -118,7 +121,7 @@ export function CreateVideoModal({
       onSuccess();
     } catch (error) {
       console.error("Error creating video:", error);
-      const errorMessage = error instanceof Error ? error.message : "Failed to create item";
+      const errorMessage = error instanceof Error ? error.message : "Failed to create card";
       toast({
         title: "Error",
         description: errorMessage,
@@ -132,7 +135,7 @@ export function CreateVideoModal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
-        <DialogTitle className="sr-only">New Item</DialogTitle>
+        <DialogTitle className="sr-only">New Card</DialogTitle>
 
         {/* Header */}
         <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
@@ -140,8 +143,8 @@ export function CreateVideoModal({
             <Plus className="h-4 w-4 text-gray-500" />
           </div>
           <div className="flex-1">
-            <h2 className="text-lg font-semibold text-gray-900">New Item</h2>
-            <p className="text-sm text-gray-500">Add a new item to the board</p>
+            <h2 className="text-lg font-semibold text-gray-900">New Card</h2>
+            <p className="text-sm text-gray-500">Add a new card to the board</p>
           </div>
         </div>
 
@@ -156,7 +159,7 @@ export function CreateVideoModal({
                 id="title"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Enter item title..."
+                placeholder="Enter card title..."
                 disabled={loading}
                 className="h-10 rounded-lg border-[#E4E7EB] bg-white px-3.5 text-sm shadow-sm placeholder:text-[#9CA3AF]"
                 autoFocus
@@ -261,7 +264,7 @@ export function CreateVideoModal({
                     Creating...
                   </>
                 ) : (
-                  "Create Item"
+                  "Create Card"
                 )}
               </Button>
           </div>

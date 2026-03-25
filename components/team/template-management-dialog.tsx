@@ -13,10 +13,21 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Loader2, Plus, Pencil, Users, UserCheck, User, SlidersHorizontal } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { ProjectPermissions } from "@/lib/types/team.types";
-import { PermissionEditor } from "@/components/permissions";
+import { PermissionEditor, DEFAULT_CHANNEL_PERMS } from "@/components/permissions";
+import { normalizeChannelPermissions } from "@/lib/permissions/chat-channel-permissions";
 import {
   PermissionKey,
   RoleTier,
@@ -27,9 +38,11 @@ import {
 } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/client";
 
+export type TemplateSavedPayload = { role: string; permissions: ProjectPermissions };
+
 interface TemplateManagementDialogProps {
   projectId: string;
-  onSaved: () => void | Promise<void>;
+  onSaved: (updated?: TemplateSavedPayload) => void | Promise<void>;
   existingTemplate?: {
     role: string;
     permissions: ProjectPermissions;
@@ -46,11 +59,15 @@ export function TemplateManagementDialog({
   const [open, setOpen] = useState(false);
   const isEditMode = mode === 'edit';
   const [templateName, setTemplateName] = useState("");
-  const [userType, setUserType] = useState<'admin' | 'freelancer' | 'guest'>('freelancer');
+  const [userType, setUserType] = useState<'member' | 'guest'>('member');
   const [loading, setLoading] = useState(false);
   const [permissions, setPermissions] = useState<Partial<Permissions>>(() =>
-    getDefaultPermissions('freelancer')
+    getDefaultPermissions('member')
   );
+  const [channels, setChannels] = useState<{ id: string; name: string; type: string }[]>([]);
+  const [channelPermissions, setChannelPermissions] = useState<Record<string, Record<string, boolean>>>({});
+  const [showUnsavedWarning, setShowUnsavedWarning] = useState(false);
+  const [initialSnapshot, setInitialSnapshot] = useState<string>("");
   const { toast } = useToast();
   const supabase = createClient();
 
@@ -84,14 +101,110 @@ export function TemplateManagementDialog({
     }
   }, [supabase]);
 
+  const loadChannels = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from("chat_channels")
+        .select("id, name, type")
+        .eq("project_id", projectId)
+        .in("type", ["general", "channel"])
+        .order("created_at");
+
+      if (error) {
+        console.error("Error loading channels:", error);
+        return;
+      }
+
+      const channelList = data || [];
+      setChannels(channelList);
+      return channelList;
+    } catch (error) {
+      console.error("Error loading channels:", error);
+    }
+  }, [supabase, projectId]);
+
   useEffect(() => {
-    if (existingTemplate && isEditMode) {
+    if (open && projectId) {
+      loadChannels().then((channelList) => {
+        let chPerms: Record<string, Record<string, boolean>> = {};
+        if (existingTemplate && isEditMode) {
+          // Load channel_permissions from stored template (normalize legacy short keys to full chat_* keys)
+          const raw = (existingTemplate.permissions as any)?.channel_permissions as Record<string, Record<string, boolean>> | undefined;
+          const stored = raw ? normalizeChannelPermissions(raw) : undefined;
+          if (stored && channelList) {
+            channelList.forEach(ch => {
+              if (stored[ch.id]) {
+                chPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS, ...stored[ch.id] };
+              } else {
+                chPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS };
+              }
+            });
+          } else if (channelList) {
+            channelList.forEach(ch => { chPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS }; });
+          }
+        } else if (channelList) {
+          channelList.forEach(ch => { chPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS }; });
+        }
+        setChannelPermissions(chPerms);
+
+        // Capture initial snapshot for unsaved changes detection
+        const initName = (existingTemplate && isEditMode) ? existingTemplate.role : "";
+        const initType = (existingTemplate && isEditMode)
+          ? ((existingTemplate.permissions as any).role_tier || 'member')
+          : 'member';
+        const initPerms = (existingTemplate && isEditMode)
+          ? fromDbPermissions(existingTemplate.permissions as any)
+          : getDefaultPermissions('member');
+        setInitialSnapshot(JSON.stringify({ templateName: initName, userType: initType, permissions: initPerms, channelPermissions: chPerms }));
+      });
+    }
+  }, [open, projectId, loadChannels, existingTemplate, isEditMode]);
+
+  useEffect(() => {
+    if (open && projectId) {
+      loadChannels().then((channelList) => {
+        let chPerms: Record<string, Record<string, boolean>> = {};
+        if (existingTemplate && isEditMode) {
+          // Load channel_permissions from stored template (normalize legacy short keys to full chat_* keys)
+          const raw = (existingTemplate.permissions as any)?.channel_permissions as Record<string, Record<string, boolean>> | undefined;
+          const stored = raw ? normalizeChannelPermissions(raw) : undefined;
+          if (stored && channelList) {
+            channelList.forEach(ch => {
+              if (stored[ch.id]) {
+                chPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS, ...stored[ch.id] };
+              } else {
+                chPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS };
+              }
+            });
+          } else if (channelList) {
+            channelList.forEach(ch => { chPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS }; });
+          }
+        } else if (channelList) {
+          channelList.forEach(ch => { chPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS }; });
+        }
+        setChannelPermissions(chPerms);
+
+        // Capture initial snapshot for unsaved changes detection
+        const initName = (existingTemplate && isEditMode) ? existingTemplate.role : "";
+        const initType = (existingTemplate && isEditMode)
+          ? (((existingTemplate.permissions as any).role_tier as RoleTier) || 'member')
+          : 'member';
+        const initPerms = (existingTemplate && isEditMode)
+          ? fromDbPermissions(existingTemplate.permissions as any)
+          : getDefaultPermissions('member');
+        setInitialSnapshot(JSON.stringify({ templateName: initName, userType: initType, permissions: initPerms, channelPermissions: chPerms }));
+      });
+    }
+  }, [open, projectId, loadChannels, existingTemplate, isEditMode]);
+
+  useEffect(() => {
+    if (open && existingTemplate && isEditMode) {
       setTemplateName(existingTemplate.role);
       const newPerms = fromDbPermissions(existingTemplate.permissions as any);
       setPermissions(newPerms);
-      setUserType((existingTemplate.permissions as any).role_tier || 'freelancer');
+      setUserType((existingTemplate.permissions as any).role_tier || 'member');
     }
-  }, [existingTemplate, isEditMode]);
+  }, [open, existingTemplate, isEditMode]);
 
   useEffect(() => {
     if (!isEditMode) {
@@ -104,10 +217,27 @@ export function TemplateManagementDialog({
       setTemplateName(existingTemplate.role);
       const newPerms = fromDbPermissions(existingTemplate.permissions as any);
       setPermissions(newPerms);
+      // Restore channel_permissions from template (normalize legacy short keys to full chat_* keys)
+      const raw = (existingTemplate.permissions as any)?.channel_permissions as Record<string, Record<string, boolean>> | undefined;
+      const stored = raw ? normalizeChannelPermissions(raw) : undefined;
+      if (stored) {
+        const merged: Record<string, Record<string, boolean>> = {};
+        channels.forEach(ch => {
+          if (stored[ch.id]) {
+            merged[ch.id] = { ...DEFAULT_CHANNEL_PERMS, ...stored[ch.id] };
+          } else {
+            merged[ch.id] = { ...DEFAULT_CHANNEL_PERMS };
+          }
+        });
+        setChannelPermissions(merged);
+      }
     } else {
       setTemplateName("");
-      setUserType('freelancer');
-      setPermissions(getDefaultPermissions('freelancer'));
+      setUserType('member');
+      setPermissions(getDefaultPermissions('member'));
+      const defaultPerms: Record<string, Record<string, boolean>> = {};
+      channels.forEach(ch => { defaultPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS }; });
+      setChannelPermissions(defaultPerms);
     }
   }
 
@@ -117,6 +247,35 @@ export function TemplateManagementDialog({
 
   function handleBulkPermissionChange(updates: Partial<Permissions>) {
     setPermissions(prev => ({ ...prev, ...updates }));
+  }
+
+  function handleChannelToggle(channelId: string, enabled: boolean) {
+    setChannelPermissions(prev => {
+      if (enabled) {
+        return { ...prev, [channelId]: { ...DEFAULT_CHANNEL_PERMS } };
+      } else {
+        const next = { ...prev };
+        delete next[channelId];
+        return next;
+      }
+    });
+  }
+
+  function handleChannelPermChange(channelId: string, permKey: string, value: boolean) {
+    setChannelPermissions(prev => ({
+      ...prev,
+      [channelId]: { ...prev[channelId], [permKey]: value },
+    }));
+  }
+
+  function handleBulkChannelToggle(enabled: boolean) {
+    if (enabled) {
+      const allPerms: Record<string, Record<string, boolean>> = {};
+      channels.forEach(ch => { allPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS }; });
+      setChannelPermissions(allPerms);
+    } else {
+      setChannelPermissions({});
+    }
   }
 
   async function handleSave() {
@@ -145,7 +304,7 @@ export function TemplateManagementDialog({
         body: JSON.stringify({
           role: templateName.trim(),
           role_tier: userType,
-          permissions: dbPermissions,
+          permissions: { ...dbPermissions, channel_permissions: channelPermissions },
         }),
       });
 
@@ -157,7 +316,11 @@ export function TemplateManagementDialog({
           description: `"${templateName}" has been ${isEditMode ? 'updated' : 'saved'} successfully`,
         });
         resetForm();
-        await Promise.resolve(onSaved());
+        if (isEditMode && existingTemplate && data.permissions) {
+          await Promise.resolve(onSaved({ role: existingTemplate.role, permissions: data.permissions }));
+        } else {
+          await Promise.resolve(onSaved());
+        }
         setOpen(false);
       } else {
         const description = data.details
@@ -180,10 +343,34 @@ export function TemplateManagementDialog({
     }
   }
 
+  const currentSnapshot = JSON.stringify({ templateName, userType, permissions, channelPermissions });
+  const hasUnsavedChanges = initialSnapshot !== "" && currentSnapshot !== initialSnapshot;
+
+  function handleCloseDialog() {
+    if (hasUnsavedChanges) {
+      setShowUnsavedWarning(true);
+    } else {
+      resetForm();
+      setOpen(false);
+    }
+  }
+
+  function handleDiscardChanges() {
+    setShowUnsavedWarning(false);
+    resetForm();
+    setOpen(false);
+  }
+
   const isGuest = userType === 'guest';
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(newOpen) => {
+      if (!newOpen) {
+        handleCloseDialog();
+      } else {
+        setOpen(true);
+      }
+    }}>
       <DialogTrigger asChild>
         {isEditMode ? (
           <Button variant="ghost" size="icon" className="h-8 w-8">
@@ -238,8 +425,7 @@ export function TemplateManagementDialog({
               <Label className="text-xs font-medium text-muted-foreground">Base Role</Label>
               <div className="p-1 bg-gray-100 rounded-xl flex gap-0.5">
                 {[
-                  { type: 'admin' as const, icon: Users, label: 'Team Member' },
-                  { type: 'freelancer' as const, icon: UserCheck, label: 'Freelancer' },
+                  { type: 'member' as const, icon: Users, label: 'Member' },
                 ].map(({ type, icon: Icon, label }) => {
                   const isActive = userType === type;
                   return (
@@ -248,11 +434,10 @@ export function TemplateManagementDialog({
                       type="button"
                       onClick={() => setUserType(type)}
                       disabled={loading}
-                      className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-lg text-sm transition-all ${
-                        isActive
+                      className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-lg text-sm transition-all ${isActive
                           ? 'bg-white shadow-sm font-medium text-gray-900'
                           : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
-                      }`}
+                        }`}
                     >
                       <Icon className={`h-3.5 w-3.5 ${isActive ? 'text-gray-900' : 'text-gray-400'}`} />
                       {label}
@@ -270,32 +455,66 @@ export function TemplateManagementDialog({
                 onChange={handlePermissionChange}
                 onBulkChange={handleBulkPermissionChange}
                 disabled={loading}
+                channels={channels}
+                channelPermissions={channelPermissions}
+                onChannelToggle={handleChannelToggle}
+                onChannelPermChange={handleChannelPermChange}
+                onBulkChannelToggle={handleBulkChannelToggle}
               />
             </div>
           </div>
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2 shrink-0">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => { resetForm(); setOpen(false); }}
-            disabled={loading}
-          >
-            Cancel
-          </Button>
-          <Button
-            variant="dark"
-            size="sm"
-            onClick={handleSave}
-            disabled={loading}
-          >
-            {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-            {isEditMode ? "Save Changes" : "Create Template"}
-          </Button>
+        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-between shrink-0">
+          {hasUnsavedChanges ? (
+            <p className="text-xs text-amber-600 font-medium">Unsaved changes</p>
+          ) : (
+            <div />
+          )}
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleCloseDialog}
+              disabled={loading}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="dark"
+              size="sm"
+              onClick={handleSave}
+              disabled={loading}
+            >
+              {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+              {isEditMode ? "Save Changes" : "Create Template"}
+            </Button>
+          </div>
         </div>
       </DialogContent>
+
+      <AlertDialog open={showUnsavedWarning} onOpenChange={setShowUnsavedWarning}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>You have unsaved changes</AlertDialogTitle>
+            <AlertDialogDescription>
+              Your changes will be lost if you don&apos;t save them.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setShowUnsavedWarning(false)}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDiscardChanges}
+              className="bg-red-50 text-red-600 border border-red-200 hover:bg-red-100"
+            >
+              Discard
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Dialog>
   );
 }

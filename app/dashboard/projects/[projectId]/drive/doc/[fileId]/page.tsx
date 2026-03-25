@@ -1,18 +1,25 @@
-"use client";
+ "use client";
 
 export const dynamic = "force-dynamic";
 
 import { useEffect, useState, useCallback, useRef } from "react";
+import nextDynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
 import { getSafeSession } from "@/lib/supabase/client";
-import { DocumentEditor } from "@/components/drive/document-editor";
+const DocumentEditor = nextDynamic(
+  () =>
+    import("@/components/drive/document-editor").then(
+      (m) => m.DocumentEditor,
+    ),
+  { ssr: false },
+);
 import { ShareDocumentModal } from "@/components/drive/share-document-modal";
 import { Loader2, Share2, MoreHorizontal, AlertCircle, FileDown, Trash2 } from "lucide-react";
+import Image from "next/image";
 import { DocEditorSkeleton } from "@/components/skeletons/doc-editor-skeleton";
 import { PageLayout, PageNavbar } from "@/components/page-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import Link from "next/link";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -61,6 +68,9 @@ export default function DocumentPage() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
+  const [savingOverlayOpen, setSavingOverlayOpen] = useState(false);
+  const [pendingNavigation, setPendingNavigation] = useState<string | null>(null);
+  const [saveCompleted, setSaveCompleted] = useState(false);
   const editorRef = useRef<{ getHTML: () => string } | null>(null);
   const { user: authUser } = useAuth();
 
@@ -290,6 +300,32 @@ export default function DocumentPage() {
     }
   };
 
+  const hasUnsavedChanges = saveStatus === "pending" || saveStatus === "saving" || saveStatus === "error";
+
+  const navigateWithGuard = useCallback((href: string) => {
+    if (hasUnsavedChanges) {
+      setPendingNavigation(href);
+      setSavingOverlayOpen(true);
+      setSaveCompleted(false);
+    } else {
+      router.push(href);
+    }
+  }, [hasUnsavedChanges, router]);
+
+  // Auto-navigate once save completes while overlay is open
+  useEffect(() => {
+    if (savingOverlayOpen && pendingNavigation && saveStatus === "saved") {
+      setSaveCompleted(true);
+      const timeout = setTimeout(() => {
+        setSavingOverlayOpen(false);
+        router.push(pendingNavigation);
+        setPendingNavigation(null);
+        setSaveCompleted(false);
+      }, 600);
+      return () => clearTimeout(timeout);
+    }
+  }, [savingOverlayOpen, pendingNavigation, saveStatus, router]);
+
   if (loading) {
     return <DocEditorSkeleton />;
   }
@@ -330,12 +366,12 @@ export default function DocumentPage() {
 
   const navTitle = (
     <span className="flex items-center gap-2">
-      <Link
-        href={`/dashboard/projects/${projectId}/drive`}
+      <button
+        onClick={() => navigateWithGuard(`/dashboard/projects/${projectId}/drive`)}
         className="text-muted-foreground hover:text-foreground transition-colors"
       >
         Drive
-      </Link>
+      </button>
       <span className="text-muted-foreground/50">/</span>
       {isEditing ? (
         <Input
@@ -424,6 +460,52 @@ export default function DocumentPage() {
         documentName={documentName}
         projectId={projectId}
       />
+
+      {savingOverlayOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+          <div className="flex flex-col items-center">
+            <Image
+              src="/logo.png"
+              alt="Saving..."
+              width={80}
+              height={80}
+              className={saveCompleted ? "brightness-0 invert" : "brightness-0 invert opacity-60 animate-pulse"}
+              priority
+            />
+            <p className="mt-4 text-base font-medium tracking-wide text-white/90">
+              {saveCompleted ? "Saved" : saveStatus === "error" ? "Failed to save" : "Saving..."}
+            </p>
+            {saveStatus === "error" && !saveCompleted && (
+              <div className="flex gap-2 mt-4">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-xs bg-white/10 border-white/20 text-white hover:bg-white/20"
+                  onClick={() => {
+                    setSavingOverlayOpen(false);
+                    setPendingNavigation(null);
+                  }}
+                >
+                  Go back
+                </Button>
+                <Button
+                  size="sm"
+                  className="h-7 text-xs bg-red-600 text-white hover:bg-red-700"
+                  onClick={() => {
+                    setSavingOverlayOpen(false);
+                    if (pendingNavigation) {
+                      router.push(pendingNavigation);
+                      setPendingNavigation(null);
+                    }
+                  }}
+                >
+                  Discard
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent>

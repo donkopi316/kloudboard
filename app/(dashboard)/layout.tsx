@@ -1,0 +1,315 @@
+"use client";
+
+import { useEffect, useState, createContext, useContext, useRef } from "react";
+import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { DashboardLayout } from "@/components/dashboard-layout";
+import { usePresence } from "@/hooks/use-presence";
+import { UploadProvider } from "@/contexts/upload-context";
+import { AuthProvider, useAuth } from "@/contexts/auth-context";
+import { useProjectsQuery } from "@/hooks/use-projects";
+import { ActiveChatChannelProvider } from "@/contexts/active-chat-channel-context";
+import { TasksProvider } from "@/contexts/tasks-context";
+import { getCurrentUserId } from "@/lib/utils";
+import { unlockAudioForPlayback } from "@/lib/notifications/notification-helpers";
+import { ProjectProvider } from "@/contexts/project-context";
+import {
+  useProjectPermissions,
+  ProjectPermissionsProvider,
+} from "@/hooks/use-project-permissions";
+
+const OnboardingModal = dynamic(
+  () => import("@/components/onboarding-modal").then((m) => ({ default: m.OnboardingModal })),
+  { ssr: false }
+);
+
+const GlobalUploadPanel = dynamic(
+  () =>
+    import("@/components/drive/global-upload-panel").then((m) => ({
+      default: m.GlobalUploadPanel,
+    })),
+  { ssr: false },
+);
+
+const SupportBubble = dynamic(
+  () =>
+    import("@/components/support-bubble").then((m) => ({
+      default: m.SupportBubble,
+    })),
+  { ssr: false },
+);
+
+const OnboardingChecklistWidget = dynamic(
+  () =>
+    import("@/components/onboarding-checklist").then((m) => ({
+      default: m.OnboardingChecklistWidget,
+    })),
+  { ssr: false },
+);
+
+const ChatInboxToastListener = dynamic(
+  () =>
+    import("@/components/chat/chat-inbox-toast-listener").then((m) => ({
+      default: m.ChatInboxToastListener,
+    })),
+  { ssr: false },
+);
+
+interface UserPresenceInfo {
+  user_id: string;
+  timezone?: string;
+  online_at?: string;
+  availability?: Record<string, { enabled: boolean; start: string; end: string }>;
+}
+
+interface PresenceContextType {
+  isOnline: (userId: string) => boolean;
+  getUserPresence: (userId: string) => UserPresenceInfo | undefined;
+}
+
+const PresenceContext = createContext<PresenceContextType>({
+  isOnline: () => false,
+  getUserPresence: () => undefined,
+});
+
+export const usePresenceContext = () => useContext(PresenceContext);
+
+function PermissionsGate({
+  projectId,
+  children,
+}: {
+  projectId: string;
+  children: React.ReactNode;
+}) {
+  const permsResult = useProjectPermissions(projectId || null);
+
+  return (
+    <ProjectPermissionsProvider value={permsResult}>
+      {children}
+    </ProjectPermissionsProvider>
+  );
+}
+
+function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
+  const { user, loading: authLoading } = useAuth();
+  const audioUnlockedRef = useRef(false);
+
+  useEffect(() => {
+    if (audioUnlockedRef.current) return;
+    const unlock = () => {
+      if (audioUnlockedRef.current) return;
+      audioUnlockedRef.current = true;
+      unlockAudioForPlayback();
+      document.removeEventListener("click", unlock);
+      document.removeEventListener("touchstart", unlock);
+      document.removeEventListener("keydown", unlock);
+    };
+    document.addEventListener("click", unlock, { once: true, capture: true });
+    document.addEventListener("touchstart", unlock, { once: true, capture: true });
+    document.addEventListener("keydown", unlock, { once: true, capture: true });
+    return () => {
+      document.removeEventListener("click", unlock);
+      document.removeEventListener("touchstart", unlock);
+      document.removeEventListener("keydown", unlock);
+    };
+  }, []);
+  const [currentProjectId, setCurrentProjectId] = useState<string>("");
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [isFirstProject, setIsFirstProject] = useState(true);
+  const router = useRouter();
+  const initDoneRef = useRef(false);
+
+  // Use React Query for projects — cached across navigations, instant on re-mount
+  const {
+    data: projectsData,
+    isLoading: projectsLoading,
+  } = useProjectsQuery(user?.id ?? null);
+
+  const projects = (projectsData ?? []).map((p: any) => ({
+    id: String(p.id),
+    name: (p.name ?? "Untitled") as string,
+    user_id: p.user_id,
+    logo_url: p.logo_url ?? null,
+  }));
+  const loading = authLoading || (!!user && projectsLoading && projects.length === 0);
+
+  // Derive currentProjectId and onboarding state from projects data
+  useEffect(() => {
+    if (!user || projectsLoading || initDoneRef.current) return;
+    initDoneRef.current = true;
+
+    const pendingInvitation = localStorage.getItem("pendingInvitation");
+    if (pendingInvitation) {
+      localStorage.removeItem("pendingInvitation");
+      router.push(`/invite/${pendingInvitation}`);
+      return;
+    }
+
+    const hasProfile = !!user?.user_metadata?.full_name;
+    setIsFirstProject(projects.length === 0 && !hasProfile);
+
+    if (projects.length === 0) {
+      setShowOnboarding(true);
+    } else {
+      const savedProjectId = localStorage.getItem("selectedProjectId");
+      const initialProjectId =
+        savedProjectId &&
+          projects.some((p: { id: string }) => p.id === savedProjectId)
+          ? savedProjectId
+          : projects[0].id;
+
+      setCurrentProjectId(initialProjectId);
+      localStorage.setItem("selectedProjectId", initialProjectId);
+    }
+  }, [user, projectsLoading, projects, router]);
+
+  // Redirect to login if not authenticated
+  useEffect(() => {
+    if (!authLoading && !user) {
+      router.push("/login");
+    }
+  }, [authLoading, user, router]);
+
+  useEffect(() => {
+    const handleProjectChange = (event: Event) => {
+      const customEvent = event as CustomEvent<string>;
+      const newProjectId = customEvent.detail;
+      setCurrentProjectId(newProjectId);
+    };
+
+    const handleCreateProject = () => {
+      setIsFirstProject(false);
+      setShowOnboarding(true);
+    };
+
+    window.addEventListener("projectChange", handleProjectChange);
+    window.addEventListener("createProject", handleCreateProject);
+    return () => {
+      window.removeEventListener("projectChange", handleProjectChange);
+      window.removeEventListener("createProject", handleCreateProject);
+    };
+  }, []);
+
+  const { isOnline, getUserPresence } = usePresence(currentProjectId, user?.id || "");
+  const queryClient = useQueryClient();
+
+  if (authLoading) {
+    return (
+      <PresenceContext.Provider value={{ isOnline: () => false, getUserPresence: () => undefined }}>
+        <UploadProvider>
+          <DashboardLayout
+            userEmail=""
+            userName=""
+            userAvatarUrl=""
+            projects={[]}
+            currentProjectId=""
+          >
+            <div className="flex min-h-[60vh] items-center justify-center">
+              <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+            </div>
+          </DashboardLayout>
+        </UploadProvider>
+      </PresenceContext.Provider>
+    );
+  }
+
+  const handleOnboardingComplete = async (projectId: string) => {
+    const wasFirstProject = isFirstProject;
+
+    try {
+      // Invalidate and refetch the projects query so React Query cache is up to date
+      await queryClient.invalidateQueries({ queryKey: ["projects"] });
+
+      setCurrentProjectId(projectId);
+      localStorage.setItem("selectedProjectId", projectId);
+
+      window.dispatchEvent(
+        new CustomEvent("projectChange", { detail: projectId }),
+      );
+    } catch (error) {
+      console.error("Error handling onboarding complete:", error);
+    }
+
+    setShowOnboarding(false);
+
+    if (wasFirstProject) {
+      try { localStorage.removeItem("showDiscordHighlight"); } catch { }
+      setTimeout(() => {
+        window.dispatchEvent(new CustomEvent("showDiscordModal"));
+      }, 800);
+    }
+  };
+
+  const handleOnboardingClose = () => {
+    if (!isFirstProject && projects.length > 0) {
+      setShowOnboarding(false);
+    }
+  };
+
+  return (
+    <PresenceContext.Provider value={{ isOnline, getUserPresence }}>
+      <UploadProvider>
+        <TasksProvider currentUserId={user ? getCurrentUserId(user) : undefined}>
+          <ActiveChatChannelProvider>
+            <ProjectProvider
+              initialProjectId={currentProjectId}
+              initialProjects={projects}
+            >
+              <PermissionsGate projectId={currentProjectId}>
+                <DashboardLayout
+                  userEmail={user?.email || ""}
+                  userName={user?.user_metadata?.full_name || ""}
+                  userAvatarUrl={user?.user_metadata?.avatar_url || ""}
+                  projects={projects}
+                  currentProjectId={currentProjectId}
+                >
+                  {loading ? (
+                    <div className="flex min-h-[60vh] items-center justify-center">
+                      <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                    </div>
+                  ) : (
+                    children
+                  )}
+                </DashboardLayout>
+
+                <OnboardingModal
+                  open={showOnboarding}
+                  onClose={isFirstProject ? undefined : handleOnboardingClose}
+                  onComplete={handleOnboardingComplete}
+                  isFirstProject={isFirstProject}
+                />
+
+                <GlobalUploadPanel />
+
+                <SupportBubble />
+
+                <OnboardingChecklistWidget
+                  projectId={currentProjectId || ""}
+                  isOwner={
+                    isFirstProject ||
+                    projects.length === 0 ||
+                    !projects.some((p: { user_id?: string }) => p.user_id && user?.id && p.user_id !== user.id)
+                  }
+                />
+                <ChatInboxToastListener />
+              </PermissionsGate>
+            </ProjectProvider>
+          </ActiveChatChannelProvider>
+        </TasksProvider>
+      </UploadProvider>
+    </PresenceContext.Provider>
+  );
+}
+
+export default function DashboardLayoutWithAuth({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <AuthProvider>
+      <DashboardLayoutInner>{children}</DashboardLayoutInner>
+    </AuthProvider>
+  );
+}

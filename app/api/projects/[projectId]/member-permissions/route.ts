@@ -1,6 +1,8 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 
+export const dynamic = "force-dynamic";
+
 interface RouteContext {
   params: Promise<{ projectId: string }>;
 }
@@ -32,7 +34,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
       }
     }
     if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      // When there is no authenticated Supabase user (e.g. local dev without Supabase auth wired up),
+      // fall back to "no permissions" instead of 401 so the frontend doesn't spam errors.
+      return NextResponse.json({ isOwner: false, permissions: null }, { status: 200 });
     }
 
     const service = createServiceClient();
@@ -43,23 +47,25 @@ export async function GET(request: NextRequest, context: RouteContext) {
       .maybeSingle();
 
     if (projectError || !project) {
-      return NextResponse.json({ error: "Project not found" }, { status: 404 });
+      // Return 200 with no permissions so UI (e.g. after invite redirect) doesn't break on 404
+      return NextResponse.json({ isOwner: false, permissions: null });
     }
 
     const isOwner = project.user_id === user.id;
     if (isOwner) {
-      return NextResponse.json({ isOwner: true, permissions: null });
+      return NextResponse.json({ isOwner: true, permissions: null, role_tier: "owner", role: "owner" });
     }
 
     const { data: member, error: memberError } = await service
       .from("project_members")
-      .select("permissions")
+      .select("permissions, role_tier, role")
       .eq("project_id", projectId)
       .eq("user_id", user.id)
       .maybeSingle();
 
     if (memberError || !member) {
-      return NextResponse.json({ isOwner: false, permissions: null });
+      console.log("[member-permissions] No member row found for user:", user.id, "project:", projectId, "error:", memberError?.message);
+      return NextResponse.json({ isOwner: false, permissions: null, role_tier: null, role: null });
     }
 
     const permissions =
@@ -67,7 +73,15 @@ export async function GET(request: NextRequest, context: RouteContext) {
         ? member.permissions
         : null;
 
-    return NextResponse.json({ isOwner: false, permissions });
+    const permKeyCount = permissions ? Object.keys(permissions).filter(k => k.startsWith("page_")).length : 0;
+    console.log("[member-permissions] user:", user.id, "role_tier:", member.role_tier, "role:", member.role, "has_permissions:", !!permissions, "page_keys:", permKeyCount);
+
+    return NextResponse.json({
+      isOwner: false,
+      permissions,
+      role_tier: member.role_tier ?? null,
+      role: member.role ?? null,
+    });
   } catch (err) {
     console.error("member-permissions GET:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

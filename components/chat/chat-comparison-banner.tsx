@@ -20,7 +20,7 @@ export function ChatComparisonBanner() {
   };
 
   const handleTryRocketChat = () => {
-    router.push('/dashboard/rocketchat');
+    router.push('/rocketchat');
   };
 
   if (dismissed) return null;

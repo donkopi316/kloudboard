@@ -1,22 +1,69 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { ChannelMessageWithUser } from "@/lib/types/chat.types";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { X, MessageSquare } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { X, Smile, SmilePlus, MoreVertical, Copy, Pencil, Trash2 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { format } from "date-fns";
-import { Separator } from "@/components/ui/separator";
-import { Textarea } from "@/components/ui/textarea";
+import { apiFetch } from "@/lib/api-client";
+import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
+import dynamic from "next/dynamic";
+import { SuggestionMode, Categories, EmojiStyle } from "emoji-picker-react";
+
+const EmojiPickerBase = dynamic(() => import("emoji-picker-react"), { ssr: false });
+
+function ThreadEmojiPicker({ onEmojiClick }: { onEmojiClick: (emoji: string) => void }) {
+  return (
+    <EmojiPickerBase
+      onEmojiClick={(emojiData) => onEmojiClick(emojiData.emoji)}
+      width={320}
+      height={380}
+      emojiStyle={EmojiStyle.NATIVE}
+      searchPlaceholder="Search emoji..."
+      suggestedEmojisMode={SuggestionMode.RECENT}
+      categories={[
+        { category: Categories.SMILEYS_PEOPLE, name: "Smileys & People" },
+        { category: Categories.ANIMALS_NATURE, name: "Animals & Nature" },
+        { category: Categories.FOOD_DRINK, name: "Food & Drink" },
+        { category: Categories.TRAVEL_PLACES, name: "Travel & Places" },
+        { category: Categories.ACTIVITIES, name: "Activities" },
+        { category: Categories.OBJECTS, name: "Objects" },
+        { category: Categories.SYMBOLS, name: "Symbols" },
+        { category: Categories.FLAGS, name: "Flags" },
+      ]}
+    />
+  );
+}
+
+interface ReactionData {
+  emoji: string;
+  count: number;
+  users: string[];
+  hasReacted: boolean;
+}
 
 interface TeamMember {
   id: string;
   user_id: string;
   email?: string;
-  role?: string;
-  full_name?: string;
+  role?: string | null;
+  full_name?: string | null;
+  avatar_url?: string | null;
 }
 
 interface ThreadPanelProps {
@@ -27,6 +74,355 @@ interface ThreadPanelProps {
   teamMembers: TeamMember[];
 }
 
+/* ---------- ThreadMessageRow ---------- */
+function ThreadMessageRow({
+  message,
+  userId,
+  projectId,
+  teamMembers,
+  onDelete,
+}: {
+  message: ChannelMessageWithUser;
+  userId: string;
+  projectId: string;
+  teamMembers: TeamMember[];
+  onDelete?: (id: string) => void;
+}) {
+  const [isHovered, setIsHovered] = useState(false);
+  const [reactions, setReactions] = useState<ReactionData[]>([]);
+  const [reactionPickerOpen, setReactionPickerOpen] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editContent, setEditContent] = useState(message.content);
+  const [editSaving, setEditSaving] = useState(false);
+  const { toast } = useToast();
+  const supabase = createClient();
+
+  const author = teamMembers.find(tm => tm.user_id === message.user_id);
+  const userName = message.user_name || author?.full_name || "Unknown";
+  const isOwn = message.user_id === userId;
+
+  const fetchReactions = useCallback(async (silent = false) => {
+    try {
+      const res = await apiFetch(
+        `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/reactions`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const grouped = data.grouped || [];
+        setReactions(grouped);
+      }
+    } catch {
+      if (!silent) console.error("Failed to fetch reactions");
+    }
+  }, [message.id, message.channel_id, projectId, userId]);
+
+  useEffect(() => {
+    fetchReactions(true);
+  }, [fetchReactions]);
+
+  const handleAddReaction = async (emoji: string) => {
+    const existing = reactions.find(r => r.emoji === emoji && r.hasReacted);
+
+    if (existing) {
+      setReactions(prev => prev.map(r => r.emoji === emoji ? { ...r, count: r.count - 1, hasReacted: false } : r).filter(r => r.count > 0));
+    } else {
+      const found = reactions.find(r => r.emoji === emoji);
+      if (found) {
+        setReactions(prev => prev.map(r => r.emoji === emoji ? { ...r, count: r.count + 1, hasReacted: true } : r));
+      } else {
+        setReactions(prev => [...prev, { emoji, count: 1, users: [userId], hasReacted: true }]);
+      }
+    }
+    setReactionPickerOpen(false);
+
+    try {
+      if (existing) {
+        const res = await apiFetch(
+          `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/reactions?emoji=${encodeURIComponent(emoji)}`,
+          { method: "DELETE" }
+        );
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          console.error("Failed to remove reaction:", err);
+          toast({ title: "Error", description: err.error || "Failed to remove reaction", variant: "destructive" });
+        }
+      } else {
+        const res = await apiFetch(
+          `/api/projects/${projectId}/chat/channels/${message.channel_id}/messages/${message.id}/reactions`,
+          { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ emoji }) }
+        );
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          console.error("Failed to add reaction:", err);
+          toast({ title: "Error", description: err.error || "Failed to add reaction", variant: "destructive" });
+        }
+      }
+      fetchReactions(true);
+    } catch (error) {
+      console.error("Error toggling reaction:", error);
+      toast({ title: "Error", description: "Failed to update reaction", variant: "destructive" });
+      fetchReactions(true);
+    }
+  };
+
+  const handleEdit = async () => {
+    if (!editContent.trim() || editContent.trim() === message.content) {
+      setIsEditing(false);
+      setEditContent(message.content);
+      return;
+    }
+    setEditSaving(true);
+    try {
+      const { error } = await supabase
+        .from("channel_messages")
+        .update({ content: editContent.trim(), is_edited: true })
+        .eq("id", message.id);
+      if (error) throw error;
+      message.content = editContent.trim();
+      message.is_edited = true;
+      setIsEditing(false);
+    } catch {
+      toast({ title: "Error", description: "Failed to edit message", variant: "destructive" });
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const handleDeleteMessage = async () => {
+    try {
+      const { error } = await supabase
+        .from("channel_messages")
+        .update({ is_deleted: true })
+        .eq("id", message.id);
+      if (error) throw error;
+      onDelete?.(message.id);
+    } catch {
+      toast({ title: "Error", description: "Failed to delete message", variant: "destructive" });
+    }
+  };
+
+  // Kloudie review notification
+  const reviewMatch = message.content.match(/^🔍 REVIEW_NOTIFICATION:(.+)$/);
+  if (reviewMatch) {
+    const fileId = reviewMatch[1];
+    const reviewUrl = `/projects/${projectId}/drive?file=${fileId}&review=true`;
+    return (
+      <div className="px-5 pt-1.5 pb-1">
+        <a
+          href={reviewUrl}
+          className="block no-underline"
+        >
+          <div className="group relative flex items-center gap-3 px-3 py-2.5 rounded-lg bg-white border border-[#E4E7EB] hover:border-gray-300 hover:shadow-sm transition-all cursor-pointer">
+            <div className="h-8 w-8 rounded-lg bg-gray-900 flex items-center justify-center shrink-0">
+              <svg className="h-4 w-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-baseline gap-2">
+                <span className="font-semibold text-sm text-gray-900">Review completed</span>
+                <span className="text-xs text-gray-500">by {userName}</span>
+              </div>
+            </div>
+            <svg className="h-4 w-4 text-gray-400 group-hover:text-gray-600 group-hover:translate-x-0.5 shrink-0 transition-all" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          </div>
+        </a>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={cn(
+        "group relative px-5 pt-1.5 pb-1 transition-colors",
+        !isEditing && "hover:bg-gray-100/60",
+      )}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => { setIsHovered(false); setReactionPickerOpen(false); }}
+    >
+      <div className="flex items-start gap-3">
+        <Avatar className="h-9 w-9 rounded-lg flex-shrink-0">
+          <AvatarImage src={message.user_avatar_url} className="rounded-lg" />
+          <AvatarFallback className="rounded-lg text-xs">{getInitials(userName)}</AvatarFallback>
+        </Avatar>
+
+        <div className="flex-1 min-w-0">
+          <div className="flex items-baseline gap-1.5 mb-0.5">
+            <span className="font-bold text-[15px] text-gray-900">{userName}</span>
+            <span className="text-xs text-muted-foreground">
+              {format(new Date(message.created_at), "h:mm a")}
+            </span>
+            {message.is_edited && (
+              <span className="text-xs text-muted-foreground">(edited)</span>
+            )}
+          </div>
+
+          {isEditing ? (
+            <div className="space-y-1.5">
+              <div className="rounded-lg border border-[#E4E7EB] bg-white shadow-sm overflow-hidden focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary transition-shadow">
+                <textarea
+                  value={editContent}
+                  onChange={(e) => setEditContent(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleEdit(); }
+                    if (e.key === "Escape") { setIsEditing(false); setEditContent(message.content); }
+                  }}
+                  className="w-full px-3 py-2 text-sm resize-none focus:outline-none bg-transparent min-h-[60px] max-h-[160px]"
+                  rows={2}
+                  autoFocus
+                />
+                <div className="flex items-center justify-between px-2 py-1.5 border-t border-[#E4E7EB] bg-gray-50/50">
+                  <div className="flex items-center gap-3 text-[11px] text-gray-400">
+                    <span>
+                      <kbd className="px-1 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">Esc</kbd> cancel
+                    </span>
+                    <span>
+                      <kbd className="px-1 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">&crarr;</kbd> save
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => { setIsEditing(false); setEditContent(message.content); }}>
+                      Cancel
+                    </Button>
+                    <Button size="sm" className="h-7 px-3 text-xs" onClick={handleEdit} disabled={editSaving || !editContent.trim() || editContent === message.content}>
+                      Save
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <>
+              <p className="text-sm text-gray-800 leading-relaxed break-words whitespace-pre-wrap">{message.content}</p>
+
+              {/* Reactions */}
+              {reactions.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mt-1.5">
+                  {reactions.map((r) => (
+                    <TooltipProvider key={r.emoji}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            onClick={() => handleAddReaction(r.emoji)}
+                            className={cn(
+                              "inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-sm border transition-colors",
+                              r.hasReacted
+                                ? "bg-primary/10 border-primary/30 text-primary"
+                                : "bg-muted/50 border-border hover:bg-muted"
+                            )}
+                          >
+                            <span>{r.emoji}</span>
+                            <span className="text-xs font-medium">{r.count}</span>
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent>{r.hasReacted ? "Click to remove" : "Click to add"}</TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                  ))}
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <button className="inline-flex items-center justify-center h-6 w-6 rounded-full border border-dashed border-border hover:bg-muted transition-colors">
+                        <SmilePlus className="h-3 w-3 text-muted-foreground" />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-full p-0 border-0" align="start" sideOffset={4}>
+                      <ThreadEmojiPicker onEmojiClick={handleAddReaction} />
+                    </PopoverContent>
+                  </Popover>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Hover action bar — matches main chat style */}
+      <div
+        className={cn(
+          "absolute top-0 right-5 bg-white border border-[#E4E7EB] rounded-lg shadow-md flex items-center p-0.5 gap-0 transition-all duration-100 z-10",
+          isHovered && !isEditing
+            ? "opacity-100 scale-100"
+            : "opacity-0 scale-95 pointer-events-none"
+        )}
+        style={{ transform: "translateY(-50%)" }}
+      >
+        <TooltipProvider delayDuration={200}>
+          {([["👍", "Completed"], ["👀", "Checking now"], ["🙌", "Well done"]] as const).map(([emoji, label]) => (
+            <Tooltip key={emoji}>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={() => handleAddReaction(emoji)}
+                  className="h-7 w-7 flex items-center justify-center rounded hover:bg-gray-100 transition-colors text-base"
+                >
+                  {emoji}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="top" className="text-xs">{label}</TooltipContent>
+            </Tooltip>
+          ))}
+        </TooltipProvider>
+
+        <Popover open={reactionPickerOpen} onOpenChange={setReactionPickerOpen}>
+          <TooltipProvider delayDuration={200}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <PopoverTrigger asChild>
+                  <Button variant="ghost" size="icon" className="h-7 w-7 text-gray-800">
+                    <Smile className="h-4 w-4" />
+                  </Button>
+                </PopoverTrigger>
+              </TooltipTrigger>
+              <TooltipContent side="top" className="text-xs">Find another reaction</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+          <PopoverContent className="w-full p-0 border-0" align="center" sideOffset={4}>
+            <ThreadEmojiPicker onEmojiClick={handleAddReaction} />
+          </PopoverContent>
+        </Popover>
+
+        <DropdownMenu>
+          <TooltipProvider delayDuration={200}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" className="h-7 w-7 text-gray-800">
+                    <MoreVertical className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent side="top" className="text-xs">More actions</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+          <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuItem onClick={() => { navigator.clipboard.writeText(message.content); toast({ title: "Copied", description: "Message text copied" }); }}>
+              <Copy className="h-4 w-4 mr-2 text-gray-400" />
+              Copy text
+            </DropdownMenuItem>
+            {isOwn && (
+              <DropdownMenuItem onClick={() => { setIsEditing(true); setEditContent(message.content); }}>
+                <Pencil className="h-4 w-4 mr-2 text-gray-400" />
+                Edit message
+              </DropdownMenuItem>
+            )}
+            {isOwn && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="text-red-600 focus:text-red-600" onClick={handleDeleteMessage}>
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Delete message
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- ThreadPanel ---------- */
 export function ThreadPanel({
   parentMessage,
   onClose,
@@ -63,9 +459,11 @@ export function ThreadPanel({
           const member = teamMembers.find(tm => tm.user_id === newReply.user_id);
           const enrichedReply = {
             ...newReply,
-            user_name: member?.full_name || member?.email?.split('@')[0] || "Unknown User",
+            user_name:
+              member?.full_name || member?.email?.split("@")[0] || "Unknown User",
             user_email: member?.email,
-            user_role: member?.role,
+            user_role: member?.role || undefined,
+            user_avatar_url: member?.avatar_url || undefined,
           };
           setReplies(prev => [...prev, enrichedReply]);
         }
@@ -87,7 +485,7 @@ export function ThreadPanel({
         .select("*")
         .eq("parent_id", parentMessage.id)
         .eq("is_deleted", false)
-        .order("created_at", { ascending: true });
+        .order("sort_index", { ascending: true });
 
       if (error) throw error;
 
@@ -98,6 +496,7 @@ export function ThreadPanel({
           user_name: member?.full_name || member?.email?.split('@')[0] || "Unknown User",
           user_email: member?.email,
           user_role: member?.role,
+          user_avatar_url: member?.avatar_url || undefined,
         };
       });
 
@@ -138,139 +537,152 @@ export function ThreadPanel({
     }
   };
 
+  const handleDeleteReply = (id: string) => {
+    setReplies(prev => prev.filter(r => r.id !== id));
+  };
+
   if (!parentMessage) return null;
 
   const parentAuthor = teamMembers.find(tm => tm.user_id === parentMessage.user_id);
 
+  const replyCount = replies.length;
+
   return (
-    <div className="w-96 border-l border-border bg-background flex flex-col h-full">
-      {}
-      <div className="p-4 border-b border-border flex items-center justify-between flex-shrink-0">
-        <div className="flex items-center gap-2">
-          <MessageSquare className="h-5 w-5" />
-          <h3 className="font-semibold">Thread</h3>
-        </div>
-        <Button
-          variant="ghost"
-          size="icon"
+    <div className="w-[380px] border-l border-gray-200 bg-white flex flex-col h-full">
+      {/* Header */}
+      <div className="h-14 px-5 border-b border-[#E4E7EB] flex items-center justify-between flex-shrink-0">
+        <h3 className="text-sm font-semibold text-gray-900">Thread</h3>
+        <button
+          className="h-7 w-7 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
           onClick={onClose}
         >
           <X className="h-4 w-4" />
-        </Button>
+        </button>
       </div>
 
-      {}
-      <div className="p-4 border-b border-border bg-accent/50 flex-shrink-0">
-        <div className="flex gap-3">
-          <Avatar className="h-10 w-10 flex-shrink-0">
-            <AvatarImage src={parentMessage.user_avatar_url} />
-            <AvatarFallback>
-              {getInitials(parentMessage.user_name || parentAuthor?.full_name || "?")}
-            </AvatarFallback>
-          </Avatar>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-baseline gap-2 mb-1">
-              <span className="font-semibold text-sm">
-                {parentMessage.user_name || parentAuthor?.full_name || "Unknown"}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {format(new Date(parentMessage.created_at), "h:mm a")}
-              </span>
+      {/* Scrollable content: parent message + replies */}
+      <ScrollArea className="flex-1">
+        {/* Parent message */}
+        <div className="px-5 pt-5 pb-4">
+          <div className="flex gap-3">
+            <Avatar className="h-8 w-8 rounded-lg flex-shrink-0">
+              <AvatarImage src={parentMessage.user_avatar_url} className="rounded-lg" />
+              <AvatarFallback className="rounded-lg text-[11px] font-medium bg-gray-100 text-gray-600">
+                {getInitials(parentMessage.user_name || parentAuthor?.full_name || "?")}
+              </AvatarFallback>
+            </Avatar>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-baseline gap-1.5 mb-0.5">
+                <span className="font-semibold text-[13px] text-gray-900">
+                  {parentMessage.user_name || parentAuthor?.full_name || "Unknown"}
+                </span>
+                <span className="text-[11px] text-gray-400">
+                  {format(new Date(parentMessage.created_at), "h:mm a")}
+                </span>
+              </div>
+              <p className="text-[13px] text-gray-700 leading-relaxed break-words whitespace-pre-wrap">
+                {parentMessage.content}
+              </p>
             </div>
-            <p className="text-sm break-words">
-              {parentMessage.content}
-            </p>
           </div>
         </div>
-      </div>
 
-      {}
-      <ScrollArea className="flex-1 p-4">
-        {loading ? (
-          <div className="text-center text-muted-foreground text-sm">
-            Loading replies...
+        {/* Reply count divider */}
+        <div className="px-5 py-1">
+          <div className="flex items-center gap-3">
+            <div className="flex-1 h-px bg-gray-100" />
+            <span className="text-[11px] font-medium text-gray-400">
+              {loading
+                ? "Loading..."
+                : replyCount === 0
+                  ? "No replies yet"
+                  : `${replyCount} ${replyCount === 1 ? "reply" : "replies"}`}
+            </span>
+            <div className="flex-1 h-px bg-gray-100" />
           </div>
-        ) : replies.length === 0 ? (
-          <div className="text-center text-muted-foreground text-sm py-8">
-            <MessageSquare className="h-12 w-12 mx-auto mb-2 opacity-30" />
-            <p>No replies yet</p>
-            <p className="text-xs mt-1">Be the first to reply!</p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {replies.map((reply) => {
-              const replyAuthor = teamMembers.find(tm => tm.user_id === reply.user_id);
-              const reviewMatch = reply.content.match(/^🔍 REVIEW_NOTIFICATION:(.+)$/);
-              
-              if (reviewMatch) {
-                const fileId = reviewMatch[1];
-                return (
-                  <div key={reply.id} className="flex gap-3">
-                    <img 
-                      src="/logo.png" 
-                      alt="Kloudie" 
-                      className="h-8 w-8 rounded-full flex-shrink-0"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-baseline gap-2 mb-1">
-                        <span className="font-semibold text-sm">Kloudie</span>
-                        <span className="text-xs text-muted-foreground">
-                          {format(new Date(reply.created_at), "h:mm a")}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 p-3 bg-primary/5 rounded-lg border border-primary/20">
-                        <div className="flex-1">
-                          <p className="text-sm font-medium">
-                            New Review from {reply.user_name || replyAuthor?.full_name || "a team member"}
-                          </p>
-                          <a 
-                            href={`/dashboard/projects/${projectId}/drive?file=${fileId}&review=true`}
-                            className="text-sm text-primary hover:underline"
-                          >
-                            View review →
-                          </a>
+        </div>
+
+        {/* Replies */}
+        <div className="pb-4">
+          {!loading && replies.length === 0 && (
+            <div className="text-center py-8 px-5">
+              <p className="text-[13px] text-gray-400">Be the first to reply</p>
+            </div>
+          )}
+          {replies.length > 0 && (
+            <div className="pt-1">
+              {replies.map((reply) => {
+                const replyAuthor = teamMembers.find(tm => tm.user_id === reply.user_id);
+                const reviewMatch = reply.content.match(/^🔍 REVIEW_NOTIFICATION:(.+)$/);
+
+                if (reviewMatch) {
+                  const fileId = reviewMatch[1];
+                  return (
+                    <div key={reply.id} className="px-5 py-2 flex gap-3">
+                      <img
+                        src="/logo.png"
+                        alt="Kloudie"
+                        className="h-8 w-8 rounded-lg flex-shrink-0"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-baseline gap-1.5 mb-0.5">
+                          <span className="font-semibold text-[13px] text-gray-900">Kloudie</span>
+                          <span className="text-[11px] text-gray-400">
+                            {format(new Date(reply.created_at), "h:mm a")}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 px-3 py-2.5 bg-gray-50 rounded-lg border border-gray-200">
+                          <div className="flex-1">
+                            <p className="text-[13px] font-medium text-gray-900">
+                              New Review from {reply.user_name || replyAuthor?.full_name || "a team member"}
+                            </p>
+                            <a
+                              href={`/dashboard/projects/${projectId}/drive?file=${fileId}&review=true`}
+                              className="text-[13px] text-gray-500 hover:text-gray-900 hover:underline"
+                            >
+                              View review →
+                            </a>
+                          </div>
                         </div>
                       </div>
                     </div>
+                  );
+                }
+
+                return (
+                  <div key={reply.id} className="px-5 py-2 hover:bg-gray-50/60 transition-colors flex gap-3">
+                    <Avatar className="h-8 w-8 rounded-lg flex-shrink-0">
+                      <AvatarImage src={reply.user_avatar_url} className="rounded-lg" />
+                      <AvatarFallback className="rounded-lg text-[11px] font-medium bg-gray-100 text-gray-600">
+                        {getInitials(reply.user_name || replyAuthor?.full_name || "?")}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-baseline gap-1.5 mb-0.5">
+                        <span className="font-semibold text-[13px] text-gray-900">
+                          {reply.user_name || replyAuthor?.full_name || "Unknown"}
+                        </span>
+                        <span className="text-[11px] text-gray-400">
+                          {format(new Date(reply.created_at), "h:mm a")}
+                        </span>
+                      </div>
+                      <p className="text-[13px] text-gray-700 leading-relaxed break-words whitespace-pre-wrap">
+                        {reply.content}
+                      </p>
+                    </div>
                   </div>
                 );
-              }
-              
-              return (
-                <div key={reply.id} className="flex gap-3">
-                  <Avatar className="h-8 w-8 flex-shrink-0">
-                    <AvatarImage src={reply.user_avatar_url} />
-                    <AvatarFallback className="text-xs">
-                      {getInitials(reply.user_name || replyAuthor?.full_name || "?")}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-baseline gap-2 mb-1">
-                      <span className="font-semibold text-sm">
-                        {reply.user_name || replyAuthor?.full_name || "Unknown"}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {format(new Date(reply.created_at), "h:mm a")}
-                      </span>
-                    </div>
-                    <p className="text-sm break-words">
-                      {reply.content}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+              })}
+            </div>
+          )}
+        </div>
       </ScrollArea>
 
-      <Separator />
-
-      {}
-      <div className="p-4 flex-shrink-0">
-        <div className="flex gap-2">
-          <Textarea
-            placeholder="Reply to thread..."
+      {/* Reply composer */}
+      <div className="flex-shrink-0 px-4 pb-4 pt-2">
+        <div className="rounded-xl border border-[#E4E7EB] bg-white shadow-sm overflow-hidden transition-shadow focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary">
+          <textarea
+            placeholder="Reply..."
             value={replyContent}
             onChange={(e) => setReplyContent(e.target.value)}
             onKeyDown={(e) => {
@@ -279,18 +691,24 @@ export function ThreadPanel({
                 handleSendReply();
               }
             }}
-            className="min-h-[80px] resize-none"
+            className="w-full px-3.5 py-3 text-sm resize-none focus:outline-none bg-transparent min-h-[84px] max-h-[160px] placeholder:text-gray-400"
             disabled={sending}
+            rows={2}
           />
-        </div>
-        <div className="mt-2 flex justify-end">
-          <Button
-            size="sm"
-            onClick={handleSendReply}
-            disabled={!replyContent.trim() || sending}
-          >
-            {sending ? "Sending..." : "Send"}
-          </Button>
+          <div className="flex items-center justify-between px-2 py-1.5 border-t border-[#E4E7EB] bg-gray-50/50">
+            <span className="text-[11px] text-gray-400">
+              <kbd className="px-1 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">↵</kbd>
+              {" "}to send
+            </span>
+            <Button
+              size="sm"
+              className="h-7 px-3 text-xs"
+              onClick={handleSendReply}
+              disabled={!replyContent.trim() || sending}
+            >
+              {sending ? "Sending..." : "Reply"}
+            </Button>
+          </div>
         </div>
       </div>
     </div>

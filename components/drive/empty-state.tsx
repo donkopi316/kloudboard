@@ -10,11 +10,19 @@ interface EmptyStateProps {
   section?: DriveSection;
 }
 
+function EmptyStateContent({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col items-center text-center max-w-sm translate-x-[3px] -translate-y-[85px]">
+      {children}
+    </div>
+  );
+}
+
 export function EmptyState({ onUpload, onCreateFolder, section = 'my-drive' }: EmptyStateProps) {
   if (section === 'starred') {
     return (
       <div className="flex h-full items-center justify-center p-8">
-        <div className="flex flex-col items-center text-center max-w-sm">
+        <EmptyStateContent>
           <Star className="h-10 w-10 text-muted-foreground mb-5" />
           <h3 className="mb-2 text-lg font-semibold text-foreground">
             No starred files
@@ -22,7 +30,7 @@ export function EmptyState({ onUpload, onCreateFolder, section = 'my-drive' }: E
           <p className="mb-6 text-sm text-muted-foreground leading-relaxed">
             Star important files to access them quickly. Click the star icon on any file to add it here.
           </p>
-        </div>
+        </EmptyStateContent>
       </div>
     );
   }
@@ -30,7 +38,7 @@ export function EmptyState({ onUpload, onCreateFolder, section = 'my-drive' }: E
   if (section === 'shared') {
     return (
       <div className="flex h-full items-center justify-center p-8">
-        <div className="flex flex-col items-center text-center max-w-sm">
+        <EmptyStateContent>
           <Users className="h-10 w-10 text-muted-foreground mb-5" />
           <h3 className="mb-2 text-lg font-semibold text-foreground">
             No shared files
@@ -38,7 +46,7 @@ export function EmptyState({ onUpload, onCreateFolder, section = 'my-drive' }: E
           <p className="mb-6 text-sm text-muted-foreground leading-relaxed">
             Files shared with you or by you will appear here. Share a folder to collaborate with your team.
           </p>
-        </div>
+        </EmptyStateContent>
       </div>
     );
   }
@@ -46,7 +54,7 @@ export function EmptyState({ onUpload, onCreateFolder, section = 'my-drive' }: E
   if (section === 'trash') {
     return (
       <div className="flex h-full items-center justify-center p-8">
-        <div className="flex flex-col items-center text-center max-w-sm">
+        <EmptyStateContent>
           <Trash2 className="h-10 w-10 text-muted-foreground mb-5" />
           <h3 className="mb-2 text-lg font-semibold text-foreground">
             Trash is empty
@@ -54,7 +62,7 @@ export function EmptyState({ onUpload, onCreateFolder, section = 'my-drive' }: E
           <p className="mb-6 text-sm text-muted-foreground leading-relaxed">
             Deleted files will appear here. You can restore them or permanently delete them.
           </p>
-        </div>
+        </EmptyStateContent>
       </div>
     );
   }
@@ -62,7 +70,7 @@ export function EmptyState({ onUpload, onCreateFolder, section = 'my-drive' }: E
   if (section === 'kloudboard-uploads') {
     return (
       <div className="flex h-full items-center justify-center p-8">
-        <div className="flex flex-col items-center text-center max-w-sm">
+        <EmptyStateContent>
           <Upload className="h-10 w-10 text-muted-foreground mb-5" />
           <h3 className="mb-2 text-lg font-semibold text-foreground">
             No uploads yet
@@ -81,14 +89,14 @@ export function EmptyState({ onUpload, onCreateFolder, section = 'my-drive' }: E
               Upload Files
             </Button>
           )}
-        </div>
+        </EmptyStateContent>
       </div>
     );
   }
 
   return (
     <div className="flex h-full items-center justify-center p-8">
-      <div className="flex flex-col items-center text-center max-w-sm">
+      <EmptyStateContent>
         <FolderTree className="h-10 w-10 text-muted-foreground mb-5" />
         <h3 className="mb-2 text-lg font-semibold text-foreground">
           Organize your files
@@ -119,7 +127,7 @@ export function EmptyState({ onUpload, onCreateFolder, section = 'my-drive' }: E
             </Button>
           )}
         </div>
-      </div>
+      </EmptyStateContent>
     </div>
   );
 }

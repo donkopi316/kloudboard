@@ -21,10 +21,17 @@ interface TeamMember {
   id: string;
   user_id: string;
   email?: string;
-  role?: string;
+  role?: string | null;
   is_owner?: boolean;
-  full_name?: string;
+  full_name?: string | null;
   avatar_url?: string | null;
+}
+
+interface UserPresenceInfo {
+  user_id: string;
+  timezone?: string;
+  online_at?: string;
+  availability?: Record<string, { enabled: boolean; start: string; end: string }>;
 }
 
 interface RoomHeaderProps {
@@ -33,7 +40,10 @@ interface RoomHeaderProps {
   isOwner: boolean;
   teamMembers: TeamMember[];
   isOnline?: (userId: string) => boolean;
+  getUserPresence?: (userId: string) => UserPresenceInfo | undefined;
   onChannelUpdated?: () => void;
+  projectId?: string;
+  globalCan?: (key: string) => boolean;
 }
 
 export function RoomHeader({
@@ -42,9 +52,13 @@ export function RoomHeader({
   isOwner,
   teamMembers,
   isOnline = () => false,
+  getUserPresence = () => undefined,
   onChannelUpdated,
+  projectId = '',
+  globalCan = () => true,
 }: RoomHeaderProps) {
   const [infoModalOpen, setInfoModalOpen] = useState(false);
+  const [infoModalTab, setInfoModalTab] = useState<"about" | "members" | "permissions">("about");
   const [starred, setStarred] = useState(false);
   const [starLoading, setStarLoading] = useState(false);
   const supabase = createClient();
@@ -69,14 +83,21 @@ export function RoomHeader({
           .select("is_starred")
           .eq("channel_id", channel.id)
           .eq("user_id", userId)
-          .single();
+          .maybeSingle();
 
         if (error) {
-          if (error.code === 'PGRST116' || error.message?.includes('column') || error.message?.includes('406')) {
+          const tableOrColumnMissing =
+            error.code === 'PGRST116' ||
+            error.code === 'PGRST205' ||
+            error.code === '42P01' ||
+            error.message?.includes('column') ||
+            error.message?.includes('406') ||
+            error.message?.includes('does not exist') ||
+            error.message?.includes('Could not find the table');
+          if (tableOrColumnMissing) {
             if (typeof window !== 'undefined') {
               localStorage.setItem(CACHE_KEY, 'false');
             }
-            console.warn("is_starred column not available, defaulting to false");
             setStarred(false);
             return;
           }
@@ -109,12 +130,12 @@ export function RoomHeader({
         .eq("user_id", userId);
 
       if (error) {
-        // Check if it's a missing table error
-        const errMsg = error.message || "";
-        if (errMsg.includes("does not exist") || error.code === "42P01") {
-          console.warn("channel_members table doesn't exist yet");
-          return;
-        }
+        const tableMissing =
+          error.message?.includes("does not exist") ||
+          error.message?.includes("Could not find the table") ||
+          error.code === "42P01" ||
+          error.code === "PGRST205";
+        if (tableMissing) return;
         throw error;
       }
 
@@ -151,47 +172,61 @@ export function RoomHeader({
   const otherUser = isDM ? getOtherUserInDM(channel, userId, teamMembers) : null;
 
   return (
-    <div className="h-16 bg-card px-6 flex items-center justify-between">
+    <div className="h-14 bg-card px-6 flex items-center justify-between border-b border-[#E4E7EB] shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
       <div className="flex items-center gap-3 flex-1 min-w-0">
         {isDM && otherUser ? (
-          <Avatar className="h-8 w-8">
-            <AvatarImage src={otherUser.avatar_url || undefined} />
-            <AvatarFallback>
-              {getInitials(otherUser.full_name || otherUser.email)}
-            </AvatarFallback>
-          </Avatar>
-        ) : (
-          <div className="h-8 w-8 rounded-md bg-primary/10 flex items-center justify-center">
-            {isGeneral ? (
-              <Hash className="h-4 w-4 text-primary" />
-            ) : (
-              <Hash className="h-4 w-4 text-primary" />
-            )}
-          </div>
-        )}
-
-        { }
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <h1 className="font-semibold text-lg truncate">
-              {channelName}
-            </h1>
-            {isGeneral && (
-              <Badge variant="secondary" className="text-xs">
-                General
-              </Badge>
-            )}
-            {isDM && otherUser && (
+          <button
+            onClick={() => { setInfoModalTab("about"); setInfoModalOpen(true); }}
+            className="flex items-center gap-3 min-w-0 -ml-1.5 pl-1.5 pr-3 py-1 rounded-lg hover:bg-gray-100 transition-colors group/profile cursor-pointer"
+          >
+            <div className="relative">
+              <Avatar className="h-8 w-8 ring-2 ring-transparent group-hover/profile:ring-gray-200 transition-all">
+                <AvatarImage src={otherUser.avatar_url || undefined} />
+                <AvatarFallback>
+                  {getInitials(otherUser.full_name || otherUser.email)}
+                </AvatarFallback>
+              </Avatar>
               <div
-                className={`h-2 w-2 rounded-full ${isOnline(otherUser.user_id) ? 'bg-green-500' : 'bg-gray-300'}`}
+                className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white ${isOnline(otherUser.user_id) ? 'bg-green-500' : 'bg-gray-300'}`}
                 title={isOnline(otherUser.user_id) ? 'Online' : 'Offline'}
               />
-            )}
-          </div>
-          <p className="text-sm text-muted-foreground truncate">
-            {channelDescription}
-          </p>
-        </div>
+            </div>
+            <div className="min-w-0 text-left">
+              <div className="flex items-center gap-1.5">
+                <h1 className="font-semibold text-[15px] truncate">
+                  {channelName}
+                </h1>
+                <span className="text-[10px] text-gray-400 opacity-0 group-hover/profile:opacity-100 transition-opacity">
+                  View profile
+                </span>
+              </div>
+              <p className="text-xs text-gray-500 truncate">
+                {otherUser.role || channelDescription}
+              </p>
+            </div>
+          </button>
+        ) : (
+          <>
+            <div className="h-8 w-8 rounded-md bg-gray-100 flex items-center justify-center">
+              <Hash className="h-4 w-4 text-gray-500" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="font-semibold text-[15px] truncate">
+                  {channelName}
+                </h1>
+                {isGeneral && (
+                  <Badge variant="secondary" className="text-xs">
+                    General
+                  </Badge>
+                )}
+              </div>
+              <p className="text-xs text-gray-500 truncate">
+                {channelDescription}
+              </p>
+            </div>
+          </>
+        )}
       </div>
 
       { }
@@ -202,7 +237,7 @@ export function RoomHeader({
             variant="ghost"
             size="sm"
             className="gap-2"
-            onClick={() => setInfoModalOpen(true)}
+            onClick={() => { setInfoModalTab("members"); setInfoModalOpen(true); }}
           >
             <Users className="h-4 w-4" />
             <span className="text-sm">{channel.members?.length || 0}</span>
@@ -217,7 +252,7 @@ export function RoomHeader({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuItem onClick={() => setInfoModalOpen(true)}>
+            <DropdownMenuItem onClick={() => { setInfoModalTab("about"); setInfoModalOpen(true); }}>
               <Settings className="h-4 w-4 mr-2" />
               Channel Settings
             </DropdownMenuItem>
@@ -240,7 +275,12 @@ export function RoomHeader({
         teamMembers={teamMembers}
         userId={userId}
         isOwner={isOwner}
+        projectId={projectId}
         onChannelUpdated={onChannelUpdated}
+        isOnline={isOnline}
+        getUserPresence={getUserPresence}
+        globalCan={globalCan}
+        initialTab={infoModalTab}
       />
     </div>
   );

@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
+import { apiFetch } from "@/lib/api-client";
 import {
   CONTENT_FORMAT_OPTIONS,
   PLATFORM_OPTIONS,
@@ -26,8 +27,23 @@ export class OnboardingService {
 
     if (projectError) throw projectError;
 
+    // So project APIs (templates, permissions, etc.) recognize the creator as a member
+    await this.supabase
+      .from("project_members")
+      .insert({
+        project_id: project.id,
+        user_id: user.id,
+        role: "Owner",
+        role_tier: "admin",
+      })
+      .then((r) => { if (r.error) console.warn("project_members insert:", r.error.message); });
+
     if (isFirstProject) {
-      await this.saveOnboardingAnswers(user.id, project.id, formData);
+      try {
+        await this.saveOnboardingAnswers(user.id, project.id, formData);
+      } catch (e) {
+        console.warn("Failed to save onboarding answers (non-fatal):", e);
+      }
     }
 
     localStorage.setItem("selectedProjectId", project.id);
@@ -51,7 +67,7 @@ export class OnboardingService {
       formData.otherToolText
     );
 
-    await fetch("/api/onboarding/answers", {
+    const res = await apiFetch("/api/onboarding/answers", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -65,6 +81,10 @@ export class OnboardingService {
         paymentMethods: paymentData,
       }),
     });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error((err as { message?: string }).message || "Failed to save onboarding answers");
+    }
   }
 
   private prepareFormatsData(selectedFormats: string[]) {

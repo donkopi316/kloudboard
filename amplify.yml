@@ -1,0 +1,25 @@
+version: 1
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - npm ci
+    build:
+      commands:
+        # Single command so postbuild runs after build and artifact is valid for Amplify
+        - npm run build && node scripts/standalone-postbuild.cjs
+  artifacts:
+    # Full .next (server + static); Amplify compute expects .../.next/server — not .next/standalone alone.
+    # Postbuild removes .next/standalone so artifact stays smaller (no duplicate node_modules).
+    baseDirectory: .next
+    files:
+      - "**/*"
+  cache:
+    paths:
+      - node_modules
+      - .next/cache
+  customHeaders:
+    - pattern: "**/*"
+      headers:
+        - key: "Cache-Control"
+          value: "public, max-age=31536000, immutable"

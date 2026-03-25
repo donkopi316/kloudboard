@@ -24,7 +24,9 @@ interface DriveContentProps {
   onShare?: (file: DriveFile) => void;
   onUnshare?: (file: DriveFile) => void;
   onMove?: (file: DriveFile) => void;
+  onDuplicate?: (file: DriveFile) => void;
   onStar?: (file: DriveFile) => void;
+  onDropMove?: (fileId: string, folderId: string) => void;
   section?: DriveSection;
 }
 
@@ -46,13 +48,21 @@ export function DriveContent({
   onShare,
   onUnshare,
   onMove,
+  onDuplicate,
   onStar,
+  onDropMove,
   section = 'my-drive',
 }: DriveContentProps) {
   if (files.length === 0) {
     return (
-      <div className="flex-1 overflow-auto">
-        <EmptyState onUpload={onUpload} onCreateFolder={onCreateFolder} section={section} />
+      <div className="flex-1 flex overflow-auto">
+        <div className="flex-1 flex items-center justify-center">
+          <EmptyState
+            onUpload={onUpload}
+            onCreateFolder={onCreateFolder}
+            section={section}
+          />
+        </div>
       </div>
     );
   }
@@ -74,7 +84,9 @@ export function DriveContent({
           onShare={onShare}
           onUnshare={onUnshare}
           onMove={onMove}
+          onDuplicate={onDuplicate}
           onStar={onStar}
+          onDropMove={onDropMove}
         />
       ) : (
         <DriveListView
@@ -92,7 +104,9 @@ export function DriveContent({
           onShare={onShare}
           onUnshare={onUnshare}
           onMove={onMove}
+          onDuplicate={onDuplicate}
           onStar={onStar}
+          onDropMove={onDropMove}
         />
       )}
     </div>

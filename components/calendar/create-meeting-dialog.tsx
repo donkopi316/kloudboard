@@ -139,9 +139,12 @@ export function CreateMeetingDialog({
 
       if (response.ok) {
         const data = await response.json();
+        const addedToGoogle = data.googleEventCreated === true;
         toast({
           title: "Meeting created!",
-          description: `Google Meet link created and invitations sent to ${attendees.length} attendee(s)`,
+          description: addedToGoogle
+            ? `Google Meet link created and invitations sent to ${attendees.length} attendee(s)`
+            : "Meeting saved. Connect Google Calendar in settings to sync with calendar.google.com and send invites.",
         });
         resetForm();
         onSuccess();

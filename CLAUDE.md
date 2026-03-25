@@ -7,156 +7,88 @@ When creating forms in modals or pages, always use React Hook Form with Zod vali
 ### Required Pattern
 
 ```tsx
-import { useForm, Controller } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import * as z from "zod";
-import { Field, FieldLabel, FieldError } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+const schema = z.object({ name: z.string().min(1, "Required") });
+type FormData = z.infer<typeof schema>;
+const form = useForm<FormData>({ resolver: zodResolver(schema), defaultValues: { name: "" } });
 
-// 1. Define Zod schema
-const formSchema = z.object({
-  name: z.string().min(1, "Name is required"),
-  email: z.string().email("Invalid email"),
-  // ... other fields
-});
-
-type FormData = z.infer<typeof formSchema>;
-
-// 2. Initialize form with useForm
-const form = useForm<FormData>({
-  resolver: zodResolver(formSchema),
-  defaultValues: {
-    name: "",
-    email: "",
-  },
-});
-
-// 3. Use Controller with Field components for each input
-<Controller
-  name="name"
-  control={form.control}
-  render={({ field, fieldState }) => (
-    <Field data-invalid={fieldState.invalid}>
-      <FieldLabel htmlFor={field.name} className="text-xs text-muted-foreground">
-        Name
-      </FieldLabel>
-      <Input
-        {...field}
-        id={field.name}
-        placeholder="Enter name"
-        aria-invalid={fieldState.invalid}
-      />
-      {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-    </Field>
-  )}
-/>
+<Controller name="name" control={form.control} render={({ field, fieldState }) => (
+  <Field data-invalid={fieldState.invalid}>
+    <FieldLabel htmlFor={field.name} className="text-xs text-muted-foreground">Name</FieldLabel>
+    <Input {...field} id={field.name} placeholder="Enter name" aria-invalid={fieldState.invalid} />
+    {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+  </Field>
+)} />
 ```
 
-### Available Field Components
-
-- `Field` - Wrapper with `data-invalid` prop for styling
-- `FieldLabel` - Label element
-- `FieldDescription` - Help text below input
-- `FieldError` - Error message display
-- `FieldContent` - For horizontal layouts
-- `FieldSet` - Group of related fields
-- `FieldLegend` - Legend for fieldsets
-- `FieldGroup` - Container for multiple fields
-- `FieldTitle` - Title for complex layouts
-
 ### Modal Structure
-
-All modals should follow this consistent structure:
-
 ```tsx
 <Dialog open={isOpen} onOpenChange={onClose}>
   <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
-    <DialogTitle className="sr-only">Modal Title</DialogTitle>
-    <DialogDescription className="sr-only">Modal description</DialogDescription>
-
+    <DialogTitle className="sr-only">Title</DialogTitle>
+    <DialogDescription className="sr-only">Description</DialogDescription>
     {/* Header */}
     <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
       <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
-        <IconComponent className="h-4 w-4 text-gray-500" />
+        <Icon className="h-4 w-4 text-gray-500" />
       </div>
       <div className="flex-1">
-        <h2 className="text-lg font-semibold text-gray-900">Modal Title</h2>
-        <p className="text-sm text-gray-500">Subtitle or description</p>
+        <h2 className="text-lg font-semibold text-gray-900">Title</h2>
+        <p className="text-sm text-gray-500">Subtitle</p>
       </div>
     </div>
-
-    {/* Form Content */}
+    {/* Content */}
     <form onSubmit={form.handleSubmit(onSubmit)}>
-      <div className="px-5 py-4 space-y-4">
-        {/* Form fields here */}
-      </div>
-
+      <div className="px-5 py-4 space-y-4">{/* fields */}</div>
       {/* Footer */}
-      <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center gap-4">
-        <div className="flex items-center gap-4 text-xs text-gray-500">
-          <span className="flex items-center gap-1.5">
-            <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">Tab</kbd>
-            <span>Navigate</span>
-          </span>
-          <span className="flex items-center gap-1.5">
-            <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">↵</kbd>
-            <span>Submit</span>
-          </span>
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" size="sm" disabled={loading}>
-            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Submit
-          </Button>
-        </div>
+      <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+        <Button type="submit" size="sm" className="bg-gray-900 text-white hover:bg-gray-800" disabled={loading}>
+          {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          Submit
+        </Button>
       </div>
     </form>
   </DialogContent>
 </Dialog>
 ```
 
-### Creatable Combobox
-
-For category/payment method type fields where users can select OR create new items:
-
+### Select-or-Create Fields
 ```tsx
-import { CreatableCombobox } from "@/components/ui/creatable-combobox";
-
-<Controller
-  name="category_id"
-  control={form.control}
-  render={({ field, fieldState }) => (
-    <Field data-invalid={fieldState.invalid}>
-      <FieldLabel htmlFor={field.name} className="text-xs text-muted-foreground">
-        Category
-      </FieldLabel>
-      <CreatableCombobox
-        options={categories.map(c => ({ value: c.id, label: c.name }))}
-        value={field.value}
-        onValueChange={field.onChange}
-        onCreate={createCategory}
-        placeholder="Select or create..."
-        searchPlaceholder="Search or type to create..."
-      />
-      {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-    </Field>
-  )}
+<CreatableCombobox
+  options={items.map(i => ({ value: i.id, label: i.name }))}
+  value={field.value} onValueChange={field.onChange} onCreate={handleCreate}
+  placeholder="Select or create..." searchPlaceholder="Search or type to create..."
 />
 ```
 
-## UI Styling Conventions
+## Critical Rules (NEVER violate)
 
-### Border Colors
-- Use `border-[#E4E7EB]` for consistent light gray borders
+1. **Never revert unrelated code** — When editing a file, ONLY change the lines relevant to the current task. Before saving, mentally diff against the current file to verify no other sections were modified. If you must rewrite a large section, re-read the file first and preserve all existing logic outside your change area.
+2. **No dark theme** — Never add dark mode classes, `dark:` variants, or dark color schemes. Light mode only, always.
+3. **Anti-AI aesthetic** — Avoid: rainbow gradients, excessive color variety, rounded-3xl on everything, generic hero sections with gradient text, emoji-heavy UI. Aspire to: Linear, Close.com, Vercel level design. Neutral palette, confident restraint.
+4. **Frontend only** — Don't create API routes, database schemas, or backend logic unless explicitly asked. Focus on UI with mock/stub data.
+5. **Git safety** — Never force push. Never reset hard. Always confirm before any destructive git operation. Losing code is unacceptable.
+6. **Skeleton loading** — Use skeleton components (`components/skeletons/`) for page/section loads, never spinners. Only show inline spinners on buttons during form submission.
 
-### Input Styling
-- Inputs use: `h-10 rounded-lg border-[#E4E7EB] bg-white px-3.5 py-2 text-sm shadow-sm`
-- Focus state: `focus:ring-2 focus:ring-primary/20 focus:border-primary`
-- Placeholder: `placeholder:text-[#9CA3AF]`
+## Reference Apps (aspirational UI)
+- **Linear** — project management polish, sidebar navigation
+- **Frame.io** — video review UX, comment overlays
+- **Close.com** — CRM simplicity, clean data tables
 
-### Layout Grid
-- Two-column layouts: `grid grid-cols-2 gap-3`
-- Vertical spacing: `space-y-4`
+## Architecture Rules
+
+1. **Shared types in `lib/types/` or `lib/csv/types.ts`** — never export data types from UI components
+2. **Shared constants in types files** — no magic strings duplicated across files
+3. **Pure data fetchers** — functions that call APIs should return data, not manage UI state (loading/error). Caller manages state.
+4. **Guard refs** — always reset `importStartedRef`-style guards on ALL exit paths (reset, error, early return)
+5. **Progress bars** — only count guaranteed steps. Variable-count passes show a label like "Finalizing..." at 100%.
+6. **API calls** — use `apiFetch()` from `lib/api-client.ts`. Non-fatal API failures in batch operations: `try/catch` and continue.
+
+## Workflow
+
+1. **Plan first** — enter plan mode for non-trivial tasks (3+ steps or architectural decisions)
+2. **Verify before done** — type-check (`tsc --noEmit`), test the flow, prove it works
+3. **Fix bugs autonomously** — read logs, find root cause, fix. Don't ask for hand-holding.
+4. **Self-correct** — after any correction, update `tasks/lessons.md` with the pattern
+5. **Simplicity** — make every change as simple as possible. Only touch what's necessary.
+6. **No laziness** — find root causes. No temporary fixes. Senior developer standards.

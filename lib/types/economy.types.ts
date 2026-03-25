@@ -1,4 +1,4 @@
-export type PayoutLineStatus = 'pending_approval' | 'denied' | 'approved_unpaid' | 'paid';
+export type PayoutLineStatus = 'pending_approval' | 'denied' | 'approved_unpaid' | 'pending_payout' | 'link_sent' | 'paid';
 export type RateSource = 'profile' | 'override' | 'bonus';
 
 export interface FreelancerPaymentProfile {
@@ -125,6 +125,10 @@ export interface FreelancerWalletSummary {
   paid_this_month: number;
   total_lifetime_paid: number;
   currency: string;
+  /** Optional: primary payout method associated with the freelancer account (e.g. bank, paypal, venmo, cashapp). */
+  payout_method?: string | null;
+  /** Optional: raw payout details payload from backend (shape may vary by method). */
+  payout_details?: Record<string, unknown> | null;
 }
 
 export interface PayoutFilters {
@@ -158,7 +162,9 @@ export interface EconomyPermissions {
 export const VALID_STATUS_TRANSITIONS: Record<PayoutLineStatus, PayoutLineStatus[]> = {
   'pending_approval': ['approved_unpaid', 'denied'],
   'denied': [],
-  'approved_unpaid': ['paid'],
+  'approved_unpaid': ['pending_payout', 'link_sent'],
+  'pending_payout': ['link_sent', 'paid'],
+  'link_sent': ['paid'],
   'paid': [],
 };
 

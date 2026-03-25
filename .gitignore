@@ -17,6 +17,9 @@
 /.next/
 /out/
 
+# local drive cache (do not commit or deploy)
+/drive-storage
+
 # production
 /build
 

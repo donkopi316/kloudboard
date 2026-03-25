@@ -3,12 +3,15 @@
 import { createContext, useContext, useState, useCallback, useRef, useEffect, ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { getAccessToken } from "@/lib/utils/token";
+import { putFileWithProgress } from "@/lib/upload-with-progress";
+import { apiFetch } from "@/lib/api-client";
 
 export interface UploadItem {
   id: string;
   file: File;
   projectId: string;
   parentId: string | null;
+  videoId?: string;
   progress: number;
   status: "pending" | "uploading" | "complete" | "error";
   error?: string;
@@ -17,8 +20,15 @@ export interface UploadItem {
 interface UploadContextType {
   uploads: UploadItem[];
   isUploading: boolean;
-  addUploads: (files: File[], projectId: string, parentId: string | null) => void;
+  addUploads: (
+    files: File[],
+    projectId: string,
+    parentId: string | null,
+    options?: { videoId?: string },
+  ) => void;
   retryFailed: () => void;
+  retryUpload: (id: string) => void;
+  cancelUpload: (id: string) => void;
   clearAll: () => void;
   clearCompleted: () => void;
   minimized: boolean;
@@ -61,6 +71,7 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
   const [minimized, setMinimized] = useState(false);
   const isUploadingRef = useRef(false);
   const processedFilesRef = useRef<Set<string>>(new Set());
+  const controllersRef = useRef<Map<string, AbortController>>(new Map());
 
   const isUploading = uploads.some(u => u.status === "uploading" || u.status === "pending");
 
@@ -77,11 +88,17 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [isUploading]);
 
-  const addUploads = useCallback((files: File[], projectId: string, parentId: string | null) => {
+  const addUploads = useCallback((
+    files: File[],
+    projectId: string,
+    parentId: string | null,
+    options?: { videoId?: string },
+  ) => {
     const newUploads: UploadItem[] = [];
+    const videoId = options?.videoId;
 
     for (const file of files) {
-      const fileKey = `${projectId}-${parentId}-${file.name}-${file.size}-${file.lastModified}`;
+      const fileKey = `${projectId}-${parentId}-${videoId ?? "none"}-${file.name}-${file.size}-${file.lastModified}`;
 
       if (processedFilesRef.current.has(fileKey)) continue;
 
@@ -91,6 +108,7 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
         file,
         projectId,
         parentId,
+        videoId,
         progress: 0,
         status: "pending",
       });
@@ -110,8 +128,11 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
     isUploadingRef.current = true;
 
     setUploads(prev => prev.map(u =>
-      u.id === pendingUpload.id ? { ...u, status: "uploading" as const, progress: 30 } : u
+      u.id === pendingUpload.id ? { ...u, status: "uploading" as const, progress: 0 } : u
     ));
+
+    const controller = new AbortController();
+    controllersRef.current.set(pendingUpload.id, controller);
 
     try {
       let token: string | null = getAccessToken();
@@ -128,66 +149,182 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
         }
       }
 
-      const formData = new FormData();
-      formData.append("file", pendingUpload.file);
-      if (pendingUpload.parentId) {
-        formData.append("parent_id", pendingUpload.parentId);
-      }
+      const normalizedContentType = (
+        pendingUpload.file.type || "application/octet-stream"
+      ).split(";")[0].trim();
 
-      const headers: HeadersInit = {};
+      const headers: HeadersInit = {
+        "Content-Type": "application/json",
+      };
       if (token) {
         headers.Authorization = `Bearer ${token}`;
       }
 
-      const rawBase =
-        process.env.NEXT_PUBLIC_BACKEND_URL ||
-        process.env.NEXT_PUBLIC_BASE_URL ||
-        "http://localhost:5000";
-      const base = rawBase.replace(/\/$/, "").replace(/\/api$/, "");
-      const url = `${base}/api/projects/${pendingUpload.projectId}/drive/files`;
+      const uploadUrlResponse = await fetch(
+        `/api/projects/${pendingUpload.projectId}/drive/files/upload-url`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers,
+          body: JSON.stringify({
+            fileName: pendingUpload.file.name,
+            fileSize: pendingUpload.file.size,
+            contentType: normalizedContentType,
+            parentId: pendingUpload.parentId,
+          }),
+          signal: controller.signal,
+        }
+      );
 
-      const response = await fetch(url, {
+      if (!uploadUrlResponse.ok) {
+        const errorData = await uploadUrlResponse.json().catch(() => ({}));
+        if (errorData.code === "STORAGE_LIMIT_EXCEEDED") {
+          throw new Error("Storage limit reached");
+        }
+        if (errorData.code === "FILE_TOO_LARGE") {
+          throw new Error("File too large");
+        }
+        throw new Error(errorData.error || "Upload failed");
+      }
+
+      const { uploadUrl, storagePath } = await uploadUrlResponse.json();
+
+      // Signed URL ready — small slice before the heavy PUT.
+      setUploads(prev =>
+        prev.map(u =>
+          u.id === pendingUpload.id ? { ...u, progress: 5 } : u,
+        ),
+      );
+
+      let lastReportedProgress = 5;
+      await putFileWithProgress(
+        uploadUrl,
+        pendingUpload.file,
+        normalizedContentType,
+        (loaded, total) => {
+          if (total <= 0) return;
+          // Map PUT bytes to 5%–95% of overall flow; finalize uses 95%–100%.
+          const overall = 5 + Math.round((loaded / total) * 90);
+          if (overall <= lastReportedProgress) return;
+          lastReportedProgress = overall;
+          setUploads(prev =>
+            prev.map(u =>
+              u.id === pendingUpload.id ? { ...u, progress: overall } : u,
+            ),
+          );
+        },
+        controller.signal,
+      );
+
+      setUploads(prev =>
+        prev.map(u =>
+          u.id === pendingUpload.id ? { ...u, progress: 95 } : u,
+        ),
+      );
+
+      // Use the same Next.js origin as the upload-url call above.
+      // The finalize endpoint is a Next.js route, so hard-coding backend ports
+      // (e.g. localhost:5000) breaks with 404s.
+      const finalizeUrl = `/api/projects/${pendingUpload.projectId}/drive/files/complete`;
+
+      const finalizeResponse = await fetch(finalizeUrl, {
         method: "POST",
         credentials: "include",
         headers,
-        body: formData,
+        body: JSON.stringify({
+          fileName: pendingUpload.file.name,
+          fileSize: pendingUpload.file.size,
+          contentType: normalizedContentType,
+          storagePath,
+          parentId: pendingUpload.parentId,
+        }),
+        signal: controller.signal,
       });
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
+      if (!finalizeResponse.ok) {
+        const errorData = await finalizeResponse.json().catch(() => ({}));
         if (errorData.code === "STORAGE_LIMIT_EXCEEDED") {
           throw new Error("Storage limit reached");
         }
         throw new Error(errorData.error || "Upload failed");
       }
 
-      const responseData = await response.json().catch(() => null);
+      // Board card attachments: create the video_attachments row only after the Drive object exists.
+      if (pendingUpload.videoId) {
+        // Call the backend directly to avoid Next.js API route collisions.
+        const fromDriveResponse = await apiFetch(
+          `/api/projects/${pendingUpload.projectId}/videos/${pendingUpload.videoId}/attachments/from-drive`,
+          {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              storagePath,
+              fileName: pendingUpload.file.name,
+              fileSize: pendingUpload.file.size,
+              contentType: normalizedContentType,
+            }),
+            signal: controller.signal,
+          },
+        );
 
-      setUploads(prev => prev.map(u =>
-        u.id === pendingUpload.id ? { ...u, status: "complete" as const, progress: 100 } : u
-      ));
+        if (!fromDriveResponse.ok) {
+          const errorData = await fromDriveResponse.json().catch(() => ({}));
+          throw new Error(
+            errorData.error ||
+              errorData.message ||
+              "Failed to create board attachment record",
+          );
+        }
+      }
+
+      setUploads(prev =>
+        prev.map(u =>
+          u.id === pendingUpload.id ? { ...u, status: "complete" as const, progress: 100 } : u
+        ),
+      );
 
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('fileUploadCompleted', {
           detail: {
             projectId: pendingUpload.projectId,
             parentId: pendingUpload.parentId,
-            fileName: pendingUpload.file.name
+            videoId: pendingUpload.videoId,
+            storagePath,
+            fileName: pendingUpload.file.name,
+            fileSize: pendingUpload.file.size,
+            lastModified: pendingUpload.file.lastModified,
           }
         }));
       }
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : "Upload failed";
+      const errorMessage =
+        error instanceof DOMException && error.name === "AbortError"
+          ? "Canceled by user"
+          : error instanceof Error
+            ? error.message
+            : "Upload failed";
       setUploads(prev => prev.map(u =>
         u.id === pendingUpload.id ? { ...u, status: "error" as const, error: errorMessage } : u
       ));
 
       if (errorMessage === "Storage limit reached") {
         onStorageLimitHit?.();
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("driveStorageLimitHit", {
+              detail: {
+                projectId: pendingUpload.projectId,
+                parentId: pendingUpload.parentId,
+                fileName: pendingUpload.file.name,
+              },
+            }),
+          );
+        }
       }
+    } finally {
+      controllersRef.current.delete(pendingUpload.id);
+      isUploadingRef.current = false;
     }
-
-    isUploadingRef.current = false;
   }, [uploads, onStorageLimitHit]);
 
   useEffect(() => {
@@ -203,7 +340,35 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
     ));
   }, []);
 
+  const retryUpload = useCallback((id: string) => {
+    setUploads(prev =>
+      prev.map(u =>
+        u.id === id && u.status === "error"
+          ? { ...u, status: "pending" as const, progress: 0, error: undefined }
+          : u,
+      ),
+    );
+  }, []);
+
+  const cancelUpload = useCallback((id: string) => {
+    const controller = controllersRef.current.get(id);
+    if (controller) {
+      controller.abort();
+      controllersRef.current.delete(id);
+    }
+
+    setUploads(prev =>
+      prev.map(u =>
+        u.id === id && (u.status === "pending" || u.status === "uploading")
+          ? { ...u, status: "error" as const, error: "Canceled by user" }
+          : u,
+      ),
+    );
+  }, []);
+
   const clearAll = useCallback(() => {
+    controllersRef.current.forEach((controller) => controller.abort());
+    controllersRef.current.clear();
     setUploads([]);
     processedFilesRef.current.clear();
   }, []);
@@ -225,6 +390,8 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
       isUploading,
       addUploads,
       retryFailed,
+      retryUpload,
+      cancelUpload,
       clearAll,
       clearCompleted,
       minimized,

@@ -3,28 +3,18 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 
 import { apiFetch } from "@/lib/api-client";
-import { Inbox, MessageSquare, AtSign, MessageCircle, CheckCheck } from "lucide-react";
+import { Inbox, MessageSquare, CheckCheck, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
-import { playChatSound } from "@/lib/notifications/notification-helpers";
-
-interface InboxItem {
-  id: string;
-  type: 'dm' | 'mention' | 'thread_reply' | 'review' | 'message';
-  message_id: string;
-  channel_id: string;
-  channel_name: string;
-  content: string;
-  sender_name: string;
-  sender_email: string;
-  created_at: string;
-  is_read: boolean;
-  parent_message_content?: string;
-}
+import {
+  getInboxCacheKey,
+  getCachedInbox,
+  setCachedInbox,
+  type InboxItem,
+} from "@/lib/chat/cache";
 
 interface TeamMember {
   user_id: string;
@@ -34,6 +24,7 @@ interface TeamMember {
 
 interface InboxViewProps {
   projectId: string;
+  userId: string;
   teamMembers?: TeamMember[];
   onOpenMessage?: (channelId: string, messageId: string) => void;
   onInboxRead?: () => void;
@@ -65,7 +56,9 @@ function transformBackendItems(
   });
 }
 
-export function InboxView({ projectId, teamMembers = [], onOpenMessage, onInboxRead }: InboxViewProps) {
+const REALTIME_DEBOUNCE_MS = 800;
+
+export function InboxView({ projectId, userId, teamMembers = [], onOpenMessage, onInboxRead }: InboxViewProps) {
   const [unreadItems, setUnreadItems] = useState<InboxItem[]>([]);
   const [allItems, setAllItems] = useState<InboxItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -73,47 +66,69 @@ export function InboxView({ projectId, teamMembers = [], onOpenMessage, onInboxR
   const supabase = createClient();
   const previousUnreadCount = useRef<number | null>(null);
 
-  const fetchInbox = useCallback(async (playSound = false) => {
+  const teamMembersRef = useRef(teamMembers);
+  teamMembersRef.current = teamMembers;
+
+  const cacheKey = getInboxCacheKey(projectId, userId);
+
+  const fetchInbox = useCallback(async (_playSound = false) => {
+    const members = teamMembersRef.current;
     try {
-      const unreadRes = await apiFetch(`/api/projects/${projectId}/chat/inbox?status=unread`);
-      if (unreadRes.ok) {
-        const unreadData = await unreadRes.json();
-        const rawUnread = unreadData.items ?? unreadData.inbox ?? [];
-        const newUnreadItems = transformBackendItems(rawUnread, teamMembers);
+      // Single API call - fetch all items and filter client-side
+      const res = await apiFetch(`/api/projects/${projectId}/chat/inbox?status=all`);
 
-        if (playSound && previousUnreadCount.current !== null && newUnreadItems.length > previousUnreadCount.current) {
-          console.log('🔔 New catch-up item! Playing sound...', {
-            previous: previousUnreadCount.current,
-            new: newUnreadItems.length
-          });
-          playChatSound(null);
-        }
+      if (res.ok) {
+        const data = await res.json();
+        const rawAll = data.items ?? data.inbox ?? [];
+        const transformedAll = transformBackendItems(rawAll, members);
+        const transformedUnread = transformedAll.filter(item => !item.is_read);
 
-        previousUnreadCount.current = newUnreadItems.length;
-        setUnreadItems(newUnreadItems);
-      }
+        previousUnreadCount.current = transformedUnread.length;
+        setUnreadItems(transformedUnread);
+        setAllItems(transformedAll);
 
-      const allRes = await apiFetch(`/api/projects/${projectId}/chat/inbox?status=all`);
-      if (allRes.ok) {
-        const allData = await allRes.json();
-        const rawAll = allData.items ?? allData.inbox ?? [];
-        setAllItems(transformBackendItems(rawAll, teamMembers));
+        // Update cache
+        setCachedInbox(cacheKey, {
+          unreadItems: transformedUnread,
+          allItems: transformedAll,
+        });
       }
     } catch (error) {
       console.error("Error fetching inbox:", error);
     }
-  }, [projectId, teamMembers]);
+  }, [projectId, cacheKey]);
+
+  const fetchInboxRef = useRef(fetchInbox);
+  fetchInboxRef.current = fetchInbox;
+  const onInboxReadRef = useRef(onInboxRead);
+  onInboxReadRef.current = onInboxRead;
 
   useEffect(() => {
-    const initialFetch = async () => {
+    let cancelled = false;
+    const run = async () => {
+      // Check cache first for instant render
+      const cached = getCachedInbox(cacheKey);
+      if (cached) {
+        setUnreadItems(cached.unreadItems);
+        setAllItems(cached.allItems);
+        previousUnreadCount.current = cached.unreadItems.length;
+        setLoading(false);
+        // Fetch fresh data in background
+        fetchInboxRef.current(false).catch(() => { /* logged inside fetchInbox */ });
+        return;
+      }
+
+      // No cache - fetch and show spinner
       setLoading(true);
-      await fetchInbox(false);
-      setLoading(false);
+      await fetchInboxRef.current(false);
+      if (!cancelled) setLoading(false);
     };
-    initialFetch();
-  }, [fetchInbox]);
+    run();
+    return () => { cancelled = true; };
+  }, [projectId, cacheKey]);
 
   useEffect(() => {
+    let lastFetchAt = 0;
     const channel = supabase
       .channel(`inbox_realtime_${projectId}`)
       .on(
@@ -123,10 +138,12 @@ export function InboxView({ projectId, teamMembers = [], onOpenMessage, onInboxR
           schema: "public",
           table: "chat_inbox",
         },
-        (payload) => {
-          console.log('📬 New inbox item received via realtime:', payload);
-          fetchInbox(true);
-          if (onInboxRead) onInboxRead();
+        () => {
+          const now = Date.now();
+          if (now - lastFetchAt < REALTIME_DEBOUNCE_MS) return;
+          lastFetchAt = now;
+          fetchInboxRef.current(true);
+          onInboxReadRef.current?.();
         }
       )
       .subscribe((status) => {
@@ -136,156 +153,113 @@ export function InboxView({ projectId, teamMembers = [], onOpenMessage, onInboxR
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [projectId, supabase, fetchInbox, onInboxRead]);
+  }, [projectId, supabase]);
 
   const handleMarkAllAsRead = async () => {
     if (unreadItems.length === 0) return;
 
+    const itemIds = unreadItems.map(item => item.id);
+    // Optimistic update so UI clears immediately even if the API fails (e.g. 500 when chat_inbox is missing).
+    const newAllItems = allItems.map(item =>
+      itemIds.includes(item.id) ? { ...item, is_read: true } : item
+    );
+    setUnreadItems([]);
+    setAllItems(newAllItems);
+    // Update cache with optimistic state
+    setCachedInbox(cacheKey, { unreadItems: [], allItems: newAllItems });
+    if (onInboxRead) onInboxRead();
+
     try {
-      const itemIds = unreadItems.map(item => item.id);
-      await apiFetch(`/api/projects/${projectId}/chat/inbox/mark-read-bulk`, {
+      const res = await apiFetch(`/api/projects/${projectId}/chat/inbox/mark-read-bulk`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ item_ids: itemIds }),
       });
-
-      setUnreadItems([]);
-      setAllItems(prev =>
-        prev.map(item =>
-          itemIds.includes(item.id) ? { ...item, is_read: true } : item
-        )
-      );
-
-      if (onInboxRead) {
-        onInboxRead();
+      if (!res.ok) {
+        console.warn("Mark read bulk returned", res.status, "- inbox state already updated locally.");
       }
     } catch (error) {
-      console.error("Error marking all as read:", error);
+      console.warn("Mark read bulk request failed - inbox state already updated locally.", error);
+    }
+  };
+
+  const markItemAsRead = async (item: InboxItem) => {
+    if (!item.is_read) {
+      const newUnreadItems = unreadItems.filter(i => i.id !== item.id);
+      const newAllItems = allItems.map(i => i.id === item.id ? { ...i, is_read: true } : i);
+      setUnreadItems(newUnreadItems);
+      setAllItems(newAllItems);
+      // Update cache with optimistic state
+      setCachedInbox(cacheKey, { unreadItems: newUnreadItems, allItems: newAllItems });
+      if (onInboxRead) onInboxRead();
+    }
+
+    try {
+      const res = await apiFetch(`/api/projects/${projectId}/chat/inbox/mark-read-bulk`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ item_ids: [item.id] }),
+      });
+      if (!res.ok) {
+        console.warn("Mark read bulk returned", res.status);
+      }
+    } catch (error) {
+      console.warn("Mark read bulk request failed.", error);
     }
   };
 
   const handleItemClick = async (item: InboxItem) => {
-    try {
-      await apiFetch(`/api/projects/${projectId}/chat/inbox/mark-read-bulk`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          item_ids: [item.id],
-        }),
-      });
-
-      if (!item.is_read) {
-        setUnreadItems(prev => prev.filter(i => i.id !== item.id));
-        setAllItems(prev =>
-          prev.map(i => i.id === item.id ? { ...i, is_read: true } : i)
-        );
-
-        if (onInboxRead) {
-          onInboxRead();
-        }
-      }
-    } catch (error) {
-      console.error("Error marking item as read:", error);
-    }
-
+    await markItemAsRead(item);
     if (onOpenMessage) {
       onOpenMessage(item.channel_id, item.message_id);
     }
   };
 
-  const getIcon = (type: string) => {
-    switch (type) {
-      case 'dm':
-        return <MessageSquare className="h-4 w-4" />;
-      case 'mention':
-        return <AtSign className="h-4 w-4" />;
-      case 'thread_reply':
-        return <MessageCircle className="h-4 w-4" />;
-      case 'review':
-        return <span className="text-sm">🔍</span>;
-      default:
-        return <Inbox className="h-4 w-4" />;
-    }
-  };
-
-  const getTypeLabel = (type: string) => {
-    switch (type) {
-      case 'dm':
-        return 'Direct Message';
-      case 'mention':
-        return 'Mention';
-      case 'thread_reply':
-        return 'Thread Reply';
-      case 'review':
-        return 'New Review';
-      default:
-        return 'Notification';
-    }
+  const handleMarkOneAsRead = async (e: React.MouseEvent, item: InboxItem) => {
+    e.stopPropagation();
+    await markItemAsRead(item);
   };
 
   const renderItem = (item: InboxItem) => {
-    const initials = (item.sender_name || "?")
-      .split(" ")
-      .map((n) => n[0])
-      .join("")
-      .toUpperCase()
-      .substring(0, 2) || "?";
-
     return (
       <div
         key={item.id}
         onClick={() => handleItemClick(item)}
         className={cn(
-          "p-4 cursor-pointer hover:bg-accent/50 transition-colors",
-          !item.is_read && "bg-blue-50/50"
+          "group flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-gray-100 transition-colors rounded-md",
+          !item.is_read && "bg-blue-50/40"
         )}
       >
-        <div className="flex gap-3">
-          <Avatar className="h-10 w-10 flex-shrink-0">
-            <AvatarFallback className="bg-primary/10 text-primary text-sm">
-              {initials}
-            </AvatarFallback>
-          </Avatar>
+        {!item.is_read ? (
+          <span className="w-1.5 h-1.5 rounded-full bg-blue-600 flex-shrink-0" />
+        ) : (
+          <span className="w-1.5 flex-shrink-0" />
+        )}
 
-          <div className="flex-1 min-w-0">
-            <div className="flex items-start justify-between gap-2 mb-1">
-              <div className="flex items-center gap-2">
-                <span className="font-medium text-sm truncate">
-                  {item.sender_name}
-                </span>
-                <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                  {getIcon(item.type)}
-                  {getTypeLabel(item.type)}
-                </span>
-              </div>
-              <span className="text-xs text-muted-foreground flex-shrink-0">
-                {format(new Date(item.created_at), "MMM d, h:mm a")}
-              </span>
-            </div>
+        <div className="flex-1 min-w-0">
+          <span className="text-[13px] text-gray-900">
+            <span className="font-semibold">{item.sender_name}</span>
+            <span className="text-gray-400 mx-1.5">in</span>
+            <span className="font-medium text-gray-600">#{item.channel_name}</span>
+          </span>
+          <p className="text-[13px] text-gray-500 truncate leading-snug">
+            {item.content}
+          </p>
+        </div>
 
-            <div className="text-sm text-muted-foreground mb-1">
-              in #{item.channel_name}
-            </div>
-
-            {item.parent_message_content && (
-              <div className="text-xs text-muted-foreground mb-2 p-2 bg-muted/30 rounded">
-                Replying to: {item.parent_message_content.substring(0, 100)}
-                {item.parent_message_content.length > 100 && '...'}
-              </div>
-            )}
-
-            <p className="text-sm text-foreground line-clamp-2">
-              {item.content}
-            </p>
-
-            {!item.is_read && (
-              <div className="mt-2">
-                <span className="inline-block px-2 py-0.5 text-xs font-medium bg-blue-600 text-white rounded">
-                  New
-                </span>
-              </div>
-            )}
-          </div>
+        <div className="flex items-center gap-1 flex-shrink-0">
+          <span className="text-[11px] text-gray-400 tabular-nums">
+            {format(new Date(item.created_at), "h:mm a")}
+          </span>
+          {!item.is_read && (
+            <button
+              onClick={(e) => handleMarkOneAsRead(e, item)}
+              className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded hover:bg-gray-200"
+              title="Mark as read"
+            >
+              <Check className="h-3.5 w-3.5 text-gray-400" />
+            </button>
+          )}
         </div>
       </div>
     );
@@ -376,7 +350,7 @@ export function InboxView({ projectId, teamMembers = [], onOpenMessage, onInboxR
               </div>
             </div>
           ) : (
-            <div>
+            <div className="space-y-0.5">
               {unreadItems.map(renderItem)}
             </div>
           )}
@@ -394,7 +368,7 @@ export function InboxView({ projectId, teamMembers = [], onOpenMessage, onInboxR
               </div>
             </div>
           ) : (
-            <div>
+            <div className="space-y-0.5">
               {allItems.map(renderItem)}
             </div>
           )}

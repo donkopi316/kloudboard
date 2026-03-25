@@ -1,17 +1,20 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
-function SkeletonCard({ hasImage }: { hasImage?: boolean }) {
+function SkeletonCard({ hasMetadata = false }: { hasMetadata?: boolean }) {
   return (
     <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
-      {hasImage && <Skeleton className="h-[120px] w-full rounded-none" />}
       <div className="px-3 py-2.5 space-y-2">
-        <div className="flex items-start gap-2">
-          <Skeleton className="h-[14px] w-[14px] rounded-full mt-[3px] shrink-0" />
-          <Skeleton className="h-4 w-3/4" />
+        {/* Title row with label placeholder */}
+        <div className="flex items-center gap-2">
+          <Skeleton className="h-[14px] w-[14px] rounded-full shrink-0" />
+          <Skeleton className="h-4 w-2/3" />
+          <Skeleton className="h-4 w-12 rounded-full ml-auto" />
         </div>
+        {/* Metadata row — always reserve space */}
         <div className="flex items-center gap-2 ml-[22px]">
           <Skeleton className="h-3 w-14" />
           <Skeleton className="h-3 w-10" />
+          {hasMetadata && <Skeleton className="h-3 w-8" />}
         </div>
       </div>
     </div>
@@ -20,30 +23,31 @@ function SkeletonCard({ hasImage }: { hasImage?: boolean }) {
 
 export function KanbanSkeleton() {
   const columns = [
-    { cards: [false, false, true] },
-    { cards: [true, false] },
-    { cards: [false, false, false] },
-    { cards: [false] },
+    { cards: 3 },
+    { cards: 2 },
+    { cards: 4 },
+    { cards: 1 },
   ];
 
   return (
-    <div className="flex-1 min-h-full flex">
-      <div className="inline-flex gap-6 min-h-full pb-4">
+    <div className="flex-1 min-h-full flex px-3">
+      <div className="inline-flex gap-0 min-h-full pb-4">
         {columns.map((col, i) => (
           <div
             key={i}
-            className="flex flex-col w-[340px] flex-shrink-0 rounded-xl px-2.5 py-2.5 bg-gray-100/80"
+            className="flex flex-col w-[340px] flex-shrink-0 rounded-xl px-2.5 py-2.5 mx-3 bg-gray-100/80"
           >
             {/* Column header */}
             <div className="flex items-center gap-1.5 mb-2.5">
               <Skeleton className="h-[14px] w-[14px] rounded-full" />
               <Skeleton className="h-4 w-20" />
+              <Skeleton className="h-4 w-5 ml-auto rounded" />
             </div>
 
             {/* Cards */}
             <div className="flex-1 space-y-1.5">
-              {col.cards.map((hasImage, cardIndex) => (
-                <SkeletonCard key={cardIndex} hasImage={hasImage} />
+              {[...Array(col.cards)].map((_, cardIndex) => (
+                <SkeletonCard key={cardIndex} hasMetadata={cardIndex % 2 === 0} />
               ))}
             </div>
           </div>

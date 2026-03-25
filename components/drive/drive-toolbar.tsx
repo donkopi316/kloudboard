@@ -7,8 +7,6 @@ import {
   FolderPlus,
   Upload,
   X,
-  ChevronRight,
-  Home,
   Plus,
   FileText,
   Search,
@@ -24,6 +22,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { ViewMode, SortBy, SortOrder } from "@/lib/types/drive.types";
 import { cn } from "@/lib/utils";
+import type { DriveSection } from "./drive-sidebar";
 
 interface DriveToolbarProps {
   viewMode: ViewMode;
@@ -45,6 +44,9 @@ interface DriveToolbarProps {
   onSearchChange?: (query: string) => void;
   showNewButton?: boolean;
   showDownloadSelected?: boolean;
+  section?: DriveSection;
+  onEmptyTrash?: () => void;
+  isEmptyingTrash?: boolean;
 }
 
 export function DriveToolbar({
@@ -67,41 +69,12 @@ export function DriveToolbar({
   onSearchChange,
   showNewButton = true,
   showDownloadSelected = true,
+  section,
+  isEmptyingTrash,
+  onEmptyTrash,
 }: DriveToolbarProps) {
   return (
     <div className="flex flex-col border-b border-[#E4E7EB]">
-      {/* Breadcrumb */}
-      {folderPath.length > 0 && (
-        <div className="flex items-center gap-1 px-5 py-2 text-sm border-b border-[#E4E7EB] bg-gray-50/50">
-          <button
-            onClick={() => onNavigateToFolder?.(-1)}
-            className="flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <Home className="h-4 w-4" />
-            <span>Drive</span>
-          </button>
-          {folderPath.map((folder, index) => (
-            <div
-              key={`${folder.id}-${index}`}
-              className="flex items-center gap-1"
-            >
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-              <button
-                onClick={() => onNavigateToFolder?.(index)}
-                className={cn(
-                  "hover:text-foreground transition-colors",
-                  index === folderPath.length - 1
-                    ? "text-foreground font-medium"
-                    : "text-muted-foreground",
-                )}
-              >
-                {folder.name}
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
       <div className="flex h-14 items-center justify-between gap-4 px-5">
         <div className="flex items-center gap-3">
           {selectedCount > 0 ? (
@@ -158,7 +131,6 @@ export function DriveToolbar({
                         New Folder
                       </DropdownMenuItem>
                     )}
-                    {(onCreateFolder && onCreateDocument) && <DropdownMenuSeparator />}
                     {onCreateDocument && (
                       <DropdownMenuItem onClick={onCreateDocument}>
                         <FileText className="h-4 w-4 mr-2 text-blue-500" />
@@ -176,6 +148,18 @@ export function DriveToolbar({
                 >
                   <Upload className="h-4 w-4" />
                   <span className="hidden sm:inline">Upload</span>
+                </Button>
+              )}
+              {section === "trash" && onEmptyTrash && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-9 border-destructive/30 text-destructive hover:text-destructive hover:bg-destructive/5"
+                  onClick={onEmptyTrash}
+                  disabled={isEmptyingTrash}
+                >
+                  {isEmptyingTrash ? "Emptying…" : "Empty Trash"}
                 </Button>
               )}
             </>

@@ -1,4 +1,4 @@
-export type RoleTier = 'owner' | 'admin' | 'freelancer' | 'guest';
+export type RoleTier = 'owner' | 'member' | 'guest';
 
 export type PermissionCategory =
   | 'navigation'
@@ -28,6 +28,7 @@ export type PermissionKey =
   | 'page_dashboard'
   | 'page_board'
   | 'page_economy'
+  | 'page_wallet'
   | 'page_chat'
   | 'page_team'
   | 'page_settings'
@@ -36,10 +37,14 @@ export type PermissionKey =
   | 'page_templates'
   | 'page_memory'
 
+  | 'dashboard_view_stats'
   | 'dashboard_view_analytics'
+  | 'dashboard_view_inbox'
+  | 'dashboard_view_platforms'
   | 'dashboard_view_revenue'
-  | 'dashboard_view_performance'
   | 'dashboard_export_reports'
+  | 'dashboard_manage_channels'
+  | 'dashboard_refresh_stats'
 
   | 'board_view_all_videos'
   | 'board_view_assigned_only'
@@ -76,6 +81,15 @@ export type PermissionKey =
   | 'economy_set_rates'
   | 'economy_export_data'
   | 'economy_view_upcoming'
+  | 'economy_view_chart'
+  | 'economy_view_subscriptions'
+  | 'economy_view_activity'
+  | 'economy_share_analytics'
+  | 'economy_add_payout'
+  | 'wallet_view_stats'
+  | 'wallet_view_chart'
+  | 'wallet_view_tasks'
+  | 'wallet_view_history'
 
   | 'chat_send_messages'
   | 'chat_delete_own_messages'
@@ -116,6 +130,9 @@ export type PermissionKey =
   | 'calendar_edit_events'
   | 'calendar_delete_events'
   | 'calendar_manage_publishing'
+  | 'calendar_view_subscriptions'
+  | 'calendar_view_expenses'
+  | 'calendar_view_deadlines'
 
   | 'drive_view_files'
   | 'drive_upload_files'
@@ -153,7 +170,7 @@ export interface PermissionCheckResult {
 }
 
 export const LEGACY_PERMISSION_MAP: Record<string, PermissionKey[]> = {
-  can_view_dashboard: ['page_dashboard', 'dashboard_view_analytics'],
+  can_view_dashboard: ['page_dashboard', 'dashboard_view_stats', 'dashboard_view_analytics'],
   can_view_expenses: ['page_economy', 'economy_view_expenses'],
   can_view_income: ['page_economy', 'economy_view_income'],
   can_view_chat: ['page_chat', 'chat_send_messages'],

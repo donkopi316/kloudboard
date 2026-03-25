@@ -12,7 +12,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Check, X, DollarSign, MoreHorizontal, ExternalLink, AlertCircle, Loader2, Edit, Eye, Undo2 } from "lucide-react";
+import { Check, X, DollarSign, MoreHorizontal, ExternalLink, AlertCircle, Edit, Eye, Undo2 } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
 
 interface PayoutLinesTableProps {
@@ -30,13 +31,46 @@ interface PayoutLinesTableProps {
   viewType: "approvals" | "payout_queue" | "history";
   canApprove?: boolean;
   canPayout?: boolean;
+  /** When true, hides the freelancer column (used for My Earnings / wallet view). */
+  hideFreelancerColumn?: boolean;
+  /** When true, do not render an outer border around the table (used inside already-bordered cards). */
+  borderless?: boolean;
 }
 
-const statusConfig: Record<PayoutLineStatus, { label: string; color: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
-  pending_approval: { label: "Pending", color: "bg-yellow-100 text-yellow-800", variant: "secondary" },
-  approved_unpaid: { label: "Approved", color: "bg-blue-100 text-blue-800", variant: "default" },
-  denied: { label: "Denied", color: "bg-red-100 text-red-800", variant: "destructive" },
-  paid: { label: "Paid", color: "bg-green-100 text-green-800", variant: "outline" },
+const statusConfig: Record<
+  PayoutLineStatus,
+  { label: string; color: string; variant: "default" | "secondary" | "destructive" | "outline" }
+> = {
+  pending_approval: {
+    label: "Pending",
+    color: "bg-gray-100 text-gray-700 hover:!bg-gray-100 cursor-default",
+    variant: "secondary",
+  },
+  approved_unpaid: {
+    label: "Approved",
+    color: "bg-blue-50 text-blue-700 hover:!bg-blue-50 cursor-default",
+    variant: "default",
+  },
+  pending_payout: {
+    label: "Pending",
+    color: "bg-amber-50 text-amber-800 hover:!bg-amber-50 cursor-default",
+    variant: "default",
+  },
+  link_sent: {
+    label: "Link sent",
+    color: "bg-blue-50 text-blue-700 hover:!bg-blue-50 cursor-default",
+    variant: "default",
+  },
+  denied: {
+    label: "Denied",
+    color: "bg-gray-100 text-gray-500 hover:!bg-gray-100 cursor-default",
+    variant: "secondary",
+  },
+  paid: {
+    label: "Paid",
+    color: "bg-gray-900 text-white hover:!bg-gray-900 cursor-default",
+    variant: "default",
+  },
 };
 
 export function PayoutLinesTable({
@@ -54,6 +88,8 @@ export function PayoutLinesTable({
   viewType,
   canApprove = true,
   canPayout = true,
+  hideFreelancerColumn = false,
+  borderless = false,
 }: PayoutLinesTableProps) {
   const [editingLine, setEditingLine] = useState<PayoutLineWithDetails | null>(null);
   const [editAmount, setEditAmount] = useState("");
@@ -124,9 +160,9 @@ export function PayoutLinesTable({
   }
 
   return (
-    <div className="border rounded-lg overflow-hidden">
+    <div className={borderless ? "rounded-lg overflow-hidden" : "border rounded-lg overflow-hidden"}>
       <Table>
-        <TableHeader>
+        <TableHeader className={borderless ? "[&_tr]:border-b-0" : undefined}>
           <TableRow className="bg-muted/50">
             {showActions && (
               <TableHead className="w-12">
@@ -136,7 +172,7 @@ export function PayoutLinesTable({
                 />
               </TableHead>
             )}
-            <TableHead>Freelancer</TableHead>
+            {!hideFreelancerColumn && <TableHead>Freelancer</TableHead>}
             <TableHead>Project</TableHead>
             <TableHead className="text-right">Amount</TableHead>
             <TableHead>Status</TableHead>
@@ -144,11 +180,15 @@ export function PayoutLinesTable({
             {showActions && <TableHead className="w-12"></TableHead>}
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody className={borderless ? "[&_tr]:border-0" : undefined}>
           {payoutLines.map((line) => {
             const status = statusConfig[line.status];
             return (
-              <TableRow key={line.id} className="group">
+              <TableRow
+                key={line.id}
+                data-no-hover={borderless ? "true" : undefined}
+                className="group"
+              >
                 {showActions && (
                   <TableCell>
                     <Checkbox
@@ -157,28 +197,30 @@ export function PayoutLinesTable({
                     />
                   </TableCell>
                 )}
-                <TableCell>
-                  <div className="flex items-center gap-3">
-                    <Avatar className="h-8 w-8">
-                      {line.freelancer?.avatar_url && (
-                        <AvatarImage src={line.freelancer.avatar_url} />
-                      )}
-                      <AvatarFallback className="text-xs">
-                        {getInitials(line.freelancer_name, line.freelancer_email)}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div>
-                      <p className="font-medium text-sm">
-                        {line.freelancer_name || line.freelancer_email}
-                      </p>
-                      {line.freelancer_name && (
-                        <p className="text-xs text-muted-foreground">
-                          {line.freelancer_email}
+                {!hideFreelancerColumn && (
+                  <TableCell>
+                    <div className="flex items-center gap-3">
+                      <Avatar className="h-8 w-8">
+                        {line.freelancer?.avatar_url && (
+                          <AvatarImage src={line.freelancer.avatar_url} />
+                        )}
+                        <AvatarFallback className="text-xs">
+                          {getInitials(line.freelancer_name, line.freelancer_email)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div>
+                        <p className="font-medium text-sm">
+                          {line.freelancer_name || line.freelancer_email}
                         </p>
-                      )}
+                        {line.freelancer_name && (
+                          <p className="text-xs text-muted-foreground">
+                            {line.freelancer_email}
+                          </p>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                </TableCell>
+                  </TableCell>
+                )}
                 <TableCell>
                   <button
                     onClick={() => line.video_id && onViewVideo(line.video_id)}
@@ -192,10 +234,10 @@ export function PayoutLinesTable({
                   <div className="flex items-center justify-end gap-2">
                     {line.needs_rate && (
                       <span title="No rate set">
-                        <AlertCircle className="h-4 w-4 text-orange-500" />
+                        <AlertCircle className="h-4 w-4 text-blue-500" />
                       </span>
                     )}
-                    <span className={`font-medium ${line.needs_rate ? "text-orange-600" : ""}`}>
+                    <span className={`font-medium ${line.needs_rate ? "text-blue-600" : ""}`}>
                       {formatCurrency(line.amount, line.currency)}
                     </span>
                   </div>
@@ -236,11 +278,11 @@ export function PayoutLinesTable({
                         { }
                         {viewType === "approvals" && canApprove && (
                           <>
-                            <DropdownMenuItem onClick={() => onApprove([line.id])} className="text-green-600">
+                            <DropdownMenuItem onClick={() => onApprove([line.id])}>
                               <Check className="h-4 w-4 mr-2" />
                               Approve
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleDenyOpen(line)} className="text-red-600">
+                            <DropdownMenuItem onClick={() => handleDenyOpen(line)} className="text-gray-500">
                               <X className="h-4 w-4 mr-2" />
                               Decline
                             </DropdownMenuItem>
@@ -250,11 +292,11 @@ export function PayoutLinesTable({
                         { }
                         {viewType === "payout_queue" && canPayout && (
                           <>
-                            <DropdownMenuItem onClick={() => onPayout([line.id])} className="text-green-600">
+                            <DropdownMenuItem onClick={() => onPayout([line.id])}>
                               <DollarSign className="h-4 w-4 mr-2" />
                               Pay
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleDenyOpen(line)} className="text-red-600">
+                            <DropdownMenuItem onClick={() => handleDenyOpen(line)} className="text-gray-500">
                               <X className="h-4 w-4 mr-2" />
                               Decline
                             </DropdownMenuItem>
@@ -291,7 +333,11 @@ export function PayoutLinesTable({
 
       {loading && (
         <div className="absolute inset-0 bg-background/50 flex items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin" />
+          <div className="space-y-2 w-3/4">
+            {[1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-10 w-full rounded" />
+            ))}
+          </div>
         </div>
       )}
 
@@ -422,7 +468,7 @@ export function PayoutLinesTable({
               {viewingLine.denial_reason && (
                 <div className="pt-4 border-t">
                   <p className="text-sm text-muted-foreground">Decline Reason</p>
-                  <p className="text-sm mt-1 text-red-600">{viewingLine.denial_reason}</p>
+                  <p className="text-sm mt-1 text-gray-600">{viewingLine.denial_reason}</p>
                 </div>
               )}
 

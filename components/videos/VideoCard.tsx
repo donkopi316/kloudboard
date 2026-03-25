@@ -1,12 +1,19 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { createPortal } from "react-dom";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Circle, Calendar, Check, Loader2, Paperclip } from "lucide-react";
+import { Circle, Calendar, Check, Loader2, Paperclip, ArrowRight, Trash2, CheckCircle2, ExternalLink, MoreHorizontal, Play } from "lucide-react";
 import { format } from "date-fns";
 import { SimpleTooltip } from "@/components/ui/tooltip";
-import { getAuthHeaders, getBackendUrl } from "@/lib/api-client";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { apiFetch } from "@/lib/api-client";
 import { getAttachmentImageUrl, setAttachmentImageUrl } from "@/lib/attachment-image-cache";
 
 interface Stage {
@@ -19,6 +26,7 @@ interface Video {
   title: string;
   description?: string;
   status: string;
+  kanban_stage_id?: string | null;
   due_date?: string;
   created_at?: string;
   parent_name?: string;
@@ -69,12 +77,16 @@ interface Video {
   priority?: "urgent" | "high" | "medium" | "low";
 }
 
+/** When set, identifies the column even if another column shares the same title */
+type StatusChangeHandler = (targetStageId: string, targetName: string) => void;
+
 interface VideoCardProps {
   video: Video;
   onClick: () => void;
   stages?: Stage[];
-  onStatusChange?: (newStatus: string) => void;
+  onStatusChange?: StatusChangeHandler;
   onComplete?: () => void;
+  onDelete?: () => void;
   projectId?: string;
   isOverlay?: boolean;
   style?: React.CSSProperties;
@@ -84,6 +96,7 @@ interface VideoCardProps {
 }
 
 const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'ico'];
+const VIDEO_EXTENSIONS = ['mp4', 'webm', 'mov', 'avi', 'mkv', 'flv', 'wmv'];
 
 function isImageFile(url: string, fileType?: string, fileName?: string): boolean {
   if (fileType === 'image') return true;
@@ -95,12 +108,23 @@ function isImageFile(url: string, fileType?: string, fileName?: string): boolean
   return false;
 }
 
+function isVideoFile(url: string, fileType?: string, fileName?: string): boolean {
+  if (fileType === 'video') return true;
+  if (typeof fileType === 'string' && fileType.startsWith('video/')) return true;
+  const urlExt = (url || '').match(/\.([a-zA-Z0-9]+)(?:\?|$)/)?.[1]?.toLowerCase();
+  if (urlExt && VIDEO_EXTENSIONS.includes(urlExt)) return true;
+  const nameExt = (fileName || '').match(/\.([a-zA-Z0-9]+)$/)?.[1]?.toLowerCase();
+  if (nameExt && VIDEO_EXTENSIONS.includes(nameExt)) return true;
+  return false;
+}
+
 export const VideoCard = React.memo(function VideoCard({
   video,
   onClick,
   stages = [],
   onStatusChange,
   onComplete,
+  onDelete,
   projectId,
   isOverlay,
   style,
@@ -112,10 +136,74 @@ export const VideoCard = React.memo(function VideoCard({
     return null;
   }
 
-  const [showStatusDropdown, setShowStatusDropdown] = useState(false);
   const [thumbnailObjectUrl, setThumbnailObjectUrl] = useState<string | null>(null);
-  const [thumbnailLoadFailed, setThumbnailLoadFailed] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  const [, setThumbnailLoadFailed] = useState(false);
+  const [videoLoadFailed, setVideoLoadFailed] = useState(false);
+  const [videoObjectUrl, setVideoObjectUrl] = useState<string | null>(null);
+  // `Video["attachments"]` is optional, so it can be `undefined`. Keep this state always as an array
+  // to avoid null/undefined checks everywhere.
+  const [fetchedAttachments, setFetchedAttachments] = useState<NonNullable<Video["attachments"]>>([]);
+  const [isFetchingAttachments, setIsFetchingAttachments] = useState(false);
+  const [attachmentsFetchAttempted, setAttachmentsFetchAttempted] = useState(false);
+  const [showVideoControls, setShowVideoControls] = useState(false);
+  const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
+  const previewVideoRef = useRef<HTMLVideoElement | null>(null);
+
+  // Context menu state
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+  const [showMoveSubmenu, setShowMoveSubmenu] = useState(false);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
+  /** Ignore card open briefly after status change so Radix/menu close does not "click through" to the card. */
+  const suppressCardOpenUntilRef = useRef(0);
+
+  const isCardInStage = useCallback(
+    (stage: Stage) =>
+      video.kanban_stage_id
+        ? video.kanban_stage_id === stage.id
+        : video.status === stage.name,
+    [video.kanban_stage_id, video.status],
+  );
+
+  const handleContextMenu = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setContextMenu({ x: e.clientX, y: e.clientY });
+    setShowMoveSubmenu(false);
+  }, []);
+
+  // Close context menu on outside click, escape, or scroll
+  useEffect(() => {
+    if (!contextMenu) return;
+    const handleClick = (e: MouseEvent) => {
+      if (contextMenuRef.current && !contextMenuRef.current.contains(e.target as Node)) {
+        setContextMenu(null);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setContextMenu(null);
+    };
+    const handleScroll = () => setContextMenu(null);
+    document.addEventListener("mousedown", handleClick);
+    document.addEventListener("keydown", handleEscape);
+    window.addEventListener("scroll", handleScroll, true);
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      document.removeEventListener("keydown", handleEscape);
+      window.removeEventListener("scroll", handleScroll, true);
+    };
+  }, [contextMenu]);
+
+  // Adjust context menu position to stay within viewport
+  useEffect(() => {
+    if (!contextMenu || !contextMenuRef.current) return;
+    const rect = contextMenuRef.current.getBoundingClientRect();
+    let { x, y } = contextMenu;
+    if (x + rect.width > window.innerWidth) x = window.innerWidth - rect.width - 8;
+    if (y + rect.height > window.innerHeight) y = window.innerHeight - rect.height - 8;
+    if (x !== contextMenu.x || y !== contextMenu.y) {
+      setContextMenu({ x, y });
+    }
+  }, [contextMenu]);
 
   const checklistStats = (video?.checklist_stats && typeof video.checklist_stats === 'object') ? {
     total: Number(video.checklist_stats.total) || 0,
@@ -123,27 +211,148 @@ export const VideoCard = React.memo(function VideoCard({
   } : { total: 0, completed: 0 };
   const checklistComplete = checklistStats.completed === checklistStats.total && checklistStats.total > 0;
 
-  // Get image attachments for preview - also try first attachment when type is uncertain (backend may have image)
-  const detectedImages = video.attachments?.filter(a => isImageFile(a.file_url, a.file_type, a.name)) || [];
-  const imageAttachments = detectedImages.length > 0
-    ? detectedImages
-    : (video.attachments?.length ? [video.attachments[0]] : []); // Try first attachment as potential image
+  // Preserve "known empty" attachments coming from the board payload.
+  // Only fetch lazily when the modal/board payload does not include `attachments`.
+  const hasKnownAttachments = Array.isArray(video.attachments);
+  const attachmentsFromProps = hasKnownAttachments ? video.attachments : undefined;
+  const attachments = hasKnownAttachments ? (attachmentsFromProps || []) : fetchedAttachments;
+  const shouldFetchAttachments =
+    projectId &&
+    video.id &&
+    !hasKnownAttachments &&
+    !isFetchingAttachments &&
+    fetchedAttachments.length === 0 &&
+    !attachmentsFetchAttempted;
+
+  // Get image attachments for preview. IMPORTANT: do not fallback to "first attachment as image"
+  // blindly (it breaks .mp4 previews, leaving the cover blank).
+  const detectedImages = attachments.filter(a => isImageFile(a.file_url, a.file_type, a.name)) || [];
+  const imageAttachments = detectedImages;
   const hasImages = imageAttachments.length > 0;
-  const showPreview = video.show_preview !== false && hasImages; // Default to showing preview if there are images
 
-  // Use direct file_url when available for instant display (no fetch delay)
-  const firstAttachment = imageAttachments[0];
-  const directImageUrl = firstAttachment?.file_url && (firstAttachment.file_url.startsWith("http://") || firstAttachment.file_url.startsWith("https://"))
-    ? firstAttachment.file_url
-    : null;
+  const detectedVideos = attachments.filter(a => isVideoFile(a.file_url, a.file_type, a.name));
+  const hasVideos = detectedVideos.length > 0;
+  const firstVideoAttachment = detectedVideos[0] ?? null;
 
-  // Load thumbnail via Next.js API route (same-origin, no CORS); skip fetch when direct URL works
-  const firstAttachmentId = imageAttachments[0]?.id;
-  const [directUrlFailed, setDirectUrlFailed] = useState(false);
-  const useDirectUrl = !!directImageUrl && !directUrlFailed;
+  const hasAttachments = attachments.length > 0;
+  // If we can't confidently classify attachments as video (missing file_type/name/ext),
+  // and there are attachments but no image cover, assume the first attachment is a video.
+  const fallbackVideoAttachment = !hasImages && hasAttachments ? attachments[0] : null;
+  const effectiveVideoAttachment = firstVideoAttachment || fallbackVideoAttachment;
+
+  // Prefer an authenticated proxy to avoid broken/inaccessible `file_url` values.
+  const videoCoverSrc =
+    projectId && video.id && effectiveVideoAttachment?.id
+      ? `/api/projects/${projectId}/videos/${video.id}/attachments/${effectiveVideoAttachment.id}/file`
+      : effectiveVideoAttachment?.file_url || null;
+
+  const showCover = video.show_preview !== false && (hasImages || !!effectiveVideoAttachment);
 
   useEffect(() => {
-    if (!hasImages || !firstAttachmentId || !projectId || !video.id || useDirectUrl) return;
+    // Reset lazy attachment fetch state when switching cards.
+    setFetchedAttachments([]);
+    setIsFetchingAttachments(false);
+    setAttachmentsFetchAttempted(false);
+    // Also reset preview flags.
+    setVideoLoadFailed(false);
+    setShowVideoControls(false);
+    setIsPreviewPlaying(false);
+    setVideoObjectUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+  }, [video.id]);
+
+  useEffect(() => {
+    if (!projectId || !video.id) return;
+    if (!shouldFetchAttachments) return;
+
+    setIsFetchingAttachments(true);
+    let cancelled = false;
+
+    apiFetch(`/api/projects/${projectId}/videos/${video.id}/attachments`, { credentials: "include" })
+      .then((res) => {
+        if (!res.ok) throw new Error("Failed to fetch attachments");
+        return res.json();
+      })
+      .then((data) => {
+        if (cancelled) return;
+        const list = Array.isArray(data?.attachments) ? data.attachments : [];
+        setFetchedAttachments(list);
+      })
+      .catch(() => {
+        // If fetching fails, keep card minimal; don't break board rendering.
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsFetchingAttachments(false);
+          setAttachmentsFetchAttempted(true);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, video.id, shouldFetchAttachments]);
+
+  useEffect(() => {
+    // Reset video error state when switching videos/attachments.
+    setVideoLoadFailed(false);
+    setVideoObjectUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setShowVideoControls(false);
+    setIsPreviewPlaying(false);
+  }, [videoCoverSrc]);
+
+  const handlePlayPreview = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      e.preventDefault();
+      setShowVideoControls(true);
+      // Let React commit the controls update, then start playback.
+      setTimeout(() => {
+        previewVideoRef.current
+          ?.play()
+          .catch(() => {
+            // Autoplay might be blocked; user can use controls if available.
+          });
+      }, 0);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!videoCoverSrc) return;
+    let cancelled = false;
+    let localObjectUrl: string | null = null;
+    (async () => {
+      try {
+        // Fetch via apiFetch so Authorization headers are included (video tag can't set them).
+        const res = await apiFetch(videoCoverSrc, { credentials: "include" });
+        if (!res.ok) throw new Error("Failed to fetch video blob");
+        const blob = await res.blob();
+        if (cancelled) return;
+        localObjectUrl = URL.createObjectURL(blob);
+        setVideoObjectUrl(localObjectUrl);
+        setVideoLoadFailed(false);
+      } catch {
+        if (!cancelled) setVideoLoadFailed(true);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (localObjectUrl) URL.revokeObjectURL(localObjectUrl);
+    };
+  }, [videoCoverSrc]);
+
+  // First attachment id for caching / proxy route
+  const firstAttachmentId = imageAttachments[0]?.id;
+
+  useEffect(() => {
+    if (!hasImages || !firstAttachmentId || !projectId || !video.id) return;
     const cached = getAttachmentImageUrl(projectId, video.id, firstAttachmentId);
     if (cached) {
       setThumbnailObjectUrl(cached);
@@ -152,11 +361,8 @@ export const VideoCard = React.memo(function VideoCard({
     }
     setThumbnailLoadFailed(false);
     let cancelled = false;
-    const base = getBackendUrl();
-    const url = `${base}/api/projects/${projectId}/videos/${video.id}/attachments/${firstAttachmentId}/image`;
-    getAuthHeaders().then((headers) =>
-      fetch(url, { credentials: "include", headers: { ...headers } })
-    )
+    const url = `/api/projects/${projectId}/videos/${video.id}/attachments/${firstAttachmentId}/image`;
+    apiFetch(url, { credentials: "include" })
       .then((res) => {
         if (!res.ok) throw new Error("Failed to fetch");
         return res.blob();
@@ -171,42 +377,24 @@ export const VideoCard = React.memo(function VideoCard({
         if (!cancelled) setThumbnailLoadFailed(true);
       });
     return () => { cancelled = true; };
-  }, [projectId, video.id, hasImages, firstAttachmentId, useDirectUrl]);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setShowStatusDropdown(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  const handleStatusClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setShowStatusDropdown(!showStatusDropdown);
-  };
-
-  const handleStatusSelect = (stageName: string) => {
-    if (onStatusChange && stageName !== video.status) {
-      onStatusChange(stageName);
-    }
-    setShowStatusDropdown(false);
-  };
+  }, [projectId, video.id, hasImages, firstAttachmentId]);
 
   // Resolve the image URL for a given attachment
-  const getImageSrc = useCallback((attachment: { id: string; file_url: string }, index: number) => {
-    const directUrl = attachment.file_url?.startsWith("http") ? attachment.file_url : null;
-    if (directUrl) return directUrl;
-    if (index === 0 && thumbnailObjectUrl) return thumbnailObjectUrl;
-    if (projectId && video.id) {
-      const cached = getAttachmentImageUrl(projectId, video.id, attachment.id);
-      if (cached) return cached;
-      return `/api/projects/${projectId}/videos/${video.id}/attachments/${attachment.id}/image`;
-    }
-    return null;
-  }, [thumbnailObjectUrl, projectId, video.id]);
+  const getImageSrc = useCallback(
+    (attachment: { id: string; file_url: string }, index: number) => {
+      // Prefer cached blob URL when available for the first image
+      if (index === 0 && thumbnailObjectUrl) return thumbnailObjectUrl;
+      if (projectId && video.id) {
+        const cached = getAttachmentImageUrl(projectId, video.id, attachment.id);
+        if (cached) return cached;
+        // Always route via our authenticated proxy to avoid CORS / auth issues
+        return `/api/projects/${projectId}/videos/${video.id}/attachments/${attachment.id}/image`;
+      }
+      // Fallback to raw file_url if we don't have project context
+      return attachment.file_url || null;
+    },
+    [thumbnailObjectUrl, projectId, video.id]
+  );
 
   const hasLabels = video.labels && video.labels.length > 0 && video.labels.some(l => l.label);
 
@@ -215,104 +403,169 @@ export const VideoCard = React.memo(function VideoCard({
       ref={innerRef}
       {...attributes}
       {...listeners}
+      data-card-id={video.id}
       style={{
         ...style,
         transform: isOverlay ? "rotate(1deg) scale(1.02)" : style?.transform,
       }}
-      className={`bg-white rounded-xl transition-all duration-150 border min-h-[100px] cursor-pointer
+      className={`group/card bg-white rounded-xl transition-all duration-150 border min-h-[100px] cursor-pointer
         ${isOverlay
           ? "shadow-xl z-50 border-gray-200"
           : "shadow-sm hover:shadow-md hover:bg-gray-50/50 border-gray-100 hover:border-gray-200"
         }
       `}
-      onClick={onClick}
+      onClick={(e) => {
+        if (Date.now() < suppressCardOpenUntilRef.current) return;
+        if ((e.target as HTMLElement).closest("[data-sortable-no-drag]")) return;
+        onClick();
+      }}
+      onContextMenu={handleContextMenu}
     >
       {/* Cover image — shown inline when attachments exist */}
-      {hasImages && (
-        <div className="relative w-full group/cover overflow-hidden rounded-t-xl">
-          {/* Horizontally scrollable images */}
-          <div
-            className="flex overflow-x-auto snap-x snap-mandatory scrollbar-hide"
-            style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
-          >
-            {imageAttachments.map((attachment, index) => {
-              const src = getImageSrc(attachment, index);
-              return (
-                <div
-                  key={attachment.id}
-                  className="w-full flex-shrink-0 snap-center aspect-[16/10] bg-gray-100 relative"
-                >
-                  {src ? (
-                    <img
-                      src={src}
-                      alt={attachment.name || `Attachment ${index + 1}`}
-                      className="w-full h-full object-cover"
-                      loading="lazy"
-                      onError={(e) => {
-                        const el = e.target as HTMLImageElement;
-                        // Hide the broken image, show a placeholder instead
-                        el.style.display = "none";
-                        if (el.parentElement) {
-                          el.parentElement.classList.add("flex", "items-center", "justify-center");
-                        }
-                      }}
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <Loader2 className="h-5 w-5 text-gray-300 animate-spin" />
+      {showCover && (
+        <>
+          {hasImages && (
+            <div className="relative w-full group/cover overflow-hidden rounded-t-xl">
+              {/* Horizontally scrollable images */}
+              <div
+                className="flex overflow-x-auto snap-x snap-mandatory scrollbar-hide"
+                style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
+              >
+                {imageAttachments.map((attachment, index) => {
+                  const src = getImageSrc(attachment, index);
+                  return (
+                    <div
+                      key={attachment.id}
+                      className="w-full flex-shrink-0 snap-center aspect-[16/10] bg-gray-100 relative"
+                    >
+                      {src ? (
+                        <img
+                          src={src}
+                          alt={attachment.name || `Attachment ${index + 1}`}
+                          className="w-full h-full object-cover"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center">
+                          <Loader2 className="h-5 w-5 text-gray-300 animate-spin" />
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                  );
+                })}
+              </div>
 
-          {/* Image count badge */}
-          {imageAttachments.length > 1 && (
-            <div className="absolute top-2 right-2 px-1.5 py-0.5 bg-black/50 backdrop-blur-sm rounded text-[10px] text-white font-medium tabular-nums">
-              {imageAttachments.length} <Paperclip className="h-2.5 w-2.5 inline -mt-px" />
+              {/* Image count badge */}
+              {imageAttachments.length > 1 && (
+                <div className="absolute top-2 right-2 px-1.5 py-0.5 bg-black/50 backdrop-blur-sm rounded text-[10px] text-white font-medium tabular-nums">
+                  {imageAttachments.length} <Paperclip className="h-2.5 w-2.5 inline -mt-px" />
+                </div>
+              )}
             </div>
           )}
-        </div>
+
+          {!hasImages && effectiveVideoAttachment && (
+            <div className="relative w-full group/cover overflow-hidden rounded-t-xl bg-black">
+              <div className="relative w-full aspect-[16/10] bg-black">
+                {videoObjectUrl && !videoLoadFailed ? (
+                  <video
+                    ref={previewVideoRef}
+                    src={videoObjectUrl}
+                    className="w-full h-full object-cover"
+                    muted
+                    preload="metadata"
+                    playsInline
+                    controls={showVideoControls}
+                    onPlaying={() => setIsPreviewPlaying(true)}
+                    onPause={() => setIsPreviewPlaying(false)}
+                    onEnded={() => setIsPreviewPlaying(false)}
+                    onError={() => setVideoLoadFailed(true)}
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center bg-black">
+                    <Play className="h-6 w-6 text-white fill-white/80" />
+                  </div>
+                )}
+
+                {!isPreviewPlaying && videoObjectUrl && !videoLoadFailed && (
+                  <button
+                    type="button"
+                    aria-label="Play video"
+                    onClick={handlePlayPreview}
+                    className="absolute inset-0 flex items-center justify-center bg-black/10"
+                  >
+                    <span className="rounded-full bg-white/90 p-2 shadow-sm pointer-events-none">
+                      <Play className="h-5 w-5 text-black fill-black" />
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       <div className="px-3 py-2.5 flex flex-col flex-1">
         {/* Main row: status + title + labels + assignees + complete */}
-        <div className="flex items-center gap-2">
-          <div className="relative shrink-0" ref={dropdownRef}>
-            <SimpleTooltip content="Change status" side="top">
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleStatusClick(e);
-                }}
-                className={`rounded-full hover:bg-blue-50 p-0.5 -m-0.5 transition-colors group/status ${checklistComplete ? 'text-blue-500' : 'text-gray-300 hover:text-blue-500'
-                  }`}
-              >
-                <Circle className="h-[14px] w-[14px] stroke-[2] group-hover/status:hidden" />
-                <Check className="h-[14px] w-[14px] stroke-[2.5] hidden group-hover/status:block" />
-              </button>
-            </SimpleTooltip>
-
-            {showStatusDropdown && stages.length > 0 && (
-              <div className="absolute top-6 left-0 z-50 bg-white border border-gray-100 rounded-xl shadow-lg py-1.5 min-w-[140px]">
-                {stages.map((stage) => (
-                  <button
-                    key={stage.id}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleStatusSelect(stage.name);
-                    }}
-                    className="w-full px-3 py-2 text-left text-[12px] text-gray-700 hover:bg-gray-50 flex items-center gap-2 transition-colors"
-                  >
-                    <Circle className={`h-3 w-3 stroke-[2] ${video.status === stage.name ? 'text-gray-700' : 'text-gray-300'}`} />
-                    <span>{stage.name}</span>
-                    {video.status === stage.name && (
-                      <Check className="h-3 w-3 ml-auto text-gray-500" />
-                    )}
-                  </button>
-                ))}
-              </div>
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="relative shrink-0" data-sortable-no-drag>
+            {stages.length > 0 && onStatusChange ? (
+              <DropdownMenu modal>
+                <SimpleTooltip content="Change status" side="top">
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => e.stopPropagation()}
+                      className={`rounded-full hover:bg-blue-50 p-0.5 -m-0.5 transition-colors group/status ${checklistComplete ? 'text-blue-500' : 'text-gray-300 hover:text-blue-500'
+                        }`}
+                    >
+                      <Circle className="h-[14px] w-[14px] stroke-[2] group-hover/status:hidden" />
+                      <Check className="h-[14px] w-[14px] stroke-[2.5] hidden group-hover/status:block" />
+                    </button>
+                  </DropdownMenuTrigger>
+                </SimpleTooltip>
+                <DropdownMenuContent
+                  align="start"
+                  side="bottom"
+                  sideOffset={4}
+                  className="min-w-[140px]"
+                  onCloseAutoFocus={(e) => e.preventDefault()}
+                >
+                  {stages.map((stage) => (
+                    <DropdownMenuItem
+                      key={stage.id}
+                      disabled={isCardInStage(stage)}
+                      className="text-[12px] gap-2"
+                      onSelect={() => {
+                        if (!isCardInStage(stage)) {
+                          suppressCardOpenUntilRef.current = Date.now() + 400;
+                          onStatusChange(stage.id, stage.name);
+                        }
+                      }}
+                    >
+                      <Circle className={`h-3 w-3 stroke-[2] ${isCardInStage(stage) ? 'text-gray-700' : 'text-gray-300'}`} />
+                      <span>{stage.name}</span>
+                      {isCardInStage(stage) && (
+                        <Check className="h-3 w-3 ml-auto text-gray-500" />
+                      )}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <SimpleTooltip content="Change status" side="top">
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => e.stopPropagation()}
+                  className={`rounded-full hover:bg-blue-50 p-0.5 -m-0.5 transition-colors group/status ${checklistComplete ? 'text-blue-500' : 'text-gray-300 hover:text-blue-500'
+                    }`}
+                >
+                  <Circle className="h-[14px] w-[14px] stroke-[2] group-hover/status:hidden" />
+                  <Check className="h-[14px] w-[14px] stroke-[2.5] hidden group-hover/status:block" />
+                </button>
+              </SimpleTooltip>
             )}
           </div>
 
@@ -320,7 +573,7 @@ export const VideoCard = React.memo(function VideoCard({
 
           {/* Labels — inline to the right of title */}
           {hasLabels && (
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-1 shrink-0 overflow-hidden">
               {video.labels!.filter(l => l.label).slice(0, 3).map((l) => (
                 <span
                   key={l.id}
@@ -372,22 +625,22 @@ export const VideoCard = React.memo(function VideoCard({
             </div>
           )}
 
-          {onComplete && (
-            <SimpleTooltip content="Complete" side="top">
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onComplete();
-                }}
-                className="flex-shrink-0 p-1 rounded-md text-gray-300 hover:text-blue-500 hover:bg-blue-50 transition-colors"
-              >
-                <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
-              </button>
-            </SimpleTooltip>
-          )}
+          <button
+            type="button"
+            data-sortable-no-drag
+            onClick={(e) => {
+              e.stopPropagation();
+              const rect = e.currentTarget.getBoundingClientRect();
+              setContextMenu({ x: rect.right - 180, y: rect.bottom + 4 });
+              setShowMoveSubmenu(false);
+            }}
+            className="flex-shrink-0 p-1 rounded-md text-gray-300 hover:text-gray-500 hover:bg-gray-100 transition-colors opacity-0 group-hover/card:opacity-100"
+          >
+            <MoreHorizontal className="h-3.5 w-3.5" strokeWidth={2} />
+          </button>
         </div>
 
-        {/* Metadata row: due date, checklist, comments, attachments */}
+        {/* Metadata row: due date, checklist, comments, attachments — always reserve min-height */}
         {(video.due_date || checklistStats.total > 0 || (video.comment_count && video.comment_count > 0) || (video.attachments && video.attachments.length > 0)) && (
           <div className="flex items-center gap-3 mt-1.5 ml-[22px] text-[11px] text-gray-400">
             {video.due_date && (
@@ -420,6 +673,110 @@ export const VideoCard = React.memo(function VideoCard({
           </div>
         )}
       </div>
+
+      {/* Right-click context menu */}
+      {contextMenu && typeof document !== "undefined" && createPortal(
+        <div
+          ref={contextMenuRef}
+          className="fixed z-[200] min-w-[180px] bg-white border border-gray-200 rounded-xl shadow-xl py-1 animate-in fade-in-0 zoom-in-95 duration-100"
+          style={{
+            left: contextMenu.x,
+            top: contextMenu.y,
+          }}
+        >
+          {/* Open */}
+          <button
+            className="w-full px-3 py-2 text-left text-[13px] text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors"
+            onClick={(e) => {
+              e.stopPropagation();
+              setContextMenu(null);
+              onClick();
+            }}
+          >
+            <ExternalLink className="h-3.5 w-3.5 text-gray-400" />
+            Open card
+          </button>
+
+          {/* Move to — submenu */}
+          {stages.length > 0 && onStatusChange && (
+            <div
+              className="relative"
+              onMouseEnter={() => setShowMoveSubmenu(true)}
+              onMouseLeave={() => setShowMoveSubmenu(false)}
+            >
+              <button
+                className="w-full px-3 py-2 text-left text-[13px] text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors"
+              >
+                <ArrowRight className="h-3.5 w-3.5 text-gray-400" />
+                Move to
+                <ArrowRight className="h-3 w-3 text-gray-300 ml-auto" />
+              </button>
+              {showMoveSubmenu && (
+                <div className="absolute left-full top-0 ml-1 min-w-[150px] bg-white border border-gray-200 rounded-xl shadow-xl py-1">
+                  {stages.map((stage) => (
+                    <button
+                      key={stage.id}
+                      className={`w-full px-3 py-2 text-left text-[13px] flex items-center gap-2.5 transition-colors ${isCardInStage(stage)
+                          ? "text-gray-400 cursor-default"
+                          : "text-gray-700 hover:bg-gray-50"
+                        }`}
+                      disabled={isCardInStage(stage)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (!isCardInStage(stage)) {
+                          suppressCardOpenUntilRef.current = Date.now() + 400;
+                          onStatusChange(stage.id, stage.name);
+                          setContextMenu(null);
+                        }
+                      }}
+                    >
+                      <Circle className={`h-3 w-3 stroke-[2] ${isCardInStage(stage) ? "text-blue-500" : "text-gray-300"}`} />
+                      {stage.name}
+                      {isCardInStage(stage) && (
+                        <Check className="h-3 w-3 ml-auto text-blue-500" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Complete */}
+          {onComplete && (
+            <button
+              className="w-full px-3 py-2 text-left text-[13px] text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors"
+              onClick={(e) => {
+                e.stopPropagation();
+                setContextMenu(null);
+                onComplete();
+              }}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5 text-gray-400" />
+              Mark as complete
+            </button>
+          )}
+
+          {/* Separator */}
+          {onDelete && <div className="my-1 border-t border-gray-100" />}
+
+          {/* Delete */}
+          {onDelete && (
+            <button
+              className="w-full px-3 py-2 text-left text-[13px] text-red-600 hover:bg-red-50 flex items-center gap-2.5 transition-colors"
+              onClick={(e) => {
+                e.stopPropagation();
+                setContextMenu(null);
+                onDelete();
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
+            </button>
+          )}
+        </div>,
+        document.body
+      )}
     </div>
   );
 });
@@ -428,12 +785,13 @@ interface SortableVideoCardProps {
   video: Video;
   onClick: () => void;
   stages?: Stage[];
-  onStatusChange?: (newStatus: string) => void;
+  onStatusChange?: StatusChangeHandler;
   onComplete?: () => void;
+  onDelete?: () => void;
   projectId?: string;
 }
 
-export function SortableVideoCard({ video, onClick, stages, onStatusChange, onComplete, projectId }: SortableVideoCardProps) {
+export function SortableVideoCard({ video, onClick, stages, onStatusChange, onComplete, onDelete, projectId }: SortableVideoCardProps) {
   const [cardHeight, setCardHeight] = useState<number | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -445,6 +803,24 @@ export function SortableVideoCard({ video, onClick, stages, onStatusChange, onCo
     transition,
     isDragging,
   } = useSortable({ id: video.id });
+
+  const mergedListeners = useMemo(() => {
+    if (!listeners) return undefined;
+    const original = (listeners as { onPointerDown?: (e: React.PointerEvent) => void })
+      .onPointerDown;
+    if (!original) return listeners;
+    return {
+      ...listeners,
+      onPointerDown: (e: React.PointerEvent) => {
+        if (
+          (e.target as HTMLElement | null)?.closest?.("[data-sortable-no-drag]")
+        ) {
+          return;
+        }
+        original(e);
+      },
+    };
+  }, [listeners]);
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -481,11 +857,12 @@ export function SortableVideoCard({ video, onClick, stages, onStatusChange, onCo
       stages={stages}
       onStatusChange={onStatusChange}
       onComplete={onComplete}
+      onDelete={onDelete}
       projectId={projectId}
       innerRef={setRefs}
       style={style}
       attributes={attributes}
-      listeners={listeners}
+      listeners={mergedListeners}
     />
   );
 }

@@ -4,10 +4,9 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sparkles, Loader2 } from "lucide-react";
-import { apiFetch } from "@/lib/api-client";
 import { useToast } from "@/hooks/use-toast";
 
-interface ParsedTransaction {
+export interface ParsedTransaction {
   name: string;
   amount: number;
   date: string;
@@ -17,6 +16,11 @@ interface ParsedTransaction {
   reference_link?: string;
   is_recurring: boolean;
   recurring_interval?: 'daily' | 'weekly' | 'monthly' | 'yearly';
+  /**
+   * When the transaction is recurring, this is the next payment date
+   * computed on the server (e.g. one interval after `date`).
+   */
+  recurring_start_date?: string;
   client_name?: string;
   assigned_to?: string;
 }
@@ -25,11 +29,13 @@ interface AITransactionInputProps {
   type: 'income' | 'expense';
   onParsed: (data: ParsedTransaction) => void;
   existingPaymentSources?: string[];
+  existingCategories?: string[];
+  teamMembers?: { id: string; name?: string }[];
   currentData?: Partial<ParsedTransaction>;
   isEditing?: boolean;
 }
 
-export function AITransactionInput({ type, onParsed, existingPaymentSources, currentData, isEditing }: AITransactionInputProps) {
+export function AITransactionInput({ type, onParsed, existingPaymentSources, existingCategories, teamMembers, currentData, isEditing }: AITransactionInputProps) {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
@@ -39,15 +45,17 @@ export function AITransactionInput({ type, onParsed, existingPaymentSources, cur
 
     setLoading(true);
     try {
-      const response = await apiFetch('/api/parse-transaction', {
+      const response = await fetch('/api/parse-transaction', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message: input,
           type,
+          existingCategories,
           existingPaymentSources,
+          teamMembers,
           currentData,
-          isEditing
+          isEditing,
         }),
       });
 
@@ -60,7 +68,7 @@ export function AITransactionInput({ type, onParsed, existingPaymentSources, cur
       setInput("");
 
       toast({
-        title: "✨ AI filled the form",
+        title: "AI filled the form",
         description: "Review the details and submit when ready.",
       });
     } catch (error) {

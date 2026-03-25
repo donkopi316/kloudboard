@@ -10,19 +10,45 @@ import { MessageList } from "./message-list";
 import { MessageComposer } from "./message-composer";
 import { ThreadPanel } from "./thread-panel";
 import { TypingIndicator } from "./typing-indicator";
+import { TaskCreatedConfirmation, type CreatedTaskData } from "./task-created-confirmation";
+import { useTasks } from "@/hooks/use-tasks";
 import { useToast } from "@/hooks/use-toast";
 import { MessageCircle } from "lucide-react";
-import { playChatSound } from "@/lib/notifications/notification-helpers";
+import {
+  shouldPlayChatAudio,
+  hasAnyChatSoundEnabled,
+  playChatSound,
+} from "@/lib/notifications/notification-helpers";
 import { truncateMessage } from "@/lib/notifications/chat-notification-service";
+import {
+  isDocumentHidden,
+  showChatBrowserNotification,
+} from "@/lib/notifications/browser-notifications";
+import type { NotificationPreferences } from "@/lib/types/notification-preferences.types";
+import { useNotificationPreferences } from "@/hooks/use-notification-preferences";
+import { useChannelPermissions } from "@/hooks/use-channel-permissions";
+import type { ChannelPermissionKey } from "@/lib/permissions/chat-channel-permissions";
+import {
+  getMessagesCacheKey,
+  getCachedMessages,
+  setCachedMessages,
+} from "@/lib/chat/cache";
 
 interface TeamMember {
   id: string;
   user_id: string;
   email?: string;
-  role?: string;
+  role?: string | null;
   is_owner?: boolean;
-  full_name?: string;
+  full_name?: string | null;
   avatar_url?: string | null;
+}
+
+interface UserPresenceInfo {
+  user_id: string;
+  timezone?: string;
+  online_at?: string;
+  availability?: Record<string, { enabled: boolean; start: string; end: string }>;
 }
 
 interface RoomViewProps {
@@ -32,8 +58,11 @@ interface RoomViewProps {
   isOwner: boolean;
   teamMembers: TeamMember[];
   isOnline?: (userId: string) => boolean;
+  getUserPresence?: (userId: string) => UserPresenceInfo | undefined;
   onChannelUpdated?: () => void;
   can?: (permission: string) => boolean;
+  /** Per-channel permission overrides for the current user (from project_members.permissions.channel_permissions). When set, chat actions (e.g. delete message) respect these. */
+  channelPermissions?: Record<string, Record<string, boolean>> | null;
 }
 
 export function RoomView({
@@ -43,21 +72,168 @@ export function RoomView({
   isOwner,
   teamMembers,
   isOnline = () => false,
+  getUserPresence = () => undefined,
   onChannelUpdated,
   can = () => true,
+  channelPermissions = null,
 }: RoomViewProps) {
   const [messages, setMessages] = useState<ChannelMessageWithUser[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(false);
   const [sendingCount, setSendingCount] = useState(0);
   const [threadMessage, setThreadMessage] = useState<ChannelMessageWithUser | null>(null);
+  const [creatingTaskForMessageId, setCreatingTaskForMessageId] = useState<string | null>(null);
+  const [confirmedTask, setConfirmedTask] = useState<CreatedTaskData | null>(null);
   const [typingUsers, setTypingUsers] = useState<Array<{ name: string; id: string }>>([]);
   const typingTimeoutRef = useRef<Map<string, NodeJS.Timeout>>(new Map());
   const realtimeChannelRef = useRef<any>(null);
   const pendingOptimisticIdsRef = useRef<string[]>([]);
+  const { data: preferences } = useNotificationPreferences(userId);
+  const preferencesRef = useRef<NotificationPreferences | null>(null);
+  preferencesRef.current = preferences ?? null;
   const { toast } = useToast();
   const router = useRouter();
   const supabase = createClient();
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const lastReadAtRef = useRef<string | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const loadMessagesInFlightRef = useRef(false);
+  const [isAtBottom, setIsAtBottom] = useState(true);
+  const [newMessageCount, setNewMessageCount] = useState(0);
+  const { addTask, editTask } = useTasks(userId);
+  const hasLoadedOnceRef = useRef<Map<string, boolean>>(new Map());
+
+  // Dev-only perf instrumentation: measure time until first visible message load finishes.
+  const messagesPerfStartRef = useRef<number | null>(null);
+  const messagesPerfLoggedRef = useRef(false);
+
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development") return;
+    messagesPerfStartRef.current = null;
+    messagesPerfLoggedRef.current = false;
+  }, [channel?.id]);
+
+  // Stable, per-client ordering: assign a local_order ONCE per logical message.
+  const localOrderMapRef = useRef<Map<string, number>>(new Map());
+  const nextLocalOrderRef = useRef(0);
+
+  const getOrAssignLocalOrder = useCallback((key: string): number => {
+    const map = localOrderMapRef.current;
+    const existing = map.get(key);
+    if (existing != null) return existing;
+    const value = ++nextLocalOrderRef.current;
+    map.set(key, value);
+    return value;
+  }, []);
+
+  const sortMessages = useCallback(
+    (list: ChannelMessageWithUser[]) =>
+      [...list].sort((a, b) => {
+        // 1) Primary: client-side insertion order on this device.
+        const aLocal = (a as any).local_order as number | undefined;
+        const bLocal = (b as any).local_order as number | undefined;
+        if (typeof aLocal === "number" && typeof bLocal === "number" && aLocal !== bLocal) {
+          return aLocal - bLocal;
+        }
+
+        // 2) Secondary: backend sort_index for consistency across clients.
+        const aSort = (a as any).sort_index as number | undefined;
+        const bSort = (b as any).sort_index as number | undefined;
+        if (typeof aSort === "number" && typeof bSort === "number" && aSort !== bSort) {
+          return aSort - bSort;
+        }
+
+        // 3) Fallback: created_at timestamp.
+        const aTime = new Date(a.created_at).getTime();
+        const bTime = new Date(b.created_at).getTime();
+        return aTime - bTime;
+      }),
+    [],
+  );
+
+  const handleCreateTaskFromMessage = useCallback(async (msg: ChannelMessageWithUser) => {
+    if (creatingTaskForMessageId) return; // prevent double-clicks
+    setCreatingTaskForMessageId(msg.id);
+
+    // Gather surrounding context (5 before + 5 after)
+    const idx = messages.findIndex((m) => m.id === msg.id);
+    const start = Math.max(0, idx === -1 ? 0 : idx - 5);
+    const end = Math.min(messages.length, idx === -1 ? messages.length : idx + 6);
+    const contextMessages = messages.slice(start, end);
+
+    try {
+      const response = await fetch("/api/parse-chat-task", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: msg.content,
+          sender_id: msg.user_id,
+          context: contextMessages.map((m) => ({
+            content: m.content,
+            user_name: m.user_name,
+            created_at: m.created_at,
+          })),
+          team_members: teamMembers.map((m) => ({
+            id: m.user_id,
+            name: m.full_name || m.email?.split("@")[0],
+          })),
+        }),
+      });
+
+      const data = await response.json();
+      if (data.error && !data.title) throw new Error(data.error);
+
+      const title = data.title || msg.content.slice(0, 80) || "New task";
+      const deadline = data.deadline || undefined;
+      const assigneeId = data.assigned_to;
+      const assigneeMember = assigneeId
+        ? teamMembers.find((m) => m.user_id === assigneeId)
+        : undefined;
+
+      const assigneeInfo = assigneeMember
+        ? {
+          id: assigneeMember.user_id,
+          name: assigneeMember.full_name || assigneeMember.email?.split("@")[0] || "User",
+          avatar: assigneeMember.avatar_url,
+        }
+        : undefined;
+
+      const taskId = addTask(title, deadline, assigneeInfo);
+
+      setConfirmedTask({
+        taskId,
+        title,
+        description: data.description || undefined,
+        deadline,
+        assigneeId: assigneeInfo?.id,
+        assigneeName: assigneeInfo?.name,
+        assigneeAvatar: assigneeInfo?.avatar,
+      });
+    } catch {
+      toast({
+        title: "Could not create task",
+        description: "Something went wrong. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setCreatingTaskForMessageId(null);
+    }
+  }, [creatingTaskForMessageId, messages, teamMembers, addTask, toast]);
+
+  const globalCanForChannel = useCallback(
+    (key: ChannelPermissionKey) => can(key),
+    [can]
+  );
+
+  const memberChannelOverrides = channel && channelPermissions?.[channel.id] ? channelPermissions[channel.id] : null;
+
+  const { channelCan } = useChannelPermissions({
+    channelId: channel?.id ?? null,
+    projectId,
+    userId,
+    isOwner,
+    globalCan: globalCanForChannel,
+    memberChannelOverrides: memberChannelOverrides ?? null,
+  });
 
   const handleCardClick = useCallback(async (cardNumber: number) => {
     try {
@@ -66,7 +242,7 @@ export function RoomView({
         .select("id, column_id")
         .eq("project_id", projectId)
         .eq("video_number", cardNumber)
-        .single();
+        .maybeSingle();
 
       if (error || !video) {
         toast({
@@ -77,7 +253,7 @@ export function RoomView({
         return;
       }
 
-      router.push(`/dashboard/board?video=${video.id}`);
+      router.push(`/board?video=${video.id}`);
     } catch (error) {
       console.error("Error finding card:", error);
       toast({
@@ -92,51 +268,168 @@ export function RoomView({
     || teamMembers.find(m => m.user_id === userId)?.email?.split('@')[0]
     || 'Someone';
 
-  useEffect(() => {
-    console.log('channel :>> ', channel);
-    if (!channel) {
-      setMessages([]);
-      pendingOptimisticIdsRef.current = [];
-      return;
-    }
+  const debugLogMessagesOrder = useCallback(
+    (label: string, list: ChannelMessageWithUser[]) => {
+      if (process.env.NODE_ENV === "production") {
+        return;
+      }
+      try {
+        // Only log for the active channel to keep noise down.
+        const payload = list.map((m) => ({
+          id: m.id,
+          client_id: m.client_id,
+          local_order: (m as any).local_order,
+          sort_index: (m as any).sort_index,
+          created_at: m.created_at,
+          content: typeof m.content === "string" ? m.content : "",
+        }));
+        // eslint-disable-next-line no-console
+        console.log("[chat-debug] messages", label, payload);
+      } catch {
+        // Never let logging break chat.
+      }
+    },
+    [],
+  );
 
-    pendingOptimisticIdsRef.current = [];
-    loadMessages();
-  }, [channel?.id]);
-
-  const loadMessages = useCallback(async () => {
+  const loadMessages = useCallback(async (options?: { silent?: boolean }) => {
     if (!channel) return;
+    if (loadMessagesInFlightRef.current) return;
+    loadMessagesInFlightRef.current = true;
+    const channelId = channel.id;
+    const hasLoadedOnce = hasLoadedOnceRef.current.get(channelId) === true;
+    const silent = options?.silent === true || hasLoadedOnce;
 
-    setLoading(true);
+    if (!silent) {
+      if (process.env.NODE_ENV === "development" && typeof performance !== "undefined") {
+        messagesPerfStartRef.current = performance.now();
+      }
+      setInitialLoading(true);
+    }
     try {
-      const { data, error } = await supabase
-        .from("channel_messages")
-        .select("*")
-        .eq("channel_id", channel.id)
-        .eq("is_deleted", false)
-        .is("parent_id", null)
-        .order("created_at", { ascending: true });
+      // Always load messages through the backend API so that
+      // channel scoping and permissions are enforced server-side.
+      const res = await apiFetch(
+        `/api/projects/${projectId}/chat/channels/${channelId}/messages?limit=100`
+      );
 
-      if (error) throw error;
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => null);
+        const message =
+          (errBody && (errBody.error || errBody.message)) ||
+          `Failed to load messages (status ${res.status})`;
+        throw new Error(message);
+      }
 
-      const enrichedMessages = (data || []).map(msg => {
-        const member = teamMembers.find(tm => tm.user_id === msg.user_id);
-        return {
-          ...msg,
-          user_name: member?.full_name || member?.email?.split('@')[0] || "Unknown User",
-          user_email: member?.email,
-          user_role: member?.role,
-        };
+      const body = await res.json().catch(() => null);
+      const rawMessages =
+        (body && (body.messages || body.data || body.results || body.items)) ||
+        [];
+
+      // Extra safety: only keep messages that actually belong to this channel.
+      const scopedMessages =
+        (rawMessages as any[]).filter(
+          (msg) => msg && msg.channel_id === channelId
+        ) || [];
+
+      const snapshotMessages: ChannelMessageWithUser[] = scopedMessages.map(
+        (msg) => {
+          const member = teamMembers.find((tm) => tm.user_id === msg.user_id);
+          const messageWithUser: ChannelMessageWithUser = {
+            ...msg,
+            user_name:
+              member?.full_name ||
+              member?.email?.split("@")[0] ||
+              "Unknown User",
+            user_email: member?.email,
+            user_role: member?.role ?? undefined,
+            user_avatar_url: member?.avatar_url || undefined,
+          };
+          return messageWithUser;
+        },
+      );
+
+      setMessages((prev) => {
+        // Merge snapshot into the existing list without dropping optimistic/newer messages.
+        const prevById = new Map<string, ChannelMessageWithUser>();
+        const prevByClientId = new Map<string, ChannelMessageWithUser>();
+        prev.forEach((m) => {
+          if (m.id) prevById.set(m.id, m);
+          if (m.client_id) prevByClientId.set(m.client_id, m);
+        });
+
+        const merged: ChannelMessageWithUser[] = [];
+
+        // 1) Apply snapshot messages, preserving existing local_order when present.
+        for (const msg of snapshotMessages) {
+          const snapshot = msg as any;
+          const key: string = snapshot.client_id || snapshot.id;
+          const existing =
+            (snapshot.client_id && prevByClientId.get(snapshot.client_id)) ||
+            (snapshot.id && prevById.get(snapshot.id)) ||
+            null;
+
+          const localOrder =
+            (existing as any)?.local_order ?? getOrAssignLocalOrder(key);
+
+          merged.push({
+            ...(existing ?? msg),
+            ...msg,
+            local_order: localOrder,
+          } as ChannelMessageWithUser);
+        }
+
+        // 2) Preserve optimistic / newer messages that are not yet in the snapshot,
+        //    BUT only if they belong to this channel. This prevents messages from
+        //    a previously viewed channel from leaking into the current one when
+        //    that channel has no persisted messages yet.
+        const preservedOptimistic = prev.filter((m) => {
+          if ((m as any).__fromCache) return false;
+          if (m.channel_id !== channel.id) return false;
+          const byId = m.id && snapshotMessages.some((s) => s.id === m.id);
+          const byClientId =
+            m.client_id &&
+            snapshotMessages.some(
+              (s: any) =>
+                s.client_id === m.client_id || s.id === `opt-${m.client_id}`,
+            );
+          return !byId && !byClientId;
+        });
+
+        const mergedWithOptimistic = sortMessages([
+          ...merged,
+          ...preservedOptimistic,
+        ]);
+
+        const cacheKey = getMessagesCacheKey({
+          projectId,
+          channelId,
+        });
+        setCachedMessages(cacheKey, mergedWithOptimistic);
+
+        // Diagnostics: how many messages came from snapshot vs preserved.
+        try {
+          // eslint-disable-next-line no-console
+          console.log("[chat-debug] mergeSnapshot", {
+            prevCount: prev.length,
+            snapshotCount: snapshotMessages.length,
+            preservedOptimisticCount: preservedOptimistic.length,
+            mergedCount: mergedWithOptimistic.length,
+          });
+          debugLogMessagesOrder("loadMessages:merged", mergedWithOptimistic);
+        } catch {
+          // ignore logging errors
+        }
+
+        return mergedWithOptimistic;
       });
-
-      setMessages(enrichedMessages);
 
       // Mark as read - these may fail if tables don't exist yet, that's OK
       try {
         await supabase
           .from("channel_members")
           .update({ last_read_at: new Date().toISOString() })
-          .eq("channel_id", channel.id)
+          .eq("channel_id", channelId)
           .eq("user_id", userId);
       } catch (e) {
         // channel_members table may not exist
@@ -146,34 +439,335 @@ export function RoomView({
         await supabase
           .from("chat_inbox")
           .update({ read: true })
-          .eq("channel_id", channel.id)
+          .eq("channel_id", channelId)
           .eq("user_id", userId)
           .eq("read", false);
       } catch (e) {
         // chat_inbox table may not exist
       }
 
-      setTimeout(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-      }, 100);
+      // Only auto-scroll on the very first visible load; silent/background merges
+      // should not move the user's scroll position.
+      if (!silent) {
+        setTimeout(() => {
+          messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+        }, 100);
+      }
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") return;
-      const message = error instanceof Error ? error.message : "Failed to load messages";
+      const message =
+        error instanceof Error ? error.message : "Failed to load messages";
       toast({
         title: "Error",
         description: message,
         variant: "destructive",
       });
     } finally {
-      setLoading(false);
+      loadMessagesInFlightRef.current = false;
+      if (!silent) {
+        setInitialLoading(false);
+        hasLoadedOnceRef.current.set(channelId, true);
+
+        if (
+          process.env.NODE_ENV === "development" &&
+          messagesPerfStartRef.current != null &&
+          typeof performance !== "undefined"
+        ) {
+          const durationMs = performance.now() - messagesPerfStartRef.current;
+          // eslint-disable-next-line no-console
+          console.log("[Perf] Chat messages first load ready:", `${Math.round(durationMs)}ms`);
+          messagesPerfLoggedRef.current = true;
+          messagesPerfStartRef.current = null;
+        }
+      }
     }
-  }, [channel, supabase, teamMembers, userId, toast]);
+  }, [channel?.id, projectId, supabase, teamMembers, userId, toast, sortMessages, getOrAssignLocalOrder, debugLogMessagesOrder]);
+
+  // Re-enrich messages when teamMembers updates (fixes "Unknown User" race condition)
+  useEffect(() => {
+    if (teamMembers.length === 0 || messages.length === 0) return;
+    const hasUnknown = messages.some((m) => m.user_name === "Unknown User");
+    if (!hasUnknown) return;
+    setMessages((prev) =>
+      sortMessages(
+        prev.map((msg) => {
+          if (msg.user_name !== "Unknown User") return msg;
+          const member = teamMembers.find((tm) => tm.user_id === msg.user_id);
+          if (!member) return msg;
+          return {
+            ...msg,
+            user_name:
+              member.full_name ||
+              member.email?.split("@")[0] ||
+              "Unknown User",
+            user_email: member.email,
+            user_role: member.role ?? msg.user_role,
+            user_avatar_url: member.avatar_url || undefined,
+          };
+        }),
+      ),
+    );
+  }, [teamMembers]);
+
+  useEffect(() => {
+    if (!channel) {
+      setMessages([]);
+      pendingOptimisticIdsRef.current = [];
+      lastReadAtRef.current = null;
+      setNewMessageCount(0);
+      return;
+    }
+
+    // Clear out messages immediately when switching to a different channel so
+    // the previous channel's conversation never appears under the new header,
+    // even briefly while the new messages are loading.
+    setMessages([]);
+    pendingOptimisticIdsRef.current = [];
+
+    // Capture lastReadAt once when switching channels
+    const membership = channel.members?.find((m: any) => m.user_id === userId);
+    lastReadAtRef.current = membership?.last_read_at || null;
+
+    setNewMessageCount(0);
+
+    // Fast-path: restore cached messages so the UI doesn't feel empty while
+    // we fetch a fresh snapshot. We mark cached entries and ensure the merge
+    // logic does not preserve them when they fall outside the fresh snapshot.
+    const cacheKey = getMessagesCacheKey({
+      projectId,
+      channelId: channel.id,
+    });
+    const cachedMessages = getCachedMessages(cacheKey);
+    if (cachedMessages && cachedMessages.length > 0) {
+      setMessages(
+        cachedMessages.map((m) => ({
+          ...(m as any),
+          __fromCache: true,
+        })) as ChannelMessageWithUser[],
+      );
+      hasLoadedOnceRef.current.set(channel.id, true);
+      loadMessages({ silent: true });
+      return;
+    }
+
+    loadMessages();
+  }, [channel?.id, projectId, userId, loadMessages]);
+
+  // Re-enrich messages when teamMembers updates (names/avatars can arrive late or change).
+  // IMPORTANT: only depend on teamMembers to avoid setState -> effect -> setState loops.
+  useEffect(() => {
+    if (teamMembers.length === 0 || messages.length === 0) return;
+
+    // Only consider messages for which we actually have a team member to enrich from.
+    const hasEnrichable = messages.some((m) => {
+      const member = teamMembers.find((tm) => tm.user_id === m.user_id);
+      if (!member) return false;
+      return m.user_name === "Unknown User" || !m.user_avatar_url;
+    });
+    if (!hasEnrichable) return;
+
+    setMessages((prev) =>
+      sortMessages(
+        prev.map((msg) => {
+          const member = teamMembers.find((tm) => tm.user_id === msg.user_id);
+          if (!member) return msg;
+          const nextAvatar = member.avatar_url || undefined;
+          const nextName =
+            member.full_name ||
+            member.email?.split("@")[0] ||
+            msg.user_name ||
+            "Unknown User";
+
+          // If nothing actually changes for this message, return it as-is to minimize churn.
+          if (
+            msg.user_name === nextName &&
+            msg.user_email === member.email &&
+            msg.user_role === member.role &&
+            msg.user_avatar_url === nextAvatar
+          ) {
+            return msg;
+          }
+
+          return {
+            ...msg,
+            user_name: nextName,
+            user_email: member.email ?? msg.user_email,
+            user_role: member.role ?? msg.user_role,
+            user_avatar_url: nextAvatar,
+          };
+        }),
+      ),
+    );
+  }, [teamMembers]);
 
   useEffect(() => {
     if (!channel) return;
 
-    const messageSubscription = supabase
-      .channel(`rocketchat_messages_${channel.id}`)
+    const handleIncomingMessage = (baseMessage: ChannelMessageWithUser) => {
+      const newMessage = baseMessage;
+
+      // Defensive: ignore any realtime messages that are not for the
+      // currently active channel, even if they slip through filters.
+      if (newMessage.channel_id && newMessage.channel_id !== channel.id) {
+        return;
+      }
+
+      if (newMessage.parent_id) {
+        // Thread reply: play sound when chat_audio_replies is on (no main-feed toast)
+        if (newMessage.user_id !== userId) {
+          const currentUserMembership = channel.members?.find((m: { user_id?: string }) => m.user_id === userId);
+          const isStarredChannel = currentUserMembership?.is_starred === true;
+          const messageContext = {
+            isDirectMessage: channel.type === "dm",
+            isMentioned: false,
+            isReply: true,
+            isStarredChannel,
+            isOwnMessage: false,
+          };
+          const prefs = preferencesRef.current;
+          if (
+            prefs &&
+            hasAnyChatSoundEnabled(prefs) &&
+            shouldPlayChatAudio(messageContext, prefs)
+          ) {
+            playChatSound(prefs, { forChat: true });
+          }
+        }
+        return;
+      }
+
+      const member = teamMembers.find(tm => tm.user_id === newMessage.user_id);
+      const enrichedMessage: ChannelMessageWithUser = {
+        ...newMessage,
+        user_name:
+          member?.full_name || member?.email?.split("@")[0] || "Unknown User",
+        user_email: member?.email,
+        user_role: member?.role || undefined,
+        user_avatar_url: member?.avatar_url || undefined,
+      };
+
+      const isOwnMessage = newMessage.user_id === userId;
+      setMessages((prev) => {
+        debugLogMessagesOrder("incoming:before", prev as ChannelMessageWithUser[]);
+        // If we already have this message id, don't add a duplicate (handles both broadcast + postgres_changes).
+        if (prev.some((m) => m.id === enrichedMessage.id)) {
+          // For our own optimistic message, merge in place but preserve local_order.
+          if (isOwnMessage) {
+            return sortMessages(
+              prev.map((m) => {
+                if (m.id !== enrichedMessage.id) return m;
+                const localOrder = (m as any).local_order;
+                return {
+                  ...m,
+                  ...enrichedMessage,
+                  local_order: localOrder,
+                } as ChannelMessageWithUser;
+              }),
+            );
+          }
+          return prev;
+        }
+
+        // For our own messages arriving via realtime before the POST response,
+        // prefer matching by client_id to reconcile with the optimistic entry.
+        if (isOwnMessage && enrichedMessage.client_id) {
+          const idx = prev.findIndex(
+            (m) =>
+              m.client_id === enrichedMessage.client_id ||
+              m.id === `opt-${enrichedMessage.client_id}`,
+          );
+          if (idx >= 0) {
+            pendingOptimisticIdsRef.current = pendingOptimisticIdsRef.current.filter(
+              (id) => id !== prev[idx].id,
+            );
+            const updated = [...prev];
+            const existing = updated[idx] as any;
+            const key = enrichedMessage.client_id;
+            const localOrder =
+              existing.local_order ?? getOrAssignLocalOrder(key);
+            updated[idx] = {
+              ...existing,
+              ...enrichedMessage,
+              local_order: localOrder,
+            } as ChannelMessageWithUser;
+            return sortMessages(updated);
+          }
+        }
+
+        const key = enrichedMessage.client_id ?? enrichedMessage.id;
+        const enrichedWithOrder = {
+          ...enrichedMessage,
+          local_order: getOrAssignLocalOrder(key),
+        } as ChannelMessageWithUser;
+        const next = sortMessages([...prev, enrichedWithOrder]);
+        debugLogMessagesOrder("incoming:after", next);
+        return next;
+      });
+
+      if (newMessage.user_id === userId) {
+        // For own messages we already scrolled when adding the optimistic entry.
+        // Just clear the new message counter without forcing another scroll that
+        // can briefly move the message out of view.
+        setNewMessageCount(0);
+      } else {
+        if (isAtBottom) {
+          messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
+        } else {
+          setNewMessageCount(prev => prev + 1);
+        }
+      }
+
+      if (newMessage.user_id !== userId) {
+        const senderName = member?.full_name || member?.email?.split("@")[0] || "Someone";
+        const channelName = channel.name || (channel.type === "dm" ? "Direct Message" : "Channel");
+        const content = (newMessage.content as string) || "";
+        const hasAttachments = Array.isArray(newMessage.attachments) && newMessage.attachments.length > 0;
+        const title = channel.type === "dm" ? "New Direct Message" : "New Message";
+        const description =
+          channel.type === "dm"
+            ? hasAttachments
+              ? `${senderName} sent you an attachment`
+              : `${senderName}: ${truncateMessage(content)}`
+            : hasAttachments
+              ? `${senderName} sent an attachment in #${channelName}`
+              : `${senderName} in #${channelName}: ${truncateMessage(content)}`;
+        const prefs = preferencesRef.current;
+        const chatDesktopEnabled = prefs?.chat_desktop_enabled !== false;
+        const showNative = chatDesktopEnabled && isDocumentHidden();
+        if (showNative) {
+          showChatBrowserNotification(title, description);
+        } else {
+          toast({ title, description });
+        }
+        const currentUserMembership = channel.members?.find((m: { user_id?: string }) => m.user_id === userId);
+        const isStarredChannel = currentUserMembership?.is_starred === true;
+        const messageContext = {
+          isDirectMessage: channel.type === "dm",
+          isMentioned: false,
+          isReply: false,
+          isStarredChannel,
+          isOwnMessage: false,
+        };
+        if (
+          prefs &&
+          hasAnyChatSoundEnabled(prefs) &&
+          shouldPlayChatAudio(messageContext, prefs)
+        ) {
+          playChatSound(prefs, { forChat: true });
+        }
+        void Promise.resolve(
+          supabase
+            .from("channel_members")
+            .update({ last_read_at: new Date().toISOString() })
+            .eq("channel_id", channel.id)
+            .eq("user_id", userId)
+        ).catch(() => { }); // Ignore if table doesn't exist
+      }
+    };
+
+    // Consolidated realtime channel for messages and broadcast
+    const unifiedChannel = supabase
+      .channel(`chat_room_${channel.id}`)
       .on(
         "postgres_changes",
         {
@@ -183,56 +777,7 @@ export function RoomView({
           filter: `channel_id=eq.${channel.id}`,
         },
         (payload) => {
-          const newMessage = payload.new as ChannelMessageWithUser;
-
-          if (newMessage.parent_id) return;
-
-          const member = teamMembers.find(tm => tm.user_id === newMessage.user_id);
-          const enrichedMessage = {
-            ...newMessage,
-            user_name: member?.full_name || member?.email?.split('@')[0] || "Unknown User",
-            user_email: member?.email,
-            user_role: member?.role,
-          };
-
-          // If this is our message, replace the matching optimistic message to avoid duplicate
-          const isOwnMessage = newMessage.user_id === userId;
-          setMessages((prev) => {
-            const toRemove = isOwnMessage ? pendingOptimisticIdsRef.current.shift() : undefined;
-            if (toRemove) {
-              return prev.filter((m) => m.id !== toRemove).concat(enrichedMessage);
-            }
-            return [...prev, enrichedMessage];
-          });
-
-          setTimeout(() => {
-            messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-          }, 100);
-
-          if (newMessage.user_id !== userId) {
-            const senderName = member?.full_name || member?.email?.split("@")[0] || "Someone";
-            const channelName = channel.name || (channel.type === "dm" ? "Direct Message" : "Channel");
-            const content = (newMessage.content as string) || "";
-            const hasAttachments = Array.isArray(newMessage.attachments) && newMessage.attachments.length > 0;
-            const title = channel.type === "dm" ? "New Direct Message" : "New Message";
-            const description =
-              channel.type === "dm"
-                ? hasAttachments
-                  ? `${senderName} sent you an attachment`
-                  : `${senderName}: ${truncateMessage(content)}`
-                : hasAttachments
-                  ? `${senderName} sent an attachment in #${channelName}`
-                  : `${senderName} in #${channelName}: ${truncateMessage(content)}`;
-            toast({ title, description });
-            playChatSound(null);
-            void Promise.resolve(
-              supabase
-                .from("channel_members")
-                .update({ last_read_at: new Date().toISOString() })
-                .eq("channel_id", channel.id)
-                .eq("user_id", userId)
-            ).catch(() => { }); // Ignore if table doesn't exist
-          }
+          handleIncomingMessage(payload.new as ChannelMessageWithUser);
         }
       )
       .on(
@@ -249,11 +794,15 @@ export function RoomView({
             setMessages((prev) => prev.filter((msg) => msg.id !== updatedMessage.id));
             return;
           }
-          setMessages((prev) => prev.map(msg =>
-            msg.id === updatedMessage.id
-              ? { ...msg, ...updatedMessage }
-              : msg
-          ));
+          setMessages((prev) =>
+            sortMessages(
+              prev.map((msg) =>
+                msg.id === updatedMessage.id
+                  ? { ...msg, ...updatedMessage }
+                  : msg,
+              ),
+            ),
+          );
         }
       )
       .on(
@@ -266,13 +815,24 @@ export function RoomView({
         },
         (payload) => {
           const deletedMessage = payload.old as ChannelMessageWithUser;
-          setMessages(prev => prev.filter(msg => msg.id !== deletedMessage.id));
+          setMessages((prev) =>
+            prev.filter((msg) => msg.id !== deletedMessage.id),
+          );
         }
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.warn("Message subscription issue - status:", status);
+          toast({
+            title: "Connection issue",
+            description: "Chat may not update in real-time. Try refreshing.",
+            variant: "destructive",
+          });
+        }
+      });
 
     return () => {
-      messageSubscription.unsubscribe();
+      unifiedChannel.unsubscribe();
     };
   }, [channel, supabase, teamMembers, userId]);
 
@@ -312,7 +872,11 @@ export function RoomView({
           }
         }
       })
-      .subscribe();
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.warn("Typing subscription issue - status:", status);
+        }
+      });
 
     return () => {
       typingChannel.unsubscribe();
@@ -321,7 +885,7 @@ export function RoomView({
       typingTimeoutRef.current.clear();
       setTypingUsers([]);
     };
-  }, [channel, supabase, userId]);
+  }, [channel, supabase, teamMembers, userId]);
 
   const handleTyping = useCallback(() => {
     if (!channel || !realtimeChannelRef.current) return;
@@ -351,13 +915,24 @@ export function RoomView({
     }).catch((err: any) => console.error('Error sending typing stop:', err));
   }, [userId, currentUserName]);
 
+  const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    // flex-col-reverse: scrollTop near 0 means at bottom
+    const atBottom = Math.abs(el.scrollTop) < 50;
+    setIsAtBottom(atBottom);
+    if (atBottom) {
+      setNewMessageCount(0);
+    }
+  }, []);
+
   const handleSendMessage = async (content: string) => {
     if (!channel || !content.trim()) return;
 
     stopTyping();
 
     const trimmed = content.trim();
-    const tempId = `opt-${Date.now()}`;
+    const clientId = crypto.randomUUID();
+    const tempId = `opt-${clientId}`;
     const now = new Date().toISOString();
     const currentUser = teamMembers.find((m) => m.user_id === userId);
     const optimisticMessage: ChannelMessageWithUser = {
@@ -372,12 +947,24 @@ export function RoomView({
       updated_at: now,
       user_name: currentUserName,
       user_email: currentUser?.email,
-      user_role: currentUser?.role,
+      user_role: currentUser?.role || undefined,
+      user_avatar_url: currentUser?.avatar_url ?? undefined,
+      client_id: clientId,
     };
+    (optimisticMessage as any).local_order = getOrAssignLocalOrder(clientId);
 
     pendingOptimisticIdsRef.current.push(tempId);
-    setMessages((prev) => [...prev, optimisticMessage]);
-    setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
+    setMessages((prev) => {
+      debugLogMessagesOrder("send:before", prev as ChannelMessageWithUser[]);
+      const next = sortMessages([...prev, optimisticMessage]);
+      debugLogMessagesOrder("send:after", next);
+      return next;
+    });
+    if (isAtBottom) {
+      queueMicrotask(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
+      });
+    }
 
     setSendingCount((c) => c + 1);
     try {
@@ -387,6 +974,7 @@ export function RoomView({
         body: JSON.stringify({
           channelId: channel.id,
           content: trimmed,
+          client_id: clientId,
         }),
       });
 
@@ -394,13 +982,296 @@ export function RoomView({
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || err.message || "Failed to send message");
       }
+
+      // Prefer the POST response as the primary source of truth for our own
+      // messages. This lets us match the confirmed message to the correct
+      // optimistic entry by its temporary id instead of relying on realtime
+      // delivery order.
+      try {
+        const body = await res.json().catch(() => null);
+        const created =
+          (body &&
+            (body.data ??
+              body.message ??
+              body.result ??
+              (body.id && body.content ? body : null))) ??
+          null;
+        if (created && created.id) {
+          const key = (created as any).client_id ?? created.id;
+          const localOrder = getOrAssignLocalOrder(key);
+          const enriched: ChannelMessageWithUser = {
+            ...optimisticMessage,
+            ...created,
+            id: created.id,
+            channel_id: created.channel_id ?? channel.id,
+            user_id: created.user_id ?? userId,
+            content: created.content ?? trimmed,
+            created_at: created.created_at ?? now,
+            updated_at: created.updated_at ?? created.created_at ?? now,
+            user_name: currentUserName,
+            user_email: currentUser?.email,
+            user_role: currentUser?.role || undefined,
+            user_avatar_url: currentUser?.avatar_url ?? undefined,
+            local_order: localOrder,
+          };
+
+          pendingOptimisticIdsRef.current = pendingOptimisticIdsRef.current.filter(
+            (id) => id !== tempId,
+          );
+
+          setMessages((prev) => {
+            debugLogMessagesOrder("post-success:before", prev as ChannelMessageWithUser[]);
+            // If we already have a message with this real id, merge in place but preserve local_order.
+            if (prev.some((m) => m.id === enriched.id)) {
+              return sortMessages(
+                prev.map((m) => {
+                  if (m.id !== enriched.id) return m;
+                  const localOrder = (m as any).local_order;
+                  return {
+                    ...m,
+                    ...enriched,
+                    local_order: localOrder,
+                  } as ChannelMessageWithUser;
+                }),
+              );
+            }
+
+            // Prefer to reconcile by client_id first.
+            if (enriched.client_id) {
+              const idx = prev.findIndex((m) => m.client_id === enriched.client_id || m.id === tempId);
+              if (idx >= 0) {
+                const updated = [...prev];
+                const existing = updated[idx] as any;
+                const localOrder = existing.local_order;
+                updated[idx] = {
+                  ...existing,
+                  ...enriched,
+                  local_order: localOrder,
+                } as ChannelMessageWithUser;
+                return sortMessages(updated);
+              }
+            }
+
+            // Fallback: replace any temp message with tempId, or append, copying local_order from the temp message.
+            const replaced = prev.map((m) => {
+              if (m.id !== tempId) return m;
+              const localOrder = (m as any).local_order;
+              return {
+                ...m,
+                ...enriched,
+                local_order: localOrder,
+              } as ChannelMessageWithUser;
+            });
+            const hasReplaced = replaced.some((m) => m.id === enriched.id);
+            const base = hasReplaced ? replaced : [...replaced, enriched];
+            const next = sortMessages(base);
+            debugLogMessagesOrder("post-success:after", next);
+            return next;
+          });
+        }
+      } catch {
+        // If parsing fails, we still rely on realtime to reconcile.
+      }
     } catch (error) {
-      pendingOptimisticIdsRef.current = pendingOptimisticIdsRef.current.filter((id) => id !== tempId);
-      setMessages((prev) => prev.filter((m) => m.id !== tempId));
-      const message = error instanceof Error ? error.message : "Failed to send message";
+      // If sending fails for any reason, KEEP the optimistic message visible so
+      // the user never sees it disappear. Backend may still persist it, and
+      // realtime or a later reload can reconcile. We only surface the error.
+      pendingOptimisticIdsRef.current =
+        pendingOptimisticIdsRef.current.filter((id) => id !== tempId);
+      const message =
+        error instanceof Error ? error.message : "Failed to send message";
       console.error("Error sending message:", message);
       toast({
-        title: "Error",
+        title: "Send error",
+        description: message,
+        variant: "destructive",
+      });
+    } finally {
+      setSendingCount((c) => Math.max(0, c - 1));
+    }
+  };
+
+  const handleSendGif = async (gif: {
+    url: string;
+    width?: number;
+    height?: number;
+    previewUrl?: string;
+    provider?: "giphy" | string;
+    id?: string;
+    title?: string | null;
+  }) => {
+    if (!channel || !gif.url) return;
+
+    stopTyping();
+
+    const clientId = crypto.randomUUID();
+    const tempId = `opt-gif-${clientId}`;
+    const now = new Date().toISOString();
+    const currentUser = teamMembers.find((m) => m.user_id === userId);
+    const fileName = `${gif.title || "GIF"}.gif`;
+    const content = `📎 ${fileName}`;
+
+    const optimisticMessage: ChannelMessageWithUser = {
+      id: tempId,
+      channel_id: channel.id,
+      user_id: userId,
+      content,
+      parent_id: null,
+      is_edited: false,
+      is_deleted: false,
+      created_at: now,
+      updated_at: now,
+      attachments: [gif.url],
+      user_name: currentUserName,
+      user_email: currentUser?.email,
+      user_role: currentUser?.role || undefined,
+      user_avatar_url: currentUser?.avatar_url ?? undefined,
+      client_id: clientId,
+      type: "gif",
+      gif_metadata: {
+        url: gif.url,
+        width: gif.width,
+        height: gif.height,
+        previewUrl: gif.previewUrl,
+        provider: gif.provider ?? "giphy",
+        id: gif.id,
+        title: gif.title,
+      },
+    };
+    (optimisticMessage as any).local_order = getOrAssignLocalOrder(clientId);
+
+    pendingOptimisticIdsRef.current.push(tempId);
+    setMessages((prev) => {
+      debugLogMessagesOrder("send-gif:before", prev as ChannelMessageWithUser[]);
+      const next = sortMessages([...prev, optimisticMessage]);
+      debugLogMessagesOrder("send-gif:after", next);
+      return next;
+    });
+    if (isAtBottom) {
+      queueMicrotask(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
+      });
+    }
+
+    setSendingCount((c) => c + 1);
+    try {
+      const res = await apiFetch(`/api/projects/${projectId}/chat/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channelId: channel.id,
+          content,
+          client_id: clientId,
+          attachments: [gif.url],
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || err.message || "Failed to send GIF");
+      }
+
+      try {
+        const body = await res.json().catch(() => null);
+        const created =
+          (body &&
+            (body.data ??
+              body.message ??
+              body.result ??
+              (body.id && body.content ? body : null))) ??
+          null;
+        if (created && created.id) {
+          const key = (created as any).client_id ?? created.id;
+          const localOrder = getOrAssignLocalOrder(key);
+          const enriched: ChannelMessageWithUser = {
+            ...optimisticMessage,
+            ...created,
+            id: created.id,
+            channel_id: created.channel_id ?? channel.id,
+            user_id: created.user_id ?? userId,
+            content: created.content ?? content,
+            attachments:
+              Array.isArray(created.attachments) && created.attachments.length
+                ? created.attachments
+                : optimisticMessage.attachments,
+            created_at: created.created_at ?? now,
+            updated_at: created.updated_at ?? created.created_at ?? now,
+            user_name: currentUserName,
+            user_email: currentUser?.email,
+            user_role: currentUser?.role || undefined,
+            user_avatar_url: currentUser?.avatar_url ?? undefined,
+            local_order: localOrder,
+            type: "gif",
+            gif_metadata: optimisticMessage.gif_metadata,
+          };
+
+          pendingOptimisticIdsRef.current =
+            pendingOptimisticIdsRef.current.filter((id) => id !== tempId);
+
+          setMessages((prev) => {
+            debugLogMessagesOrder(
+              "post-gif-success:before",
+              prev as ChannelMessageWithUser[]
+            );
+            if (prev.some((m) => m.id === enriched.id)) {
+              return sortMessages(
+                prev.map((m) => {
+                  if (m.id !== enriched.id) return m;
+                  const localOrderExisting = (m as any).local_order;
+                  return {
+                    ...m,
+                    ...enriched,
+                    local_order: localOrderExisting,
+                  } as ChannelMessageWithUser;
+                })
+              );
+            }
+
+            if (enriched.client_id) {
+              const idx = prev.findIndex(
+                (m) =>
+                  m.client_id === enriched.client_id || m.id === tempId
+              );
+              if (idx >= 0) {
+                const updated = [...prev];
+                const existing = updated[idx] as any;
+                const localOrderExisting = existing.local_order;
+                updated[idx] = {
+                  ...existing,
+                  ...enriched,
+                  local_order: localOrderExisting,
+                } as ChannelMessageWithUser;
+                return sortMessages(updated);
+              }
+            }
+
+            const replaced = prev.map((m) => {
+              if (m.id !== tempId) return m;
+              const localOrderExisting = (m as any).local_order;
+              return {
+                ...m,
+                ...enriched,
+                local_order: localOrderExisting,
+              } as ChannelMessageWithUser;
+            });
+            const hasReplaced = replaced.some((m) => m.id === enriched.id);
+            const base = hasReplaced ? replaced : [...replaced, enriched];
+            const next = sortMessages(base);
+            debugLogMessagesOrder("post-gif-success:after", next);
+            return next;
+          });
+        }
+      } catch {
+        // fall back to realtime reconciliation
+      }
+    } catch (error) {
+      pendingOptimisticIdsRef.current =
+        pendingOptimisticIdsRef.current.filter((id) => id !== tempId);
+      const message =
+        error instanceof Error ? error.message : "Failed to send GIF";
+      console.error("Error sending GIF:", message);
+      toast({
+        title: "Send error",
         description: message,
         variant: "destructive",
       });
@@ -455,9 +1326,7 @@ export function RoomView({
 
     const revert = () => {
       setMessages((prev) =>
-        [...prev, removedMessage].sort(
-          (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-        )
+        sortMessages([...prev, removedMessage])
       );
     };
 
@@ -500,7 +1369,7 @@ export function RoomView({
 
   if (!channel) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-gray-50">
+      <div className="flex-1 flex items-center justify-center bg-white">
         <div className="text-center text-muted-foreground max-w-md px-6">
           <div className="h-24 w-24 bg-muted/30 rounded-full flex items-center justify-center mx-auto mb-6 ring-1 ring-border/50">
             <MessageCircle className="h-10 w-10 opacity-50" />
@@ -515,51 +1384,82 @@ export function RoomView({
   }
 
   return (
-    <div className="flex-1 min-h-0 flex bg-gray-50 overflow-hidden">
+    <div className="flex-1 min-h-0 flex bg-white overflow-hidden">
       <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
-        <div className="flex-shrink-0">
+        <div className="shrink-0">
           <RoomHeader
             channel={channel}
             userId={userId}
             isOwner={isOwner}
             teamMembers={teamMembers}
             isOnline={isOnline}
+            getUserPresence={getUserPresence}
             onChannelUpdated={onChannelUpdated}
+            projectId={projectId}
+            globalCan={can}
           />
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto flex flex-col-reverse">
-          <MessageList
-            messages={messages}
-            loading={loading}
-            userId={userId}
-            projectId={projectId}
-            teamMembers={teamMembers}
-            onEditMessage={handleEditMessage}
-            onDeleteMessage={handleDeleteMessage}
-            onReplyInThread={(message: ChannelMessageWithUser) => setThreadMessage(message)}
-            onCardClick={handleCardClick}
-            messagesEndRef={messagesEndRef}
-            can={can}
-          />
+        <div className="relative flex-1 min-h-0">
+          <div ref={scrollContainerRef} className="h-full overflow-y-auto flex flex-col-reverse" onScroll={handleScroll}>
+            <MessageList
+              messages={messages}
+              loading={initialLoading && messages.length === 0}
+              userId={userId}
+              projectId={projectId}
+              teamMembers={teamMembers.map((m) => ({
+                ...m,
+                role: m.role ?? undefined,
+                full_name: m.full_name ?? undefined,
+                avatar_url: m.avatar_url ?? undefined,
+              }))}
+              onEditMessage={handleEditMessage}
+              onDeleteMessage={handleDeleteMessage}
+              onReplyInThread={(message: ChannelMessageWithUser) => setThreadMessage(message)}
+              onCreateTask={handleCreateTaskFromMessage}
+              creatingTaskForMessageId={creatingTaskForMessageId}
+              onCardClick={handleCardClick}
+              messagesEndRef={messagesEndRef}
+              isOnline={isOnline}
+              getUserPresence={getUserPresence}
+              channelCan={channelCan}
+              channelName={channel.name ?? undefined}
+              lastReadAt={lastReadAtRef.current}
+            />
+          </div>
+          {newMessageCount > 0 && !isAtBottom && (
+            <button
+              onClick={() => {
+                messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+                setNewMessageCount(0);
+              }}
+              className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 bg-blue-600 text-white text-sm font-medium px-4 py-2 rounded-full shadow-lg hover:bg-blue-700 transition-colors flex items-center gap-2 cursor-pointer"
+            >
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+              </svg>
+              {newMessageCount} new message{newMessageCount !== 1 ? 's' : ''}
+            </button>
+          )}
         </div>
 
         {typingUsers.length > 0 && (
-          <div className="flex-shrink-0">
+          <div className="shrink-0">
             <TypingIndicator users={typingUsers} />
           </div>
         )}
 
-        <div className="flex-shrink-0">
+        <div className="shrink-0">
           <MessageComposer
             onSendMessage={handleSendMessage}
+            onSendGif={handleSendGif}
             onTyping={handleTyping}
             sending={sendingCount > 0}
             channel={channel}
             teamMembers={teamMembers}
             projectId={projectId}
             userId={userId}
-            can={can}
+            channelCan={channelCan}
           />
         </div>
       </div>
@@ -570,9 +1470,21 @@ export function RoomView({
           onClose={() => setThreadMessage(null)}
           userId={userId}
           projectId={projectId}
-          teamMembers={teamMembers}
+          teamMembers={teamMembers.map((m) => ({
+            ...m,
+            role: m.role || undefined,
+            full_name: m.full_name || undefined,
+          }))}
         />
       )}
+
+      <TaskCreatedConfirmation
+        open={!!confirmedTask}
+        onOpenChange={(open) => { if (!open) setConfirmedTask(null); }}
+        task={confirmedTask}
+        teamMembers={teamMembers}
+        onUpdate={editTask}
+      />
     </div>
   );
 }

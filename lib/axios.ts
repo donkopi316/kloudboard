@@ -3,13 +3,111 @@ import {
   getAccessToken,
   setAccessToken,
   removeAccessToken,
+  getUserIdFromToken,
 } from "./utils/token";
 import { createClient } from "@/lib/supabase/client";
+
+type SessionCache = {
+  token: string | null;
+  expiresAt: number | null;
+  lastCheckedAt: number | null;
+};
+
+const sessionCache: SessionCache = {
+  token: null,
+  expiresAt: null,
+  lastCheckedAt: null,
+};
 
 const pendingRequests = new Map<string, boolean>();
 
 const generateRequestKey = (config: any) => {
   return `${config.method}-${config.url}-${JSON.stringify(config.data || {})}`;
+};
+
+const updateSessionCacheFromSession = (session: {
+  access_token?: string;
+  expires_at?: number | null;
+} | null) => {
+  if (!session?.access_token) {
+    return;
+  }
+
+  sessionCache.token = session.access_token;
+  sessionCache.expiresAt =
+    typeof session.expires_at === "number" ? session.expires_at : null;
+  sessionCache.lastCheckedAt = Date.now();
+};
+
+const updateSessionCacheFromToken = (token: string | null) => {
+  sessionCache.token = token;
+  sessionCache.lastCheckedAt = Date.now();
+  if (!token) {
+    sessionCache.expiresAt = null;
+  }
+};
+
+const clearSessionCache = () => {
+  sessionCache.token = null;
+  sessionCache.expiresAt = null;
+  sessionCache.lastCheckedAt = null;
+};
+
+const getFreshCachedToken = () => {
+  if (!sessionCache.token) {
+    return null;
+  }
+
+  if (!sessionCache.expiresAt) {
+    return sessionCache.token;
+  }
+
+  const nowSeconds = Date.now() / 1000;
+  const remaining = sessionCache.expiresAt - nowSeconds;
+
+  if (remaining > 120) {
+    return sessionCache.token;
+  }
+
+  return null;
+};
+
+export const ensureAuthToken = async () => {
+  let token: string | null = getAccessToken();
+
+  const cachedToken = getFreshCachedToken();
+  if (cachedToken) {
+    token = cachedToken;
+    if (!getAccessToken() && cachedToken) {
+      setAccessToken(cachedToken);
+    }
+    return token;
+  }
+
+  if (!token) {
+    try {
+      const supabase = createClient();
+      const {
+        data: { session },
+        error,
+      } = await supabase.auth.getSession();
+      if (session?.access_token && !error) {
+        token = session.access_token;
+        setAccessToken(token);
+        updateSessionCacheFromSession(session);
+        return token;
+      }
+    } catch (error) {
+      console.warn(
+        "[Axios] Failed to get session from Supabase when ensuring auth token:",
+        error,
+      );
+    }
+  } else {
+    updateSessionCacheFromToken(token);
+  }
+
+  return token;
 };
 
 export const clearPendingRequests = () => {
@@ -110,39 +208,7 @@ tokenCall.interceptors.request.use(
       );
     }
 
-    let token: string | null = getAccessToken();
-
-    // Sync with Supabase session so we use a valid/refreshed token (avoids logout on refresh after expiry)
-    if (!token) {
-      try {
-        const supabase = createClient();
-        const {
-          data: { session },
-          error,
-        } = await supabase.auth.getSession();
-        if (session?.access_token && !error) {
-          token = session.access_token;
-          setAccessToken(token);
-        }
-      } catch (error) {
-        console.warn(
-          "[Axios tokenCall] Failed to get session from Supabase:",
-          error,
-        );
-      }
-    } else {
-      try {
-        const supabase = createClient();
-        const {
-          data: { session },
-          error,
-        } = await supabase.auth.getSession();
-        if (session?.access_token && !error && session.access_token !== token) {
-          token = session.access_token;
-          setAccessToken(token);
-        }
-      } catch (_) { }
-    }
+    let token: string | null = await ensureAuthToken();
 
     if (token) {
       req.headers.Authorization = `Bearer ${token}`;
@@ -152,11 +218,17 @@ tokenCall.interceptors.request.use(
       req.method &&
       ["post", "put", "patch", "delete"].includes(req.method.toLowerCase())
     ) {
-      const requestKey = generateRequestKey(req);
-      if (pendingRequests.has(requestKey)) {
-        return Promise.reject(new axios.CanceledError("Duplicate request"));
+      const url = (req.url || "").split("?")[0];
+      const skipDedup =
+        url.includes("/users/profile-onboarding") ||
+        url.includes("/onboarding/answers");
+      if (!skipDedup) {
+        const requestKey = generateRequestKey(req);
+        if (pendingRequests.has(requestKey)) {
+          return Promise.reject(new axios.CanceledError("Duplicate request"));
+        }
+        pendingRequests.set(requestKey, true);
       }
-      pendingRequests.set(requestKey, true);
     }
 
     return req;
@@ -184,22 +256,57 @@ tokenCall.interceptors.response.use(
 
     if (isGetMe && isUnauthorizedOrBadRequest && !error.config._retry) {
       try {
+        const currentToken = getAccessToken();
+        const currentUserId = currentToken ? getUserIdFromToken(currentToken) : null;
         const supabase = createClient();
         const { data, error: refreshError } =
           await supabase.auth.refreshSession();
         if (!refreshError && data?.session?.access_token) {
-          setAccessToken(data.session.access_token);
-          error.config._retry = true;
-          error.config.headers.Authorization = `Bearer ${data.session.access_token}`;
-          return tokenCall.request(error.config);
+          const newUserId = getUserIdFromToken(data.session.access_token);
+          if (!currentUserId || currentUserId === newUserId) {
+            setAccessToken(data.session.access_token);
+            updateSessionCacheFromSession(data.session);
+            error.config._retry = true;
+            error.config.headers.Authorization = `Bearer ${data.session.access_token}`;
+            return tokenCall.request(error.config);
+          }
         }
       } catch (refreshErr) {
         console.warn("[Axios tokenCall] Session refresh failed:", refreshErr);
       }
     }
 
+    // For other authorized requests (e.g. /projects), try to recover from a stale token by
+    // syncing with the current Supabase session and retrying once.
+    if (!isGetMe && isUnauthorizedOrBadRequest && !error.config?._retry) {
+      try {
+        const currentToken = getAccessToken();
+        const currentUserId = currentToken ? getUserIdFromToken(currentToken) : null;
+        const supabase = createClient();
+        const {
+          data: { session },
+          error: sessionError,
+        } = await supabase.auth.getSession();
+
+        if (session?.access_token && !sessionError) {
+          const sessionUserId = getUserIdFromToken(session.access_token);
+          const sameUser = !currentUserId || currentUserId === sessionUserId;
+          if (sameUser && error.config) {
+            setAccessToken(session.access_token);
+            updateSessionCacheFromSession(session);
+            error.config._retry = true;
+            error.config.headers.Authorization = `Bearer ${session.access_token}`;
+            return tokenCall.request(error.config);
+          }
+        }
+      } catch (sessionErr) {
+        console.warn("[Axios tokenCall] Failed to resync token from session:", sessionErr);
+      }
+    }
+
     if (isUnauthorizedOrBadRequest) {
       removeAccessToken();
+      clearSessionCache();
     }
     return Promise.reject(error);
   },
@@ -210,8 +317,6 @@ normalCall.interceptors.request.use(
     const url = req.url || "";
     const isAuthEndpoint =
       url.includes("/auth/signin") || url.includes("/auth/signup");
-    const isBetaStatus = url.includes("/beta/status");
-
     if (isAuthEndpoint) {
       if (!backendBaseUrl) {
         return Promise.reject(
@@ -231,48 +336,9 @@ normalCall.interceptors.request.use(
       return req;
     }
 
-    if (isBetaStatus) {
-      if (req.headers) {
-        delete req.headers.Authorization;
-        delete req.headers.authorization;
-      }
-      return req;
-    }
-
     let token: string | null = null;
 
-    token = getAccessToken();
-
-    if (!token) {
-      try {
-        const supabase = createClient();
-        const {
-          data: { session },
-          error,
-        } = await supabase.auth.getSession();
-        if (session?.access_token && !error) {
-          token = session.access_token;
-          setAccessToken(token);
-        }
-      } catch (error) {
-        console.warn(
-          "[Axios] Failed to get session from Supabase, using localStorage token:",
-          error,
-        );
-      }
-    } else {
-      try {
-        const supabase = createClient();
-        const {
-          data: { session },
-          error,
-        } = await supabase.auth.getSession();
-        if (session?.access_token && !error && session.access_token !== token) {
-          token = session.access_token;
-          setAccessToken(token);
-        }
-      } catch (error) { }
-    }
+    token = await ensureAuthToken();
 
     if (token) {
       req.headers.Authorization = `Bearer ${token}`;
@@ -302,16 +368,10 @@ normalCall.interceptors.response.use(
       pendingRequests.delete(requestKey);
     }
 
-    if (error.config?.url?.includes("/beta/status")) {
-      return Promise.reject(error);
-    }
-
     if (error.response?.status === 401) {
-      if (error.config?.url?.includes("/notifications/preferences")) {
-        return Promise.reject(error);
-      }
-
       try {
+        const currentToken = getAccessToken();
+        const currentUserId = currentToken ? getUserIdFromToken(currentToken) : null;
         const supabase = createClient();
         const {
           data: { session },
@@ -319,9 +379,13 @@ normalCall.interceptors.response.use(
         } = await supabase.auth.getSession();
 
         if (session?.access_token && !sessionError) {
-          setAccessToken(session.access_token);
-
+          const sessionUserId = getUserIdFromToken(session.access_token);
+          const sameUser = !currentUserId || currentUserId === sessionUserId;
+          if (sameUser) {
+            setAccessToken(session.access_token);
+          }
           if (
+            sameUser &&
             error.config &&
             error.config.method?.toLowerCase() === "get" &&
             !error.config._retry
@@ -332,22 +396,12 @@ normalCall.interceptors.response.use(
           }
         } else {
           removeAccessToken();
-          if (
-            typeof window !== "undefined" &&
-            !error.config?.url?.includes("/auth/")
-          ) {
-            window.location.href = "/login";
-          }
+          // Do not redirect here — let auth context handle it so session restore can complete first
         }
       } catch (refreshError) {
         console.error("[Axios] Failed to refresh token:", refreshError);
         removeAccessToken();
-        if (
-          typeof window !== "undefined" &&
-          !error.config?.url?.includes("/auth/")
-        ) {
-          window.location.href = "/login";
-        }
+        // Do not redirect here — let auth context handle it
       }
     }
 

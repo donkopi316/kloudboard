@@ -21,7 +21,7 @@ export function createClient() {
   clientInstance = createBrowserClient(supabaseUrl, supabaseAnonKey, {
     auth: {
       persistSession: true,
-      autoRefreshToken: false, // Disable auto-refresh to prevent connection spam
+      autoRefreshToken: true, // Required so session survives page refresh (token refresh)
       detectSessionInUrl: false, // We're not using Supabase auth flow
       flowType: 'pkce',
     },

@@ -1,14 +1,23 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/contexts/auth-context";
 import { toast } from "@/hooks/use-toast";
+import { apiFetch } from "@/lib/api-client";
 import { truncateMessage } from "@/lib/notifications/chat-notification-service";
-import { shouldPlayInboxSound, playChatSound } from "@/lib/notifications/notification-helpers";
-import { normalCall } from "@/lib/axios";
+import {
+  shouldPlayInboxSound,
+  hasAnyChatSoundEnabled,
+  playChatSound,
+} from "@/lib/notifications/notification-helpers";
+import {
+  isDocumentHidden,
+  showChatBrowserNotification,
+} from "@/lib/notifications/browser-notifications";
 import { useActiveChatChannel } from "@/contexts/active-chat-channel-context";
 import type { NotificationPreferences } from "@/lib/types/notification-preferences.types";
+import { useNotificationPreferences } from "@/hooks/use-notification-preferences";
 
 /**
  * Listens for chat_inbox INSERTs and shows a toast when the current user
@@ -31,10 +40,12 @@ async function getSenderDisplayName(
 
   if (projectId) {
     try {
-      const teamRes = await normalCall.get<{
+      const teamRes = await apiFetch(`/api/projects/${projectId}/team`);
+      if (!teamRes.ok) throw new Error("Team fetch failed");
+      const data = (await teamRes.json()) as {
         members?: Array<{ user_id: string; full_name?: string | null; email?: string | null }>;
-      }>(`/projects/${projectId}/team-with-names`);
-      const members = teamRes.data?.members ?? [];
+      };
+      const members = data?.members ?? [];
       const sender = members.find((m) => m.user_id === senderUserId);
       if (sender) {
         const name = sender.full_name || sender.email?.split("@")[0];
@@ -75,25 +86,11 @@ export function ChatInboxToastListener() {
   const { user } = useAuth();
   const supabase = createClient();
   const { activeChatChannelId } = useActiveChatChannel();
-  const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
+  const activeChatChannelIdRef = useRef<string | null>(null);
+  activeChatChannelIdRef.current = activeChatChannelId;
   const preferencesRef = useRef<NotificationPreferences | null>(null);
-  preferencesRef.current = preferences;
-
-  useEffect(() => {
-    const loadPreferences = async () => {
-      try {
-        const response = await normalCall.get("/notifications/preferences");
-        if (response.status === 200 && response.data?.preferences) {
-          setPreferences(response.data.preferences);
-        } else {
-          setPreferences(null);
-        }
-      } catch {
-        setPreferences(null);
-      }
-    };
-    loadPreferences();
-  }, []);
+  const { data: preferences } = useNotificationPreferences(user?.id ?? null);
+  preferencesRef.current = preferences ?? null;
 
   useEffect(() => {
     const userId = user?.id;
@@ -119,7 +116,22 @@ export function ChatInboxToastListener() {
           const type = (row.type as string) || "message";
           if (!messageId || !channelId) return;
 
-          if (channelId === activeChatChannelId) return;
+          // Only skip toast when the user is currently viewing this channel (use ref so we always have latest)
+          if (channelId === activeChatChannelIdRef.current) return;
+
+          // Play sound immediately using cached preferences (no await) so it fires when message is received
+          const inboxType = toInboxItemType(type);
+          const cachedPrefs = preferencesRef.current;
+          if (
+            cachedPrefs &&
+            hasAnyChatSoundEnabled(cachedPrefs) &&
+            shouldPlayInboxSound(inboxType, cachedPrefs)
+          ) {
+            playChatSound(cachedPrefs, { forChat: true });
+          }
+
+          const chatDesktopEnabled = cachedPrefs?.chat_desktop_enabled !== false;
+          const showNative = chatDesktopEnabled && isDocumentHidden();
 
           try {
             const [msgRes, chRes] = await Promise.all([
@@ -137,7 +149,20 @@ export function ChatInboxToastListener() {
 
             const message = msgRes.data as { content?: string; user_id?: string; attachments?: string[] } | null;
             const channelData = chRes.data as { name?: string; type?: string } | null;
-            if (!message) return;
+
+            if (!message) {
+              const fallbackTitle = type === "dm" ? "New Direct Message" : "New Message";
+              const fallbackDesc =
+                type === "dm"
+                  ? "You have a new direct message"
+                  : "You have a new message in another channel";
+              if (showNative) {
+                showChatBrowserNotification(fallbackTitle, fallbackDesc);
+              } else {
+                toast({ title: fallbackTitle, description: fallbackDesc });
+              }
+              return;
+            }
 
             // Resolve sender name from channel_messages.user_id via team lookup so the toast shows who sent the message
             const senderName = await getSenderDisplayName(message.user_id ?? "", projectId);
@@ -166,14 +191,22 @@ export function ChatInboxToastListener() {
                 : `${senderName} in #${channelName}: ${truncateMessage(content)}`;
             }
 
-            toast({ title, description });
-
-            const inboxType = toInboxItemType(type);
-            if (shouldPlayInboxSound(inboxType, preferencesRef.current)) {
-              playChatSound(preferencesRef.current);
+            if (showNative) {
+              showChatBrowserNotification(title, description);
+            } else {
+              toast({ title, description });
             }
           } catch {
-            // Silently ignore
+            const fallbackTitle = type === "dm" ? "New Direct Message" : "New Message";
+            const fallbackDesc =
+              type === "dm"
+                ? "You have a new direct message"
+                : "You have a new message in another channel";
+            if (showNative) {
+              showChatBrowserNotification(fallbackTitle, fallbackDesc);
+            } else {
+              toast({ title: fallbackTitle, description: fallbackDesc });
+            }
           }
         }
       )
@@ -182,7 +215,7 @@ export function ChatInboxToastListener() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [user?.id, supabase, activeChatChannelId]);
+  }, [user?.id, supabase]);
 
   return null;
 }

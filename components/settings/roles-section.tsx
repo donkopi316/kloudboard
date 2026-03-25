@@ -5,6 +5,7 @@ import { useState, useEffect, useCallback } from "react";
 import { apiFetch } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Loader2, Trash2, Users, UserCheck, User, Shield } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { TemplateManagementDialog } from "@/components/team/template-management-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { createClient } from "@/lib/supabase/client";
@@ -50,16 +51,27 @@ export function RolesSection({ projectId }: RolesSectionProps) {
     }
   }, [supabase]);
 
-  const loadTemplates = useCallback(async () => {
+  const loadTemplates = useCallback(async (updated?: { role: string; permissions: unknown }) => {
+    if (updated) {
+      setTemplates((prev) =>
+        prev.map((r) =>
+          r.role === updated.role ? { ...r, permissions: updated.permissions } : r
+        )
+      );
+      return;
+    }
     setLoading(true);
     try {
       const headers = await getAuthHeaders();
 
-      const response = await apiFetch(`/api/projects/${projectId}/permissions`, {
-        headers,
-        credentials: "include",
-        cache: "no-store",
-      });
+      const response = await apiFetch(
+        `/api/projects/${projectId}/permissions?_=${Date.now()}`,
+        {
+          headers,
+          credentials: "include",
+          cache: "no-store",
+        }
+      );
 
       if (response.ok) {
         const data = await response.json();
@@ -125,19 +137,17 @@ export function RolesSection({ projectId }: RolesSectionProps) {
 
   const getTierIcon = (tier: string) => {
     switch (tier) {
-      case 'admin': return <Users className="h-4 w-4 text-gray-400" />;
-      case 'freelancer': return <UserCheck className="h-4 w-4 text-gray-400" />;
+      case 'member': return <Users className="h-4 w-4 text-gray-400" />;
       case 'guest': return <User className="h-4 w-4 text-gray-400" />;
-      default: return <UserCheck className="h-4 w-4 text-gray-400" />;
+      default: return <Users className="h-4 w-4 text-gray-400" />;
     }
   };
 
   const getTierLabel = (tier: string) => {
     switch (tier) {
-      case 'admin': return 'Team Member';
-      case 'freelancer': return 'Freelancer';
+      case 'member': return 'Member';
       case 'guest': return 'Guest';
-      default: return 'Freelancer';
+      default: return 'Member';
     }
   };
 
@@ -153,12 +163,12 @@ export function RolesSection({ projectId }: RolesSectionProps) {
           <div className="h-8 w-8 rounded-xl bg-gray-100 flex items-center justify-center">
             <Shield className="h-4 w-4 text-foreground" />
           </div>
-          <div className="flex-1">
-            <div className="h-5 w-40 bg-gray-200 rounded animate-pulse" />
-          </div>
+          <Skeleton className="h-5 w-40" />
         </div>
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
+        <div className="p-6 space-y-3">
+          {[1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-14 w-full rounded-lg" />
+          ))}
         </div>
       </div>
     );
@@ -185,7 +195,7 @@ export function RolesSection({ projectId }: RolesSectionProps) {
         ) : (
           <div className="divide-y divide-gray-100">
             {templates.map((template) => {
-              const tier = template.permissions?.role_tier || 'freelancer';
+              const tier = template.permissions?.role_tier || 'member';
               const permCount = getPermissionCount(template.permissions);
               return (
                 <div key={template.role} className="flex items-center hover:bg-gray-50 transition-all">

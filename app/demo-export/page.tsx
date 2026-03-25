@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { toPng } from "html-to-image";
 import { Download } from "lucide-react";
 import {
   PaymentDemo,
@@ -32,9 +31,10 @@ export default function DemoExportPage() {
 
   const exportToPNG = async () => {
     if (!exportRef.current) return;
-    
+
     setIsExporting(true);
     try {
+      const { toPng } = await import("html-to-image");
       const dataUrl = await toPng(exportRef.current, {
         cacheBust: true,
         pixelRatio: 3, 

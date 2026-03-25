@@ -9,55 +9,14 @@ import {
 } from "@/components/ui/popover";
 import { NotificationCenter } from "./notification-center";
 import { createClient } from "@/lib/supabase/client";
-import { normalCall } from "@/lib/axios";
-import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
-import { getAudioVolume } from "@/lib/notifications/notification-helpers";
+import { playChatSound, hasAnyChatSoundEnabled } from "@/lib/notifications/notification-helpers";
+import { useNotificationPreferences } from "@/hooks/use-notification-preferences";
 
 export function NotificationBell() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
-  const [preferences, setPreferences] =
-    useState<NotificationPreferences | null>(null);
   const supabase = createClient();
-
-  const playNotificationSound = () => {
-    try {
-      if (!preferences?.audio_enabled) {
-        return;
-      }
-
-      const audio = new Audio("/chatsound.mp3");
-      audio.volume = getAudioVolume(preferences);
-
-      audio
-        .play()
-        .catch(() => {
-          const audioContext = new (window.AudioContext ||
-            (window as any).webkitAudioContext)();
-          const oscillator = audioContext.createOscillator();
-          const gainNode = audioContext.createGain();
-
-          oscillator.connect(gainNode);
-          gainNode.connect(audioContext.destination);
-
-          oscillator.frequency.value = 800;
-          oscillator.type = "sine";
-
-          gainNode.gain.setValueAtTime(0, audioContext.currentTime);
-          gainNode.gain.linearRampToValueAtTime(
-            0.3,
-            audioContext.currentTime + 0.01
-          );
-          gainNode.gain.exponentialRampToValueAtTime(
-            0.01,
-            audioContext.currentTime + 0.3
-          );
-
-          oscillator.start(audioContext.currentTime);
-          oscillator.stop(audioContext.currentTime + 0.3);
-        });
-    } catch {}
-  };
+  const { data: preferences } = useNotificationPreferences();
 
   const fetchUnreadCount = async (playSound = false) => {
     try {
@@ -70,19 +29,16 @@ export function NotificationBell() {
 
       if (response.ok) {
         const data = await response.json();
-        const newCount = data.count;
+        const newCount = data.unreadCount ?? data.count ?? 0;
 
-        if (playSound && newCount > unreadCount) {
-          try {
-            const prefsResponse = await normalCall.get("/notifications/preferences");
-            const freshPrefs = prefsResponse.data.preferences;
-
-            if (freshPrefs?.audio_enabled) {
-              const audio = new Audio("/chatsound.mp3");
-              audio.volume = freshPrefs.audio_volume || 0.25;
-              audio.play().catch(() => {});
-            }
-          } catch {}
+        if (
+          playSound &&
+          newCount > unreadCount &&
+          preferences &&
+          hasAnyChatSoundEnabled(preferences)
+        ) {
+          console.log("[Sound] NotificationBell: playing (unread count increased)");
+          playChatSound(preferences, { forChat: true });
         }
 
         setUnreadCount(newCount);
@@ -91,26 +47,6 @@ export function NotificationBell() {
       setUnreadCount(0);
     }
   };
-
-  useEffect(() => {
-    const loadPreferences = async () => {
-      try {
-        const response = await normalCall.get("/notifications/preferences");
-
-        if (response.status === 404) {
-          setPreferences(null);
-          return;
-        }
-
-        if (response.status === 200) {
-          setPreferences(response.data.preferences);
-        }
-      } catch {
-        setPreferences(null);
-      }
-    };
-    loadPreferences();
-  }, []);
 
   useEffect(() => {
     fetchUnreadCount(false);

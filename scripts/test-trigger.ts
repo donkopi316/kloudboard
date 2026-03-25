@@ -21,7 +21,7 @@ async function testTrigger() {
   if (insertError) {
     return;
   }
-
+  //des: add logging
   await new Promise((resolve) => setTimeout(resolve, 1000));
 
   // Step 2: Update notified to true

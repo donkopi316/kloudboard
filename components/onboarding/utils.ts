@@ -1,6 +1,6 @@
-import * as simpleIcons from 'simple-icons';
-import { CUSTOM_ICONS } from './config';
-import type { IconData } from './types';
+import { CUSTOM_ICONS } from "./config";
+import type { IconData } from "./types";
+import { getBrandIcon } from "@/lib/brand-icons";
 
 export function getIcon(iconName: string | null, customIcon?: boolean): IconData | null {
   if (!iconName) return null;
@@ -8,9 +8,11 @@ export function getIcon(iconName: string | null, customIcon?: boolean): IconData
   if (customIcon && CUSTOM_ICONS[iconName]) {
     return { path: CUSTOM_ICONS[iconName], hex: "000000" };
   }
+  if (iconName === "mondaydotcom" && CUSTOM_ICONS.monday) {
+    return { path: CUSTOM_ICONS.monday, hex: "ff3d57" };
+  }
 
-  const iconKey = `si${iconName.charAt(0).toUpperCase()}${iconName.slice(1)}` as keyof typeof simpleIcons;
-  return simpleIcons[iconKey] as IconData | undefined || null;
+  return getBrandIcon(iconName) ?? null;
 }
 
 export function isStepValid(

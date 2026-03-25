@@ -122,7 +122,7 @@ export function ConnectSocialsModal({
         </div>
 
         {/* Platform List */}
-        <div className="px-5 py-4 pb-6 space-y-2.5 max-h-[400px] overflow-y-auto">
+        <div className="px-5 py-4 pb-6 space-y-2.5">
           {ALL_PLATFORMS.map((platform) => {
             const config = PLATFORM_CONFIGS[platform];
             const connected = isConnected(platform);

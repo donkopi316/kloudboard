@@ -1,3 +1,5 @@
+import type { ChannelMemberPermissionRow } from "@/lib/permissions/chat-channel-permissions";
+
 export type ChannelType = 'general' | 'channel' | 'dm';
 
 export interface ChatChannel {
@@ -9,6 +11,7 @@ export interface ChatChannel {
   created_by: string;
   created_at: string;
   updated_at: string;
+  default_permissions?: Record<string, boolean> | null;
 }
 
 export interface ChannelMember {
@@ -19,6 +22,8 @@ export interface ChannelMember {
   joined_at: string;
   is_starred?: boolean;
 }
+
+export type ChannelMessageType = 'text' | 'attachment' | 'gif';
 
 export interface ChannelMessage {
   id: string;
@@ -31,12 +36,38 @@ export interface ChannelMessage {
   created_at: string;
   updated_at: string;
   attachments?: string[];
+  sort_index?: number;
+  client_id?: string | null;
+  /**
+   * Lightweight discriminator for richer rendering on the frontend.
+   * - "text": regular text-only message
+   * - "attachment": message created via the file upload flow
+   * - "gif": message whose primary content is an external GIF URL
+   *
+   * This is derived from existing fields (content/attachments) when missing so
+   * older messages continue to render correctly.
+   */
+  type?: ChannelMessageType;
+  /**
+   * Optional metadata for GIF messages. Backed by the attachments array; the
+   * URL here should match the first attachment when present.
+   */
+  gif_metadata?: {
+    url: string;
+    width?: number;
+    height?: number;
+    previewUrl?: string;
+    provider?: 'giphy' | string;
+    id?: string;
+    title?: string | null;
+  } | null;
 }
 
 export interface ChatChannelWithMembers extends ChatChannel {
   members: ChannelMemberWithUser[];
   unread_count?: number;
   last_message?: ChannelMessageWithUser;
+  member_permissions?: ChannelMemberPermissionRow[];
 }
 
 export interface ChannelMemberWithUser extends ChannelMember {
@@ -97,6 +128,13 @@ export interface RemoveChannelMemberResponse {
 
 export interface SendMessageRequest {
   content: string;
+  client_id?: string;
+  /**
+   * Optional attachment URLs for messages that originate from external
+   * providers (e.g. GIFs). For regular text messages this is omitted; for
+   * file uploads the existing /attachments endpoint is used instead.
+   */
+  attachments?: string[];
 }
 
 export interface SendMessageResponse {

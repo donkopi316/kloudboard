@@ -1,12 +1,39 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  turbopack: {
-    root: __dirname,
-  },
+  reactStrictMode: false,
+  productionBrowserSourceMaps: false,
+  // Do not use standalone for Amplify: artifact is `.next` only; standalone duplicates node_modules and is deleted postbuild anyway.
+  // Keeping default output avoids generating ~100MB+ duplicate tree during CI.
   experimental: {
     serverActions: {
       bodySizeLimit: "100mb",
+    },
+    turbopackFileSystemCacheForDev: false,
+    // Smaller client/server traces: barrel packages pull full trees otherwise
+    optimizePackageImports: [
+      "lucide-react",
+      "recharts",
+      "date-fns",
+      "framer-motion",
+      "react-icons",
+      "@radix-ui/react-dialog",
+      "@radix-ui/react-dropdown-menu",
+      "@radix-ui/react-select",
+      "@radix-ui/react-tabs",
+      "@radix-ui/react-accordion",
+      "@radix-ui/react-popover",
+      "@radix-ui/react-tooltip",
+    ],
+  },
+  compiler: {
+    removeConsole: process.env.NODE_ENV === "production" ? { exclude: ["error", "warn"] } : false,
+  },
+  // Force Turbopack to use the CJS bundle for recharts (its ESM barrel export
+  // is not parsed correctly by Turbopack, resulting in "module has no exports").
+  turbopack: {
+    resolveAlias: {
+      recharts: "recharts/lib/index.js",
     },
   },
   // Prevent trailing slash redirects that break Stripe webhooks
@@ -40,19 +67,20 @@ const nextConfig: NextConfig = {
       },
     ],
   },
-  // Proxy API requests to backend only when no Next.js route matches.
-  // Using fallback ensures app/api route handlers (e.g. drive/copy-from-url, drive/folders) are hit first.
+  // Proxy API requests to backend. Exclude paths that have Next.js API route handlers
+  // (member-permissions, stages, permissions) so they are handled by this app.
   async rewrites() {
     const backendUrl =
       process.env.NEXT_PUBLIC_BACKEND_URL ||
-      process.env.BACKEND_URL ||
       "http://localhost:5000";
     const base = backendUrl.replace(/\/$/, "").replace(/\/api$/, "");
     return {
       fallback: [
         {
-          source: "/api/:path*",
-          destination: `${base}/api/:path*`,
+          // Exclude: member-permissions, stages, and permissions (list + by-role PATCH)
+          source:
+            "/api/:path((?!projects\\/[^/]+\\/member-permissions(?:$|\\/))(?!projects\\/[^/]+\\/stages$)(?!projects\\/[^/]+\\/permissions(?:$|\\/)).*)",
+          destination: `${base}/api/:path`,
         },
       ],
     };

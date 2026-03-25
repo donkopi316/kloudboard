@@ -8,10 +8,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, ArrowLeft, ArrowRight } from "lucide-react";
 import Image from "next/image";
+import { MarketingFooter } from "@/components/marketing-footer";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 
 const AREAS = [
+  { id: "frontend", label: "Frontend Developer (UI/UX)" },
   { id: "engineering", label: "Engineering / Product" },
   { id: "design", label: "Design" },
   { id: "marketing", label: "Marketing & Growth" },
@@ -143,7 +145,7 @@ export default function CareersPage() {
           </div>
 
           <nav className="relative z-10 w-full px-4 md:px-12 py-4 md:py-6 flex items-center justify-between flex-shrink-0">
-            <Link href="/beta" className="inline-flex items-center gap-2.5">
+            <Link href="/" className="inline-flex items-center gap-2.5">
               <Image src="/logo-inverted.png" alt="kloudboard" width={28} height={28} className="md:w-8 md:h-8 object-contain" />
               <span className="text-base md:text-lg font-semibold text-white">kloudboard</span>
             </Link>
@@ -155,7 +157,7 @@ export default function CareersPage() {
               <p className="text-white/90 text-base md:text-lg mb-8 md:mb-10 leading-relaxed font-light">
                 We'll review your profile and reach out if you're a good fit.
               </p>
-              <Link href="/beta">
+              <Link href="/">
                 <Button className="w-full sm:w-auto bg-white text-blue-600 hover:bg-white/90 rounded-full px-8 md:px-10 h-12 md:h-14 text-base md:text-lg font-medium shadow-lg hover:shadow-xl transition-all hover:-translate-y-0.5">
                   Back to Home
                 </Button>
@@ -217,7 +219,7 @@ export default function CareersPage() {
           </div>
 
           <nav className="relative z-10 w-full px-6 md:px-12 py-6 flex items-center justify-between">
-            <Link href="/beta" className="inline-flex items-center gap-2.5">
+            <Link href="/" className="inline-flex items-center gap-2.5">
               <Image src="/logo-inverted.png" alt="kloudboard" width={32} height={32} className="object-contain" />
               <span className="text-lg font-semibold text-white">kloudboard</span>
             </Link>
@@ -234,7 +236,7 @@ export default function CareersPage() {
               >
                 <span className="font-light italic">Join the</span>
                 {" "}
-                <span className="font-semibold">Kloudboard team.</span>
+                <span className="font-semibold">kloudboard team.</span>
               </h1>
 
               <p
@@ -491,6 +493,7 @@ export default function CareersPage() {
             </div>
           </div>
         </section>
+        <MarketingFooter />
       </div>
     </>
   );

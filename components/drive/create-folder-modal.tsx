@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { apiFetch } from "@/lib/api-client";
+import { getBackendUrl, getAuthHeaders } from "@/lib/api-client";
 import {
   Dialog,
   DialogContent,
@@ -15,7 +15,6 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { createClient } from "@/lib/supabase/client";
 
 interface CreateFolderModalProps {
   open: boolean;
@@ -57,13 +56,8 @@ export function CreateFolderModal({
 
     setIsCreating(true);
     try {
-      const supabase = createClient();
-      const {
-        data: { session },
-        error: sessionError,
-      } = await supabase.auth.getSession();
-
-      if (sessionError || !session) {
+      const authHeaders = await getAuthHeaders();
+      if (!authHeaders.Authorization) {
         toast({
           title: "Authentication Error",
           description: "Please log in again to continue",
@@ -73,45 +67,66 @@ export function CreateFolderModal({
         return;
       }
 
-      const response = await apiFetch(`/api/projects/${projectId}/drive/files`, {
+      const url = `${getBackendUrl()}/api/projects/${projectId}/drive/files`;
+      const body = JSON.stringify({
+        name: folderName.trim(),
+        parentId: parentId || null,
+      });
+
+      let response = await fetch(url, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`,
+          ...authHeaders,
         },
-        body: JSON.stringify({
-          name: folderName.trim(),
-          parentId: parentId || null,
-        }),
+        body,
       });
 
-      if (response.ok) {
-        toast({
-          title: "Folder created",
-          description: `"${folderName}" has been created`,
-        });
-
-        setFolderName("");
-        onOpenChange(false);
-        onFolderCreated?.();
-      } else if (response.status === 401) {
-        const { error: refreshError } = await supabase.auth.refreshSession();
-        if (refreshError) {
-          toast({
-            title: "Session Expired",
-            description: "Please log in again",
-            variant: "destructive",
-          });
-        } else {
-          toast({
-            title: "Session Refreshed",
-            description: "Please try again",
-          });
+      if (response.status === 401) {
+        try {
+          const { createClient } = await import("@/lib/supabase/client");
+          const { setAccessToken } = await import("@/lib/utils/token");
+          const supabase = createClient();
+          const { data: refreshData } = await supabase.auth.refreshSession();
+          const session =
+            refreshData?.session ??
+            (await supabase.auth.getSession()).data?.session;
+          if (session?.access_token) {
+            setAccessToken(session.access_token);
+            response = await fetch(url, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${session.access_token}`,
+              },
+              body,
+            });
+          }
+        } catch {
+          // fall through to error handling
         }
-      } else {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || errorData.message || "Failed to create folder");
       }
+
+      const data = await response.json().catch(() => ({}));
+      if (data && typeof (data as { error?: string }).error === "string") {
+        throw new Error((data as { error: string }).error);
+      }
+      if (!response.ok) {
+        throw new Error(
+          (data as { message?: string }).message ||
+            (data as { error?: string }).error ||
+            "Failed to create folder"
+        );
+      }
+
+      toast({
+        title: "Folder created",
+        description: `"${folderName}" has been created`,
+      });
+
+      setFolderName("");
+      onOpenChange(false);
+      onFolderCreated?.();
     } catch (error) {
       console.error("Error creating folder:", error);
       const errorMessage =

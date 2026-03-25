@@ -10,6 +10,7 @@ export type NotificationType =
   | 'card_added'
   | 'payment_sent'
   | 'meeting_added'
+  | 'meeting_invitation'
   | 'chat_mention'
   | 'image_review'
   | 'file_review'

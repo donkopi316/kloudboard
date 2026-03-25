@@ -1,11 +1,23 @@
+export type BoardVisibility = 'private' | 'workspace' | 'shared' | 'marketplace';
+
 export interface Board {
   id: string;
   project_id: string;
   name: string;
   description?: string;
   color?: string;
+  image_url?: string;
+  emoji?: string;
   is_default?: boolean;
   order_index: number;
+  created_by?: string;
+  visibility?: BoardVisibility;
+  share_url?: string;
+  affiliate_code?: string;
+  slug?: string;
+  use_count?: number;
+  creator_name?: string;
+  creator_avatar_url?: string;
   created_at: string;
   updated_at: string;
 }
@@ -48,10 +60,12 @@ export interface TemplateChecklistItem {
 export interface Video {
   id: string;
   project_id: string;
+  board_id?: string;
   template_id?: string;
   title: string;
   description?: string;
   status: string;
+  kanban_stage_id?: string | null;
   script_id?: string;
   video_url?: string;
   thumbnail_url?: string;
@@ -79,6 +93,8 @@ export interface VideoChecklistItem {
   assigned_to?: string;
   due_date?: string;
   order_index: number;
+  is_header?: boolean;
+  stage_name?: string;
   created_at: string;
   updated_at: string;
 }
@@ -110,6 +126,7 @@ export interface VideoWithDetails extends Video {
   comments?: VideoComment[];
   attachments?: VideoAttachment[];
   comment_count?: number;
+  activity?: VideoActivityLog[];
 }
 
 export interface TemplateWithItems extends VideoTemplate {
@@ -132,6 +149,7 @@ export interface CreateVideoRequest {
   template_id?: string;
   status?: string;
   due_date?: string;
+  board_id?: string;
 }
 
 export interface UpdateVideoRequest {
@@ -261,5 +279,6 @@ export interface VideoActivityLog {
     id: string;
     email: string;
     full_name?: string;
+    avatar_url?: string;
   };
 }

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef, type ComponentType } from "re
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { DiscordModal } from "@/components/discord-modal";
 import {
   Sheet,
   SheetContent,
@@ -18,20 +19,23 @@ import {
   ChevronDown,
   Plus,
   Check,
+  CheckCircle,
   Home,
   Search,
   MessagesSquare,
   CalendarDays,
-  FolderOpen,
   LineChart,
   SlidersHorizontal,
   MessageCircle,
-  FileText,
+  Sparkles,
   Lock,
+  FolderOpen,
+  Gift,
 } from "lucide-react";
 import { BoardIcon } from "@/components/icons/board-icon";
 import { cn } from "@/lib/utils";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { getDisplayName, getUserInitials } from "@/lib/utils/user";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import type { PermissionKey } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/client";
 import { tokenCall } from "@/lib/axios";
@@ -44,9 +48,9 @@ import {
   DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { FeedbackWidget } from "@/components/feedback-widget";
 import { Skeleton } from "@/components/ui/skeleton";
-import { playChatSound } from "@/lib/notifications/notification-helpers";
-import { NotificationPreferences } from "@/lib/types/notification-preferences.types";
+import { playChatSound, toBool, hasAnyChatSoundEnabled } from "@/lib/notifications/notification-helpers";
 import { useAuth } from "@/contexts/auth-context";
 import { GlobalSearchModal, useGlobalSearch } from "@/components/global-search-modal";
 import { preloadDashboardView } from "@/components/dashboard/dashboard-tabs";
@@ -56,6 +60,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useToast } from "@/hooks/use-toast";
+import { useNotificationPreferences } from "@/hooks/use-notification-preferences";
 
 function FeedbackForm({ onClose }: { onClose: () => void }) {
   const [feedback, setFeedback] = useState("");
@@ -119,34 +124,64 @@ function FeedbackForm({ onClose }: { onClose: () => void }) {
 }
 
 interface DashboardSidebarProps {
+  collapsed?: boolean;
   projects?: Array<{ id: string; name: string; logo_url?: string | null }>;
   currentProjectId?: string;
   userEmail?: string;
+  userName?: string;
+  userAvatarUrl?: string;
 }
 
-const SIDEBAR_WIDTH = 240;
+const SIDEBAR_WIDTH = 272;
 
 export function DashboardSidebar({
+  collapsed = false,
   projects = [],
   currentProjectId,
   userEmail,
+  userName,
+  userAvatarUrl,
 }: DashboardSidebarProps) {
+  const [hasMounted, setHasMounted] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [projectDropdownOpen, setProjectDropdownOpen] = useState(false);
   const [chatCatchUpCount, setChatCatchUpCount] = useState(0);
-  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [isMac, setIsMac] = useState(true);
   const { open: searchOpen, setOpen: setSearchOpen } = useGlobalSearch();
-  const [notificationPreferences, setNotificationPreferences] =
-    useState<NotificationPreferences | null>(null);
   const previousCatchUpCount = useRef<number | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
+  const [showBankConnected, setShowBankConnected] = useState(false);
+  const [showDiscordModal, setShowDiscordModal] = useState(false);
+  const [dbAvatarUrl, setDbAvatarUrl] = useState<string | null>(null);
 
   const pathname = usePathname();
+
+  // Avoid hydration mismatch issues by only rendering sidebar after mount
+  useEffect(() => {
+    setHasMounted(true);
+  }, []);
+
+  // Show "Bank Information Connected" at top when user has completed onboarding (persists across refresh)
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem("sidebar_show_bank_connected") === "1") {
+        setShowBankConnected(true);
+      }
+    } catch { }
+  }, []);
+
+  // Show Discord modal after onboarding/invite accept
+  // Listen for layout telling us to show Discord modal (after first project onboarding)
+  useEffect(() => {
+    const handler = () => setShowDiscordModal(true);
+    window.addEventListener("showDiscordModal", handler);
+    return () => window.removeEventListener("showDiscordModal", handler);
+  }, []);
   const router = useRouter();
   const supabase = createClient();
-  const { user } = useAuth();
-  const { can, loading: permissionsLoading } = useProjectPermissions(currentProjectId ?? null);
+  const { user, logout } = useAuth();
+  const { can, loading: permissionsLoading, isOwner } = useProjectPermissionsContext();
+  const { data: notificationPreferences } = useNotificationPreferences(userId);
 
   useEffect(() => {
     if (user?.user?.id) {
@@ -154,29 +189,22 @@ export function DashboardSidebar({
     }
   }, [user]);
 
+  // Fetch avatar from users table (same source as team member avatars)
+  useEffect(() => {
+    if (!userId) return;
+    supabase
+      .from("users")
+      .select("avatar_url")
+      .eq("id", userId)
+      .single()
+      .then(({ data }) => {
+        if (data?.avatar_url) setDbAvatarUrl(data.avatar_url);
+      });
+  }, [userId, supabase]);
+
   useEffect(() => {
     setIsMac(navigator.platform.toUpperCase().indexOf('MAC') >= 0);
   }, []);
-
-  useEffect(() => {
-    if (!userId) return;
-
-    const loadPreferences = async () => {
-      try {
-        const response = await tokenCall.get("/notifications/preferences");
-        if (response.status === 200 && response.data) {
-          setNotificationPreferences(
-            response.data.preferences || response.data
-          );
-        } else {
-          setNotificationPreferences(null);
-        }
-      } catch (error: any) {
-        setNotificationPreferences(null);
-      }
-    };
-    loadPreferences();
-  }, [userId, supabase]);
 
   const fetchCatchUpCount = useCallback(async () => {
     if (!currentProjectId || !userId) return;
@@ -194,9 +222,13 @@ export function DashboardSidebar({
 
         if (
           previousCatchUpCount.current !== null &&
-          newCount > previousCatchUpCount.current
+          newCount > previousCatchUpCount.current &&
+          notificationPreferences &&
+          hasAnyChatSoundEnabled(notificationPreferences) &&
+          toBool(notificationPreferences.chat_audio_all_messages)
         ) {
-          playChatSound(notificationPreferences);
+          console.log("[Sound] DashboardSidebar: playing (chat_inbox catch-up)");
+          playChatSound(notificationPreferences, { forChat: true });
         }
 
         previousCatchUpCount.current = newCount;
@@ -233,9 +265,37 @@ export function DashboardSidebar({
     };
   }, [currentProjectId, userId, supabase, fetchCatchUpCount]);
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    router.push("/login");
+  // Eagerly prefetch the most common dashboard routes and their heavy component
+  // chunks once on mount in the background so first navigation feels instant.
+  useEffect(() => {
+    if (!hasMounted) return;
+    const routesToPrefetch = [
+      "/dashboard",
+      "/chat",
+      "/board",
+      "/calendar",
+      currentProjectId ? `/projects/${currentProjectId}/drive` : "/drive",
+      "/economy",
+    ];
+    routesToPrefetch.forEach((path) => {
+      router.prefetch(path);
+    });
+
+    // Also preload the JS chunks for view components (separate from route prefetch).
+    // Use requestIdleCallback so this doesn't compete with the current page's rendering.
+    const preloadChunks = () => {
+      const viewKeys = ["board", "chat", "economy", "calendar"];
+      viewKeys.forEach((key) => preloadDashboardView(key));
+    };
+    if (typeof requestIdleCallback === "function") {
+      requestIdleCallback(preloadChunks, { timeout: 4000 });
+    } else {
+      setTimeout(preloadChunks, 2000);
+    }
+  }, [hasMounted, router, currentProjectId]);
+
+  const handleLogout = () => {
+    logout();
   };
 
   const isActive = (path: string) => {
@@ -265,7 +325,7 @@ export function DashboardSidebar({
     localStorage.setItem("selectedProjectId", projectId);
     window.dispatchEvent(new CustomEvent("projectChange", { detail: projectId }));
     setProjectDropdownOpen(false);
-    router.refresh();
+    // Avoid router.refresh() on project switch — it refetches the route and makes the screen feel slow
   };
 
   // Navigation items with optional permission key (no key = always visible, e.g. Search)
@@ -273,13 +333,14 @@ export function DashboardSidebar({
   type NavIcon = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
   const allNavItems: Array<
     | { divider: true }
+    | { sectionLabel: string }
     | {
       icon: NavIcon;
       label: string;
       path?: string;
       action?: string;
       shortcut?: string;
-      badge?: number;
+      badge?: number | string;
       permissionKey?: PermissionKey;
       tabKey?: string;
     }
@@ -290,40 +351,87 @@ export function DashboardSidebar({
       {
         icon: MessagesSquare,
         label: "Chat",
-        path: "/dashboard/chat",
+        path: "/chat",
         badge: chatCatchUpCount > 0 ? chatCatchUpCount : undefined,
         permissionKey: "page_chat",
         tabKey: "chat",
       },
-      { icon: BoardIcon, label: "Board", path: "/dashboard/board", permissionKey: "page_board", tabKey: "board" },
-      { icon: CalendarDays, label: "Calendar", path: "/dashboard/calendar", permissionKey: "page_calendar", tabKey: "calendar" },
+      { icon: BoardIcon, label: "Board", path: "/board", permissionKey: "page_board", tabKey: "board" },
+      { icon: CalendarDays, label: "Calendar", path: "/calendar", permissionKey: "page_calendar", tabKey: "calendar" },
       {
         icon: FolderOpen,
         label: "Drive",
         path: currentProjectId
-          ? `/dashboard/projects/${currentProjectId}/drive`
-          : "/dashboard/drive",
+          ? `/projects/${currentProjectId}/drive`
+          : "/drive",
         permissionKey: "page_drive",
         tabKey: "drive",
       },
-      { icon: FileText, label: "Templates", path: "/dashboard/templates", permissionKey: "page_templates", tabKey: "templates" },
-      { icon: LineChart, label: "Economy", path: "/dashboard/economy", permissionKey: "page_economy", tabKey: "economy" },
-      { icon: SlidersHorizontal, label: "Settings", path: "/dashboard/settings", permissionKey: "page_settings", tabKey: "settings" },
+      { icon: LineChart, label: "Economy", path: "/economy", permissionKey: "page_economy", tabKey: "economy" },
+      { icon: SlidersHorizontal, label: "Settings", path: "/settings", permissionKey: "page_settings", tabKey: "settings" },
+      { sectionLabel: "Agent" },
+      { icon: Sparkles, label: "Kloudie", path: "/kloudie", tabKey: "kloudie", badge: "Soon" },
+
     ];
 
-  // Show all items; when a project is selected and permissions are loaded, mark items without access as inactive
-  const navItems = allNavItems;
-
   const hasAccess = (item: (typeof allNavItems)[number]): boolean => {
-    if ("divider" in item) return true;
+    if ("divider" in item || "sectionLabel" in item) return true;
     if (!("permissionKey" in item) || item.permissionKey == null) return true;
     if (item.permissionKey === "page_drive") {
       return can("page_drive") && (can("drive_view_files") || can("drive_upload_files"));
     }
+    if (item.permissionKey === "page_economy") {
+      return can("page_economy") || can("page_wallet");
+    }
     return can(item.permissionKey);
   };
 
-  const isItemInactive = currentProjectId && !permissionsLoading;
+  // Cache visible nav keys in localStorage so the sidebar renders instantly on refresh.
+  const NAV_CACHE_KEY = "kloud-nav-cache";
+
+  // Read cached visible keys synchronously on first render
+  const [cachedNavKeys] = useState<Set<string> | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = localStorage.getItem(NAV_CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed?.projectId === currentProjectId && Array.isArray(parsed?.keys)) {
+        return new Set<string>(parsed.keys);
+      }
+    } catch { /* ignore */ }
+    return null;
+  });
+
+  // Owners see everything immediately (no flash). Non-owners use cache while loading.
+  const navItems = allNavItems.filter((item) => {
+    if ("divider" in item || "sectionLabel" in item) return true;
+    if (!("permissionKey" in item) || item.permissionKey == null) return true;
+    if (isOwner) return true;
+    if (permissionsLoading || !currentProjectId) {
+      // Use cached nav keys if available, otherwise hide gated items
+      if (cachedNavKeys && "permissionKey" in item && item.permissionKey) {
+        return cachedNavKeys.has(item.permissionKey);
+      }
+      return false;
+    }
+    return hasAccess(item);
+  });
+
+  // Persist visible nav keys after permissions load (and when permissions change)
+  useEffect(() => {
+    if (permissionsLoading || !currentProjectId || isOwner) return;
+    const visibleKeys = allNavItems
+      .filter((item) => "permissionKey" in item && item.permissionKey && hasAccess(item))
+      .map((item) => ("permissionKey" in item ? item.permissionKey : ""))
+      .filter(Boolean);
+    try {
+      localStorage.setItem(
+        NAV_CACHE_KEY,
+        JSON.stringify({ projectId: currentProjectId, keys: visibleKeys }),
+      );
+    } catch { /* ignore */ }
+  }, [permissionsLoading, currentProjectId, isOwner, can]);
 
   // Nav Item Component
   const NavItem = ({
@@ -338,7 +446,7 @@ export function DashboardSidebar({
     icon: any;
     label: string;
     path: string;
-    badge?: number;
+    badge?: number | string;
     shortcut?: string;
     tabKey?: string;
     inactive?: boolean;
@@ -349,7 +457,7 @@ export function DashboardSidebar({
       return (
         <div
           className={cn(
-            "w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] text-muted-foreground/50 cursor-not-allowed select-none"
+            "w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] text-gray-600 cursor-not-allowed select-none"
           )}
           aria-disabled
           title="You don't have access"
@@ -370,31 +478,43 @@ export function DashboardSidebar({
       );
     }
 
+    const prefetchRoute = () => {
+      if (path) router.prefetch(path);
+      if (tabKey !== undefined) preloadDashboardView(tabKey);
+    };
+
+    const isBoardPath = path === "/dashboard/board";
+
     return (
       <Link
         href={path}
+        prefetch={!isBoardPath}
         onClick={() => setMobileOpen(false)}
-        onMouseEnter={() => tabKey !== undefined && preloadDashboardView(tabKey)}
-        onFocus={() => tabKey !== undefined && preloadDashboardView(tabKey)}
+        onMouseEnter={prefetchRoute}
+        onFocus={prefetchRoute}
         className={cn(
           "w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] transition-all duration-150",
           active
-            ? "bg-gray-200/80 text-foreground font-medium"
-            : "text-muted-foreground hover:text-foreground hover:bg-[#ebebf0] active:bg-gray-200"
+            ? "bg-white/[0.12] text-white font-medium"
+            : "text-gray-300 hover:text-white hover:bg-white/[0.08] active:bg-white/[0.12]"
         )}
       >
-        <Icon size={18} strokeWidth={1.25} className="shrink-0 opacity-70" />
+        <Icon size={18} strokeWidth={1.25} className={cn("shrink-0", active ? "opacity-100" : "opacity-70")} />
         <span className="flex-1 truncate">{label}</span>
         {shortcut && (
-          <span className="text-[11px] text-muted-foreground/60 font-medium">
+          <span className="text-[11px] text-gray-500 font-medium">
             {shortcut}
           </span>
         )}
-        {badge !== undefined && badge > 0 && (
-          <span className="text-[11px] font-medium bg-primary text-primary-foreground rounded-full min-w-[20px] h-5 px-1.5 flex items-center justify-center">
+        {badge !== undefined && (typeof badge === "string" ? (
+          <span className="shrink-0 text-[10px] font-semibold text-blue-200 bg-white/10 px-2 py-0.5 rounded-md">
             {badge}
           </span>
-        )}
+        ) : badge > 0 ? (
+          <span className="text-[11px] font-medium bg-white text-gray-900 rounded-full min-w-[20px] h-5 px-1.5 flex items-center justify-center">
+            {badge}
+          </span>
+        ) : null)}
       </Link>
     );
   };
@@ -402,19 +522,28 @@ export function DashboardSidebar({
   const SidebarContent = () => {
     return (
       <div
-        className="flex flex-col h-full bg-[#f4f4f6] group/sidebar"
+        className="flex flex-col h-full bg-[#131525] group/sidebar"
       >
+        {/* Bank Information Connected — shown after onboarding redirect */}
+        {showBankConnected && (
+          <div className="mx-3 mt-2 mb-1 flex items-center gap-2 rounded-lg border border-green-900/50 bg-green-950/30 px-3 py-2">
+            <CheckCircle className="h-4 w-4 shrink-0 text-green-400" />
+            <span className="text-xs font-medium text-green-200">
+              Bank Information Connected
+            </span>
+          </div>
+        )}
         {/* Project Selector */}
         <div className="px-3 pt-2 pb-1">
           {projects.length === 0 ? (
             <div className="w-full flex items-center gap-2.5 px-3 py-2.5">
-              <Skeleton className="h-7 w-7 rounded-lg shrink-0 bg-gray-200/80" />
-              <Skeleton className="h-4 flex-1 bg-gray-200/80" />
+              <Skeleton className="h-7 w-7 rounded-lg shrink-0 bg-white/10" />
+              <Skeleton className="h-4 flex-1 bg-white/10" />
             </div>
           ) : (
             <DropdownMenu open={projectDropdownOpen} onOpenChange={setProjectDropdownOpen}>
               <DropdownMenuTrigger asChild>
-                <button suppressHydrationWarning className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded hover:bg-[#ebebf0] active:bg-gray-200 transition-all duration-150 cursor-pointer group">
+                <button suppressHydrationWarning className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded hover:bg-white/[0.08] active:bg-white/[0.12] transition-all duration-150 cursor-pointer group">
                   {currentProject?.logo_url ? (
                     <Avatar className="h-7 w-7 rounded-lg shrink-0">
                       <AvatarImage
@@ -422,29 +551,29 @@ export function DashboardSidebar({
                         alt={currentProject.name}
                         className="object-contain"
                       />
-                      <AvatarFallback className="rounded-lg bg-gray-200 text-gray-600 text-xs font-semibold">
+                      <AvatarFallback className="rounded-lg bg-white/15 text-gray-300 text-xs font-semibold">
                         {getInitials(currentProject.name)}
                       </AvatarFallback>
                     </Avatar>
                   ) : (
                     <Avatar className="h-7 w-7 rounded-lg shrink-0">
                       <AvatarImage
-                        src="/logo.png"
-                        alt={currentProject?.name || "Kloudboard"}
+                        src="/icon-512x512.png"
+                        alt={currentProject?.name || "kloudboard"}
                         className="object-contain"
                       />
-                      <AvatarFallback className="rounded-lg bg-gray-200 text-gray-600 text-xs font-semibold">
+                      <AvatarFallback className="rounded-lg bg-white/15 text-gray-300 text-xs font-semibold">
                         {currentProject ? getInitials(currentProject.name) : "?"}
                       </AvatarFallback>
                     </Avatar>
                   )}
-                  <span className="flex-1 text-left text-sm font-semibold truncate group-hover:text-gray-900 transition-colors">
+                  <span className="flex-1 text-left text-sm font-semibold truncate text-gray-200 group-hover:text-white transition-colors">
                     {currentProject?.name || "Select Workspace"}
                   </span>
-                  <ChevronDown size={16} className="text-muted-foreground shrink-0 group-hover:text-gray-600 transition-colors" />
+                  <ChevronDown size={16} className="text-gray-500 shrink-0 group-hover:text-gray-400 transition-colors" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" sideOffset={0} className="w-56 p-1.5">
+              <DropdownMenuContent variant="dark" align="start" sideOffset={0} className="w-56">
                 {projects.map((project) => {
                   const isSelected = project.id === currentProjectId;
                   return (
@@ -453,7 +582,7 @@ export function DashboardSidebar({
                       onClick={() => handleProjectChange(project.id)}
                       className={cn(
                         "cursor-pointer justify-between h-9 px-2.5 rounded-md",
-                        isSelected && "bg-accent"
+                        isSelected && "bg-white/[0.08]"
                       )}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -464,18 +593,18 @@ export function DashboardSidebar({
                               alt={project.name}
                               className="object-contain"
                             />
-                            <AvatarFallback className="rounded-md bg-gray-100 text-gray-600 text-[10px] font-semibold">
+                            <AvatarFallback className="rounded-md bg-white/15 text-gray-300 text-[10px] font-semibold">
                               {getInitials(project.name)}
                             </AvatarFallback>
                           </Avatar>
                         ) : (
                           <Avatar className="h-6 w-6 rounded-md shrink-0">
                             <AvatarImage
-                              src="/logo.png"
+                              src="/icon-512x512.png"
                               alt={project.name}
                               className="object-contain"
                             />
-                            <AvatarFallback className="rounded-md bg-gray-100 text-gray-600 text-[10px] font-semibold">
+                            <AvatarFallback className="rounded-md bg-white/15 text-gray-300 text-[10px] font-semibold">
                               {getInitials(project.name)}
                             </AvatarFallback>
                           </Avatar>
@@ -483,19 +612,23 @@ export function DashboardSidebar({
                         <span className="truncate text-sm">{project.name}</span>
                       </div>
                       {isSelected && (
-                        <Check className="h-4 w-4 text-foreground shrink-0" />
+                        <Check className="h-4 w-4 text-gray-200 shrink-0" />
                       )}
                     </DropdownMenuItem>
                   );
                 })}
-                <DropdownMenuSeparator className="my-0.5" />
-                <DropdownMenuItem
-                  onClick={() => handleProjectChange("__new__")}
-                  className="cursor-pointer h-9 px-2.5 rounded-md text-muted-foreground"
-                >
-                  <Plus className="h-4 w-4 mr-2.5" />
-                  <span className="text-sm">New workspace</span>
-                </DropdownMenuItem>
+                {isOwner && (
+                  <>
+                    <DropdownMenuSeparator className="my-0.5" />
+                    <DropdownMenuItem
+                      onClick={() => handleProjectChange("__new__")}
+                      className="cursor-pointer h-9 px-2.5 rounded-md text-muted-foreground"
+                    >
+                      <Plus className="h-4 w-4 mr-2.5" />
+                      <span className="text-sm">New workspace</span>
+                    </DropdownMenuItem>
+                  </>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
@@ -508,29 +641,45 @@ export function DashboardSidebar({
               if ('divider' in item) {
                 return <div key={`divider-${index}`} className="h-3" />;
               }
+              if ('sectionLabel' in item) {
+                return (
+                  <div key={`section-${index}`} className="pt-2 pb-1 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">
+                    {item.sectionLabel}
+                  </div>
+                );
+              }
               if ('action' in item && item.action === 'search') {
                 return (
                   <button
                     key="search"
                     onClick={() => setSearchOpen(true)}
-                    className="w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] transition-all duration-150 text-muted-foreground hover:text-foreground hover:bg-[#ebebf0] active:bg-gray-200"
+                    className="w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] transition-all duration-150 text-gray-300 hover:text-white hover:bg-white/[0.08] active:bg-white/[0.12]"
                   >
                     <Search size={18} strokeWidth={1.25} className="shrink-0 opacity-70" />
                     <span className="flex-1 truncate text-left">{item.label}</span>
                     {item.shortcut && (
-                      <span className="text-[13px] text-muted-foreground transition-opacity duration-200 opacity-0 group-hover/sidebar:opacity-100">
+                      <span className="text-[13px] text-gray-500 transition-opacity duration-200 opacity-0 group-hover/sidebar:opacity-100">
                         {item.shortcut}
                       </span>
                     )}
                   </button>
                 );
               }
-              const inactive = Boolean(isItemInactive && "permissionKey" in item && item.permissionKey != null && !hasAccess(item));
+              const hasPermissionKey = "permissionKey" in item && item.permissionKey != null;
+              const inactive = Boolean(
+                hasPermissionKey &&
+                currentProjectId && !permissionsLoading && !hasAccess(item)
+              );
+              // Show "My Earnings" instead of "Economy" for wallet-only users
+              let navLabel = item.label;
+              if ("permissionKey" in item && item.permissionKey === "page_economy" && !can("page_economy") && can("page_wallet")) {
+                navLabel = "My Earnings";
+              }
               return (
                 <NavItem
                   key={item.path}
                   icon={item.icon}
-                  label={item.label}
+                  label={navLabel}
                   path={item.path!}
                   badge={item.badge}
                   shortcut={item.shortcut}
@@ -543,85 +692,99 @@ export function DashboardSidebar({
         </div>
 
         {/* Footer */}
-        <div className="p-3 space-y-1">
-          {/* Feedback Button */}
-          <Popover open={feedbackOpen} onOpenChange={setFeedbackOpen}>
-            <PopoverTrigger asChild>
-              <button suppressHydrationWarning className="w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] transition-all duration-150 text-muted-foreground hover:text-foreground hover:bg-[#ebebf0] active:bg-gray-200">
-                <MessageCircle size={18} strokeWidth={1.25} className="shrink-0 opacity-70" />
-                <span className="flex-1 truncate text-left">Feedback</span>
-              </button>
-            </PopoverTrigger>
-            <PopoverContent side="top" align="start" className="w-[300px] p-0 rounded-xl shadow-lg border border-gray-200">
-              <FeedbackForm onClose={() => setFeedbackOpen(false)} />
-            </PopoverContent>
-          </Popover>
-
-          {/* User Profile */}
-          {!userEmail ? (
-            <div className="w-full flex items-center gap-2.5 px-2 py-2">
-              <Skeleton className="h-8 w-8 rounded-full" />
-              <div className="flex-1 min-w-0 space-y-1.5">
-                <Skeleton className="h-4 w-24" />
-                <Skeleton className="h-3 w-32" />
-              </div>
+        <div className="px-3 pb-3 space-y-2.5">
+          {/* Affiliate link — card-like row */}
+          <a
+            href="https://kloudboard.firstpromoter.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.04] px-3.5 py-3 transition-colors hover:bg-white/[0.08]"
+          >
+            <div className="min-w-0">
+              <p className="text-[13px] font-medium text-gray-200 truncate">Share kloudboard</p>
+              <p className="text-[11px] text-gray-500 truncate">40% lifetime commission</p>
             </div>
-          ) : (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button suppressHydrationWarning className="w-full flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-[#ebebf0] active:bg-gray-200 transition-colors">
-                  <Avatar className="h-8 w-8">
-                    <AvatarFallback className="text-xs bg-primary text-primary-foreground font-medium">
-                      {userEmail.substring(0, 2).toUpperCase()}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="flex-1 text-left min-w-0">
-                    <p className="text-sm font-medium truncate">
-                      {userEmail.split("@")[0]}
-                    </p>
-                    <p className="text-xs text-muted-foreground truncate">
-                      {userEmail}
-                    </p>
-                  </div>
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" side="top" className="w-56 mb-1">
-                <DropdownMenuLabel className="font-normal">
-                  <div className="flex flex-col space-y-1">
-                    <p className="text-sm font-medium leading-none">Account</p>
-                    <p className="text-xs leading-none text-muted-foreground truncate">
-                      {userEmail}
-                    </p>
-                  </div>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={() => router.push("/dashboard/account")}
-                  className="cursor-pointer"
-                >
-                  <User className="h-4 w-4 mr-2 text-muted-foreground" />
-                  <span>Account Settings</span>
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={handleLogout}
-                  className="cursor-pointer text-destructive focus:text-destructive"
-                >
-                  <LogOut className="h-4 w-4 mr-2" />
-                  <span>Log out</span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
+            <Gift className="h-4 w-4 shrink-0 text-gray-400" />
+          </a>
+
+          {/* Discord link — opens modal */}
+          <button
+            onClick={() => setShowDiscordModal(true)}
+            className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.04] px-3.5 py-3 transition-colors hover:bg-white/[0.08] w-full text-left"
+          >
+            <div className="min-w-0">
+              <p className="text-[13px] font-medium text-gray-200 truncate">Join Discord</p>
+              <p className="text-[11px] text-gray-500 truncate">Connect with founders</p>
+            </div>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" className="shrink-0 text-gray-400">
+              <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.095 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.095 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" />
+            </svg>
+          </button>
+
+          {/* Bottom row: Avatar + Give feedback */}
+          <div className="flex items-center gap-1.5 pt-1.5">
+            {/* Avatar / Account */}
+            {!userEmail ? (
+              <Skeleton className="h-10 w-10 rounded-lg bg-white/10 shrink-0" />
+            ) : (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button suppressHydrationWarning className="h-10 w-10 shrink-0 flex items-center justify-center rounded-lg hover:bg-white/[0.08] active:bg-white/[0.12] transition-colors">
+                    <Avatar className="h-7 w-7">
+                      <AvatarImage src={dbAvatarUrl || userAvatarUrl || undefined} />
+                      <AvatarFallback className="text-[10px] bg-primary text-primary-foreground font-medium">
+                        {getUserInitials(userName || userEmail)}
+                      </AvatarFallback>
+                    </Avatar>
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent variant="dark" align="start" side="top" className="w-56 mb-1">
+                  <DropdownMenuLabel className="font-normal">
+                    <div className="flex flex-col space-y-1">
+                      <p className="text-sm font-medium leading-none text-gray-100">{userName || "Account"}</p>
+                      <p className="text-xs leading-none text-gray-400 truncate">
+                        {userEmail}
+                      </p>
+                    </div>
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={() => router.push("/account")}
+                    className="cursor-pointer"
+                  >
+                    <User className="h-4 w-4 mr-2 text-gray-400" />
+                    <span>Account Settings</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={handleLogout}
+                    className="cursor-pointer text-red-400"
+                  >
+                    <LogOut className="h-4 w-4 mr-2" />
+                    <span>Log out</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+
+            {/* Give feedback — takes remaining space */}
+            <div className="flex-1 min-w-0">
+              <FeedbackWidget sidebarMode="expanded" dark />
+            </div>
+          </div>
         </div>
       </div>
     );
   };
 
+  if (!hasMounted) {
+    return null;
+  }
+
   return (
     <>
-      {/* Mobile Menu Button */}
-      <div className="lg:hidden fixed top-4 left-4 z-50">
+      {/* Global Sidebar Menu Button (for small screens) */}
+      <div className="fixed top-4 left-4 z-50 lg:hidden">
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           <SheetTrigger asChild>
             <Button variant="outline" size="icon">
@@ -631,7 +794,7 @@ export function DashboardSidebar({
           <SheetContent
             side="left"
             forceMount
-            className="p-0 w-[240px] mobile-sidebar-sheet overflow-hidden"
+            className="p-0 w-[272px] mobile-sidebar-sheet overflow-hidden bg-[#131525] border-r-0"
           >
             <VisuallyHidden>
               <SheetTitle>Navigation Menu</SheetTitle>
@@ -641,16 +804,22 @@ export function DashboardSidebar({
         </Sheet>
       </div>
 
-      {/* Desktop Sidebar */}
+      {/* Sidebar (always rendered; no lg breakpoint) */}
       <aside
-        className="hidden lg:flex flex-col h-full shrink-0"
-        style={{ width: `${SIDEBAR_WIDTH}px` }}
+        className={cn(
+          "flex flex-col h-full shrink-0 transition-all duration-300 ease-in-out",
+          collapsed && "w-0 overflow-hidden opacity-0"
+        )}
+        style={collapsed ? undefined : { width: `${SIDEBAR_WIDTH}px` }}
       >
         <SidebarContent />
       </aside>
 
       {/* Global Search Modal */}
       <GlobalSearchModal open={searchOpen} onOpenChange={setSearchOpen} currentProjectId={currentProjectId} />
+
+      {/* Discord Modal */}
+      <DiscordModal open={showDiscordModal} onClose={() => setShowDiscordModal(false)} />
     </>
   );
 }

@@ -1,7 +1,12 @@
+/** Pro plan: each seat adds this much to the shared pool */
+export const STORAGE_PER_SEAT = 50 * 1024 * 1024 * 1024; // 50 GB
+
+/** Free plan: flat pool (not per-seat) */
+export const STORAGE_FREE_BASE = 10 * 1024 * 1024 * 1024; // 10 GB
+
 export const STORAGE_PER_ROLE = {
-  owner: 10 * 1024 * 1024 * 1024,
-  admin: 10 * 1024 * 1024 * 1024,
-  freelancer: 4 * 1024 * 1024 * 1024,
+  owner: 50 * 1024 * 1024 * 1024,
+  member: 50 * 1024 * 1024 * 1024,
   guest: 0,
 } as const;
 
@@ -15,8 +20,7 @@ export interface StorageQuota {
   isBlocked: boolean;
   breakdown: {
     fromOwner: number;
-    fromAdmins: number;
-    fromFreelancers: number;
+    fromMembers: number;
     fromExtraPacks: number;
   };
   extraPacks: number;
@@ -24,8 +28,7 @@ export interface StorageQuota {
 
 export interface TeamCounts {
   owners: number;
-  admins: number;
-  freelancers: number;
+  members: number;
   guests: number;
 }
 
@@ -35,11 +38,10 @@ export function calculateStorageQuota(
   usedBytes: number = 0
 ): StorageQuota {
   const fromOwner = teamCounts.owners * STORAGE_PER_ROLE.owner;
-  const fromAdmins = teamCounts.admins * STORAGE_PER_ROLE.admin;
-  const fromFreelancers = teamCounts.freelancers * STORAGE_PER_ROLE.freelancer;
+  const fromMembers = teamCounts.members * STORAGE_PER_ROLE.member;
   const fromExtraPacks = extraStoragePacks * EXTRA_STORAGE_PACK;
 
-  const limit = fromOwner + fromAdmins + fromFreelancers + fromExtraPacks;
+  const limit = fromOwner + fromMembers + fromExtraPacks;
   const remaining = Math.max(0, limit - usedBytes);
   const percentUsed = limit > 0 ? Math.min(100, (usedBytes / limit) * 100) : 0;
 
@@ -51,8 +53,7 @@ export function calculateStorageQuota(
     isBlocked: usedBytes >= limit,
     breakdown: {
       fromOwner,
-      fromAdmins,
-      fromFreelancers,
+      fromMembers,
       fromExtraPacks,
     },
     extraPacks: extraStoragePacks,

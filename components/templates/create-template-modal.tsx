@@ -3,14 +3,21 @@
 import { useState, useEffect } from "react";
 
 import { apiFetch } from "@/lib/api-client";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Plus, Trash2, GripVertical } from "lucide-react";
+import { Loader2, Plus, X, ChevronDown, CheckSquare } from "lucide-react";
 import { KanbanStage } from "@/lib/types/video.types";
 
 interface CreateTemplateModalProps {
@@ -39,8 +46,9 @@ export function CreateTemplateModal({
   const [description, setDescription] = useState("");
   const [checklistItems, setChecklistItems] = useState<ChecklistItemForm[]>([]);
   const [stages, setStages] = useState<KanbanStage[]>([]);
-  const [currentStage, setCurrentStage] = useState<string>("");
+  const [expandedStages, setExpandedStages] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
+  const [loadingStages, setLoadingStages] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -66,12 +74,19 @@ export function CreateTemplateModal({
   }, [open, template]);
 
   useEffect(() => {
-    if (stages.length > 0 && !currentStage) {
-      setCurrentStage(stages[0].name);
+    if (stages.length > 0 && expandedStages.size === 0) {
+      // Auto-expand stages that have items, or the first stage
+      const stagesWithItems = new Set(
+        checklistItems.map((item) => item.stage_name)
+      );
+      setExpandedStages(
+        stagesWithItems.size > 0 ? stagesWithItems : new Set([stages[0].name])
+      );
     }
-  }, [stages, currentStage]);
+  }, [stages]);
 
   const fetchStages = async () => {
+    setLoadingStages(true);
     try {
       const { createClient } = await import("@/lib/supabase/client");
       const { getAccessToken } = await import("@/lib/utils/token");
@@ -103,25 +118,49 @@ export function CreateTemplateModal({
 
       if (response.ok) {
         const data = await response.json();
-        setStages(data.stages || []);
+        const rawStages: KanbanStage[] = data.stages || [];
+        // Deduplicate stages by name to avoid showing duplicated columns
+        const seen = new Set<string>();
+        const uniqueStages = rawStages.filter((stage) => {
+          if (!stage?.name) return false;
+          if (seen.has(stage.name)) return false;
+          seen.add(stage.name);
+          return true;
+        });
+        setStages(uniqueStages);
       } else {
         console.error("Error fetching stages:", response.status, response.statusText);
       }
     } catch (error) {
       console.error("Error fetching stages:", error);
+    } finally {
+      setLoadingStages(false);
     }
   };
 
-  const addChecklistItem = () => {
+  const addChecklistItem = (stageName: string) => {
     setChecklistItems([
       ...checklistItems,
       {
         title: "",
         description: "",
-        stage_name: currentStage || stages[0]?.name || "",
+        stage_name: stageName,
         is_required: false,
       },
     ]);
+    setExpandedStages((prev) => new Set([...prev, stageName]));
+  };
+
+  const toggleStage = (stageName: string) => {
+    setExpandedStages((prev) => {
+      const next = new Set(prev);
+      if (next.has(stageName)) {
+        next.delete(stageName);
+      } else {
+        next.add(stageName);
+      }
+      return next;
+    });
   };
 
   const updateChecklistItem = (index: number, field: keyof ChecklistItemForm, value: any) => {
@@ -169,7 +208,8 @@ export function CreateTemplateModal({
         ? `/api/projects/${projectId}/templates/${template.id}`
         : `/api/projects/${projectId}/templates`;
 
-      const method = template ? "PUT" : "POST";
+      // Use PATCH for updates to match the API route implementation
+      const method = template ? "PATCH" : "POST";
 
       const headers: HeadersInit = {
         "Content-Type": "application/json",
@@ -177,15 +217,6 @@ export function CreateTemplateModal({
       if (token) {
         headers.Authorization = `Bearer ${token}`;
       }
-
-      console.log('[Create Template Modal] Submitting:', {
-        url,
-        method,
-        projectId,
-        hasToken: !!token,
-        templateName: name.trim(),
-        checklistItemsCount: checklistItems.filter((item) => item.title.trim()).length
-      });
 
       const response = await fetch(url, {
         method,
@@ -205,20 +236,7 @@ export function CreateTemplateModal({
         }),
       });
 
-      console.log('[Create Template Modal] Response:', {
-        status: response.status,
-        statusText: response.statusText,
-        ok: response.ok,
-        url: response.url
-      });
-
       if (!response.ok) {
-        const errorText = await response.text();
-        console.error('[Create Template Modal] Error response:', {
-          status: response.status,
-          statusText: response.statusText,
-          errorText
-        });
         throw new Error(`Failed to ${template ? "update" : "create"} template: ${response.status} ${response.statusText}`);
       }
 
@@ -246,163 +264,164 @@ export function CreateTemplateModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[800px] max-h-[90vh] overflow-y-auto bg-white !rounded-[5px]">
+      <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle className="text-[#1F2937] text-xl font-bold">
+          <DialogTitle>
             {template ? "Edit Template" : "Create Template"}
           </DialogTitle>
+          <DialogDescription>
+            {template
+              ? "Update your template details and checklist items."
+              : "Set up a reusable template with tasks for each stage."}
+          </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Name */}
           <div className="space-y-2">
-            <Label htmlFor="name" className="text-[#1F2937] font-semibold">
-              Template Name <span className="text-red-500">*</span>
-            </Label>
+            <Label htmlFor="template-name">Name</Label>
             <Input
-              id="name"
-              placeholder="e.g., YouTube Tutorial, Product Review"
+              id="template-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
+              placeholder="e.g., YouTube Tutorial"
               disabled={loading}
-              className="rounded-[5px] border-[#e2e5e9] placeholder:text-[#9CA3AF] placeholder:italic shadow-none"
+              autoFocus
             />
           </div>
 
+          {/* Description */}
           <div className="space-y-2">
-            <Label htmlFor="description" className="text-[#1F2937] font-semibold">Description</Label>
+            <Label htmlFor="template-description">Description</Label>
             <Textarea
-              id="description"
-              placeholder="Describe what this template is for..."
+              id="template-description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
+              placeholder="Describe what this template is for..."
               disabled={loading}
-              rows={2}
-              className="border-[#CBD5E1] placeholder:text-[#9CA3AF] placeholder:italic shadow-none"
+              className="resize-none"
             />
           </div>
 
-          <div className="space-y-3 pt-4 border-t border-[#E5E7EB]">
-            <Label className="text-base font-semibold text-[#1F2937]">Checklist Items by Stage</Label>
+          <Separator />
 
-            <div className="flex gap-2 overflow-x-auto pb-2">
-              {stages.map((stage) => (
-                <Button
-                  key={stage.id}
-                  type="button"
-                  variant={currentStage === stage.name ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setCurrentStage(stage.name)}
-                  disabled={loading}
-                  className="shrink-0 !rounded-[5px]"
-                >
-                  <div
-                    className="w-2 h-2 rounded-full mr-2"
-                    style={{ backgroundColor: stage.color }}
-                  />
-                  {stage.name}
-                  <span className="ml-2 text-xs opacity-70">
-                    ({checklistItems.filter(item => item.stage_name === stage.name).length})
-                  </span>
-                </Button>
-              ))}
-            </div>
-
-            <div className="flex items-center justify-between">
-              <p className="text-sm text-[#374151]">
-                Add tasks for <strong className="font-semibold text-[#1F2937]">{currentStage}</strong> stage
+          {/* Checklist items by column */}
+          <div className="space-y-3">
+            <div>
+              <Label>Checklist Items</Label>
+              <p className="text-sm text-muted-foreground mt-1">
+                Add tasks to each column of your board.
               </p>
-              <Button
-                type="button"
-                onClick={addChecklistItem}
-                size="sm"
-                variant="outline"
-                disabled={loading}
-                className="bg-white border-[#e2e5e9] text-[#1E293B] rounded-[5px] hover:bg-gray-50 hover:border-[#94A3B8]"
-              >
-                <Plus className="h-4 w-4 mr-2" />
-                Add Item
-              </Button>
             </div>
 
-            <div className="space-y-3 max-h-[300px] overflow-y-auto">
-              {checklistItems
-                .map((item, index) => ({ item, originalIndex: index }))
-                .filter(({ item }) => item.stage_name === currentStage)
-                .map(({ item, originalIndex }) => (
-                  <div key={originalIndex} className="p-3 border border-[#e2e5e9] rounded-[5px] space-y-2 bg-white">
-                    <div className="flex items-start gap-2">
-                      <GripVertical className="h-5 w-5 text-[#6B7280] mt-2 cursor-move" />
-                      <div className="flex-1 space-y-2">
-                        <Input
-                          placeholder="Task title *"
-                          value={item.title}
-                          onChange={(e) => updateChecklistItem(originalIndex, "title", e.target.value)}
-                          disabled={loading}
-                          className="rounded-[5px] border-[#e2e5e9] placeholder:text-[#9CA3AF] shadow-none"
-                        />
-                        <Input
-                          placeholder="Description (optional)"
-                          value={item.description}
-                          onChange={(e) => updateChecklistItem(originalIndex, "description", e.target.value)}
-                          disabled={loading}
-                          className="rounded-[5px] border-[#e2e5e9] placeholder:text-[#9CA3AF] shadow-none"
-                        />
-                        <div className="flex gap-2">
-                          <label className="flex items-center gap-2 text-sm text-[#374151]">
-                            <input
-                              type="checkbox"
-                              checked={item.is_required}
-                              onChange={(e) =>
-                                updateChecklistItem(originalIndex, "is_required", e.target.checked)
-                              }
-                              disabled={loading}
-                              className="rounded-[5px] border-[#e2e5e9]"
-                            />
-                            Required
-                          </label>
-                        </div>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => removeChecklistItem(originalIndex)}
-                        disabled={loading}
-                        className="mt-2 hover:bg-red-50 !rounded-[5px]"
-                      >
-                        <Trash2 className="h-4 w-4 text-[#EF4444]" />
-                      </Button>
-                    </div>
+            {loadingStages ? (
+              <div className="rounded-lg border border-[#E4E7EB] overflow-hidden divide-y divide-[#E4E7EB]">
+                {[1, 2, 3, 4, 5].map((i) => (
+                  <div key={i} className="flex items-center gap-2.5 px-3.5 py-2.5">
+                    <div className="h-4 w-24 rounded bg-gray-200/60 animate-pulse" />
+                    <div className="flex-1" />
+                    <div className="h-3.5 w-3.5 rounded bg-gray-200/60 animate-pulse" />
                   </div>
                 ))}
+              </div>
+            ) : stages.length > 0 ? (
+              <div className="rounded-lg border border-[#E4E7EB] overflow-hidden divide-y divide-[#E4E7EB]">
+                {stages.map((stage) => {
+                  const stageItems = checklistItems
+                    .map((item, index) => ({ item, originalIndex: index }))
+                    .filter(({ item }) => item.stage_name === stage.name);
+                  const isExpanded = expandedStages.has(stage.name);
 
-              {checklistItems.filter(item => item.stage_name === currentStage).length === 0 && (
-                <div className="text-center py-8 text-muted-foreground text-sm">
-                  No checklist items for this stage yet. Click "Add Item" to create tasks.
-                </div>
-              )}
-            </div>
+                  return (
+                    <div key={stage.id}>
+                      {/* Stage header */}
+                      <button
+                        type="button"
+                        onClick={() => toggleStage(stage.name)}
+                        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 hover:bg-gray-50 transition-colors"
+                      >
+                        <span className="text-sm font-medium text-gray-900 flex-1 text-left truncate">
+                          {stage.name}
+                        </span>
+                        {stageItems.length > 0 && (
+                          <span className="text-xs text-gray-400 tabular-nums">
+                            {stageItems.length}
+                          </span>
+                        )}
+                        <ChevronDown
+                          className={`h-3.5 w-3.5 text-gray-400 transition-transform ${
+                            isExpanded ? "" : "-rotate-90"
+                          }`}
+                        />
+                      </button>
+
+                      {/* Expanded content */}
+                      {isExpanded && (
+                        <div className="px-3.5 pb-3 space-y-1.5">
+                          {stageItems.length === 0 ? (
+                            <p className="text-xs text-gray-400 py-2 text-center">
+                              No tasks for this stage yet.
+                            </p>
+                          ) : (
+                            stageItems.map(({ item, originalIndex }) => (
+                              <div key={originalIndex} className="flex items-center gap-2 group/item">
+                                <CheckSquare className="h-3.5 w-3.5 text-gray-300 shrink-0" />
+                                <Input
+                                  placeholder="Task name"
+                                  value={item.title}
+                                  onChange={(e) =>
+                                    updateChecklistItem(originalIndex, "title", e.target.value)
+                                  }
+                                  disabled={loading}
+                                  className="h-8 text-sm border-transparent bg-transparent hover:bg-white hover:border-[#E4E7EB] focus:bg-white focus:border-[#E4E7EB] shadow-none px-2"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => removeChecklistItem(originalIndex)}
+                                  disabled={loading}
+                                  className="p-1 rounded text-gray-300 hover:text-red-500 opacity-0 group-hover/item:opacity-100 transition-all shrink-0"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            ))
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => addChecklistItem(stage.name)}
+                            disabled={loading}
+                            className="flex items-center gap-2 text-xs text-gray-400 hover:text-gray-600 py-1 pl-[22px] transition-colors"
+                          >
+                            <Plus className="h-3 w-3" />
+                            Add task
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
 
-          <div className="flex justify-end gap-2 pt-4 border-t border-[#E5E7EB]">
+          <DialogFooter>
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               onClick={() => onOpenChange(false)}
               disabled={loading}
-              className="h-[36px] px-4 bg-white border-[#e2e5e9] text-[#1E293B] font-medium !rounded-[5px] hover:bg-gray-50 hover:border-[#94A3B8]"
             >
               Cancel
             </Button>
             <Button
               type="submit"
-              disabled={loading}
-              className="h-[36px] px-4 bg-[#2463eb] text-white hover:bg-[#3B82F6] active:bg-[#1D4ED8] active:scale-[0.98] disabled:bg-[#E5E7EB] disabled:text-[#6B7280] !rounded-[5px]"
+              variant="dark"
+              disabled={loading || !name.trim()}
             >
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {template ? "Update Template" : "Create Template"}
+              {template ? "Save Changes" : "Create Template"}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

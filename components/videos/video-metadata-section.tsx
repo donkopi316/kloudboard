@@ -6,8 +6,8 @@ import { apiFetch } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { AvatarImage } from "@/components/ui/avatar-image";
+import { Avatar, AvatarFallback, AvatarImage as RadixAvatarImage } from "@/components/ui/avatar";
+import { AvatarImage as UserAvatarImage } from "@/components/ui/avatar-image";
 import {
   Tooltip,
   TooltipContent,
@@ -17,59 +17,138 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { useToast } from "@/hooks/use-toast";
-import { Tag, User, Calendar, Plus, X, Check, CheckCircle2, Loader2 } from "lucide-react";
+import { Tag, User, Calendar, Plus, X, Check, CheckCircle2, Loader2, Mail, Palette } from "lucide-react";
 import { VideoLabel, VideoAssignee } from "@/lib/types/video.types";
-import { createClient } from "@/lib/supabase/client";
+
+const LABEL_COLOR_PRESETS = [
+  "#ef4444",
+  "#f97316",
+  "#eab308",
+  "#22c55e",
+  "#3b82f6",
+  "#8b5cf6",
+  "#ec4899",
+  "#6b7280",
+] as const;
+
+function normalizeLabelHex(raw: string | undefined): string {
+  const t = (raw ?? "").trim();
+  if (/^#[0-9A-Fa-f]{6}$/.test(t)) return t.toLowerCase();
+  if (/^#[0-9A-Fa-f]{3}$/.test(t)) {
+    const r = t[1]!;
+    const g = t[2]!;
+    const b = t[3]!;
+    return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
+  }
+  return "#6b7280";
+}
 
 interface VideoMetadataSectionProps {
   projectId: string;
   videoId: string;
+  /** Video title for "task assigned" notification. */
+  videoTitle?: string;
   dueDate?: string;
   /** Current video status (e.g. "todo") so new checklist items appear in the current stage. */
   currentStatus?: string;
   onUpdate: () => void;
+  /**
+   * Lightweight callback for checklist header creation.
+   * Receives the server-returned item so the parent can optimistically update
+   * without a full board refresh or video re-fetch.
+   */
+  onChecklistCreated?: (item: any) => void;
+  /** Permission check; when not provided, all sections are shown. */
+  can?: (permission: string) => boolean;
+  /** Optional pre-fetched data to avoid duplicate requests on first load. */
+  initialAssignedLabels?: any[] | null;
+  initialAssignees?: VideoAssignee[] | null;
+  initialTeamMembers?: any[] | null;
 }
 
 export function VideoMetadataSection({
   projectId,
   videoId,
+  videoTitle,
   dueDate,
   currentStatus,
   onUpdate,
+  onChecklistCreated,
+  can = () => true,
+  initialAssignedLabels,
+  initialAssignees,
+  initialTeamMembers,
 }: VideoMetadataSectionProps) {
   const [labels, setLabels] = useState<VideoLabel[] | null>(null);
-  const [assignedLabels, setAssignedLabels] = useState<any[] | null>(null);
-  const [assignees, setAssignees] = useState<VideoAssignee[] | null>(null);
-  const [teamMembers, setTeamMembers] = useState<any[] | null>(null);
+  const [isLabelsPopoverOpen, setIsLabelsPopoverOpen] = useState(false);
+  const [assignedLabels, setAssignedLabels] = useState<any[] | null>(initialAssignedLabels ?? null);
+  const [assignees, setAssignees] = useState<VideoAssignee[] | null>(initialAssignees ?? null);
+  const [teamMembers, setTeamMembers] = useState<any[] | null>(initialTeamMembers ?? null);
   const [newLabelName, setNewLabelName] = useState("");
-  const newLabelColor = "#3b82f6";
+  const [newLabelColor, setNewLabelColor] = useState("#3b82f6");
   const [isCreatingLabel, setIsCreatingLabel] = useState(false);
   const [pendingLabelId, setPendingLabelId] = useState<string | null>(null);
+  const [colorEditOpenFor, setColorEditOpenFor] = useState<string | null>(null);
+  const [colorEditDraft, setColorEditDraft] = useState("#6b7280");
+  const [updatingLabelId, setUpdatingLabelId] = useState<string | null>(null);
   const [checklistTitle, setChecklistTitle] = useState("Checklist");
   const [isChecklistPopoverOpen, setIsChecklistPopoverOpen] = useState(false);
   const [isCreatingChecklist, setIsCreatingChecklist] = useState(false);
   const [isUpdatingDueDate, setIsUpdatingDueDate] = useState(false);
+  const [memberActionUserId, setMemberActionUserId] = useState<string | null>(null);
   const { toast } = useToast();
 
-  const isLoading = labels === null || assignedLabels === null || assignees === null || teamMembers === null;
+  // Labels list is only needed inside the Labels popover; don't block the modal on it.
+  const isLoading = assignedLabels === null || assignees === null || teamMembers === null;
 
   useEffect(() => {
     fetchAllData();
   }, [projectId, videoId]);
 
-  const fetchAllData = async () => {
-    setLabels(null);
-    setAssignedLabels(null);
-    setAssignees(null);
-    setTeamMembers(null);
+  useEffect(() => {
+    if (initialAssignedLabels) {
+      setAssignedLabels(initialAssignedLabels);
+    }
+  }, [initialAssignedLabels]);
 
-    await Promise.all([
-      fetchLabels(),
-      fetchAssignedLabels(),
-      fetchAssignees(),
-      fetchTeamMembers(),
-    ]);
+  useEffect(() => {
+    if (initialAssignees) {
+      setAssignees(initialAssignees);
+    }
+  }, [initialAssignees]);
+
+  useEffect(() => {
+    if (initialTeamMembers) {
+      setTeamMembers(initialTeamMembers);
+    }
+  }, [initialTeamMembers]);
+
+  const fetchAllData = async () => {
+    const tasks: Promise<void>[] = [];
+
+    if (isLabelsPopoverOpen && labels === null) tasks.push(fetchLabels());
+    if (!initialAssignedLabels) {
+      tasks.push(fetchAssignedLabels());
+    }
+    if (!initialAssignees) {
+      tasks.push(fetchAssignees());
+    }
+    if (!initialTeamMembers) {
+      tasks.push(fetchTeamMembers());
+    }
+
+    if (tasks.length > 0) {
+      await Promise.all(tasks);
+    }
   };
+
+  useEffect(() => {
+    // Lazy-load labels when opening the Labels popover.
+    if (!isLabelsPopoverOpen) return;
+    if (labels !== null) return;
+    void fetchLabels();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLabelsPopoverOpen]);
 
   const fetchLabels = async () => {
     try {
@@ -138,12 +217,14 @@ export function VideoMetadataSection({
       return;
     }
 
+    const color = normalizeLabelHex(newLabelColor);
+
     setIsCreatingLabel(true);
     try {
       const response = await apiFetch(`/api/projects/${projectId}/labels`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, color: newLabelColor }),
+        body: JSON.stringify({ name, color }),
         credentials: "include",
       });
 
@@ -174,6 +255,45 @@ export function VideoMetadataSection({
       });
     } finally {
       setIsCreatingLabel(false);
+    }
+  };
+
+  const handleSaveLabelColor = async (labelId: string) => {
+    const color = normalizeLabelHex(colorEditDraft);
+    if (updatingLabelId === labelId) return;
+    setUpdatingLabelId(labelId);
+    try {
+      const response = await apiFetch(`/api/projects/${projectId}/labels/${labelId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ color }),
+        credentials: "include",
+      });
+      if (response.ok) {
+        setColorEditOpenFor(null);
+        await fetchLabels();
+        onUpdate();
+        toast({ title: "Label color updated" });
+      } else {
+        const text = await response.text();
+        let description = "Could not update label.";
+        try {
+          const json = JSON.parse(text);
+          if (json.message) description = json.message;
+          else if (json.error) description = json.error;
+        } catch {
+          if (text) description = text;
+        }
+        toast({ title: "Could not update label", description, variant: "destructive" });
+      }
+    } catch (error) {
+      toast({
+        title: "Could not update label",
+        description: error instanceof Error ? error.message : "Network or server error.",
+        variant: "destructive",
+      });
+    } finally {
+      setUpdatingLabelId(null);
     }
   };
 
@@ -227,16 +347,32 @@ export function VideoMetadataSection({
   };
 
   const handleAddAssignee = async (userId: string) => {
+    setMemberActionUserId(userId);
+    const previousAssignees = Array.isArray(assignees) ? assignees : [];
+    const member = (Array.isArray(teamMembers) ? teamMembers : []).find((m) => m.user_id === userId);
+    const optimisticAssignee: VideoAssignee = {
+      id: `optimistic-${userId}`,
+      video_id: videoId,
+      user_id: userId,
+      assigned_at: new Date().toISOString(),
+      user: member
+        ? {
+          id: member.user_id,
+          email: member.email || "",
+          full_name: member.full_name || undefined,
+          avatar_url: member.avatar_url || undefined,
+        }
+        : undefined,
+    };
+    setAssignees((prev) => {
+      const safe = Array.isArray(prev) ? prev : [];
+      if (safe.some((a) => a.user_id === userId)) return safe;
+      return [...safe, optimisticAssignee];
+    });
     try {
-      const headers: HeadersInit = { "Content-Type": "application/json" };
-      const supabase = createClient();
-      if (supabase) {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
-      }
       const response = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/assignees`, {
         method: "POST",
-        headers,
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId }),
         credentials: "include",
       });
@@ -268,17 +404,49 @@ export function VideoMetadataSection({
         return;
       }
       if (response.status === 409) {
+        setAssignees(previousAssignees);
         toast({
           title: "Already assigned",
-          description: data.error ?? "User is already assigned to this item.",
+          description: data.error ?? "User is already assigned to this card.",
           variant: "destructive"
         });
         return;
       }
       if (response.ok) {
-        fetchAssignees();
+        const inserted = data?.assignee;
+        if (inserted?.id) {
+          setAssignees((prev) =>
+            Array.isArray(prev)
+              ? prev.map((a) => (a.user_id === userId ? { ...a, id: inserted.id, assigned_at: inserted.assigned_at ?? a.assigned_at } : a))
+              : prev,
+          );
+        }
+        // Avoid a second assignees API request; optimistic state is already visible.
         onUpdate();
+        // Create in-app notification for the assigned user (same DB as Inbox)
+        const title = (videoTitle && String(videoTitle).trim()) || "video";
+        void fetch("/api/notifications/create", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            user_id: userId,
+            type: "task_assigned",
+            title: "Task assigned to you",
+            message: `You were assigned to "${title}"`,
+            link: `/board?video=${videoId}`,
+          }),
+        })
+          .then(async (notifRes) => {
+            if (!notifRes.ok) {
+              console.warn("[VideoMetadataSection] create notification:", await notifRes.text());
+            }
+          })
+          .catch((e) => {
+            console.warn("[VideoMetadataSection] create notification:", e);
+          });
       } else {
+        setAssignees(previousAssignees);
         const errorMsg = data.error || "Error";
         const detailsMsg = data.details || data.hint || "Could not add member.";
         const fullMsg = `${errorMsg}: ${detailsMsg}`;
@@ -300,29 +468,29 @@ export function VideoMetadataSection({
         });
       }
     } catch (error) {
+      setAssignees(previousAssignees);
       toast({
         title: "Error",
         description: "Could not add member. Try again.",
         variant: "destructive"
       });
+    } finally {
+      setMemberActionUserId(null);
     }
   };
 
   const handleRemoveAssignee = async (userId: string) => {
+    setMemberActionUserId(userId);
+    const previousAssignees = Array.isArray(assignees) ? assignees : [];
+    setAssignees((prev) => (Array.isArray(prev) ? prev.filter((a) => a.user_id !== userId) : prev));
     try {
-      const headers: HeadersInit = {};
-      const supabase = createClient();
-      if (supabase) {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
-      }
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/projects/${projectId}/videos/${videoId}/assignees?userId=${userId}`,
-        { method: "DELETE", headers, credentials: "include" }
+        { method: "DELETE", credentials: "include" }
       );
 
       if (response.status === 204) {
-        fetchAssignees();
+        // No refetch needed; UI already updated optimistically.
         onUpdate();
         return;
       }
@@ -346,6 +514,7 @@ export function VideoMetadataSection({
         data.migrationRequired ||
         /video_assignees.*(does not exist|not found|was not found)|relation.*video_assignees|database migration/i.test(details + " " + errorMsg);
       if (isTableMissing) {
+        setAssignees(previousAssignees);
         toast({
           title: "Feature not available",
           description: "Assignees feature requires database migration. Run supabase-migrations/apply-assignees.sql in Supabase SQL Editor.",
@@ -354,9 +523,10 @@ export function VideoMetadataSection({
         return;
       }
       if (response.ok) {
-        fetchAssignees();
+        // No refetch needed; UI already updated optimistically.
         onUpdate();
       } else {
+        setAssignees(previousAssignees);
         const msg = data.details ?? data.error ?? "Could not remove member.";
         toast({
           title: data.error ?? "Error",
@@ -365,11 +535,14 @@ export function VideoMetadataSection({
         });
       }
     } catch (error) {
+      setAssignees(previousAssignees);
       toast({
         title: "Error",
         description: "Could not remove member. Try again.",
         variant: "destructive"
       });
+    } finally {
+      setMemberActionUserId(null);
     }
   };
 
@@ -420,9 +593,15 @@ export function VideoMetadataSection({
       });
 
       if (response.ok) {
+        const data = await response.json().catch(() => null);
+        const createdItem = data?.item || data?.checklist_item;
         setChecklistTitle("Checklist");
         setIsChecklistPopoverOpen(false);
-        onUpdate();
+        if (onChecklistCreated && createdItem) {
+          onChecklistCreated(createdItem);
+        } else {
+          onUpdate();
+        }
         toast({ title: "Checklist created" });
       } else {
         toast({ title: "Failed to create checklist", variant: "destructive" });
@@ -434,36 +613,12 @@ export function VideoMetadataSection({
     }
   };
 
-  if (isLoading) {
-    return (
-      <div className="mb-4 space-y-3">
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="h-8 w-20 rounded-md bg-gray-300 animate-pulse" />
-          <div className="h-8 w-20 rounded-md bg-gray-300 animate-pulse" />
-          <div className="h-8 w-24 rounded-md bg-gray-300 animate-pulse" />
-          <div className="h-8 w-24 rounded-md bg-gray-300 animate-pulse" />
-        </div>
-
-        <div className="flex gap-2">
-          <div className="h-7 w-32 rounded-full bg-gray-200 animate-pulse" />
-          <div className="h-7 w-24 rounded-full bg-gray-200 animate-pulse" />
-        </div>
-
-        <div className="flex gap-2">
-          <div className="h-6 w-16 rounded-md bg-gray-200 animate-pulse" />
-          <div className="h-6 w-20 rounded-md bg-gray-200 animate-pulse" />
-          <div className="h-6 w-14 rounded-md bg-gray-200 animate-pulse" />
-        </div>
-      </div>
-    );
-  }
-
   return (
     <>
       { }
       <div className="flex items-center gap-2 flex-wrap mb-4">
         { }
-        <Popover>
+        <Popover open={isLabelsPopoverOpen} onOpenChange={setIsLabelsPopoverOpen}>
           <PopoverTrigger asChild>
             <Button
               variant="outline"
@@ -474,42 +629,151 @@ export function VideoMetadataSection({
               Labels
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-64 p-0 rounded-xl border border-[#E4E7EB] shadow-lg overflow-hidden bg-white" align="start">
+          <PopoverContent className="w-72 p-0 rounded-xl border border-[#E4E7EB] shadow-lg overflow-hidden bg-white" align="start">
             <div className="p-2 space-y-0.5 max-h-52 overflow-y-auto">
-              {labels.map((label) => {
+              {labels ? (
+                labels.map((label) => {
                 const isAssigned = (Array.isArray(assignedLabels) ? assignedLabels : []).some((al: { id?: string; label_id?: string }) => (al.id ?? al.label_id) === label.id);
                 const isPending = pendingLabelId === label.id;
+                const rowBusy = isPending || updatingLabelId === label.id;
                 return (
-                  <button
+                  <div
                     key={label.id}
-                    className={`group/label w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors ${isAssigned ? 'bg-blue-50 hover:bg-red-50' : 'hover:bg-gray-50'}`}
-                    style={{ pointerEvents: isPending ? "none" : undefined, opacity: isPending ? 0.6 : 1 }}
-                    onClick={() => !isPending && (isAssigned ? handleRemoveLabel(label.id) : handleAddLabel(label.id))}
+                    className={`group/label flex items-center gap-0.5 rounded-lg transition-colors ${isAssigned ? "bg-blue-50" : ""}`}
                   >
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: label.color }}
-                    />
-                    <span className="text-[13px] font-medium text-gray-700 flex-1 truncate">{label.name}</span>
-                    {isPending && <Loader2 className="h-3 w-3 animate-spin text-gray-400" />}
-                    {isAssigned && !isPending && (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-blue-500 shrink-0 group-hover/label:hidden" />
-                        <X className="h-3.5 w-3.5 text-red-400 shrink-0 hidden group-hover/label:block" />
-                      </>
-                    )}
-                  </button>
+                    <button
+                      type="button"
+                      className={`group/labelrow flex flex-1 min-w-0 items-center gap-2.5 px-2 py-2 rounded-lg text-left transition-colors ${isAssigned ? "hover:bg-red-50/80" : "hover:bg-gray-50"}`}
+                      style={{ pointerEvents: rowBusy ? "none" : undefined, opacity: rowBusy ? 0.6 : 1 }}
+                      onClick={() =>
+                        !rowBusy && (isAssigned ? handleRemoveLabel(label.id) : handleAddLabel(label.id))
+                      }
+                    >
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: label.color }}
+                      />
+                      <span className="text-[13px] font-medium text-gray-700 flex-1 truncate">{label.name}</span>
+                      {isPending && <Loader2 className="h-3 w-3 animate-spin text-gray-400 shrink-0" />}
+                      {isAssigned && !isPending && (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-blue-500 shrink-0 group-hover/labelrow:hidden" />
+                          <X className="h-3.5 w-3.5 text-red-400 shrink-0 hidden group-hover/labelrow:block" />
+                        </>
+                      )}
+                    </button>
+                    <Popover
+                      open={colorEditOpenFor === label.id}
+                      onOpenChange={(open) => {
+                        if (open) {
+                          setColorEditOpenFor(label.id);
+                          setColorEditDraft(normalizeLabelHex(label.color));
+                        } else {
+                          setColorEditOpenFor((prev) => (prev === label.id ? null : prev));
+                        }
+                      }}
+                    >
+                      <PopoverTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 shrink-0 text-gray-400 hover:text-gray-700 rounded-lg"
+                          disabled={rowBusy}
+                          aria-label={`Change color for ${label.name}`}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <Palette className="h-3.5 w-3.5" />
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent
+                        className="w-auto p-3 rounded-xl border border-[#E4E7EB] shadow-lg z-230"
+                        align="end"
+                        side="left"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="space-y-2">
+                          <p className="text-xs font-medium text-gray-600">Label color</p>
+                          <div className="flex flex-wrap gap-1">
+                            {LABEL_COLOR_PRESETS.map((c) => (
+                              <button
+                                key={c}
+                                type="button"
+                                className={`h-6 w-6 rounded-full border-2 shrink-0 ${normalizeLabelHex(colorEditDraft) === c ? "border-gray-900" : "border-transparent"}`}
+                                style={{ backgroundColor: c }}
+                                onClick={() => setColorEditDraft(c)}
+                                aria-label={`Preset ${c}`}
+                              />
+                            ))}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="color"
+                              value={normalizeLabelHex(colorEditDraft)}
+                              onChange={(e) => setColorEditDraft(e.target.value)}
+                              className="h-8 w-8 rounded-md border border-gray-200 bg-transparent cursor-pointer shrink-0"
+                              aria-label="Pick label color"
+                            />
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="w-full h-8 bg-gray-900 hover:bg-gray-800 text-white"
+                            disabled={updatingLabelId === label.id}
+                            onClick={() => handleSaveLabelColor(label.id)}
+                          >
+                            {updatingLabelId === label.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              "Save"
+                            )}
+                          </Button>
+                        </div>
+                      </PopoverContent>
+                    </Popover>
+                  </div>
                 );
-              })}
+                })
+              ) : (
+                <div className="py-6 flex items-center justify-center">
+                  <Loader2 className="h-4 w-4 animate-spin text-gray-400" />
+                </div>
+              )}
             </div>
-            <div className="p-2 border-t border-[#E4E7EB]">
-              <div className="flex gap-1.5">
+            <div className="p-2 border-t border-[#E4E7EB] space-y-2">
+              <div className="flex flex-wrap gap-1 px-0.5">
+                {LABEL_COLOR_PRESETS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={`h-5 w-5 rounded-full border-2 shrink-0 ${normalizeLabelHex(newLabelColor) === c ? "border-gray-900" : "border-transparent"}`}
+                    style={{ backgroundColor: c }}
+                    onClick={() => setNewLabelColor(c)}
+                    aria-label={`New label color ${c}`}
+                  />
+                ))}
+              </div>
+              <div className="flex gap-1.5 items-center">
+                <input
+                  type="color"
+                  value={normalizeLabelHex(newLabelColor)}
+                  onChange={(e) => setNewLabelColor(e.target.value)}
+                  className="h-8 w-8 rounded-md border border-gray-200 bg-transparent cursor-pointer shrink-0"
+                  aria-label="New label color"
+                  disabled={isCreatingLabel}
+                />
                 <Input
                   placeholder="New label…"
                   value={newLabelName}
                   onChange={(e) => setNewLabelName(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleCreateLabel(); } }}
-                  className="h-8 text-[13px] rounded-lg border-[#E4E7EB] bg-white focus-visible:ring-gray-300 focus-visible:border-gray-400 placeholder:text-gray-400"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleCreateLabel();
+                    }
+                  }}
+                  className="h-8 text-[13px] rounded-lg border-[#E4E7EB] bg-white focus-visible:ring-gray-300 focus-visible:border-gray-400 placeholder:text-gray-400 flex-1 min-w-0"
+                  disabled={isCreatingLabel}
                 />
                 <Button
                   type="button"
@@ -529,149 +793,150 @@ export function VideoMetadataSection({
           </PopoverContent>
         </Popover>
 
-        { }
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 border-[#E4E7EB] bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-300"
-            >
-              <Calendar className="h-3.5 w-3.5 mr-1.5" />
-              Dates
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent className="w-auto p-0 rounded-xl border border-[#E4E7EB] shadow-lg overflow-hidden bg-white" align="start">
-            <div className="relative">
-              {isUpdatingDueDate && (
-                <div className="absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-white/80 backdrop-blur-[2px]">
-                  <div className="flex flex-col items-center gap-2">
-                    <Loader2 className="h-8 w-8 animate-spin text-gray-600" />
-                    <span className="text-xs font-medium text-gray-700">Updating…</span>
+        {can("board_set_deadlines") && (
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 border-[#E4E7EB] bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-300"
+              >
+                <Calendar className="h-3.5 w-3.5 mr-1.5" />
+                Dates
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0 rounded-xl border border-[#E4E7EB] shadow-lg overflow-hidden bg-white" align="start">
+              <div className="relative">
+                {isUpdatingDueDate && (
+                  <div className="absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-white/80 backdrop-blur-[2px]">
+                    <div className="flex flex-col items-center gap-2">
+                      <Loader2 className="h-8 w-8 animate-spin text-gray-600" />
+                      <span className="text-xs font-medium text-gray-700">Updating…</span>
+                    </div>
                   </div>
-                </div>
-              )}
-              <div className={`sm:flex ${isUpdatingDueDate ? "pointer-events-none select-none" : ""}`}>
-                <div className="bg-white">
-                  <div className="px-3 pt-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
-                    Day
+                )}
+                <div className={`sm:flex ${isUpdatingDueDate ? "pointer-events-none select-none" : ""}`}>
+                  <div className="bg-white shrink-0">
+                    <div className="px-3 pt-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+                      Day
+                    </div>
+                    <div className="px-2 pb-2">
+                      <CalendarComponent
+                        mode="single"
+                        selected={dueDate ? new Date(dueDate) : undefined}
+                        onSelect={(date) => {
+                          if (date) {
+                            const existingDate = dueDate ? new Date(dueDate) : new Date();
+                            date.setHours(existingDate.getHours());
+                            date.setMinutes(existingDate.getMinutes());
+                            handleUpdateDueDate(date.toISOString());
+                          }
+                        }}
+                        disabled={(date) => date < new Date("1900-01-01")}
+                        showOutsideDays={false}
+                        weekStartsOn={0}
+                        initialFocus
+                        className="rounded-lg border-0"
+                        formatters={{
+                          formatWeekdayName: (date) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][date.getDay()],
+                        }}
+                        classNames={{
+                          caption_label: "text-sm font-semibold text-gray-800",
+                          button_previous: "text-gray-600 hover:bg-gray-100 hover:text-gray-800",
+                          button_next: "text-gray-600 hover:bg-gray-100 hover:text-gray-800",
+                          weekday: "text-gray-500 font-medium text-[0.7rem] w-8 min-w-[2rem]",
+                          day: "h-8 w-8 min-w-[2rem] rounded-lg hover:bg-gray-100 focus:bg-gray-100 rounded-lg",
+                          selected:
+                            "[&>button]:!bg-gray-900 [&>button]:!text-white [&>button]:hover:!bg-gray-800 [&>button]:hover:!text-white [&>button]:font-semibold [&>button]:rounded-lg [&>button]:shadow-sm [&>button]:ring-2 [&>button]:ring-gray-300",
+                          today: "[&>button]:ring-2 [&>button]:ring-gray-300 [&>button]:rounded-lg [&>button]:font-semibold [&>button]:bg-transparent [&>button]:text-gray-900",
+                        }}
+                      />
+                    </div>
                   </div>
-                  <div className="px-2 pb-2">
-                    <CalendarComponent
-                      mode="single"
-                      selected={dueDate ? new Date(dueDate) : undefined}
-                      onSelect={(date) => {
-                        if (date) {
-                          const existingDate = dueDate ? new Date(dueDate) : new Date();
-                          date.setHours(existingDate.getHours());
-                          date.setMinutes(existingDate.getMinutes());
-                          handleUpdateDueDate(date.toISOString());
-                        }
-                      }}
-                      disabled={(date) => date < new Date("1900-01-01")}
-                      showOutsideDays={false}
-                      weekStartsOn={0}
-                      initialFocus
-                      className="rounded-lg border-0"
-                      formatters={{
-                        formatWeekdayName: (date) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][date.getDay()],
-                      }}
-                      classNames={{
-                        caption_label: "text-sm font-semibold text-gray-800",
-                        button_previous: "text-gray-600 hover:bg-gray-100 hover:text-gray-800",
-                        button_next: "text-gray-600 hover:bg-gray-100 hover:text-gray-800",
-                        weekday: "text-gray-500 font-medium text-[0.7rem] w-8 min-w-[2rem]",
-                        day: "h-8 w-8 min-w-[2rem] rounded-lg hover:bg-gray-100 focus:bg-gray-100 rounded-lg",
-                        selected:
-                          "[&>button]:!bg-gray-900 [&>button]:!text-white [&>button]:hover:!bg-gray-800 [&>button]:hover:!text-white [&>button]:font-semibold [&>button]:rounded-lg [&>button]:shadow-sm [&>button]:ring-2 [&>button]:ring-gray-300",
-                        today: "[&>button]:ring-2 [&>button]:ring-gray-300 [&>button]:rounded-lg [&>button]:font-semibold [&>button]:bg-transparent [&>button]:text-gray-900",
-                      }}
-                    />
-                  </div>
-                </div>
 
-                <div className="flex flex-col min-w-[140px] bg-white">
-                  <div className="px-3 pt-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
-                    Time
-                  </div>
-                  <div className="flex flex-row gap-1 px-1 pb-2">
-                    <div
-                      className="time-picker-scrollbar h-[260px] min-w-[56px] overflow-y-auto overflow-x-hidden py-1 rounded-lg"
-                      style={{ scrollbarGutter: "stable" }}
-                    >
-                      <div className="flex flex-col gap-0.5 items-center">
-                        {Array.from({ length: 24 }, (_, i) => i)
-                          .reverse()
-                          .map((hour) => {
-                            const currentHour = dueDate ? new Date(dueDate).getHours() : -1;
-                            const isSelected = currentHour === hour;
+                  <div className="flex flex-col min-w-[140px] bg-white border-l border-[#E4E7EB]">
+                    <div className="px-3 pt-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+                      Time
+                    </div>
+                    <div className="flex flex-row gap-1 px-1 pb-2">
+                      <div
+                        className="time-picker-scrollbar h-[260px] min-w-[56px] overflow-y-auto overflow-x-hidden py-1 rounded-lg"
+                        style={{ scrollbarGutter: "stable" }}
+                      >
+                        <div className="flex flex-col gap-0.5 items-center">
+                          {Array.from({ length: 24 }, (_, i) => i)
+                            .reverse()
+                            .map((hour) => {
+                              const currentHour = dueDate ? new Date(dueDate).getHours() : -1;
+                              const isSelected = currentHour === hour;
+                              return (
+                                <Button
+                                  key={hour}
+                                  size="sm"
+                                  variant="ghost"
+                                  className={`w-12 h-8 text-sm font-mono transition-all ${isSelected ? "bg-gray-900 text-white shadow-sm hover:bg-gray-900 hover:text-white rounded-lg font-semibold" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900 rounded-lg"}`}
+                                  onClick={() => {
+                                    const date = dueDate ? new Date(dueDate) : new Date();
+                                    date.setHours(hour);
+                                    handleUpdateDueDate(date.toISOString());
+                                  }}
+                                >
+                                  {hour.toString().padStart(2, "0")}
+                                </Button>
+                              );
+                            })}
+                        </div>
+                      </div>
+                      <div
+                        className="time-picker-scrollbar h-[260px] min-w-[56px] overflow-y-auto overflow-x-hidden py-1 rounded-lg"
+                        style={{ scrollbarGutter: "stable" }}
+                      >
+                        <div className="flex flex-col gap-0.5 items-center">
+                          {Array.from({ length: 12 }, (_, i) => i * 5).map((minute) => {
+                            const currentMinute = dueDate ? new Date(dueDate).getMinutes() : -1;
+                            const isSelected = currentMinute === minute;
                             return (
                               <Button
-                                key={hour}
+                                key={minute}
                                 size="sm"
                                 variant="ghost"
                                 className={`w-12 h-8 text-sm font-mono transition-all ${isSelected ? "bg-gray-900 text-white shadow-sm hover:bg-gray-900 hover:text-white rounded-lg font-semibold" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900 rounded-lg"}`}
                                 onClick={() => {
                                   const date = dueDate ? new Date(dueDate) : new Date();
-                                  date.setHours(hour);
+                                  date.setMinutes(minute);
                                   handleUpdateDueDate(date.toISOString());
                                 }}
                               >
-                                {hour.toString().padStart(2, "0")}
+                                {minute.toString().padStart(2, "0")}
                               </Button>
                             );
                           })}
-                      </div>
-                    </div>
-                    <div
-                      className="time-picker-scrollbar h-[260px] min-w-[56px] overflow-y-auto overflow-x-hidden py-1 rounded-lg"
-                      style={{ scrollbarGutter: "stable" }}
-                    >
-                      <div className="flex flex-col gap-0.5 items-center">
-                        {Array.from({ length: 12 }, (_, i) => i * 5).map((minute) => {
-                          const currentMinute = dueDate ? new Date(dueDate).getMinutes() : -1;
-                          const isSelected = currentMinute === minute;
-                          return (
-                            <Button
-                              key={minute}
-                              size="sm"
-                              variant="ghost"
-                              className={`w-12 h-8 text-sm font-mono transition-all ${isSelected ? "bg-gray-900 text-white shadow-sm hover:bg-gray-900 hover:text-white rounded-lg font-semibold" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900 rounded-lg"}`}
-                              onClick={() => {
-                                const date = dueDate ? new Date(dueDate) : new Date();
-                                date.setMinutes(minute);
-                                handleUpdateDueDate(date.toISOString());
-                              }}
-                            >
-                              {minute.toString().padStart(2, "0")}
-                            </Button>
-                          );
-                        })}
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
+                <div className={`flex gap-2 px-3 py-2.5 ${isUpdatingDueDate ? "pointer-events-none" : ""}`}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="flex-1 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                    onClick={() => handleUpdateDueDate("")}
+                  >
+                    Clear
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="flex-1 bg-gray-900 hover:bg-gray-800 text-white border-0 shadow-sm rounded-lg transition-all font-medium"
+                    onClick={() => handleUpdateDueDate(new Date().toISOString())}
+                  >
+                    Now
+                  </Button>
+                </div>
               </div>
-              <div className={`flex gap-2 px-3 py-2.5 ${isUpdatingDueDate ? "pointer-events-none" : ""}`}>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="flex-1 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                  onClick={() => handleUpdateDueDate("")}
-                >
-                  Clear
-                </Button>
-                <Button
-                  size="sm"
-                  className="flex-1 bg-gray-900 hover:bg-gray-800 text-white border-0 shadow-sm rounded-lg transition-all font-medium"
-                  onClick={() => handleUpdateDueDate(new Date().toISOString())}
-                >
-                  Now
-                </Button>
-              </div>
-            </div>
-          </PopoverContent>
-        </Popover>
+            </PopoverContent>
+          </Popover>
+        )}
 
         { }
         <Popover open={isChecklistPopoverOpen} onOpenChange={setIsChecklistPopoverOpen}>
@@ -729,59 +994,65 @@ export function VideoMetadataSection({
           </PopoverContent>
         </Popover>
 
-        { }
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button variant="outline" size="sm" className="h-8 border-[#E4E7EB] bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-300 rounded-lg">
-              <User className="h-3.5 w-3.5 mr-1.5" />
-              Members
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent className="w-64 p-3 rounded-xl border border-[#E4E7EB] shadow-lg bg-white">
-            <div className="space-y-3">
-              <h3 className="text-sm font-semibold text-gray-800 flex items-center gap-2">
-                <span className="size-2 rounded-full bg-gray-400" />
+        {can("board_assign_members") && (
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline" size="sm" className="h-8 border-[#E4E7EB] bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-300 rounded-lg">
+                <User className="h-3.5 w-3.5 mr-1.5" />
                 Members
-              </h3>
-              <div className="space-y-1 max-h-64 overflow-y-auto">
-                {(Array.isArray(teamMembers) ? teamMembers : []).map((member) => {
-                  const isAssigned = (Array.isArray(assignees) ? assignees : []).some((a) => a.user_id === member.user_id);
-                  return (
-                    <div
-                      key={member.id ?? member.user_id}
-                      className="flex items-center justify-between p-2.5 rounded-xl hover:bg-gray-50 cursor-pointer transition-colors border border-transparent hover:border-gray-200"
-                      onClick={() =>
-                        isAssigned
-                          ? handleRemoveAssignee(member.user_id)
-                          : handleAddAssignee(member.user_id)
-                      }
-                    >
-                      <div className="flex items-center gap-2">
-                        <Avatar className="h-7 w-7 border border-border">
-                          <AvatarFallback className="text-xs bg-primary text-primary-foreground">
-                            {(member.full_name || member.email || "?")[0].toUpperCase()}
-                          </AvatarFallback>
-                        </Avatar>
-                        <span className="text-sm font-medium text-foreground">
-                          {member.full_name || member.email || "Unknown"}
-                        </span>
-                      </div>
-                      {isAssigned && (
-                        <div className="h-4 w-4 rounded-sm bg-primary flex items-center justify-center">
-                          <X className="h-3 w-3 text-primary-foreground" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-64 p-3 rounded-xl border border-[#E4E7EB] shadow-lg bg-white">
+              <div className="space-y-3">
+                <h3 className="text-sm font-semibold text-gray-800 flex items-center gap-2">
+                  <span className="size-2 rounded-full bg-gray-400" />
+                  Members
+                </h3>
+                <div className="space-y-1 max-h-64 overflow-y-auto">
+                  {(Array.isArray(teamMembers) ? teamMembers : []).map((member) => {
+                    const isAssigned = (Array.isArray(assignees) ? assignees : []).some((a) => a.user_id === member.user_id);
+                    const isLoading = memberActionUserId === member.user_id;
+                    return (
+                      <div
+                        key={member.id ?? member.user_id}
+                        className="flex items-center justify-between gap-2 p-2.5 rounded-xl hover:bg-gray-50 transition-colors border border-transparent hover:border-gray-200"
+                        style={{ cursor: isLoading ? "wait" : "pointer" }}
+                        onClick={() => {
+                          if (isLoading) return;
+                          isAssigned
+                            ? handleRemoveAssignee(member.user_id)
+                            : handleAddAssignee(member.user_id);
+                        }}
+                      >
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          <Avatar className="h-7 w-7 shrink-0 border border-border">
+                            <RadixAvatarImage src={member.avatar_url || undefined} alt={member.full_name || member.email || "Unknown"} />
+                            <AvatarFallback className="flex items-center justify-center bg-primary text-primary-foreground">
+                              <Mail className="h-3.5 w-3.5" />
+                            </AvatarFallback>
+                          </Avatar>
+                          <span className="text-sm font-medium text-foreground truncate">
+                            {member.full_name || member.email || "Unknown"}
+                          </span>
                         </div>
-                      )}
-                    </div>
-                  );
-                })}
+                        {isLoading ? (
+                          <Loader2 className="h-4 w-4 animate-spin text-gray-400 shrink-0" />
+                        ) : isAssigned ? (
+                          <div className="h-4 w-4 rounded-sm bg-primary flex items-center justify-center">
+                            <X className="h-3 w-3 text-primary-foreground" />
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          </PopoverContent>
-        </Popover>
+            </PopoverContent>
+          </Popover>
+        )}
       </div>
 
-      { }
-      {Array.isArray(assignees) && assignees.length > 0 && (
+      {can("board_assign_members") && Array.isArray(assignees) && assignees.length > 0 && (
         <div className="mb-4">
           <h4 className="text-sm font-semibold mb-2">Members</h4>
           <TooltipProvider delayDuration={200}>
@@ -789,13 +1060,14 @@ export function VideoMetadataSection({
               {assignees.map((assignee) => {
                 const teamMember = (Array.isArray(teamMembers) ? teamMembers : []).find(m => m.user_id === assignee.user_id);
                 const displayName = teamMember?.full_name || teamMember?.email || "Unknown";
+                const isRemoving = memberActionUserId === assignee.user_id;
 
                 return (
                   <Tooltip key={assignee.id}>
                     <TooltipTrigger asChild>
                       <div className="relative group">
                         <div className="ring-2 ring-white rounded-full">
-                          <AvatarImage
+                          <UserAvatarImage
                             src={teamMember?.avatar_url}
                             alt={displayName}
                             fallbackText={displayName}
@@ -803,10 +1075,15 @@ export function VideoMetadataSection({
                           />
                         </div>
                         <button
-                          onClick={() => handleRemoveAssignee(assignee.user_id)}
-                          className="absolute -top-1 -right-1 h-3.5 w-3.5 rounded-full bg-gray-900 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                          onClick={() => !isRemoving && handleRemoveAssignee(assignee.user_id)}
+                          disabled={isRemoving}
+                          className="absolute -top-1 -right-1 h-3.5 w-3.5 rounded-full bg-gray-900 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity disabled:opacity-100 disabled:cursor-wait"
                         >
-                          <X className="h-2 w-2" />
+                          {isRemoving ? (
+                            <Loader2 className="h-2 w-2 animate-spin" />
+                          ) : (
+                            <X className="h-2 w-2" />
+                          )}
                         </button>
                       </div>
                     </TooltipTrigger>

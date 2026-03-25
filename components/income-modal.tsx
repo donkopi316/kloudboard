@@ -28,6 +28,15 @@ import {
   FieldError,
 } from "@/components/ui/field";
 import { CreatableCombobox } from "@/components/ui/creatable-combobox";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogCancel,
+} from "@/components/ui/alert-dialog";
 import { Loader2, Wallet } from "lucide-react";
 import { AITransactionInput } from "@/components/ai-transaction-input";
 import { useAuth } from "@/contexts/auth-context";
@@ -45,8 +54,9 @@ const incomeFormSchema = z.object({
   category_id: z.string(),
   payment_source: z.string(),
   is_recurring: z.boolean(),
-  recurring_interval: z.enum(["weekly", "monthly", "yearly"]),
+  recurring_interval: z.enum(["weekly", "monthly", "yearly", "custom"]),
   recurring_start_date: z.string(),
+  custom_days: z.string().optional(),
 });
 
 type IncomeFormData = z.infer<typeof incomeFormSchema>;
@@ -61,6 +71,7 @@ interface IncomeModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  onDelete?: (id: string) => void | Promise<void>;
   projectId: string;
   income?: {
     id: string;
@@ -77,8 +88,10 @@ interface IncomeModalProps {
   } | null;
 }
 
-export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: IncomeModalProps) {
+export function IncomeModal({ isOpen, onClose, onSuccess, onDelete, projectId, income }: IncomeModalProps) {
   const [loading, setLoading] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [paymentSources, setPaymentSources] = useState<Array<{ id: string; name: string }>>([]);
   const [nextPaymentDate, setNextPaymentDate] = useState("");
@@ -104,11 +117,14 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
   const isRecurring = form.watch("is_recurring");
   const watchedDate = form.watch("date");
   const watchedInterval = form.watch("recurring_interval");
+  const watchedCustomDays = form.watch("custom_days");
 
   useEffect(() => {
     if (isOpen) {
       loadCategories();
       loadPaymentSources();
+      setNextPaymentManuallyEdited(false);
+      setConfirmDelete(false);
 
       if (income) {
         form.reset({
@@ -119,8 +135,9 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
           category_id: income.category_id || "",
           payment_source: income.payment_source || "",
           is_recurring: income.is_recurring,
-          recurring_interval: (income.recurring_interval as "weekly" | "monthly" | "yearly") || "monthly",
+          recurring_interval: income.recurring_interval?.startsWith('custom_') ? 'custom' : (income.recurring_interval as "weekly" | "monthly" | "yearly") || "monthly",
           recurring_start_date: income.recurring_start_date || new Date().toISOString().split("T")[0],
+          custom_days: income.recurring_interval?.startsWith('custom_') ? income.recurring_interval.replace('custom_', '') : '',
         });
       } else {
         form.reset({
@@ -133,38 +150,56 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
           is_recurring: false,
           recurring_interval: "monthly",
           recurring_start_date: new Date().toISOString().split("T")[0],
+          custom_days: "",
         });
       }
     }
   }, [isOpen, income, form]);
 
-  useEffect(() => {
-    if (isRecurring && watchedDate && watchedInterval) {
-      const baseDate = new Date(watchedDate);
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
+  const [nextPaymentManuallyEdited, setNextPaymentManuallyEdited] = useState(false);
 
-      let nextDate = new Date(baseDate);
+  const calculateNextPaymentDate = (date: string, interval: string, customDays?: string): string => {
+    const parts = date.split("-");
+    if (parts.length !== 3) return "";
 
-      while (nextDate <= today) {
-        switch (watchedInterval) {
-          case 'weekly':
-            nextDate.setDate(nextDate.getDate() + 7);
-            break;
-          case 'monthly':
-            nextDate.setMonth(nextDate.getMonth() + 1);
-            break;
-          case 'yearly':
-            nextDate.setFullYear(nextDate.getFullYear() + 1);
-            break;
-        }
+    let year = parseInt(parts[0], 10);
+    let month = parseInt(parts[1], 10); // 1-12
+    const day = parseInt(parts[2], 10);
+
+    if (isNaN(year) || isNaN(month) || isNaN(day)) return "";
+
+    switch (interval) {
+      case 'weekly': {
+        const d = new Date(Date.UTC(year, month - 1, day + 7));
+        return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
       }
+      case 'monthly':
+        month += 1;
+        if (month > 12) { month = 1; year += 1; }
+        break;
+      case 'yearly':
+        year += 1;
+        break;
+      case 'custom': {
+        const days = parseInt(customDays || '0', 10);
+        if (days > 0) {
+          const d = new Date(Date.UTC(year, month - 1, day + days));
+          return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+        }
+        return '';
+      }
+    }
 
-      const formattedDate = nextDate.toISOString().split('T')[0];
+    return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  };
+
+  useEffect(() => {
+    if (isRecurring && watchedDate && watchedInterval && !nextPaymentManuallyEdited) {
+      const formattedDate = calculateNextPaymentDate(watchedDate, watchedInterval, watchedCustomDays);
       setNextPaymentDate(formattedDate);
       form.setValue('recurring_start_date', watchedDate);
     }
-  }, [isRecurring, watchedDate, watchedInterval, form]);
+  }, [isRecurring, watchedDate, watchedInterval, watchedCustomDays, form, nextPaymentManuallyEdited]);
 
   const loadCategories = async () => {
     const { data } = await supabase
@@ -320,13 +355,17 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
 
     // Update form values using React Hook Form
     if (data.name) form.setValue('name', data.name);
-    if (data.description) form.setValue('description', data.description);
+    if (data.description || data.notes) form.setValue('description', data.description || data.notes);
     if (data.amount) form.setValue('amount', data.amount.toString());
+    // Only overwrite the date if the AI has inferred a specific date or month.
+    // This leverages the server-side prompt rules so that phrases like
+    // "for the month of February" map to a concrete date in that month.
     if (data.date) form.setValue('date', data.date);
     if (categoryId) form.setValue('category_id', categoryId);
     if (paymentSourceId) form.setValue('payment_source', paymentSourceId);
-    if (data.recurring_interval) form.setValue('recurring_interval', data.recurring_interval);
     if (data.is_recurring !== undefined) form.setValue('is_recurring', data.is_recurring);
+    if (data.recurring_interval) form.setValue('recurring_interval', data.recurring_interval);
+    if (data.recurring_start_date) form.setValue('recurring_start_date', data.recurring_start_date);
   };
 
   const onSubmit = async (formData: IncomeFormData) => {
@@ -348,11 +387,14 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
         category_id: formData.category_id || null,
         payment_source: formData.payment_source || null,
         is_recurring: formData.is_recurring,
-        recurring_interval: formData.is_recurring ? formData.recurring_interval : null,
+        recurring_interval: formData.is_recurring
+          ? (formData.recurring_interval === 'custom' ? `custom_${formData.custom_days || '0'}` : formData.recurring_interval)
+          : null,
         recurring_start_date: formData.is_recurring ? formData.recurring_start_date : null,
       };
 
       let error;
+      let newIncomeId: string | null = null;
       if (income) {
         const result = await supabase
           .from("income")
@@ -360,18 +402,57 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
           .eq("id", income.id);
         error = result.error;
       } else {
-        const result = await supabase.from("income").insert(incomeData);
+        const result = await supabase.from("income").insert(incomeData).select("id").single();
         error = result.error;
+        newIncomeId = result.data?.id ?? null;
       }
 
       if (error) throw error;
 
-      toast({
-        title: income ? "Income updated" : "Income added",
-        description: income
-          ? "Your income entry has been updated."
-          : "Your income entry has been recorded.",
-      });
+      // Apply revenue share rules for new income only
+      if (!income && newIncomeId) {
+        try {
+          const { applyRevenueShareRules } = await import("@/lib/economy/revenue-share");
+          const shareResult = await applyRevenueShareRules(supabase, projectId, userId, {
+            id: newIncomeId,
+            name: formData.name,
+            amount,
+            date: formData.date,
+            category_id: formData.category_id || null,
+          });
+          if (shareResult.created > 0) {
+            toast({
+              title: "Income added",
+              description: `Recorded and ${shareResult.created} revenue share expense${shareResult.created > 1 ? "s" : ""} auto-created.`,
+            });
+          } else if (shareResult.errors.length > 0) {
+            toast({
+              title: "Income added",
+              description: `Recorded. Revenue share expenses could not be created: ${shareResult.errors[0]}`,
+              variant: "destructive",
+            });
+          } else {
+            toast({
+              title: "Income added",
+              description: "Your income entry has been recorded.",
+            });
+          }
+        } catch (err) {
+          // Non-fatal — income was already saved
+          toast({
+            title: "Income added",
+            description: err instanceof Error ? `Recorded. ${err.message}` : "Your income entry has been recorded.",
+            variant: "destructive",
+          });
+        }
+      } else {
+        toast({
+          title: income ? "Income updated" : "Income added",
+          description: income
+            ? "Your income entry has been updated."
+            : "Your income entry has been recorded.",
+        });
+      }
 
       form.reset();
       onSuccess();
@@ -418,6 +499,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
               type="income"
               onParsed={handleAIParsed}
               existingPaymentSources={paymentSources.map(s => s.name)}
+              existingCategories={categories.map(c => c.name)}
             />
             <p className="text-xs text-gray-400 mt-2">Describe the transaction and AI will fill the form</p>
           </div>
@@ -555,96 +637,177 @@ export function IncomeModal({ isOpen, onClose, onSuccess, projectId, income }: I
             </div>
 
             {/* Recurring */}
-            <Controller
-              name="is_recurring"
-              control={form.control}
-              render={({ field }) => (
-                <Field orientation="horizontal" className="py-1">
-                  <Checkbox
-                    id={field.name}
-                    checked={field.value}
-                    onCheckedChange={field.onChange}
-                  />
-                  <FieldLabel htmlFor={field.name} className="cursor-pointer text-sm font-normal">
-                    Recurring income
-                  </FieldLabel>
-                </Field>
-              )}
-            />
+            <div className="rounded-lg border border-[#E4E7EB] px-4 py-3">
+              <Controller
+                name="is_recurring"
+                control={form.control}
+                render={({ field }) => (
+                  <label htmlFor={field.name} className="flex items-center justify-between cursor-pointer">
+                    <div>
+                      <p className="text-sm font-medium text-gray-900">Recurring income</p>
+                      <p className="text-xs text-gray-500">Automatically repeats on a schedule</p>
+                    </div>
+                    <Checkbox
+                      id={field.name}
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </label>
+                )}
+              />
 
-            {isRecurring && (
-              <div className="grid grid-cols-2 gap-3 pl-6 pb-2">
-                <Controller
-                  name="recurring_interval"
-                  control={form.control}
-                  render={({ field, fieldState }) => (
-                    <Field data-invalid={fieldState.invalid}>
-                      <FieldLabel htmlFor={field.name} className="text-xs text-muted-foreground">
-                        Frequency
-                      </FieldLabel>
-                      <Select
-                        name={field.name}
-                        value={field.value}
-                        onValueChange={field.onChange}
-                      >
-                        <SelectTrigger id={field.name}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="weekly">Weekly</SelectItem>
-                          <SelectItem value="monthly">Monthly</SelectItem>
-                          <SelectItem value="yearly">Yearly</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </Field>
+              {isRecurring && (
+                <div className="mt-3 pt-3 border-t border-[#E4E7EB] space-y-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <Controller
+                      name="recurring_interval"
+                      control={form.control}
+                      render={({ field, fieldState }) => (
+                        <Field data-invalid={fieldState.invalid}>
+                          <FieldLabel htmlFor={field.name} className="text-xs text-muted-foreground">
+                            Frequency
+                          </FieldLabel>
+                          <Select
+                            name={field.name}
+                            value={field.value}
+                            onValueChange={field.onChange}
+                          >
+                            <SelectTrigger id={field.name}>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="weekly">Weekly</SelectItem>
+                              <SelectItem value="monthly">Monthly</SelectItem>
+                              <SelectItem value="yearly">Yearly</SelectItem>
+                              <SelectItem value="custom">Custom</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </Field>
+                      )}
+                    />
+
+                    {watchedInterval === 'custom' ? (
+                      <Controller
+                        name="custom_days"
+                        control={form.control}
+                        render={({ field }) => (
+                          <Field>
+                            <FieldLabel htmlFor={field.name} className="text-xs text-muted-foreground">
+                              Every X days
+                            </FieldLabel>
+                            <Input
+                              {...field}
+                              id={field.name}
+                              type="number"
+                              min="1"
+                              placeholder="e.g. 14"
+                            />
+                          </Field>
+                        )}
+                      />
+                    ) : (
+                      <Field>
+                        <div className="flex items-center justify-between">
+                          <FieldLabel className="text-xs text-muted-foreground">Next Payment</FieldLabel>
+                          {nextPaymentManuallyEdited && (
+                            <button
+                              type="button"
+                              className="text-[10px] text-primary hover:underline"
+                              onClick={() => {
+                                setNextPaymentManuallyEdited(false);
+                                const calc = calculateNextPaymentDate(watchedDate, watchedInterval, watchedCustomDays);
+                                setNextPaymentDate(calc);
+                              }}
+                            >
+                              Reset
+                            </button>
+                          )}
+                        </div>
+                        <Input
+                          type="date"
+                          value={nextPaymentDate}
+                          onChange={(e) => {
+                            setNextPaymentDate(e.target.value);
+                            setNextPaymentManuallyEdited(true);
+                          }}
+                        />
+                      </Field>
+                    )}
+                  </div>
+
+                  {watchedInterval === 'custom' && nextPaymentDate && (
+                    <p className="text-xs text-muted-foreground">
+                      Next payment: {new Date(nextPaymentDate + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                    </p>
                   )}
-                />
-
-                <Field>
-                  <FieldLabel className="text-xs text-muted-foreground">Next Payment</FieldLabel>
-                  <Input
-                    type="text"
-                    value={nextPaymentDate ? new Date(nextPaymentDate).toLocaleDateString('en-US', {
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric'
-                    }) : '—'}
-                    disabled
-                    className="bg-muted text-muted-foreground"
-                  />
-                </Field>
-              </div>
-            )}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Footer */}
-          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center gap-4">
-            <div className="flex items-center gap-4 text-xs text-gray-500">
-              <span className="flex items-center gap-1.5">
-                <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">Tab</kbd>
-                <span>Navigate</span>
-              </span>
-              <span className="flex items-center gap-1.5">
-                <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">↵</kbd>
-                <span>Submit</span>
-              </span>
-            </div>
-            <div className="ml-auto flex items-center gap-2">
-              <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={loading}>
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                size="sm"
-                disabled={loading}
-                className="bg-gray-900 text-white hover:bg-gray-800"
-              >
-                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {income ? "Save" : "Add"}
-              </Button>
-            </div>
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-between">
+              <div>
+                {income && onDelete && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs text-red-500 hover:text-red-600 hover:bg-red-50"
+                    onClick={() => setConfirmDelete(true)}
+                  >
+                    Delete
+                  </Button>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={loading}>
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={loading}
+                  className="bg-gray-900 text-white hover:bg-gray-800"
+                >
+                  {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {income ? "Save" : "Add"}
+                </Button>
+              </div>
           </div>
         </form>
+
+        {/* Delete Confirmation */}
+        <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+          <AlertDialogContent className="max-w-sm rounded-2xl border-[#E4E7EB]">
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete income</AlertDialogTitle>
+              <AlertDialogDescription>
+                Are you sure you want to delete &quot;{income?.name}&quot;? This action cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+              <Button
+                className="bg-red-600 text-white hover:bg-red-700 rounded-xl"
+                disabled={deleting}
+                onClick={async () => {
+                  if (!income || !onDelete) return;
+                  setDeleting(true);
+                  try {
+                    await onDelete(income.id);
+                  } finally {
+                    setDeleting(false);
+                    setConfirmDelete(false);
+                  }
+                }}
+              >
+                {deleting && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
+                Delete
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </DialogContent>
     </Dialog>
   );

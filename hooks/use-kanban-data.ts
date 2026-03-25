@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import { KanbanStage } from "@/lib/types/video.types";
@@ -9,8 +10,10 @@ export interface KanbanVideo {
   title: string;
   description?: string;
   status: string;
+  kanban_stage_id?: string | null;
   is_completed?: boolean;
   is_archived?: boolean;
+  completed_at?: string;
   template?: { id: string; name: string; color: string };
   script?: { id: string; title: string };
   checklist_stats: { total: number; completed: number };
@@ -35,49 +38,131 @@ export interface KanbanData {
 
 export const KANBAN_QUERY_KEY = "kanban";
 
-async function fetchKanbanData(projectId: string): Promise<KanbanData> {
-  const [stagesRes, videosRes] = await Promise.all([
-    apiFetch(`/api/projects/${projectId}/stages`),
-    apiFetch(`/api/projects/${projectId}/videos`),
-  ]);
+async function fetchKanbanData(
+  projectId: string,
+  boardId?: string
+): Promise<KanbanData> {
+  const timingEnabled =
+    process.env.NODE_ENV === "development" &&
+    typeof performance !== "undefined" &&
+    typeof performance.now === "function";
 
   let stages: KanbanStage[] = [];
-  if (stagesRes.status === 404) {
-    stages = [];
-  } else if (stagesRes.ok) {
-    const data = await stagesRes.json();
-    stages = data.stages || [];
-  }
-
   let allVideos: KanbanVideo[] = [];
-  if (videosRes.status === 404) {
-    allVideos = [];
-  } else if (videosRes.ok) {
-    const data = await videosRes.json();
-    allVideos = data.videos || [];
+
+  if (boardId) {
+    // Try combined endpoint first; fall back to separate endpoints if not available
+    const start = timingEnabled ? performance.now() : Date.now();
+    const res = await apiFetch(`/api/projects/${projectId}/boards/${boardId}/kanban`);
+    if (timingEnabled) {
+      // eslint-disable-next-line no-console
+      console.log("[Perf] Kanban fetch (single /kanban):", {
+        totalMs: Math.round(performance.now() - start),
+      });
+    }
+    if (res.ok) {
+      const data = await res.json();
+      stages = data.stages || [];
+      allVideos = data.videos || [];
+    } else {
+      // Combined endpoint not available — use separate endpoints
+      const [stagesRes, videosRes] = await Promise.all([
+        apiFetch(`/api/projects/${projectId}/stages?board_id=${boardId}`),
+        apiFetch(`/api/projects/${projectId}/videos?limit=500&board_id=${boardId}`),
+      ]);
+      if (stagesRes.ok) {
+        const data = await stagesRes.json();
+        stages = data.stages || [];
+      }
+      if (videosRes.ok) {
+        const data = await videosRes.json();
+        allVideos = data.videos || [];
+      }
+    }
+  } else {
+    const stagesUrl = `/api/projects/${projectId}/stages`;
+    const videosUrl = `/api/projects/${projectId}/videos?limit=500`;
+    let stagesDurationMs: number | null = null;
+    let videosDurationMs: number | null = null;
+
+    const stagesPromise = (async () => {
+      const t = timingEnabled ? performance.now() : Date.now();
+      const r = await apiFetch(stagesUrl);
+      if (timingEnabled) stagesDurationMs = performance.now() - t;
+      return r;
+    })();
+    const videosPromise = (async () => {
+      const t = timingEnabled ? performance.now() : Date.now();
+      const r = await apiFetch(videosUrl);
+      if (timingEnabled) videosDurationMs = performance.now() - t;
+      return r;
+    })();
+
+    const [stagesRes, videosRes] = await Promise.all([stagesPromise, videosPromise]);
+
+    if (timingEnabled && stagesDurationMs != null && videosDurationMs != null) {
+      // eslint-disable-next-line no-console
+      console.log("[Perf] Kanban fetch (stages/videos):", {
+        stagesMs: Math.round(stagesDurationMs),
+        videosMs: Math.round(videosDurationMs),
+      });
+    }
+
+    if (stagesRes.ok) {
+      const data = await stagesRes.json();
+      stages = data.stages || [];
+    }
+    if (videosRes.ok) {
+      const data = await videosRes.json();
+      allVideos = data.videos || [];
+    }
   }
 
-  const activeVideos = allVideos.filter(
-    (v: KanbanVideo) => !v.is_archived && !v.is_completed
-  );
-  const archivedVideos = allVideos.filter(
-    (v: KanbanVideo) => v.is_archived || v.is_completed
-  );
+  // Normalize completion/archived status so that cards with status "Completed"
+  // always appear in the Completed column even if older rows are missing flags.
+  const isCompletedOrArchived = (v: KanbanVideo): boolean => {
+    const completedFlag =
+      v.is_completed ||
+      !!v.completed_at ||
+      (typeof v.status === "string" &&
+        v.status.toLowerCase() === "completed");
+    const archivedFlag = v.is_archived;
+    return Boolean(archivedFlag || completedFlag);
+  };
+
+  const activeVideos = allVideos.filter((v: KanbanVideo) => !isCompletedOrArchived(v));
+  const archivedVideos = allVideos.filter((v: KanbanVideo) => isCompletedOrArchived(v));
 
   return { stages, videos: activeVideos, archivedVideos };
 }
 
-export function useKanbanData(projectId: string, options?: { enabled?: boolean }) {
+export function useKanbanData(
+  projectId: string,
+  options?: { enabled?: boolean; boardId?: string }
+) {
+  const { enabled, boardId } = options ?? {};
+
   return useQuery({
-    queryKey: [KANBAN_QUERY_KEY, projectId],
-    queryFn: () => fetchKanbanData(projectId),
-    enabled: Boolean(projectId) && (options?.enabled !== false),
+    queryKey: boardId
+      ? [KANBAN_QUERY_KEY, projectId, boardId]
+      : [KANBAN_QUERY_KEY, projectId],
+    queryFn: () => fetchKanbanData(projectId, boardId),
+    enabled: Boolean(projectId) && (enabled !== false),
     staleTime: 30 * 1000, // 30 seconds
   });
 }
 
 export function useInvalidateKanban() {
   const queryClient = useQueryClient();
-  return (projectId: string) =>
-    queryClient.invalidateQueries({ queryKey: [KANBAN_QUERY_KEY, projectId] });
+  return useCallback(
+    (projectId: string, boardId?: string) =>
+      queryClient.invalidateQueries({
+        // Keep the invalidation key aligned with `useKanbanData()`'s queryKey.
+        // Otherwise React Query may not refetch the board data.
+        queryKey: boardId
+          ? [KANBAN_QUERY_KEY, projectId, boardId]
+          : [KANBAN_QUERY_KEY, projectId],
+      }),
+    [queryClient],
+  );
 }

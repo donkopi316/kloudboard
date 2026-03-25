@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
@@ -30,16 +30,31 @@ import { Loader2, Trash2, ChevronRight, ChevronDown, DollarSign, Users, Briefcas
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { ProjectMember, ProjectInvitation } from "@/lib/types/team.types";
-import { InviteMemberDialog } from "@/components/team/invite-member-dialog";
+import { InviteMemberDialog, FREE_WORKSPACE_SEAT_LIMIT } from "@/components/team/invite-member-dialog";
 import { TemplateManagementDialog } from "@/components/team/template-management-dialog";
-import { PermissionEditor } from "@/components/permissions/permission-editor";
+import {
+  PermissionEditor,
+  DEFAULT_CHANNEL_PERMS,
+  type DmAccessMode,
+  type BoardAccessMode,
+} from "@/components/permissions/permission-editor";
+import { normalizeChannelPermissions } from "@/lib/permissions/chat-channel-permissions";
 import { RoleTier, Permissions, PermissionKey, PartialPermissions } from "@/lib/permissions";
 import { getDefaultPermissions, sanitizeEconomyPermissions } from "@/lib/permissions/defaults";
+import { fromDbPermissions } from "@/lib/permissions/legacy-compat";
+import { apiFetch } from "@/lib/api-client";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { getDisplayName, getUserInitials } from "@/lib/utils/user";
 import { format, addDays, startOfDay, getDay } from "date-fns";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
+import { useProjectTeamWithInvitations } from "@/hooks/use-project-team";
+import { getRoleLabel } from "@/lib/permissions/role-labels";
+
+function isLegacyPermissions(obj: Record<string, unknown>): boolean {
+  return "can_view_videos" in obj || "can_view_dashboard" in obj;
+}
 
 const getBackendBase = () => {
   const rawBase =
@@ -222,11 +237,10 @@ interface MembersSectionProps {
 export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner }: MembersSectionProps) {
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [invitations, setInvitations] = useState<ProjectInvitation[]>([]);
-  const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [memberToRemove, setMemberToRemove] = useState<string | null>(null);
   const [editingMember, setEditingMember] = useState<ProjectMember | null>(null);
-  const [memberTier, setMemberTier] = useState<RoleTier>('freelancer');
+  const [memberTier, setMemberTier] = useState<RoleTier>('member');
   const [memberPermissions, setMemberPermissions] = useState<Partial<Permissions>>({});
   const [payoutRules, setPayoutRules] = useState<PayoutRule[]>([]);
   const [isAddingRule, setIsAddingRule] = useState(false);
@@ -242,6 +256,18 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
   const [newRuleEndsMode, setNewRuleEndsMode] = useState<"never" | "on_date" | "after_count">("never");
   const [newRuleEndDate, setNewRuleEndDate] = useState<Date | undefined>(undefined);
   const [newRuleEndAfterCount, setNewRuleEndAfterCount] = useState(13);
+
+  const seatLimit = FREE_WORKSPACE_SEAT_LIMIT;
+  const billableSeatCount = members.filter((m) => !m.is_owner).length;
+  const nonOwnerMembersCount = billableSeatCount;
+  const billablePendingInvites = invitations.filter(
+    (invitation) => invitation.status === "pending",
+  ).length;
+  const isSeatLimitReached = billableSeatCount >= seatLimit;
+  const isSeatReservedByPendingInvite =
+    !isSeatLimitReached &&
+    billableSeatCount === seatLimit - 1 &&
+    billablePendingInvites > 0;
   const [scheduleDropdownOpen, setScheduleDropdownOpen] = useState(false);
   const [unitDropdownOpen, setUnitDropdownOpen] = useState(false);
   const [monthModeDropdownOpen, setMonthModeDropdownOpen] = useState(false);
@@ -259,10 +285,65 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
   } | null>(null);
   const [saving, setSaving] = useState(false);
   const [showUnsavedWarning, setShowUnsavedWarning] = useState(false);
+  const [showAdminConfirm, setShowAdminConfirm] = useState(false);
 
-  const [originalTier, setOriginalTier] = useState<RoleTier>('freelancer');
+  const [originalTier, setOriginalTier] = useState<RoleTier>('member');
   const [originalPayoutRules, setOriginalPayoutRules] = useState<PayoutRule[]>([]);
   const [originalPermissions, setOriginalPermissions] = useState<Partial<Permissions>>({});
+
+  // Channel permissions
+  const [channels, setChannels] = useState<{ id: string; name: string; type: string }[]>([]);
+  const [channelPermissions, setChannelPermissions] = useState<Record<string, Record<string, boolean>>>({});
+  const [originalChannelPermissions, setOriginalChannelPermissions] = useState<Record<string, Record<string, boolean>>>({});
+
+  // Guest drive file access
+  const [driveItems, setDriveItems] = useState<{ id: string; name: string; type: "file" | "folder" | "doc"; mime_type?: string; parent_id?: string | null }[]>([]);
+  const [guestFileIds, setGuestFileIds] = useState<Set<string>>(new Set());
+  const [originalGuestFileIds, setOriginalGuestFileIds] = useState<Set<string>>(new Set());
+
+  // Guest DM access
+  const [dmAccessMode, setDmAccessMode] = useState<DmAccessMode>("none");
+  const [originalDmAccessMode, setOriginalDmAccessMode] = useState<DmAccessMode>("none");
+  const [dmAllowedMemberIds, setDmAllowedMemberIds] = useState<Set<string>>(new Set());
+  const [originalDmAllowedMemberIds, setOriginalDmAllowedMemberIds] = useState<Set<string>>(new Set());
+
+  // Guest board access
+  const [boardAccessMode, setBoardAccessMode] = useState<BoardAccessMode>("assigned");
+  const [originalBoardAccessMode, setOriginalBoardAccessMode] = useState<BoardAccessMode>("assigned");
+  const [boardLabels, setBoardLabels] = useState<{ id: string; name: string; color: string }[]>([]);
+  const [guestLabelIds, setGuestLabelIds] = useState<Set<string>>(new Set());
+  const [originalGuestLabelIds, setOriginalGuestLabelIds] = useState<Set<string>>(new Set());
+
+  const handleDriveItemToggle = (itemId: string, enabled: boolean) => {
+    setGuestFileIds((prev) => {
+      const next = new Set(prev);
+      if (enabled) next.add(itemId);
+      else next.delete(itemId);
+      return next;
+    });
+  };
+
+  const handleBulkDriveToggle = (enabled: boolean) => {
+    setGuestFileIds(enabled ? new Set(driveItems.map((i) => i.id)) : new Set());
+  };
+
+  const handleDmMemberToggle = (memberId: string, enabled: boolean) => {
+    setDmAllowedMemberIds((prev) => {
+      const next = new Set(prev);
+      if (enabled) next.add(memberId);
+      else next.delete(memberId);
+      return next;
+    });
+  };
+
+  const handleBoardLabelToggle = (labelId: string, enabled: boolean) => {
+    setGuestLabelIds((prev) => {
+      const next = new Set(prev);
+      if (enabled) next.add(labelId);
+      else next.delete(labelId);
+      return next;
+    });
+  };
 
   // Roles management
   const [showRolesDialog, setShowRolesDialog] = useState(false);
@@ -270,8 +351,21 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
   const [rolesLoading, setRolesLoading] = useState(false);
   const [deletingRoleId, setDeletingRoleId] = useState<string | null>(null);
 
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+
   const { toast } = useToast();
+  const {
+    data: teamData,
+    isLoading: loading,
+    refetch: refetchTeam,
+  } = useProjectTeamWithInvitations(projectId);
   const supabase = createClient();
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => {
+      if (data.user) setCurrentUserId(data.user.id);
+    });
+  }, [supabase]);
 
   const getAuthHeaders = useCallback(async () => {
     try {
@@ -303,6 +397,65 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
     }
   }, [supabase]);
 
+  const loadChannels = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from("chat_channels")
+        .select("id, name, type")
+        .eq("project_id", projectId)
+        .in("type", ["general", "channel"])
+        .order("created_at");
+
+      if (error) {
+        console.error("Error loading channels:", error);
+        return [];
+      }
+      const channelList = data || [];
+      setChannels(channelList);
+      return channelList;
+    } catch (error) {
+      console.error("Error loading channels:", error);
+      return [];
+    }
+  }, [supabase, projectId]);
+
+  const loadDriveItems = useCallback(async () => {
+    try {
+      const res = await apiFetch(`/api/projects/${projectId}/drive/files?all_files=true`);
+      if (!res.ok) return [];
+      const data = await res.json();
+      const items = (data.files || []).map((f: any) => ({
+        id: f.id,
+        name: f.name,
+        type: f.type as "file" | "folder" | "doc",
+        mime_type: f.mime_type,
+        parent_id: f.parent_id,
+      }));
+      setDriveItems(items);
+      return items;
+    } catch (error) {
+      console.error("Error loading drive items:", error);
+      return [];
+    }
+  }, [projectId]);
+
+  const loadBoardLabels = useCallback(async () => {
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch(`/api/projects/${projectId}/labels`, {
+        credentials: "include",
+        headers,
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      setBoardLabels((data.labels || data || []).map((l: any) => ({
+        id: l.id, name: l.name, color: l.color,
+      })));
+    } catch (error) {
+      console.error("Error loading board labels:", error);
+    }
+  }, [projectId, getAuthHeaders]);
+
   const permissionsChanged = () => {
     const currentKeys = Object.keys(memberPermissions) as PermissionKey[];
     const originalKeys = Object.keys(originalPermissions) as PermissionKey[];
@@ -316,65 +469,50 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
     return false;
   };
 
+  const guestFileIdsChanged = () => {
+    if (guestFileIds.size !== originalGuestFileIds.size) return true;
+    for (const id of guestFileIds) {
+      if (!originalGuestFileIds.has(id)) return true;
+    }
+    return false;
+  };
+
   const hasUnsavedChanges = editingMember && (
     memberTier !== originalTier ||
     JSON.stringify(payoutRules) !== JSON.stringify(originalPayoutRules) ||
-    permissionsChanged()
+    permissionsChanged() ||
+    JSON.stringify(channelPermissions) !== JSON.stringify(originalChannelPermissions) ||
+    guestFileIdsChanged() ||
+    dmAccessMode !== originalDmAccessMode ||
+    (() => { if (dmAllowedMemberIds.size !== originalDmAllowedMemberIds.size) return true; for (const id of dmAllowedMemberIds) { if (!originalDmAllowedMemberIds.has(id)) return true; } return false; })() ||
+    boardAccessMode !== originalBoardAccessMode ||
+    (() => { if (guestLabelIds.size !== originalGuestLabelIds.size) return true; for (const id of guestLabelIds) { if (!originalGuestLabelIds.has(id)) return true; } return false; })()
   );
 
   const loadTeamData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const headers = await getAuthHeaders();
-      const response = await fetch(`${getBackendBase()}/api/projects/${projectId}/team`, {
-        headers,
-        credentials: "include",
-        cache: "no-store",
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setMembers(data.members || []);
-        setInvitations(data.invitations || []);
-      } else {
-        const errorData = await response.json().catch(() => ({ error: "Unknown error" }));
-        console.error("Failed to load team data:", response.status, response.statusText, errorData);
-        if (response.status === 401) {
-          toast({
-            title: "Authentication error",
-            description: "Please refresh the page and try again",
-            variant: "destructive",
-          });
-        } else if (response.status === 500) {
-          toast({
-            title: "Server error",
-            description: errorData?.error || errorData?.details || "Failed to load team members. Please try again.",
-            variant: "destructive",
-          });
-        }
-      }
-    } catch (error) {
-      console.error("Error loading team data:", error);
-      toast({
-        title: "Error",
-        description: "Failed to load team members",
-        variant: "destructive",
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, getAuthHeaders, toast]);
+    await refetchTeam();
+  }, [refetchTeam]);
 
-  const loadRoleTemplates = useCallback(async () => {
+  const loadRoleTemplates = useCallback(async (updated?: { role: string; permissions: unknown }) => {
+    if (updated) {
+      setRoleTemplates((prev) =>
+        prev.map((r) =>
+          r.role === updated.role ? { ...r, permissions: updated.permissions } : r
+        )
+      );
+      return;
+    }
     setRolesLoading(true);
     try {
       const headers = await getAuthHeaders();
-      // Use same-origin fetch so we hit the same server as the create dialog (Next.js);
-      // apiFetch targets the backend URL and would return a different/cached list.
-      const response = await fetch(`/api/projects/${projectId}/permissions`, {
-        headers: { ...headers, "Content-Type": "application/json" },
-        credentials: "include",
-        cache: "no-store",
-      });
+      const response = await fetch(
+        `/api/projects/${projectId}/permissions?_=${Date.now()}`,
+        {
+          headers: { ...headers, "Content-Type": "application/json" },
+          credentials: "include",
+          cache: "no-store",
+        }
+      );
       if (response.ok) {
         const data = await response.json();
         const templateData = (data.roles || []).filter(
@@ -390,8 +528,11 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
   }, [projectId, getAuthHeaders]);
 
   useEffect(() => {
-    loadTeamData();
-  }, [loadTeamData]);
+    if (teamData) {
+      setMembers((teamData.members as ProjectMember[]) || []);
+      setInvitations((teamData.invitations as ProjectInvitation[]) || []);
+    }
+  }, [teamData]);
 
   async function handleDeleteTemplate(templateName: string) {
     if (!confirm(`Delete template "${templateName}"?`)) return;
@@ -423,23 +564,93 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
 
   async function openEditDialog(member: ProjectMember) {
     setEditingMember(member);
-    const tier = (member.role_tier as RoleTier) || 'freelancer';
+    const tier = apiRoleTierToUi(member.role_tier);
     setMemberTier(tier);
     setOriginalTier(tier);
 
     const savedPermissions = (member as any).permissions;
-    // Guest permissions are fixed: only chat send + delete own. Always use defaults for Guest.
-    let perms = tier === 'guest'
-      ? getDefaultPermissions('guest')
-      : (savedPermissions && Object.keys(savedPermissions).length > 0 ? savedPermissions : getDefaultPermissions(tier));
-    // Freelancer/guest must not have Economy access; ensure all economy keys are false (fixes stale true values in project_members.permissions).
-    if (tier === 'freelancer' || tier === 'guest') {
-      perms = sanitizeEconomyPermissions({ ...perms, page_economy: false }) as Partial<Permissions>;
+    // Use the actual DB tier (e.g. "admin") for defaults, not the UI-mapped tier ("member"),
+    // because MEMBER_DEFAULTS is all-false while TEAM_MEMBER_ADMIN_DEFAULTS has sensible defaults.
+    const dbTier = (member.role_tier || "freelancer") as RoleTier;
+    let perms: Partial<Permissions>;
+    if (savedPermissions && Object.keys(savedPermissions).length > 0) {
+      perms = isLegacyPermissions(savedPermissions as Record<string, unknown>)
+        ? fromDbPermissions(savedPermissions as Parameters<typeof fromDbPermissions>[0])
+        : (savedPermissions as Partial<Permissions>);
     } else {
-      perms = sanitizeEconomyPermissions(perms) as Partial<Permissions>;
+      perms = getDefaultPermissions(dbTier);
     }
+    // Sanitize economy/wallet permissions: zeros out child permissions when their page gate is off.
+    perms = sanitizeEconomyPermissions(perms) as Partial<Permissions>;
     setMemberPermissions(perms);
     setOriginalPermissions(perms);
+
+    // Load channels and channel permissions (normalize legacy short keys to full chat_* keys)
+    const channelList = await loadChannels();
+    const savedChannelPerms = (member as any).permissions?.channel_permissions as Record<string, Record<string, boolean>> | undefined;
+    if (savedChannelPerms && channelList.length > 0) {
+      const normalized = normalizeChannelPermissions(savedChannelPerms);
+      const merged: Record<string, Record<string, boolean>> = {};
+      channelList.forEach(ch => {
+        if (normalized[ch.id]) {
+          merged[ch.id] = { ...DEFAULT_CHANNEL_PERMS, ...normalized[ch.id] };
+        } else {
+          merged[ch.id] = { ...DEFAULT_CHANNEL_PERMS };
+        }
+      });
+      setChannelPermissions(merged);
+      setOriginalChannelPermissions(merged);
+    } else if (channelList.length > 0) {
+      const defaultPerms: Record<string, Record<string, boolean>> = {};
+      channelList.forEach(ch => { defaultPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS }; });
+      setChannelPermissions(defaultPerms);
+      setOriginalChannelPermissions(defaultPerms);
+    }
+
+    // Load drive items for guest file access
+    if (tier === 'guest') {
+      await loadDriveItems();
+      const savedFileIds = (member as any).permissions?.guest_file_ids as string[] | undefined;
+      const savedFolderIds = (member as any).permissions?.guest_folder_ids as string[] | undefined;
+      const ids = new Set([...(savedFileIds || []), ...(savedFolderIds || [])]);
+      setGuestFileIds(ids);
+      setOriginalGuestFileIds(ids);
+    } else {
+      setDriveItems([]);
+      setGuestFileIds(new Set());
+      setOriginalGuestFileIds(new Set());
+    }
+
+    // Load DM access settings for guests
+    if (tier === 'guest') {
+      const savedDmMode = ((member as any).permissions?.dm_access_mode as DmAccessMode) || "none";
+      const savedDmMembers = (member as any).permissions?.dm_allowed_member_ids as string[] | undefined;
+      setDmAccessMode(savedDmMode);
+      setOriginalDmAccessMode(savedDmMode);
+      setDmAllowedMemberIds(new Set(savedDmMembers || []));
+      setOriginalDmAllowedMemberIds(new Set(savedDmMembers || []));
+    } else {
+      setDmAccessMode("none");
+      setOriginalDmAccessMode("none");
+      setDmAllowedMemberIds(new Set());
+      setOriginalDmAllowedMemberIds(new Set());
+    }
+
+    // Load board access settings for guests
+    if (tier === 'guest') {
+      await loadBoardLabels();
+      const savedBoardMode = ((member as any).permissions?.board_access_mode as BoardAccessMode) || "assigned";
+      const savedLabelIds = (member as any).permissions?.guest_label_ids as string[] | undefined;
+      setBoardAccessMode(savedBoardMode);
+      setOriginalBoardAccessMode(savedBoardMode);
+      setGuestLabelIds(new Set(savedLabelIds || []));
+      setOriginalGuestLabelIds(new Set(savedLabelIds || []));
+    } else {
+      setBoardAccessMode("assigned");
+      setOriginalBoardAccessMode("assigned");
+      setGuestLabelIds(new Set());
+      setOriginalGuestLabelIds(new Set());
+    }
 
     try {
       const headers = await getAuthHeaders();
@@ -454,27 +665,45 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
         if (res.ok) {
           const data = await res.json();
           const row = data.config ?? null;
-          const configsArray = row?.configs && Array.isArray(row.configs) ? row.configs : null;
+          // configs may come back as array or as JSON string from DB
+          let configsArray: any[] | null = null;
+          if (row?.configs != null) {
+            if (Array.isArray(row.configs)) {
+              configsArray = row.configs;
+            } else if (typeof row.configs === "string") {
+              try {
+                const parsed = JSON.parse(row.configs);
+                configsArray = Array.isArray(parsed) ? parsed : null;
+              } catch {
+                configsArray = null;
+              }
+            }
+          }
           const primaryConfig = row?.config;
           let rules: PayoutRule[] = [];
           if (configsArray && configsArray.length > 0) {
-            rules = configsArray.map((c: any) => ({
-              id: c.id || crypto.randomUUID(),
-              type: c.type,
-              amount: c.amount,
-              frequency: c.frequency,
-              schedule: c.schedule,
-              startDate: c.startDate,
-              weekdays: c.weekdays,
-              monthDays: c.monthDays,
-              repeatEvery: c.repeatEvery,
-              repeatUnit: c.repeatUnit,
-              monthMode: c.monthMode,
-              nthWeekday: c.nthWeekday,
-              endMode: c.endMode,
-              endDate: c.endDate,
-              endAfterCount: c.endAfterCount,
-            }));
+            rules = configsArray
+              .map((c: any) => {
+                const type = c.type === "recurring" || c.type === "per_item" ? c.type : "per_item";
+                const amount = typeof c.amount === "number" ? c.amount : Number(c.amount) || 0;
+                return {
+                  id: c.id || crypto.randomUUID(),
+                  type,
+                  amount,
+                  frequency: c.frequency,
+                  schedule: c.schedule,
+                  startDate: c.startDate,
+                  weekdays: c.weekdays,
+                  monthDays: c.monthDays,
+                  repeatEvery: c.repeatEvery,
+                  repeatUnit: c.repeatUnit,
+                  monthMode: c.monthMode,
+                  nthWeekday: c.nthWeekday,
+                  endMode: c.endMode,
+                  endDate: c.endDate,
+                  endAfterCount: c.endAfterCount,
+                };
+              });
           } else if (primaryConfig && primaryConfig.type !== "none") {
             rules = [{
               id: crypto.randomUUID(),
@@ -535,7 +764,32 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
 
   function handleTierChange(newTier: RoleTier) {
     setMemberTier(newTier);
-    setMemberPermissions(getDefaultPermissions(newTier));
+    // Use the API tier for defaults so "member" (UI) maps to "admin" (API) defaults,
+    // which has sensible permissions enabled, unlike MEMBER_DEFAULTS which is all-false.
+    const apiTier = uiRoleTierToApi(newTier);
+    setMemberPermissions(getDefaultPermissions(apiTier));
+
+    if (newTier === 'guest' && driveItems.length === 0) {
+      loadDriveItems();
+      setGuestFileIds(new Set());
+      setOriginalGuestFileIds(new Set());
+    } else if (newTier !== 'guest') {
+      setGuestFileIds(new Set());
+      setOriginalGuestFileIds(new Set());
+    }
+
+    if (newTier === 'guest' && boardLabels.length === 0) {
+      loadBoardLabels();
+      setBoardAccessMode("assigned");
+      setOriginalBoardAccessMode("assigned");
+      setGuestLabelIds(new Set());
+      setOriginalGuestLabelIds(new Set());
+    } else if (newTier !== 'guest') {
+      setBoardAccessMode("assigned");
+      setOriginalBoardAccessMode("assigned");
+      setGuestLabelIds(new Set());
+      setOriginalGuestLabelIds(new Set());
+    }
   }
 
   function handlePermissionChange(key: PermissionKey, value: boolean) {
@@ -546,17 +800,67 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
     setMemberPermissions(prev => ({ ...prev, ...updates }));
   }
 
-  async function handleSaveMember() {
+  function handleChannelToggle(channelId: string, enabled: boolean) {
+    setChannelPermissions(prev => {
+      if (enabled) {
+        return { ...prev, [channelId]: { ...DEFAULT_CHANNEL_PERMS } };
+      } else {
+        const next = { ...prev };
+        delete next[channelId];
+        return next;
+      }
+    });
+  }
+
+  function handleChannelPermChange(channelId: string, permKey: string, value: boolean) {
+    setChannelPermissions(prev => ({
+      ...prev,
+      [channelId]: { ...prev[channelId], [permKey]: value },
+    }));
+  }
+
+  function handleBulkChannelToggle(enabled: boolean) {
+    if (enabled) {
+      const allPerms: Record<string, Record<string, boolean>> = {};
+      channels.forEach(ch => { allPerms[ch.id] = { ...DEFAULT_CHANNEL_PERMS }; });
+      setChannelPermissions(allPerms);
+    } else {
+      setChannelPermissions({});
+    }
+  }
+
+  // Synthetic owner: prepended by backend with id = user_id; they have no project_members row and cannot be updated here
+  const isSyntheticOwner = Boolean(editingMember?.is_owner && editingMember?.id === editingMember?.user_id);
+
+  async function handleSaveMember(skipAdminConfirm = false) {
     if (!editingMember) return;
+    if (isSyntheticOwner) {
+      toast({
+        title: "Cannot update owner",
+        description: "Project owner settings cannot be changed via team member settings.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const targetApiTier = uiRoleTierToApi(memberTier);
+    const isPromotingToAdmin =
+      !skipAdminConfirm &&
+      originalTier !== "member" &&
+      memberTier === "member" &&
+      targetApiTier === "admin";
+
+    // If we are promoting this member to admin for the first time (non-member → member tier), require explicit confirmation.
+    if (isPromotingToAdmin) {
+      setShowAdminConfirm(true);
+      return;
+    }
 
     setSaving(true);
     try {
       const headers = await getAuthHeaders();
 
-      // Guest permissions are fixed: only chat send + delete own. Always enforce correct defaults.
-      const rawPermissions = memberTier === 'guest'
-        ? getDefaultPermissions('guest')
-        : memberPermissions;
+      const rawPermissions = memberPermissions;
       // When Economy is disabled, force all economy-related keys to false so project_members.permissions in Supabase has no Economy permissions set to true.
       const permissionsToSave = sanitizeEconomyPermissions(rawPermissions);
 
@@ -565,8 +869,8 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
         headers,
         credentials: "include",
         body: JSON.stringify({
-          role_tier: memberTier,
-          permissions: permissionsToSave,
+          role_tier: targetApiTier,
+          permissions: { ...permissionsToSave, channel_permissions: channelPermissions },
         }),
       });
 
@@ -586,6 +890,7 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
         body: JSON.stringify({
           config: primaryConfig,
           configs: payoutRules.map(r => ({
+            id: r.id,
             type: r.type,
             amount: r.amount,
             frequency: r.frequency,
@@ -697,12 +1002,14 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
     }
   }
 
-  function getInitials(email: string) {
-    return email.substring(0, 2).toUpperCase();
+  function getInitials(member: { full_name?: string | null; email?: string }) {
+    return getUserInitials(getDisplayName(member));
   }
 
   function formatDate(dateString: string) {
-    return new Date(dateString).toLocaleDateString("en-US", {
+    if (!dateString) return "";
+    const d = new Date(dateString);
+    return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-US", {
       month: "short",
       day: "numeric",
       year: "numeric",
@@ -721,13 +1028,57 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
     return `Expires in ${diffDays} days`;
   }
 
-  function getTierLabel(tier: string) {
-    switch (tier) {
-      case 'admin': return 'Team Member';
-      case 'freelancer': return 'Freelancer';
-      case 'guest': return 'Guest';
-      default: return tier;
+  /** Map API role_tier (admin | freelancer | guest) to frontend RoleTier (member | guest) for permission editor. */
+  function apiRoleTierToUi(roleTier: string | undefined): RoleTier {
+    if (!roleTier) return 'member';
+    const t = roleTier.toLowerCase();
+    if (t === 'guest') return 'guest';
+    return 'member'; // admin, freelancer, or any other -> member (full permission toggles)
+  }
+
+  /** Map frontend RoleTier to API role_tier. Backend expects admin | freelancer | guest; sending 'member' is treated as freelancer and strips economy permissions. */
+  function uiRoleTierToApi(tier: RoleTier): 'admin' | 'freelancer' | 'guest' {
+    if (tier === 'guest') return 'guest';
+    return 'admin'; // member -> admin so economy permissions are preserved
+  }
+
+  function getRoleBadge(tier: string | null | undefined, isOwner: boolean) {
+    const { label } = getRoleLabel({
+      roleTier: tier ?? undefined,
+      isOwner,
+    });
+
+    if (label === "Owner") {
+      return (
+        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium text-blue-600 bg-blue-50 border border-blue-200">
+          <User className="h-2.5 w-2.5" />
+          Owner
+        </span>
+      );
     }
+
+    if (label === "Admin") {
+      return (
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium text-red-700 bg-red-50 border border-red-200">
+          Admin
+        </span>
+      );
+    }
+
+    if (label === "Guest") {
+      return (
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium text-gray-600 bg-gray-100">
+          Guest
+        </span>
+      );
+    }
+
+    // Member (default)
+    return (
+      <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium text-purple-700 bg-purple-50 border border-purple-200">
+        Member
+      </span>
+    );
   }
 
   if (loading) {
@@ -771,19 +1122,19 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
               Team Members
             </h3>
             <p className="text-xs text-muted-foreground mt-1">
-              {members.length} {members.length === 1 ? 'member' : 'members'} in this project
+              Four members in this project excluding the owner
             </p>
           </div>
           <div className="flex items-center gap-2">
             {isOwner && (
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 onClick={() => {
                   setShowRolesDialog(true);
                   loadRoleTemplates();
                 }}
-                className="gap-1.5"
+                className="gap-1.5 text-gray-500 hover:text-gray-700"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" />
                 Permission Templates
@@ -793,6 +1144,9 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
               <InviteMemberDialog
                 projectId={projectId}
                 onInviteSent={loadTeamData}
+                maxSeatsReached={isSeatLimitReached}
+                maxSeats={seatLimit}
+                {...({ seatReservedByPendingInvite: isSeatReservedByPendingInvite } as any)}
               />
             )}
           </div>
@@ -807,57 +1161,65 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
           </div>
         ) : (
           <div className="border border-gray-200 rounded-xl overflow-hidden">
-            {members.map((member, index) => (
-              <div
-                key={member.id}
-                className={`flex items-center justify-between py-3.5 px-4 transition-all ${index < members.length - 1 ? 'border-b border-gray-100' : ''
-                  } ${member.is_owner ? '' : 'hover:bg-gray-50 cursor-pointer transition-colors'}`}
-                onClick={() => !member.is_owner && isOwner && openEditDialog(member)}
-              >
-                <div className="flex items-center gap-3 flex-1">
-                  <Avatar className="h-9 w-9">
-                    <AvatarFallback className="text-sm bg-primary/10 text-primary">
-                      {getInitials(member.email || "")}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="text-sm font-medium truncate">{member.email || "No email"}</p>
-                      {member.is_owner && (
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium uppercase tracking-wide bg-blue-50 text-blue-600">
-                          Owner
-                        </span>
-                      )}
+            {members.map((member, index) => {
+              const memberIsOwner = member.is_owner || (isOwner && member.user_id === currentUserId);
+              return (
+                <div
+                  key={member.id}
+                  className={`flex items-center justify-between py-3.5 px-4 transition-all ${index < members.length - 1 ? 'border-b border-gray-100' : ''
+                    } ${memberIsOwner ? '' : 'hover:bg-gray-50 cursor-pointer transition-colors'}`}
+                  onClick={() => !memberIsOwner && isOwner && openEditDialog(member)}
+                >
+                  <div className="flex items-center gap-3 flex-1">
+                    <Avatar className="h-9 w-9">
+                      <AvatarImage src={member.avatar_url || undefined} />
+                      <AvatarFallback className="text-sm bg-primary/10 text-primary">
+                        {getInitials(member)}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-medium truncate">{getDisplayName(member)}</p>
+                        {getRoleBadge(member.role_tier || member.role || null, memberIsOwner)}
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {[member.email, getRoleLabel({
+                          roleTier: member.role_tier,
+                          role: member.role,
+                          userType: member.user_type,
+                          isOwner: memberIsOwner,
+                        }).label, (() => {
+                          const dateStr = formatDate(member.joined_at || member.created_at || "");
+                          return dateStr ? `Joined ${dateStr}` : "";
+                        })()].filter(Boolean).join(" · ")}
+                      </p>
                     </div>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {getTierLabel(member.role_tier || 'freelancer')} · Joined {formatDate(member.joined_at)}
-                    </p>
                   </div>
-                </div>
 
-                {isOwner && !member.is_owner && (
-                  <div className="flex items-center gap-1">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setMemberToRemove(member.id);
-                      }}
-                      disabled={actionLoading === member.id}
-                      className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                    >
-                      {actionLoading === member.id ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Trash2 className="h-4 w-4" />
-                      )}
-                    </Button>
-                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                  </div>
-                )}
-              </div>
-            ))}
+                  {isOwner && !memberIsOwner && (
+                    <div className="flex items-center gap-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setMemberToRemove(member.id);
+                        }}
+                        disabled={actionLoading === member.id}
+                        className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                      >
+                        {actionLoading === member.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-4 w-4" />
+                        )}
+                      </Button>
+                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
@@ -921,12 +1283,13 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
           {/* Header */}
           <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB] shrink-0">
             <Avatar className="h-9 w-9">
+              <AvatarImage src={editingMember?.avatar_url || undefined} />
               <AvatarFallback className="text-sm bg-gray-100 text-gray-700">
-                {getInitials(editingMember?.email || "")}
+                {editingMember ? getInitials(editingMember) : "?"}
               </AvatarFallback>
             </Avatar>
             <div className="flex-1">
-              <h2 className="text-lg font-semibold text-gray-900">{editingMember?.email}</h2>
+              <h2 className="text-lg font-semibold text-gray-900">{editingMember ? getDisplayName(editingMember) : ""}</h2>
               <p className="text-sm text-gray-500">
                 Joined {editingMember?.joined_at ? formatDate(editingMember.joined_at) : ""}
               </p>
@@ -949,16 +1312,10 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                 <div className="space-y-2">
                   {[
                     {
-                      id: "admin" as RoleTier,
-                      title: "Team Member",
+                      id: "member" as RoleTier,
+                      title: "Member",
                       description: "Full access to most features including economy, settings, and team management.",
                       icon: Users,
-                    },
-                    {
-                      id: "freelancer" as RoleTier,
-                      title: "Freelancer",
-                      description: "Access to board, chat, calendar, and their own wallet. Cannot view finances or manage team.",
-                      icon: Briefcase,
                     },
                     {
                       id: "guest" as RoleTier,
@@ -1005,6 +1362,32 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
                   tier={memberTier}
                   onChange={handlePermissionChange}
                   onBulkChange={handleBulkPermissionChange}
+                  channels={channels}
+                  channelPermissions={channelPermissions}
+                  onChannelToggle={handleChannelToggle}
+                  onChannelPermChange={handleChannelPermChange}
+                  onBulkChannelToggle={handleBulkChannelToggle}
+                  driveItems={driveItems}
+                  guestFileIds={guestFileIds}
+                  onDriveItemToggle={handleDriveItemToggle}
+                  onBulkDriveToggle={handleBulkDriveToggle}
+                  dmAccessMode={dmAccessMode}
+                  onDmAccessModeChange={setDmAccessMode}
+                  dmAllowedMemberIds={dmAllowedMemberIds}
+                  onDmMemberToggle={handleDmMemberToggle}
+                  teamMembers={members
+                    .filter(m => m.id !== editingMember?.id && m.id !== currentUserId)
+                    .map(m => ({
+                      id: m.id,
+                      name: m.full_name || '',
+                      email: m.email || '',
+                      avatar_url: m.avatar_url,
+                    }))}
+                  boardAccessMode={boardAccessMode}
+                  onBoardAccessModeChange={setBoardAccessMode}
+                  boardLabels={boardLabels}
+                  guestLabelIds={guestLabelIds}
+                  onBoardLabelToggle={handleBoardLabelToggle}
                 />
               </TabsContent>
 
@@ -1824,7 +2207,12 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
               <Button variant="ghost" size="sm" onClick={handleCloseDialog} disabled={saving}>
                 Cancel
               </Button>
-              <Button variant="dark" size="sm" onClick={handleSaveMember} disabled={saving}>
+              <Button
+                variant="dark"
+                size="sm"
+                onClick={() => { void handleSaveMember(); }}
+                disabled={saving || isSyntheticOwner}
+              >
                 {saving ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -1889,6 +2277,39 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
         </AlertDialogContent>
       </AlertDialog>
 
+      {/* Promote to Admin Confirmation */}
+      <AlertDialog open={showAdminConfirm} onOpenChange={setShowAdminConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {editingMember ? `Make ${getDisplayName(editingMember)} an admin?` : "Make this member an admin?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Admins can manage project settings, billing, team members, and other high-impact permissions. Only make someone an admin if you fully trust them with these controls.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => {
+                setShowAdminConfirm(false);
+              }}
+              className="h-8 px-4 text-sm"
+            >
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setShowAdminConfirm(false);
+                void handleSaveMember(true);
+              }}
+              className="bg-black text-white hover:bg-black/90 focus-visible:ring-black h-8 px-4 text-sm"
+            >
+              Yes, make admin
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {/* Roles Management Dialog */}
       <Dialog open={showRolesDialog} onOpenChange={setShowRolesDialog}>
         <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
@@ -1909,8 +2330,10 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
           {/* Content */}
           <div className="px-5 py-4">
             {rolesLoading ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
+              <div className="space-y-3 px-5 py-4">
+                {[1, 2, 3].map((i) => (
+                  <Skeleton key={i} className="h-10 w-full rounded-lg" />
+                ))}
               </div>
             ) : roleTemplates.length === 0 ? (
               <div className="text-center py-8">
@@ -1924,18 +2347,18 @@ export function MembersSection({ projectId, isOwner, canInviteMembers = isOwner 
             ) : (
               <div className="space-y-1">
                 {roleTemplates.map((template) => {
-                  const tier = template.permissions?.role_tier || 'freelancer';
+                  const tier = template.permissions?.role_tier || 'member';
                   const permCount = Object.entries(template.permissions || {}).filter(([key, value]) => value === true && key.startsWith('can_')).length;
                   return (
                     <div key={template.role} className="flex items-center rounded-xl hover:bg-gray-50 transition-colors">
                       <div className="flex-1 flex items-center gap-3 px-3 py-2.5">
-                        {tier === 'admin' ? <Users className="h-4 w-4 text-gray-400" /> :
+                        {tier === 'member' ? <Users className="h-4 w-4 text-gray-400" /> :
                           tier === 'guest' ? <User className="h-4 w-4 text-gray-400" /> :
-                            <UserCheck className="h-4 w-4 text-gray-400" />}
+                            <Users className="h-4 w-4 text-gray-400" />}
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-medium text-gray-900 truncate">{template.role}</p>
                           <p className="text-xs text-gray-500">
-                            {tier === 'admin' ? 'Team Member' : tier === 'guest' ? 'Guest' : 'Freelancer'} · {permCount} permissions
+                            {tier === 'member' ? 'Member' : tier === 'guest' ? 'Guest' : 'Member'} · {permCount} permissions
                           </p>
                         </div>
                       </div>

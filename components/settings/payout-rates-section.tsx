@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Select,
   SelectContent,
@@ -26,7 +26,9 @@ import {
 } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
 import { Loader2, DollarSign, Calendar, Clock, Pencil } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
+import { getDisplayName, getUserInitials } from "@/lib/utils/user";
 
 interface PayoutRatesSectionProps {
   projectId: string;
@@ -36,6 +38,8 @@ interface TeamMember {
   id: string;
   user_id: string;
   email: string;
+  full_name?: string | null;
+  avatar_url?: string | null;
   role: string;
   user_type: string;
   is_owner: boolean;
@@ -73,8 +77,8 @@ const SCHEDULE_TIMINGS = [
   { value: 'custom_day', label: 'Specific day', description: 'Pay on a specific day of the month/week' },
 ];
 
-function getInitials(email: string): string {
-  return email.substring(0, 2).toUpperCase();
+function getInitials(member: { full_name?: string | null; email?: string }): string {
+  return getUserInitials(getDisplayName(member));
 }
 
 export function PayoutRatesSection({ projectId }: PayoutRatesSectionProps) {
@@ -212,8 +216,12 @@ export function PayoutRatesSection({ projectId }: PayoutRatesSectionProps) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      <div className="space-y-4 py-6">
+        <Skeleton className="h-6 w-40" />
+        <Skeleton className="h-4 w-64" />
+        {[1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-16 w-full rounded-xl" />
+        ))}
       </div>
     );
   }
@@ -249,15 +257,16 @@ export function PayoutRatesSection({ projectId }: PayoutRatesSectionProps) {
               >
                 <div className="flex items-center gap-3">
                   <Avatar className="h-9 w-9">
+                    <AvatarImage src={member.avatar_url || undefined} />
                     <AvatarFallback className="text-sm bg-primary/10 text-primary">
-                      {getInitials(member.email)}
+                      {getInitials(member)}
                     </AvatarFallback>
                   </Avatar>
 
                   <div>
-                    <p className="text-sm font-medium">{member.email}</p>
-                    <p className="text-xs text-muted-foreground capitalize">
-                      {member.user_type?.replace('_', ' ') || 'Member'}
+                    <p className="text-sm font-medium">{getDisplayName(member)}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {member.full_name ? member.email : (member.user_type?.replace('_', ' ') || 'Member')}
                     </p>
                   </div>
                 </div>

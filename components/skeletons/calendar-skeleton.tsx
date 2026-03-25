@@ -2,40 +2,33 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export function CalendarSkeleton() {
   return (
-    <div className="flex-1 p-8 bg-gray-50/50 flex flex-col min-h-full relative">
-      <div className="w-full space-y-6 flex-1 flex flex-col">
-        {}
-        <div className="flex items-center justify-between flex-shrink-0">
-          <div className="space-y-2">
-            <Skeleton className="h-8 w-48" />
-            <Skeleton className="h-4 w-64" />
+    <div className="flex-1 p-6 bg-[#fbfbfb] flex flex-col min-h-0 overflow-hidden">
+      <div className="flex-1 bg-white rounded-[20px] shadow-[0_1px_4px_rgba(0,0,0,0.06)] p-6 flex flex-col">
+        {/* Month header + nav arrows */}
+        <div className="flex items-center justify-between mb-5">
+          <Skeleton className="h-6 w-36" />
+          <div className="flex gap-2">
+            <Skeleton className="h-7 w-7 rounded-md" />
+            <Skeleton className="h-7 w-7 rounded-md" />
           </div>
-          <Skeleton className="h-10 w-32" />
         </div>
 
-        <div className="flex-1 bg-white rounded-[20px] shadow-[0_2px_8px_rgba(0,0,0,0.08)] p-6">
-          <div className="flex items-center justify-between mb-6">
-            <Skeleton className="h-8 w-40" />
-            <div className="flex gap-2">
-              <Skeleton className="h-8 w-8" />
-              <Skeleton className="h-8 w-8" />
+        {/* Day-of-week headers */}
+        <div className="grid grid-cols-7 gap-px mb-1">
+          {[...Array(7)].map((_, i) => (
+            <div key={i} className="flex justify-center py-2">
+              <Skeleton className="h-3 w-8" />
             </div>
-          </div>
+          ))}
+        </div>
 
-          <div className="grid grid-cols-7 gap-2 mb-2">
-            {[...Array(7)].map((_, i) => (
-              <Skeleton key={i} className="h-8 w-full" />
-            ))}
-          </div>
-
-          <div className="grid grid-cols-7 gap-2">
-            {[...Array(35)].map((_, i) => (
-              <div key={i} className="aspect-square border rounded-lg p-2">
-                <Skeleton className="h-6 w-6 mb-2" />
-                {i % 3 === 0 && <Skeleton className="h-2 w-full" />}
-              </div>
-            ))}
-          </div>
+        {/* Calendar grid */}
+        <div className="flex-1 grid grid-cols-7 grid-rows-5 gap-px">
+          {[...Array(35)].map((_, i) => (
+            <div key={i} className="border border-gray-100 rounded-md p-2">
+              <Skeleton className="h-4 w-4 rounded-sm" />
+            </div>
+          ))}
         </div>
       </div>
     </div>

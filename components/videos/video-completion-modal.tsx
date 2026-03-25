@@ -54,13 +54,16 @@ export function VideoCompletionModal({
   const [submitting, setSubmitting] = useState(false);
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [selectedContributors, setSelectedContributors] = useState<Map<string, ContributorSelection>>(new Map());
+  const [fetchError, setFetchError] = useState(false);
+  const [recentError, setRecentError] = useState(false);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
-    if (open && projectId) {
+    if (open && projectId && !hasLoadedOnce && !loading) {
       fetchTeamMembers();
     }
-  }, [open, projectId]);
+  }, [open, projectId, hasLoadedOnce, loading]);
 
   useEffect(() => {
     if (currentAssignees.length > 0 && teamMembers.length > 0) {
@@ -89,14 +92,20 @@ export function VideoCompletionModal({
   }, [currentAssignees, teamMembers]);
 
   const fetchTeamMembers = async () => {
+    if (loading || hasLoadedOnce) return;
+
     try {
       setLoading(true);
+      setFetchError(false);
 
-      const teamRes = await apiFetch(`/api/projects/${projectId}/team`);
+      const [teamRes, profilesRes] = await Promise.all([
+        apiFetch(`/api/projects/${projectId}/team`),
+        apiFetch(`/api/projects/${projectId}/payment-profiles`),
+      ]);
+
       if (!teamRes.ok) throw new Error("Failed to fetch team");
       const teamData = await teamRes.json();
 
-      const profilesRes = await apiFetch(`/api/projects/${projectId}/payment-profiles`);
       let profilesMap = new Map<string, number>();
 
       if (profilesRes.ok) {
@@ -106,52 +115,29 @@ export function VideoCompletionModal({
         );
       }
 
-      const members: TeamMember[] = await Promise.all(
-        (teamData.members || [])
-          .filter((m: any) => !m.is_owner)
-          .map(async (m: any) => {
-            let payoutRate = profilesMap.get(m.user_id) || 0;
+      const members: TeamMember[] = (teamData.members || [])
+        .filter((m: any) => !m.is_owner)
+        .map((m: any) => {
+          const payoutRate = profilesMap.get(m.user_id) || 0;
 
-            try {
-              const configRes = await apiFetch(`/api/projects/${projectId}/team/${m.id}/payout-config`);
-              if (configRes.ok) {
-                const configData = await configRes.json();
-                if (configData.config?.type === 'per_item' && configData.config?.amount > 0) {
-                  payoutRate = configData.config.amount;
-                }
-              } else if (configRes.status === 404) {
-                // Endpoint doesn't exist yet - silently ignore
-              } else {
-                // Only log non-404 errors
-                console.warn("Error fetching payout config:", configRes.status, configRes.statusText);
-              }
-            } catch (e) {
-              // Network errors only
-              console.error("Error fetching payout config:", e);
-            }
-
-            return {
-              id: m.id,
-              user_id: m.user_id,
-              email: m.email || m.user?.email || "Unknown",
-              full_name: m.full_name || m.user?.full_name || null,
-              avatar_url: m.avatar_url || m.user?.avatar_url || null,
-              role: m.role,
-              default_rate: payoutRate,
-            };
-          })
-      );
+          return {
+            id: m.id,
+            user_id: m.user_id,
+            email: m.email || m.user?.email || "Unknown",
+            full_name: m.full_name || m.user?.full_name || null,
+            avatar_url: m.avatar_url || m.user?.avatar_url || null,
+            role: m.role,
+            default_rate: payoutRate,
+          };
+        });
 
       setTeamMembers(members);
     } catch (error) {
       console.error("Error fetching team members:", error);
-      toast({
-        title: "Error",
-        description: "Failed to load team members",
-        variant: "destructive",
-      });
+      setFetchError(true);
     } finally {
       setLoading(false);
+      setHasLoadedOnce(true);
     }
   };
 
@@ -191,14 +177,32 @@ export function VideoCompletionModal({
 
       const contributors = Array.from(selectedContributors.values()).map(c => ({
         user_id: c.user_id,
-        amount_override: c.amount !== c.default_rate ? c.amount : undefined,
+        amount: c.amount,
       }));
 
-      const res = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/complete`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contributors }),
-      });
+      const completionPromise = apiFetch(
+        `/api/projects/${projectId}/videos/${videoId}/complete`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contributors }),
+        }
+      );
+
+      const timeoutMs = 15000;
+      const timeoutPromise = new Promise<Response>((_, reject) =>
+        setTimeout(
+          () =>
+            reject(
+              new Error(
+                "Completing this card is taking longer than expected. Please check your connection and try again."
+              )
+            ),
+          timeoutMs
+        )
+      );
+
+      const res = (await Promise.race([completionPromise, timeoutPromise])) as Response;
 
       if (!res.ok) {
         const error = await res.json();
@@ -208,19 +212,20 @@ export function VideoCompletionModal({
       const data = await res.json();
 
       toast({
-        title: "Video completed",
+        title: "Card completed",
         description: `Created ${data.payout_lines?.length || 0} payout line(s) for approval`,
       });
 
       onComplete();
-      onOpenChange(false);
     } catch (error) {
       console.error("Error completing video:", error);
       toast({
         title: "Error",
-        description: error instanceof Error ? error.message : "Failed to complete video",
+        description: error instanceof Error ? error.message : "Failed to complete card",
         variant: "destructive",
       });
+      setRecentError(true);
+      setTimeout(() => setRecentError(false), 3000);
     } finally {
       setSubmitting(false);
     }
@@ -255,7 +260,7 @@ export function VideoCompletionModal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
-        <DialogTitle className="sr-only">Complete Item</DialogTitle>
+        <DialogTitle className="sr-only">Complete Card</DialogTitle>
 
         {/* Header */}
         <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
@@ -263,8 +268,8 @@ export function VideoCompletionModal({
             <Check className="h-4 w-4 text-blue-600" />
           </div>
           <div className="flex-1 min-w-0">
-            <h2 className="text-lg font-semibold text-gray-900">Complete Item</h2>
-            <p className="text-sm text-gray-500 truncate">{videoTitle}</p>
+            <h2 className="text-lg font-semibold text-gray-900">Complete Card</h2>
+            <p className="text-sm text-gray-500 line-clamp-2">{videoTitle}</p>
           </div>
         </div>
 
@@ -273,6 +278,23 @@ export function VideoCompletionModal({
           {loading ? (
             <div className="flex items-center justify-center py-8">
               <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
+            </div>
+          ) : fetchError ? (
+            <div className="py-6 text-center">
+              <div className="h-10 w-10 rounded-full bg-red-50 flex items-center justify-center mx-auto mb-3">
+                <AlertCircle className="h-5 w-5 text-red-500" />
+              </div>
+              <p className="text-sm text-gray-700 font-medium mb-1">
+                Failed to load team members
+              </p>
+              <p className="text-xs text-gray-500 mb-3">Please try again.</p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={fetchTeamMembers}
+              >
+                Retry
+              </Button>
             </div>
           ) : teamMembers.length === 0 ? (
             <div className="py-6 text-center">
@@ -365,22 +387,24 @@ export function VideoCompletionModal({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center">
-          {selectedContributors.size > 0 ? (
-            <div className="flex flex-col">
-              <span className="text-sm text-gray-500">
-                Total: <span className="font-semibold text-gray-900">{formatCurrency(totalPayout)}</span>
-              </span>
-              {totalBonus > 0 && (
-                <span className="text-[10px] text-gray-400">
-                  {formatCurrency(totalRate)} rate + {formatCurrency(totalBonus)} bonus
+        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex flex-wrap items-center gap-2">
+          <div className="flex-1 min-w-0">
+            {selectedContributors.size > 0 ? (
+              <div className="flex flex-col">
+                <span className="text-sm text-gray-500">
+                  Total: <span className="font-semibold text-gray-900">{formatCurrency(totalPayout)}</span>
                 </span>
-              )}
-            </div>
-          ) : (
-            <span className="text-xs text-gray-400">No contributors selected</span>
-          )}
-          <div className="ml-auto flex items-center gap-2">
+                {totalBonus > 0 && (
+                  <span className="text-[10px] text-gray-400">
+                    {formatCurrency(totalRate)} rate + {formatCurrency(totalBonus)} bonus
+                  </span>
+                )}
+              </div>
+            ) : (
+              <span className="text-xs text-gray-400">No contributors selected</span>
+            )}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
             <Button
               type="button"
               variant="ghost"
@@ -393,7 +417,7 @@ export function VideoCompletionModal({
             <Button
               size="sm"
               onClick={handleComplete}
-              disabled={loading || submitting}
+              disabled={loading || submitting || recentError}
               className="bg-gray-900 hover:bg-gray-800 text-white shadow-sm"
             >
               {submitting ? (

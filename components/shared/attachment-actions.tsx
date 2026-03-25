@@ -19,6 +19,7 @@ import { Eye, HardDrive, Download, MoreHorizontal, MessageSquare } from "lucide-
 import { SaveToDriveModal } from "@/components/drive/save-to-drive-modal";
 import { ReviewViewer } from "@/components/drive/review-viewer";
 import { cn } from "@/lib/utils";
+import { isReviewable as checkReviewable, getReviewLabel } from "@/lib/utils/file-types";
 
 interface AttachmentActionsProps {
   attachment: {
@@ -49,9 +50,8 @@ export function AttachmentActions({
   const [reviewOpen, setReviewOpen] = useState(false);
 
   const mimeType = attachment.mimeType || attachment.mime_type || "";
-  const isImage = mimeType.startsWith("image/");
-  const isVideo = mimeType.startsWith("video/");
-  const isReviewable = isImage || isVideo;
+  const isReviewable = checkReviewable(mimeType);
+  const reviewLabel = getReviewLabel(mimeType);
 
   const handleDownload = () => {
     const a = document.createElement("a");
@@ -78,7 +78,7 @@ export function AttachmentActions({
             {isReviewable && (
               <DropdownMenuItem onClick={() => setReviewOpen(true)}>
                 <Eye className="h-4 w-4 mr-2" />
-                Review {isImage ? "Image" : "Video"}
+                {reviewLabel}
               </DropdownMenuItem>
             )}
             <DropdownMenuItem onClick={() => setSaveToDriveOpen(true)}>
@@ -138,7 +138,7 @@ export function AttachmentActions({
               </Button>
             </TooltipTrigger>
             <TooltipContent>
-              <p>Review {isImage ? "Image" : "Video"}</p>
+              <p>{reviewLabel}</p>
             </TooltipContent>
           </Tooltip>
         )}

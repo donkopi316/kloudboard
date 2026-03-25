@@ -22,6 +22,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { apiFetch } from "@/lib/api-client";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { getUserInitials } from "@/lib/utils/user";
 
 interface ProjectMember {
   user_id: string;
@@ -49,13 +51,15 @@ export interface PayoutFormData {
 interface AddPayoutModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: PayoutFormData) => void;
+  onSubmit: (data: PayoutFormData) => void | Promise<void>;
   projectId: string;
+  currentUserId?: string;
 }
 
-export function AddPayoutModal({ isOpen, onClose, onSubmit, projectId }: AddPayoutModalProps) {
+export function AddPayoutModal({ isOpen, onClose, onSubmit, projectId, currentUserId }: AddPayoutModalProps) {
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const form = useForm<PayoutFormValues>({
     resolver: zodResolver(payoutSchema),
@@ -72,7 +76,7 @@ export function AddPayoutModal({ isOpen, onClose, onSubmit, projectId }: AddPayo
         if (response.ok) {
           const data = await response.json();
           const raw = (data?.data?.members ?? data?.members ?? data ?? []) as ProjectMember[];
-          setMembers(Array.isArray(raw) ? raw.filter(m => !!m.user_id && !!m.email) : []);
+          setMembers(Array.isArray(raw) ? raw.filter(m => !!m.user_id && !!m.email && m.user_id !== currentUserId) : []);
         }
       } catch (error) {
         console.error("Error loading project members:", error);
@@ -89,16 +93,22 @@ export function AddPayoutModal({ isOpen, onClose, onSubmit, projectId }: AddPayo
     onClose();
   };
 
-  const handleSubmit = (data: PayoutFormValues) => {
+  const handleSubmit = async (data: PayoutFormValues) => {
     const member = members.find(m => m.user_id === data.member_id);
-    onSubmit({
+    const payload: PayoutFormData = {
       name: member?.full_name || member?.email || "",
       email: member?.email || "",
       member_id: data.member_id,
       amount: data.amount,
       reason: data.reason,
-    });
-    form.reset();
+    };
+    setSubmitting(true);
+    try {
+      await Promise.resolve(onSubmit(payload));
+      form.reset();
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -144,9 +154,12 @@ export function AddPayoutModal({ isOpen, onClose, onSubmit, projectId }: AddPayo
                           members.map((member) => (
                             <SelectItem key={member.user_id} value={member.user_id}>
                               <div className="flex items-center gap-2">
-                                <div className="h-5 w-5 rounded-full bg-gray-100 flex items-center justify-center text-[9px] font-medium text-gray-600 shrink-0">
-                                  {(member.full_name || member.email).substring(0, 2).toUpperCase()}
-                                </div>
+                                <Avatar className="h-5 w-5 shrink-0">
+                                  <AvatarImage src={member.avatar_url || undefined} />
+                                  <AvatarFallback className="text-[9px] font-medium bg-gray-100 text-gray-600">
+                                    {getUserInitials(member.full_name || member.email)}
+                                  </AvatarFallback>
+                                </Avatar>
                                 <span>{member.full_name || member.email}</span>
                                 {member.full_name && (
                                   <span className="text-muted-foreground text-xs">{member.email}</span>
@@ -188,12 +201,19 @@ export function AddPayoutModal({ isOpen, onClose, onSubmit, projectId }: AddPayo
 
           {/* Footer */}
           <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
-              <Button type="button" variant="ghost" size="sm" onClick={handleClose}>
-                Cancel
-              </Button>
-              <Button type="submit" size="sm" className="bg-gray-900 hover:bg-gray-800 text-white">
-                Add Payout
-              </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={handleClose}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" className="bg-gray-900 hover:bg-gray-800 text-white" disabled={submitting}>
+              {submitting ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Add Payout
+                </>
+              ) : (
+                "Add Payout"
+              )}
+            </Button>
           </div>
         </form>
       </DialogContent>

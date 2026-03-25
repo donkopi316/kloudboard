@@ -6,7 +6,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { clearPendingRequests } from "@/lib/axios";
 import { removeAccessToken } from "@/lib/utils/token";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -20,14 +20,17 @@ import {
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
 import { User, Settings, LogOut, PanelLeft, Check } from "lucide-react";
+import { getUserInitials } from "@/lib/utils/user";
 
 interface UserMenuProps {
   userEmail: string;
+  userName?: string;
+  userAvatarUrl?: string;
 }
 
 type SidebarMode = "collapsed" | "hover" | "expanded";
 
-export function UserMenu({ userEmail }: UserMenuProps) {
+export function UserMenu({ userEmail, userName, userAvatarUrl }: UserMenuProps) {
   const router = useRouter();
   const supabase = createClient();
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>("hover");
@@ -57,8 +60,9 @@ export function UserMenu({ userEmail }: UserMenuProps) {
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" className="rounded-full">
           <Avatar className="h-8 w-8">
+            <AvatarImage src={userAvatarUrl || undefined} />
             <AvatarFallback className="bg-primary text-primary-foreground text-sm">
-              {userEmail?.[0].toUpperCase()}
+              {getUserInitials(userName || userEmail)}
             </AvatarFallback>
           </Avatar>
         </Button>
@@ -66,7 +70,8 @@ export function UserMenu({ userEmail }: UserMenuProps) {
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuLabel className="font-normal">
           <div className="flex flex-col space-y-1">
-            <p className="text-sm font-medium leading-none">{userEmail}</p>
+            <p className="text-sm font-medium leading-none">{userName || userEmail}</p>
+            {userName && <p className="text-xs leading-none text-muted-foreground truncate">{userEmail}</p>}
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
@@ -77,7 +82,7 @@ export function UserMenu({ userEmail }: UserMenuProps) {
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
-          <Link href="/dashboard/account" className="cursor-pointer font-medium">
+          <Link href="/account" className="cursor-pointer font-medium">
             <Settings className="mr-2 h-4 w-4" />
             Account Settings
           </Link>

@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useToast } from "@/hooks/use-toast";
-import { apiFetch } from "@/lib/api-client";
+import { apiFetch, getBackendUrl, getAuthHeaders } from "@/lib/api-client";
 import {
   X,
   Image as ImageIcon,
@@ -17,20 +16,28 @@ import {
   File,
   Upload,
   HardDrive,
-  FolderOpen,
   Loader2,
 } from "lucide-react";
 import { VideoAttachment } from "@/lib/types/video.types";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { SaveToDriveModal } from "@/components/drive/save-to-drive-modal";
 import { getAttachmentImageUrl, setAttachmentImageUrl } from "@/lib/attachment-image-cache";
+import { MAX_FILE_SIZE_BYTES, isFileTooLarge } from "@/lib/file-upload";
+import dynamic from "next/dynamic";
+
+const ReviewViewer = dynamic(
+  () => import("@/components/drive/review-viewer").then((m) => ({ default: m.ReviewViewer })),
+  { ssr: false }
+);
 
 interface VideoAttachmentsTabProps {
   projectId: string;
   videoId: string;
   videoTitle?: string;
+  boardName?: string;
   initialAttachments?: VideoAttachment[];
   previewMode?: boolean;
+  onChange?: () => void;
 }
 
 function getFileExtension(url: string): string {
@@ -39,6 +46,7 @@ function getFileExtension(url: string): string {
 }
 
 const IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "gif", "webp", "svg", "bmp", "ico"];
+const VIDEO_EXTENSIONS = ["mp4", "webm", "mov", "avi", "mkv", "flv", "wmv"];
 
 function getExtensionFromName(name: string): string {
   const match = (name || "").match(/\.([a-zA-Z0-9]+)$/);
@@ -47,6 +55,10 @@ function getExtensionFromName(name: string): string {
 
 function isImageFileName(fileName: string): boolean {
   return IMAGE_EXTENSIONS.includes(getExtensionFromName(fileName));
+}
+
+function isVideoFileName(fileName: string): boolean {
+  return VIDEO_EXTENSIONS.includes(getExtensionFromName(fileName));
 }
 
 function isImageUrl(url: string): boolean {
@@ -90,7 +102,12 @@ function isTextUrl(url: string): boolean {
 
 function getFileType(url: string, fileType?: string, fileName?: string): "image" | "video" | "audio" | "pdf" | "archive" | "code" | "text" | "other" {
   if (fileType === "image" || (typeof fileType === "string" && fileType.startsWith("image/")) || isImageUrl(url) || (fileName && isImageFileName(fileName))) return "image";
-  if (isVideoUrl(url)) return "video";
+  if (
+    fileType === "video" ||
+    (typeof fileType === "string" && fileType.startsWith("video/")) ||
+    isVideoUrl(url) ||
+    (fileName && isVideoFileName(fileName))
+  ) return "video";
   if (isAudioUrl(url)) return "audio";
   if (isPdfUrl(url)) return "pdf";
   if (isArchiveUrl(url)) return "archive";
@@ -129,38 +146,41 @@ function getFileLabel(type: string): string {
   }
 }
 
-function isAllowedAttachment(url: string): boolean {
-  const isVideo = isVideoUrl(url);
-  const isAudio = isAudioUrl(url);
-  return !isVideo && !isAudio;
-}
-
 function AttachmentCard({
   attachment,
   projectId,
   videoId,
   onDelete,
+  onReview,
   previewMode,
 }: {
   attachment: VideoAttachment;
   projectId: string;
   videoId: string;
   onDelete: () => void;
+  onReview: () => void;
   previewMode?: boolean;
 }) {
-  const router = useRouter();
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [imageSrc, setImageSrc] = useState<string | null>(null);
+  const [videoError, setVideoError] = useState(false);
+  const [videoObjectUrl, setVideoObjectUrl] = useState<string | null>(null);
   const fileName = attachment.name || (attachment.file_url ? attachment.file_url.split("/").pop() : "") || "file";
   const fileType = getFileType(attachment.file_url || "", attachment.file_type, fileName);
   const isImage = fileType === "image";
+  const isVideo = fileType === "video";
   const Icon = getFileIcon(fileType);
   const colorClass = getFileColor(fileType);
   const label = getFileLabel(fileType);
 
   // Fetch image via backend proxy; also try for "other" type (may be image with missing metadata)
   const tryAsImage = isImage || fileType === "other";
+  const videoSrc =
+    projectId && videoId && attachment.id
+      ? `/api/projects/${projectId}/videos/${videoId}/attachments/${attachment.id}/file`
+      : null;
+
   useEffect(() => {
     if (!tryAsImage || !attachment.id || !projectId || !videoId) return;
     // Check cache first
@@ -193,6 +213,40 @@ function AttachmentCard({
     };
   }, [attachment.id, projectId, videoId, tryAsImage]);
 
+  useEffect(() => {
+    // If user clicks through different attachments, reset error so video can retry.
+    setVideoError(false);
+    setVideoObjectUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+  }, [attachment.id]);
+
+  useEffect(() => {
+    if (!isVideo || !videoSrc) return;
+    let cancelled = false;
+    let localObjectUrl: string | null = null;
+
+    (async () => {
+      try {
+        const res = await apiFetch(videoSrc, { credentials: "include" });
+        if (!res.ok) throw new Error("Failed to fetch video blob");
+        const blob = await res.blob();
+        if (cancelled) return;
+        localObjectUrl = URL.createObjectURL(blob);
+        setVideoObjectUrl(localObjectUrl);
+        setVideoError(false);
+      } catch {
+        if (!cancelled) setVideoError(true);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (localObjectUrl) URL.revokeObjectURL(localObjectUrl);
+    };
+  }, [isVideo, videoSrc]);
+
   const handleDeleteClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     setShowDeleteConfirm(true);
@@ -205,10 +259,7 @@ function AttachmentCard({
 
   const handleReviewClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    // Files are automatically uploaded to drive's "All Uploads" section
-    // Navigate directly to drive with the file id for review
-    const driveFileId = (attachment as any).drive_file_id || attachment.id;
-    router.push(`/dashboard/drive?review=${driveFileId}`);
+    onReview();
   };
 
   return (
@@ -249,6 +300,23 @@ function AttachmentCard({
             <div className="w-14 h-14 rounded-xl flex items-center justify-center bg-gray-100">
               <Loader2 className="h-7 w-7 text-gray-400 animate-spin" />
             </div>
+          ) : isVideo && videoSrc && videoObjectUrl && !videoError ? (
+            <video
+              src={videoObjectUrl}
+              className="w-full h-full object-cover"
+              muted
+              preload="metadata"
+              playsInline
+              onError={() => setVideoError(true)}
+            />
+          ) : isVideo && videoSrc && !videoError ? (
+            <div className="w-14 h-14 rounded-xl flex items-center justify-center bg-gray-100">
+              <Loader2 className="h-7 w-7 text-gray-400 animate-spin" />
+            </div>
+          ) : isVideo ? (
+            <div className="w-14 h-14 rounded-xl flex items-center justify-center bg-gray-100">
+              <Icon className="h-7 w-7 text-gray-400" />
+            </div>
           ) : (
             <div className={`w-14 h-14 rounded-xl flex items-center justify-center ${colorClass}`}>
               <Icon className="h-7 w-7" />
@@ -261,10 +329,19 @@ function AttachmentCard({
           <p className="text-[12px] font-medium text-gray-800 truncate mb-1" title={fileName}>
             {fileName}
           </p>
-          <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${colorClass}`}>
-            <Icon className="h-2.5 w-2.5" />
-            {label}
-          </span>
+          <div className="flex items-center justify-between">
+            <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${colorClass}`}>
+              <Icon className="h-2.5 w-2.5" />
+              {label}
+            </span>
+            <button
+              onClick={handleReviewClick}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 transition-colors"
+            >
+              <Eye className="h-2.5 w-2.5" />
+              Review
+            </button>
+          </div>
         </div>
       </div>
 
@@ -307,8 +384,10 @@ export function VideoAttachmentsTab({
   projectId,
   videoId,
   videoTitle,
+  boardName,
   initialAttachments,
   previewMode = false,
+  onChange,
 }: VideoAttachmentsTabProps) {
   const [attachments, setAttachments] = useState<VideoAttachment[]>(initialAttachments || []);
   const [loading, setLoading] = useState(!initialAttachments && !previewMode);
@@ -316,6 +395,8 @@ export function VideoAttachmentsTab({
   const [showDriveSync, setShowDriveSync] = useState(false);
   const [selectedForSync, setSelectedForSync] = useState<VideoAttachment | null>(null);
   const [driveFolderId, setDriveFolderId] = useState<string | null>(null);
+  const [reviewFile, setReviewFile] = useState<{ id: string; name: string; type: "file"; mime_type?: string; url: string } | null>(null);
+  const folderIdCacheRef = useRef<Record<string, string>>({});
   const { toast } = useToast();
 
   useEffect(() => {
@@ -326,6 +407,58 @@ export function VideoAttachmentsTab({
       setLoading(false);
     }
   }, [projectId, videoId, previewMode, initialAttachments]);
+
+  // Auto-create folder structure: {boardName}/{cardTitle}/ in Drive
+  const ensureAutoFolder = useCallback(async (boardName: string, cardTitle: string): Promise<string | null> => {
+    const cacheKey = `${boardName}/${cardTitle}`;
+    if (folderIdCacheRef.current[cacheKey]) return folderIdCacheRef.current[cacheKey];
+
+    try {
+      // Fetch existing folders
+      const foldersRes = await apiFetch(`/api/projects/${projectId}/drive/folders`);
+      if (!foldersRes.ok) return null;
+      const { folders: allFolders } = await foldersRes.json();
+      const folderList: { id: string; name: string; parent_id: string | null }[] = allFolders || [];
+
+      // Find or create board folder (root level)
+      let boardFolder = folderList.find((f) => f.name === boardName && !f.parent_id);
+      if (!boardFolder) {
+        const authHeaders = await getAuthHeaders();
+        const res = await fetch(`${getBackendUrl()}/api/projects/${projectId}/drive/files`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...authHeaders },
+          body: JSON.stringify({ name: boardName, parentId: null }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          boardFolder = { id: data.id || data.file?.id, name: boardName, parent_id: null };
+        }
+      }
+      if (!boardFolder?.id) return null;
+
+      // Find or create card folder (inside board folder)
+      let cardFolder = folderList.find((f) => f.name === cardTitle && f.parent_id === boardFolder!.id);
+      if (!cardFolder) {
+        const authHeaders = await getAuthHeaders();
+        const res = await fetch(`${getBackendUrl()}/api/projects/${projectId}/drive/files`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...authHeaders },
+          body: JSON.stringify({ name: cardTitle, parentId: boardFolder.id }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          cardFolder = { id: data.id || data.file?.id, name: cardTitle, parent_id: boardFolder.id };
+        }
+      }
+      if (!cardFolder?.id) return null;
+
+      folderIdCacheRef.current[cacheKey] = cardFolder.id;
+      return cardFolder.id;
+    } catch (error) {
+      console.error("Failed to ensure auto-folder:", error);
+      return null;
+    }
+  }, [projectId]);
 
   const fetchAttachments = async () => {
     try {
@@ -365,6 +498,7 @@ export function VideoAttachmentsTab({
       );
       if (response.ok) {
         setAttachments(attachments.filter((a) => a.id !== attachmentId));
+        onChange?.();
         toast({
           title: "Success",
           description: "Attachment deleted",
@@ -386,59 +520,86 @@ export function VideoAttachmentsTab({
     }
   };
 
-  const handleFileUpload = async (
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) => {
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    if (!isAllowedAttachment(file.name)) {
+    if (isFileTooLarge(file, MAX_FILE_SIZE_BYTES)) {
       toast({
-        title: "Invalid file type",
-        description: "Video and audio files are not allowed as attachments",
+        title: "File too large",
+        description: `Maximum file size is ${Math.floor(MAX_FILE_SIZE_BYTES / (1024 * 1024))}MB`,
         variant: "destructive",
       });
+      event.target.value = "";
       return;
     }
 
+    event.target.value = "";
+
     try {
       setUploading(true);
+
+      // 1. Upload as card attachment
       const formData = new FormData();
       formData.append("file", file);
 
       const response = await apiFetch(
         `/api/projects/${projectId}/videos/${videoId}/attachments`,
-        {
-          method: "POST",
-          body: formData,
-          credentials: "include",
-        },
+        { method: "POST", body: formData, credentials: "include" },
       );
 
-      if (response.ok) {
-        const newAttachment = await response.json();
-        setAttachments([...attachments, newAttachment]);
-        toast({
-          title: "Success",
-          description: "Attachment uploaded",
-        });
-      } else {
-        toast({
-          title: "Error",
-          description: "Failed to upload attachment",
-          variant: "destructive",
-        });
+      if (!response.ok) {
+        let description = "Failed to upload attachment";
+        try {
+          const contentType = response.headers.get("content-type") ?? "";
+          if (contentType.includes("application/json")) {
+            const data = await response.json();
+            const msg = data?.message ?? data?.error;
+            if (msg && typeof msg === "string") description = msg;
+          }
+        } catch {
+          // ignore
+        }
+        toast({ title: "Error", description, variant: "destructive" });
+        return;
       }
+
+      const newAttachment = await response.json();
+      setAttachments((prev) => [...prev, newAttachment]);
+      onChange?.();
+
+      // 2. Copy to Drive — auto-create folder structure if board context available
+      let targetFolderId: string | null = null;
+      if (boardName && videoTitle) {
+        targetFolderId = await ensureAutoFolder(boardName, videoTitle);
+      }
+
+      try {
+        await fetch(
+          `/api/projects/${projectId}/drive/copy-from-url`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              sourceUrl: newAttachment.file_url,
+              fileName: file.name,
+              parentId: targetFolderId,
+            }),
+          }
+        );
+      } catch (error) {
+        console.error("Failed to copy attachment to Drive:", error);
+      }
+
+      const folderPath = boardName && videoTitle && targetFolderId
+        ? `Saved to Drive > ${boardName} > ${videoTitle}`
+        : "Saved to Drive > All Uploads";
+      toast({ title: "Uploaded", description: folderPath });
     } catch (error) {
       console.error("Error uploading attachment:", error);
-      toast({
-        title: "Error",
-        description: "Failed to upload attachment",
-        variant: "destructive",
-      });
+      toast({ title: "Error", description: "Failed to upload attachment", variant: "destructive" });
     } finally {
       setUploading(false);
-      event.target.value = "";
     }
   };
 
@@ -459,7 +620,7 @@ export function VideoAttachmentsTab({
         type="file"
         className="hidden"
         onChange={handleFileUpload}
-        accept="image/*,.pdf,.doc,.docx,.txt,.zip,.rar"
+        accept="image/*,video/*,.pdf,.doc,.docx,.txt,.zip,.rar"
       />
 
       {attachments.length > 0 && !previewMode && (
@@ -484,7 +645,7 @@ export function VideoAttachmentsTab({
               {uploading ? "Uploading..." : "Drop files here or click to upload"}
             </span>
             <span className="text-[11px] text-gray-400">
-              Images, PDFs, documents, and more
+              Images, videos, PDFs, documents, and more
             </span>
           </button>
         ) : (
@@ -501,6 +662,13 @@ export function VideoAttachmentsTab({
                 projectId={projectId}
                 videoId={videoId}
                 onDelete={() => handleDelete(attachment.id)}
+                onReview={() => setReviewFile({
+                  id: attachment.id,
+                  name: attachment.name || "file",
+                  type: "file",
+                  mime_type: attachment.file_type,
+                  url: `/api/projects/${projectId}/videos/${videoId}/attachments/${attachment.id}/file`,
+                })}
                 previewMode={previewMode}
               />
             ))}
@@ -522,6 +690,16 @@ export function VideoAttachmentsTab({
             )}
           </div>
         </div>
+      )}
+
+      {/* Review Viewer Overlay */}
+      {reviewFile && (
+        <ReviewViewer
+          file={reviewFile}
+          projectId={projectId}
+          onClose={() => setReviewFile(null)}
+          videoContext={{ videoId, videoTitle: videoTitle || "" }}
+        />
       )}
 
       {/* Save to Drive Modal for syncing all attachments */}

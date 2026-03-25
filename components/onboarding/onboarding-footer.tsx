@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { TOTAL_STEPS } from "./config";
 
 interface OnboardingFooterProps {
@@ -9,6 +9,8 @@ interface OnboardingFooterProps {
   isStepValid: boolean;
   onBack: () => void;
   onNext: () => void;
+  /** When set (e.g. 9 for profile+schedule+project), used for last-step detection */
+  totalSteps?: number;
 }
 
 export function OnboardingFooter({
@@ -18,48 +20,38 @@ export function OnboardingFooter({
   isStepValid,
   onBack,
   onNext,
+  totalSteps: totalStepsProp,
 }: OnboardingFooterProps) {
-  const totalSteps = isFirstProject ? TOTAL_STEPS : 1;
+  const totalSteps = totalStepsProp ?? (isFirstProject ? TOTAL_STEPS : 1);
   const isLastStep = currentStep === totalSteps || (currentStep === 1 && !isFirstProject);
 
   return (
-    <div className="flex items-center justify-between gap-3 px-8 pb-8 pt-6">
-      {}
-      {currentStep > 1 && (
-        <Button
-          variant="ghost"
+    <div className="flex items-center justify-between px-8 py-4 border-t border-[#E4E7EB]">
+      {currentStep > 1 ? (
+        <button
+          type="button"
           onClick={onBack}
-          size="lg"
-          className="gap-2 text-[#2463EB] hover:text-[#1d4fd8] hover:bg-transparent"
           disabled={loading}
+          className="text-sm text-gray-500 hover:text-gray-700 transition-colors"
         >
-          <ArrowLeft className="h-4 w-4" />
           Back
-        </Button>
+        </button>
+      ) : (
+        <div />
       )}
 
-      {}
-      <div className="flex-1" />
-
-      {}
       <Button
         onClick={onNext}
         disabled={loading || !isStepValid}
-        size="lg"
-        className="min-w-[140px] gap-2 rounded-full bg-[#2463EB] text-white hover:bg-[#1D4ED8] active:bg-[#1E40AF] shadow-sm font-medium"
+        size="sm"
+        className="min-w-[120px] rounded-lg bg-gray-900 text-white hover:bg-gray-800 text-sm font-medium"
       >
         {loading ? (
-          <>
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Creating...
-          </>
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
         ) : isLastStep ? (
           "Create Project"
         ) : (
-          <>
-            Continue
-            <ArrowRight className="h-4 w-4" />
-          </>
+          "Continue"
         )}
       </Button>
     </div>

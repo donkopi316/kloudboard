@@ -2,11 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
-import {
-  clearAccessToken,
-  getAccessToken,
-  setAccessToken,
-} from "@/lib/utils/token";
+import { clearAccessToken } from "@/lib/utils/token";
 import { tokenCall } from "@/lib/axios";
 import { createClient } from "@/lib/supabase/client";
 
@@ -29,41 +25,40 @@ function getBackendBase(): string {
   return rawBase.replace(/\/$/, "").replace(/\/api$/, "");
 }
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
+interface AuthProviderProps {
+  children: React.ReactNode;
+  /**
+   * Optional user value provided from the server (e.g. from requireServerAuthUser()).
+   * When present, the provider will skip the initial refreshUser() call so we avoid
+   * a duplicate /auth/get-me on the client.
+   */
+  initialUser?: AuthUser | null;
+}
+
+export function AuthProvider({ children, initialUser }: AuthProviderProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<AuthUser | null>(initialUser ?? null);
+  const [loading, setLoading] = useState<boolean>(!initialUser);
 
   const logout = () => {
+    try {
+      const supabase = createClient();
+      if (supabase) void supabase.auth.signOut();
+    } catch (_) { }
     clearAccessToken();
     setUser(null);
     // Don't redirect to login on invite page — allow unauthenticated users to view the invite
     if (!pathname?.startsWith("/invite")) {
-      router.push("/login");
+      // Share/review pages should stay accessible for unauthenticated guests (guest identity prompt on submit).
+      if (!pathname?.startsWith("/share")) {
+        const redirect = pathname ? `?redirect=${encodeURIComponent(pathname)}` : "";
+        router.push(`/login${redirect}`);
+      }
     }
   };
 
   const refreshUser = async () => {
-    let token = getAccessToken();
-    if (!token) {
-      try {
-        const supabase = createClient();
-        const {
-          data: { session },
-          error,
-        } = await supabase.auth.getSession();
-        if (session?.access_token && !error) {
-          setAccessToken(session.access_token);
-          token = session.access_token;
-        }
-      } catch (_) {}
-    }
-    if (!token) {
-      logout();
-      return;
-    }
-
     try {
       const { data } = await tokenCall("/auth/get-me");
 
@@ -85,6 +80,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
+    // When we already have a user from the server, skip the initial refresh to avoid
+    // an extra /auth/get-me round-trip on the client. Consumers can still call
+    // refreshUser() manually if they need to re-validate.
+    if (initialUser) {
+      setLoading(false);
+      return;
+    }
+
     let cancelled = false;
     (async () => {
       try {
@@ -96,7 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initialUser]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -116,4 +119,5 @@ export function useAuth() {
   if (!ctx) throw new Error("useAuth must be used within AuthProvider");
   return ctx;
 }
+
 

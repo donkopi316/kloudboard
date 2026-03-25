@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay, isToday, format, parseISO, startOfWeek, endOfWeek } from "date-fns";
 import { ChevronLeft, ChevronRight, Plus, SlidersHorizontal, Check } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -16,22 +15,22 @@ import { ClientOnly } from "@/components/ui/client-only";
 import { useCalendar } from "../calendar-context";
 
 interface MonthViewProps {
-    onDayClick: (date: Date) => void;
+    onDayClick?: (date: Date) => void;
+    onEventClick?: (event: any, position?: { x: number; y: number }) => void;
     onNewEvent: () => void;
     showNewEventButton?: boolean;
 }
 
 // Event colors matching shadcn UI Kit style
-const eventColors: Record<string, { bg: string; text: string; border: string }> = {
-    deadline: { bg: "bg-blue-50", text: "text-blue-700", border: "border-l-blue-400" },
-    meeting: { bg: "bg-emerald-50", text: "text-emerald-700", border: "border-l-emerald-400" },
-    reminder: { bg: "bg-amber-50", text: "text-amber-700", border: "border-l-amber-400" },
-    expense: { bg: "bg-violet-50", text: "text-violet-700", border: "border-l-violet-400" },
-    subscription: { bg: "bg-pink-50", text: "text-pink-700", border: "border-l-pink-400" },
+const eventColors: Record<string, { bg: string; text: string; border: string; dot: string }> = {
+    deadline: { bg: "bg-blue-50", text: "text-blue-700", border: "border-l-blue-400", dot: "bg-blue-400" },
+    meeting: { bg: "bg-emerald-50", text: "text-emerald-700", border: "border-l-emerald-400", dot: "bg-emerald-400" },
+    reminder: { bg: "bg-amber-50", text: "text-amber-700", border: "border-l-amber-400", dot: "bg-amber-400" },
+    expense: { bg: "bg-violet-50", text: "text-violet-700", border: "border-l-violet-400", dot: "bg-violet-400" },
+    subscription: { bg: "bg-pink-50", text: "text-pink-700", border: "border-l-pink-400", dot: "bg-pink-400" },
 };
 
-export function MonthView({ onDayClick, onNewEvent, showNewEventButton = true }: MonthViewProps) {
-    const router = useRouter();
+export function MonthView({ onDayClick, onEventClick, onNewEvent, showNewEventButton = true }: MonthViewProps) {
     const { currentDate, events, view, setView, filters, setFilters, navigatePrevious, navigateNext, navigateToday } = useCalendar();
 
     const monthStart = startOfMonth(currentDate);
@@ -202,13 +201,17 @@ export function MonthView({ onDayClick, onNewEvent, showNewEventButton = true }:
                     const isLastRow = index >= calendarDays.length - 7;
                     const isLastColumn = (index + 1) % 7 === 0;
 
+                    const allDayEvents = dayEvents.filter(e => e.all_day);
+                    const timedEvents = dayEvents.filter(e => !e.all_day);
+                    const sortedEvents = [...allDayEvents, ...timedEvents];
+
                     return (
-                        <button
+                        <div
                             key={day.toISOString()}
-                            onClick={() => onDayClick(day)}
+                            onClick={() => onDayClick?.(day)}
                             className={`
-                                flex flex-col p-2 text-left transition-colors overflow-hidden
-                                hover:bg-gray-50
+                                flex flex-col p-2 text-left overflow-hidden cursor-pointer
+                                hover:bg-gray-50/80 transition-colors
                                 ${!isLastRow ? "border-b border-[#E4E7EB]" : ""}
                                 ${!isLastColumn ? "border-r border-[#E4E7EB]" : ""}
                                 ${!isCurrentMonth ? "bg-gray-50/50" : "bg-white"}
@@ -233,34 +236,63 @@ export function MonthView({ onDayClick, onNewEvent, showNewEventButton = true }:
 
                             {/* Events */}
                             <div className="flex-1 space-y-1 overflow-hidden min-h-0">
-                                {dayEvents.slice(0, 3).map((event) => {
+                                {sortedEvents.slice(0, 3).map((event) => {
                                     const colorClass = eventColors[event.type || "reminder"] || eventColors.reminder;
+                                    const isAllDay = !!event.all_day;
 
-                                    // If event has custom color, use it
+                                    const handleClick = (e: React.MouseEvent) => {
+                                        e.stopPropagation();
+                                        if (onEventClick) {
+                                            onEventClick(event, { x: e.clientX, y: e.clientY });
+                                        }
+                                    };
+
+                                    // All-day events: banner style (no border-left, full bg)
+                                    if (isAllDay) {
+                                        if (event.color) {
+                                            return (
+                                                <div
+                                                    key={event.uniqueKey || event.id}
+                                                    className="text-xs px-2 py-1 rounded truncate font-medium cursor-pointer hover:opacity-80 transition-opacity"
+                                                    style={{
+                                                        backgroundColor: event.color + "30",
+                                                        color: event.color,
+                                                    }}
+                                                    title={event.title}
+                                                    onClick={handleClick}
+                                                >
+                                                    {event.title}
+                                                </div>
+                                            );
+                                        }
+                                        return (
+                                            <div
+                                                key={event.uniqueKey || event.id}
+                                                className={`text-xs px-2 py-1 rounded truncate font-medium cursor-pointer hover:opacity-80 transition-opacity ${colorClass.bg} ${colorClass.text}`}
+                                                title={event.title}
+                                                onClick={handleClick}
+                                            >
+                                                {event.title}
+                                            </div>
+                                        );
+                                    }
+
+                                    // Timed events: dot + time + title
+                                    const timeLabel = event.start_time
+                                        ? format(parseISO(event.start_time), "ha").toLowerCase()
+                                        : null;
+
                                     if (event.color) {
                                         return (
                                             <div
                                                 key={event.uniqueKey || event.id}
-                                                className="text-xs px-2 py-1 rounded-sm truncate font-medium border-l-2"
-                                                style={{
-                                                    backgroundColor: event.color + "15",
-                                                    color: event.color,
-                                                    borderLeftColor: event.color
-                                                }}
+                                                className="text-xs truncate font-medium cursor-pointer hover:bg-gray-100 rounded px-1 py-0.5 flex items-center gap-1 transition-colors"
                                                 title={event.title}
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    if (event.type === 'expense') {
-                                                        router.push('/dashboard/economy?tab=expenses');
-                                                    }
-                                                }}
+                                                onClick={handleClick}
                                             >
-                                                {event.start_time && (
-                                                    <span className="opacity-70 mr-1">
-                                                        {format(parseISO(event.start_time), "ha").toLowerCase()}
-                                                    </span>
-                                                )}
-                                                {event.title}
+                                                <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: event.color }} />
+                                                {timeLabel && <span className="opacity-70">{timeLabel}</span>}
+                                                <span className="truncate" style={{ color: event.color }}>{event.title}</span>
                                             </div>
                                         );
                                     }
@@ -268,31 +300,23 @@ export function MonthView({ onDayClick, onNewEvent, showNewEventButton = true }:
                                     return (
                                         <div
                                             key={event.uniqueKey || event.id}
-                                            className={`text-xs px-2 py-1 rounded-sm truncate font-medium border-l-2 ${colorClass.bg} ${colorClass.text} ${colorClass.border}`}
+                                            className={`text-xs truncate font-medium cursor-pointer hover:bg-gray-100 rounded px-1 py-0.5 flex items-center gap-1 transition-colors ${colorClass.text}`}
                                             title={event.title}
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                if (event.type === 'expense') {
-                                                    router.push('/dashboard/economy?tab=expenses');
-                                                }
-                                            }}
+                                            onClick={handleClick}
                                         >
-                                            {event.start_time && (
-                                                <span className="opacity-70 mr-1">
-                                                    {format(parseISO(event.start_time), "ha").toLowerCase()}
-                                                </span>
-                                            )}
-                                            {event.title}
+                                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${colorClass.dot}`} />
+                                            {timeLabel && <span className="opacity-70">{timeLabel}</span>}
+                                            <span className="truncate">{event.title}</span>
                                         </div>
                                     );
                                 })}
-                                {dayEvents.length > 3 && (
-                                    <div className="text-xs text-gray-500 px-2 font-medium">
-                                        +{dayEvents.length - 3} more
+                                {sortedEvents.length > 3 && (
+                                    <div className="text-xs text-gray-500 px-1 font-medium">
+                                        +{sortedEvents.length - 3} more
                                     </div>
                                 )}
                             </div>
-                        </button>
+                        </div>
                     );
                 })}
             </div>

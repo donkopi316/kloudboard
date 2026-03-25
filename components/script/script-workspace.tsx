@@ -352,7 +352,7 @@ export function ScriptWorkspace({
       });
 
       setTimeout(() => {
-        router.push("/dashboard/memory");
+        router.push("/memory");
       }, 2000);
     } catch (error: any) {
       console.error("Finalize error:", error);

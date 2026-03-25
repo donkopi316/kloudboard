@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 
 import { apiFetch } from "@/lib/api-client";
 import { useRouter, usePathname } from "next/navigation";
@@ -10,7 +10,6 @@ import {
   LayoutGrid,
   Inbox,
   CalendarDays,
-  FolderOpen,
   LineChart,
   Wallet,
   Users2,
@@ -25,10 +24,12 @@ import {
   Lock,
 } from "lucide-react";
 import { BoardIcon } from "@/components/icons/board-icon";
+import { KloudIcon } from "@/components/icons/kloud-icon";
 import { cn } from "@/lib/utils";
+import { getDisplayName, getUserInitials } from "@/lib/utils/user";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDistanceToNow } from "date-fns";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import type { PermissionKey } from "@/lib/permissions";
 
 export interface GlobalSearchModalProps {
@@ -44,6 +45,7 @@ interface Project {
   owner?: {
     full_name?: string;
     avatar_url?: string;
+    email?: string;
   };
   updated_at: string;
 }
@@ -78,17 +80,16 @@ const pageDefinitions: Array<{
   path: string;
   permissionKey?: PermissionKey;
 }> = [
-  { id: "dashboard", title: "Dashboard", icon: LayoutGrid, path: "/dashboard", permissionKey: "page_dashboard" },
-  { id: "chats", title: "Chats", icon: Inbox, path: "/dashboard/chat", permissionKey: "page_chat" },
-  { id: "board", title: "Board", icon: BoardIcon, path: "/dashboard/board", permissionKey: "page_board" },
-  { id: "calendar", title: "Calendar", icon: CalendarDays, path: "/dashboard/calendar", permissionKey: "page_calendar" },
-  { id: "drive", title: "Drive", icon: FolderOpen, path: "/dashboard/drive", permissionKey: "page_drive" },
-  { id: "economy", title: "Economy", icon: LineChart, path: "/dashboard/economy", permissionKey: "page_economy" },
-  { id: "payouts", title: "Payouts", icon: Wallet, path: "/dashboard/payouts", permissionKey: "page_economy" },
-  { id: "members", title: "Members", icon: Users2, path: "/dashboard/team", permissionKey: "page_team" },
-  { id: "settings", title: "Settings", icon: SlidersHorizontal, path: "/dashboard/settings", permissionKey: "page_settings" },
-  { id: "templates", title: "Templates", icon: FileText, path: "/dashboard/templates", permissionKey: "page_templates" },
-];
+    { id: "dashboard", title: "Dashboard", icon: LayoutGrid, path: "/dashboard", permissionKey: "page_dashboard" },
+    { id: "chats", title: "Chats", icon: Inbox, path: "/chat", permissionKey: "page_chat" },
+    { id: "board", title: "Board", icon: BoardIcon, path: "/board", permissionKey: "page_board" },
+    { id: "calendar", title: "Calendar", icon: CalendarDays, path: "/calendar", permissionKey: "page_calendar" },
+    { id: "drive", title: "Drive", icon: KloudIcon, path: "/drive", permissionKey: "page_drive" },
+    { id: "economy", title: "Economy", icon: LineChart, path: "/economy", permissionKey: "page_economy" },
+    { id: "payouts", title: "Payouts", icon: Wallet, path: "/payouts", permissionKey: "page_economy" },
+    { id: "members", title: "Members", icon: Users2, path: "/team", permissionKey: "page_team" },
+    { id: "settings", title: "Settings", icon: SlidersHorizontal, path: "/settings", permissionKey: "page_settings" },
+  ];
 
 export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: GlobalSearchModalProps) {
   const [query, setQuery] = useState("");
@@ -98,9 +99,11 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
   const [videos, setVideos] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set(["projects", "pages"]));
+  const lastFetchedAt = useRef<number>(0);
+  const CACHE_MS = 30_000; // reuse data if modal reopened within 30s
   const router = useRouter();
   const pathname = usePathname();
-  const { can, loading: permissionsLoading } = useProjectPermissions(currentProjectId ?? null);
+  const { can, loading: permissionsLoading } = useProjectPermissionsContext();
 
   // Match sidebar: item is inactive when user lacks the required permission for the current project
   const hasAccessToPage = useCallback(
@@ -131,11 +134,15 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
     return null;
   };
 
-  // Fetch data when modal opens
+  // Fetch data when modal opens (use cache if data was fetched recently)
   useEffect(() => {
-    if (open) {
-      fetchData();
+    if (!open) return;
+    const now = Date.now();
+    if (projects.length > 0 && now - lastFetchedAt.current < CACHE_MS) {
+      setLoading(false);
+      return;
     }
+    fetchData();
   }, [open]);
 
   const fetchData = async () => {
@@ -143,32 +150,35 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
     const projectId = getCurrentProjectId();
 
     try {
-      // Fetch projects (use apiFetch so request goes to backend with auth)
-      const projectsRes = await apiFetch("/api/projects", { credentials: "include" });
-      if (projectsRes.ok) {
+      // Fetch all data in parallel so total wait is ~max(projects, files, videos) instead of sum
+      const opts = { credentials: "include" as RequestCredentials };
+      const [projectsRes, filesRes, videosRes] = await Promise.all([
+        apiFetch("/api/projects", opts),
+        projectId
+          ? apiFetch(`/api/projects/${projectId}/drive/files?limit=10`, opts)
+          : Promise.resolve(null),
+        projectId
+          ? apiFetch(`/api/projects/${projectId}/videos?limit=10`, opts)
+          : Promise.resolve(null),
+      ]);
+
+      if (projectsRes?.ok) {
         const data = await projectsRes.json();
         setProjects(data.projects || []);
       }
-
-      // Fetch files from current project
-      if (projectId) {
-        const filesRes = await apiFetch(`/api/projects/${projectId}/drive/files?limit=10`, { credentials: "include" });
-        if (filesRes.ok) {
-          const data = await filesRes.json();
-          setFiles(data.files || []);
-        }
-
-        // Fetch videos/items from current project
-        const videosRes = await apiFetch(`/api/projects/${projectId}/videos?limit=10`, { credentials: "include" });
-        if (videosRes.ok) {
-          const data = await videosRes.json();
-          setVideos(data.videos || []);
-        }
+      if (filesRes?.ok) {
+        const data = await filesRes.json();
+        setFiles(data.files || []);
+      }
+      if (videosRes?.ok) {
+        const data = await videosRes.json();
+        setVideos(data.videos || []);
       }
     } catch (error) {
       console.error("Error fetching search data:", error);
     } finally {
       setLoading(false);
+      lastFetchedAt.current = Date.now();
     }
   };
 
@@ -178,17 +188,23 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
     const cats: SearchCategory[] = [];
 
     // Projects category
-    const projectItems: SearchItem[] = projects.map((p) => ({
-      id: `project-${p.id}`,
-      title: p.name,
-      subtitle: p.owner?.full_name || "Unknown",
-      image: p.thumbnail_url,
-      avatar: p.owner?.avatar_url,
-      avatarFallback: p.owner?.full_name?.charAt(0).toUpperCase() || "?",
-      time: formatDistanceToNow(new Date(p.updated_at), { addSuffix: true }),
-      path: `/dashboard/projects/${p.id}`,
-      category: "projects",
-    }));
+    const projectItems: SearchItem[] = projects.map((p) => {
+      const ownerLabel = getDisplayName({
+        full_name: p.owner?.full_name ?? null,
+        email: p.owner?.email ?? null,
+      });
+      return {
+        id: `project-${p.id}`,
+        title: p.name,
+        subtitle: ownerLabel,
+        image: p.thumbnail_url,
+        avatar: p.owner?.avatar_url,
+        avatarFallback: getUserInitials(ownerLabel),
+        time: formatDistanceToNow(new Date(p.updated_at), { addSuffix: true }),
+        path: `/projects/${p.id}`,
+        category: "projects",
+      };
+    });
 
     if (projectItems.length > 0) {
       cats.push({
@@ -203,9 +219,9 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
     const isPageInactive = (p: (typeof pageDefinitions)[number]) =>
       Boolean(
         projectId &&
-          !permissionsLoading &&
-          p.permissionKey != null &&
-          !hasAccessToPage(p.permissionKey)
+        !permissionsLoading &&
+        p.permissionKey != null &&
+        !hasAccessToPage(p.permissionKey)
       );
     const pageItems: SearchItem[] = pageDefinitions
       .filter((p) => p.id !== currentPage?.id) // Don't show current page
@@ -213,7 +229,7 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
         id: `page-${p.id}`,
         title: p.title,
         icon: p.icon,
-        path: p.id === "drive" && projectId ? `/dashboard/projects/${projectId}/drive` : p.path,
+        path: p.id === "drive" && projectId ? `/projects/${projectId}/drive` : p.path,
         category: "pages",
         inactive: isPageInactive(p),
       }));
@@ -244,7 +260,7 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
           title: f.name,
           subtitle: formatDistanceToNow(new Date(f.updated_at), { addSuffix: true }),
           icon: FileText,
-          path: projectId ? `/dashboard/projects/${projectId}/drive/doc/${f.id}` : "#",
+          path: projectId ? `/projects/${projectId}/drive/doc/${f.id}` : "#",
           category: "documents",
         })),
       });
@@ -263,7 +279,7 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
           subtitle: formatDistanceToNow(new Date(f.updated_at), { addSuffix: true }),
           icon: Image,
           image: f.url,
-          path: projectId ? `/dashboard/projects/${projectId}/drive?file=${f.id}&review=true` : "#",
+          path: projectId ? `/projects/${projectId}/drive?file=${f.id}&review=true` : "#",
           category: "images",
         })),
       });
@@ -281,7 +297,7 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
           title: f.name,
           subtitle: formatDistanceToNow(new Date(f.updated_at), { addSuffix: true }),
           icon: Video,
-          path: projectId ? `/dashboard/projects/${projectId}/drive?file=${f.id}&review=true` : "#",
+          path: projectId ? `/projects/${projectId}/drive?file=${f.id}&review=true` : "#",
           category: "videos",
         })),
       });
@@ -293,14 +309,18 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
         id: "board-items",
         title: "Board Items",
         icon: BoardIcon,
-        items: videos.map((v) => ({
-          id: `item-${v.id}`,
-          title: v.title,
-          subtitle: v.stage?.name || "No stage",
-          icon: BoardIcon,
-          path: `/dashboard/board?video=${v.id}`,
-          category: "board-items",
-        })),
+        items: videos.map((v) => {
+          const stageLabel = [v.stage?.name, v.status]
+            .find((s) => typeof s === "string" && s.trim().length > 0);
+          return {
+            id: `item-${v.id}`,
+            title: v.title,
+            subtitle: stageLabel?.trim() || "No stage",
+            icon: BoardIcon,
+            path: `/board?video=${v.id}`,
+            category: "board-items",
+          };
+        }),
       });
     }
 
@@ -324,7 +344,7 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
           title: f.name,
           subtitle: formatDistanceToNow(new Date(f.updated_at), { addSuffix: true }),
           icon: File,
-          path: projectId ? `/dashboard/projects/${projectId}/drive` : "#",
+          path: projectId ? `/projects/${projectId}/drive` : "#",
           category: "files",
         })),
       });
@@ -604,21 +624,6 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
           )}
         </div>
 
-        {/* Footer */}
-        <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center gap-4 text-xs text-gray-500">
-          <span className="flex items-center gap-1.5">
-            <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">↑↓</kbd>
-            <span>Navigate</span>
-          </span>
-          <span className="flex items-center gap-1.5">
-            <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">↵</kbd>
-            <span>Open</span>
-          </span>
-          <span className="ml-auto flex items-center gap-1.5">
-            <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#E4E7EB] font-mono text-[10px]">esc</kbd>
-            <span>Close</span>
-          </span>
-        </div>
       </DialogContent>
     </Dialog>
   );

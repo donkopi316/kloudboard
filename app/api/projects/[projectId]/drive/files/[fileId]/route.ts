@@ -74,6 +74,9 @@ function hasDrivePermission(check: MemberCheck, key: string): boolean {
 export async function GET(request: NextRequest, context: RouteContext) {
   try {
     const { projectId, fileId } = await context.params;
+    const { searchParams } = new URL(request.url);
+    const includeUrl = searchParams.get("url") === "1";
+
     const user = await getCurrentUser(request);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -101,7 +104,68 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "File not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ file });
+    // Access: owner, document_shares (shared with/by/email), share_mode (project/public), or folder permission
+    const isOwner = file.uploaded_by === user.id;
+    let hasAccess = isOwner;
+
+    if (!hasAccess) {
+      // Document shared with this user via document_shares
+      const { data: userRow } = await serviceClient
+        .from("users")
+        .select("email")
+        .eq("id", user.id)
+        .maybeSingle();
+      const emailLower = userRow?.email && typeof userRow.email === "string"
+        ? String(userRow.email).toLowerCase()
+        : null;
+
+      const { data: docShares } = await serviceClient
+        .from("document_shares")
+        .select("user_id, invited_by, email")
+        .eq("document_id", fileId);
+
+      if (docShares?.length) {
+        hasAccess = docShares.some((row: { user_id?: string; invited_by?: string; email?: string }) => {
+          const rowEmail = row.email && typeof row.email === "string" ? row.email.toLowerCase() : null;
+          return (
+            row.user_id === user.id ||
+            row.invited_by === user.id ||
+            (emailLower && rowEmail === emailLower)
+          );
+        });
+      }
+
+      // Doc shared via link (project or public) — any project member can open
+      if (!hasAccess && (file.share_mode === "project" || file.share_mode === "public")) {
+        hasAccess = true;
+      }
+    }
+
+    if (!hasAccess) {
+      const parentId = file.parent_id ?? null;
+      if (!parentId) {
+        return NextResponse.json({ error: "File not found" }, { status: 404 });
+      }
+      const { data: permRow } = await serviceClient
+        .from("drive_folder_permissions")
+        .select("id")
+        .eq("folder_id", parentId)
+        .eq("project_id", projectId)
+        .or(`user_id.eq.${user.id},user_id.is.null`)
+        .limit(1)
+        .maybeSingle();
+      if (!permRow) {
+        return NextResponse.json({ error: "File not found" }, { status: 404 });
+      }
+    }
+
+    let url: string | null = null;
+    if (includeUrl && file.type !== "folder" && file.storage_path) {
+      url = `/api/projects/${projectId}/drive/files/${fileId}/content`;
+    }
+
+    const payload = { ...file, url };
+    return NextResponse.json({ file: payload });
   } catch (error) {
     console.error("[Drive Files GET] Error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -131,12 +195,27 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (body.shared_at !== undefined) updates.shared_at = body.shared_at;
     if (body.shared_by !== undefined) updates.shared_by = body.shared_by;
 
+    const serviceClient = createServiceClient();
+    const { data: existingFile } = await serviceClient
+      .from("drive_files")
+      .select("uploaded_by")
+      .eq("id", fileId)
+      .eq("project_id", projectId)
+      .maybeSingle();
+    const isFileOwner = existingFile?.uploaded_by === user.id;
+
     if ("name" in updates || "parent_id" in updates) {
+      if (!isFileOwner) {
+        return NextResponse.json({ error: "Only the document owner can rename or move it" }, { status: 403 });
+      }
       if (!hasDrivePermission(check, "drive_manage_folders")) {
         return NextResponse.json({ error: "You do not have permission to rename or move files" }, { status: 403 });
       }
     }
     if ("share_mode" in updates || "share_token" in updates || "shared_at" in updates || "shared_by" in updates) {
+      if (!isFileOwner) {
+        return NextResponse.json({ error: "Only the document owner can change share settings" }, { status: 403 });
+      }
       if (!hasDrivePermission(check, "drive_share_files")) {
         return NextResponse.json({ error: "You do not have permission to share files" }, { status: 403 });
       }
@@ -155,7 +234,6 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "No updates provided" }, { status: 400 });
     }
 
-    const serviceClient = createServiceClient();
     const { data: file, error } = await serviceClient
       .from("drive_files")
       .update(updates)
@@ -190,6 +268,16 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     }
 
     const serviceClient = createServiceClient();
+    const { data: existingFile } = await serviceClient
+      .from("drive_files")
+      .select("uploaded_by")
+      .eq("id", fileId)
+      .eq("project_id", projectId)
+      .maybeSingle();
+    if (existingFile && existingFile.uploaded_by !== user.id) {
+      return NextResponse.json({ error: "Only the document owner can delete it" }, { status: 403 });
+    }
+
     const { error } = await serviceClient
       .from("drive_files")
       .update({

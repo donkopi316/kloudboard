@@ -31,7 +31,7 @@ export function ContentFormatsStep({
               className={`
                 h-auto p-4 rounded-lg text-left transition-all
                 ${isSelected
-                  ? "bg-[#2463EB] border-0"
+                  ? "bg-gray-900 border-gray-900"
                   : "bg-white border border-gray-200 hover:border-gray-300"
                 }
               `}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import {
   Dialog,
   DialogContent,
@@ -10,31 +10,73 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Upload,
   FileSpreadsheet,
   Loader2,
-  CheckCircle2,
   AlertCircle,
-  ArrowRight,
-  ArrowLeft,
+  X,
+  ChevronUp,
+  Check,
+  RotateCcw,
   List,
   Tag,
   LayoutList,
+  ArrowRight,
+  Plus,
+  Users,
 } from "lucide-react";
+import {
+  SiTrello,
+  SiAsana,
+  SiLinear,
+  SiClickup,
+  SiJira,
+  SiNotion,
+} from "react-icons/si";
 import { parseCsvContent } from "@/lib/csv/csv-parser";
-import { ParsedBoard, CsvSourceFormat } from "@/lib/csv/types";
+import { ParsedBoard, CsvSourceFormat, ColumnMapping, LabelMapping, MemberMappingEntry } from "@/lib/csv/types";
 import { apiFetch } from "@/lib/api-client";
-import { KanbanStage } from "@/lib/types/video.types";
+import { Board } from "@/lib/types/video.types";
+import { TeamMemberInfo } from "@/lib/types/team.types";
+import {
+  ImportMappingStep,
+  buildLabelMappings,
+  buildColumnMappings,
+} from "@/components/board/import-mapping-step";
+import {
+  ImportMembersStep,
+  buildMemberMappings,
+  getMemberMappingErrors,
+} from "@/components/board/import-members-step";
 import { useToast } from "@/hooks/use-toast";
+import {
+  IMPORT_PLATFORMS,
+  ImportSource,
+  PlatformBoard,
+} from "@/lib/import/types";
+import {
+  getTrelloAuthUrl,
+  fetchTrelloBoards,
+  fetchTrelloBoardData,
+} from "@/lib/import/adapters/trello";
 
 interface ImportBoardModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: string;
+  boards?: Board[];
+  currentBoardId?: string;
   onSuccess: (boardId: string) => void;
 }
 
-type Step = "upload" | "preview" | "importing";
+type Step = "source" | "upload" | "platform-boards" | "preview" | "mapping" | "members";
 
 const FORMAT_LABELS: Record<CsvSourceFormat, string> = {
   trello: "Trello",
@@ -43,37 +85,264 @@ const FORMAT_LABELS: Record<CsvSourceFormat, string> = {
   generic: "CSV",
 };
 
+const STEP_SUBTITLES: Record<Step, string> = {
+  source: "Choose where to import from",
+  upload: "Upload a CSV from Trello, ClickUp, Notion, or any tool",
+  "platform-boards": "Select a board to import",
+  preview: "Name your new board and review the data",
+  mapping: "Choose columns and labels to import",
+  members: "Map users from the previous workspace",
+};
+
+interface ImportProgress {
+  current: number;
+  total: number;
+  label: string;
+}
+
+type ImportStatus = "importing" | "complete" | "error";
+
+// Icon mapping for platform cards
+const PLATFORM_ICONS: Partial<Record<ImportSource, React.ComponentType<{ className?: string; style?: React.CSSProperties }>>> = {
+  trello: SiTrello,
+  asana: SiAsana,
+  linear: SiLinear,
+  clickup: SiClickup,
+  jira: SiJira,
+  notion: SiNotion,
+};
+
 export function ImportBoardModal({
   open,
   onOpenChange,
   projectId,
+  boards = [],
+  currentBoardId,
   onSuccess,
 }: ImportBoardModalProps) {
-  const [step, setStep] = useState<Step>("upload");
+  const [step, setStep] = useState<Step>("source");
+  const [importSource, setImportSource] = useState<ImportSource | null>(null);
   const [parsedBoard, setParsedBoard] = useState<ParsedBoard | null>(null);
   const [boardName, setBoardName] = useState("");
   const [fileName, setFileName] = useState("");
-  const [importing, setImporting] = useState(false);
-  const [progress, setProgress] = useState({ current: 0, total: 0, label: "" });
   const [error, setError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
-  const reset = () => {
-    setStep("upload");
+  // Mapping step state
+  const [columnMappings, setColumnMappings] = useState<ColumnMapping[]>([]);
+  const [loadingMapping, setLoadingMapping] = useState(false);
+  const [labelMappings, setLabelMappings] = useState<LabelMapping[]>([]);
+  const [memberMappings, setMemberMappings] = useState<MemberMappingEntry[]>([]);
+  const [existingLabels, setExistingLabels] = useState<{ id: string; name: string; color: string }[]>([]);
+  const [existingMembers, setExistingMembers] = useState<TeamMemberInfo[]>([]);
+  const [showMemberValidation, setShowMemberValidation] = useState(false);
+
+  // Progress panel state
+  const [importStatus, setImportStatus] = useState<ImportStatus | null>(null);
+  const [progress, setProgress] = useState<ImportProgress>({ current: 0, total: 0, label: "" });
+  const [importError, setImportError] = useState<string | null>(null);
+  const [minimized, setMinimized] = useState(false);
+
+  // Platform import state
+  const [trelloToken, setTrelloToken] = useState<string | null>(null);
+  const [platformBoards, setPlatformBoards] = useState<PlatformBoard[]>([]);
+  const [selectedPlatformBoardId, setSelectedPlatformBoardId] = useState<string | null>(null);
+  const [loadingPlatformBoards, setLoadingPlatformBoards] = useState(false);
+  const [loadingBoardData, setLoadingBoardData] = useState(false);
+
+  // Preview step: choose whether to import into a new board or an existing one
+  const [importMode, setImportMode] = useState<"new" | "existing">("new");
+  const [targetBoardId, setTargetBoardId] = useState<string | null>(currentBoardId ?? null);
+
+  // Upvoted "coming soon" platforms (localStorage-persisted)
+  const [upvotedPlatforms, setUpvotedPlatforms] = useState<Set<string>>(() => {
+    if (typeof window === "undefined") return new Set();
+    try {
+      const stored = localStorage.getItem("import-platform-upvotes");
+      return stored ? new Set(JSON.parse(stored)) : new Set();
+    } catch {
+      return new Set();
+    }
+  });
+
+  const toggleUpvote = useCallback((platformId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setUpvotedPlatforms((prev) => {
+      const next = new Set(prev);
+      if (next.has(platformId)) {
+        next.delete(platformId);
+      } else {
+        next.add(platformId);
+      }
+      localStorage.setItem("import-platform-upvotes", JSON.stringify([...next]));
+      return next;
+    });
+  }, []);
+
+  // Guard against double-click triggering multiple imports
+  const importStartedRef = useRef(false);
+
+  // Keep a ref to parsed data for retry
+  const importDataRef = useRef<{
+    parsedBoard: ParsedBoard;
+    boardName: string;
+    columnMappings: ColumnMapping[];
+    labelMappings: LabelMapping[];
+    memberMappings: MemberMappingEntry[];
+  } | null>(null);
+
+  const resetModal = () => {
+    setStep("source");
+    setImportSource(null);
     setParsedBoard(null);
     setBoardName("");
     setFileName("");
-    setImporting(false);
-    setProgress({ current: 0, total: 0, label: "" });
     setError(null);
+    setColumnMappings([]);
+    setLabelMappings([]);
+    setMemberMappings([]);
+    setExistingLabels([]);
+    setExistingMembers([]);
+    setShowMemberValidation(false);
+    setPlatformBoards([]);
+    setSelectedPlatformBoardId(null);
+    setLoadingPlatformBoards(false);
+    setLoadingBoardData(false);
+    importStartedRef.current = false;
+    // Don't reset trelloToken — keep it so re-opening doesn't require re-auth
+  };
+
+  const dismissPanel = () => {
+    setImportStatus(null);
+    setProgress({ current: 0, total: 0, label: "" });
+    setImportError(null);
+    setMinimized(false);
+    importDataRef.current = null;
+    importStartedRef.current = false;
   };
 
   const handleClose = (open: boolean) => {
-    if (!open) reset();
+    if (!open) resetModal();
     onOpenChange(open);
   };
+
+  // Auto-dismiss panel on success after 3s
+  useEffect(() => {
+    if (importStatus === "complete") {
+      const timer = setTimeout(dismissPanel, 3000);
+      return () => clearTimeout(timer);
+    }
+  }, [importStatus]);
+
+  // --- Source picker handlers ---
+
+  const handleSourceSelect = (source: ImportSource) => {
+    setImportSource(source);
+    setError(null);
+
+    if (source === "csv") {
+      setStep("upload");
+    } else if (source === "trello") {
+      if (trelloToken) {
+        loadTrelloBoards(trelloToken);
+      } else {
+        openTrelloAuth();
+      }
+    }
+  };
+
+  // --- Trello OAuth popup ---
+
+  const openTrelloAuth = async () => {
+    let url: string;
+    try {
+      url = await getTrelloAuthUrl();
+    } catch (err: any) {
+      toast({
+        title: "Trello connection failed",
+        description: err.message || "Could not get Trello auth URL.",
+        variant: "destructive",
+      });
+      return;
+    }
+    const w = 560;
+    const h = 700;
+    const left = window.screenX + (window.outerWidth - w) / 2;
+    const top = window.screenY + (window.outerHeight - h) / 2;
+
+    const popup = window.open(
+      url,
+      "trello_import_popup",
+      `width=${w},height=${h},left=${left},top=${top},scrollbars=yes`
+    );
+
+    if (!popup) {
+      toast({
+        title: "Popup blocked",
+        description: "Please allow popups for this site to connect to Trello.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const handleMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.type === "trello-import-token" && event.data.token) {
+        window.removeEventListener("message", handleMessage);
+        const token = event.data.token as string;
+        setTrelloToken(token);
+        loadTrelloBoards(token);
+      }
+    };
+
+    window.addEventListener("message", handleMessage);
+
+    const poll = setInterval(() => {
+      if (popup.closed) {
+        clearInterval(poll);
+        window.removeEventListener("message", handleMessage);
+      }
+    }, 300);
+  };
+
+  const loadTrelloBoards = async (token: string) => {
+    setStep("platform-boards");
+    setLoadingPlatformBoards(true);
+    setError(null);
+    try {
+      const boards = await fetchTrelloBoards(token);
+      setPlatformBoards(boards);
+    } catch (err: any) {
+      setError(err.message || "Failed to load boards");
+      if (err.message?.includes("401") || err.message?.includes("Unauthorized")) {
+        setTrelloToken(null);
+      }
+    } finally {
+      setLoadingPlatformBoards(false);
+    }
+  };
+
+  const handlePlatformBoardSelect = async () => {
+    if (!selectedPlatformBoardId || !trelloToken) return;
+
+    setLoadingBoardData(true);
+    setError(null);
+    try {
+      const parsed = await fetchTrelloBoardData(trelloToken, selectedPlatformBoardId);
+      const selected = platformBoards.find((b) => b.id === selectedPlatformBoardId);
+      setParsedBoard(parsed);
+      setBoardName(selected?.name || "Imported Board");
+      setStep("preview");
+    } catch (err: any) {
+      setError(err.message || "Failed to fetch board data");
+    } finally {
+      setLoadingBoardData(false);
+    }
+  };
+
+  // --- CSV upload handlers ---
 
   const handleFile = useCallback((file: File) => {
     setError(null);
@@ -116,14 +385,126 @@ export function ImportBoardModal({
     [handleFile]
   );
 
-  const handleImport = async () => {
+  // Advance from preview to mapping — build column + label mappings
+  const handleNextFromPreview = async () => {
     if (!parsedBoard || !boardName.trim()) return;
 
-    setStep("importing");
-    setImporting(true);
+    setLoadingMapping(true);
+
+    try {
+      // Build column mappings (with auto-detected done column)
+      setColumnMappings(buildColumnMappings(parsedBoard));
+
+      // Fetch existing labels in parallel with team members
+      const [labelsRes, teamRes] = await Promise.all([
+        apiFetch(`/api/projects/${projectId}/labels`).catch(() => null),
+        apiFetch(`/api/projects/${projectId}/team`).catch(() => null),
+      ]);
+
+      let labels: { id: string; name: string; color: string }[] = [];
+      let members: TeamMemberInfo[] = [];
+
+      if (labelsRes?.ok) {
+        labels = await labelsRes.json().catch(() => []);
+        if (!Array.isArray(labels)) labels = [];
+      }
+      if (teamRes?.ok) {
+        const teamData = await teamRes.json().catch(() => ({ members: [] }));
+        members = teamData.members || [];
+      }
+
+      setExistingLabels(labels);
+      setExistingMembers(members);
+      setLabelMappings(buildLabelMappings(parsedBoard, labels));
+      setMemberMappings(buildMemberMappings(parsedBoard, members));
+      setStep("mapping");
+    } finally {
+      setLoadingMapping(false);
+    }
+  };
+
+  // Advance from mapping to members step
+  const handleNextFromMapping = () => {
+    if (!parsedBoard) return;
+
+    // Check at least one column is included
+    const includedCount = columnMappings.filter((m) => m.included).length;
+    if (includedCount === 0) {
+      setError("Select at least one column to import");
+      return;
+    }
+
     setError(null);
 
-    const totalSteps = 1 + parsedBoard.lists.length + parsedBoard.cards.length;
+    // If there are members to map, show the members step
+    if (parsedBoard.members.length > 0) {
+      setStep("members");
+    } else {
+      // No members — go straight to import
+      startImport();
+    }
+  };
+
+  const startImport = () => {
+    if (!parsedBoard || importStartedRef.current) return;
+
+    // Validate member mappings
+    const memberErrors = getMemberMappingErrors(memberMappings);
+    if (memberErrors.length > 0) {
+      setShowMemberValidation(true);
+      return;
+    }
+
+    importStartedRef.current = true;
+    const name = boardName.trim();
+
+    if (!name) {
+      importStartedRef.current = false;
+      return;
+    }
+
+    // Save data for retry
+    importDataRef.current = {
+      parsedBoard,
+      boardName: name,
+      columnMappings,
+      labelMappings,
+      memberMappings,
+    };
+
+    // Close the modal and show progress panel
+    handleClose(false);
+    runImport(parsedBoard, name, columnMappings, labelMappings, memberMappings);
+  };
+
+  const runImport = async (
+    board: ParsedBoard,
+    name: string,
+    colMappings: ColumnMapping[],
+    lblMappings: LabelMapping[] = [],
+    memMappings: MemberMappingEntry[] = []
+  ) => {
+    setImportStatus("importing");
+    setImportError(null);
+    setMinimized(false);
+
+    const includedColumns = colMappings.filter((m) => m.included && !m.isDoneColumn);
+    const doneColumn = colMappings.find((m) => m.isDoneColumn);
+    const labelsToCreate = lblMappings.filter((m) => m.action === "create");
+    const membersToInvite = memMappings.filter((m) => m.action === "invite" && m.inviteEmail);
+
+    // Cards from included columns + done column cards
+    const includedColumnNames = new Set(includedColumns.map((c) => c.importedName));
+    if (doneColumn) includedColumnNames.add(doneColumn.importedName);
+    const cardsToImport = board.cards.filter((c) => includedColumnNames.has(c.listName));
+
+    // Progress: board + columns + labels + invites + cards + finalizing
+    const totalSteps =
+      1 + // board creation
+      includedColumns.length +
+      labelsToCreate.length +
+      membersToInvite.length +
+      cardsToImport.length;
     let currentStep = 0;
 
     try {
@@ -132,8 +513,8 @@ export function ImportBoardModal({
       const boardRes = await apiFetch(`/api/projects/${projectId}/boards`, {
         method: "POST",
         body: JSON.stringify({
-          name: boardName.trim(),
-          description: `Imported from ${FORMAT_LABELS[parsedBoard.format]} (${parsedBoard.cards.length} cards)`,
+          name: name.trim(),
+          description: `Imported from ${FORMAT_LABELS[board.format]} (${cardsToImport.length} cards)`,
         }),
       });
 
@@ -143,76 +524,184 @@ export function ImportBoardModal({
       }
 
       const boardData = await boardRes.json();
-      const newBoardId = boardData.board?.id || boardData.id;
+      const finalBoardId = boardData.board?.id || boardData.id;
       currentStep++;
       setProgress({ current: currentStep, total: totalSteps, label: "Board created" });
 
-      // Step 2: Fetch existing stages and create missing ones
-      const stagesRes = await apiFetch(`/api/projects/${projectId}/stages`);
-      let existingStages: KanbanStage[] = [];
-      if (stagesRes.ok) {
-        const stagesData = await stagesRes.json();
-        existingStages = stagesData.stages || [];
+      // Remove auto-created default stages
+      try {
+        const stagesRes = await apiFetch(
+          `/api/projects/${projectId}/stages?board_id=${finalBoardId}`
+        );
+        if (stagesRes.ok) {
+          const stagesData = await stagesRes.json();
+          const defaultStages = stagesData.stages || [];
+          for (const stage of defaultStages) {
+            await apiFetch(
+              `/api/projects/${projectId}/stages/${stage.id}`,
+              { method: "DELETE" }
+            );
+          }
+        }
+      } catch {
+        // Non-fatal
       }
 
+      // Step 2: Create columns (only included, non-done columns)
       const stageColors = ["#3B82F6", "#F59E0B", "#10B981", "#8B5CF6", "#EF4444", "#EC4899", "#6366F1", "#14B8A6"];
-      const stageMap = new Map<string, string>(); // listName -> stageId
+      let colorIndex = 0;
 
-      // Map existing stages (case-insensitive)
-      for (const stage of existingStages) {
-        stageMap.set(stage.name.toLowerCase(), stage.id);
-      }
-
-      for (let i = 0; i < parsedBoard.lists.length; i++) {
-        const listName = parsedBoard.lists[i];
+      for (const mapping of includedColumns) {
         setProgress({
           current: currentStep,
           total: totalSteps,
-          label: `Creating column: ${listName}`,
+          label: `Creating column: ${mapping.importedName}`,
         });
 
-        if (!stageMap.has(listName.toLowerCase())) {
-          const stageRes = await apiFetch(`/api/projects/${projectId}/stages`, {
-            method: "POST",
-            body: JSON.stringify({
-              name: listName,
-              color: stageColors[i % stageColors.length],
-            }),
-          });
+        await apiFetch(`/api/projects/${projectId}/stages`, {
+          method: "POST",
+          body: JSON.stringify({
+            name: mapping.importedName,
+            color: stageColors[colorIndex % stageColors.length],
+            board_id: finalBoardId,
+          }),
+        });
 
-          if (stageRes.ok) {
-            const stageData = await stageRes.json();
-            const stageId = stageData.stage?.id || stageData.id;
-            stageMap.set(listName.toLowerCase(), stageId);
+        colorIndex++;
+        currentStep++;
+        setProgress({
+          current: currentStep,
+          total: totalSteps,
+          label: `Column created: ${mapping.importedName}`,
+        });
+      }
+
+      // Step 3: Create labels and build label ID map
+      const labelIdMap = new Map<string, string>();
+
+      for (const lm of lblMappings) {
+        if (lm.action === "map" && lm.targetLabelId) {
+          labelIdMap.set(lm.importedName, lm.targetLabelId);
+        }
+      }
+
+      for (const lm of labelsToCreate) {
+        setProgress({
+          current: currentStep,
+          total: totalSteps,
+          label: `Creating label: ${lm.importedName}`,
+        });
+
+        try {
+          const res = await apiFetch(`/api/projects/${projectId}/labels`, {
+            method: "POST",
+            body: JSON.stringify({ name: lm.importedName, color: lm.color }),
+          });
+          if (res.ok) {
+            const created = await res.json();
+            labelIdMap.set(lm.importedName, created.id);
           }
+        } catch {
+          // Non-fatal
         }
 
         currentStep++;
         setProgress({
           current: currentStep,
           total: totalSteps,
-          label: `Column created: ${listName}`,
+          label: `Label created: ${lm.importedName}`,
         });
       }
 
-      // Step 3: Create cards
-      for (let i = 0; i < parsedBoard.cards.length; i++) {
-        const card = parsedBoard.cards[i];
+      // Step 4: Invite members and build member ID map
+      const memberIdMap = new Map<string, string>();
+
+      for (const mm of memMappings) {
+        if (mm.action === "map" && mm.targetUserId) {
+          memberIdMap.set(mm.importedName, mm.targetUserId);
+        }
+      }
+
+      let sentInvites = 0;
+      for (const mm of membersToInvite) {
         setProgress({
           current: currentStep,
           total: totalSteps,
-          label: `Importing card ${i + 1}/${parsedBoard.cards.length}: ${card.title}`,
+          label: `Sending invite to ${mm.inviteEmail}...`,
         });
 
-        await apiFetch(`/api/projects/${projectId}/videos`, {
-          method: "POST",
-          body: JSON.stringify({
+        try {
+          const res = await apiFetch(`/api/projects/${projectId}/team/invite`, {
+            method: "POST",
+            body: JSON.stringify({
+              email: mm.inviteEmail,
+              user_type: "member",
+            }),
+          });
+          if (res.ok) {
+            sentInvites++;
+            const data = await res.json();
+            // If the invite returns a user_id, map it for card assignment
+            if (data.invitation?.user_id) {
+              memberIdMap.set(mm.importedName, data.invitation.user_id);
+            }
+          }
+        } catch {
+          // Non-fatal — invite may fail but import continues
+        }
+
+        currentStep++;
+        setProgress({
+          current: currentStep,
+          total: totalSteps,
+          label: `Invitation sent to ${mm.inviteEmail}`,
+        });
+      }
+
+      // Step 5: Create cards
+      const createdCards: { videoId: string; card: typeof board.cards[0] }[] = [];
+      const doneColumnName = doneColumn?.importedName;
+
+      for (let i = 0; i < cardsToImport.length; i++) {
+        const card = cardsToImport[i];
+        const isFromDoneColumn = card.listName === doneColumnName;
+
+        setProgress({
+          current: currentStep,
+          total: totalSteps,
+          label: `Importing card ${i + 1}/${cardsToImport.length}: ${card.title}`,
+        });
+
+        try {
+          const body: Record<string, any> = {
             title: card.title,
             description: card.description || undefined,
-            status: card.listName,
+            status: isFromDoneColumn ? includedColumns[0]?.importedName || card.listName : card.listName,
             due_date: card.dueDate || undefined,
-          }),
-        });
+            board_id: finalBoardId,
+          };
+
+          // Mark cards from done column as completed
+          if (isFromDoneColumn) {
+            body.is_completed = true;
+            body.completed_at = new Date().toISOString();
+          }
+
+          const res = await apiFetch(`/api/projects/${projectId}/videos`, {
+            method: "POST",
+            body: JSON.stringify(body),
+          });
+
+          if (res.ok) {
+            const data = await res.json();
+            const videoId = data.video?.id;
+            if (videoId) {
+              createdCards.push({ videoId, card });
+            }
+          }
+        } catch {
+          // Non-fatal
+        }
 
         currentStep++;
         setProgress({
@@ -222,300 +711,716 @@ export function ImportBoardModal({
         });
       }
 
+      // Step 6: Post-creation pass — assign labels and members to cards
+      if (createdCards.length > 0 && (labelIdMap.size > 0 || memberIdMap.size > 0)) {
+        setProgress({ current: totalSteps, total: totalSteps, label: "Assigning labels and members..." });
+
+        for (const { videoId, card } of createdCards) {
+          for (const labelName of card.labels) {
+            const labelId = labelIdMap.get(labelName);
+            if (labelId) {
+              try {
+                await apiFetch(
+                  `/api/projects/${projectId}/videos/${videoId}/labels`,
+                  { method: "POST", body: JSON.stringify({ label_id: labelId }) }
+                );
+              } catch {
+                // Non-fatal
+              }
+            }
+          }
+
+          for (const memberName of card.members) {
+            const userId = memberIdMap.get(memberName);
+            if (userId) {
+              try {
+                await apiFetch(
+                  `/api/projects/${projectId}/videos/${videoId}/assignees`,
+                  { method: "POST", body: JSON.stringify({ user_id: userId }) }
+                );
+              } catch {
+                // Non-fatal
+              }
+            }
+          }
+        }
+      }
+
+      setImportStatus("complete");
+      setProgress({ current: totalSteps, total: totalSteps, label: "Import complete" });
+
+      const toastParts = [`Imported ${cardsToImport.length} cards into "${name}"`];
+      if (sentInvites > 0) {
+        toastParts.push(`${sentInvites} invitation${sentInvites !== 1 ? "s" : ""} sent`);
+      }
       toast({
         title: "Import complete",
-        description: `Imported ${parsedBoard.cards.length} cards into "${boardName}"`,
+        description: toastParts.join(". "),
       });
 
-      handleClose(false);
-      onSuccess(newBoardId);
+      onSuccess(finalBoardId!);
     } catch (err: any) {
-      setError(err.message || "Import failed");
-      setImporting(false);
+      setImportStatus("error");
+      setImportError(err.message || "Import failed");
+      importStartedRef.current = false;
     }
   };
 
+  const handleRetry = () => {
+    if (importDataRef.current) {
+      runImport(
+        importDataRef.current.parsedBoard,
+        importDataRef.current.boardName,
+        importDataRef.current.columnMappings,
+        importDataRef.current.labelMappings,
+        importDataRef.current.memberMappings
+      );
+    }
+  };
+
+  // --- Back button logic ---
+
+  const handleBack = () => {
+    setError(null);
+    if (step === "members") {
+      setShowMemberValidation(false);
+      setStep("mapping");
+    } else if (step === "mapping") {
+      setStep("preview");
+    } else if (step === "preview") {
+      if (importSource === "csv") {
+        setStep("upload");
+      } else {
+        setStep("platform-boards");
+      }
+      setParsedBoard(null);
+    } else if (step === "platform-boards") {
+      setStep("source");
+      setPlatformBoards([]);
+      setSelectedPlatformBoardId(null);
+    } else if (step === "upload") {
+      setStep("source");
+    }
+  };
+
+  const percentComplete = progress.total > 0
+    ? Math.round((progress.current / progress.total) * 100)
+    : 0;
+
+  const showBackButton = step !== "source";
+
+  // Count cards from included columns for the import button
+  const includedColumnNames = new Set(
+    columnMappings.filter((m) => m.included).map((m) => m.importedName)
+  );
+  const importableCardCount = parsedBoard
+    ? parsedBoard.cards.filter((c) => includedColumnNames.has(c.listName)).length
+    : 0;
+
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="p-0 gap-0 max-w-lg overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
-        <DialogTitle className="sr-only">Import Board from CSV</DialogTitle>
-        <DialogDescription className="sr-only">
-          Upload a CSV file from Trello, ClickUp, Notion, or any tool to create a new board
-        </DialogDescription>
+    <>
+      <Dialog open={open} onOpenChange={handleClose}>
+        <DialogContent className={`p-0 gap-0 overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl ${step === "mapping" || step === "members" ? "max-w-lg" : "max-w-md"}`}>
+          <DialogTitle className="sr-only">Import Board</DialogTitle>
+          <DialogDescription className="sr-only">
+            Import a board from another platform or upload a CSV file
+          </DialogDescription>
 
-        {/* Header */}
-        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
-          <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
-            <Upload className="h-4 w-4 text-gray-500" />
+          {/* Header */}
+          <div className="flex items-center gap-3 px-5 py-4 border-b border-[#E4E7EB]">
+            <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
+              <Upload className="h-4 w-4 text-gray-500" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <h2 className="text-base font-semibold text-gray-900">Import board</h2>
+              <p className="text-xs text-gray-500 truncate">
+                {STEP_SUBTITLES[step]}
+              </p>
+            </div>
           </div>
-          <div className="flex-1">
-            <h2 className="text-lg font-semibold text-gray-900">Import board</h2>
-            <p className="text-sm text-gray-500">
-              {step === "upload" && "Upload a CSV from Trello, ClickUp, Notion, or any tool"}
-              {step === "preview" && "Review and confirm your import"}
-              {step === "importing" && "Importing your board..."}
-            </p>
-          </div>
-        </div>
 
-        {/* Content */}
-        <div className="px-5 py-4">
-          {step === "upload" && (
-            <div className="space-y-4">
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragOver(true);
-                }}
-                onDragLeave={() => setDragOver(false)}
-                onDrop={handleDrop}
-                onClick={() => fileInputRef.current?.click()}
-                className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors ${
-                  dragOver
+          {/* Content */}
+          <div className="px-5 py-4">
+            {/* === Source picker step === */}
+            {step === "source" && (
+              <div className="space-y-2">
+                {IMPORT_PLATFORMS.map((platform) => {
+                  const Icon = platform.id === "csv" ? FileSpreadsheet : PLATFORM_ICONS[platform.id];
+                  const isAvailable = platform.status === "available";
+                  const isMondayDotCom = platform.id === "monday";
+
+                  const isUpvoted = !isAvailable && upvotedPlatforms.has(platform.id);
+
+                  return (
+                    <button
+                      key={platform.id}
+                      type="button"
+                      disabled={!isAvailable}
+                      onClick={() => handleSourceSelect(platform.id)}
+                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg border text-left transition-colors ${isAvailable
+                        ? "border-[#E4E7EB] hover:border-gray-300 hover:bg-gray-50 cursor-pointer"
+                        : "border-[#E4E7EB] opacity-60 cursor-default"
+                        }`}
+                    >
+                      <div
+                        className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0"
+                        style={{ backgroundColor: `${platform.color}15` }}
+                      >
+                        {Icon && (
+                          <Icon
+                            style={{ color: platform.color, width: 16, height: 16 }}
+                          />
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium text-gray-700">
+                          {isMondayDotCom ? "Monday.com" : platform.name}
+                        </div>
+                        <div className="text-[11px] text-gray-400">
+                          {platform.description}
+                        </div>
+                      </div>
+                      {isAvailable ? (
+                        <ArrowRight className="h-3.5 w-3.5 text-gray-400 shrink-0" />
+                      ) : (
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          onClick={(e) => toggleUpvote(platform.id, e)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              toggleUpvote(platform.id, e as unknown as React.MouseEvent);
+                            }
+                          }}
+                          className={`inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full shrink-0 cursor-pointer transition-colors ${isUpvoted
+                            ? "text-primary bg-primary/10 hover:bg-primary/15"
+                            : "text-gray-400 bg-gray-100 hover:bg-gray-200"
+                            }`}
+                        >
+                          <ChevronUp className={`h-3 w-3 ${isUpvoted ? "text-primary" : "text-gray-400"}`} />
+                          {isUpvoted ? "Requested" : "Coming soon"}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* === CSV upload step === */}
+            {step === "upload" && (
+              <div className="space-y-4">
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragOver(true);
+                  }}
+                  onDragLeave={() => setDragOver(false)}
+                  onDrop={handleDrop}
+                  onClick={() => fileInputRef.current?.click()}
+                  className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors ${dragOver
                     ? "border-blue-400 bg-blue-50"
                     : "border-[#E4E7EB] hover:border-gray-300 hover:bg-gray-50"
-                }`}
-              >
-                <div className="h-10 w-10 rounded-lg bg-gray-100 flex items-center justify-center mx-auto mb-3">
-                  <FileSpreadsheet className="h-5 w-5 text-gray-400" />
+                    }`}
+                >
+                  <div className="h-10 w-10 rounded-lg bg-gray-100 flex items-center justify-center mx-auto mb-3">
+                    <FileSpreadsheet className="h-5 w-5 text-gray-400" />
+                  </div>
+                  <p className="text-sm font-medium text-gray-700">
+                    Drop your CSV file here
+                  </p>
+                  <p className="text-xs text-gray-400 mt-1">
+                    or click to browse
+                  </p>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".csv"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) handleFile(file);
+                    }}
+                  />
                 </div>
-                <p className="text-sm font-medium text-gray-700">
-                  Drop your CSV file here
-                </p>
-                <p className="text-xs text-gray-400 mt-1">
-                  or click to browse
-                </p>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".csv"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) handleFile(file);
-                  }}
-                />
-              </div>
 
-              <div className="flex items-center gap-2 text-xs text-gray-400">
-                <span>Supported formats:</span>
-                <span className="px-1.5 py-0.5 rounded bg-gray-100 font-medium">Trello</span>
-                <span className="px-1.5 py-0.5 rounded bg-gray-100 font-medium">ClickUp</span>
-                <span className="px-1.5 py-0.5 rounded bg-gray-100 font-medium">Notion</span>
-                <span className="px-1.5 py-0.5 rounded bg-gray-100 font-medium">Generic CSV</span>
-              </div>
-
-              {error && (
-                <div className="flex items-center gap-2 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
-                  <AlertCircle className="h-4 w-4 shrink-0" />
-                  {error}
+                <div className="flex items-center gap-2 text-xs text-gray-400">
+                  <span>Supported formats:</span>
+                  <span className="px-1.5 py-0.5 rounded bg-gray-100 font-medium">Trello</span>
+                  <span className="px-1.5 py-0.5 rounded bg-gray-100 font-medium">ClickUp</span>
+                  <span className="px-1.5 py-0.5 rounded bg-gray-100 font-medium">Notion</span>
+                  <span className="px-1.5 py-0.5 rounded bg-gray-100 font-medium">Generic CSV</span>
                 </div>
-              )}
-            </div>
-          )}
 
-          {step === "preview" && parsedBoard && (
-            <div className="space-y-4">
-              {/* Board name input */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-gray-500">
-                  Board name
-                </label>
-                <Input
-                  value={boardName}
-                  onChange={(e) => setBoardName(e.target.value)}
-                  placeholder="Enter board name"
-                  autoFocus
-                />
+                {error && (
+                  <div className="flex items-center gap-2 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
+                    <AlertCircle className="h-4 w-4 shrink-0" />
+                    {error}
+                  </div>
+                )}
               </div>
+            )}
 
-              {/* Source badge */}
-              <div className="flex items-center gap-2 text-xs text-gray-500">
-                <FileSpreadsheet className="h-3.5 w-3.5" />
-                <span>
-                  Detected as <strong>{FORMAT_LABELS[parsedBoard.format]}</strong> export
-                </span>
-                <span className="text-gray-300">|</span>
-                <span>{fileName}</span>
-              </div>
+            {/* === Platform board picker step === */}
+            {step === "platform-boards" && (
+              <div className="space-y-4">
+                {loadingPlatformBoards ? (
+                  <div className="flex flex-col items-center justify-center py-12 gap-3">
+                    <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
+                    <p className="text-sm text-gray-500">Loading your boards...</p>
+                  </div>
+                ) : platformBoards.length === 0 && !error ? (
+                  <div className="flex flex-col items-center justify-center py-12 gap-2">
+                    <LayoutList className="h-8 w-8 text-gray-300" />
+                    <p className="text-sm text-gray-500">No open boards found</p>
+                    <p className="text-xs text-gray-400">
+                      Make sure you have at least one open board in Trello
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-gray-500">
+                        Your Trello boards
+                      </label>
+                    </div>
+                    <div className="space-y-1.5 max-h-[40vh] overflow-y-auto">
+                      {platformBoards.map((board) => (
+                        <button
+                          key={board.id}
+                          type="button"
+                          onClick={() => setSelectedPlatformBoardId(board.id)}
+                          className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border text-left transition-colors ${selectedPlatformBoardId === board.id
+                            ? "border-gray-900 bg-gray-50"
+                            : "border-[#E4E7EB] hover:border-gray-300 hover:bg-gray-50"
+                            }`}
+                        >
+                          <div
+                            className={`h-4 w-4 rounded-full border-2 shrink-0 flex items-center justify-center ${selectedPlatformBoardId === board.id
+                              ? "border-gray-900"
+                              : "border-gray-300"
+                              }`}
+                          >
+                            {selectedPlatformBoardId === board.id && (
+                              <div className="h-2 w-2 rounded-full bg-gray-900" />
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="text-sm font-medium text-gray-900 truncate">
+                              {board.name}
+                            </div>
+                            {board.description && (
+                              <div className="text-xs text-gray-500 truncate">
+                                {board.description}
+                              </div>
+                            )}
+                          </div>
+                          {board.lastActivity && (
+                            <span className="text-[10px] text-gray-400 shrink-0">
+                              {new Date(board.lastActivity).toLocaleDateString()}
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
 
-              {/* Stats */}
-              <div className="grid grid-cols-3 gap-3">
-                <div className="bg-gray-50 rounded-lg px-3 py-2.5 text-center">
-                  <div className="flex items-center justify-center gap-1.5 text-gray-400 mb-1">
-                    <LayoutList className="h-3.5 w-3.5" />
-                  </div>
-                  <div className="text-lg font-semibold text-gray-900">
-                    {parsedBoard.lists.length}
-                  </div>
-                  <div className="text-[11px] text-gray-500">
-                    {parsedBoard.lists.length === 1 ? "List" : "Lists"}
-                  </div>
-                </div>
-                <div className="bg-gray-50 rounded-lg px-3 py-2.5 text-center">
-                  <div className="flex items-center justify-center gap-1.5 text-gray-400 mb-1">
-                    <List className="h-3.5 w-3.5" />
-                  </div>
-                  <div className="text-lg font-semibold text-gray-900">
-                    {parsedBoard.cards.length}
-                  </div>
-                  <div className="text-[11px] text-gray-500">
-                    {parsedBoard.cards.length === 1 ? "Card" : "Cards"}
-                  </div>
-                </div>
-                <div className="bg-gray-50 rounded-lg px-3 py-2.5 text-center">
-                  <div className="flex items-center justify-center gap-1.5 text-gray-400 mb-1">
-                    <Tag className="h-3.5 w-3.5" />
-                  </div>
-                  <div className="text-lg font-semibold text-gray-900">
-                    {parsedBoard.labels.length}
-                  </div>
-                  <div className="text-[11px] text-gray-500">
-                    {parsedBoard.labels.length === 1 ? "Label" : "Labels"}
-                  </div>
-                </div>
-              </div>
-
-              {/* Lists preview */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-gray-500">
-                  Columns to create
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {parsedBoard.lists.map((list) => {
-                    const count = parsedBoard.cards.filter(
-                      (c) => c.listName === list
-                    ).length;
-                    return (
-                      <span
-                        key={list}
-                        className="px-2 py-1 bg-gray-100 rounded-md text-xs text-gray-700"
+                {error && (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
+                      {error}
+                    </div>
+                    {!trelloToken && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={openTrelloAuth}
+                        className="w-full"
                       >
-                        {list}{" "}
-                        <span className="text-gray-400">({count})</span>
-                      </span>
-                    );
-                  })}
-                </div>
+                        Reconnect to Trello
+                      </Button>
+                    )}
+                  </div>
+                )}
               </div>
+            )}
 
-              {error && (
-                <div className="flex items-center gap-2 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
-                  <AlertCircle className="h-4 w-4 shrink-0" />
-                  {error}
-                </div>
-              )}
-            </div>
-          )}
-
-          {step === "importing" && (
-            <div className="py-4 space-y-4">
-              {error ? (
-                <div className="text-center">
-                  <div className="h-10 w-10 rounded-full bg-red-100 flex items-center justify-center mx-auto mb-3">
-                    <AlertCircle className="h-5 w-5 text-red-500" />
-                  </div>
-                  <p className="text-sm font-medium text-gray-900 mb-1">Import failed</p>
-                  <p className="text-xs text-red-600">{error}</p>
-                </div>
-              ) : (
-                <>
-                  <div className="text-center">
-                    <Loader2 className="h-8 w-8 animate-spin text-gray-400 mx-auto mb-3" />
-                    <p className="text-sm font-medium text-gray-900">
-                      Importing...
-                    </p>
-                    <p className="text-xs text-gray-500 mt-1 truncate max-w-xs mx-auto">
-                      {progress.label}
-                    </p>
-                  </div>
-
-                  {/* Progress bar */}
-                  {progress.total > 0 && (
-                    <div className="space-y-1">
-                      <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-gray-900 rounded-full transition-all duration-300"
-                          style={{
-                            width: `${Math.round((progress.current / progress.total) * 100)}%`,
-                          }}
-                        />
+            {/* === Preview step === */}
+            {step === "preview" && parsedBoard && (
+              <div className="space-y-4">
+                {/* Import mode selector */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-gray-500">
+                    Import into
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setImportMode("new");
+                        setTargetBoardId(null);
+                      }}
+                      className={`px-3 py-2 rounded-lg border text-sm text-left transition-colors ${importMode === "new"
+                        ? "border-gray-900 bg-gray-50 text-gray-900 font-medium"
+                        : "border-[#E4E7EB] text-gray-500 hover:border-gray-300"
+                        }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <Plus className="h-3.5 w-3.5" />
+                        New board
                       </div>
-                      <p className="text-[11px] text-gray-400 text-right">
-                        {progress.current} / {progress.total}
-                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setImportMode("existing")}
+                      disabled={boards.length === 0}
+                      className={`px-3 py-2 rounded-lg border text-sm text-left transition-colors ${importMode === "existing"
+                        ? "border-gray-900 bg-gray-50 text-gray-900 font-medium"
+                        : "border-[#E4E7EB] text-gray-500 hover:border-gray-300"
+                        } disabled:opacity-40 disabled:cursor-not-allowed`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <LayoutList className="h-3.5 w-3.5" />
+                        Existing board
+                      </div>
+                    </button>
+                  </div>
+                </div>
+
+                {/* New board name or existing board selector */}
+                {importMode === "new" ? (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-gray-500">
+                      Board name
+                    </label>
+                    <Input
+                      value={boardName}
+                      onChange={(e) => setBoardName(e.target.value)}
+                      placeholder="Enter board name"
+                      className="h-9 text-sm"
+                      autoFocus
+                    />
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-gray-500">
+                      Select board
+                    </label>
+                    <Select
+                      value={targetBoardId || ""}
+                      onValueChange={(v) => setTargetBoardId(v)}
+                    >
+                      <SelectTrigger className="h-9 rounded-lg border-[#E4E7EB] bg-white shadow-sm text-sm">
+                        <SelectValue placeholder="Choose a board..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {boards.map((b) => (
+                          <SelectItem key={b.id} value={b.id}>
+                            {b.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+
+                {/* Source badge */}
+                <div className="flex items-center gap-2 text-[11px] text-gray-400">
+                  <FileSpreadsheet className="h-3.5 w-3.5" />
+                  <span>
+                    Detected as <strong>{FORMAT_LABELS[parsedBoard.format]}</strong>{" "}
+                    {importSource === "csv" ? "export" : "import"}
+                  </span>
+                  {fileName && (
+                    <>
+                      <span className="text-gray-300">|</span>
+                      <span>{fileName}</span>
+                    </>
+                  )}
+                </div>
+
+                {/* Stats */}
+                <div className={`grid gap-3 ${parsedBoard.members.length > 0 ? "grid-cols-4" : "grid-cols-3"}`}>
+                  <div className="bg-gray-50 rounded-lg px-3 py-2 text-center">
+                    <div className="flex items-center justify-center gap-1.5 text-gray-400 mb-1">
+                      <LayoutList className="h-3.5 w-3.5" />
+                    </div>
+                    <div className="text-lg font-semibold text-gray-900">
+                      {parsedBoard.lists.length}
+                    </div>
+                    <div className="text-[11px] text-gray-500">
+                      {parsedBoard.lists.length === 1 ? "List" : "Lists"}
+                    </div>
+                  </div>
+                  <div className="bg-gray-50 rounded-lg px-3 py-2 text-center">
+                    <div className="flex items-center justify-center gap-1.5 text-gray-400 mb-1">
+                      <List className="h-3.5 w-3.5" />
+                    </div>
+                    <div className="text-lg font-semibold text-gray-900">
+                      {parsedBoard.cards.length}
+                    </div>
+                    <div className="text-[11px] text-gray-500">
+                      {parsedBoard.cards.length === 1 ? "Card" : "Cards"}
+                    </div>
+                  </div>
+                  <div className="bg-gray-50 rounded-lg px-3 py-2 text-center">
+                    <div className="flex items-center justify-center gap-1.5 text-gray-400 mb-1">
+                      <Tag className="h-3.5 w-3.5" />
+                    </div>
+                    <div className="text-lg font-semibold text-gray-900">
+                      {parsedBoard.labels.length}
+                    </div>
+                    <div className="text-[11px] text-gray-500">
+                      {parsedBoard.labels.length === 1 ? "Label" : "Labels"}
+                    </div>
+                  </div>
+                  {parsedBoard.members.length > 0 && (
+                    <div className="bg-gray-50 rounded-lg px-3 py-2 text-center">
+                      <div className="flex items-center justify-center gap-1.5 text-gray-400 mb-1">
+                        <Users className="h-3.5 w-3.5" />
+                      </div>
+                      <div className="text-lg font-semibold text-gray-900">
+                        {parsedBoard.members.length}
+                      </div>
+                      <div className="text-[11px] text-gray-500">
+                        {parsedBoard.members.length === 1 ? "Member" : "Members"}
+                      </div>
                     </div>
                   )}
-                </>
-              )}
-            </div>
-          )}
-        </div>
+                </div>
 
-        {/* Footer */}
-        {step !== "importing" && (
-          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center">
-            <div className="ml-auto flex items-center gap-2">
-              {step === "preview" && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setStep("upload");
-                    setError(null);
-                  }}
-                >
-                  <ArrowLeft className="h-3.5 w-3.5 mr-1" />
-                  Back
-                </Button>
-              )}
+                {error && (
+                  <div className="flex items-center gap-2 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
+                    <AlertCircle className="h-4 w-4 shrink-0" />
+                    {error}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* === Mapping step (columns + labels) === */}
+            {step === "mapping" && parsedBoard && (
+              <div className="space-y-4">
+                <ImportMappingStep
+                  columnMappings={columnMappings}
+                  onColumnMappingsChange={setColumnMappings}
+                  labelMappings={labelMappings}
+                  onLabelMappingsChange={setLabelMappings}
+                  existingLabels={existingLabels}
+                  loading={loadingMapping}
+                />
+
+                {error && (
+                  <div className="flex items-center gap-2 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
+                    <AlertCircle className="h-4 w-4 shrink-0" />
+                    {error}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* === Members step === */}
+            {step === "members" && parsedBoard && (
+              <ImportMembersStep
+                memberMappings={memberMappings}
+                onMemberMappingsChange={setMemberMappings}
+                existingMembers={existingMembers}
+                projectId={projectId}
+                showValidation={showMemberValidation}
+              />
+            )}
+          </div>
+
+          {/* Footer */}
+          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+            {showBackButton && (
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                onClick={() => handleClose(false)}
+                onClick={handleBack}
               >
-                Cancel
+                Back
               </Button>
-              {step === "preview" && (
-                <Button
-                  size="sm"
-                  onClick={handleImport}
-                  disabled={!boardName.trim() || importing}
-                >
-                  {importing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
-                  Import {parsedBoard?.cards.length} cards
-                </Button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {step === "importing" && error && (
-          <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+            )}
             <Button
               type="button"
               variant="ghost"
               size="sm"
               onClick={() => handleClose(false)}
             >
-              Close
+              Cancel
             </Button>
-            <Button
-              size="sm"
-              onClick={() => {
-                setStep("preview");
-                setError(null);
-                setImporting(false);
-              }}
-            >
-              Try again
-            </Button>
+            {step === "platform-boards" && (
+              <Button
+                size="sm"
+                className="bg-gray-900 text-white hover:bg-gray-800"
+                onClick={handlePlatformBoardSelect}
+                disabled={!selectedPlatformBoardId || loadingBoardData}
+              >
+                {loadingBoardData && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
+                Next
+              </Button>
+            )}
+            {step === "preview" && (
+              <Button
+                size="sm"
+                className="bg-gray-900 text-white hover:bg-gray-800"
+                onClick={handleNextFromPreview}
+                disabled={!boardName.trim() || !parsedBoard || loadingMapping}
+              >
+                {loadingMapping && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
+                Next
+              </Button>
+            )}
+            {step === "mapping" && (
+              <Button
+                size="sm"
+                className="bg-gray-900 text-white hover:bg-gray-800"
+                onClick={startImport}
+              >
+                Import {parsedBoard?.cards.length} cards
+              </Button>
+            )}
           </div>
-        )}
-      </DialogContent>
-    </Dialog>
+        </DialogContent>
+      </Dialog>
+
+      {/* Fixed bottom-right import progress panel */}
+      {importStatus && (
+        <div className="fixed bottom-4 right-4 z-50 w-[360px] rounded-lg bg-white shadow-2xl border border-gray-200">
+          {/* Header */}
+          <div className="flex items-center justify-between px-4 py-3">
+            <div className="flex items-center gap-2">
+              {importStatus === "importing" && (
+                <div className="w-4 h-4 rounded-full border-2 border-gray-900 border-t-transparent animate-spin" />
+              )}
+              {importStatus === "complete" && (
+                <div className="w-5 h-5 rounded-full bg-green-500 flex items-center justify-center">
+                  <Check className="h-3 w-3 text-white" />
+                </div>
+              )}
+              {importStatus === "error" && (
+                <AlertCircle className="h-4 w-4 text-red-500" />
+              )}
+              <span className="text-sm font-medium text-gray-900">
+                {importStatus === "importing" && `Importing ${progress.total} items`}
+                {importStatus === "complete" && "Import complete"}
+                {importStatus === "error" && "Import failed"}
+              </span>
+            </div>
+            <div className="flex items-center gap-1">
+              {importStatus === "error" && (
+                <button
+                  onClick={handleRetry}
+                  className="p-1.5 hover:bg-gray-100 rounded-full transition-colors"
+                  title="Retry"
+                >
+                  <RotateCcw className="h-4 w-4 text-gray-600" />
+                </button>
+              )}
+              <button
+                onClick={() => setMinimized(!minimized)}
+                className="p-1.5 hover:bg-gray-100 rounded-full transition-colors"
+              >
+                <ChevronUp className={`h-4 w-4 text-gray-600 transition-transform ${minimized ? "rotate-180" : ""}`} />
+              </button>
+              <button
+                onClick={dismissPanel}
+                className="p-1.5 hover:bg-gray-100 rounded-full transition-colors"
+              >
+                <X className="h-4 w-4 text-gray-600" />
+              </button>
+            </div>
+          </div>
+
+          {/* Progress bar */}
+          {!minimized && importStatus === "importing" && progress.total > 0 && (
+            <div className="px-4 pb-3">
+              <div className="flex items-center justify-between text-xs text-gray-500 mb-1.5">
+                <span>{progress.current} of {progress.total} items</span>
+                <span>{percentComplete}%</span>
+              </div>
+              <div className="h-1 bg-gray-200 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-gray-900 transition-all duration-300"
+                  style={{ width: `${percentComplete}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Current action / error detail */}
+          {!minimized && (
+            <div className="border-t border-gray-100">
+              <div className="flex items-center gap-3 px-4 py-3">
+                <div className="flex-shrink-0 w-8 h-8 rounded bg-gray-100 flex items-center justify-center">
+                  <FileSpreadsheet className="h-4 w-4 text-gray-500" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm text-gray-900 truncate">
+                    {importDataRef.current?.boardName || "Board import"}
+                  </p>
+                  <p className="text-xs text-gray-500 truncate">
+                    {importStatus === "importing" && progress.label}
+                    {importStatus === "complete" && `${progress.total} items imported`}
+                    {importStatus === "error" && (
+                      <span className="text-red-500">{importError}</span>
+                    )}
+                  </p>
+                </div>
+                <div className="flex-shrink-0">
+                  {importStatus === "importing" && (
+                    <span className="text-xs text-gray-400">{percentComplete}%</span>
+                  )}
+                  {importStatus === "complete" && (
+                    <div className="w-5 h-5 rounded-full bg-green-500 flex items-center justify-center">
+                      <Check className="h-3 w-3 text-white" />
+                    </div>
+                  )}
+                  {importStatus === "error" && (
+                    <button
+                      onClick={handleRetry}
+                      className="p-1 hover:bg-gray-100 rounded"
+                      title="Retry"
+                    >
+                      <RotateCcw className="h-4 w-4 text-gray-500" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Dismiss button when done or errored */}
+          {!minimized && importStatus !== "importing" && (
+            <div className="flex items-center px-4 py-2 border-t border-gray-100">
+              {importStatus === "error" && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-xs h-7 gap-1"
+                  onClick={handleRetry}
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Retry
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-xs h-7 ml-auto"
+                onClick={dismissPanel}
+              >
+                Dismiss
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </>
   );
 }

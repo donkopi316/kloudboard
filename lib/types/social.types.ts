@@ -4,6 +4,7 @@ export type SocialPlatform = 'youtube' | 'instagram' | 'tiktok' | 'facebook' | '
 export interface SocialConnection {
   id: string;
   user_id: string;
+  project_id?: string;
   platform: SocialPlatform;
   access_token: string | null;
   refresh_token: string | null;
@@ -50,6 +51,8 @@ export interface PlatformConfig {
   hasRevenue: boolean;
   /** True when revenue is our estimate (e.g. X/Twitter), not provided by the platform. */
   revenueIsEstimated?: boolean;
+  /** Label for the content count (e.g. "Videos", "Posts"). Defaults to "Posts". */
+  contentLabel?: string;
 }
 
 export const PLATFORM_CONFIGS: Record<SocialPlatform, PlatformConfig> = {
@@ -60,9 +63,10 @@ export const PLATFORM_CONFIGS: Record<SocialPlatform, PlatformConfig> = {
     color: 'text-red-600',
     bgColor: 'bg-red-50',
     borderColor: 'border-red-200',
-    description: 'Connect your YouTube channel to track views, subscribers, and ad revenue',
+    description: 'Connect your YouTube to track views, subscribers, and revenue',
     metrics: ['subscribers', 'views', 'watch_hours', 'videos', 'revenue'],
     hasRevenue: true,
+    contentLabel: 'Videos',
   },
   instagram: {
     id: 'instagram',
@@ -83,8 +87,10 @@ export const PLATFORM_CONFIGS: Record<SocialPlatform, PlatformConfig> = {
     bgColor: 'bg-gray-50',
     borderColor: 'border-gray-200',
     description: 'Connect your TikTok to track followers, views, and engagement',
-    metrics: ['followers', 'views', 'likes', 'videos'],
-    hasRevenue: false,
+    metrics: ['followers', 'views', 'likes', 'videos', 'revenue'],
+    hasRevenue: true,
+    revenueIsEstimated: true,
+    contentLabel: 'Videos',
   },
   facebook: {
     id: 'facebook',
