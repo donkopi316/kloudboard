@@ -36,23 +36,53 @@ async function fetchSocialConnections(): Promise<SocialConnectionsData> {
     return { connections, stats: {}, allHistoricalStats: [] };
   }
   const connectionIds = connections.map((c) => c.id);
-  // Only fetch stats from last 18 months to prevent unbounded payloads
   const eighteenMonthsAgo = new Date();
   eighteenMonthsAgo.setMonth(eighteenMonthsAgo.getMonth() - 18);
-  const { data: statsData } = await supabase
-    .from("social_channel_stats")
-    .select("*")
-    .in("connection_id", connectionIds)
-    .gte("fetched_at", eighteenMonthsAgo.toISOString())
-    .order("fetched_at", { ascending: false })
-    .limit(2000);
-  const allHistoricalStats = (statsData ?? []) as SocialChannelStats[];
+  const since = eighteenMonthsAgo.toISOString();
+
+  // Latest row per connection (by fetched_at). A single global `.limit(2000)` can omit a
+  // platform's newest row when another connection has many daily history rows.
+  const [latestRows, historicalResponse] = await Promise.all([
+    Promise.all(
+      connectionIds.map((connectionId) =>
+        supabase
+          .from("social_channel_stats")
+          .select("*")
+          .eq("connection_id", connectionId)
+          .gte("fetched_at", since)
+          .order("fetched_at", { ascending: false })
+          .limit(1)
+          .maybeSingle()
+          .then(({ data, error }) => {
+            if (error) {
+              console.warn(
+                "[socialConnections] latest stat for connection",
+                connectionId,
+                error.message,
+              );
+              return null;
+            }
+            return data as SocialChannelStats | null;
+          }),
+      ),
+    ),
+    supabase
+      .from("social_channel_stats")
+      .select("*")
+      .in("connection_id", connectionIds)
+      .gte("fetched_at", since)
+      .order("fetched_at", { ascending: false })
+      .limit(2000),
+  ]);
+
   const latestStats: Record<string, SocialChannelStats> = {};
-  allHistoricalStats.forEach((stat) => {
-    if (!latestStats[stat.connection_id]) {
-      latestStats[stat.connection_id] = stat;
-    }
+  connectionIds.forEach((id, i) => {
+    const row = latestRows[i];
+    if (row) latestStats[id] = row;
   });
+
+  const allHistoricalStats = (historicalResponse.data ?? []) as SocialChannelStats[];
+
   return { connections, stats: latestStats, allHistoricalStats };
 }
 

@@ -18,6 +18,7 @@ import {
   SocialPlatform,
   ALL_PLATFORMS,
   PLATFORM_CONFIGS,
+  SOCIAL_STATS_REFRESH_PLATFORMS,
 } from "@/lib/types/social.types";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
@@ -66,7 +67,7 @@ export default function DashboardPage() {
   const perfStartRef = useRef<number | null>(null);
 
   const [showConnectModal, setShowConnectModal] = useState(false);
-  const [refreshingPlatform, setRefreshingPlatform] = useState<string | null>(
+  const [refreshingPlatform, setRefreshingPlatform] = useState<SocialPlatform | null>(
     null,
   );
   const [refreshingAll, setRefreshingAll] = useState(false);
@@ -560,9 +561,15 @@ export default function DashboardPage() {
 
   const handleRefreshAll = async () => {
     setRefreshingAll(true);
-    const platformsToRefresh = connections
-      .filter((c) => c.platform === "youtube" || c.platform === "twitter")
-      .map((c) => c.platform as SocialPlatform);
+    const platformsToRefresh = [
+      ...new Set(
+        connections
+          .filter((c) =>
+            SOCIAL_STATS_REFRESH_PLATFORMS.includes(c.platform as SocialPlatform),
+          )
+          .map((c) => c.platform as SocialPlatform),
+      ),
+    ];
     const failed: string[] = [];
     const succeeded: string[] = [];
 
@@ -580,8 +587,18 @@ export default function DashboardPage() {
         return;
       }
 
+      if (platformsToRefresh.length === 0) {
+        toast({
+          title: "Nothing to refresh",
+          description: "Connect YouTube, X, TikTok, or Instagram to sync stats.",
+        });
+        setRefreshingAll(false);
+        return;
+      }
+
       await Promise.all(
         platformsToRefresh.map(async (platform) => {
+          const label = PLATFORM_CONFIGS[platform]?.name ?? platform;
           try {
             const url = `/api/social/stats/${platform}${platform === "twitter" ? "?force=true" : ""}`;
             const response = await apiFetch(url, {
@@ -589,12 +606,12 @@ export default function DashboardPage() {
               headers: { Authorization: `Bearer ${session.access_token}` },
             });
             if (response.ok) {
-              succeeded.push(platform === "youtube" ? "YouTube" : "X");
+              succeeded.push(label);
             } else {
-              failed.push(platform === "youtube" ? "YouTube" : "X");
+              failed.push(label);
             }
           } catch {
-            failed.push(platform === "youtube" ? "YouTube" : "X");
+            failed.push(label);
           }
         }),
       );
@@ -866,6 +883,10 @@ export default function DashboardPage() {
         connections={connections}
         onConnect={handleConnect}
         onDisconnect={handleDisconnect}
+        onRefreshStats={handleRefreshPlatform}
+        refreshingStatsPlatform={refreshingPlatform}
+        onRefreshAllStats={handleRefreshAll}
+        refreshingAllStats={refreshingAll}
       />
     </PageLayout>
   );

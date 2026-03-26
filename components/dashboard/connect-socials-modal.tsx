@@ -22,6 +22,7 @@ import {
   SocialConnection,
   PLATFORM_CONFIGS,
   ALL_PLATFORMS,
+  SOCIAL_STATS_REFRESH_PLATFORMS,
 } from "@/lib/types/social.types";
 import {
   SiYoutube,
@@ -37,6 +38,12 @@ interface ConnectSocialsModalProps {
   connections: SocialConnection[];
   onConnect: (platform: SocialPlatform) => Promise<void>;
   onDisconnect: (platform: SocialPlatform) => Promise<void>;
+  /** Pull latest follower/stats from the platform API (YouTube, X, TikTok, Instagram). */
+  onRefreshStats?: (platform: SocialPlatform) => void | Promise<void>;
+  refreshingStatsPlatform?: SocialPlatform | null;
+  /** Refresh every connected platform that supports stats sync. */
+  onRefreshAllStats?: () => void | Promise<void>;
+  refreshingAllStats?: boolean;
 }
 
 const platformIcons: Record<SocialPlatform, React.ReactNode> = {
@@ -53,6 +60,10 @@ export function ConnectSocialsModal({
   connections,
   onConnect,
   onDisconnect,
+  onRefreshStats,
+  refreshingStatsPlatform = null,
+  onRefreshAllStats,
+  refreshingAllStats = false,
 }: ConnectSocialsModalProps) {
   const [loadingPlatform, setLoadingPlatform] = useState<SocialPlatform | null>(
     null,
@@ -178,7 +189,7 @@ export function ConnectSocialsModal({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap justify-end">
                   {connected && connection?.channel_url && (
                     <Button
                       variant="ghost"
@@ -191,6 +202,31 @@ export function ConnectSocialsModal({
                       <ExternalLink className="h-3.5 w-3.5" />
                     </Button>
                   )}
+
+                  {connected &&
+                    onRefreshStats &&
+                    SOCIAL_STATS_REFRESH_PLATFORMS.includes(platform) && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        type="button"
+                        title="Refresh follower counts and stats from the platform"
+                        onClick={() => void onRefreshStats(platform)}
+                        disabled={
+                          isLoading ||
+                          refreshingStatsPlatform === platform ||
+                          refreshingAllStats
+                        }
+                        className="h-8 gap-1 text-xs text-gray-600"
+                      >
+                        {refreshingStatsPlatform === platform ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <RefreshCw className="h-3.5 w-3.5" />
+                        )}
+                        Sync
+                      </Button>
+                    )}
 
                   {connected ? (
                     <Button
@@ -228,18 +264,37 @@ export function ConnectSocialsModal({
 
         {/* Footer */}
         <div className="px-6 py-4 border-t border-[#E4E7EB] bg-gray-50">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs text-gray-500 max-w-[280px]">
               <span className="font-medium">Privacy:</span> We only access
               public analytics. Credentials are never stored.
             </p>
-            <Button
-              size="sm"
-              onClick={onClose}
-              className="text-xs font-medium bg-gray-900 text-white hover:bg-gray-800"
-            >
-              Done
-            </Button>
+            <div className="flex items-center gap-2 shrink-0">
+              {connectedCount > 0 && onRefreshAllStats && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  disabled={refreshingAllStats}
+                  onClick={() => void onRefreshAllStats()}
+                  className="text-xs gap-1.5"
+                >
+                  {refreshingAllStats ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  )}
+                  Sync all
+                </Button>
+              )}
+              <Button
+                size="sm"
+                onClick={onClose}
+                className="text-xs font-medium bg-gray-900 text-white hover:bg-gray-800"
+              >
+                Done
+              </Button>
+            </div>
           </div>
         </div>
       </DialogContent>
