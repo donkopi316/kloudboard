@@ -7,6 +7,7 @@ import {
   AVAILABLE_TOOLS,
 } from "./config";
 import type { OnboardingFormData } from "./types";
+import { getIndependentProjectCreationEligibility } from "@/lib/project-creation-eligibility";
 
 export class OnboardingService {
   private supabase = createClient();
@@ -14,6 +15,16 @@ export class OnboardingService {
   async createProject(formData: OnboardingFormData, isFirstProject: boolean) {
     const { data: { user } } = await this.supabase.auth.getUser();
     if (!user) throw new Error("Not authenticated");
+
+    const eligibility = await getIndependentProjectCreationEligibility(this.supabase, user.id);
+    if (!eligibility.allowed) {
+      if (eligibility.reason === "member_only") {
+        throw new Error(
+          "Team members cannot create their own workspace. Contact a project owner if you need one.",
+        );
+      }
+      throw new Error(eligibility.message ?? "Could not verify workspace permissions.");
+    }
 
     const { data: project, error: projectError } = await this.supabase
       .from("projects")

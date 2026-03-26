@@ -16,6 +16,13 @@ import { unlockAudioForPlayback } from "@/lib/notifications/notification-helpers
 import { useProjectsQuery } from "@/hooks/use-projects";
 import { initPerformanceMetrics } from "@/lib/performance-metrics";
 import { Skeleton } from "@/components/ui/skeleton";
+import { createClient } from "@/lib/supabase/client";
+import { useToast } from "@/hooks/use-toast";
+import {
+  getIndependentProjectCreationEligibility,
+  INDEPENDENT_PROJECT_FORBIDDEN_DESCRIPTION,
+  INDEPENDENT_PROJECT_FORBIDDEN_TITLE,
+} from "@/lib/project-creation-eligibility";
 
 // Lazy-load non-critical UI to improve first load; behavior and props unchanged
 const OnboardingModal = dynamic(
@@ -111,6 +118,7 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
   );
   const router = useRouter();
   const pathname = usePathname();
+  const { toast } = useToast();
   const isLoadingRef = useRef(false);
   const postJoinProjectsRefetchSentRef = useRef(false);
   const { tier, loading: permissionsLoading } = useProjectPermissionsContext();
@@ -251,8 +259,30 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
     };
 
     const handleCreateProject = () => {
-      setIsFirstProject(false);
-      setShowOnboarding(true);
+      void (async () => {
+        const userId = getCurrentUserId(user);
+        if (!userId) return;
+        const supabase = createClient();
+        const eligibility = await getIndependentProjectCreationEligibility(supabase, userId);
+        if (!eligibility.allowed) {
+          if (eligibility.reason === "member_only") {
+            toast({
+              title: INDEPENDENT_PROJECT_FORBIDDEN_TITLE,
+              description: INDEPENDENT_PROJECT_FORBIDDEN_DESCRIPTION,
+              variant: "destructive",
+            });
+          } else {
+            toast({
+              title: "Error",
+              description: eligibility.message ?? "Could not verify workspace permissions.",
+              variant: "destructive",
+            });
+          }
+          return;
+        }
+        setIsFirstProject(false);
+        setShowOnboarding(true);
+      })();
     };
 
     window.addEventListener("projectChange", handleProjectChange);
@@ -261,7 +291,7 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
       window.removeEventListener("projectChange", handleProjectChange);
       window.removeEventListener("createProject", handleCreateProject);
     };
-  }, []);
+  }, [user, toast]);
 
   const { isOnline, getUserPresence } = usePresence(
     currentProjectId,

@@ -18,6 +18,11 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { PLAN_LIMITS } from "@/lib/pricing";
+import {
+  getIndependentProjectCreationEligibility,
+  INDEPENDENT_PROJECT_FORBIDDEN_DESCRIPTION,
+  INDEPENDENT_PROJECT_FORBIDDEN_TITLE,
+} from "@/lib/project-creation-eligibility";
 
 interface CreateProjectDialogProps {
   children: React.ReactNode;
@@ -42,6 +47,25 @@ export function CreateProjectDialog({ children }: CreateProjectDialogProps) {
       } = await supabase.auth.getUser();
 
       if (!user) throw new Error("Not authenticated");
+
+      const eligibility = await getIndependentProjectCreationEligibility(supabase, user.id);
+      if (!eligibility.allowed) {
+        if (eligibility.reason === "member_only") {
+          toast({
+            title: INDEPENDENT_PROJECT_FORBIDDEN_TITLE,
+            description: INDEPENDENT_PROJECT_FORBIDDEN_DESCRIPTION,
+            variant: "destructive",
+          });
+        } else {
+          toast({
+            title: "Error",
+            description: eligibility.message ?? "Could not verify workspace permissions.",
+            variant: "destructive",
+          });
+        }
+        setLoading(false);
+        return;
+      }
 
       // Enforce free plan project limit
       const { count, error: countError } = await supabase

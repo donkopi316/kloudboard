@@ -18,6 +18,13 @@ import {
   useProjectPermissions,
   ProjectPermissionsProvider,
 } from "@/hooks/use-project-permissions";
+import { createClient } from "@/lib/supabase/client";
+import { useToast } from "@/hooks/use-toast";
+import {
+  getIndependentProjectCreationEligibility,
+  INDEPENDENT_PROJECT_FORBIDDEN_DESCRIPTION,
+  INDEPENDENT_PROJECT_FORBIDDEN_TITLE,
+} from "@/lib/project-creation-eligibility";
 
 const OnboardingModal = dynamic(
   () => import("@/components/onboarding-modal").then((m) => ({ default: m.OnboardingModal })),
@@ -118,6 +125,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [isFirstProject, setIsFirstProject] = useState(true);
   const router = useRouter();
+  const { toast } = useToast();
   const pendingInviteCheckDoneRef = useRef(false);
   const postJoinProjectsRefetchSentRef = useRef(false);
   const queryClient = useQueryClient();
@@ -224,8 +232,30 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     };
 
     const handleCreateProject = () => {
-      setIsFirstProject(false);
-      setShowOnboarding(true);
+      void (async () => {
+        const userId = getCurrentUserId(user);
+        if (!userId) return;
+        const supabase = createClient();
+        const eligibility = await getIndependentProjectCreationEligibility(supabase, userId);
+        if (!eligibility.allowed) {
+          if (eligibility.reason === "member_only") {
+            toast({
+              title: INDEPENDENT_PROJECT_FORBIDDEN_TITLE,
+              description: INDEPENDENT_PROJECT_FORBIDDEN_DESCRIPTION,
+              variant: "destructive",
+            });
+          } else {
+            toast({
+              title: "Error",
+              description: eligibility.message ?? "Could not verify workspace permissions.",
+              variant: "destructive",
+            });
+          }
+          return;
+        }
+        setIsFirstProject(false);
+        setShowOnboarding(true);
+      })();
     };
 
     window.addEventListener("projectChange", handleProjectChange);
@@ -234,7 +264,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
       window.removeEventListener("projectChange", handleProjectChange);
       window.removeEventListener("createProject", handleCreateProject);
     };
-  }, []);
+  }, [user, toast]);
 
   const { isOnline, getUserPresence } = usePresence(currentProjectId, user?.id || "");
 

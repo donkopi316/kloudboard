@@ -33,7 +33,8 @@ import {
   Gift,
 } from "lucide-react";
 import { BoardIcon } from "@/components/icons/board-icon";
-import { cn } from "@/lib/utils";
+import { cn, getCurrentUserId } from "@/lib/utils";
+import { canCreateIndependentProjectFromProjectList } from "@/lib/project-creation-eligibility";
 import { getDisplayName, getUserInitials } from "@/lib/utils/user";
 import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import type { PermissionKey } from "@/lib/permissions";
@@ -125,7 +126,7 @@ function FeedbackForm({ onClose }: { onClose: () => void }) {
 
 interface DashboardSidebarProps {
   collapsed?: boolean;
-  projects?: Array<{ id: string; name: string; logo_url?: string | null }>;
+  projects?: Array<{ id: string; name: string; logo_url?: string | null; user_id?: string | null }>;
   currentProjectId?: string;
   userEmail?: string;
   userName?: string;
@@ -181,6 +182,10 @@ export function DashboardSidebar({
   const supabase = createClient();
   const { user, logout } = useAuth();
   const { can, loading: permissionsLoading, isOwner } = useProjectPermissionsContext();
+  const canCreateNewWorkspace = canCreateIndependentProjectFromProjectList(
+    getCurrentUserId(user),
+    projects,
+  );
   const { data: notificationPreferences } = useNotificationPreferences(userId);
 
   useEffect(() => {
@@ -617,7 +622,7 @@ export function DashboardSidebar({
                     </DropdownMenuItem>
                   );
                 })}
-                {isOwner && (
+                {canCreateNewWorkspace && (
                   <>
                     <DropdownMenuSeparator className="my-0.5" />
                     <DropdownMenuItem
