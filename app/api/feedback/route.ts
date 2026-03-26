@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { title, message, category, pageUrl } = body;
+    const { title, message, category, pageUrl, screenshotBase64, screenshotMimeType } = body;
 
     if (!message || message.trim().length === 0) {
       return NextResponse.json(
@@ -124,6 +124,33 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // Upload screenshot to Supabase Storage if provided
+    let screenshotUrl: string | null = null;
+    if (screenshotBase64) {
+      try {
+        const ext = (screenshotMimeType || "image/png").split("/")[1] || "png";
+        const path = `feedback/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+        const imgBuffer = Buffer.from(screenshotBase64, "base64");
+        const { error: uploadErr } = await service.storage
+          .from("feedback-screenshots")
+          .upload(path, imgBuffer, {
+            contentType: screenshotMimeType || "image/png",
+            cacheControl: "3600",
+            upsert: false,
+          });
+        if (!uploadErr) {
+          const { data: { publicUrl } } = service.storage
+            .from("feedback-screenshots")
+            .getPublicUrl(path);
+          screenshotUrl = publicUrl;
+        } else {
+          console.error("Screenshot upload error:", uploadErr.message);
+        }
+      } catch (err) {
+        console.error("Screenshot upload failed:", err);
+      }
+    }
+
     // Roadmap items added by admins are not user feedback — skip notifications
     const isRoadmapItem = category === "roadmap";
     const sideEffects: Promise<unknown>[] = [];
@@ -140,20 +167,23 @@ export async function POST(request: NextRequest) {
         fields.push({ name: "Page", value: pageUrl, inline: true });
       }
 
+      const embed: Record<string, unknown> = {
+        title: "New Feedback",
+        color: 0x155dfc,
+        fields,
+        timestamp: new Date().toISOString(),
+      };
+      if (screenshotUrl) {
+        embed.image = { url: screenshotUrl };
+      }
+
       sideEffects.push(
         fetch(DISCORD_WEBHOOK_URL, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             content: "<@&1441705385160609843>",
-            embeds: [
-              {
-                title: "New Feedback",
-                color: 0x155dfc,
-                fields,
-                timestamp: new Date().toISOString(),
-              },
-            ],
+            embeds: [embed],
           }),
         }).catch((err) => {
           console.error("Discord webhook error:", err);
@@ -167,6 +197,7 @@ export async function POST(request: NextRequest) {
       const issueBody = [
         message.trim(),
         "",
+        screenshotUrl ? `![Screenshot](${screenshotUrl})` : "",
         "---",
         `**User:** ${user.email || "anonymous"}`,
         pageUrl ? `**Page:** ${pageUrl}` : "",
