@@ -732,7 +732,7 @@ export function DashboardSidebar({
                   <button suppressHydrationWarning className="h-10 w-10 shrink-0 flex items-center justify-center rounded-lg hover:bg-white/[0.08] active:bg-white/[0.12] transition-colors">
                     <Avatar className="h-7 w-7">
                       <AvatarImage src={dbAvatarUrl || userAvatarUrl || undefined} />
-                      <AvatarFallback className="text-[10px] bg-primary text-primary-foreground font-medium">
+                      <AvatarFallback className="text-[10px] bg-white/15 text-gray-200 font-medium">
                         {getUserInitials(userName || userEmail)}
                       </AvatarFallback>
                     </Avatar>

@@ -15,12 +15,21 @@ function SessionSyncContent() {
     let cancelled = false;
 
     async function syncAndRedirect() {
+      console.log("[session-sync] Starting sync, next:", next);
       try {
         const supabase = createClient();
         const {
           data: { session },
           error,
         } = await supabase.auth.getSession();
+
+        console.log("[session-sync] getSession result:", {
+          hasSession: !!session,
+          hasToken: !!session?.access_token,
+          userId: session?.user?.id,
+          email: session?.user?.email,
+          error: error?.message || null,
+        });
 
         if (!cancelled && session?.access_token && !error) {
           setAccessToken(session.access_token);
@@ -45,11 +54,13 @@ function SessionSyncContent() {
           }
         }
       } catch (err) {
-        console.warn("[session-sync] Failed to sync session:", err);
+        console.error("[session-sync] Failed to sync session:", err instanceof Error ? err.message : err);
       }
 
       if (!cancelled) {
-        router.replace(next.startsWith("/") ? next : `/${next}`);
+        const destination = next.startsWith("/") ? next : `/${next}`;
+        console.log("[session-sync] Redirecting to:", destination);
+        router.replace(destination);
       }
     }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Send, Command, ArrowRight, Check } from "lucide-react";
+import { Send, Command, ArrowRight, Check, ImagePlus, X } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -27,8 +27,53 @@ export function FeedbackWidget({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [screenshot, setScreenshot] = useState<File | null>(null);
+  const [screenshotPreview, setScreenshotPreview] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const feedbackTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const feedbackIsAnimating = useRef(false);
+
+  const attachImage = (file: File) => {
+    if (!file.type.startsWith("image/")) {
+      setError("Please select an image file.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Image must be under 5MB.");
+      return;
+    }
+    setScreenshot(file);
+    setError(null);
+    const url = URL.createObjectURL(file);
+    setScreenshotPreview(url);
+  };
+
+  const handleScreenshotSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) attachImage(file);
+  };
+
+  const handlePaste = (e: React.ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith("image/")) {
+        e.preventDefault();
+        const file = item.getAsFile();
+        if (file) attachImage(file);
+        return;
+      }
+    }
+  };
+
+  const removeScreenshot = () => {
+    setScreenshot(null);
+    if (screenshotPreview) {
+      URL.revokeObjectURL(screenshotPreview);
+      setScreenshotPreview(null);
+    }
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
 
   const handleSubmit = async () => {
     if (!feedback.trim()) return;
@@ -37,12 +82,25 @@ export function FeedbackWidget({
     setError(null);
 
     try {
+      // Convert screenshot to base64 if present
+      let screenshotBase64: string | undefined;
+      let screenshotMimeType: string | undefined;
+      if (screenshot) {
+        screenshotMimeType = screenshot.type || "image/png";
+        const buffer = await screenshot.arrayBuffer();
+        screenshotBase64 = btoa(
+          new Uint8Array(buffer).reduce((s, b) => s + String.fromCharCode(b), "")
+        );
+      }
+
       const response = await fetch("/api/feedback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: feedback.trim(),
           pageUrl: window.location.href,
+          screenshotBase64,
+          screenshotMimeType,
         }),
       });
 
@@ -67,6 +125,7 @@ export function FeedbackWidget({
         setIsOpen(false);
         setFeedback("");
         setIsSubmitted(false);
+        removeScreenshot();
       }, 2000);
     } catch (err) {
       console.error("Error submitting feedback:", err);
@@ -193,6 +252,7 @@ export function FeedbackWidget({
               value={feedback}
               onChange={(e) => setFeedback(e.target.value)}
               onKeyDown={handleKeyDown}
+              onPaste={handlePaste}
               className={cn(
                 "min-h-[100px] resize-none rounded-[10px]",
                 dark
@@ -201,6 +261,43 @@ export function FeedbackWidget({
               )}
               autoFocus
             />
+
+            {/* Screenshot attachment */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleScreenshotSelect}
+            />
+            {screenshotPreview ? (
+              <div className="relative group">
+                <img
+                  src={screenshotPreview}
+                  alt="Screenshot preview"
+                  className="w-full h-20 object-cover rounded-lg border border-[#E4E7EB]"
+                />
+                <button
+                  type="button"
+                  onClick={removeScreenshot}
+                  className="absolute top-1 right-1 h-5 w-5 rounded-full bg-gray-900/70 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className={cn(
+                  "flex items-center gap-1.5 text-xs font-medium transition-colors",
+                  dark ? "text-gray-400 hover:text-gray-200" : "text-gray-400 hover:text-gray-600"
+                )}
+              >
+                <ImagePlus className="h-3.5 w-3.5" />
+                Attach screenshot
+              </button>
+            )}
 
             {error && <p className="text-sm text-destructive">{error}</p>}
 

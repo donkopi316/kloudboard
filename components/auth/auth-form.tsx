@@ -314,15 +314,18 @@ export function AuthForm() {
     setLoadingAction("google");
 
     try {
+      console.log("[auth] Signing out before Google OAuth...");
       await supabase.auth.signOut();
       const redirectPath = getSignupRedirectPath();
+      const redirectTo = `${window.location.origin}/auth/callback?next=${redirectPath}`;
+      console.log("[auth] Starting Google OAuth, redirectTo:", redirectTo);
       if (isSignUp) {
         localStorage.setItem("justSignedUp", "true");
       }
-      const { error } = await supabase.auth.signInWithOAuth({
+      const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=${redirectPath}`,
+          redirectTo,
           queryParams: {
             access_type: "offline",
             prompt: "consent",
@@ -330,8 +333,10 @@ export function AuthForm() {
         },
       });
 
+      console.log("[auth] signInWithOAuth result:", { url: data?.url, error: error?.message });
       if (error) throw error;
     } catch (error: any) {
+      console.error("[auth] Google OAuth failed:", error.message);
       toast({
         title: "Error",
         description: error.message,
