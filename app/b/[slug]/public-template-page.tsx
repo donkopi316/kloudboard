@@ -276,7 +276,7 @@ export function PublicTemplatePage({
             onClick={() => router.push("/")}
             className="bg-gray-900 text-white hover:bg-gray-800 rounded-full"
           >
-            Go to Kloudboard
+            Go to kloudboard
           </Button>
         </div>
       </div>

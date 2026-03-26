@@ -52,7 +52,7 @@ export async function GET(request: NextRequest) {
     const url =
       `https://trello.com/1/authorize` +
       `?expiration=1hour` +
-      `&name=Kloudboard` +
+      `&name=kloudboard` +
       `&scope=read` +
       `&response_type=token` +
       `&key=${TRELLO_API_KEY}` +

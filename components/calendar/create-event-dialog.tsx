@@ -1191,7 +1191,7 @@ export function CreateEventDialog({
                                 {repeatFrequency !== "NONE" && (
                                     <div className="space-y-3 pt-1.5">
                                         <p className="text-[11px] text-gray-500">
-                                            This will create a repeating series in your Kloudboard calendar.
+                                            This will create a repeating series in your kloudboard calendar.
                                         </p>
                                         <div className="grid grid-cols-2 gap-3">
                                             <div className="space-y-1.5">
@@ -1334,7 +1334,7 @@ export function CreateEventDialog({
 
                                         {eventType === "meeting" && (
                                             <p className="text-[11px] text-gray-500">
-                                                Recurring meetings are expanded in Kloudboard. Google invitations are created for the first occurrence only.
+                                                Recurring meetings are expanded in kloudboard. Google invitations are created for the first occurrence only.
                                             </p>
                                         )}
                                     </div>

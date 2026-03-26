@@ -108,7 +108,7 @@ export function ImportMappingStep({
         </CollapsibleTrigger>
         <CollapsibleContent>
           <p className="text-[11px] text-gray-400 mt-1 mb-2">
-            Choose which columns to import. If your previous workspace had a column for completed cards, mark it below — those cards will be imported as completed in Kloudboard.
+            Choose which columns to import. If your previous workspace had a column for completed cards, mark it below — those cards will be imported as completed in kloudboard.
           </p>
           <div className="space-y-1.5 max-h-[30vh] overflow-y-auto">
             {columnMappings.map((mapping, index) => (

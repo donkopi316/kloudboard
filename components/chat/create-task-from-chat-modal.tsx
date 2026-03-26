@@ -181,7 +181,7 @@ export function CreateTaskFromChatModal({
       if (googleSyncError) {
         toast({
           title: "Task created (partial sync)",
-          description: `${data.title}" was created in Kloudboard, but Google Tasks sync failed: ${googleSyncError}`,
+          description: `${data.title}" was created in kloudboard, but Google Tasks sync failed: ${googleSyncError}`,
           variant: "destructive",
         });
       } else {

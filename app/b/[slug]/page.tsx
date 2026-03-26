@@ -38,26 +38,26 @@ export async function generateMetadata({
 
   if (!template) {
     return {
-      title: "Template Not Found | Kloudboard",
+      title: "Template Not Found | kloudboard",
     };
   }
 
   return {
-    title: `${template.name} | Kloudboard Template`,
+    title: `${template.name} | kloudboard Template`,
     description:
-      template.description || `Use the ${template.name} board template on Kloudboard.`,
+      template.description || `Use the ${template.name} board template on kloudboard.`,
     openGraph: {
-      title: `${template.name} | Kloudboard Template`,
+      title: `${template.name} | kloudboard Template`,
       description:
-        template.description || `Use the ${template.name} board template on Kloudboard.`,
+        template.description || `Use the ${template.name} board template on kloudboard.`,
       type: "website",
       ...(template.thumbnail_url ? { images: [template.thumbnail_url] } : {}),
     },
     twitter: {
       card: "summary_large_image",
-      title: `${template.name} | Kloudboard Template`,
+      title: `${template.name} | kloudboard Template`,
       description:
-        template.description || `Use the ${template.name} board template on Kloudboard.`,
+        template.description || `Use the ${template.name} board template on kloudboard.`,
     },
   };
 }
