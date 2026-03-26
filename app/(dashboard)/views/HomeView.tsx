@@ -29,6 +29,16 @@ import { useKanbanData, useInvalidateKanban } from "@/hooks/use-kanban-data";
 import { useSocialConnections } from "@/hooks/use-social-connections";
 import { useNotificationsApi } from "@/hooks/use-notifications-api";
 
+/** POST /api/social/stats/:platform — include project so the backend picks the right social_connections row. */
+function socialStatsRefreshUrl(platform: SocialPlatform, projectId: string, twitterForce: boolean): string {
+  const params = new URLSearchParams();
+  if (twitterForce && platform === "twitter") params.set("force", "true");
+  const trimmed = projectId.trim();
+  if (trimmed) params.set("projectId", trimmed);
+  const q = params.toString();
+  return `/api/social/stats/${platform}${q ? `?${q}` : ""}`;
+}
+
 interface KanbanVideo {
   id: string;
   board_id?: string;
@@ -158,7 +168,10 @@ export default function DashboardPage() {
         return;
       }
 
-      const response = await apiFetch(`/api/social/${platform}/auth`, {
+      const authQs = currentProjectId.trim()
+        ? `?projectId=${encodeURIComponent(currentProjectId.trim())}`
+        : "";
+      const response = await apiFetch(`/api/social/${platform}/auth${authQs}`, {
         method: "GET",
         headers: {
           Authorization: `Bearer ${session.access_token}`,
@@ -260,7 +273,7 @@ export default function DashboardPage() {
         } = await supabase.auth.getSession();
         if (!session) return false;
 
-        const response = await apiFetch(`/api/social/stats/${platform}`, {
+        const response = await apiFetch(socialStatsRefreshUrl(platform, currentProjectId, false), {
           method: "POST",
           headers: {
             Authorization: `Bearer ${session.access_token}`,
@@ -273,7 +286,7 @@ export default function DashboardPage() {
         return false;
       }
     },
-    [supabase],
+    [supabase, currentProjectId],
   );
 
   useEffect(() => {
@@ -508,7 +521,7 @@ export default function DashboardPage() {
       }
       console.log(`[Social Refresh] Calling POST /api/social/stats/${platform}`);
 
-      const url = `/api/social/stats/${platform}${platform === "twitter" ? "?force=true" : ""}`;
+      const url = socialStatsRefreshUrl(platform, currentProjectId, platform === "twitter");
       const response = await apiFetch(url, {
         method: "POST",
         headers: {
@@ -603,7 +616,7 @@ export default function DashboardPage() {
         platformsToRefresh.map(async (platform) => {
           const label = PLATFORM_CONFIGS[platform]?.name ?? platform;
           try {
-            const url = `/api/social/stats/${platform}${platform === "twitter" ? "?force=true" : ""}`;
+            const url = socialStatsRefreshUrl(platform, currentProjectId, platform === "twitter");
             const response = await apiFetch(url, {
               method: "POST",
               headers: { Authorization: `Bearer ${session.access_token}` },
