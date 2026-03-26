@@ -20,6 +20,15 @@ import { useToast } from "@/hooks/use-toast";
 import { Tag, User, Calendar, Plus, X, Check, CheckCircle2, Loader2, Mail, Palette } from "lucide-react";
 import { VideoLabel, VideoAssignee } from "@/lib/types/video.types";
 
+export type VideoAssigneesSyncMeta =
+  | { kind: "add"; userId: string; memberName: string | null }
+  | { kind: "remove"; userId: string; memberName: string | null };
+
+function memberDisplayNameFromAssignee(a: VideoAssignee | undefined): string | null {
+  if (!a?.user) return null;
+  return a.user.full_name || a.user.email || null;
+}
+
 const LABEL_COLOR_PRESETS = [
   "#ef4444",
   "#f97316",
@@ -58,6 +67,11 @@ interface VideoMetadataSectionProps {
    * without a full board refresh or video re-fetch.
    */
   onChecklistCreated?: (item: any) => void;
+  /**
+   * Called after assignee add/remove succeeds with the canonical list (for kanban + modal sync
+   * without a full board refetch).
+   */
+  onAssigneesUpdated?: (assignees: VideoAssignee[], meta?: VideoAssigneesSyncMeta) => void;
   /** Permission check; when not provided, all sections are shown. */
   can?: (permission: string) => boolean;
   /** Optional pre-fetched data to avoid duplicate requests on first load. */
@@ -74,6 +88,7 @@ export function VideoMetadataSection({
   currentStatus,
   onUpdate,
   onChecklistCreated,
+  onAssigneesUpdated,
   can = () => true,
   initialAssignedLabels,
   initialAssignees,
@@ -347,7 +362,6 @@ export function VideoMetadataSection({
   };
 
   const handleAddAssignee = async (userId: string) => {
-    setMemberActionUserId(userId);
     const previousAssignees = Array.isArray(assignees) ? assignees : [];
     const member = (Array.isArray(teamMembers) ? teamMembers : []).find((m) => m.user_id === userId);
     const optimisticAssignee: VideoAssignee = {
@@ -413,38 +427,43 @@ export function VideoMetadataSection({
         return;
       }
       if (response.ok) {
-        const inserted = data?.assignee;
-        if (inserted?.id) {
-          setAssignees((prev) =>
-            Array.isArray(prev)
-              ? prev.map((a) => (a.user_id === userId ? { ...a, id: inserted.id, assigned_at: inserted.assigned_at ?? a.assigned_at } : a))
-              : prev,
-          );
-        }
-        // Avoid a second assignees API request; optimistic state is already visible.
-        onUpdate();
-        // Create in-app notification for the assigned user (same DB as Inbox)
-        const title = (videoTitle && String(videoTitle).trim()) || "video";
-        void fetch("/api/notifications/create", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({
-            user_id: userId,
-            type: "task_assigned",
-            title: "Task assigned to you",
-            message: `You were assigned to "${title}"`,
-            link: `/board?video=${videoId}`,
-          }),
-        })
-          .then(async (notifRes) => {
-            if (!notifRes.ok) {
-              console.warn("[VideoMetadataSection] create notification:", await notifRes.text());
+        const inserted = data?.assignee as
+          | { id: string; video_id?: string; user_id?: string; assigned_at?: string }
+          | undefined;
+        const userPart =
+          (Array.isArray(teamMembers) ? teamMembers : []).find((m) => m.user_id === userId) ?? null;
+        const userPayload: VideoAssignee["user"] | undefined = userPart
+          ? {
+              id: userPart.user_id,
+              email: userPart.email || "",
+              full_name: userPart.full_name,
+              avatar_url: userPart.avatar_url,
             }
-          })
-          .catch((e) => {
-            console.warn("[VideoMetadataSection] create notification:", e);
-          });
+          : optimisticAssignee.user;
+
+        let nextList: VideoAssignee[];
+        if (inserted?.id) {
+          const row: VideoAssignee = {
+            id: inserted.id,
+            video_id: inserted.video_id ?? videoId,
+            user_id: inserted.user_id ?? userId,
+            assigned_at: inserted.assigned_at ?? new Date().toISOString(),
+            user: userPayload,
+          };
+          nextList = previousAssignees.some((a) => a.user_id === userId)
+            ? previousAssignees.map((a) => (a.user_id === userId ? row : a))
+            : [...previousAssignees, row];
+        } else {
+          nextList = Array.isArray(assignees) ? assignees : previousAssignees;
+        }
+        setAssignees(nextList);
+        const memberName =
+          userPayload?.full_name || userPayload?.email || null;
+        onAssigneesUpdated?.(nextList, {
+          kind: "add",
+          userId,
+          memberName,
+        });
       } else {
         setAssignees(previousAssignees);
         const errorMsg = data.error || "Error";
@@ -474,8 +493,6 @@ export function VideoMetadataSection({
         description: "Could not add member. Try again.",
         variant: "destructive"
       });
-    } finally {
-      setMemberActionUserId(null);
     }
   };
 
@@ -490,8 +507,13 @@ export function VideoMetadataSection({
       );
 
       if (response.status === 204) {
-        // No refetch needed; UI already updated optimistically.
-        onUpdate();
+        const nextList = previousAssignees.filter((a) => a.user_id !== userId);
+        const removed = previousAssignees.find((a) => a.user_id === userId);
+        onAssigneesUpdated?.(nextList, {
+          kind: "remove",
+          userId,
+          memberName: memberDisplayNameFromAssignee(removed),
+        });
         return;
       }
 
@@ -523,8 +545,13 @@ export function VideoMetadataSection({
         return;
       }
       if (response.ok) {
-        // No refetch needed; UI already updated optimistically.
-        onUpdate();
+        const nextList = previousAssignees.filter((a) => a.user_id !== userId);
+        const removed = previousAssignees.find((a) => a.user_id === userId);
+        onAssigneesUpdated?.(nextList, {
+          kind: "remove",
+          userId,
+          memberName: memberDisplayNameFromAssignee(removed),
+        });
       } else {
         setAssignees(previousAssignees);
         const msg = data.details ?? data.error ?? "Could not remove member.";
@@ -594,7 +621,21 @@ export function VideoMetadataSection({
 
       if (response.ok) {
         const data = await response.json().catch(() => null);
-        const createdItem = data?.item || data?.checklist_item;
+        const createdItem = (() => {
+          if (!data || typeof data !== "object") return null;
+          const o = data as Record<string, unknown>;
+          if (typeof o.error === "string") return null;
+          const wrapped = o.item ?? o.checklist_item;
+          if (
+            wrapped &&
+            typeof wrapped === "object" &&
+            typeof (wrapped as { id?: unknown }).id === "string"
+          ) {
+            return wrapped;
+          }
+          if (typeof o.id === "string") return data;
+          return null;
+        })();
         setChecklistTitle("Checklist");
         setIsChecklistPopoverOpen(false);
         if (onChecklistCreated && createdItem) {

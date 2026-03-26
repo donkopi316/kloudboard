@@ -68,7 +68,7 @@ interface TimePeriodConfig {
 export const TIME_PERIOD_CONFIG: Record<TimePeriod, TimePeriodConfig> = {
   "7d": { label: "Last 7 days", shortLabel: "7 days", days: 7, group: "recent" },
   "14d": { label: "Last 14 days", shortLabel: "14 days", days: 14, group: "recent" },
-  "30d": { label: "Last 30 days", shortLabel: "30 days", days: 30, group: "recent" },
+  "30d": { label: "Last 30 days", shortLabel: "Last 30 days", days: 30, group: "recent" },
   "3m": { label: "Last 3 months", shortLabel: "3 months", days: 90, group: "months" },
   "6m": { label: "Last 6 months", shortLabel: "6 months", days: 180, group: "months" },
   "12m": { label: "Last 12 months", shortLabel: "12 months", days: 365, group: "months" },
@@ -216,7 +216,7 @@ export function PlatformAnalyticsChart({
   onMetricChange,
 }: PlatformAnalyticsChartProps) {
   const [metric, setMetric] = useState<ChartMetric>(initialMetric || "followers");
-  const [timePeriod, setTimePeriod] = useState<TimePeriod>("12m");
+  const [timePeriod, setTimePeriod] = useState<TimePeriod>("30d");
   const [selectedPlatforms, setSelectedPlatforms] = useState<Set<SocialPlatform>>(
     new Set(connectedPlatforms)
   );

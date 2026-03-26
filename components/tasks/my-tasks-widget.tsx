@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, KeyboardEvent } from "react";
+import { useState, useRef, useEffect, KeyboardEvent } from "react";
 import Link from "next/link";
 import { Task } from "@/lib/types/task.types";
 import { useToast } from "@/hooks/use-toast";
@@ -56,6 +56,17 @@ export function MyTasksWidget({ tasks, onAdd, onToggle, onDelete, onEdit, member
   const [assigneeOpen, setAssigneeOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
+  const [editDeadline, setEditDeadline] = useState<Date | undefined>(undefined);
+  const [editAssignee, setEditAssignee] = useState<TaskListMember | null>(null);
+  const [editCalendarOpen, setEditCalendarOpen] = useState(false);
+  const [editAssigneeOpen, setEditAssigneeOpen] = useState(false);
+
+  const calendarOpenRef = useRef(calendarOpen);
+  const assigneeOpenRef = useRef(assigneeOpen);
+  useEffect(() => {
+    calendarOpenRef.current = calendarOpen;
+    assigneeOpenRef.current = assigneeOpen;
+  }, [calendarOpen, assigneeOpen]);
 
   const activeTasks = tasks.filter((t) => !t.completed);
   const display = activeTasks.slice(0, 5);
@@ -95,25 +106,44 @@ export function MyTasksWidget({ tasks, onAdd, onToggle, onDelete, onEdit, member
     setAdding(false);
   };
 
+  const handleCancelEdit = () => {
+    setEditingId(null);
+    setEditValue("");
+    setEditDeadline(undefined);
+    setEditAssignee(null);
+    setEditCalendarOpen(false);
+    setEditAssigneeOpen(false);
+  };
+
   const handleStartEdit = (task: Task) => {
     setEditingId(task.id);
     setEditValue(task.title);
+    setEditDeadline(task.deadline ? new Date(task.deadline + "T00:00:00") : undefined);
+    setEditAssignee(task.assigned_to ? members.find((m) => m.user_id === task.assigned_to) || null : null);
+    setEditCalendarOpen(false);
+    setEditAssigneeOpen(false);
   };
 
   const handleSaveEdit = () => {
-    if (editingId && editValue.trim() && onEdit) {
-      onEdit(editingId, { title: editValue.trim() });
+    if (!editValue.trim() || !onEdit) {
+      handleCancelEdit();
+      return;
     }
-    setEditingId(null);
-    setEditValue("");
+    if (editingId) {
+      onEdit(editingId, {
+        title: editValue.trim(),
+        deadline: editDeadline ? format(editDeadline, "yyyy-MM-dd") : null,
+        assigned_to: editAssignee?.user_id || null,
+        assigned_to_name: editAssignee ? memberDisplayName(editAssignee) : null,
+        assigned_to_avatar: editAssignee?.avatar_url || null,
+      });
+    }
+    handleCancelEdit();
   };
 
   const handleEditKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Enter") handleSaveEdit();
-    if (e.key === "Escape") {
-      setEditingId(null);
-      setEditValue("");
-    }
+    if (e.key === "Escape") handleCancelEdit();
   };
 
   return (
@@ -169,14 +199,139 @@ export function MyTasksWidget({ tasks, onAdd, onToggle, onDelete, onEdit, member
                     <Check className="h-2.5 w-2.5 text-transparent group-hover:text-gray-300" />
                   </button>
                   {isEditing ? (
-                    <input
-                      autoFocus
-                      value={editValue}
-                      onChange={(e) => setEditValue(e.target.value)}
-                      onKeyDown={handleEditKeyDown}
-                      onBlur={handleSaveEdit}
-                      className="flex-1 text-sm text-gray-800 bg-transparent outline-none border-b border-gray-300 focus:border-gray-500 min-w-0 py-0"
-                    />
+                    <div className="flex-1 min-w-0 flex items-center gap-2 px-2 py-1 rounded-lg border border-[#E4E7EB] bg-white shadow-sm transition-all focus-within:ring-2 focus-within:ring-gray-900/5 focus-within:border-gray-300">
+                      <input
+                        autoFocus
+                        value={editValue}
+                        onChange={(e) => setEditValue(e.target.value)}
+                        onKeyDown={handleEditKeyDown}
+                        className="flex-1 text-sm text-gray-800 bg-transparent outline-none min-w-0"
+                      />
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        {editDeadline && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-gray-100 text-[10px] text-gray-600">
+                            {format(editDeadline, "MMM d")}
+                            <button
+                              type="button"
+                              onClick={() => setEditDeadline(undefined)}
+                              className="text-gray-400 hover:text-gray-600 transition-colors"
+                            >
+                              <X className="h-2.5 w-2.5" />
+                            </button>
+                          </span>
+                        )}
+                        {editAssignee && (
+                          <span className="inline-flex items-center gap-1 px-1 py-0.5 rounded-md bg-gray-100">
+                            <AvatarImage
+                              src={editAssignee.avatar_url}
+                              alt={memberDisplayName(editAssignee)}
+                              fallbackText={editAssignee.full_name || editAssignee.email?.split("@")[0] || undefined}
+                              size="xs"
+                              className="h-4 w-4 text-[8px]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setEditAssignee(null)}
+                              className="text-gray-400 hover:text-gray-600 transition-colors"
+                            >
+                              <X className="h-2.5 w-2.5" />
+                            </button>
+                          </span>
+                        )}
+                        <Popover open={editCalendarOpen} onOpenChange={setEditCalendarOpen}>
+                          <PopoverTrigger asChild>
+                            <button
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              className={cn(
+                                "h-6 w-6 rounded-md flex items-center justify-center transition-colors",
+                                editDeadline ? "text-gray-600 bg-gray-100" : "text-gray-400 hover:text-gray-600 hover:bg-gray-100",
+                              )}
+                            >
+                              <CalendarIcon className="h-3 w-3" />
+                            </button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-auto p-0" align="end" sideOffset={8}>
+                            <Calendar
+                              mode="single"
+                              selected={editDeadline}
+                              onSelect={(day) => {
+                                setEditDeadline(day);
+                                setEditCalendarOpen(false);
+                              }}
+                              initialFocus
+                            />
+                          </PopoverContent>
+                        </Popover>
+                        <Popover open={editAssigneeOpen} onOpenChange={setEditAssigneeOpen}>
+                          <PopoverTrigger asChild>
+                            <button
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              className={cn(
+                                "h-6 w-6 rounded-md flex items-center justify-center transition-colors",
+                                editAssignee ? "text-gray-600 bg-gray-100" : "text-gray-400 hover:text-gray-600 hover:bg-gray-100",
+                              )}
+                            >
+                              <UserPlus className="h-3 w-3" />
+                            </button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-56 p-1" align="end" sideOffset={8}>
+                            <div className="space-y-0.5">
+                              {sortedMembers.length === 0 && (
+                                <p className="text-xs text-gray-400 px-2 py-3 text-center">No team members</p>
+                              )}
+                              {sortedMembers.map((member) => {
+                                const isMe = member.user_id === currentUserId;
+                                const isSelected = editAssignee?.user_id === member.user_id;
+                                return (
+                                  <button
+                                    key={member.user_id}
+                                    type="button"
+                                    onClick={() => {
+                                      setEditAssignee(isSelected ? null : member);
+                                      setEditAssigneeOpen(false);
+                                    }}
+                                    className={cn(
+                                      "w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md text-sm transition-colors text-left",
+                                      isSelected ? "bg-gray-100 text-gray-900" : "text-gray-700 hover:bg-gray-50",
+                                    )}
+                                  >
+                                    <AvatarImage
+                                      src={member.avatar_url}
+                                      alt={memberDisplayName(member)}
+                                      fallbackText={member.full_name || member.email?.split("@")[0] || undefined}
+                                      size="xs"
+                                      className="h-5 w-5 text-[9px]"
+                                    />
+                                    <span className="truncate">{isMe ? "Me" : memberDisplayName(member)}</span>
+                                    {isMe && (
+                                      <span className="ml-auto text-[10px] text-gray-400">you</span>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </PopoverContent>
+                        </Popover>
+                        <button
+                          type="button"
+                          onClick={handleSaveEdit}
+                          className="h-6 w-6 rounded-md flex items-center justify-center text-green-600 hover:bg-green-50 transition-colors"
+                          title="Save"
+                        >
+                          <Check className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleCancelEdit}
+                          className="h-6 w-6 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+                          title="Cancel"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </div>
                   ) : (
                     <span className="flex-1 text-sm text-gray-800 truncate">{task.title}</span>
                   )}
@@ -247,9 +402,16 @@ export function MyTasksWidget({ tasks, onAdd, onToggle, onDelete, onEdit, member
               onChange={(e) => setValue(e.target.value)}
               onKeyDown={handleKeyDown}
               onBlur={() => {
-                // Delay to allow popover clicks to register
+                // Delay so portaled popover can open; use refs — closure would still see
+                // calendarOpen/assigneeOpen as false right after blur.
                 setTimeout(() => {
-                  if (!value.trim() && !calendarOpen && !assigneeOpen) handleCancel();
+                  if (
+                    !value.trim() &&
+                    !calendarOpenRef.current &&
+                    !assigneeOpenRef.current
+                  ) {
+                    handleCancel();
+                  }
                 }, 200);
               }}
               placeholder="Task name, then Enter"
@@ -296,6 +458,7 @@ export function MyTasksWidget({ tasks, onAdd, onToggle, onDelete, onEdit, member
                 <PopoverTrigger asChild>
                   <button
                     type="button"
+                    onMouseDown={(e) => e.preventDefault()}
                     className={cn(
                       "h-6 w-6 rounded-md flex items-center justify-center transition-colors",
                       deadline ? "text-gray-600 bg-gray-100" : "text-gray-400 hover:text-gray-600 hover:bg-gray-100",
@@ -322,6 +485,7 @@ export function MyTasksWidget({ tasks, onAdd, onToggle, onDelete, onEdit, member
                 <PopoverTrigger asChild>
                   <button
                     type="button"
+                    onMouseDown={(e) => e.preventDefault()}
                     className={cn(
                       "h-6 w-6 rounded-md flex items-center justify-center transition-colors",
                       assignee ? "text-gray-600 bg-gray-100" : "text-gray-400 hover:text-gray-600 hover:bg-gray-100",

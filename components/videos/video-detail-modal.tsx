@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api-client";
@@ -12,7 +12,20 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { KANBAN_QUERY_KEY, type KanbanData } from "@/hooks/use-kanban-data";
 import { Check, X, ChevronDown, Plus, Users, MoreHorizontal, Trash2, CheckCircle2, Loader2, Pencil } from "lucide-react";
-import { VideoWithDetails, VideoChecklistItem, VideoFinancial, KanbanStage } from "@/lib/types/video.types";
+import {
+  VideoWithDetails,
+  VideoChecklistItem,
+  VideoFinancial,
+  KanbanStage,
+  VideoAssignee,
+  VideoActivityLog,
+} from "@/lib/types/video.types";
+import { useAuth } from "@/hooks/use-auth";
+import { VideoCommentsTab } from "./video-comments-tab";
+import { VideoAttachmentsTab } from "./video-attachments-tab";
+import { VideoMetadataSection, type VideoAssigneesSyncMeta } from "./video-metadata-section";
+import { VideoCompletionModal } from "./video-completion-modal";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 function uniqueKanbanStagesById(stages: KanbanStage[]): KanbanStage[] {
   const seen = new Set<string>();
@@ -26,11 +39,76 @@ function uniqueKanbanStagesById(stages: KanbanStage[]): KanbanStage[] {
   }
   return out;
 }
-import { VideoCommentsTab } from "./video-comments-tab";
-import { VideoAttachmentsTab } from "./video-attachments-tab";
-import { VideoMetadataSection } from "./video-metadata-section";
-import { VideoCompletionModal } from "./video-completion-modal";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+
+function isOptimisticChecklistItemId(id: string): boolean {
+  return id.startsWith("tmp-");
+}
+
+/** Server checklist as base; keep prev-only optimistic rows (tmp-*) missing from the snapshot — not real IDs the server dropped (e.g. after delete). */
+function mergeChecklistItemsPreserving(
+  serverItems: VideoChecklistItem[] | undefined,
+  prevItems: VideoChecklistItem[] | undefined,
+): VideoChecklistItem[] {
+  const server = serverItems || [];
+  const prev = prevItems || [];
+  const ids = new Set(server.map((i) => i.id));
+  const extras = prev.filter(
+    (i) =>
+      typeof i.id === "string" &&
+      i.id.length > 0 &&
+      !ids.has(i.id) &&
+      isOptimisticChecklistItemId(i.id),
+  );
+  const merged = [...server, ...extras];
+  merged.sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
+  return merged;
+}
+
+function sortChecklistItemsByOrder(items: VideoChecklistItem[]): VideoChecklistItem[] {
+  return [...items].sort((a, b) => {
+    const oa = a.order_index ?? 0;
+    const ob = b.order_index ?? 0;
+    if (oa !== ob) return oa - ob;
+    const ta = a.created_at ?? "";
+    const tb = b.created_at ?? "";
+    if (ta !== tb) return ta.localeCompare(tb);
+    return a.id.localeCompare(b.id);
+  });
+}
+
+function computeChecklistInsertTargetOrder(
+  stageItemsSorted: VideoChecklistItem[],
+  headerId: string,
+): { targetOrder: number; sendAfterHeaderId: boolean } {
+  if (headerId === "default") {
+    const maxOrder = stageItemsSorted.reduce((m, i) => Math.max(m, i.order_index ?? 0), -1);
+    return { targetOrder: maxOrder + 1, sendAfterHeaderId: false };
+  }
+  const headerIdx = stageItemsSorted.findIndex((r) => r.id === headerId && r.is_header === true);
+  if (headerIdx === -1) {
+    const maxOrder = stageItemsSorted.reduce((m, i) => Math.max(m, i.order_index ?? 0), -1);
+    return { targetOrder: maxOrder + 1, sendAfterHeaderId: false };
+  }
+  let maxInSection = stageItemsSorted[headerIdx].order_index ?? 0;
+  for (let j = headerIdx + 1; j < stageItemsSorted.length; j++) {
+    if (stageItemsSorted[j].is_header) break;
+    maxInSection = Math.max(maxInSection, stageItemsSorted[j].order_index ?? 0);
+  }
+  return { targetOrder: maxInSection + 1, sendAfterHeaderId: true };
+}
+
+function applyChecklistOrderShiftForStage(
+  items: VideoChecklistItem[],
+  stageName: string,
+  targetOrder: number,
+): VideoChecklistItem[] {
+  return items.map((i) => {
+    if (i.stage_name !== stageName) return i;
+    const o = i.order_index ?? 0;
+    if (o >= targetOrder) return { ...i, order_index: o + 1 };
+    return i;
+  });
+}
 
 interface VideoDetailModalProps {
   open: boolean;
@@ -99,81 +177,145 @@ export function VideoDetailModal({
   const [isDeletingChecklist, setIsDeletingChecklist] = useState(false);
   const [showCompletionModal, setShowCompletionModal] = useState(false);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [isSavingTitle, setIsSavingTitle] = useState(false);
   const [editingTitleValue, setEditingTitleValue] = useState("");
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const titleSaveInFlightRef = useRef(false);
+  /** Until GET /details catches up, avoid regressing title when fastT > prevT but body is stale. */
+  const pendingSavedTitleRef = useRef<{
+    videoId: string;
+    title: string;
+    updatedAt: string;
+    savedAt: number;
+  } | null>(null);
+  const PENDING_SAVED_TITLE_TTL_MS = 25_000;
   const { toast } = useToast();
+  const { user: authUser } = useAuth();
   const queryClient = useQueryClient();
   const fetchSeqRef = useRef(0);
+  /** Blocks a second POST for the same checklist section while one is in flight (ref does not re-render). */
+  const checklistAddInFlightRef = useRef<Set<string>>(new Set());
+  const activityOptimisticSeqRef = useRef(0);
+  const [activityOptimisticAppend, setActivityOptimisticAppend] = useState<
+    | { key: number; entry: VideoActivityLog }
+    | { key: number; entries: VideoActivityLog[] }
+    | null
+  >(null);
 
+  const kanbanQueryKey =
+    boardId && String(boardId).trim().length > 0
+      ? ([KANBAN_QUERY_KEY, projectId, boardId] as const)
+      : ([KANBAN_QUERY_KEY, projectId] as const);
+
+  const patchKanbanVideoFields = (
+    targetVideoId: string,
+    fields: {
+      title?: string;
+      labels?: VideoWithDetails["labels"];
+      updated_at?: string;
+      assignees?: VideoWithDetails["assignees"];
+    },
+  ) => {
+    queryClient.setQueryData<KanbanData>(kanbanQueryKey, (old) => {
+      if (!old) return old;
+      const apply = (arr: any[]) =>
+        (arr || []).map((v) =>
+          v?.id === targetVideoId ? { ...v, ...fields } : v,
+        );
+      return {
+        ...old,
+        videos: apply(old.videos as any[]),
+        archivedVideos: apply(old.archivedVideos as any[]),
+      };
+    });
+  };
+
+  const initialVideoRef = useRef(initialVideo);
+  initialVideoRef.current = initialVideo;
+
+  // Only when the card or modal context changes — not when kanban refetch replaces `initialStages` identity.
   useEffect(() => {
-    if (open && videoId) {
-      if (previewMode) {
-        // Preview mode - no data to show
-        setVideo(null);
-        setStages([]);
-        setTeamMembers([]);
-      } else {
-        // Dismiss the "modal waiting for video" skeleton immediately.
-        // We still fetch the real payload in `fetchVideo()`; this is just to keep UI responsive.
-        const fallbackStatus =
-          (initialStages && initialStages.length > 0 ? initialStages[0]?.name : null) || "default";
-
-        const prefill =
-          initialVideo && (initialVideo as any).id === videoId ? (initialVideo as any) : null;
-
-        const resolvedStatus = prefill?.status || fallbackStatus;
-
-        // Keep a fully-populated card frame immediately; fill missing fields once `fetchVideo()` resolves.
-        const baseStub: VideoWithDetails = {
-          id: videoId,
-          project_id: projectId,
-          board_id: boardId ?? undefined,
-          title: prefill?.title || "",
-          description: prefill?.description || "",
-          status: resolvedStatus,
-          custom_fields: prefill?.custom_fields || {},
-          is_archived: Boolean(prefill?.is_archived) || false,
-          archived_at: prefill?.archived_at,
-          completed_at: prefill?.completed_at,
-          due_date: prefill?.due_date,
-          order_index: typeof prefill?.order_index === "number" ? prefill?.order_index : 0,
-          created_at: prefill?.created_at || new Date().toISOString(),
-          updated_at: prefill?.updated_at || new Date().toISOString(),
-          // Optional details (may be missing from the board payload).
-          template: prefill?.template,
-          checklist_items: prefill?.checklist_items,
-          financials: prefill?.financials,
-          script: prefill?.script,
-          labels: prefill?.labels,
-          assignees: prefill?.assignees,
-          comments: prefill?.comments,
-          attachments: prefill?.attachments,
-          activity: prefill?.activity,
-          comment_count: prefill?.comment_count,
-        } as any;
-
-        setVideo(prefill ? ({ ...baseStub, ...prefill, status: resolvedStatus } as any) : baseStub);
-        setDescription(prefill?.description || baseStub.description || "");
-
-        fetchVideo();
-        if (initialStages && initialStages.length > 0) {
-          setStages(uniqueKanbanStagesById(initialStages));
-        } else {
-          fetchStages();
-        }
-        if (initialTeamMembers && initialTeamMembers.length > 0) {
-          setTeamMembers(initialTeamMembers);
-        } else {
-          fetchTeamMembers();
-        }
-      }
-    }
-
-    // Invalidate any in-flight fetches when the modal closes / switches cards.
     return () => {
       fetchSeqRef.current += 1;
+      pendingSavedTitleRef.current = null;
     };
-  }, [open, videoId, projectId, previewMode, previewVariant, initialStages, boardId, initialTeamMembers, initialVideo]);
+  }, [open, videoId, projectId, boardId]);
+
+  useEffect(() => {
+    if (!open || !videoId) return;
+
+    if (previewMode) {
+      setVideo(null);
+      setStages([]);
+      setTeamMembers([]);
+      return;
+    }
+
+    const iv = initialVideoRef.current;
+    const prefill = iv && (iv as any).id === videoId ? (iv as any) : null;
+
+    const stagesSnapshot = initialStages;
+    const fallbackStatus =
+      (stagesSnapshot && stagesSnapshot.length > 0 ? stagesSnapshot[0]?.name : null) || "default";
+    const resolvedStatus = prefill?.status || fallbackStatus;
+
+    const baseStub: VideoWithDetails = {
+      id: videoId,
+      project_id: projectId,
+      board_id: boardId ?? undefined,
+      title: prefill?.title || "",
+      description: prefill?.description || "",
+      status: resolvedStatus,
+      custom_fields: prefill?.custom_fields || {},
+      is_archived: Boolean(prefill?.is_archived) || false,
+      archived_at: prefill?.archived_at,
+      completed_at: prefill?.completed_at,
+      due_date: prefill?.due_date,
+      order_index: typeof prefill?.order_index === "number" ? prefill?.order_index : 0,
+      created_at: prefill?.created_at || new Date().toISOString(),
+      updated_at: prefill?.updated_at || new Date().toISOString(),
+      template: prefill?.template,
+      checklist_items: prefill?.checklist_items,
+      financials: prefill?.financials,
+      script: prefill?.script,
+      labels: prefill?.labels,
+      assignees: prefill?.assignees,
+      comments: prefill?.comments,
+      attachments: prefill?.attachments,
+      activity: prefill?.activity,
+      comment_count: prefill?.comment_count,
+    } as any;
+
+    setVideo(prefill ? ({ ...baseStub, ...prefill, status: resolvedStatus } as any) : baseStub);
+    setDescription(prefill?.description || baseStub.description || "");
+
+    fetchVideo();
+
+    if (stagesSnapshot && stagesSnapshot.length > 0) {
+      setStages(uniqueKanbanStagesById(stagesSnapshot));
+    } else {
+      fetchStages();
+    }
+    if (initialTeamMembers && initialTeamMembers.length > 0) {
+      setTeamMembers(initialTeamMembers);
+    } else {
+      fetchTeamMembers();
+    }
+  }, [open, videoId, projectId, previewMode, previewVariant, boardId]);
+
+  useEffect(() => {
+    if (!open || !videoId || previewMode) return;
+    if (initialStages && initialStages.length > 0) {
+      setStages(uniqueKanbanStagesById(initialStages));
+    }
+  }, [open, videoId, previewMode, initialStages]);
+
+  useEffect(() => {
+    if (!open || !videoId || previewMode) return;
+    if (initialTeamMembers && initialTeamMembers.length > 0) {
+      setTeamMembers(initialTeamMembers);
+    }
+  }, [open, videoId, previewMode, initialTeamMembers]);
 
   const fetchVideo = async () => {
     if (!videoId) return;
@@ -191,22 +333,89 @@ export function VideoDetailModal({
         const fastData = await fastResponse.json();
         const fastVideo = fastData.video as VideoWithDetails | undefined | null;
         if (seq === fetchSeqRef.current) {
-          setVideo(fastVideo ?? null);
+          setVideo((prev) => {
+            if (!fastVideo) return null;
+
+            let pending = pendingSavedTitleRef.current;
+            if (pending && pending.videoId === fastVideo.id) {
+              const age = Date.now() - pending.savedAt;
+              if (age > PENDING_SAVED_TITLE_TTL_MS) {
+                pendingSavedTitleRef.current = null;
+                pending = null;
+              } else if (fastVideo.title === pending.title) {
+                pendingSavedTitleRef.current = null;
+                pending = null;
+              }
+            }
+            if (pending && pending.videoId === fastVideo.id && fastVideo.title !== pending.title) {
+              return {
+                ...fastVideo,
+                title: pending.title,
+                updated_at: pending.updatedAt,
+                checklist_items: mergeChecklistItemsPreserving(
+                  fastVideo.checklist_items,
+                  prev?.checklist_items,
+                ),
+              };
+            }
+
+            if (!prev || prev.id !== fastVideo.id) return fastVideo;
+            const mergedChecklist = mergeChecklistItemsPreserving(
+              fastVideo.checklist_items,
+              prev.checklist_items,
+            );
+            if (prev.title === fastVideo.title) {
+              return { ...fastVideo, checklist_items: mergedChecklist };
+            }
+            const prevT = Date.parse(String(prev.updated_at || "")) || 0;
+            const fastT = Date.parse(String(fastVideo.updated_at || "")) || 0;
+            if (fastT > prevT) {
+              return { ...fastVideo, checklist_items: mergedChecklist };
+            }
+            return {
+              ...fastVideo,
+              title: prev.title,
+              updated_at: prev.updated_at ?? fastVideo.updated_at,
+              checklist_items: mergedChecklist,
+            };
+          });
           setDescription(fastVideo?.description || "");
         }
 
-        // Keep the kanban list in sync with label changes (labels might be missing in fast payload).
+        // Keep the kanban list in sync with labels/title from the fast payload (avoid stale title regressions).
         if (fastVideo?.id) {
-          const kanbanKey = boardId
-            ? ([KANBAN_QUERY_KEY, projectId, boardId] as const)
-            : ([KANBAN_QUERY_KEY, projectId] as const);
-
-          queryClient.setQueryData<KanbanData>(kanbanKey, (old) => {
+          queryClient.setQueryData<KanbanData>(kanbanQueryKey, (old) => {
             if (!old) return old;
             const apply = (arr: any[]) =>
-              (arr || []).map((v) =>
-                v?.id === fastVideo.id ? { ...v, labels: fastVideo.labels || [] } : v,
-              );
+              (arr || []).map((v) => {
+                if (v?.id !== fastVideo.id) return v;
+                const next: Record<string, unknown> = {
+                  ...v,
+                  labels: fastVideo.labels || v.labels || [],
+                };
+                const pending = pendingSavedTitleRef.current;
+                if (
+                  pending &&
+                  pending.videoId === fastVideo.id &&
+                  Date.now() - pending.savedAt <= PENDING_SAVED_TITLE_TTL_MS &&
+                  fastVideo.title !== pending.title
+                ) {
+                  next.title = pending.title;
+                  next.updated_at = pending.updatedAt;
+                  return next;
+                }
+                if (fastVideo.title != null && fastVideo.title !== "") {
+                  const vT = Date.parse(String(v.updated_at || "")) || 0;
+                  const fastT = Date.parse(String(fastVideo.updated_at || "")) || 0;
+                  if (v.title !== fastVideo.title && vT >= fastT) {
+                    next.title = v.title;
+                  } else {
+                    next.title = fastVideo.title;
+                  }
+                  if (fastVideo.updated_at) next.updated_at = fastVideo.updated_at;
+                }
+                return next;
+              });
 
             return {
               ...old,
@@ -222,33 +431,64 @@ export function VideoDetailModal({
   };
 
   useEffect(() => {
-    if (isEditingTitle && titleInputRef.current) {
+    if (isEditingTitle && !isSavingTitle && titleInputRef.current) {
       titleInputRef.current.focus();
       titleInputRef.current.select();
     }
-  }, [isEditingTitle]);
+  }, [isEditingTitle, isSavingTitle]);
 
   const handleTitleSave = async () => {
     const trimmed = editingTitleValue.trim();
-    if (!trimmed || !video || trimmed === video.title) {
+    if (!trimmed || !video) {
       setIsEditingTitle(false);
       return;
     }
+    if (trimmed === video.title) {
+      setIsEditingTitle(false);
+      return;
+    }
+    if (titleSaveInFlightRef.current) return;
+
+    const videoIdForPatch = video.id;
+    const failedTitle = trimmed;
+
+    titleSaveInFlightRef.current = true;
+    setIsSavingTitle(true);
+
     try {
-      const response = await apiFetch(`/api/projects/${projectId}/videos/${video.id}`, {
+      const response = await apiFetch(`/api/projects/${projectId}/videos/${videoIdForPatch}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title: trimmed }),
       });
       if (response.ok) {
-        setVideo((prev) => prev ? { ...prev, title: trimmed } : null);
+        const nowIso = new Date().toISOString();
+        pendingSavedTitleRef.current = {
+          videoId: videoIdForPatch,
+          title: trimmed,
+          updatedAt: nowIso,
+          savedAt: Date.now(),
+        };
+        patchKanbanVideoFields(videoIdForPatch, { title: trimmed, updated_at: nowIso });
+        setVideo((prev) =>
+          prev && prev.id === videoIdForPatch
+            ? { ...prev, title: trimmed, updated_at: nowIso }
+            : prev,
+        );
+        setIsEditingTitle(false);
         handleVideoUpdated();
         toast({ title: "Title updated" });
+      } else {
+        setEditingTitleValue(failedTitle);
+        toast({ title: "Failed to update title", variant: "destructive" });
       }
-    } catch (error) {
+    } catch {
+      setEditingTitleValue(failedTitle);
       toast({ title: "Failed to update title", variant: "destructive" });
+    } finally {
+      titleSaveInFlightRef.current = false;
+      setIsSavingTitle(false);
     }
-    setIsEditingTitle(false);
   };
 
   const handleVideoUpdated = () => {
@@ -258,6 +498,104 @@ export function VideoDetailModal({
     }
     fetchVideo();
   };
+
+  useEffect(() => {
+    setActivityOptimisticAppend(null);
+  }, [videoId]);
+
+  type OptimisticActivityInput = Pick<
+    VideoActivityLog,
+    "action_type" | "entity_type" | "details"
+  > &
+    Partial<Pick<VideoActivityLog, "entity_id">>;
+
+  const appendOptimisticActivities = useCallback(
+    (inputs: OptimisticActivityInput[]) => {
+      const uid = typeof authUser?.id === "string" ? authUser.id : null;
+      const vid = video?.id;
+      if (!uid || !vid || inputs.length === 0) return;
+      const key = ++activityOptimisticSeqRef.current;
+      const now = new Date().toISOString();
+      const u = authUser as Record<string, unknown> | null;
+      const userMeta = (u?.user_metadata as Record<string, unknown> | undefined) || {};
+      const userBlock = {
+        id: uid,
+        email: String(u?.email ?? ""),
+        full_name:
+          (u?.full_name as string | undefined) ??
+          (userMeta.full_name as string | undefined),
+        avatar_url:
+          (u?.avatar_url as string | undefined) ??
+          (userMeta.avatar_url as string | undefined),
+      };
+      const entries: VideoActivityLog[] = inputs.map((input, i) => ({
+        id: `opt-act-${key}-${i}-${Date.now()}`,
+        video_id: vid,
+        user_id: uid,
+        action_type: input.action_type,
+        entity_type: input.entity_type,
+        entity_id: input.entity_id,
+        details: input.details || {},
+        created_at: now,
+        user: userBlock,
+      }));
+      setActivityOptimisticAppend(
+        entries.length === 1 ? { key, entry: entries[0]! } : { key, entries },
+      );
+    },
+    [authUser, video?.id],
+  );
+
+  const appendOptimisticActivity = useCallback(
+    (input: OptimisticActivityInput) => {
+      appendOptimisticActivities([input]);
+    },
+    [appendOptimisticActivities],
+  );
+
+  const appendOptimisticChecklistActivity = useCallback(
+    (title: string, entityId?: string | null) => {
+      if (!String(title).trim()) return;
+      appendOptimisticActivity({
+        action_type: "add_checklist_item",
+        entity_type: "video_checklist_items",
+        entity_id: entityId ?? undefined,
+        details: { title: String(title).trim() },
+      });
+    },
+    [appendOptimisticActivity],
+  );
+
+  /** Assignee add/remove already updates VideoMetadataSection locally; sync modal + kanban cache only. */
+  const handleAssigneesSynced = useCallback(
+    (nextAssignees: VideoAssignee[], meta?: VideoAssigneesSyncMeta) => {
+      if (!videoId) return;
+      setVideo((prev) => (prev ? { ...prev, assignees: nextAssignees } : prev));
+      if (previewMode) return;
+      patchKanbanVideoFields(videoId, { assignees: nextAssignees });
+      if (meta?.kind === "add") {
+        appendOptimisticActivity({
+          action_type: "add_member",
+          entity_type: "video_assignees",
+          details: {
+            member_name: meta.memberName,
+            user_id: meta.userId,
+          },
+        });
+      } else if (meta?.kind === "remove") {
+        appendOptimisticActivity({
+          action_type: "remove_member",
+          entity_type: "video_assignees",
+          details: {
+            member_name: meta.memberName,
+            user_id: meta.userId,
+          },
+        });
+      }
+      setActivityRefreshKey((k) => k + 1);
+    },
+    [appendOptimisticActivity, previewMode, videoId],
+  );
 
   const fetchStages = async () => {
     try {
@@ -412,9 +750,19 @@ export function VideoDetailModal({
 
   const handleAddChecklistItem = async (headerId: string) => {
     const itemText = newChecklistItem[headerId]?.trim();
-    if (!video || !itemText || isAddingChecklistItem[headerId]) return;
+    if (!video || !itemText) return;
+    if (checklistAddInFlightRef.current.has(headerId)) return;
+    checklistAddInFlightRef.current.add(headerId);
 
     const stageName = video.status || "default";
+    const stageItemsSorted = sortChecklistItemsByOrder(
+      (video.checklist_items || []).filter((i) => i.stage_name === stageName),
+    );
+    const { targetOrder, sendAfterHeaderId } = computeChecklistInsertTargetOrder(
+      stageItemsSorted,
+      headerId,
+    );
+
     const now = new Date().toISOString();
     const optimisticId = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const optimisticItem: VideoChecklistItem = {
@@ -422,61 +770,100 @@ export function VideoDetailModal({
       video_id: video.id,
       title: itemText,
       is_completed: false,
-      order_index: (video.checklist_items?.length || 0) + 1,
+      order_index: targetOrder,
       is_header: false,
       stage_name: stageName,
       created_at: now,
       updated_at: now,
     };
 
-    setIsAddingChecklistItem((prev) => ({ ...prev, [headerId]: true }));
     setNewChecklistItem((prev) => ({ ...prev, [headerId]: "" }));
-    setVideo((prev) =>
-      prev
-        ? {
-          ...prev,
-          checklist_items: [...(prev.checklist_items || []), optimisticItem],
-        }
-        : null
-    );
+    fetchSeqRef.current += 1;
+    setVideo((prev) => {
+      if (!prev) return null;
+      const shifted = applyChecklistOrderShiftForStage(
+        prev.checklist_items || [],
+        stageName,
+        targetOrder,
+      );
+      return {
+        ...prev,
+        checklist_items: sortChecklistItemsByOrder([...shifted, optimisticItem]),
+      };
+    });
+    setIsAddingChecklistItem((prev) => ({ ...prev, [headerId]: false }));
 
     try {
+      const payload: Record<string, string | boolean> = {
+        title: itemText,
+        stage_name: stageName,
+      };
+      if (sendAfterHeaderId) {
+        payload.after_header_id = headerId;
+      }
+
       const response = await apiFetch(
         `/api/projects/${projectId}/videos/${video.id}/checklist`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: itemText,
-            stage_name: video.status || "default",
-          }),
+          body: JSON.stringify(payload),
           credentials: "include",
         }
       );
 
       if (response.ok) {
         const data = await response.json().catch(() => null);
-        const serverItem =
-          data?.checklist_item ||
-          data?.item ||
-          data?.data?.checklist_item ||
-          data?.data?.item ||
-          null;
+        const serverItem = (() => {
+          if (!data || typeof data !== "object") return null;
+          const o = data as Record<string, unknown>;
+          if (typeof o.error === "string") return null;
+          const nested = o.data;
+          const fromNested =
+            nested && typeof nested === "object"
+              ? (nested as Record<string, unknown>).checklist_item ??
+                (nested as Record<string, unknown>).item
+              : null;
+          const wrapped =
+            o.checklist_item ??
+            o.item ??
+            (fromNested && typeof fromNested === "object" ? fromNested : null);
+          if (
+            wrapped &&
+            typeof wrapped === "object" &&
+            typeof (wrapped as { id?: unknown }).id === "string"
+          ) {
+            return wrapped;
+          }
+          if (typeof o.id === "string") return data;
+          return null;
+        })();
 
         if (serverItem) {
           setVideo((prev) =>
             prev
               ? {
                 ...prev,
-                checklist_items: (prev.checklist_items || []).map((i) =>
-                  i.id === optimisticId ? { ...i, ...serverItem } : i
+                checklist_items: sortChecklistItemsByOrder(
+                  (prev.checklist_items || []).map((i) =>
+                    i.id === optimisticId
+                      ? { ...i, ...(serverItem as Partial<VideoChecklistItem>) }
+                      : i,
+                  ),
                 ),
               }
               : null
           );
+          const st = serverItem as { title?: string; id?: string };
+          appendOptimisticChecklistActivity(
+            String(st.title ?? itemText),
+            st.id ?? null,
+          );
         }
         setActivityRefreshKey((k) => k + 1);
-        onSuccess?.();
+        queueMicrotask(() => {
+          onSuccess?.();
+        });
       } else {
         setVideo((prev) =>
           prev
@@ -487,6 +874,7 @@ export function VideoDetailModal({
             : null
         );
         setNewChecklistItem((prev) => ({ ...prev, [headerId]: itemText }));
+        void fetchVideo();
       }
     } catch (error) {
       console.error("Error adding checklist item:", error);
@@ -499,7 +887,9 @@ export function VideoDetailModal({
           : null
       );
       setNewChecklistItem((prev) => ({ ...prev, [headerId]: itemText }));
+      void fetchVideo();
     } finally {
+      checklistAddInFlightRef.current.delete(headerId);
       setIsAddingChecklistItem((prev) => ({ ...prev, [headerId]: false }));
     }
   };
@@ -507,17 +897,47 @@ export function VideoDetailModal({
   const handleDeleteChecklistItem = async (itemId: string) => {
     if (!video) return;
 
+    const snapshot = [...(video.checklist_items || [])];
+    const removed = snapshot.find((i) => i.id === itemId);
+    setVideo((prev) =>
+      prev
+        ? {
+            ...prev,
+            checklist_items: (prev.checklist_items || []).filter((i) => i.id !== itemId),
+          }
+        : null,
+    );
+
     try {
       const response = await apiFetch(
         `/api/projects/${projectId}/videos/${video.id}/checklist/${itemId}`,
-        { method: "DELETE", credentials: "include" }
+        { method: "DELETE", credentials: "include" },
       );
 
       if (response.ok) {
-        handleVideoUpdated();
+        if (removed && String(removed.title || "").trim()) {
+          appendOptimisticActivity({
+            action_type: "delete_checklist_item",
+            entity_type: "video_checklist_items",
+            entity_id: itemId,
+            details: { title: removed.title },
+          });
+        }
+        setActivityRefreshKey((k) => k + 1);
+        queueMicrotask(() => {
+          onSuccess?.();
+        });
+        void fetchVideo();
+      } else {
+        setVideo((prev) =>
+          prev ? { ...prev, checklist_items: snapshot } : null,
+        );
+        toast({ title: "Failed to delete task", variant: "destructive" });
       }
     } catch (error) {
       console.error("Error deleting checklist item:", error);
+      setVideo((prev) => (prev ? { ...prev, checklist_items: snapshot } : null));
+      toast({ title: "Failed to delete task", variant: "destructive" });
     }
   };
 
@@ -528,21 +948,59 @@ export function VideoDetailModal({
   const confirmDeleteChecklist = async () => {
     if (!video || !pendingChecklistDelete) return;
 
+    const { header, items } = pendingChecklistDelete;
+    const allIds = [...items.map((i) => i.id), ...(header ? [header.id] : [])];
+    const idSet = new Set(allIds);
+    const checklistSnapshot = [...(video.checklist_items || [])];
+    const videoIdForDelete = video.id;
+
+    setIsDeletingChecklist(true);
+    setPendingChecklistDelete(null);
+    setVideo((prev) =>
+      prev
+        ? {
+            ...prev,
+            checklist_items: (prev.checklist_items || []).filter((i) => !idSet.has(i.id)),
+          }
+        : null,
+    );
+
     try {
-      setIsDeletingChecklist(true);
-      const { header, items } = pendingChecklistDelete;
-      const allIds = [...items.map((i) => i.id), ...(header ? [header.id] : [])];
-      for (const id of allIds) {
-        await apiFetch(
-          `/api/projects/${projectId}/videos/${video.id}/checklist/${id}`,
-          { method: "DELETE", credentials: "include" }
-        );
+      const responses = await Promise.all(
+        allIds.map((id) =>
+          apiFetch(
+            `/api/projects/${projectId}/videos/${videoIdForDelete}/checklist/${id}`,
+            { method: "DELETE", credentials: "include" },
+          ),
+        ),
+      );
+      for (let i = 0; i < responses.length; i++) {
+        if (!responses[i].ok) {
+          throw new Error(`Delete failed for item ${allIds[i]}`);
+        }
       }
-      setPendingChecklistDelete(null);
-      handleVideoUpdated();
+      const deletedRows = [...items, ...(header ? [header] : [])];
+      appendOptimisticActivities(
+        deletedRows
+          .filter((row) => String(row.title || "").trim())
+          .map((row) => ({
+            action_type: "delete_checklist_item" as const,
+            entity_type: "video_checklist_items",
+            entity_id: row.id,
+            details: { title: row.title },
+          })),
+      );
+      setActivityRefreshKey((k) => k + 1);
+      queueMicrotask(() => {
+        onSuccess?.();
+      });
+      void fetchVideo();
       toast({ title: "Checklist deleted" });
     } catch (error) {
       console.error("Error deleting checklist:", error);
+      setVideo((prev) =>
+        prev ? { ...prev, checklist_items: checklistSnapshot } : null,
+      );
       toast({ title: "Failed to delete checklist", variant: "destructive" });
     } finally {
       setIsDeletingChecklist(false);
@@ -735,12 +1193,14 @@ export function VideoDetailModal({
   };
 
   const financialSummary = video ? calculateFinancialSummary() : { income: 0, expenses: 0, net: 0 };
-  const currentStageItems = video?.checklist_items?.filter((i: any) => i.stage_name === video.status) || [];
+  const currentStageItems = sortChecklistItemsByOrder(
+    video?.checklist_items?.filter((i: any) => i.stage_name === video.status) || [],
+  );
   const currentStageTaskItems = currentStageItems.filter((i: any) => !i.is_header);
   const completedItems = currentStageTaskItems.filter((i) => i.is_completed).length;
   const totalItems = currentStageTaskItems.length;
 
-  const [activeRightTab, setActiveRightTab] = useState<"activity" | "chat">("activity");
+  const [activeRightTab, setActiveRightTab] = useState<"activity" | "comments">("activity");
   const [activityRefreshKey, setActivityRefreshKey] = useState(0);
 
   const hasChecklist = currentStageItems.length > 0;
@@ -889,6 +1349,7 @@ export function VideoDetailModal({
                       value={editingTitleValue}
                       onChange={(e) => setEditingTitleValue(e.target.value)}
                       onBlur={(e) => {
+                        if (isSavingTitle) return;
                         const related = e.relatedTarget as HTMLElement | null;
                         if (related?.dataset.titleCancel) {
                           setEditingTitleValue(video.title);
@@ -898,33 +1359,46 @@ export function VideoDetailModal({
                         handleTitleSave();
                       }}
                       onKeyDown={(e) => {
+                        if (isSavingTitle) return;
                         if (e.key === "Enter") {
                           e.preventDefault();
-                          (e.target as HTMLInputElement).blur();
+                          void handleTitleSave();
                         }
                         if (e.key === "Escape") {
                           setEditingTitleValue(video.title);
                           setIsEditingTitle(false);
                         }
                       }}
-                      className="w-[360px] max-w-full text-[20px] font-semibold text-gray-900 leading-tight bg-blue-50/60 border-2 border-blue-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none rounded-lg px-2.5 py-1 shadow-sm"
+                      disabled={isSavingTitle}
+                      aria-busy={isSavingTitle}
+                      className="w-[360px] max-w-full text-[20px] font-semibold text-gray-900 leading-tight bg-blue-50/60 border-2 border-blue-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none rounded-lg px-2.5 py-1 shadow-sm disabled:opacity-70 disabled:cursor-wait"
                       placeholder="Enter title..."
                     />
                     <button
+                      type="button"
                       onMouseDown={(e) => e.preventDefault()}
-                      onClick={handleTitleSave}
-                      className="p-1.5 rounded-lg text-green-600 hover:bg-green-50 transition-colors shrink-0"
+                      onClick={() => void handleTitleSave()}
+                      disabled={isSavingTitle}
+                      className="p-1.5 rounded-lg text-green-600 hover:bg-green-50 transition-colors shrink-0 disabled:opacity-50 disabled:pointer-events-none"
+                      aria-label={isSavingTitle ? "Saving title…" : "Save title"}
                     >
-                      <Check className="h-4 w-4" strokeWidth={2.5} />
+                      {isSavingTitle ? (
+                        <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2.5} />
+                      ) : (
+                        <Check className="h-4 w-4" strokeWidth={2.5} />
+                      )}
                     </button>
                     <button
+                      type="button"
                       data-title-cancel
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
+                        if (isSavingTitle) return;
                         setEditingTitleValue(video.title);
                         setIsEditingTitle(false);
                       }}
-                      className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors shrink-0"
+                      disabled={isSavingTitle}
+                      className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors shrink-0 disabled:opacity-40 disabled:pointer-events-none"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -1013,7 +1487,9 @@ export function VideoDetailModal({
                       dueDate={video.due_date}
                       currentStatus={video.status}
                       onUpdate={handleVideoUpdated}
+                      onAssigneesUpdated={handleAssigneesSynced}
                       onChecklistCreated={(item) => {
+                        fetchSeqRef.current += 1;
                         setVideo((prev) =>
                           prev
                             ? {
@@ -1021,6 +1497,10 @@ export function VideoDetailModal({
                               checklist_items: [...(prev.checklist_items || []), item],
                             }
                             : null
+                        );
+                        appendOptimisticChecklistActivity(
+                          String((item as { title?: string })?.title ?? ""),
+                          (item as { id?: string })?.id ?? null,
                         );
                         setActivityRefreshKey((k) => k + 1);
                       }}
@@ -1243,12 +1723,21 @@ export function VideoDetailModal({
                       boardName={boardName}
                       initialAttachments={video.attachments}
                       previewMode={previewMode}
-                      onChange={handleVideoUpdated}
+                      onChange={(detail) => {
+                        if (detail?.kind === "attachment_added" && detail.fileName) {
+                          appendOptimisticActivity({
+                            action_type: "add_attachment",
+                            entity_type: "video_attachments",
+                            details: { name: detail.fileName },
+                          });
+                        }
+                        handleVideoUpdated();
+                      }}
                     />
                   </div>
                 </div>
 
-                {/* Right Column - Activity/Chat + Attachment Preview */}
+                {/* Right Column - Activity / Comments + Attachment Preview */}
                 <div className="w-[340px] border-l border-gray-100 bg-gray-50/50 shrink-0 flex flex-col">
                   {/* Tab Header */}
                   <div className="px-5 pt-4 pb-3 border-b border-gray-100">
@@ -1264,8 +1753,8 @@ export function VideoDetailModal({
                         Activity
                       </button>
                       <button
-                        onClick={() => setActiveRightTab("chat")}
-                        className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-medium transition-all ${activeRightTab === "chat"
+                        onClick={() => setActiveRightTab("comments")}
+                        className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-medium transition-all ${activeRightTab === "comments"
                           ? "bg-white text-gray-900 shadow-sm"
                           : "text-gray-500 hover:text-gray-700"
                           }`}
@@ -1273,7 +1762,7 @@ export function VideoDetailModal({
                         <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                         </svg>
-                        Chat
+                        Comments
                       </button>
                     </div>
                   </div>
@@ -1289,6 +1778,7 @@ export function VideoDetailModal({
                       teamMembers={teamMembers}
                       initialComments={video.comments}
                       initialActivity={video.activity}
+                      optimisticActivityAppend={activityOptimisticAppend}
                     />
                   </div>
                 </div>

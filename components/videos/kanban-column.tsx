@@ -93,15 +93,27 @@ interface KanbanColumnProps {
 }
 
 // Ghost card placeholder - clean drop target indicator
-function GhostCard({ video }: { video: Video }) {
+function GhostCard({
+  video,
+  isEmptyColumnDrop,
+}: {
+  video: Video;
+  /** Match dashed "Add item" min height so empty columns do not jump when dragging over */
+  isEmptyColumnDrop?: boolean;
+}) {
   const hasImages = video.attachments?.some(a =>
     a.file_type === 'image' || /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(a.file_url)
   );
 
+  const minHeightClass = hasImages
+    ? "min-h-[180px]"
+    : isEmptyColumnDrop
+      ? "min-h-[100px]"
+      : "min-h-[72px]";
+
   return (
     <div
-      className={`rounded-xl border border-dashed border-blue-300/60 bg-blue-50/30 transition-all ${hasImages ? 'min-h-[180px]' : 'min-h-[72px]'
-        }`}
+      className={`w-full rounded-xl border border-dashed border-blue-300/60 bg-blue-50/30 transition-all ${minHeightClass}`}
     />
   );
 }
@@ -393,7 +405,7 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
 
           {/* Drop placeholder - ghost card showing where it will land */}
           {isOver && isDragging && !isDraggedFromThisColumn && activeVideo && (
-            <GhostCard video={activeVideo} />
+            <GhostCard video={activeVideo} isEmptyColumnDrop={videos.length === 0} />
           )}
 
           {videos.length === 0 && !isOver && (

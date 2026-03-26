@@ -322,7 +322,7 @@ export default function AnalyticsPage() {
 
   // Active metric and time period
   const [activeMetric, setActiveMetric] = useState<ChartMetric>("followers");
-  const [activeTimePeriod, setActiveTimePeriod] = useState<TimePeriod>("12m");
+  const [activeTimePeriod, setActiveTimePeriod] = useState<TimePeriod>("30d");
   const [selectedPlatformsForStats, setSelectedPlatformsForStats] = useState<SocialPlatform[]>([]);
 
   useEffect(() => {

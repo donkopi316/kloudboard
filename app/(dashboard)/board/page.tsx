@@ -238,6 +238,19 @@ function BoardPageContent() {
     },
     [projectId, boardId]
   );
+
+  useEffect(() => {
+    if (!detailModalOpen || !selectedVideoId || !projectId || !boardId || !kanbanData) return;
+    const v = [...kanbanData.videos, ...(kanbanData.archivedVideos || [])].find(
+      (x) => x.id === selectedVideoId,
+    );
+    if (!v) return;
+    setInitialVideoForModal((prev) => {
+      if (prev?.id === v.id && prev.title === v.title && prev.status === v.status) return prev;
+      return kanbanCardToInitialVideo(v, projectId, boardId);
+    });
+  }, [detailModalOpen, selectedVideoId, projectId, boardId, kanbanData]);
+
   const handleManageTemplates = () => router.push("/templates");
   const handleSuccess = () => {
     if (projectId) invalidateKanban(projectId, boardId ?? undefined);

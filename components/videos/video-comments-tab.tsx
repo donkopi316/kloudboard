@@ -30,18 +30,136 @@ interface VideoCommentsTabProps {
   projectId: string;
   videoId: string;
   onChange?: () => void;
-  mode?: "activity" | "chat";
+  mode?: "activity" | "comments";
   /** When this value changes, activity list is refetched (e.g. after move, add attachment, etc.) */
   activityRefreshKey?: number;
   teamMembers?: TeamMember[];
   /** Optional pre-fetched data from the details endpoint. */
   initialComments?: VideoComment[];
   initialActivity?: VideoActivityLog[];
+  /** When `key` changes, prepend `entry` or `entries` (e.g. checklist add before GET /activity completes). */
+  optimisticActivityAppend?:
+    | { key: number; entry: VideoActivityLog }
+    | { key: number; entries: VideoActivityLog[] }
+    | null;
 }
 
 type ActivityItem =
   | { type: "comment"; data: VideoComment; date: Date }
   | { type: "log"; data: VideoActivityLog; date: Date };
+
+const OPT_ACT_PREFIX = "opt-act-";
+/** @deprecated checklist-only prefix; still recognized for merge */
+const OPT_CLI_PREFIX = "opt-cli-";
+
+function isOptimisticActivityId(id: string | undefined): boolean {
+  return typeof id === "string" && (id.startsWith(OPT_ACT_PREFIX) || id.startsWith(OPT_CLI_PREFIX));
+}
+
+const OPTIMISTIC_SUPERSEDE_WINDOW_MS = 120_000;
+
+function serverHasMatchingActivity(server: VideoActivityLog[], opt: VideoActivityLog): boolean {
+  const uid = opt.user_id;
+  const t = new Date(opt.created_at).getTime();
+  const withinWindow = (s: VideoActivityLog) =>
+    Math.abs(new Date(s.created_at).getTime() - t) < OPTIMISTIC_SUPERSEDE_WINDOW_MS;
+
+  switch (opt.action_type) {
+    case "add_checklist_item": {
+      const title = opt.details?.title;
+      return server.some(
+        (s) =>
+          s.action_type === "add_checklist_item" &&
+          s.user_id === uid &&
+          s.details?.title === title &&
+          withinWindow(s),
+      );
+    }
+    case "delete_checklist_item": {
+      const title = opt.details?.title;
+      return server.some(
+        (s) =>
+          s.action_type === "delete_checklist_item" &&
+          s.user_id === uid &&
+          s.details?.title === title &&
+          withinWindow(s),
+      );
+    }
+    case "add_member": {
+      const assignedId = opt.details?.user_id;
+      return server.some(
+        (s) =>
+          s.action_type === "add_member" &&
+          s.user_id === uid &&
+          s.details?.user_id === assignedId &&
+          withinWindow(s),
+      );
+    }
+    case "remove_member": {
+      const removedId = opt.details?.user_id;
+      return server.some(
+        (s) =>
+          s.action_type === "remove_member" &&
+          s.user_id === uid &&
+          s.details?.user_id === removedId &&
+          withinWindow(s),
+      );
+    }
+    case "add_attachment": {
+      const name = opt.details?.name;
+      return server.some(
+        (s) =>
+          s.action_type === "add_attachment" &&
+          s.user_id === uid &&
+          s.details?.name === name &&
+          withinWindow(s),
+      );
+    }
+    case "add_label": {
+      const labelName = opt.details?.label_name;
+      const labelId = opt.details?.label_id;
+      return server.some((s) => {
+        if (s.action_type !== "add_label" || s.user_id !== uid || !withinWindow(s)) return false;
+        if (labelId && s.details?.label_id === labelId) return true;
+        return s.details?.label_name === labelName;
+      });
+    }
+    case "remove_label": {
+      const labelName = opt.details?.label_name;
+      const labelId = opt.details?.label_id;
+      return server.some((s) => {
+        if (s.action_type !== "remove_label" || s.user_id !== uid || !withinWindow(s)) return false;
+        if (labelId && s.details?.label_id === labelId) return true;
+        return s.details?.label_name === labelName;
+      });
+    }
+    default:
+      return server.some(
+        (s) => s.action_type === opt.action_type && s.user_id === uid && withinWindow(s),
+      );
+  }
+}
+
+/** After GET /activity, drop client-only rows once the server returns a matching entry. */
+function mergeServerActivityWithOptimistic(
+  server: VideoActivityLog[],
+  prev: VideoActivityLog[],
+): VideoActivityLog[] {
+  const optimistic = prev.filter((l) => isOptimisticActivityId(l.id));
+  const kept = optimistic.filter((o) => !serverHasMatchingActivity(server, o));
+  const byId = new Map<string, VideoActivityLog>();
+  for (const s of server) {
+    byId.set(s.id, s);
+  }
+  for (const k of kept) {
+    if (!byId.has(k.id)) {
+      byId.set(k.id, k);
+    }
+  }
+  return Array.from(byId.values()).sort(
+    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+  );
+}
 
 export function VideoCommentsTab({
   projectId,
@@ -52,14 +170,21 @@ export function VideoCommentsTab({
   teamMembers = [],
   initialComments,
   initialActivity,
+  optimisticActivityAppend,
 }: VideoCommentsTabProps) {
   const [comments, setComments] = useState<VideoComment[]>(initialComments ?? []);
   const [logs, setLogs] = useState<VideoActivityLog[]>(initialActivity ?? []);
+  const appliedOptimisticKeysRef = useRef<Set<number>>(new Set());
   const [newComment, setNewComment] = useState("");
   const [editingComment, setEditingComment] = useState<VideoComment | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
+
+  /** After first non-empty activity payload or any successful fetch, refetch without skeleton. */
+  const activitySilentEligibleRef = useRef(false);
+  const logsRef = useRef(logs);
+  logsRef.current = logs;
 
   // Keep local tab state in sync when switching cards.
   useEffect(() => {
@@ -67,8 +192,25 @@ export function VideoCommentsTab({
   }, [videoId, initialComments]);
 
   useEffect(() => {
-    setLogs(initialActivity ?? []);
-  }, [videoId, initialActivity]);
+    appliedOptimisticKeysRef.current.clear();
+    const initial = initialActivity ?? [];
+    setLogs(initial);
+    activitySilentEligibleRef.current = (initial?.length ?? 0) > 0;
+  }, [videoId]);
+
+  useEffect(() => {
+    if (!optimisticActivityAppend) return;
+    const { key } = optimisticActivityAppend;
+    if (appliedOptimisticKeysRef.current.has(key)) return;
+    appliedOptimisticKeysRef.current.add(key);
+    activitySilentEligibleRef.current = true;
+    const entries =
+      "entries" in optimisticActivityAppend
+        ? optimisticActivityAppend.entries
+        : [optimisticActivityAppend.entry];
+    if (!entries.length) return;
+    setLogs((prev) => [...entries, ...prev]);
+  }, [optimisticActivityAppend]);
 
   const fetchComments = useCallback(async () => {
     try {
@@ -89,7 +231,9 @@ export function VideoCommentsTab({
       );
       if (response.ok) {
         const data = await response.json();
-        setLogs(Array.isArray(data?.activity) ? data.activity : []);
+        const server = Array.isArray(data?.activity) ? data.activity : [];
+        setLogs((prev) => mergeServerActivityWithOptimistic(server, prev));
+        activitySilentEligibleRef.current = true;
       }
     } catch (error) {
       console.error("Error fetching activity logs:", error);
@@ -101,8 +245,8 @@ export function VideoCommentsTab({
     const commentsMissing = initialComments === undefined;
     const activityMissing = initialActivity === undefined;
 
-    // Lazy rule: only fetch comments when the tab is "chat".
-    const shouldFetchComments = mode === "chat" && (commentsMissing || refreshRequested);
+    // Lazy rule: only fetch comments when the Comments tab is active.
+    const shouldFetchComments = mode === "comments" && (commentsMissing || refreshRequested);
     // Activity logs can be refreshed whenever `activityRefreshKey` changes.
     const shouldFetchLogs = activityMissing || refreshRequested;
     const deferInitialActivityFetch =
@@ -123,21 +267,31 @@ export function VideoCommentsTab({
       void (async () => {
         if (mode === "activity") {
           if (shouldFetchLogs && !cancelled) {
-            setLoading(true);
+            const silent =
+              activitySilentEligibleRef.current || logsRef.current.length > 0;
+            if (!silent) setLoading(true);
             await fetchLogs();
-            if (!cancelled) setLoading(false);
+            if (!cancelled && !silent) setLoading(false);
           }
           return;
         }
 
-        // mode === "chat"
+        // mode === "comments"
         if (shouldFetchComments && !cancelled) {
           setLoading(true);
           await fetchComments();
           if (!cancelled) setLoading(false);
         }
         if (shouldFetchLogs && !cancelled) {
-          fetchLogs();
+          const silent =
+            activitySilentEligibleRef.current || logsRef.current.length > 0;
+          if (!silent) {
+            setLoading(true);
+            await fetchLogs();
+            if (!cancelled) setLoading(false);
+          } else {
+            void fetchLogs();
+          }
         }
       })();
     };
@@ -475,7 +629,7 @@ export function VideoCommentsTab({
     );
   }
 
-  // Chat mode - show comments with input
+  // Comments tab — thread + composer
   return (
     <div className="flex flex-col h-full">
       {/* Comment input at top */}

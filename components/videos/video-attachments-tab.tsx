@@ -35,7 +35,7 @@ interface VideoAttachmentsTabProps {
   boardName?: string;
   initialAttachments?: VideoAttachment[];
   previewMode?: boolean;
-  onChange?: () => void;
+  onChange?: (detail?: { kind: "attachment_added"; fileName: string }) => void;
 }
 
 function getFileExtension(url: string): string {
@@ -468,11 +468,23 @@ export function VideoAttachmentsTab({
   useEffect(() => {
     if (previewMode || typeof window === "undefined") return;
     const handler = (event: Event) => {
-      const custom = event as CustomEvent<{ projectId?: string; videoId?: string }>;
+      const custom = event as CustomEvent<{
+        projectId?: string;
+        videoId?: string;
+        fileName?: string;
+      }>;
       const d = custom.detail;
       if (d?.projectId === projectId && d?.videoId === videoId) {
         void fetchAttachments({ silent: true });
-        onChange?.();
+        const fileName =
+          typeof d.fileName === "string" && d.fileName.trim()
+            ? d.fileName.trim()
+            : "";
+        onChange?.(
+          fileName
+            ? { kind: "attachment_added" as const, fileName }
+            : undefined,
+        );
       }
     };
     window.addEventListener("fileUploadCompleted", handler as EventListener);
