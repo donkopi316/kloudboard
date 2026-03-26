@@ -16,7 +16,7 @@ export interface SocialConnectionsData {
   allHistoricalStats: SocialChannelStats[];
 }
 
-async function fetchSocialConnections(): Promise<SocialConnectionsData> {
+async function fetchSocialConnections(projectId?: string): Promise<SocialConnectionsData> {
   const supabase = createClient();
   const {
     data: { session },
@@ -24,7 +24,11 @@ async function fetchSocialConnections(): Promise<SocialConnectionsData> {
   if (!session) {
     return { connections: [], stats: {}, allHistoricalStats: [] };
   }
-  const response = await apiFetch("/api/social/connections", {
+  const qs =
+    typeof projectId === "string" && projectId.trim()
+      ? `?projectId=${encodeURIComponent(projectId.trim())}`
+      : "";
+  const response = await apiFetch(`/api/social/connections${qs}`, {
     headers: { Authorization: `Bearer ${session.access_token}` },
   });
   if (!response.ok) {
@@ -86,10 +90,15 @@ async function fetchSocialConnections(): Promise<SocialConnectionsData> {
   return { connections, stats: latestStats, allHistoricalStats };
 }
 
-export function useSocialConnections(options?: { enabled?: boolean }) {
+export function useSocialConnections(options?: {
+  enabled?: boolean;
+  /** Scope list to current project + legacy null-project rows; backend dedupes one row per platform. */
+  projectId?: string;
+}) {
+  const projectId = options?.projectId?.trim() ?? "";
   return useQuery({
-    queryKey: [SOCIAL_CONNECTIONS_QUERY_KEY],
-    queryFn: fetchSocialConnections,
+    queryKey: [SOCIAL_CONNECTIONS_QUERY_KEY, projectId],
+    queryFn: () => fetchSocialConnections(projectId || undefined),
     enabled: options?.enabled !== false,
     staleTime: 60 * 1000,
   });

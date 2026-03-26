@@ -109,7 +109,10 @@ export default function DashboardPage() {
   const kanbanLoading = kanbanQuery.isLoading;
   const invalidateKanban = useInvalidateKanban();
 
-  const connectionsQuery = useSocialConnections({ enabled: canSeeAnalytics });
+  const connectionsQuery = useSocialConnections({
+    enabled: canSeeAnalytics,
+    projectId: currentProjectId,
+  });
   const connections = connectionsQuery.data?.connections ?? [];
   const stats = connectionsQuery.data?.stats ?? {};
   const allHistoricalStats = connectionsQuery.data?.allHistoricalStats ?? [];
@@ -158,7 +161,10 @@ export default function DashboardPage() {
           : (isOwner || can("dashboard_view_analytics"));
 
 
-  const handleConnect = async (platform: SocialPlatform) => {
+  const handleConnect = async (
+    platform: SocialPlatform,
+    options?: { reconnect?: boolean },
+  ) => {
     try {
       const {
         data: { session },
@@ -181,6 +187,16 @@ export default function DashboardPage() {
       const data = await response.json().catch(() => ({}));
 
       if (response.ok && data?.authUrl) {
+        try {
+          if (typeof sessionStorage !== "undefined") {
+            sessionStorage.setItem(
+              "kloud-oauth-reconnect",
+              options?.reconnect ? "1" : "0",
+            );
+          }
+        } catch {
+          /* ignore */
+        }
         // X (Twitter) OAuth often shows a blank page in a popup (single_sign_on); use same-window redirect so the flow completes.
         if (platform === "twitter") {
           window.location.href = data.authUrl as string;
@@ -197,6 +213,13 @@ export default function DashboardPage() {
           `width=${width},height=${height},left=${left},top=${top},scrollbars=yes`
         );
         if (!popup) {
+          try {
+            if (typeof sessionStorage !== "undefined") {
+              sessionStorage.removeItem("kloud-oauth-reconnect");
+            }
+          } catch {
+            /* ignore */
+          }
           toast({
             title: "Popup blocked",
             description: "Please allow popups for this site and try again.",
@@ -208,6 +231,15 @@ export default function DashboardPage() {
           if (event.origin !== window.location.origin) return;
           if (event.data?.type === "oauth-result") {
             window.removeEventListener("message", handleMessage);
+            let reconnect = false;
+            try {
+              if (typeof sessionStorage !== "undefined") {
+                reconnect = sessionStorage.getItem("kloud-oauth-reconnect") === "1";
+                sessionStorage.removeItem("kloud-oauth-reconnect");
+              }
+            } catch {
+              /* ignore */
+            }
             if (event.data.error) {
               toast({
                 title: "Connection failed",
@@ -216,8 +248,10 @@ export default function DashboardPage() {
               });
             } else if (event.data.platform) {
               toast({
-                title: "Account connected!",
-                description: `Your ${event.data.platform} account has been connected.`,
+                title: reconnect ? "Account reconnected!" : "Account connected!",
+                description: reconnect
+                  ? `Your ${event.data.platform} account has been reconnected successfully.`
+                  : `Your ${event.data.platform} account has been connected.`,
               });
               refetchConnections();
             }
@@ -228,6 +262,13 @@ export default function DashboardPage() {
           if (popup.closed) {
             clearInterval(poll);
             window.removeEventListener("message", handleMessage);
+            try {
+              if (typeof sessionStorage !== "undefined") {
+                sessionStorage.removeItem("kloud-oauth-reconnect");
+              }
+            } catch {
+              /* ignore */
+            }
             refetchConnections();
           }
         }, 300);
@@ -348,9 +389,20 @@ export default function DashboardPage() {
   useEffect(() => {
     const youtubeConnected = searchParams.get("youtube_connected");
     if (youtubeConnected === "true") {
+      let reconnect = false;
+      try {
+        if (typeof sessionStorage !== "undefined") {
+          reconnect = sessionStorage.getItem("kloud-oauth-reconnect") === "1";
+          sessionStorage.removeItem("kloud-oauth-reconnect");
+        }
+      } catch {
+        /* ignore */
+      }
       toast({
-        title: "YouTube connected!",
-        description: "Your YouTube channel has been successfully connected.",
+        title: reconnect ? "YouTube reconnected!" : "YouTube connected!",
+        description: reconnect
+          ? "Your YouTube account has been reconnected successfully."
+          : "Your YouTube channel has been successfully connected.",
       });
       refetchConnections().then(() => {
         fetchStatsForPlatform("youtube");
@@ -374,9 +426,20 @@ export default function DashboardPage() {
   useEffect(() => {
     const twitterConnected = searchParams.get("twitter_connected");
     if (twitterConnected === "true") {
+      let reconnect = false;
+      try {
+        if (typeof sessionStorage !== "undefined") {
+          reconnect = sessionStorage.getItem("kloud-oauth-reconnect") === "1";
+          sessionStorage.removeItem("kloud-oauth-reconnect");
+        }
+      } catch {
+        /* ignore */
+      }
       toast({
-        title: "X (Twitter) connected!",
-        description: "Your X (Twitter) account has been successfully connected.",
+        title: reconnect ? "X (Twitter) reconnected!" : "X (Twitter) connected!",
+        description: reconnect
+          ? "Your X (Twitter) account has been reconnected successfully."
+          : "Your X (Twitter) account has been successfully connected.",
       });
       refetchConnections().then(() => {
         fetchStatsForPlatform("twitter");
@@ -385,10 +448,30 @@ export default function DashboardPage() {
       return;
     }
     if (twitterConnected === "false" && searchParams.get("error")) {
-      const err = searchParams.get("error") || "";
+      const errCode = searchParams.get("error") || "";
+      const rawDesc = searchParams.get("error_description");
+      let description = rawDesc?.trim() ?? "";
+      if (!description) {
+        if (errCode === "token_exchange_failed") {
+          description =
+            "X could not complete sign-in (often redirect_uri mismatch: add your exact backend callback URL in the X Developer Portal, e.g. …/api/social/twitter/callback).";
+        } else if (errCode === "invalid_state") {
+          description =
+            "Sign-in expired or was interrupted. Close any extra windows and tap Reconnect or Connect again.";
+        } else if (errCode === "not_configured") {
+          description =
+            "X connection is not configured on the server (missing TWITTER_CLIENT_ID / TWITTER_CLIENT_SECRET).";
+        } else {
+          description =
+            "Something went wrong connecting your X account. Please try Reconnect or contact support.";
+        }
+      }
+      if (description.length > 320) {
+        description = `${description.slice(0, 317)}…`;
+      }
       toast({
         title: "X (Twitter) connection failed",
-        description: "Something went wrong connecting your X account. Please try again or contact support.",
+        description,
         variant: "destructive",
       });
       router.replace("/dashboard", { scroll: false });
@@ -422,9 +505,20 @@ export default function DashboardPage() {
       setInitialFetchDone(true);
 
       const displayName = PLATFORM_CONFIGS[connectedPlatform]?.name ?? connectedPlatform;
+      let reconnect = false;
+      try {
+        if (typeof sessionStorage !== "undefined") {
+          reconnect = sessionStorage.getItem("kloud-oauth-reconnect") === "1";
+          sessionStorage.removeItem("kloud-oauth-reconnect");
+        }
+      } catch {
+        /* ignore */
+      }
       toast({
-        title: "Account connected!",
-        description: `Your ${displayName} account has been connected. Fetching stats...`,
+        title: reconnect ? "Account reconnected!" : "Account connected!",
+        description: reconnect
+          ? `Your ${displayName} account has been reconnected successfully. Fetching stats...`
+          : `Your ${displayName} account has been connected. Fetching stats...`,
       });
 
       setRefreshingPlatform(connectedPlatform);
@@ -700,11 +794,13 @@ export default function DashboardPage() {
     }
   }, [currentProjectId]);
 
-  // Prepare chart data - add platform info to stats; use fetched_at when period_start is null (backend only sets fetched_at)
+  // Chart series: only rows with a real period (daily/weekly buckets). Cumulative snapshot
+  // rows (e.g. YouTube period_start null) must not use fetched_at or they inject a fake day.
   const chartStats = allHistoricalStats
     .map((stat) => {
       const connection = connections.find((c) => c.id === stat.connection_id);
       if (!connection) return null;
+      if (!stat.period_start) return null;
       return {
         connection_id: stat.connection_id,
         platform: connection.platform as SocialPlatform,
@@ -714,12 +810,7 @@ export default function DashboardPage() {
         total_watch_hours: stat.total_watch_hours,
         estimated_revenue: stat.estimated_revenue,
         ad_revenue: stat.ad_revenue,
-        // Normalize to date-only so multiple scrapes per day collapse to one bucket
-        period_start: stat.period_start
-          ? stat.period_start
-          : stat.fetched_at
-            ? stat.fetched_at.slice(0, 10)
-            : undefined,
+        period_start: stat.period_start,
       };
     })
     .filter((s): s is NonNullable<typeof s> => s != null);
