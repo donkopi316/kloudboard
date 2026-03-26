@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 
 import { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,6 +32,7 @@ export default function AccountPage() {
   const [originalName, setOriginalName] = useState("");
   const [saving, setSaving] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [originalAvatarUrl, setOriginalAvatarUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [showRemoveAvatarDialog, setShowRemoveAvatarDialog] = useState(false);
   const [showDiscardDialog, setShowDiscardDialog] = useState(false);
@@ -40,9 +42,15 @@ export default function AccountPage() {
   const supabase = createClient();
   const { user: authUser, loading: authLoading } = useAuth();
   const hasUnsavedChangesRef = useRef(false);
+  const avatarSyncedFromServerRef = useRef(false);
+  const queryClient = useQueryClient();
   const { data: profileRow, isLoading: profileLoading } = useAccountProfile();
 
-  const hasUnsavedChanges = fullName !== originalName;
+  const normalizeAvatarUrl = (u: string | null | undefined) => u ?? null;
+  const nameDirty = fullName !== originalName;
+  const avatarDirty =
+    normalizeAvatarUrl(avatarUrl) !== normalizeAvatarUrl(originalAvatarUrl);
+  const hasUnsavedChanges = nameDirty || avatarDirty;
   hasUnsavedChangesRef.current = hasUnsavedChanges;
 
   // Browser tab close / refresh protection
@@ -96,10 +104,17 @@ export default function AccountPage() {
   }, [authUser, authLoading, router]);
 
   useEffect(() => {
-    if (profileRow) {
-      setAvatarUrl(profileRow.avatar_url || null);
-    }
-  }, [profileRow]);
+    avatarSyncedFromServerRef.current = false;
+  }, [authUser?.id]);
+
+  useEffect(() => {
+    if (!authUser?.id || !profileRow) return;
+    if (avatarSyncedFromServerRef.current) return;
+    const u = profileRow.avatar_url ?? null;
+    setAvatarUrl(u);
+    setOriginalAvatarUrl(u);
+    avatarSyncedFromServerRef.current = true;
+  }, [authUser?.id, profileRow]);
 
   const ALLOWED_AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
   const MAX_AVATAR_SIZE = 5 * 1024 * 1024; // 5MB
@@ -157,7 +172,12 @@ export default function AccountPage() {
       }
 
       const data = await response.json();
-      setAvatarUrl(data.avatar_url || data.url);
+      const newUrl = data.avatar_url || data.url;
+      setAvatarUrl(newUrl);
+      setOriginalAvatarUrl(newUrl ?? null);
+      if (authUser?.id) {
+        await queryClient.invalidateQueries({ queryKey: ["accountProfile", authUser.id] });
+      }
 
       toast({
         title: "Success",
@@ -174,101 +194,119 @@ export default function AccountPage() {
     }
   };
 
-  const handleRemoveAvatar = async () => {
-    setUploading(true);
-    try {
-      const response = await fetch("/api/upload-avatar", {
-        method: "DELETE",
-        credentials: "include",
-      });
-
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({}));
-        throw new Error(err.error || err.message || "Failed to remove avatar");
-      }
-
-      setAvatarUrl(null);
-      toast({
-        title: "Success",
-        description: "Profile picture removed",
-      });
-    } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to remove avatar",
-        variant: "destructive",
-      });
-    } finally {
-      setUploading(false);
-    }
+  const confirmRemoveAvatar = () => {
+    setShowRemoveAvatarDialog(false);
+    setAvatarUrl(null);
   };
 
-  const handleSaveName = async () => {
-    const trimmed = fullName.trim();
-    if (trimmed.length > 100) {
-      toast({
-        title: "Invalid Full Name",
-        description: "Name must be 100 characters or fewer.",
-        variant: "destructive",
-      });
-      return;
+  const handleSaveProfile = async () => {
+    const nameChanged = fullName !== originalName;
+    const normAvatar = normalizeAvatarUrl(avatarUrl);
+    const normOriginalAvatar = normalizeAvatarUrl(originalAvatarUrl);
+    const avatarRemovalPending =
+      normAvatar === null && normOriginalAvatar !== null;
+
+    if (!nameChanged && !avatarDirty) return;
+
+    if (nameChanged) {
+      const trimmed = fullName.trim();
+      if (trimmed.length > 100) {
+        toast({
+          title: "Invalid Full Name",
+          description: "Name must be 100 characters or fewer.",
+          variant: "destructive",
+        });
+        return;
+      }
+      if (/\d/.test(trimmed)) {
+        toast({
+          title: "Invalid Full Name",
+          description: "The Full Name field must not contain numbers. Please remove any numbers and try again.",
+          variant: "destructive",
+        });
+        return;
+      }
+      const parts = trimmed.split(/\s+/).filter(Boolean);
+      if (parts.length < 2) {
+        toast({
+          title: "Invalid Full Name",
+          description: "Please enter your name in the format 'firstname lastname' (first name, space, then last name).",
+          variant: "destructive",
+        });
+        return;
+      }
     }
-    if (/\d/.test(trimmed)) {
-      toast({
-        title: "Invalid Full Name",
-        description: "The Full Name field must not contain numbers. Please remove any numbers and try again.",
-        variant: "destructive",
-      });
-      return;
-    }
-    const parts = trimmed.split(/\s+/).filter(Boolean);
-    if (parts.length < 2) {
-      toast({
-        title: "Invalid Full Name",
-        description: "Please enter your name in the format 'firstname lastname' (first name, space, then last name).",
-        variant: "destructive",
-      });
-      return;
-    }
+
     setSaving(true);
     try {
-      const { error } = await supabase.auth.updateUser({
-        data: { full_name: fullName },
-      });
-
-      if (error) throw error;
-
-      // Sync full name to payout_lines.freelancer_name for all lines where user is the freelancer
-      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-      if (!sessionError && session?.access_token) {
-        const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL || "";
-        let normalizedBackendUrl = (backendUrl || "").replace(/\/$/, "");
-        if (normalizedBackendUrl.endsWith("/api")) {
-          normalizedBackendUrl = normalizedBackendUrl.replace(/\/api$/, "");
-        }
-        const profileRes = await fetch(`${normalizedBackendUrl}/api/auth/update-profile`, {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${session.access_token}`,
-          },
-          body: JSON.stringify({ full_name: fullName }),
+      if (nameChanged) {
+        const { error } = await supabase.auth.updateUser({
+          data: { full_name: fullName },
         });
-        if (!profileRes.ok) {
-          const errText = await profileRes.text().catch(() => "Sync failed");
-          throw new Error(errText || "Failed to sync name to payouts");
+
+        if (error) throw error;
+
+        const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+        if (!sessionError && session?.access_token) {
+          const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_BASE_URL || "";
+          let normalizedBackendUrl = (backendUrl || "").replace(/\/$/, "");
+          if (normalizedBackendUrl.endsWith("/api")) {
+            normalizedBackendUrl = normalizedBackendUrl.replace(/\/api$/, "");
+          }
+          const profileRes = await fetch(`${normalizedBackendUrl}/api/auth/update-profile`, {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${session.access_token}`,
+            },
+            body: JSON.stringify({ full_name: fullName }),
+          });
+          if (!profileRes.ok) {
+            const errText = await profileRes.text().catch(() => "Sync failed");
+            throw new Error(errText || "Failed to sync name to payouts");
+          }
+        }
+
+        setOriginalName(fullName);
+      }
+
+      if (avatarRemovalPending) {
+        const response = await fetch("/api/upload-avatar", {
+          method: "DELETE",
+          credentials: "include",
+        });
+
+        if (!response.ok) {
+          const err = await response.json().catch(() => ({}));
+          throw new Error(err.error || err.message || "Failed to remove avatar");
+        }
+
+        setOriginalAvatarUrl(null);
+        if (authUser?.id) {
+          await queryClient.invalidateQueries({ queryKey: ["accountProfile", authUser.id] });
         }
       }
 
-      setOriginalName(fullName);
-      toast({
-        title: "Success",
-        description: "Your name has been updated",
-      });
+      if (nameChanged && avatarRemovalPending) {
+        toast({
+          title: "Success",
+          description: "Your profile has been updated",
+        });
+      } else if (nameChanged) {
+        toast({
+          title: "Success",
+          description: "Your name has been updated",
+        });
+      } else {
+        toast({
+          title: "Success",
+          description: "Profile picture removed",
+        });
+      }
     } catch (error: any) {
       toast({
         title: "Error",
-        description: error.message || "Failed to update name",
+        description: error.message || "Failed to save changes",
         variant: "destructive",
       });
     } finally {
@@ -406,22 +444,22 @@ export default function AccountPage() {
           </div>
           <div className="flex items-center gap-2">
             {hasUnsavedChanges && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowDiscardDialog(true)}
-                disabled={saving}
-              >
-                Discard
-              </Button>
-            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowDiscardDialog(true)}
+              disabled={saving || uploading}
+            >
+              Discard
+            </Button>
+          )}
             <Button
               type="button"
               variant="dark"
               size="sm"
-              onClick={handleSaveName}
-              disabled={saving || !hasUnsavedChanges}
+              onClick={handleSaveProfile}
+              disabled={saving || uploading || !hasUnsavedChanges}
             >
               {saving ? (
                 <>
@@ -463,6 +501,7 @@ export default function AccountPage() {
               className="bg-red-600 text-white hover:bg-red-700"
               onClick={() => {
                 setFullName(originalName);
+                setAvatarUrl(originalAvatarUrl);
                 setShowDiscardDialog(false);
                 if (pendingNavigation) {
                   const nav = pendingNavigation;
@@ -482,26 +521,20 @@ export default function AccountPage() {
           <DialogHeader>
             <DialogTitle>Remove Profile Photo</DialogTitle>
             <DialogDescription>
-              Are you sure you want to remove your profile photo?
+              Your photo will be removed after you click Save changes below.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button
               variant="outline"
               onClick={() => setShowRemoveAvatarDialog(false)}
-              disabled={uploading}
             >
               Cancel
             </Button>
             <Button
-              onClick={() => {
-                setShowRemoveAvatarDialog(false);
-                handleRemoveAvatar();
-              }}
-              disabled={uploading}
+              onClick={confirmRemoveAvatar}
               className="bg-red-600 text-white hover:bg-red-700"
             >
-              {uploading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Remove Photo
             </Button>
           </DialogFooter>

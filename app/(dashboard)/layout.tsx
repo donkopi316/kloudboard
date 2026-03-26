@@ -82,6 +82,15 @@ const PresenceContext = createContext<PresenceContextType>({
 
 export const usePresenceContext = () => useContext(PresenceContext);
 
+function readSavedProjectIdFromStorage(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return localStorage.getItem("selectedProjectId") ?? "";
+  } catch {
+    return "";
+  }
+}
+
 function PermissionsGate({
   projectId,
   children,
@@ -121,7 +130,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
       document.removeEventListener("keydown", unlock);
     };
   }, []);
-  const [currentProjectId, setCurrentProjectId] = useState<string>("");
+  const [currentProjectId, setCurrentProjectId] = useState<string>(readSavedProjectIdFromStorage);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [isFirstProject, setIsFirstProject] = useState(true);
   const router = useRouter();
@@ -143,7 +152,17 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     user_id: p.user_id,
     logo_url: p.logo_url ?? null,
   }));
-  const loading = authLoading || (!!user && projectsLoading && projects.length === 0);
+  const hasProjects = projects.length > 0;
+  const projectIdResolved =
+    !hasProjects ||
+    Boolean(
+      currentProjectId &&
+        projects.some((p: { id: string }) => p.id === currentProjectId),
+    );
+  const loading =
+    authLoading ||
+    (!!user && projectsLoading && projects.length === 0) ||
+    (!!user && !projectsLoading && hasProjects && !projectIdResolved);
 
   // Derive currentProjectId and onboarding state from projects data.
   // Must re-run when the project list updates (e.g. after accepting an invite); a one-shot ref

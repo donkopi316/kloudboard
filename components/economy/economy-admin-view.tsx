@@ -159,6 +159,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
   const [confirming, setConfirming] = useState(false);
   const [denyTarget, setDenyTarget] = useState<{ id: string; name: string; amount: number } | null>(null);
   const [denyReason, setDenyReason] = useState("");
+  const [denyingPayout, setDenyingPayout] = useState(false);
   const [selectedPayoutIds, setSelectedPayoutIds] = useState<Set<string>>(new Set());
   const [pendingPayouts, setPendingPayouts] = useState<PayoutEntry[]>([]);
   const [payMethodTarget, setPayMethodTarget] = useState<{ id: string; name: string; amount: number } | null>(null);
@@ -741,11 +742,17 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
   };
 
   const confirmDeny = async () => {
-    if (!denyTarget || !denyReason.trim()) return;
+    if (!denyTarget) return;
+    setDenyingPayout(true);
+    const deniedId = denyTarget.id;
+    const deniedName = denyTarget.name;
     try {
-      const { data: sessionResult } = await supabase.auth.getSession();
-      const token = sessionResult.session?.access_token;
-      if (!token) {
+      const res = await apiFetch(`/api/projects/${projectId}/economy/payout-lines/deny`, {
+        method: "POST",
+        credentials: "include",
+        body: JSON.stringify({ payout_line_ids: [deniedId] }),
+      });
+      if (res.status === 401) {
         toast({
           title: "Unable to deny payout",
           description: "You must be signed in to deny payouts.",
@@ -753,19 +760,6 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
         });
         return;
       }
-      const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
-      const res = await fetch(
-        `${baseUrl}/projects/${projectId}/economy/payout-lines/deny`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          credentials: "include",
-          body: JSON.stringify({ payout_line_ids: [denyTarget.id] }),
-        },
-      );
       if (!res.ok) {
         let description = "Failed to deny payout.";
         try {
@@ -783,11 +777,18 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
       }
       toast({
         title: "Denied",
-        description: `${denyTarget.name}'s payout denied`,
+        description: `${deniedName}'s payout denied`,
       });
       setDenyTarget(null);
       setDenyReason("");
-      await loadPendingPayouts();
+      setPendingPayouts((prev) => prev.filter((p) => p.id !== deniedId));
+      setSelectedPayoutIds((prev) => {
+        const next = new Set(prev);
+        next.delete(deniedId);
+        return next;
+      });
+      setSelectedPayout((current) => (current?.id === deniedId ? null : current));
+      void loadPendingPayouts();
     } catch (err) {
       console.error("Error denying payout:", err);
       toast({
@@ -795,6 +796,8 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
         description: "An unexpected error occurred while denying the payout.",
         variant: "destructive",
       });
+    } finally {
+      setDenyingPayout(false);
     }
   };
 
@@ -1953,10 +1956,10 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
       </AlertDialog>
 
       {/* Deny Dialog with Reason */}
-      <Dialog open={!!denyTarget} onOpenChange={(open) => { if (!open) { setDenyTarget(null); setDenyReason(""); } }}>
+      <Dialog open={!!denyTarget} onOpenChange={(open) => { if (!open) { setDenyTarget(null); setDenyReason(""); setDenyingPayout(false); } }}>
         <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
           <DialogTitle className="sr-only">Deny Payout</DialogTitle>
-          <DialogDescription className="sr-only">Deny a payout and provide a reason.</DialogDescription>
+          <DialogDescription className="sr-only">Deny a payout; reason is optional.</DialogDescription>
 
           {/* Header */}
           <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
@@ -1976,16 +1979,17 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
 
             <div>
               <label htmlFor="economy-deny-reason" className="text-xs font-medium text-gray-500 mb-1.5 block">
-                Reason
+                Reason (optional)
               </label>
               <textarea
                 id="economy-deny-reason"
                 value={denyReason}
                 onChange={(e) => setDenyReason(e.target.value)}
-                placeholder="Let them know why this was denied..."
+                placeholder="Add context for the freelancer if you want..."
                 rows={3}
                 autoFocus
-                className="w-full rounded-lg border border-[#E4E7EB] bg-white px-3.5 py-2.5 text-sm shadow-sm placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary resize-none"
+                disabled={denyingPayout}
+                className="w-full rounded-lg border border-[#E4E7EB] bg-white px-3.5 py-2.5 text-sm shadow-sm placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary resize-none disabled:opacity-60 disabled:cursor-not-allowed"
               />
             </div>
           </div>
@@ -1996,7 +2000,8 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => { setDenyTarget(null); setDenyReason(""); }}
+              disabled={denyingPayout}
+              onClick={() => { setDenyTarget(null); setDenyReason(""); setDenyingPayout(false); }}
             >
               Cancel
             </Button>
@@ -2005,8 +2010,11 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
               size="sm"
               className="bg-red-600 hover:bg-red-700 text-white"
               onClick={confirmDeny}
-              disabled={!denyReason.trim()}
+              disabled={denyingPayout}
             >
+              {denyingPayout && (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+              )}
               Deny Payout
             </Button>
           </div>
