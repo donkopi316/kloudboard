@@ -251,17 +251,31 @@ function AddFundsFormBody(props: AddFundsModalProps) {
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-gray-900">Bank transfer</p>
                     <p className="text-xs text-gray-500 mt-0.5">
-                      Bank transfer uses your app&apos;s bank account once it&apos;s linked. Use the button below to link an account before sending deposits.
+                      Bank transfer uses your app&apos;s bank account once it&apos;s linked.
+                      {onOpenLinkAppAch
+                        ? " Use the link or button below to connect before sending deposits."
+                        : ""}
                     </p>
-                    <p
-                      className={`mt-2 text-xs font-semibold ${appBankConnected ? "text-emerald-600" : "text-amber-700"
-                        }`}
-                    >
-                      {appBankConnected ? "Connected successfully" : "Link your bank account."}
-                    </p>
+                    {appBankConnected ? (
+                      <p className="mt-2 text-xs font-semibold text-emerald-600">
+                        Connected successfully
+                      </p>
+                    ) : onOpenLinkAppAch ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenLinkAppAch()}
+                        className="mt-2 text-xs font-semibold text-amber-700 hover:text-amber-900 underline underline-offset-2 text-left cursor-pointer"
+                      >
+                        Link your bank account
+                      </button>
+                    ) : (
+                      <p className="mt-2 text-xs text-amber-700">
+                        Link a bank account from the main wallet page to use bank transfer here.
+                      </p>
+                    )}
                   </div>
                 </div>
-                {onOpenLinkAppAch && (
+                {onOpenLinkAppAch && !appBankConnected && (
                   <Button
                     type="button"
                     variant="outline"
@@ -270,7 +284,7 @@ function AddFundsFormBody(props: AddFundsModalProps) {
                     onClick={() => onOpenLinkAppAch()}
                   >
                     <Landmark className="h-3.5 w-3.5 mr-1.5" />
-                    Link app bank account
+                    Link your bank account
                   </Button>
                 )}
               </div>
@@ -432,7 +446,9 @@ function AddFundsFormBody(props: AddFundsModalProps) {
           )}
           {method === "bank_transfer" && !appBankConnected && (
             <p className="text-xs text-amber-700">
-              Link your bank account above to add funds via bank transfer.
+              {onOpenLinkAppAch
+                ? "Link your bank account above to add funds via bank transfer."
+                : "Open the wallet under Dashboard to link a bank account for transfers."}
             </p>
           )}
           {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

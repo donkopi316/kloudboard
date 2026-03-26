@@ -144,7 +144,10 @@ export default function AnalyticsPage() {
     return () => window.removeEventListener("projectChange", handleProjectChange);
   }, [loadConnections]);
 
-  const handleConnect = async (platform: SocialPlatform) => {
+  const handleConnect = async (
+    platform: SocialPlatform,
+    options?: { reconnect?: boolean },
+  ) => {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) {
@@ -160,6 +163,16 @@ export default function AnalyticsPage() {
       const data = await response.json().catch(() => ({}));
 
       if (response.ok && data?.authUrl) {
+        try {
+          if (typeof sessionStorage !== "undefined") {
+            sessionStorage.setItem(
+              "kloud-oauth-reconnect",
+              options?.reconnect ? "1" : "0",
+            );
+          }
+        } catch {
+          /* ignore */
+        }
         if (platform === "twitter") {
           window.location.href = data.authUrl as string;
           return;
@@ -174,6 +187,13 @@ export default function AnalyticsPage() {
           `width=${width},height=${height},left=${left},top=${top},scrollbars=yes`
         );
         if (!popup) {
+          try {
+            if (typeof sessionStorage !== "undefined") {
+              sessionStorage.removeItem("kloud-oauth-reconnect");
+            }
+          } catch {
+            /* ignore */
+          }
           toast({
             title: "Popup blocked",
             description: "Please allow popups for this site and try again.",
@@ -185,6 +205,15 @@ export default function AnalyticsPage() {
           if (event.origin !== window.location.origin) return;
           if (event.data?.type === "oauth-result") {
             window.removeEventListener("message", handleMessage);
+            let reconnect = false;
+            try {
+              if (typeof sessionStorage !== "undefined") {
+                reconnect = sessionStorage.getItem("kloud-oauth-reconnect") === "1";
+                sessionStorage.removeItem("kloud-oauth-reconnect");
+              }
+            } catch {
+              /* ignore */
+            }
             if (event.data.error) {
               toast({
                 title: "Connection failed",
@@ -193,8 +222,10 @@ export default function AnalyticsPage() {
               });
             } else if (event.data.platform) {
               toast({
-                title: "Account connected!",
-                description: `Your ${event.data.platform} account has been connected.`,
+                title: reconnect ? "Account reconnected!" : "Account connected!",
+                description: reconnect
+                  ? `Your ${event.data.platform} account has been reconnected successfully.`
+                  : `Your ${event.data.platform} account has been connected.`,
               });
               loadConnections(currentProjectId || undefined);
             }
@@ -205,6 +236,13 @@ export default function AnalyticsPage() {
           if (popup.closed) {
             clearInterval(poll);
             window.removeEventListener("message", handleMessage);
+            try {
+              if (typeof sessionStorage !== "undefined") {
+                sessionStorage.removeItem("kloud-oauth-reconnect");
+              }
+            } catch {
+              /* ignore */
+            }
             loadConnections(currentProjectId || undefined);
           }
         }, 300);
@@ -320,6 +358,7 @@ export default function AnalyticsPage() {
     .map((stat) => {
       const connection = connections.find((c) => c.id === stat.connection_id);
       if (!connection) return null;
+      if (!stat.period_start) return null;
       return {
         connection_id: stat.connection_id,
         platform: connection.platform as SocialPlatform,
@@ -329,7 +368,7 @@ export default function AnalyticsPage() {
         total_watch_hours: stat.total_watch_hours,
         estimated_revenue: stat.estimated_revenue,
         ad_revenue: stat.ad_revenue,
-        period_start: stat.period_start ?? stat.fetched_at ?? undefined,
+        period_start: stat.period_start,
       };
     })
     .filter((s): s is NonNullable<typeof s> => s != null);
@@ -365,8 +404,8 @@ export default function AnalyticsPage() {
 
       const buckets: Record<string, number> = {};
       filteredHistorical.forEach((stat) => {
-        const dateStr = stat.period_start ?? stat.fetched_at;
-        if (!dateStr) return;
+        if (!stat.period_start) return;
+        const dateStr = stat.period_start;
         const d = new Date(dateStr);
         if (d < periodStart) return;
         const bk = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -378,8 +417,8 @@ export default function AnalyticsPage() {
         .map(([, v]) => ({ v }));
 
       const prevStats = filteredHistorical.filter((stat) => {
-        const dateStr = stat.period_start ?? stat.fetched_at;
-        if (!dateStr) return false;
+        if (!stat.period_start) return false;
+        const dateStr = stat.period_start;
         const d = new Date(dateStr);
         return d >= prevPeriodStart && d < periodStart;
       });

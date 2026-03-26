@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 
 import { apiFetch } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
@@ -69,50 +70,7 @@ export function VideoCommentsTab({
     setLogs(initialActivity ?? []);
   }, [videoId, initialActivity]);
 
-  useEffect(() => {
-    const refreshRequested = activityRefreshKey !== undefined && activityRefreshKey !== 0;
-    const commentsMissing = initialComments === undefined;
-    const activityMissing = initialActivity === undefined;
-
-    // Lazy rule: only fetch comments when the tab is "chat".
-    const shouldFetchComments = mode === "chat" && (commentsMissing || refreshRequested);
-    // Activity logs can be refreshed whenever `activityRefreshKey` changes.
-    const shouldFetchLogs = activityMissing || refreshRequested;
-
-    if (!shouldFetchComments && !shouldFetchLogs) {
-      setLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-    (async () => {
-      if (mode === "activity") {
-        if (shouldFetchLogs && !cancelled) {
-          setLoading(true);
-          await fetchLogs();
-          if (!cancelled) setLoading(false);
-        }
-        return;
-      }
-
-      // mode === "chat"
-      if (shouldFetchComments && !cancelled) {
-        setLoading(true);
-        await fetchComments();
-        if (!cancelled) setLoading(false);
-      }
-      // Load logs in background (no UI skeleton for chat mode).
-      if (shouldFetchLogs && !cancelled) {
-        fetchLogs();
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId, videoId, mode, activityRefreshKey, initialComments, initialActivity]);
-
-  const fetchComments = async () => {
+  const fetchComments = useCallback(async () => {
     try {
       const response = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/comments`);
       if (response.ok) {
@@ -122,11 +80,13 @@ export function VideoCommentsTab({
     } catch (error) {
       console.error("Error fetching comments:", error);
     }
-  };
+  }, [projectId, videoId]);
 
-  const fetchLogs = async () => {
+  const fetchLogs = useCallback(async () => {
     try {
-      const response = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/activity`);
+      const response = await apiFetch(
+        `/api/projects/${projectId}/videos/${videoId}/activity?limit=40`,
+      );
       if (response.ok) {
         const data = await response.json();
         setLogs(Array.isArray(data?.activity) ? data.activity : []);
@@ -134,7 +94,91 @@ export function VideoCommentsTab({
     } catch (error) {
       console.error("Error fetching activity logs:", error);
     }
-  };
+  }, [projectId, videoId]);
+
+  useEffect(() => {
+    const refreshRequested = activityRefreshKey !== undefined && activityRefreshKey !== 0;
+    const commentsMissing = initialComments === undefined;
+    const activityMissing = initialActivity === undefined;
+
+    // Lazy rule: only fetch comments when the tab is "chat".
+    const shouldFetchComments = mode === "chat" && (commentsMissing || refreshRequested);
+    // Activity logs can be refreshed whenever `activityRefreshKey` changes.
+    const shouldFetchLogs = activityMissing || refreshRequested;
+    const deferInitialActivityFetch =
+      mode === "activity" &&
+      shouldFetchLogs &&
+      initialActivity === undefined &&
+      !refreshRequested;
+
+    if (!shouldFetchComments && !shouldFetchLogs) {
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+
+    const run = () => {
+      if (cancelled) return;
+      void (async () => {
+        if (mode === "activity") {
+          if (shouldFetchLogs && !cancelled) {
+            setLoading(true);
+            await fetchLogs();
+            if (!cancelled) setLoading(false);
+          }
+          return;
+        }
+
+        // mode === "chat"
+        if (shouldFetchComments && !cancelled) {
+          setLoading(true);
+          await fetchComments();
+          if (!cancelled) setLoading(false);
+        }
+        if (shouldFetchLogs && !cancelled) {
+          fetchLogs();
+        }
+      })();
+    };
+
+    if (deferInitialActivityFetch) {
+      let cancelScheduled: (() => void) | undefined;
+      if (typeof requestIdleCallback !== "undefined") {
+        const idleCallbackId = requestIdleCallback(() => {
+          if (!cancelled) run();
+        }, { timeout: 800 });
+        cancelScheduled = () => {
+          if (typeof cancelIdleCallback !== "undefined") {
+            cancelIdleCallback(idleCallbackId);
+          }
+        };
+      } else {
+        const timeoutId = window.setTimeout(() => {
+          if (!cancelled) run();
+        }, 1);
+        cancelScheduled = () => clearTimeout(timeoutId);
+      }
+      return () => {
+        cancelled = true;
+        cancelScheduled?.();
+      };
+    }
+
+    run();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    projectId,
+    videoId,
+    mode,
+    activityRefreshKey,
+    initialComments,
+    initialActivity,
+    fetchComments,
+    fetchLogs,
+  ]);
 
   const handleAddComment = async () => {
     if (!newComment.trim()) return;
@@ -354,14 +398,28 @@ export function VideoCommentsTab({
     });
   };
 
+  const sortedActivityLogs = useMemo(
+    () =>
+      (Array.isArray(logs) ? [...logs] : []).sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+      ),
+    [logs],
+  );
+
+  const activityScrollParentRef = useRef<HTMLDivElement>(null);
+  const activityVirtualCount =
+    mode === "activity" && !loading && sortedActivityLogs.length > 0 ? sortedActivityLogs.length : 0;
+  const rowVirtualizer = useVirtualizer({
+    count: activityVirtualCount,
+    getScrollElement: () => activityScrollParentRef.current,
+    estimateSize: () => 72,
+    overscan: 8,
+  });
+
   // Activity mode - show all activity logs
   if (mode === "activity") {
-    const activityItems = (Array.isArray(logs) ? [...logs] : []).sort((a, b) =>
-      new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-    );
-
     return (
-      <div className="space-y-3 max-h-[400px] overflow-y-auto pr-1">
+      <div ref={activityScrollParentRef} className="max-h-[400px] overflow-y-auto pr-1">
         {loading ? (
           <div className="space-y-3">
             {[1, 2, 3].map((i) => (
@@ -374,33 +432,44 @@ export function VideoCommentsTab({
               </div>
             ))}
           </div>
-        ) : activityItems.length === 0 ? (
+        ) : sortedActivityLogs.length === 0 ? (
           <p className="text-[12px] text-gray-400 text-center py-8">No activity yet</p>
         ) : (
-          activityItems.map((log) => {
-            const user = resolveUser(log.user_id, log.user);
-            const userName = user.full_name || user.email || "Unknown";
-
-            return (
-              <div key={log.id} className="flex gap-2.5">
-                <div className="mt-0.5 shrink-0">
-                  <AvatarImage
-                    src={user.avatar_url}
-                    alt={userName}
-                    fallbackText={userName}
-                    size="xs"
-                  />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-[12px] text-gray-600 leading-relaxed">
-                    <span className="font-medium text-gray-800">{userName}</span>
-                    <span className="text-gray-500 ml-1">{renderLogMessage(log)}</span>
+          <div
+            className="relative w-full"
+            style={{ height: `${rowVirtualizer.getTotalSize()}px` }}
+          >
+            {rowVirtualizer.getVirtualItems().map((vi) => {
+              const log = sortedActivityLogs[vi.index];
+              const user = resolveUser(log.user_id, log.user);
+              const userName = user.full_name || user.email || "Unknown";
+              return (
+                <div
+                  key={log.id}
+                  className="absolute left-0 top-0 flex w-full gap-2.5 pb-3"
+                  style={{ transform: `translateY(${vi.start}px)` }}
+                  data-index={vi.index}
+                  ref={rowVirtualizer.measureElement}
+                >
+                  <div className="mt-0.5 shrink-0">
+                    <AvatarImage
+                      src={user.avatar_url}
+                      alt={userName}
+                      fallbackText={userName}
+                      size="xs"
+                    />
                   </div>
-                  <span className="text-[10px] text-gray-400">{formatDate(log.created_at)}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[12px] leading-relaxed text-gray-600">
+                      <span className="font-medium text-gray-800">{userName}</span>
+                      <span className="ml-1 text-gray-500">{renderLogMessage(log)}</span>
+                    </div>
+                    <span className="text-[10px] text-gray-400">{formatDate(log.created_at)}</span>
+                  </div>
                 </div>
-              </div>
-            );
-          })
+              );
+            })}
+          </div>
         )}
       </div>
     );

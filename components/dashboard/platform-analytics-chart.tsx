@@ -166,6 +166,16 @@ function formatBucketFullDate(key: string, granularity: Granularity): string {
   }
 }
 
+function extractDateKey(value?: string | null): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  const match = /^(\d{4}-\d{2}-\d{2})/.exec(trimmed);
+  if (match) return match[1];
+  const ms = Date.parse(trimmed);
+  if (!Number.isFinite(ms)) return null;
+  return format(new Date(ms), "yyyy-MM-dd");
+}
+
 /** Generate all bucket keys that span the full time range, even if empty */
 function generateAllBucketKeys(start: Date, end: Date, granularity: Granularity): string[] {
   const keys: string[] = [];
@@ -305,21 +315,22 @@ export function PlatformAnalyticsChart({
   // Process and prepare chart data with adaptive bucketing
   const { chartData, hasData, totalBuckets } = useMemo(() => {
     const { start: periodStart, end: periodEnd } = getDateRange();
+    const periodStartKey = format(periodStart, "yyyy-MM-dd");
+    const periodEndKey = format(periodEnd, "yyyy-MM-dd");
 
     const relevantStats = stats.filter((stat) => {
       if (!selectedPlatforms.has(stat.platform)) return false;
-      const dateStr = stat.period_start;
-      if (!dateStr) return false;
-      const date = new Date(dateStr);
-      return date >= periodStart && date <= periodEnd;
+      const dateKey = extractDateKey(stat.period_start);
+      if (!dateKey) return false;
+      return dateKey >= periodStartKey && dateKey <= periodEndKey;
     });
 
     const statsByPlatformBucket: Record<string, Record<string, PlatformStat>> = {};
 
     relevantStats.forEach((stat) => {
-      const dateStr = stat.period_start;
-      if (!dateStr) return;
-      const date = new Date(dateStr);
+      const dateKey = extractDateKey(stat.period_start);
+      if (!dateKey) return;
+      const date = parseISO(dateKey);
       const key = getBucketKey(date, effectiveGranularity);
 
       if (!statsByPlatformBucket[stat.platform]) {
@@ -380,9 +391,9 @@ export function PlatformAnalyticsChart({
     let latestMs: number | null = null;
     stats.forEach((s) => {
       if (!selectedPlatforms.has(s.platform)) return;
-      const dateStr = s.period_start;
-      if (!dateStr) return;
-      const ms = new Date(dateStr).getTime();
+      const dateKey = extractDateKey(s.period_start);
+      if (!dateKey) return;
+      const ms = new Date(`${dateKey}T00:00:00.000Z`).getTime();
       if (!Number.isFinite(ms)) return;
       if (latestMs === null || ms > latestMs) latestMs = ms;
     });

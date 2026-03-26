@@ -1,6 +1,7 @@
 "use client";
 
 import type { BoardTemplateStage, BoardTemplateCard } from "@/lib/types/board-template.types";
+import { getTemplateCardStageName } from "@/lib/board-template-utils";
 
 interface TemplatePreviewProps {
   stages: BoardTemplateStage[];
@@ -21,8 +22,8 @@ export function TemplatePreview({
   );
 
   const cardsByStage = cardsList.reduce<Record<string, number>>((acc, card) => {
-    const key = card.stage_name || (card as any).status || "";
-    acc[key] = (acc[key] || 0) + 1;
+    const key = getTemplateCardStageName(card);
+    if (key) acc[key] = (acc[key] || 0) + 1;
     return acc;
   }, {});
 
@@ -53,9 +54,10 @@ export function TemplatePreview({
   return (
     <div className="flex gap-2 overflow-x-auto pb-1">
       {sortedStages.map((stage) => {
+        const sn = (stage.name ?? "").trim();
         const stageCards = cards
-          .filter((c) => c.stage_name === stage.name)
-          .sort((a, b) => a.order_index - b.order_index);
+          .filter((c) => getTemplateCardStageName(c) === sn)
+          .sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
 
         return (
           <div

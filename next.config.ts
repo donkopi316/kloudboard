@@ -1,4 +1,8 @@
 import type { NextConfig } from "next";
+import path from "path";
+
+// Pin Turbopack root when building from this app directory (avoids wrong root when parent dirs have lockfiles).
+const turbopackRoot = path.resolve(process.cwd());
 
 const nextConfig: NextConfig = {
   reactStrictMode: false,
@@ -32,6 +36,7 @@ const nextConfig: NextConfig = {
   // Force Turbopack to use the CJS bundle for recharts (its ESM barrel export
   // is not parsed correctly by Turbopack, resulting in "module has no exports").
   turbopack: {
+    root: turbopackRoot,
     resolveAlias: {
       recharts: "recharts/lib/index.js",
     },

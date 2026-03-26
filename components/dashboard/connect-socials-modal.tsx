@@ -15,6 +15,7 @@ import {
   AlertCircle,
   Link2,
   RefreshCw,
+  Plug,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -22,6 +23,7 @@ import {
   SocialConnection,
   PLATFORM_CONFIGS,
   ALL_PLATFORMS,
+  SOCIAL_STATS_REFRESH_PLATFORMS,
 } from "@/lib/types/social.types";
 import {
   SiYoutube,
@@ -35,8 +37,17 @@ interface ConnectSocialsModalProps {
   open: boolean;
   onClose: () => void;
   connections: SocialConnection[];
-  onConnect: (platform: SocialPlatform) => Promise<void>;
+  onConnect: (
+    platform: SocialPlatform,
+    options?: { reconnect?: boolean },
+  ) => Promise<void>;
   onDisconnect: (platform: SocialPlatform) => Promise<void>;
+  /** Pull latest follower/stats from the platform API (YouTube, X, TikTok, Instagram). */
+  onRefreshStats?: (platform: SocialPlatform) => void | Promise<void>;
+  refreshingStatsPlatform?: SocialPlatform | null;
+  /** Refresh every connected platform that supports stats sync. */
+  onRefreshAllStats?: () => void | Promise<void>;
+  refreshingAllStats?: boolean;
 }
 
 const platformIcons: Record<SocialPlatform, React.ReactNode> = {
@@ -53,10 +64,24 @@ export function ConnectSocialsModal({
   connections,
   onConnect,
   onDisconnect,
+  onRefreshStats,
+  refreshingStatsPlatform = null,
+  onRefreshAllStats,
+  refreshingAllStats = false,
 }: ConnectSocialsModalProps) {
-  const [loadingPlatform, setLoadingPlatform] = useState<SocialPlatform | null>(
-    null,
-  );
+  const [pending, setPending] = useState<{
+    platform: SocialPlatform;
+    action: "oauth" | "disconnect";
+  } | null>(null);
+
+  const isRowBusy = (platform: SocialPlatform) =>
+    pending?.platform === platform;
+
+  const isOAuthPending = (platform: SocialPlatform) =>
+    pending?.platform === platform && pending.action === "oauth";
+
+  const isDisconnectPending = (platform: SocialPlatform) =>
+    pending?.platform === platform && pending.action === "disconnect";
 
   const isConnected = (platform: SocialPlatform) => {
     const p = platform.toLowerCase();
@@ -74,21 +99,24 @@ export function ConnectSocialsModal({
     );
   };
 
-  const handleConnect = async (platform: SocialPlatform) => {
-    setLoadingPlatform(platform);
+  const handleOAuth = async (
+    platform: SocialPlatform,
+    reconnect?: boolean,
+  ) => {
+    setPending({ platform, action: "oauth" });
     try {
-      await onConnect(platform);
+      await onConnect(platform, reconnect ? { reconnect: true } : undefined);
     } finally {
-      setLoadingPlatform(null);
+      setPending(null);
     }
   };
 
   const handleDisconnect = async (platform: SocialPlatform) => {
-    setLoadingPlatform(platform);
+    setPending({ platform, action: "disconnect" });
     try {
       await onDisconnect(platform);
     } finally {
-      setLoadingPlatform(null);
+      setPending(null);
     }
   };
 
@@ -98,7 +126,7 @@ export function ConnectSocialsModal({
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="p-0 gap-0 max-w-lg overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+      <DialogContent className="p-0 gap-0 max-w-xl overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
         <DialogTitle className="sr-only">Connect Your Channels</DialogTitle>
         <DialogDescription className="sr-only">
           Link your social media accounts to track analytics
@@ -127,22 +155,27 @@ export function ConnectSocialsModal({
             const config = PLATFORM_CONFIGS[platform];
             const connected = isConnected(platform);
             const connection = getConnection(platform);
-            const isLoading = loadingPlatform === platform;
+            const rowBusy = isRowBusy(platform);
+            const oauthPending = isOAuthPending(platform);
+            const disconnectPending = isDisconnectPending(platform);
+            const hasConnectionError = !!connection?.connection_error;
 
             return (
               <div
                 key={platform}
                 className={cn(
-                  "group flex items-center justify-between p-4 rounded-xl border transition-all duration-200",
+                  "group flex items-center justify-between gap-3 p-4 rounded-xl border transition-all duration-200 min-w-0",
                   connected
-                    ? "bg-green-50/50 border-green-100"
+                    ? hasConnectionError
+                      ? "bg-amber-50/40 border-amber-200"
+                      : "bg-green-50/50 border-green-100"
                     : "bg-white border-[#E4E7EB] hover:border-gray-300 hover:shadow-sm",
                 )}
               >
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   <div
                     className={cn(
-                      "w-10 h-10 rounded-xl flex items-center justify-center transition-transform group-hover:scale-105",
+                      "w-10 h-10 rounded-xl flex items-center justify-center transition-transform group-hover:scale-105 shrink-0",
                       "bg-white shadow-sm border border-[#E4E7EB]",
                     )}
                   >
@@ -170,15 +203,20 @@ export function ConnectSocialsModal({
                       </p>
                     )}
                     {connection?.connection_error && (
-                      <div className="flex items-center gap-1 mt-1 text-xs text-red-600 font-medium">
-                        <AlertCircle className="h-3 w-3" />
-                        {connection.connection_error}
+                      <div className="mt-1 space-y-0.5">
+                        <div className="flex items-center gap-1 text-xs text-red-600 font-medium">
+                          <AlertCircle className="h-3 w-3 shrink-0" />
+                          {connection.connection_error}
+                        </div>
+                        <p className="text-[11px] text-amber-800/90">
+                          Use Reconnect to sign in again and fix this.
+                        </p>
                       </div>
                     )}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 justify-end flex-wrap sm:flex-nowrap shrink-0">
                   {connected && connection?.channel_url && (
                     <Button
                       variant="ghost"
@@ -192,15 +230,64 @@ export function ConnectSocialsModal({
                     </Button>
                   )}
 
+                  {connected &&
+                    onRefreshStats &&
+                    SOCIAL_STATS_REFRESH_PLATFORMS.includes(platform) && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        type="button"
+                        title="Refresh follower counts and stats from the platform"
+                        onClick={() => void onRefreshStats(platform)}
+                        disabled={
+                          rowBusy ||
+                          refreshingStatsPlatform === platform ||
+                          refreshingAllStats
+                        }
+                        className="h-8 gap-1 text-xs text-gray-600"
+                      >
+                        {refreshingStatsPlatform === platform ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <RefreshCw className="h-3.5 w-3.5" />
+                        )}
+                        Sync
+                      </Button>
+                    )}
+
+                  {connected && (
+                    <Button
+                      variant={hasConnectionError ? "default" : "outline"}
+                      size="sm"
+                      type="button"
+                      title="Sign in again to refresh your authorization"
+                      onClick={() => void handleOAuth(platform, true)}
+                      disabled={rowBusy}
+                      className={cn(
+                        "h-8 gap-1 text-xs",
+                        hasConnectionError
+                          ? "bg-gray-900 text-white hover:bg-gray-800"
+                          : "text-gray-600",
+                      )}
+                    >
+                      {oauthPending ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Plug className="h-3.5 w-3.5" />
+                      )}
+                      Reconnect
+                    </Button>
+                  )}
+
                   {connected ? (
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={() => handleDisconnect(platform)}
-                      disabled={isLoading}
+                      disabled={rowBusy}
                       className="h-8 text-xs text-gray-500 hover:text-red-600 hover:bg-red-50 hover:border-red-200 transition-colors"
                     >
-                      {isLoading ? (
+                      {disconnectPending ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       ) : (
                         "Disconnect"
@@ -209,11 +296,11 @@ export function ConnectSocialsModal({
                   ) : (
                     <Button
                       size="sm"
-                      onClick={() => handleConnect(platform)}
-                      disabled={isLoading}
+                      onClick={() => void handleOAuth(platform)}
+                      disabled={rowBusy}
                       className="h-8 text-xs font-medium min-w-[80px] rounded-lg bg-gray-900 text-white hover:bg-gray-800"
                     >
-                      {isLoading ? (
+                      {oauthPending ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       ) : (
                         "Connect"
@@ -228,18 +315,37 @@ export function ConnectSocialsModal({
 
         {/* Footer */}
         <div className="px-6 py-4 border-t border-[#E4E7EB] bg-gray-50">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs text-gray-500 max-w-[280px]">
               <span className="font-medium">Privacy:</span> We only access
               public analytics. Credentials are never stored.
             </p>
-            <Button
-              size="sm"
-              onClick={onClose}
-              className="text-xs font-medium bg-gray-900 text-white hover:bg-gray-800"
-            >
-              Done
-            </Button>
+            <div className="flex items-center gap-2 shrink-0">
+              {connectedCount > 0 && onRefreshAllStats && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  disabled={refreshingAllStats}
+                  onClick={() => void onRefreshAllStats()}
+                  className="text-xs gap-1.5"
+                >
+                  {refreshingAllStats ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  )}
+                  Sync all
+                </Button>
+              )}
+              <Button
+                size="sm"
+                onClick={onClose}
+                className="text-xs font-medium bg-gray-900 text-white hover:bg-gray-800"
+              >
+                Done
+              </Button>
+            </div>
           </div>
         </div>
       </DialogContent>

@@ -26,6 +26,7 @@ import {
 import { BoardIcon } from "@/components/icons/board-icon";
 import { KloudIcon } from "@/components/icons/kloud-icon";
 import { cn } from "@/lib/utils";
+import { getDisplayName, getUserInitials } from "@/lib/utils/user";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDistanceToNow } from "date-fns";
 import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
@@ -44,6 +45,7 @@ interface Project {
   owner?: {
     full_name?: string;
     avatar_url?: string;
+    email?: string;
   };
   updated_at: string;
 }
@@ -186,17 +188,23 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
     const cats: SearchCategory[] = [];
 
     // Projects category
-    const projectItems: SearchItem[] = projects.map((p) => ({
-      id: `project-${p.id}`,
-      title: p.name,
-      subtitle: p.owner?.full_name || "Unknown",
-      image: p.thumbnail_url,
-      avatar: p.owner?.avatar_url,
-      avatarFallback: p.owner?.full_name?.charAt(0).toUpperCase() || "?",
-      time: formatDistanceToNow(new Date(p.updated_at), { addSuffix: true }),
-      path: `/projects/${p.id}`,
-      category: "projects",
-    }));
+    const projectItems: SearchItem[] = projects.map((p) => {
+      const ownerLabel = getDisplayName({
+        full_name: p.owner?.full_name ?? null,
+        email: p.owner?.email ?? null,
+      });
+      return {
+        id: `project-${p.id}`,
+        title: p.name,
+        subtitle: ownerLabel,
+        image: p.thumbnail_url,
+        avatar: p.owner?.avatar_url,
+        avatarFallback: getUserInitials(ownerLabel),
+        time: formatDistanceToNow(new Date(p.updated_at), { addSuffix: true }),
+        path: `/projects/${p.id}`,
+        category: "projects",
+      };
+    });
 
     if (projectItems.length > 0) {
       cats.push({
@@ -301,14 +309,18 @@ export function GlobalSearchModal({ open, onOpenChange, currentProjectId }: Glob
         id: "board-items",
         title: "Board Items",
         icon: BoardIcon,
-        items: videos.map((v) => ({
-          id: `item-${v.id}`,
-          title: v.title,
-          subtitle: v.stage?.name || "No stage",
-          icon: BoardIcon,
-          path: `/board?video=${v.id}`,
-          category: "board-items",
-        })),
+        items: videos.map((v) => {
+          const stageLabel = [v.stage?.name, v.status]
+            .find((s) => typeof s === "string" && s.trim().length > 0);
+          return {
+            id: `item-${v.id}`,
+            title: v.title,
+            subtitle: stageLabel?.trim() || "No stage",
+            icon: BoardIcon,
+            path: `/board?video=${v.id}`,
+            category: "board-items",
+          };
+        }),
       });
     }
 

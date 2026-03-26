@@ -119,6 +119,14 @@ export const PLATFORM_CONFIGS: Record<SocialPlatform, PlatformConfig> = {
 
 export const ALL_PLATFORMS: SocialPlatform[] = ['youtube', 'instagram', 'tiktok', 'twitter'];
 
+/** Platforms backed by `POST /api/social/stats/:platform` (live follower / stats refresh). */
+export const SOCIAL_STATS_REFRESH_PLATFORMS: SocialPlatform[] = [
+  'youtube',
+  'twitter',
+  'tiktok',
+  'instagram',
+];
+
 export function formatNumber(num: number): string {
   if (num >= 1_000_000_000) {
     return (num / 1_000_000_000).toFixed(1) + 'B';

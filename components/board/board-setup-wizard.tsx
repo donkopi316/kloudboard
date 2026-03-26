@@ -26,7 +26,7 @@ export function BoardSetupWizard({
           Create columns to organize your workflow. Common setups include Todo, In Progress, and Done.
         </p>
         <Button
-          onClick={onCreateColumn}
+          onClick={() => onCreateColumn()}
           className="bg-gray-900 text-white hover:bg-gray-800"
         >
           <Plus className="h-4 w-4 mr-2" />

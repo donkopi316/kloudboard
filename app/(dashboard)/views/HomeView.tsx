@@ -18,6 +18,7 @@ import {
   SocialPlatform,
   ALL_PLATFORMS,
   PLATFORM_CONFIGS,
+  SOCIAL_STATS_REFRESH_PLATFORMS,
 } from "@/lib/types/social.types";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
@@ -27,6 +28,16 @@ import { DashboardHomeView } from "@/components/dashboard/dashboard-home-view";
 import { useKanbanData, useInvalidateKanban } from "@/hooks/use-kanban-data";
 import { useSocialConnections } from "@/hooks/use-social-connections";
 import { useNotificationsApi } from "@/hooks/use-notifications-api";
+
+/** POST /api/social/stats/:platform — include project so the backend picks the right social_connections row. */
+function socialStatsRefreshUrl(platform: SocialPlatform, projectId: string, twitterForce: boolean): string {
+  const params = new URLSearchParams();
+  if (twitterForce && platform === "twitter") params.set("force", "true");
+  const trimmed = projectId.trim();
+  if (trimmed) params.set("projectId", trimmed);
+  const q = params.toString();
+  return `/api/social/stats/${platform}${q ? `?${q}` : ""}`;
+}
 
 interface KanbanVideo {
   id: string;
@@ -66,7 +77,7 @@ export default function DashboardPage() {
   const perfStartRef = useRef<number | null>(null);
 
   const [showConnectModal, setShowConnectModal] = useState(false);
-  const [refreshingPlatform, setRefreshingPlatform] = useState<string | null>(
+  const [refreshingPlatform, setRefreshingPlatform] = useState<SocialPlatform | null>(
     null,
   );
   const [refreshingAll, setRefreshingAll] = useState(false);
@@ -98,7 +109,10 @@ export default function DashboardPage() {
   const kanbanLoading = kanbanQuery.isLoading;
   const invalidateKanban = useInvalidateKanban();
 
-  const connectionsQuery = useSocialConnections({ enabled: canSeeAnalytics });
+  const connectionsQuery = useSocialConnections({
+    enabled: canSeeAnalytics,
+    projectId: currentProjectId,
+  });
   const connections = connectionsQuery.data?.connections ?? [];
   const stats = connectionsQuery.data?.stats ?? {};
   const allHistoricalStats = connectionsQuery.data?.allHistoricalStats ?? [];
@@ -147,7 +161,10 @@ export default function DashboardPage() {
           : (isOwner || can("dashboard_view_analytics"));
 
 
-  const handleConnect = async (platform: SocialPlatform) => {
+  const handleConnect = async (
+    platform: SocialPlatform,
+    options?: { reconnect?: boolean },
+  ) => {
     try {
       const {
         data: { session },
@@ -157,7 +174,10 @@ export default function DashboardPage() {
         return;
       }
 
-      const response = await apiFetch(`/api/social/${platform}/auth`, {
+      const authQs = currentProjectId.trim()
+        ? `?projectId=${encodeURIComponent(currentProjectId.trim())}`
+        : "";
+      const response = await apiFetch(`/api/social/${platform}/auth${authQs}`, {
         method: "GET",
         headers: {
           Authorization: `Bearer ${session.access_token}`,
@@ -167,6 +187,16 @@ export default function DashboardPage() {
       const data = await response.json().catch(() => ({}));
 
       if (response.ok && data?.authUrl) {
+        try {
+          if (typeof sessionStorage !== "undefined") {
+            sessionStorage.setItem(
+              "kloud-oauth-reconnect",
+              options?.reconnect ? "1" : "0",
+            );
+          }
+        } catch {
+          /* ignore */
+        }
         // X (Twitter) OAuth often shows a blank page in a popup (single_sign_on); use same-window redirect so the flow completes.
         if (platform === "twitter") {
           window.location.href = data.authUrl as string;
@@ -183,6 +213,13 @@ export default function DashboardPage() {
           `width=${width},height=${height},left=${left},top=${top},scrollbars=yes`
         );
         if (!popup) {
+          try {
+            if (typeof sessionStorage !== "undefined") {
+              sessionStorage.removeItem("kloud-oauth-reconnect");
+            }
+          } catch {
+            /* ignore */
+          }
           toast({
             title: "Popup blocked",
             description: "Please allow popups for this site and try again.",
@@ -194,6 +231,15 @@ export default function DashboardPage() {
           if (event.origin !== window.location.origin) return;
           if (event.data?.type === "oauth-result") {
             window.removeEventListener("message", handleMessage);
+            let reconnect = false;
+            try {
+              if (typeof sessionStorage !== "undefined") {
+                reconnect = sessionStorage.getItem("kloud-oauth-reconnect") === "1";
+                sessionStorage.removeItem("kloud-oauth-reconnect");
+              }
+            } catch {
+              /* ignore */
+            }
             if (event.data.error) {
               toast({
                 title: "Connection failed",
@@ -202,8 +248,10 @@ export default function DashboardPage() {
               });
             } else if (event.data.platform) {
               toast({
-                title: "Account connected!",
-                description: `Your ${event.data.platform} account has been connected.`,
+                title: reconnect ? "Account reconnected!" : "Account connected!",
+                description: reconnect
+                  ? `Your ${event.data.platform} account has been reconnected successfully.`
+                  : `Your ${event.data.platform} account has been connected.`,
               });
               refetchConnections();
             }
@@ -214,6 +262,13 @@ export default function DashboardPage() {
           if (popup.closed) {
             clearInterval(poll);
             window.removeEventListener("message", handleMessage);
+            try {
+              if (typeof sessionStorage !== "undefined") {
+                sessionStorage.removeItem("kloud-oauth-reconnect");
+              }
+            } catch {
+              /* ignore */
+            }
             refetchConnections();
           }
         }, 300);
@@ -259,7 +314,7 @@ export default function DashboardPage() {
         } = await supabase.auth.getSession();
         if (!session) return false;
 
-        const response = await apiFetch(`/api/social/stats/${platform}`, {
+        const response = await apiFetch(socialStatsRefreshUrl(platform, currentProjectId, false), {
           method: "POST",
           headers: {
             Authorization: `Bearer ${session.access_token}`,
@@ -272,7 +327,7 @@ export default function DashboardPage() {
         return false;
       }
     },
-    [supabase],
+    [supabase, currentProjectId],
   );
 
   useEffect(() => {
@@ -334,9 +389,20 @@ export default function DashboardPage() {
   useEffect(() => {
     const youtubeConnected = searchParams.get("youtube_connected");
     if (youtubeConnected === "true") {
+      let reconnect = false;
+      try {
+        if (typeof sessionStorage !== "undefined") {
+          reconnect = sessionStorage.getItem("kloud-oauth-reconnect") === "1";
+          sessionStorage.removeItem("kloud-oauth-reconnect");
+        }
+      } catch {
+        /* ignore */
+      }
       toast({
-        title: "YouTube connected!",
-        description: "Your YouTube channel has been successfully connected.",
+        title: reconnect ? "YouTube reconnected!" : "YouTube connected!",
+        description: reconnect
+          ? "Your YouTube account has been reconnected successfully."
+          : "Your YouTube channel has been successfully connected.",
       });
       refetchConnections().then(() => {
         fetchStatsForPlatform("youtube");
@@ -360,9 +426,20 @@ export default function DashboardPage() {
   useEffect(() => {
     const twitterConnected = searchParams.get("twitter_connected");
     if (twitterConnected === "true") {
+      let reconnect = false;
+      try {
+        if (typeof sessionStorage !== "undefined") {
+          reconnect = sessionStorage.getItem("kloud-oauth-reconnect") === "1";
+          sessionStorage.removeItem("kloud-oauth-reconnect");
+        }
+      } catch {
+        /* ignore */
+      }
       toast({
-        title: "X (Twitter) connected!",
-        description: "Your X (Twitter) account has been successfully connected.",
+        title: reconnect ? "X (Twitter) reconnected!" : "X (Twitter) connected!",
+        description: reconnect
+          ? "Your X (Twitter) account has been reconnected successfully."
+          : "Your X (Twitter) account has been successfully connected.",
       });
       refetchConnections().then(() => {
         fetchStatsForPlatform("twitter");
@@ -371,10 +448,30 @@ export default function DashboardPage() {
       return;
     }
     if (twitterConnected === "false" && searchParams.get("error")) {
-      const err = searchParams.get("error") || "";
+      const errCode = searchParams.get("error") || "";
+      const rawDesc = searchParams.get("error_description");
+      let description = rawDesc?.trim() ?? "";
+      if (!description) {
+        if (errCode === "token_exchange_failed") {
+          description =
+            "X could not complete sign-in (often redirect_uri mismatch: add your exact backend callback URL in the X Developer Portal, e.g. …/api/social/twitter/callback).";
+        } else if (errCode === "invalid_state") {
+          description =
+            "Sign-in expired or was interrupted. Close any extra windows and tap Reconnect or Connect again.";
+        } else if (errCode === "not_configured") {
+          description =
+            "X connection is not configured on the server (missing TWITTER_CLIENT_ID / TWITTER_CLIENT_SECRET).";
+        } else {
+          description =
+            "Something went wrong connecting your X account. Please try Reconnect or contact support.";
+        }
+      }
+      if (description.length > 320) {
+        description = `${description.slice(0, 317)}…`;
+      }
       toast({
         title: "X (Twitter) connection failed",
-        description: "Something went wrong connecting your X account. Please try again or contact support.",
+        description,
         variant: "destructive",
       });
       router.replace("/dashboard", { scroll: false });
@@ -408,9 +505,20 @@ export default function DashboardPage() {
       setInitialFetchDone(true);
 
       const displayName = PLATFORM_CONFIGS[connectedPlatform]?.name ?? connectedPlatform;
+      let reconnect = false;
+      try {
+        if (typeof sessionStorage !== "undefined") {
+          reconnect = sessionStorage.getItem("kloud-oauth-reconnect") === "1";
+          sessionStorage.removeItem("kloud-oauth-reconnect");
+        }
+      } catch {
+        /* ignore */
+      }
       toast({
-        title: "Account connected!",
-        description: `Your ${displayName} account has been connected. Fetching stats...`,
+        title: reconnect ? "Account reconnected!" : "Account connected!",
+        description: reconnect
+          ? `Your ${displayName} account has been reconnected successfully. Fetching stats...`
+          : `Your ${displayName} account has been connected. Fetching stats...`,
       });
 
       setRefreshingPlatform(connectedPlatform);
@@ -507,7 +615,7 @@ export default function DashboardPage() {
       }
       console.log(`[Social Refresh] Calling POST /api/social/stats/${platform}`);
 
-      const url = `/api/social/stats/${platform}${platform === "twitter" ? "?force=true" : ""}`;
+      const url = socialStatsRefreshUrl(platform, currentProjectId, platform === "twitter");
       const response = await apiFetch(url, {
         method: "POST",
         headers: {
@@ -519,11 +627,14 @@ export default function DashboardPage() {
       console.log(`[Social Refresh] Response ${response.status}:`, responseData);
 
       if (!response.ok) {
-        const msg = (responseData as { message?: string })?.message ?? "";
+        const rawMsg = (responseData as { message?: string | string[] })?.message;
+        const msg = Array.isArray(rawMsg) ? rawMsg.join(" ") : (rawMsg ?? "");
         if (response.status === 401) {
           toast({
             title: `Could not refresh ${displayName}`,
-            description: "Your session may have expired. Try disconnecting and reconnecting your account.",
+            description:
+              msg ||
+              "Sign in again, or disconnect and reconnect this channel if the problem continues.",
             variant: "destructive",
           });
         } else if (response.status === 503) {
@@ -560,9 +671,15 @@ export default function DashboardPage() {
 
   const handleRefreshAll = async () => {
     setRefreshingAll(true);
-    const platformsToRefresh = connections
-      .filter((c) => c.platform === "youtube" || c.platform === "twitter")
-      .map((c) => c.platform as SocialPlatform);
+    const platformsToRefresh = [
+      ...new Set(
+        connections
+          .filter((c) =>
+            SOCIAL_STATS_REFRESH_PLATFORMS.includes(c.platform as SocialPlatform),
+          )
+          .map((c) => c.platform as SocialPlatform),
+      ),
+    ];
     const failed: string[] = [];
     const succeeded: string[] = [];
 
@@ -580,21 +697,33 @@ export default function DashboardPage() {
         return;
       }
 
+      if (platformsToRefresh.length === 0) {
+        toast({
+          title: "Nothing to refresh",
+          description: "Connect YouTube, X, TikTok, or Instagram to sync stats.",
+        });
+        setRefreshingAll(false);
+        return;
+      }
+
       await Promise.all(
         platformsToRefresh.map(async (platform) => {
+          const label = PLATFORM_CONFIGS[platform]?.name ?? platform;
           try {
-            const url = `/api/social/stats/${platform}${platform === "twitter" ? "?force=true" : ""}`;
+            const url = socialStatsRefreshUrl(platform, currentProjectId, platform === "twitter");
             const response = await apiFetch(url, {
               method: "POST",
               headers: { Authorization: `Bearer ${session.access_token}` },
             });
+            const data = (await response.json().catch(() => ({}))) as { message?: string | string[] };
             if (response.ok) {
-              succeeded.push(platform === "youtube" ? "YouTube" : "X");
+              succeeded.push(label);
             } else {
-              failed.push(platform === "youtube" ? "YouTube" : "X");
+              const m = Array.isArray(data.message) ? data.message.join(" ") : data.message;
+              failed.push(m ? `${label}: ${m}` : label);
             }
           } catch {
-            failed.push(platform === "youtube" ? "YouTube" : "X");
+            failed.push(label);
           }
         }),
       );
@@ -606,8 +735,8 @@ export default function DashboardPage() {
           title: failed.length === platformsToRefresh.length ? "Refresh failed" : "Some stats could not be refreshed",
           description:
             failed.length === platformsToRefresh.length
-              ? "Your session may have expired or the service is unavailable. Try disconnecting and reconnecting your accounts."
-              : `${failed.join(", ")}: Please try again or reconnect.`,
+              ? failed.join(" · ")
+              : `${failed.join(", ")}`,
           variant: "destructive",
         });
       } else if (succeeded.length > 0) {
@@ -665,11 +794,13 @@ export default function DashboardPage() {
     }
   }, [currentProjectId]);
 
-  // Prepare chart data - add platform info to stats; use fetched_at when period_start is null (backend only sets fetched_at)
+  // Chart series: only rows with a real period (daily/weekly buckets). Cumulative snapshot
+  // rows (e.g. YouTube period_start null) must not use fetched_at or they inject a fake day.
   const chartStats = allHistoricalStats
     .map((stat) => {
       const connection = connections.find((c) => c.id === stat.connection_id);
       if (!connection) return null;
+      if (!stat.period_start) return null;
       return {
         connection_id: stat.connection_id,
         platform: connection.platform as SocialPlatform,
@@ -679,12 +810,7 @@ export default function DashboardPage() {
         total_watch_hours: stat.total_watch_hours,
         estimated_revenue: stat.estimated_revenue,
         ad_revenue: stat.ad_revenue,
-        // Normalize to date-only so multiple scrapes per day collapse to one bucket
-        period_start: stat.period_start
-          ? stat.period_start
-          : stat.fetched_at
-            ? stat.fetched_at.slice(0, 10)
-            : undefined,
+        period_start: stat.period_start,
       };
     })
     .filter((s): s is NonNullable<typeof s> => s != null);
@@ -866,6 +992,10 @@ export default function DashboardPage() {
         connections={connections}
         onConnect={handleConnect}
         onDisconnect={handleDisconnect}
+        onRefreshStats={handleRefreshPlatform}
+        refreshingStatsPlatform={refreshingPlatform}
+        onRefreshAllStats={handleRefreshAll}
+        refreshingAllStats={refreshingAll}
       />
     </PageLayout>
   );

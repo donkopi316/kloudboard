@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, ChangeEvent } from "react";
+import { useState, useRef, useEffect, ChangeEvent, useCallback } from "react";
 import {
   Dialog,
   DialogContent,
@@ -26,6 +26,12 @@ interface UploadModalProps {
   onOpenChange: (open: boolean) => void;
   projectId?: string;
   folders: DriveFile[];
+  /** When set, uploads go through Drive then link to this video card via `attachments/from-drive`. */
+  videoId?: string;
+  /** Seeded once when the dialog opens (e.g. drag-and-drop on the card). */
+  initialFiles?: File[];
+  /** Optional `accept` for the hidden file input (e.g. card-only file types). */
+  accept?: string;
   onUploadComplete?: () => void;
   onStorageLimitHit?: () => void;
 }
@@ -35,8 +41,9 @@ export function UploadModal({
   onOpenChange,
   projectId,
   folders,
-  onUploadComplete,
-  onStorageLimitHit,
+  videoId,
+  initialFiles,
+  accept,
 }: UploadModalProps) {
   const [dragActive, setDragActive] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
@@ -45,66 +52,93 @@ export function UploadModal({
   const [step, setStep] = useState<Step>("files");
   const [selectedFolder, setSelectedFolder] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const seededInitialForOpenRef = useRef(false);
   const { toast } = useToast();
   const uploadContext = useUploadContext();
+
+  const isCardAttach = Boolean(videoId);
 
   // Reset everything when modal closes
   useEffect(() => {
     if (!open) {
-      filePreviews.forEach((url) => URL.revokeObjectURL(url));
+      setFilePreviews((prev) => {
+        prev.forEach((url) => {
+          if (url) URL.revokeObjectURL(url);
+        });
+        return [];
+      });
       setPendingFiles([]);
-      setFilePreviews([]);
       setStep("files");
       setSelectedFolder(null);
+      seededInitialForOpenRef.current = false;
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
   }, [open]);
 
-  const addFiles = (files: FileList | File[]) => {
-    if (!projectId) {
-      toast({
-        title: "Error",
-        description: "Project ID is required for upload",
-        variant: "destructive",
-      });
-      return;
-    }
-    const fileArray = Array.from(files);
-    if (fileArray.length === 0) return;
-
-    const total = pendingFiles.length + fileArray.length;
-    if (total > MAX_FILES) {
-      toast({
-        title: "Too many files",
-        description: `Maximum ${MAX_FILES} files at once`,
-        variant: "destructive",
-      });
-      return;
-    }
-
-    const validFiles: File[] = [];
-    const newPreviews: string[] = [];
-
-    for (const file of fileArray) {
-      if (isFileTooLarge(file, MAX_FILE_SIZE_BYTES)) {
+  const addFiles = useCallback(
+    (files: FileList | File[], appendToExisting = true) => {
+      if (!projectId) {
         toast({
-          title: "File too large",
-          description: `${file.name} exceeds the maximum size of ${formatMaxFileSize()}`,
+          title: "Error",
+          description: "Project ID is required for upload",
           variant: "destructive",
         });
-        continue;
+        return;
       }
-      validFiles.push(file);
-      newPreviews.push(
-        file.type.startsWith("image/") ? URL.createObjectURL(file) : ""
-      );
-    }
+      const fileArray = Array.from(files);
+      if (fileArray.length === 0) return;
 
-    if (validFiles.length > 0) {
-      setPendingFiles((prev) => [...prev, ...validFiles]);
-      setFilePreviews((prev) => [...prev, ...newPreviews]);
-    }
-  };
+      setPendingFiles((prev) => {
+        const base = appendToExisting ? prev : [];
+        const total = base.length + fileArray.length;
+        if (total > MAX_FILES) {
+          toast({
+            title: "Too many files",
+            description: `Maximum ${MAX_FILES} files at once`,
+            variant: "destructive",
+          });
+          return prev;
+        }
+
+        const validFiles: File[] = [];
+        for (const file of fileArray) {
+          if (isFileTooLarge(file, MAX_FILE_SIZE_BYTES)) {
+            toast({
+              title: "File too large",
+              description: `${file.name} exceeds the maximum size of ${formatMaxFileSize()}`,
+              variant: "destructive",
+            });
+            continue;
+          }
+          validFiles.push(file);
+        }
+
+        if (validFiles.length === 0) return prev;
+
+        const newPreviews = validFiles.map((f) =>
+          f.type.startsWith("image/") ? URL.createObjectURL(f) : "",
+        );
+
+        setFilePreviews((pPrev) => {
+          if (!appendToExisting) {
+            pPrev.forEach((url) => url && URL.revokeObjectURL(url));
+            return newPreviews;
+          }
+          return [...pPrev, ...newPreviews];
+        });
+
+        return appendToExisting ? [...base, ...validFiles] : validFiles;
+      });
+    },
+    [projectId, toast],
+  );
+
+  // Seed files from parent once per open (e.g. dropped on card before opening modal)
+  useEffect(() => {
+    if (!open || !initialFiles?.length || seededInitialForOpenRef.current) return;
+    seededInitialForOpenRef.current = true;
+    addFiles(initialFiles, false);
+  }, [open, initialFiles, addFiles]);
 
   const removeFile = (index: number) => {
     if (filePreviews[index]) URL.revokeObjectURL(filePreviews[index]);
@@ -131,7 +165,12 @@ export function UploadModal({
     setUploading(true);
 
     try {
-      uploadContext.addUploads(pendingFiles, projectId, selectedFolder);
+      uploadContext.addUploads(
+        pendingFiles,
+        projectId,
+        selectedFolder,
+        videoId ? { videoId } : undefined,
+      );
 
       toast({
         title: "Upload started",
@@ -151,7 +190,11 @@ export function UploadModal({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            {step === "files" ? "Upload Files" : "Choose destination"}
+            {step === "files"
+              ? isCardAttach
+                ? "Attach files"
+                : "Upload Files"
+              : "Choose destination"}
           </DialogTitle>
           <DialogDescription className="sr-only">
             {step === "files"
@@ -166,6 +209,7 @@ export function UploadModal({
           type="file"
           multiple
           className="sr-only"
+          accept={accept || undefined}
           onChange={handleFileInputChange}
           tabIndex={-1}
           aria-hidden
