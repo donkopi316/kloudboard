@@ -112,6 +112,7 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
   const router = useRouter();
   const pathname = usePathname();
   const isLoadingRef = useRef(false);
+  const postJoinProjectsRefetchSentRef = useRef(false);
   const { tier, loading: permissionsLoading } = useProjectPermissionsContext();
   const isFreelancerTier = (tier as unknown as string) === "freelancer";
   const projectsQuery = useProjectsQuery(user?.id ?? null, initialProjects ?? null);
@@ -174,24 +175,40 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
     setProjects(projectsData);
     setIsFirstProject(projectsData.length === 0);
 
-    // Do not show "Create New Project" modal when user just joined via invite (freelancer flow)
+    // Do not show "Create New Project" when the user just accepted an invite; cache may still be empty until refetch.
     const joinedViaInvite =
       typeof sessionStorage !== "undefined" &&
       sessionStorage.getItem("joinedProjectViaInvite") === "1";
     if (projectsData.length === 0) {
       if (joinedViaInvite) {
-        sessionStorage.removeItem("joinedProjectViaInvite");
-        projectsQuery.refetch();
+        if (!postJoinProjectsRefetchSentRef.current) {
+          postJoinProjectsRefetchSentRef.current = true;
+          void projectsQuery.refetch();
+        } else if (!projectsQuery.isFetching) {
+          try {
+            sessionStorage.removeItem("joinedProjectViaInvite");
+          } catch {
+            // ignore
+          }
+          postJoinProjectsRefetchSentRef.current = false;
+          setShowOnboarding(true);
+        }
         setLoading(false);
         return;
       }
+      postJoinProjectsRefetchSentRef.current = false;
       setShowOnboarding(true);
       return;
     }
 
-    if (typeof sessionStorage !== "undefined") {
+    postJoinProjectsRefetchSentRef.current = false;
+    try {
       sessionStorage.removeItem("joinedProjectViaInvite");
+    } catch {
+      // ignore
     }
+
+    setShowOnboarding(false);
 
     const savedProjectId =
       initialProjectId &&
@@ -217,7 +234,7 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
       // ignore cookie errors
     }
     setLoading(false);
-  }, [projectsQuery.data, initialProjectId]);
+  }, [projectsQuery.data, projectsQuery.isFetching, projectsQuery.refetch, initialProjectId]);
 
   useEffect(() => {
     const handleProjectChange = (event: Event) => {

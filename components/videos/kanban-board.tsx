@@ -49,8 +49,14 @@ import {
   ArrowUp,
   ArrowDown,
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
-import { useKanbanData, useInvalidateKanban, type KanbanVideo } from "@/hooks/use-kanban-data";
+import {
+  useKanbanData,
+  useInvalidateKanban,
+  removeKanbanVideoFromCache,
+  type KanbanVideo,
+} from "@/hooks/use-kanban-data";
 import { KanbanSkeleton } from "@/components/skeletons/kanban-skeleton";
 import { BoardSetupWizard } from "@/components/board/board-setup-wizard";
 import { cn } from "@/lib/utils";
@@ -291,6 +297,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   const addColumnRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
+  const queryClient = useQueryClient();
   const invalidateKanban = useInvalidateKanban();
   const kanbanQuery = useKanbanData(projectId, {
     enabled: !previewMode,
@@ -457,12 +464,13 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         method: "DELETE",
       });
 
-      if (!res.ok) {
-        // Revert on failure
-        invalidateKanban(projectId);
+      if (res.ok) {
+        removeKanbanVideoFromCache(queryClient, projectId, videoId);
+      } else {
+        invalidateKanban(projectId, boardId);
       }
     } catch {
-      invalidateKanban(projectId);
+      invalidateKanban(projectId, boardId);
     }
   };
 

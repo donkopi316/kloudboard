@@ -118,12 +118,15 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [isFirstProject, setIsFirstProject] = useState(true);
   const router = useRouter();
-  const initDoneRef = useRef(false);
+  const pendingInviteCheckDoneRef = useRef(false);
+  const postJoinProjectsRefetchSentRef = useRef(false);
+  const queryClient = useQueryClient();
 
   // Use React Query for projects — cached across navigations, instant on re-mount
   const {
     data: projectsData,
     isLoading: projectsLoading,
+    isFetching: projectsFetching,
   } = useProjectsQuery(user?.id ?? null);
 
   const projects = (projectsData ?? []).map((p: any) => ({
@@ -134,35 +137,77 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   }));
   const loading = authLoading || (!!user && projectsLoading && projects.length === 0);
 
-  // Derive currentProjectId and onboarding state from projects data
+  // Derive currentProjectId and onboarding state from projects data.
+  // Must re-run when the project list updates (e.g. after accepting an invite); a one-shot ref
+  // would leave "Create your first project" open while React Query still had a stale empty cache.
+  // Depend on `projectsData`, not mapped `projects`, to avoid re-running every render (new array ref from .map).
   useEffect(() => {
-    if (!user || projectsLoading || initDoneRef.current) return;
-    initDoneRef.current = true;
+    if (!user || projectsLoading) return;
 
-    const pendingInvitation = localStorage.getItem("pendingInvitation");
-    if (pendingInvitation) {
-      localStorage.removeItem("pendingInvitation");
-      router.push(`/invite/${pendingInvitation}`);
+    if (!pendingInviteCheckDoneRef.current) {
+      const pendingInvitation = localStorage.getItem("pendingInvitation");
+      if (pendingInvitation) {
+        pendingInviteCheckDoneRef.current = true;
+        localStorage.removeItem("pendingInvitation");
+        router.push(`/invite/${pendingInvitation}`);
+        return;
+      }
+      pendingInviteCheckDoneRef.current = true;
+    }
+
+    const list = (projectsData ?? []).map((p: any) => ({
+      id: String(p.id),
+      name: (p.name ?? "Untitled") as string,
+      user_id: p.user_id,
+      logo_url: p.logo_url ?? null,
+    }));
+
+    const hasProfile = !!user?.user_metadata?.full_name;
+    setIsFirstProject(list.length === 0 && !hasProfile);
+
+    if (list.length === 0) {
+      const joinedViaInvite =
+        typeof sessionStorage !== "undefined" &&
+        sessionStorage.getItem("joinedProjectViaInvite") === "1";
+      if (joinedViaInvite) {
+        if (!postJoinProjectsRefetchSentRef.current) {
+          postJoinProjectsRefetchSentRef.current = true;
+          void queryClient.invalidateQueries({ queryKey: ["projects"] });
+        } else if (!projectsFetching) {
+          try {
+            sessionStorage.removeItem("joinedProjectViaInvite");
+          } catch {
+            // ignore
+          }
+          postJoinProjectsRefetchSentRef.current = false;
+          setShowOnboarding(true);
+        }
+        return;
+      }
+      postJoinProjectsRefetchSentRef.current = false;
+      setShowOnboarding(true);
       return;
     }
 
-    const hasProfile = !!user?.user_metadata?.full_name;
-    setIsFirstProject(projects.length === 0 && !hasProfile);
-
-    if (projects.length === 0) {
-      setShowOnboarding(true);
-    } else {
-      const savedProjectId = localStorage.getItem("selectedProjectId");
-      const initialProjectId =
-        savedProjectId &&
-          projects.some((p: { id: string }) => p.id === savedProjectId)
-          ? savedProjectId
-          : projects[0].id;
-
-      setCurrentProjectId(initialProjectId);
-      localStorage.setItem("selectedProjectId", initialProjectId);
+    postJoinProjectsRefetchSentRef.current = false;
+    try {
+      sessionStorage.removeItem("joinedProjectViaInvite");
+    } catch {
+      // ignore
     }
-  }, [user, projectsLoading, projects, router]);
+
+    setShowOnboarding(false);
+
+    const savedProjectId = localStorage.getItem("selectedProjectId");
+    const initialProjectId =
+      savedProjectId &&
+        list.some((p: { id: string }) => p.id === savedProjectId)
+        ? savedProjectId
+        : list[0].id;
+
+    setCurrentProjectId(initialProjectId);
+    localStorage.setItem("selectedProjectId", initialProjectId);
+  }, [user, projectsLoading, projectsFetching, projectsData, router, queryClient]);
 
   // Redirect to login if not authenticated
   useEffect(() => {
@@ -192,7 +237,6 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   }, []);
 
   const { isOnline, getUserPresence } = usePresence(currentProjectId, user?.id || "");
-  const queryClient = useQueryClient();
 
   if (authLoading) {
     return (

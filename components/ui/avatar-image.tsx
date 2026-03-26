@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import { User } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -38,6 +38,11 @@ export function AvatarImage({
 }: AvatarImageProps) {
   const [imageError, setImageError] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    setImageError(false);
+    setIsLoading(Boolean(src));
+  }, [src]);
 
   const getInitials = () => {
     const text = fallbackText || alt || 'U';

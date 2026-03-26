@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 
 import { apiFetch } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
@@ -17,12 +17,16 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { useToast } from "@/hooks/use-toast";
-import { Tag, User, Calendar, Plus, X, Check, CheckCircle2, Loader2, Mail, Palette } from "lucide-react";
+import { Tag, User, Calendar, Plus, X, Check, CheckCircle2, Loader2, Mail, Palette, Pencil } from "lucide-react";
 import { VideoLabel, VideoAssignee } from "@/lib/types/video.types";
 
 export type VideoAssigneesSyncMeta =
   | { kind: "add"; userId: string; memberName: string | null }
   | { kind: "remove"; userId: string; memberName: string | null };
+
+export type VideoLabelsSyncMeta =
+  | { kind: "add"; labelId: string; labelName: string | null }
+  | { kind: "remove"; labelId: string; labelName: string | null };
 
 function memberDisplayNameFromAssignee(a: VideoAssignee | undefined): string | null {
   if (!a?.user) return null;
@@ -52,6 +56,15 @@ function normalizeLabelHex(raw: string | undefined): string {
   return "#6b7280";
 }
 
+/** Project label id from assigned-label payload (flattened from GET labels vs nested from video details). */
+function assignedProjectLabelId(al: {
+  id?: string;
+  label_id?: string;
+  label?: { id?: string } | null;
+}): string | undefined {
+  return al.label_id ?? al.label?.id ?? al.id;
+}
+
 interface VideoMetadataSectionProps {
   projectId: string;
   videoId: string;
@@ -72,6 +85,11 @@ interface VideoMetadataSectionProps {
    * without a full board refetch).
    */
   onAssigneesUpdated?: (assignees: VideoAssignee[], meta?: VideoAssigneesSyncMeta) => void;
+  /**
+   * After label assign/remove on this card: sync modal + kanban cache without refetching the full board
+   * or video details (avoids slow /kanban + /details on every toggle).
+   */
+  onLabelsSynced?: (assignedLabels: any[], meta: VideoLabelsSyncMeta) => void;
   /** Permission check; when not provided, all sections are shown. */
   can?: (permission: string) => boolean;
   /** Optional pre-fetched data to avoid duplicate requests on first load. */
@@ -89,6 +107,7 @@ export function VideoMetadataSection({
   onUpdate,
   onChecklistCreated,
   onAssigneesUpdated,
+  onLabelsSynced,
   can = () => true,
   initialAssignedLabels,
   initialAssignees,
@@ -105,7 +124,13 @@ export function VideoMetadataSection({
   const [pendingLabelId, setPendingLabelId] = useState<string | null>(null);
   const [colorEditOpenFor, setColorEditOpenFor] = useState<string | null>(null);
   const [colorEditDraft, setColorEditDraft] = useState("#6b7280");
+  const [nameEditOpenFor, setNameEditOpenFor] = useState<string | null>(null);
+  const [nameEditDraft, setNameEditDraft] = useState("");
   const [updatingLabelId, setUpdatingLabelId] = useState<string | null>(null);
+  const nameEditContainerRef = useRef<HTMLDivElement>(null);
+  const nameEditInputRef = useRef<HTMLInputElement>(null);
+  /** True while pointer targets Save — blur often fires with relatedTarget=null before mousedown (matches kanban column rename). */
+  const nameEditCommitIntentRef = useRef(false);
   const [checklistTitle, setChecklistTitle] = useState("Checklist");
   const [isChecklistPopoverOpen, setIsChecklistPopoverOpen] = useState(false);
   const [isCreatingChecklist, setIsCreatingChecklist] = useState(false);
@@ -164,6 +189,16 @@ export function VideoMetadataSection({
     void fetchLabels();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLabelsPopoverOpen]);
+
+  useEffect(() => {
+    if (!nameEditOpenFor) return;
+    nameEditCommitIntentRef.current = false;
+    const id = window.setTimeout(() => {
+      nameEditInputRef.current?.focus();
+      nameEditInputRef.current?.select();
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [nameEditOpenFor]);
 
   const fetchLabels = async () => {
     try {
@@ -245,7 +280,27 @@ export function VideoMetadataSection({
 
       if (response.ok) {
         setNewLabelName("");
-        await fetchLabels();
+        const created = (await response.json().catch(() => null)) as
+          | { id?: string; name?: string; color?: string; created_at?: string }
+          | null;
+        if (created?.id && typeof created.name === "string") {
+          const row: VideoLabel = {
+            id: created.id,
+            project_id: projectId,
+            name: created.name,
+            color: typeof created.color === "string" ? created.color : "#6b7280",
+            created_at: typeof created.created_at === "string" ? created.created_at : new Date().toISOString(),
+          };
+          setLabels((prev) => {
+            const list = Array.isArray(prev) ? prev : [];
+            if (list.some((l) => l.id === row.id)) return list;
+            const next = [...list, row];
+            next.sort((a, b) => a.name.localeCompare(b.name));
+            return next;
+          });
+        } else {
+          await fetchLabels();
+        }
         toast({ title: "Label created" });
       } else {
         const text = await response.text();
@@ -312,6 +367,59 @@ export function VideoMetadataSection({
     }
   };
 
+  const handleSaveLabelName = async (labelId: string) => {
+    const name = nameEditDraft.trim();
+    if (!name) {
+      toast({
+        title: "Enter a label name",
+        description: "Type a name, then press the check button or Enter.",
+        variant: "destructive",
+      });
+      return;
+    }
+    const current = labels?.find((l) => l.id === labelId);
+    if (current && name === current.name.trim()) {
+      setNameEditOpenFor(null);
+      return;
+    }
+    if (updatingLabelId === labelId) return;
+    setUpdatingLabelId(labelId);
+    try {
+      const response = await apiFetch(`/api/projects/${projectId}/labels/${labelId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+        credentials: "include",
+      });
+      if (response.ok) {
+        setNameEditOpenFor(null);
+        await fetchLabels();
+        await fetchAssignedLabels();
+        onUpdate();
+        toast({ title: "Label renamed" });
+      } else {
+        const text = await response.text();
+        let description = "Could not update label.";
+        try {
+          const json = JSON.parse(text);
+          if (json.message) description = json.message;
+          else if (json.error) description = json.error;
+        } catch {
+          if (text) description = text;
+        }
+        toast({ title: "Could not rename label", description, variant: "destructive" });
+      }
+    } catch (error) {
+      toast({
+        title: "Could not rename label",
+        description: error instanceof Error ? error.message : "Network or server error.",
+        variant: "destructive",
+      });
+    } finally {
+      setUpdatingLabelId(null);
+    }
+  };
+
   const handleAddLabel = async (labelId: string) => {
     if (pendingLabelId) return;
     setPendingLabelId(labelId);
@@ -324,8 +432,46 @@ export function VideoMetadataSection({
       });
 
       if (response.ok) {
-        await fetchAssignedLabels();
-        onUpdate();
+        const data = (await response.json().catch(() => ({}))) as {
+          label?: { id?: string; video_id?: string; label_id?: string; created_at?: string };
+        };
+        const row = data.label;
+        const projectLabel = labels?.find((l) => l.id === labelId);
+        const labelName = projectLabel?.name ?? null;
+        const assignment = {
+          id: row?.id ?? `jl-${labelId}-${Date.now()}`,
+          video_id: videoId,
+          label_id: labelId,
+          created_at: row?.created_at ?? new Date().toISOString(),
+          label: projectLabel
+            ? {
+                id: projectLabel.id,
+                project_id: projectId,
+                name: projectLabel.name,
+                color: projectLabel.color,
+                created_at: (projectLabel as { created_at?: string }).created_at ?? "",
+              }
+            : {
+                id: labelId,
+                project_id: projectId,
+                name: "",
+                color: "#6b7280",
+                created_at: "",
+              },
+        };
+        setAssignedLabels((prev) => {
+          const list = Array.isArray(prev) ? prev : [];
+          if (list.some((al) => assignedProjectLabelId(al) === labelId)) return list;
+          const next = [...list, assignment];
+          queueMicrotask(() => {
+            onLabelsSynced?.(next, { kind: "add", labelId, labelName });
+          });
+          return next;
+        });
+        if (!onLabelsSynced) {
+          await fetchAssignedLabels();
+          onUpdate();
+        }
       } else {
         const data = await response.json().catch(() => ({}));
         toast({
@@ -351,8 +497,20 @@ export function VideoMetadataSection({
       );
 
       if (response.ok) {
-        await fetchAssignedLabels();
-        onUpdate();
+        setAssignedLabels((prev) => {
+          const list = Array.isArray(prev) ? prev : [];
+          const hit = list.find((al) => assignedProjectLabelId(al) === labelId);
+          const labelName = hit?.label?.name ?? hit?.name ?? null;
+          const next = list.filter((al) => assignedProjectLabelId(al) !== labelId);
+          queueMicrotask(() => {
+            onLabelsSynced?.(next, { kind: "remove", labelId, labelName });
+          });
+          return next;
+        });
+        if (!onLabelsSynced) {
+          await fetchAssignedLabels();
+          onUpdate();
+        }
       }
     } catch (error) {
       console.log("Labels feature not available");
@@ -670,45 +828,150 @@ export function VideoMetadataSection({
               Labels
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-72 p-0 rounded-xl border border-[#E4E7EB] shadow-lg overflow-hidden bg-white" align="start">
-            <div className="p-2 space-y-0.5 max-h-52 overflow-y-auto">
+          <PopoverContent className="w-80 p-0 rounded-xl border border-[#E4E7EB] shadow-lg overflow-hidden bg-white" align="start">
+            <div
+              className="p-2 space-y-0.5 max-h-52 overflow-y-auto"
+              role="listbox"
+              aria-label="Labels for this card"
+              aria-multiselectable="true"
+            >
               {labels ? (
                 labels.map((label) => {
-                const isAssigned = (Array.isArray(assignedLabels) ? assignedLabels : []).some((al: { id?: string; label_id?: string }) => (al.id ?? al.label_id) === label.id);
+                const isAssigned = (Array.isArray(assignedLabels) ? assignedLabels : []).some(
+                  (al) => assignedProjectLabelId(al) === label.id
+                );
                 const isPending = pendingLabelId === label.id;
-                const rowBusy = isPending || updatingLabelId === label.id;
+                const isEditingName = nameEditOpenFor === label.id;
+                const rowBusy = isPending || (updatingLabelId === label.id && !isEditingName);
                 return (
                   <div
                     key={label.id}
-                    className={`group/label flex items-center gap-0.5 rounded-lg transition-colors ${isAssigned ? "bg-blue-50" : ""}`}
+                    role="option"
+                    aria-selected={isAssigned}
+                    title={isAssigned ? "Applied to this card — click row to remove" : undefined}
+                    className={`group/label flex items-center gap-0.5 rounded-lg transition-colors ${
+                      isAssigned
+                        ? "bg-blue-50 ring-1 ring-inset ring-blue-400/70 border-l-[3px] border-l-blue-500 pl-[5px] shadow-sm"
+                        : "border-l-[3px] border-l-transparent pl-[5px]"
+                    }`}
                   >
-                    <button
-                      type="button"
-                      className={`group/labelrow flex flex-1 min-w-0 items-center gap-2.5 px-2 py-2 rounded-lg text-left transition-colors ${isAssigned ? "hover:bg-red-50/80" : "hover:bg-gray-50"}`}
-                      style={{ pointerEvents: rowBusy ? "none" : undefined, opacity: rowBusy ? 0.6 : 1 }}
-                      onClick={() =>
-                        !rowBusy && (isAssigned ? handleRemoveLabel(label.id) : handleAddLabel(label.id))
-                      }
-                    >
-                      <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: label.color }}
-                      />
-                      <span className="text-[13px] font-medium text-gray-700 flex-1 truncate">{label.name}</span>
-                      {isPending && <Loader2 className="h-3 w-3 animate-spin text-gray-400 shrink-0" />}
-                      {isAssigned && !isPending && (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-blue-500 shrink-0 group-hover/labelrow:hidden" />
-                          <X className="h-3.5 w-3.5 text-red-400 shrink-0 hidden group-hover/labelrow:block" />
-                        </>
-                      )}
-                    </button>
+                    {isEditingName ? (
+                      <div
+                        ref={nameEditContainerRef}
+                        className="flex flex-1 min-w-0 items-center gap-1 px-2 py-2"
+                        onPointerDownCapture={(e) => {
+                          const t = e.target as HTMLElement | null;
+                          if (t?.closest?.('button[title="Save"]')) {
+                            nameEditCommitIntentRef.current = true;
+                          }
+                        }}
+                      >
+                        <div
+                          className="h-2.5 w-2.5 rounded-full shrink-0 ring-1 ring-black/10"
+                          style={{ backgroundColor: label.color }}
+                          title="Label color"
+                          aria-hidden
+                        />
+                        <input
+                          ref={nameEditInputRef}
+                          type="text"
+                          value={nameEditDraft}
+                          onChange={(e) => setNameEditDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              void handleSaveLabelName(label.id);
+                            } else if (e.key === "Escape") {
+                              e.preventDefault();
+                              const L = labels?.find((l) => l.id === label.id);
+                              setNameEditDraft(L?.name ?? "");
+                              setNameEditOpenFor(null);
+                            }
+                          }}
+                          onBlur={(e) => {
+                            if (nameEditOpenFor !== label.id) return;
+                            if (updatingLabelId === label.id) return;
+                            if (nameEditCommitIntentRef.current) return;
+                            const next = e.relatedTarget as Node | null;
+                            if (next && nameEditContainerRef.current?.contains(next)) return;
+                            const L = labels?.find((l) => l.id === label.id);
+                            setNameEditDraft(L?.name ?? "");
+                            setNameEditOpenFor(null);
+                          }}
+                          disabled={updatingLabelId === label.id}
+                          className="box-border h-5 min-h-0 leading-5 text-[13px] font-medium text-gray-900 bg-white border border-gray-900 rounded px-1.5 py-0 outline-none min-w-0 flex-1 shadow-sm disabled:opacity-60"
+                          aria-label="Label name"
+                        />
+                        <button
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            if (updatingLabelId !== label.id) void handleSaveLabelName(label.id);
+                          }}
+                          disabled={updatingLabelId === label.id}
+                          aria-busy={updatingLabelId === label.id}
+                          className="h-5 w-5 shrink-0 p-0 bg-gray-900 text-white rounded hover:bg-gray-800 transition-colors disabled:opacity-80 disabled:pointer-events-none flex items-center justify-center"
+                          title="Save"
+                        >
+                          {updatingLabelId === label.id ? (
+                            <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
+                          ) : (
+                            <Check className="h-3 w-3" aria-hidden />
+                          )}
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className={`group/labelrow flex flex-1 min-w-0 items-center gap-2.5 px-2 py-2 rounded-lg text-left transition-colors ${isAssigned ? "hover:bg-red-50/80" : "hover:bg-gray-50"}`}
+                        style={{ pointerEvents: rowBusy ? "none" : undefined, opacity: rowBusy ? 0.6 : 1 }}
+                        onClick={() =>
+                          !rowBusy && (isAssigned ? handleRemoveLabel(label.id) : handleAddLabel(label.id))
+                        }
+                      >
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: label.color }}
+                        />
+                        <span
+                          className={`text-[13px] font-medium flex-1 truncate ${isAssigned ? "text-blue-950" : "text-gray-700"}`}
+                        >
+                          {label.name}
+                        </span>
+                        {isPending && <Loader2 className="h-3 w-3 animate-spin text-gray-400 shrink-0" />}
+                        {isAssigned && !isPending && (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-blue-500 shrink-0 group-hover/labelrow:hidden" />
+                            <X className="h-3.5 w-3.5 text-red-400 shrink-0 hidden group-hover/labelrow:block" />
+                          </>
+                        )}
+                      </button>
+                    )}
+                    {!isEditingName && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 shrink-0 text-gray-400 hover:text-gray-700 rounded-lg"
+                        disabled={rowBusy}
+                        aria-label={`Rename ${label.name}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setNameEditOpenFor(label.id);
+                          setNameEditDraft(label.name);
+                          setColorEditOpenFor((prev) => (prev === label.id ? null : prev));
+                        }}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
                     <Popover
                       open={colorEditOpenFor === label.id}
                       onOpenChange={(open) => {
                         if (open) {
                           setColorEditOpenFor(label.id);
                           setColorEditDraft(normalizeLabelHex(label.color));
+                          setNameEditOpenFor((prev) => (prev === label.id ? null : prev));
                         } else {
                           setColorEditOpenFor((prev) => (prev === label.id ? null : prev));
                         }
@@ -720,7 +983,7 @@ export function VideoMetadataSection({
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 shrink-0 text-gray-400 hover:text-gray-700 rounded-lg"
-                          disabled={rowBusy}
+                          disabled={isPending || updatingLabelId === label.id}
                           aria-label={`Change color for ${label.name}`}
                           onClick={(e) => e.stopPropagation()}
                         >

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-client";
 import { KanbanStage } from "@/lib/types/video.types";
 
@@ -37,6 +37,25 @@ export interface KanbanData {
 }
 
 export const KANBAN_QUERY_KEY = "kanban";
+
+/** Remove a video from all kanban caches for a project (board-scoped and project-wide keys). */
+export function removeKanbanVideoFromCache(
+  queryClient: QueryClient,
+  projectId: string,
+  videoId: string,
+) {
+  queryClient.setQueriesData<KanbanData>(
+    { queryKey: [KANBAN_QUERY_KEY, projectId] },
+    (old) => {
+      if (!old) return old;
+      return {
+        ...old,
+        videos: (old.videos || []).filter((v) => v.id !== videoId),
+        archivedVideos: (old.archivedVideos || []).filter((v) => v.id !== videoId),
+      };
+    },
+  );
+}
 
 /** Avoid stale board data after mutations: Nest sets Cache-Control on GET /kanban (max-age=10). */
 const KANBAN_FETCH_INIT: RequestInit = { cache: "no-store" };

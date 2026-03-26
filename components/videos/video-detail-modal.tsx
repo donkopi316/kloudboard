@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api-client";
@@ -10,7 +10,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { KANBAN_QUERY_KEY, type KanbanData } from "@/hooks/use-kanban-data";
+import {
+  KANBAN_QUERY_KEY,
+  removeKanbanVideoFromCache,
+  type KanbanData,
+} from "@/hooks/use-kanban-data";
 import { Check, X, ChevronDown, Plus, Users, MoreHorizontal, Trash2, CheckCircle2, Loader2, Pencil } from "lucide-react";
 import {
   VideoWithDetails,
@@ -21,9 +25,14 @@ import {
   VideoActivityLog,
 } from "@/lib/types/video.types";
 import { useAuth } from "@/hooks/use-auth";
+import { getAuthViewerProfile } from "@/lib/user-profile";
 import { VideoCommentsTab } from "./video-comments-tab";
 import { VideoAttachmentsTab } from "./video-attachments-tab";
-import { VideoMetadataSection, type VideoAssigneesSyncMeta } from "./video-metadata-section";
+import {
+  VideoMetadataSection,
+  type VideoAssigneesSyncMeta,
+  type VideoLabelsSyncMeta,
+} from "./video-metadata-section";
 import { VideoCompletionModal } from "./video-completion-modal";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
@@ -509,6 +518,8 @@ export function VideoDetailModal({
   > &
     Partial<Pick<VideoActivityLog, "entity_id">>;
 
+  const activityViewerProfile = useMemo(() => getAuthViewerProfile(authUser), [authUser]);
+
   const appendOptimisticActivities = useCallback(
     (inputs: OptimisticActivityInput[]) => {
       const uid = typeof authUser?.id === "string" ? authUser.id : null;
@@ -517,16 +528,12 @@ export function VideoDetailModal({
       const key = ++activityOptimisticSeqRef.current;
       const now = new Date().toISOString();
       const u = authUser as Record<string, unknown> | null;
-      const userMeta = (u?.user_metadata as Record<string, unknown> | undefined) || {};
+      const profile = getAuthViewerProfile(authUser);
       const userBlock = {
         id: uid,
-        email: String(u?.email ?? ""),
-        full_name:
-          (u?.full_name as string | undefined) ??
-          (userMeta.full_name as string | undefined),
-        avatar_url:
-          (u?.avatar_url as string | undefined) ??
-          (userMeta.avatar_url as string | undefined),
+        email: profile?.email ?? String(u?.email ?? ""),
+        full_name: profile?.full_name ?? "",
+        avatar_url: profile?.avatar_url,
       };
       const entries: VideoActivityLog[] = inputs.map((input, i) => ({
         id: `opt-act-${key}-${i}-${Date.now()}`,
@@ -589,6 +596,37 @@ export function VideoDetailModal({
           details: {
             member_name: meta.memberName,
             user_id: meta.userId,
+          },
+        });
+      }
+      setActivityRefreshKey((k) => k + 1);
+    },
+    [appendOptimisticActivity, previewMode, videoId],
+  );
+
+  /** Label assign/remove: patch React Query + modal state — no full /kanban or /details refetch. */
+  const handleLabelsSynced = useCallback(
+    (nextLabels: VideoWithDetails["labels"], meta: VideoLabelsSyncMeta) => {
+      if (!videoId) return;
+      setVideo((prev) => (prev ? { ...prev, labels: nextLabels ?? [] } : prev));
+      if (previewMode) return;
+      patchKanbanVideoFields(videoId, { labels: nextLabels });
+      if (meta.kind === "add") {
+        appendOptimisticActivity({
+          action_type: "add_label",
+          entity_type: "video_labels",
+          details: {
+            label_name: meta.labelName,
+            label_id: meta.labelId,
+          },
+        });
+      } else {
+        appendOptimisticActivity({
+          action_type: "remove_label",
+          entity_type: "video_labels",
+          details: {
+            label_name: meta.labelName,
+            label_id: meta.labelId,
           },
         });
       }
@@ -1163,6 +1201,7 @@ export function VideoDetailModal({
       });
 
       if (response.ok) {
+        removeKanbanVideoFromCache(queryClient, projectId, video.id);
         toast({ title: "Card deleted" });
         setShowDeleteConfirm(false);
         onOpenChange(false);
@@ -1488,6 +1527,7 @@ export function VideoDetailModal({
                       currentStatus={video.status}
                       onUpdate={handleVideoUpdated}
                       onAssigneesUpdated={handleAssigneesSynced}
+                      onLabelsSynced={handleLabelsSynced}
                       onChecklistCreated={(item) => {
                         fetchSeqRef.current += 1;
                         setVideo((prev) =>
@@ -1776,6 +1816,7 @@ export function VideoDetailModal({
                       mode={activeRightTab}
                       activityRefreshKey={activityRefreshKey}
                       teamMembers={teamMembers}
+                      viewerProfile={activityViewerProfile ?? undefined}
                       initialComments={video.comments}
                       initialActivity={video.activity}
                       optimisticActivityAppend={activityOptimisticAppend}

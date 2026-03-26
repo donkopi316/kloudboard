@@ -297,8 +297,8 @@ export default function BoardPage() {
         </div>
       </PageToolbar>
 
-      <PageContentNoScroll>
-        <div className="h-full px-8 pt-4">
+      <PageContentNoScroll className="px-0">
+        <div className="h-full pt-4">
           {loading ? (
             <KanbanSkeleton />
           ) : (

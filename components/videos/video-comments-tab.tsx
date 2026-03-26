@@ -37,6 +37,13 @@ interface VideoCommentsTabProps {
   /** Optional pre-fetched data from the details endpoint. */
   initialComments?: VideoComment[];
   initialActivity?: VideoActivityLog[];
+  /** Logged-in user (for optimistic activity rows: avatar may only exist here or on team roster). */
+  viewerProfile?: {
+    userId: string;
+    avatar_url?: string;
+    full_name?: string;
+    email?: string;
+  } | null;
   /** When `key` changes, prepend `entry` or `entries` (e.g. checklist add before GET /activity completes). */
   optimisticActivityAppend?:
     | { key: number; entry: VideoActivityLog }
@@ -170,6 +177,7 @@ export function VideoCommentsTab({
   teamMembers = [],
   initialComments,
   initialActivity,
+  viewerProfile,
   optimisticActivityAppend,
 }: VideoCommentsTabProps) {
   const [comments, setComments] = useState<VideoComment[]>(initialComments ?? []);
@@ -431,17 +439,39 @@ export function VideoCommentsTab({
     setNewComment("");
   };
 
-  // Resolve user info by merging log.user with teamMembers data
-  const resolveUser = (userId: string, logUser?: { id: string; email?: string; full_name?: string; avatar_url?: string }) => {
+  // Resolve user info: server rows use joined `log.user`; optimistic rows often lack avatar on `log.user`
+  // (auth session uses picture/metadata keys). Prefer team roster + viewer profile for those.
+  const resolveUser = (
+    userId: string,
+    logUser?: { id?: string; email?: string; full_name?: string; avatar_url?: string } | null,
+    logId?: string,
+  ) => {
     const member = teamMembers.find((m) => m.user_id === userId);
     const memberAvatar = member?.avatar_url || member?.user?.avatar_url;
     const memberName = member?.full_name || member?.user?.full_name;
     const memberEmail = member?.email || member?.user?.email;
+    const logAvatar =
+      logUser?.avatar_url && String(logUser.avatar_url).trim()
+        ? String(logUser.avatar_url).trim()
+        : undefined;
+    const viewer =
+      viewerProfile?.userId && viewerProfile.userId === userId ? viewerProfile : null;
+    const viewerAvatar =
+      viewer?.avatar_url && String(viewer.avatar_url).trim()
+        ? String(viewer.avatar_url).trim()
+        : undefined;
+    const optimistic = isOptimisticActivityId(logId);
+    const avatar_url = optimistic
+      ? memberAvatar ||
+        viewerAvatar ||
+        logAvatar ||
+        undefined
+      : logAvatar || memberAvatar || viewerAvatar || undefined;
     return {
       id: userId,
-      email: logUser?.email || memberEmail || undefined,
-      full_name: logUser?.full_name || memberName || undefined,
-      avatar_url: logUser?.avatar_url || memberAvatar || undefined,
+      email: logUser?.email || viewer?.email || memberEmail || undefined,
+      full_name: logUser?.full_name || viewer?.full_name || memberName || undefined,
+      avatar_url,
     };
   };
 
@@ -595,7 +625,7 @@ export function VideoCommentsTab({
           >
             {rowVirtualizer.getVirtualItems().map((vi) => {
               const log = sortedActivityLogs[vi.index];
-              const user = resolveUser(log.user_id, log.user);
+              const user = resolveUser(log.user_id, log.user, log.id);
               const userName = user.full_name || user.email || "Unknown";
               return (
                 <div

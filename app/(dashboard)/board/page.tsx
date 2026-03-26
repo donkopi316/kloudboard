@@ -339,7 +339,7 @@ function BoardPageContent() {
     return (
       <PageLayout>
         <PageNavbar title="Board" />
-        <PageContentNoScroll>
+        <PageContentNoScroll className="px-0">
           <BoardDashboardSkeleton />
         </PageContentNoScroll>
       </PageLayout>
@@ -541,7 +541,7 @@ function BoardPageContent() {
         }
       />
 
-      <PageContentNoScroll>
+      <PageContentNoScroll className="px-0">
         <div className="h-full min-w-0">
             <KanbanBoard
               ref={kanbanRef}
@@ -704,7 +704,7 @@ function BoardPageContent() {
 
 export default function BoardPage() {
   return (
-    <Suspense fallback={<PageLayout><PageNavbar title="Board" /><PageContentNoScroll><BoardDashboardSkeleton /></PageContentNoScroll></PageLayout>}>
+    <Suspense fallback={<PageLayout><PageNavbar title="Board" /><PageContentNoScroll className="px-0"><BoardDashboardSkeleton /></PageContentNoScroll></PageLayout>}>
       <BoardPageContent />
     </Suspense>
   );
