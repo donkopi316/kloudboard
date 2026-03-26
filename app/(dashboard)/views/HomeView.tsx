@@ -520,11 +520,14 @@ export default function DashboardPage() {
       console.log(`[Social Refresh] Response ${response.status}:`, responseData);
 
       if (!response.ok) {
-        const msg = (responseData as { message?: string })?.message ?? "";
+        const rawMsg = (responseData as { message?: string | string[] })?.message;
+        const msg = Array.isArray(rawMsg) ? rawMsg.join(" ") : (rawMsg ?? "");
         if (response.status === 401) {
           toast({
             title: `Could not refresh ${displayName}`,
-            description: "Your session may have expired. Try disconnecting and reconnecting your account.",
+            description:
+              msg ||
+              "Sign in again, or disconnect and reconnect this channel if the problem continues.",
             variant: "destructive",
           });
         } else if (response.status === 503) {
@@ -605,10 +608,12 @@ export default function DashboardPage() {
               method: "POST",
               headers: { Authorization: `Bearer ${session.access_token}` },
             });
+            const data = (await response.json().catch(() => ({}))) as { message?: string | string[] };
             if (response.ok) {
               succeeded.push(label);
             } else {
-              failed.push(label);
+              const m = Array.isArray(data.message) ? data.message.join(" ") : data.message;
+              failed.push(m ? `${label}: ${m}` : label);
             }
           } catch {
             failed.push(label);
@@ -623,8 +628,8 @@ export default function DashboardPage() {
           title: failed.length === platformsToRefresh.length ? "Refresh failed" : "Some stats could not be refreshed",
           description:
             failed.length === platformsToRefresh.length
-              ? "Your session may have expired or the service is unavailable. Try disconnecting and reconnecting your accounts."
-              : `${failed.join(", ")}: Please try again or reconnect.`,
+              ? failed.join(" · ")
+              : `${failed.join(", ")}`,
           variant: "destructive",
         });
       } else if (succeeded.length > 0) {
