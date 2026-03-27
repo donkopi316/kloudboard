@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import { User } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { getAvatarInitials } from '@/lib/utils/user';
 
 interface AvatarImageProps {
   src?: string | null;
@@ -44,16 +45,8 @@ export function AvatarImage({
     setIsLoading(Boolean(src));
   }, [src]);
 
-  const getInitials = () => {
-    const text = fallbackText || alt || 'U';
-    const words = text.trim().split(' ');
-    if (words.length >= 2) {
-      return `${words[0][0]}${words[1][0]}`.toUpperCase();
-    }
-    return text.substring(0, 2).toUpperCase();
-  };
-
   const showFallback = !src || imageError;
+  const initialsText = (fallbackText || alt || 'U').trim() || 'U';
 
   return (
     <div
@@ -68,7 +61,7 @@ export function AvatarImage({
         <div className="flex items-center justify-center w-full h-full">
           {fallbackText ? (
             <span className="font-semibold text-[#6366F1]">
-              {getInitials()}
+              {getAvatarInitials(initialsText)}
             </span>
           ) : (
             <User size={iconSizes[size]} className="text-[#6366F1]" />

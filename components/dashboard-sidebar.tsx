@@ -35,7 +35,7 @@ import {
 import { BoardIcon } from "@/components/icons/board-icon";
 import { cn, getCurrentUserId } from "@/lib/utils";
 import { canCreateIndependentProjectFromProjectList } from "@/lib/project-creation-eligibility";
-import { getDisplayName, getUserInitials } from "@/lib/utils/user";
+import { getDisplayName } from "@/lib/utils/user";
 import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import type { PermissionKey } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/client";
@@ -62,6 +62,8 @@ import {
 } from "@/components/ui/popover";
 import { useToast } from "@/hooks/use-toast";
 import { useNotificationPreferences } from "@/hooks/use-notification-preferences";
+import { useAccountProfile } from "@/hooks/use-account-profile";
+import { AvatarImage as ProfileAvatarImage } from "@/components/ui/avatar-image";
 
 function FeedbackForm({ onClose }: { onClose: () => void }) {
   const [feedback, setFeedback] = useState("");
@@ -153,7 +155,6 @@ export function DashboardSidebar({
   const [userId, setUserId] = useState<string | null>(null);
   const [showBankConnected, setShowBankConnected] = useState(false);
   const [showDiscordModal, setShowDiscordModal] = useState(false);
-  const [dbAvatarUrl, setDbAvatarUrl] = useState<string | null>(null);
 
   const pathname = usePathname();
 
@@ -187,25 +188,20 @@ export function DashboardSidebar({
     projects,
   );
   const { data: notificationPreferences } = useNotificationPreferences(userId);
+  const { data: accountProfile } = useAccountProfile();
+  const sidebarAvatarUrl =
+    accountProfile?.avatar_url || userAvatarUrl || undefined;
+  const sidebarProfileLabel =
+    accountProfile?.full_name?.trim() ||
+    userName?.trim() ||
+    userEmail ||
+    "";
 
   useEffect(() => {
     if (user?.user?.id) {
       setUserId(user.user.id);
     }
   }, [user]);
-
-  // Fetch avatar from users table (same source as team member avatars)
-  useEffect(() => {
-    if (!userId) return;
-    supabase
-      .from("users")
-      .select("avatar_url")
-      .eq("id", userId)
-      .single()
-      .then(({ data }) => {
-        if (data?.avatar_url) setDbAvatarUrl(data.avatar_url);
-      });
-  }, [userId, supabase]);
 
   useEffect(() => {
     setIsMac(navigator.platform.toUpperCase().indexOf('MAC') >= 0);
@@ -735,12 +731,13 @@ export function DashboardSidebar({
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button suppressHydrationWarning className="h-10 w-10 shrink-0 flex items-center justify-center rounded-lg hover:bg-white/[0.08] active:bg-white/[0.12] transition-colors">
-                    <Avatar className="h-7 w-7">
-                      <AvatarImage src={dbAvatarUrl || userAvatarUrl || undefined} />
-                      <AvatarFallback className="text-[10px] bg-white/15 text-gray-200 font-medium">
-                        {getUserInitials(userName || userEmail)}
-                      </AvatarFallback>
-                    </Avatar>
+                    <ProfileAvatarImage
+                      src={sidebarAvatarUrl}
+                      alt={sidebarProfileLabel}
+                      fallbackText={sidebarProfileLabel}
+                      size="sm"
+                      className="h-7 w-7 min-h-7 min-w-7 text-[10px]"
+                    />
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent variant="dark" align="start" side="top" className="w-56 mb-1">

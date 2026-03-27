@@ -268,6 +268,9 @@ export default function AccountPage() {
         }
 
         setOriginalName(fullName);
+        if (authUser?.id) {
+          await queryClient.invalidateQueries({ queryKey: ["accountProfile", authUser.id] });
+        }
       }
 
       if (avatarRemovalPending) {
