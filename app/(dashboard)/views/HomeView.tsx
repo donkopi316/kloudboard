@@ -623,11 +623,14 @@ export default function DashboardPage() {
         },
       });
 
-      const responseData = await response.json().catch(() => ({}));
+      const responseData = (await response.json().catch(() => ({}))) as {
+        message?: string | string[];
+        twitterPartialMetrics?: boolean;
+      };
       console.log(`[Social Refresh] Response ${response.status}:`, responseData);
 
       if (!response.ok) {
-        const rawMsg = (responseData as { message?: string | string[] })?.message;
+        const rawMsg = responseData?.message;
         const msg = Array.isArray(rawMsg) ? rawMsg.join(" ") : (rawMsg ?? "");
         if (response.status === 401) {
           toast({
@@ -643,6 +646,14 @@ export default function DashboardPage() {
             description: "Please try again in a moment.",
             variant: "destructive",
           });
+        } else if (response.status === 403 && platform === "twitter") {
+          toast({
+            title: `X (Twitter) stats blocked`,
+            description:
+              msg ||
+              "X denied this request. Check developer console access and credits, then reconnect.",
+            variant: "destructive",
+          });
         } else {
           toast({
             title: `Could not refresh ${displayName}`,
@@ -652,10 +663,19 @@ export default function DashboardPage() {
         }
       } else {
         console.log(`[Social Refresh] ${displayName} stats refreshed successfully:`, responseData);
-        toast({
-          title: "Stats updated",
-          description: `${displayName} stats refreshed.`,
-        });
+        if (platform === "twitter" && responseData.twitterPartialMetrics) {
+          toast({
+            title: "X profile updated",
+            description:
+              "Follower and post counts are still unavailable from X for this app. Check API access in the X developer console, then reconnect.",
+            variant: "destructive",
+          });
+        } else {
+          toast({
+            title: "Stats updated",
+            description: `${displayName} stats refreshed.`,
+          });
+        }
       }
 
       await refetchConnections();
@@ -682,6 +702,7 @@ export default function DashboardPage() {
     ];
     const failed: string[] = [];
     const succeeded: string[] = [];
+    let xPartialMetrics = false;
 
     try {
       const {
@@ -715,8 +736,12 @@ export default function DashboardPage() {
               method: "POST",
               headers: { Authorization: `Bearer ${session.access_token}` },
             });
-            const data = (await response.json().catch(() => ({}))) as { message?: string | string[] };
+            const data = (await response.json().catch(() => ({}))) as {
+              message?: string | string[];
+              twitterPartialMetrics?: boolean;
+            };
             if (response.ok) {
+              if (platform === "twitter" && data.twitterPartialMetrics) xPartialMetrics = true;
               succeeded.push(label);
             } else {
               const m = Array.isArray(data.message) ? data.message.join(" ") : data.message;
@@ -740,7 +765,15 @@ export default function DashboardPage() {
           variant: "destructive",
         });
       } else if (succeeded.length > 0) {
-        toast({ title: "Stats updated", description: `${succeeded.join(", ")} refreshed.` });
+        if (xPartialMetrics) {
+          toast({
+            title: "Stats partially updated",
+            description: `${succeeded.join(", ")} refreshed. X follower/post counts may still be unavailable — check API access in the X developer console.`,
+            variant: "destructive",
+          });
+        } else {
+          toast({ title: "Stats updated", description: `${succeeded.join(", ")} refreshed.` });
+        }
       }
     } catch {
       toast({

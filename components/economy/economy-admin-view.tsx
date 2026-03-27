@@ -157,7 +157,12 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
     action: () => void | Promise<void>;
   } | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const [denyTarget, setDenyTarget] = useState<{ id: string; name: string; amount: number } | null>(null);
+  const [denyTarget, setDenyTarget] = useState<{
+    id: string;
+    name: string;
+    amount: number;
+    context?: "deny" | "cancel";
+  } | null>(null);
   const [denyReason, setDenyReason] = useState("");
   const [denyingPayout, setDenyingPayout] = useState(false);
   const [selectedPayoutIds, setSelectedPayoutIds] = useState<Set<string>>(new Set());
@@ -183,6 +188,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
   maxPayoutItemsRef.current = maxPayoutItems;
   const loadingProjectIdRef = useRef<string | null>(null);
   const freelancerHistoryRequestIdRef = useRef<string | null>(null);
+  const pendingPayoutsLoadGenRef = useRef(0);
 
   const router = useRouter();
   const supabase = createClient();
@@ -310,25 +316,42 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
 
   const loadPendingPayouts = useCallback(async (): Promise<PayoutEntry[]> => {
     if (!projectId) return [];
+    const gen = ++pendingPayoutsLoadGenRef.current;
     try {
       const limit = maxPayoutItemsRef.current;
       const res = await apiFetch(
         `/api/projects/${projectId}/economy/payout-lines?status=pending_approval,approved_unpaid,pending_payout,link_sent&limit=${limit}`,
+        { credentials: "include" },
       );
       if (!res.ok) {
-        setPendingPayouts([]);
+        console.error("Error loading pending payouts:", res.status, res.statusText);
+        if (pendingPayoutsLoadGenRef.current === gen) {
+          toast({
+            title: "Couldn't refresh payouts",
+            description: "Showing last loaded data. Try again in a moment.",
+            variant: "destructive",
+          });
+        }
         return [];
       }
       const data = await res.json();
       const payouts = data.payout_lines || [];
-      setPendingPayouts(payouts);
+      if (pendingPayoutsLoadGenRef.current === gen) {
+        setPendingPayouts(payouts);
+      }
       return payouts;
     } catch (err) {
       console.error("Error loading pending payouts:", err);
-      setPendingPayouts([]);
+      if (pendingPayoutsLoadGenRef.current === gen) {
+        toast({
+          title: "Couldn't refresh payouts",
+          description: "Showing last loaded data. Try again in a moment.",
+          variant: "destructive",
+        });
+      }
       return [];
     }
-  }, [projectId]);
+  }, [projectId, toast]);
 
   const markFundingPendingForPay = useCallback(async () => {
     if (!payMethodTarget || !projectId) return;
@@ -736,8 +759,8 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
     });
   };
 
-  const requestDeny = (payout: PayoutEntry) => {
-    setDenyTarget({ id: payout.id, name: payout.freelancer_name, amount: payout.amount });
+  const requestDeny = (payout: PayoutEntry, context: "deny" | "cancel" = "deny") => {
+    setDenyTarget({ id: payout.id, name: payout.freelancer_name, amount: payout.amount, context });
     setDenyReason("");
   };
 
@@ -746,6 +769,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
     setDenyingPayout(true);
     const deniedId = denyTarget.id;
     const deniedName = denyTarget.name;
+    const denyContext = denyTarget.context ?? "deny";
     try {
       const res = await apiFetch(`/api/projects/${projectId}/economy/payout-lines/deny`, {
         method: "POST",
@@ -776,8 +800,11 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
         return;
       }
       toast({
-        title: "Denied",
-        description: `${deniedName}'s payout denied`,
+        title: denyContext === "cancel" ? "Payment cancelled" : "Denied",
+        description:
+          denyContext === "cancel"
+            ? `Cancelled payment for ${deniedName}`
+            : `${deniedName}'s payout denied`,
       });
       setDenyTarget(null);
       setDenyReason("");
@@ -1316,7 +1343,8 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                         const status = (payout as any).status as string;
                         const isPendingApproval = status === "pending_approval";
                         const isReadyToPay = status === "approved_unpaid";
-                        const isAwaitingClaim = status === "pending_payout" || status === "link_sent";
+                        const isPendingPayout = status === "pending_payout";
+                        const isAwaitingClaim = isPendingPayout || status === "link_sent";
                         let badgeLabel = "Needs review";
                         let badgeClass = "text-amber-700 bg-amber-100";
                         if (isReadyToPay) {
@@ -1386,7 +1414,20 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                                   Pay Now
                                 </button>
                               )}
-                              {isAwaitingClaim && (
+                              {/* pending_payout: deny API supported. link_sent: not in deny allowed statuses — see economy.service denyPayoutLines */}
+                              {isPendingPayout && can("economy_reject_payouts") && (
+                                <button
+                                  type="button"
+                                  className="h-6 px-2 rounded text-[11px] font-medium text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    requestDeny(payout, "cancel");
+                                  }}
+                                >
+                                  Cancel
+                                </button>
+                              )}
+                              {isAwaitingClaim && !(isPendingPayout && can("economy_reject_payouts")) && (
                                 <span className="text-[11px] text-gray-400">
                                   Awaiting claim
                                 </span>
@@ -1730,7 +1771,8 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
           {selectedPayout && (() => {
             const payoutStatus = (selectedPayout as any).status as string;
             const isReadyToPay = payoutStatus === "approved_unpaid";
-            const isAwaitingClaim = payoutStatus === "pending_payout" || payoutStatus === "link_sent";
+            const isModalPendingPayout = payoutStatus === "pending_payout";
+            const isAwaitingClaim = isModalPendingPayout || payoutStatus === "link_sent";
             let statusLabel = "Needs review";
             let statusClass = "bg-amber-100 text-amber-700";
             if (isReadyToPay) {
@@ -1907,6 +1949,22 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                   </Button>
                 </div>
               )}
+              {payoutDetailTab === "details" && isModalPendingPayout && can("economy_reject_payouts") && (
+                <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-gray-500 border border-gray-200 hover:text-red-600 hover:border-red-200 hover:bg-red-50"
+                    onClick={() => {
+                      const p = selectedPayout;
+                      setSelectedPayout(null);
+                      requestDeny(p, "cancel");
+                    }}
+                  >
+                    Cancel payment
+                  </Button>
+                </div>
+              )}
             </>
             );
           })()}
@@ -1958,13 +2016,21 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
       {/* Deny Dialog with Reason */}
       <Dialog open={!!denyTarget} onOpenChange={(open) => { if (!open) { setDenyTarget(null); setDenyReason(""); setDenyingPayout(false); } }}>
         <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
-          <DialogTitle className="sr-only">Deny Payout</DialogTitle>
-          <DialogDescription className="sr-only">Deny a payout; reason is optional.</DialogDescription>
+          <DialogTitle className="sr-only">
+            {denyTarget?.context === "cancel" ? "Cancel payment" : "Deny payout"}
+          </DialogTitle>
+          <DialogDescription className="sr-only">
+            {denyTarget?.context === "cancel"
+              ? "Cancel an in-progress payment; reason is optional."
+              : "Deny a payout; reason is optional."}
+          </DialogDescription>
 
           {/* Header */}
           <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
             <div className="flex-1">
-              <h2 className="text-lg font-semibold text-gray-900">Deny Payout</h2>
+              <h2 className="text-lg font-semibold text-gray-900">
+                {denyTarget?.context === "cancel" ? "Cancel payment" : "Deny payout"}
+              </h2>
               <p className="text-sm text-gray-500">
                 {denyTarget ? `${formatCurrency(denyTarget.amount)} for ${denyTarget.name}` : ""}
               </p>
@@ -1974,7 +2040,9 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
           {/* Content */}
           <div className="px-5 py-4 space-y-4">
             <p className="text-sm text-gray-500">
-              This payout will be denied and the freelancer will be notified. This action cannot be undone.
+              {denyTarget?.context === "cancel"
+                ? "This will cancel the in-progress payment and mark the payout as denied. The freelancer will be notified."
+                : "This payout will be denied and the freelancer will be notified. This action cannot be undone."}
             </p>
 
             <div>
@@ -1985,7 +2053,11 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                 id="economy-deny-reason"
                 value={denyReason}
                 onChange={(e) => setDenyReason(e.target.value)}
-                placeholder="Add context for the freelancer if you want..."
+                placeholder={
+                  denyTarget?.context === "cancel"
+                    ? "Reason for cancelling payment…"
+                    : "Add context for the freelancer if you want…"
+                }
                 rows={3}
                 autoFocus
                 disabled={denyingPayout}
@@ -2015,7 +2087,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
               {denyingPayout && (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
               )}
-              Deny Payout
+              {denyTarget?.context === "cancel" ? "Cancel payment" : "Deny payout"}
             </Button>
           </div>
         </DialogContent>
