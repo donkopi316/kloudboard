@@ -7,6 +7,20 @@ function getDashboardKey(projectId: string) {
   return `boardView_${projectId}`;
 }
 
+/** For loading UI: mirror persisted board vs dashboard preference before useBoard finishes fetching. */
+export function getBoardRouteLoadingVariant(
+  projectId: string | undefined,
+): "kanban" | "dashboard" {
+  if (!projectId || typeof window === "undefined") return "kanban";
+  try {
+    return localStorage.getItem(getDashboardKey(projectId)) === "dashboard"
+      ? "dashboard"
+      : "kanban";
+  } catch {
+    return "kanban";
+  }
+}
+
 export function useBoard(projectId?: string) {
   const [boardId, setBoardId] = useState<string>("");
   const [boards, setBoards] = useState<Board[]>([]);

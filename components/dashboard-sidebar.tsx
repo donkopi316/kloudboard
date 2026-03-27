@@ -482,6 +482,9 @@ export function DashboardSidebar({
     const prefetchRoute = () => {
       if (path) router.prefetch(path);
       if (tabKey !== undefined) preloadDashboardView(tabKey);
+      if (path === "/board") {
+        void import("@/components/videos/kanban-board");
+      }
     };
 
     const isBoardPath = path === "/dashboard/board";
