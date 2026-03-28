@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { DriveFile } from "@/lib/types/drive.types";
 import { MAX_FILE_SIZE_BYTES, isFileTooLarge, formatMaxFileSize } from "@/lib/file-upload";
 import { useUploadContext } from "@/contexts/upload-context";
+import { apiFetch } from "@/lib/api-client";
 
 const MAX_FILES = 10;
 
@@ -34,6 +35,12 @@ interface UploadModalProps {
   accept?: string;
   onUploadComplete?: () => void;
   onStorageLimitHit?: () => void;
+  /**
+   * When true (default), loads every non-trashed folder in the project for the destination
+   * picker via GET /api/projects/.../drive/folders. The `folders` prop is only a fallback if
+   * that request fails.
+   */
+  fetchAllProjectFolders?: boolean;
 }
 
 export function UploadModal({
@@ -44,6 +51,7 @@ export function UploadModal({
   videoId,
   initialFiles,
   accept,
+  fetchAllProjectFolders = true,
 }: UploadModalProps) {
   const [dragActive, setDragActive] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
@@ -57,6 +65,44 @@ export function UploadModal({
   const uploadContext = useUploadContext();
 
   const isCardAttach = Boolean(videoId);
+
+  const [projectFolderList, setProjectFolderList] = useState<
+    | { status: "idle" }
+    | { status: "loading" }
+    | { status: "ok"; items: DriveFile[] }
+    | { status: "error" }
+  >({ status: "idle" });
+
+  useEffect(() => {
+    if (!open || !projectId || !fetchAllProjectFolders) {
+      setProjectFolderList({ status: "idle" });
+      return;
+    }
+    let cancelled = false;
+    setProjectFolderList({ status: "loading" });
+    void (async () => {
+      try {
+        const res = await apiFetch(`/api/projects/${projectId}/drive/folders`);
+        if (!res.ok) throw new Error("folders fetch failed");
+        const data = (await res.json()) as {
+          folders?: { id: string; name: string; parent_id?: string | null }[];
+        };
+        const raw = data.folders ?? [];
+        const items: DriveFile[] = raw.map((row) => ({
+          id: row.id,
+          name: row.name,
+          type: "folder" as const,
+          parent_id: row.parent_id ?? null,
+        }));
+        if (!cancelled) setProjectFolderList({ status: "ok", items });
+      } catch {
+        if (!cancelled) setProjectFolderList({ status: "error" });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, projectId, fetchAllProjectFolders]);
 
   // Reset everything when modal closes
   useEffect(() => {
@@ -183,7 +229,13 @@ export function UploadModal({
     }
   };
 
-  const availableFolders = folders.filter((f) => f.type === "folder");
+  const availableFolders =
+    projectFolderList.status === "ok"
+      ? projectFolderList.items
+      : folders.filter((f) => f.type === "folder");
+
+  const foldersLoading =
+    fetchAllProjectFolders && open && projectId && projectFolderList.status === "loading";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -310,6 +362,9 @@ export function UploadModal({
           <div className="space-y-3">
             <ScrollArea className="h-[300px] pr-4">
               <div className="space-y-1">
+                {foldersLoading && (
+                  <p className="text-xs text-muted-foreground px-3 py-1">Loading folders…</p>
+                )}
                 {/* Root / All Uploads option */}
                 <button
                   onClick={() => setSelectedFolder(null)}
@@ -378,7 +433,7 @@ export function UploadModal({
                   </button>
                 ))}
 
-                {availableFolders.length === 0 && (
+                {availableFolders.length === 0 && !foldersLoading && (
                   <div className="py-8 text-center">
                     <Folder className="h-10 w-10 mx-auto text-muted-foreground/30 mb-2" />
                     <p className="text-sm text-muted-foreground">

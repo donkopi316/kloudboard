@@ -27,6 +27,11 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import {
+  clipboardWritePngAndHtmlPromise,
+  dataUrlToPlainPngBlob,
+  htmlClipboardBlobForPngDataUrl,
+} from "@/lib/utils/clipboard-image";
+import {
   EconomyStatsSkeleton,
   EconomyChartSkeleton,
   EconomySubscriptionsSkeleton,
@@ -37,6 +42,11 @@ import {
 import { IncomeModal } from "@/components/income-modal";
 import { ExpenseModal } from "@/components/expense-modal";
 import { EconomyChart } from "@/components/economy/economy-chart";
+import {
+  TimeFilterSelect,
+  getDateRange,
+  type TimeFilter,
+} from "@/components/economy/time-filter-select";
 import { AddPayoutModal, type PayoutFormData } from "@/components/economy/add-payout-modal";
 import { useAuth } from "@/contexts/auth-context";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -55,7 +65,14 @@ import {
   getCachedEconomyData,
   setCachedEconomyData,
 } from "@/lib/economy/cache";
-import { SocialConnection, SocialChannelStats, SocialPlatform, PLATFORM_CONFIGS } from "@/lib/types/social.types";
+import { fetchPlatformIncomeFromSocialStats } from "@/lib/economy/platform-income-from-social";
+import {
+  expandRecurring,
+  calendarMonthKey,
+  formatCalendarDateShort,
+  calendarMonthLongLabel,
+} from "@/lib/economy/recurring";
+import { SOCIAL_CHANNEL_STATS_UPDATED_EVENT } from "@/lib/social/stats-events";
 import { PayMethodModal } from "@/components/economy/pay-method-modal";
 import { LinkAppAchModal } from "@/components/economy/link-app-ach-modal";
 import { computeWalletSummary } from "@/lib/mock-data/wallet";
@@ -80,6 +97,9 @@ interface Income {
   is_recurring: boolean;
   project_id: string;
   _platform?: string;
+  recurring_interval?: string;
+  recurring_start_date?: string;
+  recurring_cancelled_at?: string;
 }
 
 interface Expense {
@@ -90,6 +110,9 @@ interface Expense {
   category_id?: string;
   is_recurring: boolean;
   project_id: string;
+  recurring_interval?: string;
+  recurring_start_date?: string;
+  recurring_cancelled_at?: string;
 }
 
 interface Category {
@@ -135,6 +158,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
   const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
   const [platformIncome, setPlatformIncome] = useState<Income[]>([]);
   const [chartType, setChartType] = useState<"area" | "bar">("area");
+  const [chartTimeFilter, setChartTimeFilter] = useState<TimeFilter>("all_time");
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [shareOptions, setShareOptions] = useState({
     chart: true,
@@ -157,8 +181,14 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
     action: () => void | Promise<void>;
   } | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const [denyTarget, setDenyTarget] = useState<{ id: string; name: string; amount: number } | null>(null);
+  const [denyTarget, setDenyTarget] = useState<{
+    id: string;
+    name: string;
+    amount: number;
+    context?: "deny" | "cancel";
+  } | null>(null);
   const [denyReason, setDenyReason] = useState("");
+  const [denyingPayout, setDenyingPayout] = useState(false);
   const [selectedPayoutIds, setSelectedPayoutIds] = useState<Set<string>>(new Set());
   const [pendingPayouts, setPendingPayouts] = useState<PayoutEntry[]>([]);
   const [payMethodTarget, setPayMethodTarget] = useState<{ id: string; name: string; amount: number } | null>(null);
@@ -182,6 +212,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
   maxPayoutItemsRef.current = maxPayoutItems;
   const loadingProjectIdRef = useRef<string | null>(null);
   const freelancerHistoryRequestIdRef = useRef<string | null>(null);
+  const pendingPayoutsLoadGenRef = useRef(0);
 
   const router = useRouter();
   const supabase = createClient();
@@ -202,78 +233,12 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
       twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
       const dateFilter = twelveMonthsAgo.toISOString().split("T")[0];
 
-      const fetchSocialRevenue = async (): Promise<Income[]> => {
-        try {
-          const connRes = await apiFetch("/api/social/connections");
-          if (!connRes.ok) return [];
-          const conns: SocialConnection[] = await connRes.json();
-          const activeConns = Array.isArray(conns)
-            ? conns.filter((c) => c.is_connected)
-            : [];
-          if (activeConns.length === 0) return [];
-
-          const connIds = activeConns.map((c) => c.id);
-          const { data: statsData } = await supabase
-            .from("social_channel_stats")
-            .select("*")
-            .in("connection_id", connIds)
-            .gte("fetched_at", dateFilter);
-
-          if (!statsData || statsData.length === 0) return [];
-
-          const latestByConn = new Map<string, SocialChannelStats>();
-          (statsData as SocialChannelStats[]).forEach((stat) => {
-            const prev = latestByConn.get(stat.connection_id);
-            if (
-              !prev ||
-              new Date(stat.fetched_at) > new Date(prev.fetched_at)
-            ) {
-              latestByConn.set(stat.connection_id, stat);
-            }
-          });
-
-          const entries: Income[] = [];
-          const now = new Date();
-
-          latestByConn.forEach((stat, connId) => {
-            if (!stat.estimated_revenue || stat.estimated_revenue <= 0) return;
-            const conn = activeConns.find((c) => c.id === connId);
-            if (!conn) return;
-
-            const platformName =
-              PLATFORM_CONFIGS[conn.platform as SocialPlatform]?.name ||
-              conn.platform;
-            const monthlyAmount =
-              Math.round((stat.estimated_revenue / 12) * 100) / 100;
-
-            for (let i = 0; i < 12; i++) {
-              const d = new Date(now.getFullYear(), now.getMonth() - i, 15);
-              const monthStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-              entries.push({
-                id: `platform-${conn.platform}-${monthStr}`,
-                name: `${platformName} Revenue`,
-                amount: monthlyAmount,
-                date: `${monthStr}-15`,
-                is_recurring: false,
-                project_id: pid,
-                _platform: conn.platform,
-              });
-            }
-          });
-
-          return entries;
-        } catch {
-          return [];
-        }
-      };
-
       const [incomeRes, expensesRes, incomeCatRes, expenseCatRes, socialIncome] =
         await Promise.all([
           supabase
             .from("income")
             .select("*")
             .eq("project_id", pid)
-            .gte("date", dateFilter)
             .order("date", { ascending: false }),
           supabase
             .from("expenses")
@@ -283,7 +248,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
             .order("date", { ascending: false }),
           supabase.from("categories").select("*").eq("type", "income"),
           supabase.from("categories").select("*").eq("type", "expense"),
-          fetchSocialRevenue(),
+          fetchPlatformIncomeFromSocialStats(supabase, pid),
         ]);
 
       const income = incomeRes.data || [];
@@ -309,25 +274,42 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
 
   const loadPendingPayouts = useCallback(async (): Promise<PayoutEntry[]> => {
     if (!projectId) return [];
+    const gen = ++pendingPayoutsLoadGenRef.current;
     try {
       const limit = maxPayoutItemsRef.current;
       const res = await apiFetch(
         `/api/projects/${projectId}/economy/payout-lines?status=pending_approval,approved_unpaid,pending_payout,link_sent&limit=${limit}`,
+        { credentials: "include" },
       );
       if (!res.ok) {
-        setPendingPayouts([]);
+        console.error("Error loading pending payouts:", res.status, res.statusText);
+        if (pendingPayoutsLoadGenRef.current === gen) {
+          toast({
+            title: "Couldn't refresh payouts",
+            description: "Showing last loaded data. Try again in a moment.",
+            variant: "destructive",
+          });
+        }
         return [];
       }
       const data = await res.json();
       const payouts = data.payout_lines || [];
-      setPendingPayouts(payouts);
+      if (pendingPayoutsLoadGenRef.current === gen) {
+        setPendingPayouts(payouts);
+      }
       return payouts;
     } catch (err) {
       console.error("Error loading pending payouts:", err);
-      setPendingPayouts([]);
+      if (pendingPayoutsLoadGenRef.current === gen) {
+        toast({
+          title: "Couldn't refresh payouts",
+          description: "Showing last loaded data. Try again in a moment.",
+          variant: "destructive",
+        });
+      }
       return [];
     }
-  }, [projectId]);
+  }, [projectId, toast]);
 
   const markFundingPendingForPay = useCallback(async () => {
     if (!payMethodTarget || !projectId) return;
@@ -513,6 +495,20 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
       });
   }, [projectId, loadData, loadPendingPayouts, loadWalletBalance]);
 
+  useEffect(() => {
+    if (!projectId) return;
+    const onSocialStatsUpdated = () => {
+      const cacheKey = getEconomyCacheKey({ projectId, view: "admin" });
+      void Promise.all([loadData(projectId), loadPendingPayouts(), loadWalletBalance()]).then(
+        ([data, pendingPayouts, walletBalance]) => {
+          setCachedEconomyData(cacheKey, { ...data, pendingPayouts, walletBalance });
+        }
+      );
+    };
+    window.addEventListener(SOCIAL_CHANNEL_STATS_UPDATED_EVENT, onSocialStatsUpdated);
+    return () => window.removeEventListener(SOCIAL_CHANNEL_STATS_UPDATED_EVENT, onSocialStatsUpdated);
+  }, [projectId, loadData, loadPendingPayouts, loadWalletBalance]);
+
   // Refresh wallet balance when opening Pay Method modal so Wallet option reflects current balance
   useEffect(() => {
     if (payMethodTarget) loadWalletBalance();
@@ -566,9 +562,36 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
     [income, platformIncome]
   );
 
-  // Calculations
-  const totalIncome = useMemo(() => allIncome.reduce((sum, i) => sum + i.amount, 0), [allIncome]);
-  const totalExpenses = useMemo(() => expenses.reduce((sum, e) => sum + e.amount, 0), [expenses]);
+  /** One row per occurrence through end of current month (matches income/expenses pages). */
+  const expandedIncomeForChart = useMemo(
+    () => expandRecurring([...income, ...platformIncome]),
+    [income, platformIncome],
+  );
+  const expandedExpensesForChart = useMemo(() => expandRecurring(expenses), [expenses]);
+
+  const chartFilteredIncome = useMemo(() => {
+    const { start, end } = getDateRange(chartTimeFilter);
+    return expandedIncomeForChart.filter(
+      (i) => new Date(i.date) >= start && new Date(i.date) <= end,
+    );
+  }, [expandedIncomeForChart, chartTimeFilter]);
+
+  const chartFilteredExpenses = useMemo(() => {
+    const { start, end } = getDateRange(chartTimeFilter);
+    return expandedExpensesForChart.filter(
+      (e) => new Date(e.date) >= start && new Date(e.date) <= end,
+    );
+  }, [expandedExpensesForChart, chartTimeFilter]);
+
+  // Calculations (recurring items count once per scheduled occurrence, not only the template row)
+  const totalIncome = useMemo(
+    () => expandedIncomeForChart.reduce((sum, i) => sum + Number(i.amount), 0),
+    [expandedIncomeForChart],
+  );
+  const totalExpenses = useMemo(
+    () => expandedExpensesForChart.reduce((sum, e) => sum + Number(e.amount), 0),
+    [expandedExpensesForChart],
+  );
   const netProfit = totalIncome - totalExpenses;
   const profitMargin = totalIncome > 0 ? Math.round((netProfit / totalIncome) * 100) : 0;
 
@@ -576,102 +599,186 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
   const transactionCount = allIncome.length + expenses.length;
   const recurringCount = allIncome.filter(i => i.is_recurring).length + expenses.filter(e => e.is_recurring).length;
 
-  // Screenshot capture function
-  const captureAnalytics = async (mode: 'copy' | 'download') => {
-    if (!captureRef.current) return;
+  const formatCurrency = (amount: number) => {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
+    }).format(Number(amount));
+  };
 
-    setIsCapturing(true);
-    setCaptureMode(mode);
-    try {
-      const container = document.createElement('div');
-      container.style.padding = '24px';
-      container.style.backgroundColor = '#f4f4f5';
-      container.style.width = '800px';
+  const captureAnalyticsToPngDataUrl = useCallback(async (): Promise<string> => {
+    if (!captureRef.current) {
+      throw new Error("Capture target missing");
+    }
 
-      if (shareOptions.totalIncome || shareOptions.totalExpenses || shareOptions.netProfit || shareOptions.profitMargin) {
-        const statsContainer = document.createElement('div');
-        statsContainer.style.display = 'grid';
-        statsContainer.style.gridTemplateColumns = 'repeat(4, 1fr)';
-        statsContainer.style.gap = '16px';
-        statsContainer.style.marginBottom = '16px';
+    const fmtUsd = (amount: number) =>
+      new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: "USD",
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
+      }).format(Number(amount));
 
-        const stats = [
-          { key: 'totalIncome', label: 'Total Income', value: formatCurrency(totalIncome), icon: '↗' },
-          { key: 'totalExpenses', label: 'Total Expenses', value: formatCurrency(totalExpenses), icon: '↘' },
-          { key: 'netProfit', label: 'Net Profit', value: formatCurrency(netProfit), icon: '$' },
-          { key: 'profitMargin', label: 'Profit Margin', value: `${profitMargin}%`, icon: '%' },
-        ];
+    const chartIncluded = shareOptions.chart && chartRef.current;
+    const chartEl = chartIncluded ? chartRef.current! : null;
+    const chartW = chartEl ? Math.max(chartEl.offsetWidth, chartEl.scrollWidth) : 0;
+    const exportWidthPx = chartIncluded ? Math.max(800, chartW) : 800;
 
-        stats.forEach(stat => {
-          if (shareOptions[stat.key as keyof typeof shareOptions]) {
-            const card = document.createElement('div');
-            card.style.backgroundColor = 'white';
-            card.style.borderRadius = '16px';
-            card.style.padding = '24px';
-            card.style.boxShadow = '0 1px 2px rgba(0,0,0,0.05)';
-            card.innerHTML = `
+    const container = document.createElement("div");
+    container.style.padding = "24px";
+    container.style.backgroundColor = "#f4f4f5";
+    container.style.width = `${exportWidthPx}px`;
+    container.style.boxSizing = "border-box";
+
+    if (
+      shareOptions.totalIncome ||
+      shareOptions.totalExpenses ||
+      shareOptions.netProfit ||
+      shareOptions.profitMargin
+    ) {
+      const statsContainer = document.createElement("div");
+      statsContainer.style.display = "grid";
+      statsContainer.style.gridTemplateColumns = "repeat(4, 1fr)";
+      statsContainer.style.gap = "16px";
+      statsContainer.style.marginBottom = "16px";
+
+      const stats = [
+        { key: "totalIncome" as const, label: "Total Income", value: fmtUsd(totalIncome) },
+        { key: "totalExpenses" as const, label: "Total Expenses", value: fmtUsd(totalExpenses) },
+        { key: "netProfit" as const, label: "Net Profit", value: fmtUsd(netProfit) },
+        { key: "profitMargin" as const, label: "Profit Margin", value: `${profitMargin}%` },
+      ];
+
+      stats.forEach((stat) => {
+        if (shareOptions[stat.key]) {
+          const card = document.createElement("div");
+          card.style.backgroundColor = "white";
+          card.style.borderRadius = "16px";
+          card.style.padding = "24px";
+          card.style.boxShadow = "0 1px 2px rgba(0,0,0,0.05)";
+          card.innerHTML = `
               <p style="font-size: 11px; font-weight: 500; color: #71717a; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px;">${stat.label}</p>
               <p style="font-size: 24px; font-weight: 700; color: #18181b;">${stat.value}</p>
             `;
-            statsContainer.appendChild(card);
-          }
-        });
-
-        container.appendChild(statsContainer);
-      }
-
-      if (shareOptions.chart && chartRef.current) {
-        const chartClone = chartRef.current.cloneNode(true) as HTMLElement;
-        chartClone.style.backgroundColor = 'white';
-        chartClone.style.borderRadius = '16px';
-        chartClone.style.overflow = 'hidden';
-        container.appendChild(chartClone);
-      }
-
-      document.body.appendChild(container);
-
-      const { toPng } = await import("html-to-image");
-      const dataUrl = await toPng(container, {
-        quality: 1,
-        pixelRatio: 2,
-        backgroundColor: '#f4f4f5',
+          statsContainer.appendChild(card);
+        }
       });
 
-      document.body.removeChild(container);
+      container.appendChild(statsContainer);
+    }
 
-      if (mode === 'copy') {
-        const response = await fetch(dataUrl);
-        const blob = await response.blob();
-        await navigator.clipboard.write([
-          new ClipboardItem({ 'image/png': blob })
-        ]);
-        toast({ title: "Copied!", description: "Analytics image copied to clipboard" });
-      } else {
-        const link = document.createElement('a');
-        link.download = `analytics-${new Date().toISOString().split('T')[0]}.png`;
-        link.href = dataUrl;
-        link.click();
-        toast({ title: "Downloaded!", description: "Analytics image saved" });
-      }
+    if (shareOptions.chart && chartRef.current) {
+      const chartClone = chartRef.current.cloneNode(true) as HTMLElement;
+      chartClone.style.backgroundColor = "white";
+      chartClone.style.borderRadius = "16px";
+      chartClone.style.overflow = "hidden";
+      chartClone.style.width = "100%";
+      chartClone.style.maxWidth = "100%";
+      container.appendChild(chartClone);
+    }
 
+    document.body.appendChild(container);
+
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    });
+
+    const { toPng } = await import("html-to-image");
+    const dataUrl = await toPng(container, {
+      quality: 1,
+      pixelRatio: 2,
+      backgroundColor: "#f4f4f5",
+    });
+
+    document.body.removeChild(container);
+    return dataUrl;
+  }, [shareOptions, totalIncome, totalExpenses, netProfit, profitMargin]);
+
+  const captureAnalyticsDownload = async () => {
+    if (!captureRef.current) return;
+    setIsCapturing(true);
+    setCaptureMode("download");
+    try {
+      const dataUrl = await captureAnalyticsToPngDataUrl();
+      const link = document.createElement("a");
+      link.download = `analytics-${new Date().toISOString().split("T")[0]}.png`;
+      link.href = dataUrl;
+      link.click();
+      toast({ title: "Downloaded!", description: "Analytics image saved" });
       setShareModalOpen(false);
       setShowCustomize(false);
     } catch (error) {
-      console.error('Screenshot error:', error);
-      toast({ title: "Error", description: "Failed to capture screenshot", variant: "destructive" });
+      console.error("Screenshot error:", error);
+      toast({
+        title: "Error",
+        description: "Failed to capture screenshot",
+        variant: "destructive",
+      });
     } finally {
       setIsCapturing(false);
       setCaptureMode(null);
     }
   };
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amount);
+  /**
+   * Single click: call clipboard.write in the same synchronous turn as the click with Promise-based
+   * ClipboardItem entries (keeps transient user activation). PNG is canvas-re-encoded; HTML helps Office apps.
+   */
+  const captureAnalyticsCopy = () => {
+    if (!captureRef.current) return;
+    setIsCapturing(true);
+    setCaptureMode("copy");
+    window.focus();
+
+    const dataUrlPromise = captureAnalyticsToPngDataUrl();
+    const pngBlobPromise = dataUrlPromise.then((dataUrl) => dataUrlToPlainPngBlob(dataUrl));
+    const htmlBlobPromise = dataUrlPromise.then((dataUrl) =>
+      htmlClipboardBlobForPngDataUrl(dataUrl),
+    );
+
+    let writePromise: Promise<void>;
+    try {
+      writePromise = clipboardWritePngAndHtmlPromise(pngBlobPromise, htmlBlobPromise);
+    } catch (syncErr) {
+      console.error("Clipboard setup failed:", syncErr);
+      setIsCapturing(false);
+      setCaptureMode(null);
+      toast({
+        title: "Could not copy image",
+        description:
+          "Your browser may not support copying images this way. Use Download to save the PNG.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    writePromise
+      .then(() => {
+        toast({
+          title: "Copied!",
+          description: "Analytics image copied — paste with Ctrl+V (try Download if OneNote is empty).",
+        });
+        setShareModalOpen(false);
+        setShowCustomize(false);
+      })
+      .catch((clipErr) => {
+        console.error("Clipboard copy failed:", clipErr);
+        toast({
+          title: "Could not copy image",
+          description:
+            "Allow clipboard access when your browser asks, or use Download to save the PNG.",
+          variant: "destructive",
+        });
+      })
+      .finally(() => {
+        setIsCapturing(false);
+        setCaptureMode(null);
+      });
   };
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  };
+  const formatDate = formatCalendarDateShort;
 
   // Payout confirmation helpers
   const requestApprove = (payout: PayoutEntry) => {
@@ -735,17 +842,24 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
     });
   };
 
-  const requestDeny = (payout: PayoutEntry) => {
-    setDenyTarget({ id: payout.id, name: payout.freelancer_name, amount: payout.amount });
+  const requestDeny = (payout: PayoutEntry, context: "deny" | "cancel" = "deny") => {
+    setDenyTarget({ id: payout.id, name: payout.freelancer_name, amount: payout.amount, context });
     setDenyReason("");
   };
 
   const confirmDeny = async () => {
-    if (!denyTarget || !denyReason.trim()) return;
+    if (!denyTarget) return;
+    setDenyingPayout(true);
+    const deniedId = denyTarget.id;
+    const deniedName = denyTarget.name;
+    const denyContext = denyTarget.context ?? "deny";
     try {
-      const { data: sessionResult } = await supabase.auth.getSession();
-      const token = sessionResult.session?.access_token;
-      if (!token) {
+      const res = await apiFetch(`/api/projects/${projectId}/economy/payout-lines/deny`, {
+        method: "POST",
+        credentials: "include",
+        body: JSON.stringify({ payout_line_ids: [deniedId] }),
+      });
+      if (res.status === 401) {
         toast({
           title: "Unable to deny payout",
           description: "You must be signed in to deny payouts.",
@@ -753,19 +867,6 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
         });
         return;
       }
-      const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
-      const res = await fetch(
-        `${baseUrl}/projects/${projectId}/economy/payout-lines/deny`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          credentials: "include",
-          body: JSON.stringify({ payout_line_ids: [denyTarget.id] }),
-        },
-      );
       if (!res.ok) {
         let description = "Failed to deny payout.";
         try {
@@ -782,12 +883,22 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
         return;
       }
       toast({
-        title: "Denied",
-        description: `${denyTarget.name}'s payout denied`,
+        title: denyContext === "cancel" ? "Payment cancelled" : "Denied",
+        description:
+          denyContext === "cancel"
+            ? `Cancelled payment for ${deniedName}`
+            : `${deniedName}'s payout denied`,
       });
       setDenyTarget(null);
       setDenyReason("");
-      await loadPendingPayouts();
+      setPendingPayouts((prev) => prev.filter((p) => p.id !== deniedId));
+      setSelectedPayoutIds((prev) => {
+        const next = new Set(prev);
+        next.delete(deniedId);
+        return next;
+      });
+      setSelectedPayout((current) => (current?.id === deniedId ? null : current));
+      void loadPendingPayouts();
     } catch (err) {
       console.error("Error denying payout:", err);
       toast({
@@ -795,6 +906,8 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
         description: "An unexpected error occurred while denying the payout.",
         variant: "destructive",
       });
+    } finally {
+      setDenyingPayout(false);
     }
   };
 
@@ -1163,22 +1276,29 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
             ) : (
               <div ref={chartRef}>
                 <EconomyChart
-                  income={allIncome}
-                  expenses={expenses}
+                  income={chartFilteredIncome}
+                  expenses={chartFilteredExpenses}
                   chartType={chartType}
                   onChartTypeChange={setChartType}
+                  timeFilter={chartTimeFilter}
                   headerAction={
-                    showShareAnalytics ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 gap-1.5 text-xs rounded-lg"
-                        onClick={() => setShareModalOpen(true)}
-                      >
-                        <Camera className="h-3.5 w-3.5" />
-                        Share
-                      </Button>
-                    ) : undefined
+                    <>
+                      <TimeFilterSelect
+                        value={chartTimeFilter}
+                        onChange={setChartTimeFilter}
+                      />
+                      {showShareAnalytics ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-8 gap-1.5 text-xs rounded-lg"
+                          onClick={() => setShareModalOpen(true)}
+                        >
+                          <Camera className="h-3.5 w-3.5" />
+                          Share
+                        </Button>
+                      ) : null}
+                    </>
                   }
                 />
               </div>
@@ -1313,7 +1433,8 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                         const status = (payout as any).status as string;
                         const isPendingApproval = status === "pending_approval";
                         const isReadyToPay = status === "approved_unpaid";
-                        const isAwaitingClaim = status === "pending_payout" || status === "link_sent";
+                        const isPendingPayout = status === "pending_payout";
+                        const isAwaitingClaim = isPendingPayout || status === "link_sent";
                         let badgeLabel = "Needs review";
                         let badgeClass = "text-amber-700 bg-amber-100";
                         if (isReadyToPay) {
@@ -1362,7 +1483,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                                     Approve
                                   </button>
                                   <button
-                                    className="h-6 px-2 rounded text-[11px] font-medium text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                                    className="h-6 px-2 rounded text-[11px] font-medium1 text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       requestDeny(payout);
@@ -1383,7 +1504,20 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                                   Pay Now
                                 </button>
                               )}
-                              {isAwaitingClaim && (
+                              {/* pending_payout: deny API supported. link_sent: not in deny allowed statuses — see economy.service denyPayoutLines */}
+                              {isPendingPayout && can("economy_reject_payouts") && (
+                                <button
+                                  type="button"
+                                  className="h-6 px-2 rounded text-[11px] font-medium text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    requestDeny(payout, "cancel");
+                                  }}
+                                >
+                                  Cancel
+                                </button>
+                              )}
+                              {isAwaitingClaim && !(isPendingPayout && can("economy_reject_payouts")) && (
                                 <span className="text-[11px] text-gray-400">
                                   Awaiting claim
                                 </span>
@@ -1440,12 +1574,10 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                       {allIncome.map((item, idx, arr) => {
                         const category = incomeCategories.find((c) => c.id === item.category_id);
                         const isPlatform = !!item._platform;
-                        const itemDate = new Date(item.date);
-                        const prevDate = idx > 0 ? new Date(arr[idx - 1].date) : null;
-                        const showMonthHeader = !prevDate ||
-                          itemDate.getMonth() !== prevDate.getMonth() ||
-                          itemDate.getFullYear() !== prevDate.getFullYear();
-                        const monthLabel = itemDate.toLocaleDateString("en-US", { month: "long" });
+                        const itemMonthKey = calendarMonthKey(item.date);
+                        const prevMonthKey = idx > 0 ? calendarMonthKey(arr[idx - 1].date) : null;
+                        const showMonthHeader = prevMonthKey === null || itemMonthKey !== prevMonthKey;
+                        const monthLabel = calendarMonthLongLabel(item.date);
                         return (
                           <div key={item.id}>
                             {showMonthHeader && (
@@ -1523,12 +1655,10 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                     <div>
                       {expenses.map((item, idx, arr) => {
                         const category = expenseCategories.find((c) => c.id === item.category_id);
-                        const itemDate = new Date(item.date);
-                        const prevDate = idx > 0 ? new Date(arr[idx - 1].date) : null;
-                        const showMonthHeader = !prevDate ||
-                          itemDate.getMonth() !== prevDate.getMonth() ||
-                          itemDate.getFullYear() !== prevDate.getFullYear();
-                        const monthLabel = itemDate.toLocaleDateString("en-US", { month: "long" });
+                        const itemMonthKey = calendarMonthKey(item.date);
+                        const prevMonthKey = idx > 0 ? calendarMonthKey(arr[idx - 1].date) : null;
+                        const showMonthHeader = prevMonthKey === null || itemMonthKey !== prevMonthKey;
+                        const monthLabel = calendarMonthLongLabel(item.date);
                         return (
                           <div key={item.id}>
                             {showMonthHeader && (
@@ -1576,7 +1706,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
 
       {/* Modals */}
       <IncomeModal
-        isOpen={incomeModalOpen}
+        isOpen={incomeModalOpen}  
         onClose={() => { setIncomeModalOpen(false); setSelectedIncome(null); }}
         onSuccess={async () => { await loadData(projectId); setSelectedIncome(null); }}
         onDelete={handleDeleteIncomeFromModal}
@@ -1655,7 +1785,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
             {/* Main action buttons */}
             <div className="grid grid-cols-2 gap-3">
               <button
-                onClick={() => captureAnalytics('copy')}
+                onClick={() => captureAnalyticsCopy()}
                 disabled={isCapturing || !Object.values(shareOptions).some(Boolean)}
                 className="flex flex-col items-center justify-center gap-2 h-20 rounded-xl border border-[#E4E7EB] bg-white hover:bg-[#ebebf0] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
@@ -1667,7 +1797,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                 <span className="text-sm font-medium text-gray-700">Copy</span>
               </button>
               <button
-                onClick={() => captureAnalytics('download')}
+                onClick={() => void captureAnalyticsDownload()}
                 disabled={isCapturing || !Object.values(shareOptions).some(Boolean)}
                 className="flex flex-col items-center justify-center gap-2 h-20 rounded-xl border border-[#E4E7EB] bg-white hover:bg-[#ebebf0] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
@@ -1697,7 +1827,12 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                   >
                     <Checkbox
                       checked={shareOptions[option.key as keyof typeof shareOptions]}
-                      onCheckedChange={() => setShareOptions(prev => ({ ...prev, [option.key]: !prev[option.key as keyof typeof prev] }))}
+                      onCheckedChange={() =>
+                        setShareOptions((prev) => ({
+                          ...prev,
+                          [option.key]: !prev[option.key as keyof typeof prev],
+                        }))
+                      }
                     />
                     <span className="text-sm text-gray-700">{option.label}</span>
                   </label>
@@ -1727,7 +1862,8 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
           {selectedPayout && (() => {
             const payoutStatus = (selectedPayout as any).status as string;
             const isReadyToPay = payoutStatus === "approved_unpaid";
-            const isAwaitingClaim = payoutStatus === "pending_payout" || payoutStatus === "link_sent";
+            const isModalPendingPayout = payoutStatus === "pending_payout";
+            const isAwaitingClaim = isModalPendingPayout || payoutStatus === "link_sent";
             let statusLabel = "Needs review";
             let statusClass = "bg-amber-100 text-amber-700";
             if (isReadyToPay) {
@@ -1904,6 +2040,22 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                   </Button>
                 </div>
               )}
+              {payoutDetailTab === "details" && isModalPendingPayout && can("economy_reject_payouts") && (
+                <div className="px-5 py-3 border-t border-[#E4E7EB] bg-gray-50 flex items-center justify-end gap-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-gray-500 border border-gray-200 hover:text-red-600 hover:border-red-200 hover:bg-red-50"
+                    onClick={() => {
+                      const p = selectedPayout;
+                      setSelectedPayout(null);
+                      requestDeny(p, "cancel");
+                    }}
+                  >
+                    Cancel payment
+                  </Button>
+                </div>
+              )}
             </>
             );
           })()}
@@ -1953,15 +2105,23 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
       </AlertDialog>
 
       {/* Deny Dialog with Reason */}
-      <Dialog open={!!denyTarget} onOpenChange={(open) => { if (!open) { setDenyTarget(null); setDenyReason(""); } }}>
+      <Dialog open={!!denyTarget} onOpenChange={(open) => { if (!open) { setDenyTarget(null); setDenyReason(""); setDenyingPayout(false); } }}>
         <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
-          <DialogTitle className="sr-only">Deny Payout</DialogTitle>
-          <DialogDescription className="sr-only">Deny a payout and provide a reason.</DialogDescription>
+          <DialogTitle className="sr-only">
+            {denyTarget?.context === "cancel" ? "Cancel payment" : "Deny payout"}
+          </DialogTitle>
+          <DialogDescription className="sr-only">
+            {denyTarget?.context === "cancel"
+              ? "Cancel an in-progress payment; reason is optional."
+              : "Deny a payout; reason is optional."}
+          </DialogDescription>
 
           {/* Header */}
           <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
             <div className="flex-1">
-              <h2 className="text-lg font-semibold text-gray-900">Deny Payout</h2>
+              <h2 className="text-lg font-semibold text-gray-900">
+                {denyTarget?.context === "cancel" ? "Cancel payment" : "Deny payout"}
+              </h2>
               <p className="text-sm text-gray-500">
                 {denyTarget ? `${formatCurrency(denyTarget.amount)} for ${denyTarget.name}` : ""}
               </p>
@@ -1971,21 +2131,28 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
           {/* Content */}
           <div className="px-5 py-4 space-y-4">
             <p className="text-sm text-gray-500">
-              This payout will be denied and the freelancer will be notified. This action cannot be undone.
+              {denyTarget?.context === "cancel"
+                ? "This will cancel the in-progress payment and mark the payout as denied. The freelancer will be notified."
+                : "This payout will be denied and the freelancer will be notified. This action cannot be undone."}
             </p>
 
             <div>
               <label htmlFor="economy-deny-reason" className="text-xs font-medium text-gray-500 mb-1.5 block">
-                Reason
+                Reason (optional)
               </label>
               <textarea
                 id="economy-deny-reason"
                 value={denyReason}
                 onChange={(e) => setDenyReason(e.target.value)}
-                placeholder="Let them know why this was denied..."
+                placeholder={
+                  denyTarget?.context === "cancel"
+                    ? "Reason for cancelling payment…"
+                    : "Add context for the freelancer if you want…"
+                }
                 rows={3}
                 autoFocus
-                className="w-full rounded-lg border border-[#E4E7EB] bg-white px-3.5 py-2.5 text-sm shadow-sm placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary resize-none"
+                disabled={denyingPayout}
+                className="w-full rounded-lg border border-[#E4E7EB] bg-white px-3.5 py-2.5 text-sm shadow-sm placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary resize-none disabled:opacity-60 disabled:cursor-not-allowed"
               />
             </div>
           </div>
@@ -1996,7 +2163,8 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => { setDenyTarget(null); setDenyReason(""); }}
+              disabled={denyingPayout}
+              onClick={() => { setDenyTarget(null); setDenyReason(""); setDenyingPayout(false); }}
             >
               Cancel
             </Button>
@@ -2005,9 +2173,12 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
               size="sm"
               className="bg-red-600 hover:bg-red-700 text-white"
               onClick={confirmDeny}
-              disabled={!denyReason.trim()}
+              disabled={denyingPayout}
             >
-              Deny Payout
+              {denyingPayout && (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+              )}
+              {denyTarget?.context === "cancel" ? "Cancel payment" : "Deny payout"}
             </Button>
           </div>
         </DialogContent>

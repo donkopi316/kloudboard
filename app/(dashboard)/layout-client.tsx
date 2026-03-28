@@ -16,6 +16,13 @@ import { unlockAudioForPlayback } from "@/lib/notifications/notification-helpers
 import { useProjectsQuery } from "@/hooks/use-projects";
 import { initPerformanceMetrics } from "@/lib/performance-metrics";
 import { Skeleton } from "@/components/ui/skeleton";
+import { createClient } from "@/lib/supabase/client";
+import { useToast } from "@/hooks/use-toast";
+import {
+  getIndependentProjectCreationEligibility,
+  INDEPENDENT_PROJECT_FORBIDDEN_DESCRIPTION,
+  INDEPENDENT_PROJECT_FORBIDDEN_TITLE,
+} from "@/lib/project-creation-eligibility";
 
 // Lazy-load non-critical UI to improve first load; behavior and props unchanged
 const OnboardingModal = dynamic(
@@ -111,7 +118,9 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
   );
   const router = useRouter();
   const pathname = usePathname();
+  const { toast } = useToast();
   const isLoadingRef = useRef(false);
+  const postJoinProjectsRefetchSentRef = useRef(false);
   const { tier, loading: permissionsLoading } = useProjectPermissionsContext();
   const isFreelancerTier = (tier as unknown as string) === "freelancer";
   const projectsQuery = useProjectsQuery(user?.id ?? null, initialProjects ?? null);
@@ -174,24 +183,40 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
     setProjects(projectsData);
     setIsFirstProject(projectsData.length === 0);
 
-    // Do not show "Create New Project" modal when user just joined via invite (freelancer flow)
+    // Do not show "Create New Project" when the user just accepted an invite; cache may still be empty until refetch.
     const joinedViaInvite =
       typeof sessionStorage !== "undefined" &&
       sessionStorage.getItem("joinedProjectViaInvite") === "1";
     if (projectsData.length === 0) {
       if (joinedViaInvite) {
-        sessionStorage.removeItem("joinedProjectViaInvite");
-        projectsQuery.refetch();
+        if (!postJoinProjectsRefetchSentRef.current) {
+          postJoinProjectsRefetchSentRef.current = true;
+          void projectsQuery.refetch();
+        } else if (!projectsQuery.isFetching) {
+          try {
+            sessionStorage.removeItem("joinedProjectViaInvite");
+          } catch {
+            // ignore
+          }
+          postJoinProjectsRefetchSentRef.current = false;
+          setShowOnboarding(true);
+        }
         setLoading(false);
         return;
       }
+      postJoinProjectsRefetchSentRef.current = false;
       setShowOnboarding(true);
       return;
     }
 
-    if (typeof sessionStorage !== "undefined") {
+    postJoinProjectsRefetchSentRef.current = false;
+    try {
       sessionStorage.removeItem("joinedProjectViaInvite");
+    } catch {
+      // ignore
     }
+
+    setShowOnboarding(false);
 
     const savedProjectId =
       initialProjectId &&
@@ -217,7 +242,7 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
       // ignore cookie errors
     }
     setLoading(false);
-  }, [projectsQuery.data, initialProjectId]);
+  }, [projectsQuery.data, projectsQuery.isFetching, projectsQuery.refetch, initialProjectId]);
 
   useEffect(() => {
     const handleProjectChange = (event: Event) => {
@@ -234,8 +259,30 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
     };
 
     const handleCreateProject = () => {
-      setIsFirstProject(false);
-      setShowOnboarding(true);
+      void (async () => {
+        const userId = getCurrentUserId(user);
+        if (!userId) return;
+        const supabase = createClient();
+        const eligibility = await getIndependentProjectCreationEligibility(supabase, userId);
+        if (!eligibility.allowed) {
+          if (eligibility.reason === "member_only") {
+            toast({
+              title: INDEPENDENT_PROJECT_FORBIDDEN_TITLE,
+              description: INDEPENDENT_PROJECT_FORBIDDEN_DESCRIPTION,
+              variant: "destructive",
+            });
+          } else {
+            toast({
+              title: "Error",
+              description: eligibility.message ?? "Could not verify workspace permissions.",
+              variant: "destructive",
+            });
+          }
+          return;
+        }
+        setIsFirstProject(false);
+        setShowOnboarding(true);
+      })();
     };
 
     window.addEventListener("projectChange", handleProjectChange);
@@ -244,7 +291,7 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
       window.removeEventListener("projectChange", handleProjectChange);
       window.removeEventListener("createProject", handleCreateProject);
     };
-  }, []);
+  }, [user, toast]);
 
   const { isOnline, getUserPresence } = usePresence(
     currentProjectId,
@@ -264,7 +311,6 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
         <DashboardLayout
           userEmail=""
           userName=""
-          userAvatarUrl=""
           projects={[]}
           currentProjectId=""
         >
@@ -324,7 +370,6 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
             <DashboardLayout
               userEmail={user?.email || ""}
               userName={user?.user_metadata?.full_name || ""}
-              userAvatarUrl={user?.user_metadata?.avatar_url || ""}
               projects={projects}
               currentProjectId={currentProjectId}
             >

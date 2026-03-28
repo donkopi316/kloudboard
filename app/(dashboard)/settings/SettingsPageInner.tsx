@@ -41,7 +41,7 @@ function SettingsPageContent() {
   const loadProjectData = useCallback(async () => {
     const projectIdToLoad = ctxProjectId;
     if (!projectIdToLoad) {
-      router.push("/dashboard");
+      // Layout resolves project id after projects load; do not navigate — avoids racing router.push("/dashboard") before context is ready.
       return;
     }
 
@@ -55,7 +55,7 @@ function SettingsPageContent() {
       setCurrentProject(data);
     }
     setLoading(false);
-  }, [router, supabase, ctxProjectId]);
+  }, [supabase, ctxProjectId]);
 
   useEffect(() => {
     async function init() {

@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 
 import { useEffect, useRef, useState } from "react";
 import nextDynamic from "next/dynamic";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch, getBackendUrl } from "@/lib/api-client";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -58,6 +59,7 @@ export default function InvitationPage({ params }: PageProps) {
   const searchParams = useSearchParams();
   const { toast } = useToast();
   const auth = useAuth();
+  const queryClient = useQueryClient();
   const acceptTriggeredFromCardRef = useRef(false);
   const onboardingJustCompletedRef = useRef(false);
 
@@ -98,6 +100,17 @@ export default function InvitationPage({ params }: PageProps) {
           if (response.ok) {
             setStatus("accepted");
             if (data.project?.id) localStorage.setItem("selectedProjectId", data.project.id);
+            try {
+              sessionStorage.setItem("joinedProjectViaInvite", "1");
+            } catch {
+              // ignore
+            }
+            const uid = auth?.user?.id;
+            if (uid) {
+              void queryClient.invalidateQueries({ queryKey: ["projects", uid] });
+            } else {
+              void queryClient.invalidateQueries({ queryKey: ["projects"] });
+            }
             if (inv.roleTier !== "guest") {
               try { localStorage.setItem("showDiscordHighlight", "true"); } catch { }
             }
@@ -138,7 +151,7 @@ export default function InvitationPage({ params }: PageProps) {
     return () => {
       cancelled = true;
     };
-  }, [params, auth?.user, returnFromBank]);
+  }, [params, auth?.user, returnFromBank, queryClient, router]);
 
   // Auto-accept for just-signed-up freelancers who don't need onboarding
   useEffect(() => {
@@ -239,6 +252,17 @@ export default function InvitationPage({ params }: PageProps) {
 
         if (data.project?.id) {
           localStorage.setItem("selectedProjectId", data.project.id);
+        }
+        try {
+          sessionStorage.setItem("joinedProjectViaInvite", "1");
+        } catch {
+          // ignore
+        }
+        const uid = auth?.user?.id;
+        if (uid) {
+          void queryClient.invalidateQueries({ queryKey: ["projects", uid] });
+        } else {
+          void queryClient.invalidateQueries({ queryKey: ["projects"] });
         }
         if (invitation?.roleTier !== "guest") {
           try { localStorage.setItem("showDiscordHighlight", "true"); } catch { }

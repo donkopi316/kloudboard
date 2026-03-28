@@ -1,5 +1,12 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
+import {
+  userHasInheritedFolderAccess,
+  getEffectiveFolderShareLevel,
+  levelAllowsEdit,
+  levelAllowsManage,
+  levelAllowsDelete,
+} from "@/lib/drive-folder-access";
 
 interface RouteContext {
   params: Promise<{ projectId: string; fileId: string }>;
@@ -146,15 +153,13 @@ export async function GET(request: NextRequest, context: RouteContext) {
       if (!parentId) {
         return NextResponse.json({ error: "File not found" }, { status: 404 });
       }
-      const { data: permRow } = await serviceClient
-        .from("drive_folder_permissions")
-        .select("id")
-        .eq("folder_id", parentId)
-        .eq("project_id", projectId)
-        .or(`user_id.eq.${user.id},user_id.is.null`)
-        .limit(1)
-        .maybeSingle();
-      if (!permRow) {
+      const canViaFolder = await userHasInheritedFolderAccess(
+        serviceClient,
+        projectId,
+        user.id,
+        parentId,
+      );
+      if (!canViaFolder) {
         return NextResponse.json({ error: "File not found" }, { status: 404 });
       }
     }
@@ -198,11 +203,20 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const serviceClient = createServiceClient();
     const { data: existingFile } = await serviceClient
       .from("drive_files")
-      .select("uploaded_by")
+      .select("uploaded_by, parent_id")
       .eq("id", fileId)
       .eq("project_id", projectId)
       .maybeSingle();
     const isFileOwner = existingFile?.uploaded_by === user.id;
+
+    const parentIdStr =
+      existingFile?.parent_id != null && String(existingFile.parent_id).length > 0
+        ? String(existingFile.parent_id)
+        : null;
+    const shareCap =
+      check.isOwner || !parentIdStr
+        ? null
+        : await getEffectiveFolderShareLevel(serviceClient, projectId, user.id, parentIdStr);
 
     if ("name" in updates || "parent_id" in updates) {
       if (!isFileOwner) {
@@ -211,6 +225,24 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if (!hasDrivePermission(check, "drive_manage_folders")) {
         return NextResponse.json({ error: "You do not have permission to rename or move files" }, { status: 403 });
       }
+      if (!check.isOwner && !levelAllowsEdit(shareCap)) {
+        return NextResponse.json(
+          { error: "Folder share does not allow renaming or moving files here" },
+          { status: 403 },
+        );
+      }
+      if ("parent_id" in updates && updates.parent_id != null && typeof updates.parent_id === "string") {
+        const destId = updates.parent_id.trim();
+        if (destId.length > 0 && !check.isOwner) {
+          const destCap = await getEffectiveFolderShareLevel(serviceClient, projectId, user.id, destId);
+          if (!levelAllowsEdit(destCap)) {
+            return NextResponse.json(
+              { error: "Folder share does not allow moving files into that folder" },
+              { status: 403 },
+            );
+          }
+        }
+      }
     }
     if ("share_mode" in updates || "share_token" in updates || "shared_at" in updates || "shared_by" in updates) {
       if (!isFileOwner) {
@@ -218,6 +250,27 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       }
       if (!hasDrivePermission(check, "drive_share_files")) {
         return NextResponse.json({ error: "You do not have permission to share files" }, { status: 403 });
+      }
+      if (!check.isOwner && !levelAllowsManage(shareCap)) {
+        return NextResponse.json(
+          { error: "Folder share does not allow changing share settings here" },
+          { status: 403 },
+        );
+      }
+    }
+
+    if ("document_content" in updates || "starred" in updates) {
+      if (!isFileOwner) {
+        return NextResponse.json(
+          { error: "Only the document owner can change this" },
+          { status: 403 },
+        );
+      }
+      if (!check.isOwner && !levelAllowsEdit(shareCap)) {
+        return NextResponse.json(
+          { error: "Folder share does not allow editing this file" },
+          { status: 403 },
+        );
       }
     }
 
@@ -270,12 +323,27 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     const serviceClient = createServiceClient();
     const { data: existingFile } = await serviceClient
       .from("drive_files")
-      .select("uploaded_by")
+      .select("uploaded_by, parent_id")
       .eq("id", fileId)
       .eq("project_id", projectId)
       .maybeSingle();
     if (existingFile && existingFile.uploaded_by !== user.id) {
       return NextResponse.json({ error: "Only the document owner can delete it" }, { status: 403 });
+    }
+
+    const delParentId =
+      existingFile?.parent_id != null && String(existingFile.parent_id).length > 0
+        ? String(existingFile.parent_id)
+        : null;
+    const deleteShareCap =
+      memberResult.ok.isOwner || !delParentId
+        ? null
+        : await getEffectiveFolderShareLevel(serviceClient, projectId, user.id, delParentId);
+    if (!memberResult.ok.isOwner && !levelAllowsDelete(deleteShareCap)) {
+      return NextResponse.json(
+        { error: "Folder share does not allow deleting files here" },
+        { status: 403 },
+      );
     }
 
     const { error } = await serviceClient

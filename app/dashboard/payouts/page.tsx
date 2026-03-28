@@ -432,14 +432,25 @@ function PayoutsPageInner() {
 
   // Reusable Supabase client ref to avoid re-creating on every action
   const supabaseRef = useRef(createClient());
+  const payoutsFetchGenRef = useRef(0);
+  const payoutsProjectRef = useRef<string>("");
+  const payoutsEverSucceededRef = useRef(false);
 
   const loadPayouts = useCallback(async () => {
     if (!currentProjectId) return;
+    if (payoutsProjectRef.current !== currentProjectId) {
+      payoutsProjectRef.current = currentProjectId;
+      payoutsEverSucceededRef.current = false;
+      setPayouts([]);
+    }
+    const gen = ++payoutsFetchGenRef.current;
     try {
       const { data: { session } } = await supabaseRef.current.auth.getSession();
       const token = session?.access_token;
       if (!token) {
-        setPayouts([]);
+        if (payoutsFetchGenRef.current === gen && !payoutsEverSucceededRef.current) {
+          setPayouts([]);
+        }
         return;
       }
 
@@ -456,7 +467,17 @@ function PayoutsPageInner() {
       );
 
       if (!res.ok) {
-        setPayouts([]);
+        if (payoutsFetchGenRef.current === gen) {
+          if (!payoutsEverSucceededRef.current) {
+            setPayouts([]);
+          } else {
+            toast({
+              title: "Couldn't refresh payouts",
+              description: "Showing last loaded data. Try again in a moment.",
+              variant: "destructive",
+            });
+          }
+        }
         return;
       }
 
@@ -474,11 +495,24 @@ function PayoutsPageInner() {
         created_at: l.created_at,
       }));
 
-      setPayouts(mapped);
+      if (payoutsFetchGenRef.current === gen) {
+        setPayouts(mapped);
+        payoutsEverSucceededRef.current = true;
+      }
     } catch {
-      setPayouts([]);
+      if (payoutsFetchGenRef.current === gen) {
+        if (!payoutsEverSucceededRef.current) {
+          setPayouts([]);
+        } else {
+          toast({
+            title: "Couldn't refresh payouts",
+            description: "Showing last loaded data. Try again in a moment.",
+            variant: "destructive",
+          });
+        }
+      }
     }
-  }, [currentProjectId]);
+  }, [currentProjectId, toast]);
 
   // Fire all three data loads in parallel on mount / project change
   useEffect(() => {

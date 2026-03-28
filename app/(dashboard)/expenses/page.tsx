@@ -38,7 +38,15 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ExpenseModal } from "@/components/expense-modal";
 import { CancelRecurringModal } from "@/components/economy/cancel-recurring-modal";
-import { expandRecurring, type WithVirtualMeta } from "@/lib/economy/recurring";
+import {
+  expandRecurring,
+  calendarMonthKey,
+  calendarYearFromDateString,
+  calendarMonthNumberFromDateString,
+  formatCalendarDateShort,
+  formatCalendarDateFull,
+  type WithVirtualMeta,
+} from "@/lib/economy/recurring";
 import { PageLayout, PageNavbar, PageContent } from "@/components/page-layout";
 import { useAuth } from "@/contexts/auth-context";
 import { useMultiSelect } from "@/hooks/use-multi-select";
@@ -89,14 +97,7 @@ function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amount);
 }
 
-function formatDate(dateString: string) {
-  return new Date(dateString).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
-function getMonthKey(dateString: string) {
-  const d = new Date(dateString);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-}
+const formatDate = formatCalendarDateShort;
 
 function formatMonthLabel(key: string) {
   const [year, month] = key.split("-");
@@ -200,7 +201,7 @@ export default function ExpensesPage() {
 
   // Available years from expanded data
   const availableYears = useMemo(() => {
-    const years = new Set(expandedExpenses.map(e => new Date(e.date).getFullYear().toString()));
+    const years = new Set(expandedExpenses.map((e) => calendarYearFromDateString(e.date).toString()));
     return Array.from(years).sort((a, b) => b.localeCompare(a));
   }, [expandedExpenses]);
 
@@ -212,8 +213,8 @@ export default function ExpensesPage() {
     if (filterCategory) result = result.filter(e => e.category_id === filterCategory);
     if (filterRecurring === "recurring") result = result.filter(e => e.is_recurring);
     if (filterRecurring === "one_time") result = result.filter(e => !e.is_recurring);
-    if (filterYear) result = result.filter(e => new Date(e.date).getFullYear().toString() === filterYear);
-    if (filterMonth) result = result.filter(e => String(new Date(e.date).getMonth() + 1).padStart(2, "0") === filterMonth);
+    if (filterYear) result = result.filter((e) => calendarYearFromDateString(e.date).toString() === filterYear);
+    if (filterMonth) result = result.filter((e) => calendarMonthNumberFromDateString(e.date) === filterMonth);
     if (filterSearch) {
       const q = filterSearch.toLowerCase();
       result = result.filter(e => e.name.toLowerCase().includes(q));
@@ -235,7 +236,7 @@ export default function ExpensesPage() {
     }
 
     filteredExpenses.forEach((item) => {
-      const key = getMonthKey(item.date);
+      const key = calendarMonthKey(item.date);
       const bucket = months.find((m) => m.key === key);
       if (bucket) bucket.amount += item.amount;
     });
@@ -247,14 +248,14 @@ export default function ExpensesPage() {
   const thisMonthTotal = useMemo(() => {
     const now = new Date();
     const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-    return filteredExpenses.filter((e) => getMonthKey(e.date) === key).reduce((s, e) => s + e.amount, 0);
+    return filteredExpenses.filter((e) => calendarMonthKey(e.date) === key).reduce((s, e) => s + e.amount, 0);
   }, [filteredExpenses]);
 
   const lastMonthTotal = useMemo(() => {
     const now = new Date();
     const d = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    return filteredExpenses.filter((e) => getMonthKey(e.date) === key).reduce((s, e) => s + e.amount, 0);
+    return filteredExpenses.filter((e) => calendarMonthKey(e.date) === key).reduce((s, e) => s + e.amount, 0);
   }, [filteredExpenses]);
 
   const monthChange = lastMonthTotal > 0
@@ -295,7 +296,7 @@ export default function ExpensesPage() {
     const map = new Map<string, ExpandedExpense[]>();
 
     oneTimeItems.forEach(item => {
-      const key = getMonthKey(item.date);
+      const key = calendarMonthKey(item.date);
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(item);
     });
@@ -407,7 +408,10 @@ export default function ExpensesPage() {
     setExpenses((prev) =>
       prev.map((e) => (e.id === cancelTarget.id ? { ...e, recurring_cancelled_at: effectiveDate } : e))
     );
-    toast({ title: "Recurring cancelled", description: `Effective ${new Date(effectiveDate + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` });
+    toast({
+      title: "Recurring cancelled",
+      description: `Effective ${formatCalendarDateFull(effectiveDate)}`,
+    });
   };
 
   const handleUndoCancel = async (id: string) => {
@@ -707,7 +711,6 @@ export default function ExpensesPage() {
                               const isCancelled = !!parent.recurring_cancelled_at;
                               const selected = isSelected(parent.id);
                               const totalAmount = occurrences.reduce((s, o) => s + o.amount, 0);
-                              const latestDate = occurrences[occurrences.length - 1]?.date || parent.date;
 
                               return (
                                 <div key={parent.id}>
@@ -771,7 +774,7 @@ export default function ExpensesPage() {
                                     </p>
 
                                     <p className="text-[12px] text-gray-400 w-16 text-right tabular-nums">
-                                      {formatDate(latestDate)}
+                                      {formatDate(parent.date)}
                                     </p>
 
                                     <div className="w-8" onClick={(e) => e.stopPropagation()}>

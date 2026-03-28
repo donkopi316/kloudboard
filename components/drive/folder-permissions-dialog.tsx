@@ -141,9 +141,27 @@ export function FolderPermissionsDialog({
       if (response.ok) {
         const data = await response.json();
         setPermissions(data.permissions || []);
+      } else {
+        const errBody = await response.json().catch(() => ({}));
+        const msg =
+          (errBody as { error?: string }).error ||
+          `Could not load permissions (${response.status})`;
+        console.error("[folder permissions] GET failed:", response.status, errBody);
+        setPermissions([]);
+        toast({
+          title: "Could not load sharing settings",
+          description: msg,
+          variant: "destructive",
+        });
       }
     } catch (error) {
       console.error("Error fetching permissions:", error);
+      setPermissions([]);
+      toast({
+        title: "Could not load sharing settings",
+        description: error instanceof Error ? error.message : "Network error",
+        variant: "destructive",
+      });
     } finally {
       setLoading(false);
     }
@@ -179,15 +197,22 @@ export function FolderPermissionsDialog({
         }
       );
 
-      if (response.ok) {
+      const data = await response.json().catch(() => ({}));
+      const payload = data as { error?: string; success?: boolean };
+      const errMsg = payload.error;
+      const ok = response.ok && !errMsg && payload.success !== false;
+
+      if (ok) {
         toast({ title: "Permission added" });
         onPermissionAdded?.();
         fetchPermissions();
         setSelectedMember("");
         setSelectedPermissions({ view: true, edit: false, upload: false, delete: false, manage: false });
       } else {
-        const error = await response.json();
-        toast({ title: error.error || "Failed to add permission", variant: "destructive" });
+        toast({
+          title: errMsg || "Failed to add permission",
+          variant: "destructive",
+        });
       }
     } catch (error) {
       toast({ title: "Failed to add permission", variant: "destructive" });
@@ -214,10 +239,20 @@ export function FolderPermissionsDialog({
         }
       );
 
-      if (response.ok) {
+      const data = await response.json().catch(() => ({}));
+      const payload = data as { error?: string; success?: boolean };
+      const errMsg = payload.error;
+      const ok = response.ok && !errMsg && payload.success !== false;
+
+      if (ok) {
         setPermissions(prev =>
           prev.map(p => (p.id === permissionId ? { ...p, permission_level: flagsToLevel(newFlags) } : p))
         );
+      } else {
+        toast({
+          title: errMsg || "Failed to update permission",
+          variant: "destructive",
+        });
       }
     } catch (error) {
       toast({ title: "Failed to update permission", variant: "destructive" });
@@ -234,9 +269,19 @@ export function FolderPermissionsDialog({
         { method: "DELETE" }
       );
 
-      if (response.ok) {
+      const data = await response.json().catch(() => ({}));
+      const payload = data as { error?: string; success?: boolean };
+      const errMsg = payload.error;
+      const ok = response.ok && !errMsg && payload.success !== false;
+
+      if (ok) {
         setPermissions(prev => prev.filter(p => p.id !== permissionId));
         toast({ title: "Permission removed" });
+      } else {
+        toast({
+          title: errMsg || "Failed to remove permission",
+          variant: "destructive",
+        });
       }
     } catch (error) {
       toast({ title: "Failed to remove permission", variant: "destructive" });
@@ -276,22 +321,26 @@ export function FolderPermissionsDialog({
 
   const hasDefaultPermission = permissions.some(p => p.user_id === null);
 
+  const selectionPendingAdd =
+    Boolean(selectedMember) &&
+    (selectedMember === "all" ||
+      membersWithoutPermissions.some(m => m.user_id === selectedMember));
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg" aria-describedby="folder-share-description">
         <DialogHeader>
           <DialogTitle>Share "{folderName}"</DialogTitle>
           <DialogDescription id="folder-share-description">
-            Add people or set permissions for this folder. All project members have full access by default.
+            Choose who can access this folder besides owners. Pick someone below, adjust their permissions,
+            then click Add — they appear under People with access once saved. Owners always have full access.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
-          { }
-          <div className="space-y-3 p-3 bg-muted/50 rounded-lg">
+        <div className="space-y-4 pr-3">
+          <div className="space-y-3 py-3 bg-muted/50 rounded-lg">
             <Label className="text-sm font-medium">Add people</Label>
 
-            { }
             <Select value={selectedMember} onValueChange={setSelectedMember}>
               <SelectTrigger>
                 <SelectValue placeholder="Select a member..." />
@@ -324,7 +373,12 @@ export function FolderPermissionsDialog({
               </SelectContent>
             </Select>
 
-            { }
+            {selectionPendingAdd && (
+              <p className="text-xs text-muted-foreground">
+                Not saved yet — click Add to grant access and list them below.
+              </p>
+            )}
+
             {selectedMember && (
               <div className="space-y-2 pt-2">
                 <Label className="text-xs text-muted-foreground">Permissions</Label>
@@ -368,7 +422,6 @@ export function FolderPermissionsDialog({
               </div>
             )}
 
-            { }
             {selectedMember && (
               <div className="flex items-center justify-between pt-2">
                 <div className="flex items-center gap-2">
@@ -389,7 +442,6 @@ export function FolderPermissionsDialog({
             )}
           </div>
 
-          { }
           <div className="space-y-2">
             <Label className="text-sm font-medium">People with access</Label>
 
@@ -400,9 +452,9 @@ export function FolderPermissionsDialog({
             ) : permissions.length === 0 ? (
               <div className="text-center py-6 text-muted-foreground text-sm">
                 <Users className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                No specific permissions set.
+                No folder-specific shares saved yet. Owners always have access.
                 <br />
-                All project members have full access.
+                Add someone above, then click Add — they appear here once saved.
               </div>
             ) : (
               <div className="space-y-2 max-h-64 overflow-y-auto">

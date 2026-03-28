@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Hash, Check } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 interface TeamMember {
   id: string;
@@ -16,6 +17,7 @@ interface TeamMember {
   full_name?: string;
   role?: string;
   is_owner?: boolean;
+  avatar_url?: string | null;
 }
 
 interface CreateChannelModalProps {
@@ -183,9 +185,12 @@ export function CreateChannelModal({
                       disabled={loading}
                       className="w-full flex items-center gap-3 h-10 px-2 rounded-lg hover:bg-gray-50 transition-colors text-left"
                     >
-                      <div className="h-7 w-7 rounded-full bg-gray-100 flex items-center justify-center shrink-0 text-[10px] font-medium text-gray-500">
-                        {initials}
-                      </div>
+                      <Avatar className="h-7 w-7 shrink-0">
+                        <AvatarImage src={member.avatar_url || undefined} alt="" />
+                        <AvatarFallback className="bg-gray-100 text-[10px] font-medium text-gray-500">
+                          {initials}
+                        </AvatarFallback>
+                      </Avatar>
                       <div className="flex-1 min-w-0">
                         <p className="text-[13px] text-gray-700 truncate">{displayName}</p>
                         {member.full_name && member.email && (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Plus,
   Upload,
@@ -24,7 +24,6 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Board } from "@/lib/types/video.types";
 import { BoardCard } from "./board-card";
 import { useBoardTracking, type RecentActivityItem, type TeamActivityMember } from "@/hooks/use-board-tracking";
-import { apiFetch } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 
 export interface BoardMember {
@@ -198,38 +197,18 @@ export function BoardDashboard({
   onEditBoard,
   members = [],
 }: BoardDashboardProps) {
-  const [boardMemberMap, setBoardMemberMap] = useState<Record<string, Set<string>>>({});
-  const { stats, recentActivity, teamActivity } = useBoardTracking(projectId, boards);
+  const { stats, recentActivity, teamActivity, boardMembers: boardMemberRows } = useBoardTracking(projectId, boards);
 
-  useEffect(() => {
-    if (!projectId || boards.length === 0) return;
-
-    let cancelled = false;
-
-    async function fetchBoardMembers() {
-      try {
-        const res = await apiFetch(`/api/projects/${projectId}/boards/summary`);
-        if (!res.ok) return;
-        const data = await res.json();
-        const members: Array<{ board_id: string; user_id: string }> = data.boardMembers || [];
-        const map = new Map<string, Set<string>>();
-        for (const m of members) {
-          if (!map.has(m.board_id)) {
-            map.set(m.board_id, new Set<string>());
-          }
-          map.get(m.board_id)!.add(m.user_id);
-        }
-        if (!cancelled) {
-          setBoardMemberMap(Object.fromEntries(map));
-        }
-      } catch (err) {
-        console.warn("Failed to fetch board member summaries:", err);
+  const boardMemberMap = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (const m of boardMemberRows) {
+      if (!map.has(m.board_id)) {
+        map.set(m.board_id, new Set<string>());
       }
+      map.get(m.board_id)!.add(m.user_id);
     }
-
-    fetchBoardMembers();
-    return () => { cancelled = true; };
-  }, [projectId, boards]);
+    return Object.fromEntries(map) as Record<string, Set<string>>;
+  }, [boardMemberRows]);
 
   function getBoardMembers(board: Board): BoardMember[] {
     const ids = boardMemberMap[board.id];
@@ -296,7 +275,7 @@ export function BoardDashboard({
             ))}
             <button
               onClick={onCreateBoard}
-              className="w-[140px] h-[130px] shrink-0 rounded-xl border border-dashed border-gray-200 hover:border-gray-300 hover:bg-gray-50/50 transition-all flex items-center justify-center group"
+              className="w-[260px] h-[130px] shrink-0 rounded-xl border border-dashed border-gray-200 hover:border-gray-300 hover:bg-gray-50/50 transition-all flex items-center justify-center group"
             >
               <div className="flex items-center gap-1.5 text-gray-400 group-hover:text-gray-500 transition-colors">
                 <Plus className="h-4 w-4" />

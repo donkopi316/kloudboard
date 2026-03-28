@@ -50,6 +50,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
+import { SOCIAL_CHANNEL_STATS_UPDATED_EVENT } from "@/lib/social/stats-events";
 
 export default function AnalyticsPage() {
   const [loading, setLoading] = useState(true);
@@ -143,6 +144,14 @@ export default function AnalyticsPage() {
     window.addEventListener("projectChange", handleProjectChange);
     return () => window.removeEventListener("projectChange", handleProjectChange);
   }, [loadConnections]);
+
+  useEffect(() => {
+    const onSocialStatsUpdated = () => {
+      void loadConnections(currentProjectId.trim() || undefined);
+    };
+    window.addEventListener(SOCIAL_CHANNEL_STATS_UPDATED_EVENT, onSocialStatsUpdated);
+    return () => window.removeEventListener(SOCIAL_CHANNEL_STATS_UPDATED_EVENT, onSocialStatsUpdated);
+  }, [loadConnections, currentProjectId]);
 
   const handleConnect = async (
     platform: SocialPlatform,
@@ -322,7 +331,7 @@ export default function AnalyticsPage() {
 
   // Active metric and time period
   const [activeMetric, setActiveMetric] = useState<ChartMetric>("followers");
-  const [activeTimePeriod, setActiveTimePeriod] = useState<TimePeriod>("12m");
+  const [activeTimePeriod, setActiveTimePeriod] = useState<TimePeriod>("30d");
   const [selectedPlatformsForStats, setSelectedPlatformsForStats] = useState<SocialPlatform[]>([]);
 
   useEffect(() => {
@@ -359,9 +368,11 @@ export default function AnalyticsPage() {
       const connection = connections.find((c) => c.id === stat.connection_id);
       if (!connection) return null;
       if (!stat.period_start) return null;
+      if (!stat.period_end) return null;
+      const platform = connection.platform as SocialPlatform;
       return {
         connection_id: stat.connection_id,
-        platform: connection.platform as SocialPlatform,
+        platform,
         subscribers_count: stat.subscribers_count,
         total_views: stat.total_views,
         likes_count: stat.likes_count,
@@ -369,6 +380,8 @@ export default function AnalyticsPage() {
         estimated_revenue: stat.estimated_revenue,
         ad_revenue: stat.ad_revenue,
         period_start: stat.period_start,
+        period_end: stat.period_end,
+        fetched_at: stat.fetched_at,
       };
     })
     .filter((s): s is NonNullable<typeof s> => s != null);

@@ -59,8 +59,21 @@ import {
 } from "@/components/ui/popover";
 import { RevenueShareModal } from "@/components/economy/revenue-share-modal";
 import { CancelRecurringModal } from "@/components/economy/cancel-recurring-modal";
-import { expandRecurring, type WithVirtualMeta } from "@/lib/economy/recurring";
+import {
+  expandRecurring,
+  calendarMonthKey,
+  calendarYearFromDateString,
+  calendarMonthNumberFromDateString,
+  formatCalendarDateShort,
+  formatCalendarDateFull,
+  type WithVirtualMeta,
+} from "@/lib/economy/recurring";
 import { fetchRevenueShareRules, updateRevenueShareRule, applyRevenueShareRulesToExistingIncome } from "@/lib/economy/revenue-share";
+import {
+  fetchPlatformIncomeFromSocialStats,
+  isPlatformSyntheticIncomeId,
+} from "@/lib/economy/platform-income-from-social";
+import { SOCIAL_CHANNEL_STATS_UPDATED_EVENT } from "@/lib/social/stats-events";
 import type { RevenueShareRule } from "@/lib/types/revenue-share.types";
 import { apiFetch } from "@/lib/api-client";
 import { IncomeChart } from "@/components/economy/income-chart";
@@ -81,6 +94,8 @@ interface Income {
   client_name?: string;
   income_type?: string;
   project_id: string;
+  /** Set for synthetic rows from connected social accounts (YouTube, etc.) */
+  _platform?: string;
 }
 
 interface Category {
@@ -95,14 +110,7 @@ function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amount);
 }
 
-function formatDate(dateString: string) {
-  return new Date(dateString).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
-function getMonthKey(dateString: string) {
-  const d = new Date(dateString);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-}
+const formatDate = formatCalendarDateShort;
 
 function formatMonthLabel(key: string) {
   const [year, month] = key.split("-");
@@ -130,6 +138,7 @@ function formatIntervalLabel(interval: string): string {
 export default function IncomePage() {
   const { projectId: currentProjectId } = useProjectContext();
   const [income, setIncome] = useState<Income[]>([]);
+  const [platformIncome, setPlatformIncome] = useState<Income[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -185,6 +194,13 @@ export default function IncomePage() {
     setIncome(incomeRes.data || []);
     setCategories(catRes.data || []);
 
+    try {
+      const platformRows = await fetchPlatformIncomeFromSocialStats(supabase, projectId);
+      setPlatformIncome(platformRows as Income[]);
+    } catch {
+      setPlatformIncome([]);
+    }
+
     // Load revenue share rules and team members
     try {
       const rules = await fetchRevenueShareRules(supabase, projectId);
@@ -217,12 +233,28 @@ export default function IncomePage() {
     init();
   }, [authUser, router, loadIncome, currentProjectId]);
 
-  // Expand recurring items into virtual occurrences
-  const expandedIncome = useMemo(() => expandRecurring(income), [income]);
+  useEffect(() => {
+    const onSocialStatsUpdated = () => {
+      if (currentProjectId) void loadIncome(currentProjectId);
+    };
+    window.addEventListener(SOCIAL_CHANNEL_STATS_UPDATED_EVENT, onSocialStatsUpdated);
+    return () => window.removeEventListener(SOCIAL_CHANNEL_STATS_UPDATED_EVENT, onSocialStatsUpdated);
+  }, [currentProjectId, loadIncome]);
+
+  const combinedIncome = useMemo(
+    () =>
+      [...income, ...platformIncome].sort(
+        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+      ),
+    [income, platformIncome]
+  );
+
+  // Expand recurring items into virtual occurrences (includes synced platform revenue rows)
+  const expandedIncome = useMemo(() => expandRecurring(combinedIncome), [combinedIncome]);
 
   // Available years from expanded data
   const availableYears = useMemo(() => {
-    const years = new Set(expandedIncome.map(i => new Date(i.date).getFullYear().toString()));
+    const years = new Set(expandedIncome.map((i) => calendarYearFromDateString(i.date).toString()));
     return Array.from(years).sort((a, b) => b.localeCompare(a));
   }, [expandedIncome]);
 
@@ -234,8 +266,8 @@ export default function IncomePage() {
     if (filterCategory) result = result.filter(i => i.category_id === filterCategory);
     if (filterRecurring === "recurring") result = result.filter(i => i.is_recurring);
     if (filterRecurring === "one_time") result = result.filter(i => !i.is_recurring);
-    if (filterYear) result = result.filter(i => new Date(i.date).getFullYear().toString() === filterYear);
-    if (filterMonth) result = result.filter(i => String(new Date(i.date).getMonth() + 1).padStart(2, "0") === filterMonth);
+    if (filterYear) result = result.filter((i) => calendarYearFromDateString(i.date).toString() === filterYear);
+    if (filterMonth) result = result.filter((i) => calendarMonthNumberFromDateString(i.date) === filterMonth);
     if (filterSearch) {
       const q = filterSearch.toLowerCase();
       result = result.filter(i => i.name.toLowerCase().includes(q) || i.client_name?.toLowerCase().includes(q));
@@ -257,7 +289,7 @@ export default function IncomePage() {
     }
 
     filteredIncome.forEach((item) => {
-      const key = getMonthKey(item.date);
+      const key = calendarMonthKey(item.date);
       const bucket = months.find((m) => m.key === key);
       if (bucket) bucket.amount += item.amount;
     });
@@ -269,14 +301,14 @@ export default function IncomePage() {
   const thisMonthTotal = useMemo(() => {
     const now = new Date();
     const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-    return filteredIncome.filter((i) => getMonthKey(i.date) === key).reduce((s, i) => s + i.amount, 0);
+    return filteredIncome.filter((i) => calendarMonthKey(i.date) === key).reduce((s, i) => s + i.amount, 0);
   }, [filteredIncome]);
 
   const lastMonthTotal = useMemo(() => {
     const now = new Date();
     const d = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    return filteredIncome.filter((i) => getMonthKey(i.date) === key).reduce((s, i) => s + i.amount, 0);
+    return filteredIncome.filter((i) => calendarMonthKey(i.date) === key).reduce((s, i) => s + i.amount, 0);
   }, [filteredIncome]);
 
   const monthChange = lastMonthTotal > 0
@@ -351,7 +383,7 @@ export default function IncomePage() {
     const map = new Map<string, ExpandedIncome[]>();
 
     oneTimeItems.forEach(item => {
-      const key = getMonthKey(item.date);
+      const key = calendarMonthKey(item.date);
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(item);
     });
@@ -448,6 +480,15 @@ export default function IncomePage() {
   }, [supabase, currentProjectId]);
 
   const handleDelete = async (id: string) => {
+    if (isPlatformSyntheticIncomeId(id)) {
+      toast({
+        title: "Cannot delete",
+        description: "This amount is synced from a connected account. It is not stored as manual income.",
+        variant: "destructive",
+      });
+      setDeleteConfirmId(null);
+      return;
+    }
     const { error } = await supabase.from("income").delete().eq("id", id);
     if (!error) {
       setIncome(income.filter(i => i.id !== id));
@@ -471,7 +512,10 @@ export default function IncomePage() {
     setIncome((prev) =>
       prev.map((i) => (i.id === cancelTarget.id ? { ...i, recurring_cancelled_at: effectiveDate } : i))
     );
-    toast({ title: "Recurring cancelled", description: `Effective ${new Date(effectiveDate + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` });
+    toast({
+      title: "Recurring cancelled",
+      description: `Effective ${formatCalendarDateFull(effectiveDate)}`,
+    });
   };
 
   const handleUndoCancel = async (id: string) => {
@@ -646,7 +690,7 @@ export default function IncomePage() {
                 </div>
               ))}
             </div>
-          ) : income.length === 0 && !hasActiveFilters ? (
+          ) : income.length === 0 && platformIncome.length === 0 && !hasActiveFilters ? (
             <div className="py-20 text-center">
               <div className="h-10 w-10 rounded-full bg-gray-50 border border-gray-100 flex items-center justify-center mx-auto mb-3">
                 <Wallet className="h-4 w-4 text-gray-300" />
@@ -804,7 +848,7 @@ export default function IncomePage() {
                       />
                     </div>
                     <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Description</p>
-                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider w-24">Category</p>
+                    <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider w-40 shrink-0">Category</p>
                     <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider w-16 text-right">Amount</p>
                     <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider w-16 text-right">Date</p>
                     <div className="w-8" />
@@ -826,7 +870,6 @@ export default function IncomePage() {
                           const isCancelled = !!parent.recurring_cancelled_at;
                           const selected = isSelected(parent.id);
                           const totalAmount = occurrences.reduce((s, o) => s + o.amount, 0);
-                          const latestDate = occurrences[occurrences.length - 1]?.date || parent.date;
 
                           return (
                             <div key={parent.id}>
@@ -866,11 +909,12 @@ export default function IncomePage() {
                                   )}
                                 </div>
 
-                                <div className="w-24">
+                                <div className="w-40 shrink-0">
                                   {category ? (
                                     <span
-                                      className="text-[10px] font-medium px-1.5 py-0.5 rounded-full inline-block"
+                                      className="text-[10px] font-medium px-2 py-0.5 rounded-full inline-block max-w-full truncate align-middle"
                                       style={{ backgroundColor: `${category.color}15`, color: category.color }}
+                                      title={category.name}
                                     >
                                       {category.name}
                                     </span>
@@ -884,7 +928,7 @@ export default function IncomePage() {
                                 </p>
 
                                 <p className="text-[12px] text-gray-400 w-16 text-right tabular-nums">
-                                  {formatDate(latestDate)}
+                                  {formatDate(parent.date)}
                                 </p>
 
                                 <div className="w-8" onClick={(e) => e.stopPropagation()}>
@@ -965,17 +1009,23 @@ export default function IncomePage() {
                         {group.items.map((item) => {
                           const category = categories.find(c => c.id === item.category_id);
                           const selected = isSelected(item.id);
+                          const isPlatformSynced = isPlatformSyntheticIncomeId(item.id);
                           return (
                             <div
                               key={item.id}
-                              className={`grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-3 hover:bg-gray-50/50 transition-colors border-b border-gray-50 last:border-b-0 cursor-pointer ${selected ? "bg-gray-50/50" : ""
-                                }`}
+                              className={`grid grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-4 px-5 py-3 hover:bg-gray-50/50 transition-colors border-b border-gray-50 last:border-b-0 ${selected ? "bg-gray-50/50" : ""
+                                } ${isPlatformSynced ? "cursor-default" : "cursor-pointer"}`}
                               onClick={(e) => {
                                 if (selectedCount > 0) {
                                   toggleItem(item.id, e);
-                                } else {
+                                } else if (!isPlatformSynced) {
                                   setSelectedIncome(item);
                                   setIsModalOpen(true);
+                                } else {
+                                  toast({
+                                    title: "Synced revenue",
+                                    description: "This entry comes from your connected channel analytics. Connect or refresh social accounts under Settings to update amounts.",
+                                  });
                                 }
                               }}
                             >
@@ -984,22 +1034,30 @@ export default function IncomePage() {
                               </div>
 
                               <div className="min-w-0">
-                                <p className="text-[13px] font-medium text-gray-900 truncate">{item.name}</p>
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <p className="text-[13px] font-medium text-gray-900 truncate">{item.name}</p>
+                                  {isPlatformSynced && (
+                                    <span className="text-[9px] font-semibold uppercase tracking-wide text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded shrink-0">
+                                      Auto
+                                    </span>
+                                  )}
+                                </div>
                                 {item.client_name && (
                                   <p className="text-[11px] text-gray-400 mt-0.5 truncate">{item.client_name}</p>
                                 )}
                               </div>
 
-                              <div className="w-24">
+                              <div className="w-40 shrink-0">
                                 {category ? (
                                   <span
-                                    className="text-[10px] font-medium px-1.5 py-0.5 rounded-full inline-block"
+                                    className="text-[10px] font-medium px-2 py-0.5 rounded-full inline-block max-w-full truncate align-middle"
                                     style={{ backgroundColor: `${category.color}15`, color: category.color }}
+                                    title={category.name}
                                   >
                                     {category.name}
                                   </span>
                                 ) : (
-                                  <span className="text-[11px] text-gray-300">-</span>
+                                  <span className="text-[11px] text-gray-300">{isPlatformSynced ? "Platform" : "-"}</span>
                                 )}
                               </div>
 
@@ -1011,32 +1069,36 @@ export default function IncomePage() {
                                 {formatDate(item.date)}
                               </p>
 
-                              <div className="w-8" onClick={(e) => e.stopPropagation()}>
-                                <DropdownMenu>
-                                  <DropdownMenuTrigger asChild>
-                                    <Button
-                                      variant="ghost"
-                                      size="icon"
-                                      className="h-7 w-7 text-gray-400 hover:text-gray-700"
-                                    >
-                                      <MoreHorizontal className="h-4 w-4" />
-                                    </Button>
-                                  </DropdownMenuTrigger>
-                                  <DropdownMenuContent align="end" className="min-w-[140px]">
-                                    <DropdownMenuItem onClick={() => { setSelectedIncome(item); setIsModalOpen(true); }}>
-                                      <Pencil className="h-4 w-4 mr-2" />
-                                      Edit
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem
-                                      className="text-red-600 focus:text-red-600"
-                                      onClick={() => setDeleteConfirmId(item.id)}
-                                    >
-                                      <Trash2 className="h-4 w-4 mr-2" />
-                                      Delete
-                                    </DropdownMenuItem>
-                                  </DropdownMenuContent>
-                                </DropdownMenu>
-                              </div>
+                              {isPlatformSynced ? (
+                                <div className="w-8 shrink-0" aria-hidden="true" />
+                              ) : (
+                                <div className="w-8" onClick={(e) => e.stopPropagation()}>
+                                  <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="h-7 w-7 text-gray-400 hover:text-gray-700"
+                                      >
+                                        <MoreHorizontal className="h-4 w-4" />
+                                      </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end" className="min-w-[140px]">
+                                      <DropdownMenuItem onClick={() => { setSelectedIncome(item); setIsModalOpen(true); }}>
+                                        <Pencil className="h-4 w-4 mr-2" />
+                                        Edit
+                                      </DropdownMenuItem>
+                                      <DropdownMenuItem
+                                        className="text-red-600 focus:text-red-600"
+                                        onClick={() => setDeleteConfirmId(item.id)}
+                                      >
+                                        <Trash2 className="h-4 w-4 mr-2" />
+                                        Delete
+                                      </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                  </DropdownMenu>
+                                </div>
+                              )}
                             </div>
                           );
                         })}

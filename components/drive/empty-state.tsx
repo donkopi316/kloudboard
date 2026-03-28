@@ -18,6 +18,7 @@ function EmptyStateContent({ children }: { children: React.ReactNode }) {
   );
 }
 
+// QA: Invitees see folder shares under Shared (sidebar), not Starred or an empty My Drive root.
 export function EmptyState({ onUpload, onCreateFolder, section = 'my-drive' }: EmptyStateProps) {
   if (section === 'starred') {
     return (
@@ -29,6 +30,8 @@ export function EmptyState({ onUpload, onCreateFolder, section = 'my-drive' }: E
           </h3>
           <p className="mb-6 text-sm text-muted-foreground leading-relaxed">
             Star important files to access them quickly. Click the star icon on any file to add it here.
+            Folders or files shared with you by teammates are listed under{" "}
+            <span className="font-medium text-foreground">Shared</span> in the sidebar, not here.
           </p>
         </EmptyStateContent>
       </div>
@@ -104,6 +107,8 @@ export function EmptyState({ onUpload, onCreateFolder, section = 'my-drive' }: E
         <p className="mb-6 text-sm text-muted-foreground leading-relaxed">
           Create folders to build your own file structure.
           Upload files directly into folders to keep everything organized.
+          Content others share with you appears under{" "}
+          <span className="font-medium text-foreground">Shared</span> in the sidebar.
         </p>
         <div className="flex items-center justify-center gap-3">
           {onCreateFolder && (

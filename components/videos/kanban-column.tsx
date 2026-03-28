@@ -93,15 +93,27 @@ interface KanbanColumnProps {
 }
 
 // Ghost card placeholder - clean drop target indicator
-function GhostCard({ video }: { video: Video }) {
+function GhostCard({
+  video,
+  isEmptyColumnDrop,
+}: {
+  video: Video;
+  /** Match dashed "Add item" min height so empty columns do not jump when dragging over */
+  isEmptyColumnDrop?: boolean;
+}) {
   const hasImages = video.attachments?.some(a =>
     a.file_type === 'image' || /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(a.file_url)
   );
 
+  const minHeightClass = hasImages
+    ? "min-h-[180px]"
+    : isEmptyColumnDrop
+      ? "min-h-[100px]"
+      : "min-h-[72px]";
+
   return (
     <div
-      className={`rounded-xl border border-dashed border-blue-300/60 bg-blue-50/30 transition-all ${hasImages ? 'min-h-[180px]' : 'min-h-[72px]'
-        }`}
+      className={`w-full rounded-xl border border-dashed border-blue-300/60 bg-blue-50/30 transition-all ${minHeightClass}`}
     />
   );
 }
@@ -290,7 +302,7 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
                   setIsEditing(false);
                 }}
                 disabled={isRenameSaving}
-                className="text-[13px] font-medium text-gray-900 bg-white border-2 border-gray-900 rounded px-2 py-1 outline-none min-w-0 w-auto shadow-sm disabled:opacity-60"
+                className="box-border h-5 min-h-0 leading-5 text-[13px] font-medium text-gray-900 bg-white border border-gray-900 rounded px-1.5 py-0 outline-none min-w-0 w-auto shadow-sm disabled:opacity-60"
               />
               <button
                 type="button"
@@ -300,11 +312,11 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
                 }}
                 disabled={isRenameSaving}
                 aria-busy={isRenameSaving}
-                className="p-1.5 bg-gray-900 text-white rounded hover:bg-gray-800 transition-colors disabled:opacity-80 disabled:pointer-events-none min-w-[28px] min-h-[28px] flex items-center justify-center"
+                className="h-5 w-5 shrink-0 p-0 bg-gray-900 text-white rounded hover:bg-gray-800 transition-colors disabled:opacity-80 disabled:pointer-events-none flex items-center justify-center"
                 title="Save"
               >
                 {isRenameSaving ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
                 ) : (
                   <Check className="h-3 w-3" aria-hidden />
                 )}
@@ -312,7 +324,7 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
             </div>
           ) : (
             <span
-              className={`text-[13px] font-medium text-gray-700 ${canManageStages ? "cursor-pointer hover:text-gray-900" : ""}`}
+              className={`text-[13px] font-medium leading-5 text-gray-700 ${canManageStages ? "cursor-pointer hover:text-gray-900" : ""}`}
               onClick={() => canManageStages && setIsEditing(true)}
             >
               {stage.name}
@@ -393,7 +405,7 @@ function KanbanColumnInner({ projectId, stage, videos, allStages, onVideoClick, 
 
           {/* Drop placeholder - ghost card showing where it will land */}
           {isOver && isDragging && !isDraggedFromThisColumn && activeVideo && (
-            <GhostCard video={activeVideo} />
+            <GhostCard video={activeVideo} isEmptyColumnDrop={videos.length === 0} />
           )}
 
           {videos.length === 0 && !isOver && (

@@ -6,6 +6,7 @@ import {
   statDriveFile,
   writeDriveFile,
 } from "@/lib/drive-storage";
+import { userHasInheritedFolderAccess } from "@/lib/drive-folder-access";
 import fs from "node:fs";
 
 interface RouteContext {
@@ -132,15 +133,13 @@ export async function GET(
       }
     }
     if (!hasAccess && file.parent_id) {
-      const { data: permRow } = await serviceClient
-        .from("drive_folder_permissions")
-        .select("id")
-        .eq("folder_id", file.parent_id)
-        .eq("project_id", projectId)
-        .or(`user_id.eq.${user.id},user_id.is.null`)
-        .limit(1)
-        .maybeSingle();
-      if (!permRow) {
+      const canViaFolder = await userHasInheritedFolderAccess(
+        serviceClient,
+        projectId,
+        user.id,
+        file.parent_id,
+      );
+      if (!canViaFolder) {
         return new NextResponse("File not found", { status: 404 });
       }
     } else if (!hasAccess) {

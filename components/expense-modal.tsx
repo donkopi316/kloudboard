@@ -42,6 +42,7 @@ import { Loader2, CreditCard, X } from "lucide-react";
 import { AITransactionInput } from "@/components/ai-transaction-input";
 import { apiFetch, getBackendUrl } from "@/lib/api-client";
 import { useAuth } from "@/contexts/auth-context";
+import { DEFAULT_PAYMENT_METHOD_NAMES } from "@/lib/default-payment-method-names";
 
 /** Normalize assigned_to from DB (array, JSON string, or single ID) into string[] */
 function normalizeAssignedTo(value: unknown): string[] {
@@ -267,13 +268,40 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, onDelete, projectId, 
   };
 
   const loadPaymentSources = async () => {
+    const userId = user?.id ?? user?.user?.id;
     const { data } = await supabase
       .from("payment_sources")
       .select("id, name")
       .eq("type", "expense")
       .order("name");
 
-    setPaymentSources(data || []);
+    let sources = data ?? [];
+    if (userId) {
+      const existingLower = new Set(sources.map((s) => s.name.toLowerCase()));
+      const toCreate = DEFAULT_PAYMENT_METHOD_NAMES.filter(
+        (name) => !existingLower.has(name.toLowerCase())
+      );
+      if (toCreate.length > 0) {
+        const { data: inserted, error } = await supabase
+          .from("payment_sources")
+          .insert(
+            toCreate.map((name) => ({
+              user_id: userId,
+              name,
+              type: "expense" as const,
+            }))
+          )
+          .select("id, name");
+
+        if (!error && inserted?.length) {
+          sources = [...sources, ...inserted].sort((a, b) =>
+            a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
+          );
+        }
+      }
+    }
+
+    setPaymentSources(sources);
   };
 
   const loadProjectMembers = async () => {
@@ -594,14 +622,14 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, onDelete, projectId, 
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl max-h-[90vh]">
+      <DialogContent className="flex max-h-[90vh] max-w-md flex-col gap-0 overflow-visible rounded-2xl border-[#E4E7EB] bg-white p-0 shadow-2xl">
         <DialogTitle className="sr-only">{expense ? "Edit Expense" : "Add Expense"}</DialogTitle>
         <DialogDescription className="sr-only">
           {expense ? "Update the expense details below." : "Record a new expense."}
         </DialogDescription>
 
         {/* Header */}
-        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+        <div className="flex shrink-0 items-center gap-4 border-b border-[#E4E7EB] px-5 py-4">
           <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
             <CreditCard className="h-4 w-4 text-gray-500" />
           </div>
@@ -615,7 +643,10 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, onDelete, projectId, 
           </div>
         </div>
 
-        <form onSubmit={form.handleSubmit(onSubmit)} className="overflow-y-auto">
+        <form
+          onSubmit={form.handleSubmit(onSubmit)}
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto"
+        >
           {/* AI Input */}
           <div className="px-5 py-4 bg-gray-50 border-b border-[#E4E7EB]">
             <AITransactionInput
@@ -642,7 +673,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, onDelete, projectId, 
 
           <div className="px-5 py-4 space-y-4">
             {/* Row 1: Title & Amount */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3 *:min-w-0">
               <Controller
                 name="name"
                 control={form.control}
@@ -685,7 +716,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, onDelete, projectId, 
             </div>
 
             {/* Row 2: Date & Category */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3 *:min-w-0">
               <Controller
                 name="date"
                 control={form.control}
@@ -729,7 +760,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, onDelete, projectId, 
             </div>
 
             {/* Row 3: Payment Source & Assigned To */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3 *:min-w-0">
               <Controller
                 name="payment_source"
                 control={form.control}
@@ -743,9 +774,9 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, onDelete, projectId, 
                       value={field.value}
                       onValueChange={field.onChange}
                       onCreate={createPaymentSource}
-                      placeholder="Select or create..."
-                      searchPlaceholder="Search or type to create..."
-                      createText="Create"
+                      placeholder="Choose a method or add your own..."
+                      searchPlaceholder="Search methods or type a new one..."
+                      createText="Add method"
                     />
                     {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
                   </Field>
@@ -881,7 +912,7 @@ export function ExpenseModal({ isOpen, onClose, onSuccess, onDelete, projectId, 
 
               {isRecurring && (
                 <div className="mt-3 pt-3 border-t border-[#E4E7EB] space-y-3">
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-2 gap-3 *:min-w-0">
                     <Controller
                       name="recurring_interval"
                       control={form.control}

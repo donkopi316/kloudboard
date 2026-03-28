@@ -172,7 +172,6 @@ interface DashboardLayoutProps {
   children: ReactNode;
   userEmail: string;
   userName?: string;
-  userAvatarUrl?: string;
   projects?: Array<{ id: string; name: string }>;
   currentProjectId?: string;
 }
@@ -181,7 +180,6 @@ function DashboardLayoutInner({
   children,
   userEmail,
   userName,
-  userAvatarUrl,
   projects = [],
   currentProjectId,
 }: DashboardLayoutProps) {
@@ -216,7 +214,6 @@ function DashboardLayoutInner({
           currentProjectId={currentProjectId}
           userEmail={userEmail}
           userName={userName}
-          userAvatarUrl={userAvatarUrl}
         />
       </div>
 

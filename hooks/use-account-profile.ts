@@ -7,6 +7,7 @@ export interface AccountProfileRow {
   subscription_plan: string | null;
   stripe_customer_id: string | null;
   avatar_url: string | null;
+  full_name: string | null;
 }
 
 export function useAccountProfile() {
@@ -29,7 +30,7 @@ export function useAccountProfile() {
       const { data, error } = await supabase
         .from("users")
         .select(
-          "subscription_status, subscription_plan, stripe_customer_id, avatar_url",
+          "subscription_status, subscription_plan, stripe_customer_id, avatar_url, full_name",
         )
         .eq("id", userId)
         .single();

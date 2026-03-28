@@ -23,6 +23,10 @@ interface CancelRecurringModalProps {
   startDate?: string;
 }
 
+function formatLocalYmd(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 function generateOccurrences(
   startDate: string,
   interval: string,
@@ -32,7 +36,7 @@ function generateOccurrences(
   let current = new Date(startDate + "T00:00:00");
 
   for (let i = 0; i < maxCount; i++) {
-    dates.push(current.toISOString().split("T")[0]);
+    dates.push(formatLocalYmd(current));
     const next = new Date(current);
     if (interval === "weekly") {
       next.setDate(next.getDate() + 7);

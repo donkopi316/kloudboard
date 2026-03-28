@@ -21,3 +21,17 @@ export function getUserInitials(name?: string | null): string {
   }
   return name.substring(0, 2).toUpperCase();
 }
+
+/**
+ * Initials for profile-style avatars (Account page + sidebar). Splits on any
+ * whitespace so "Don  Kopi" matches two-word handling.
+ */
+export function getAvatarInitials(nameOrEmail?: string | null): string {
+  const raw = (nameOrEmail ?? "").trim();
+  const text = raw.length > 0 ? raw : "U";
+  const words = text.split(/\s+/).filter((w) => w.length > 0);
+  if (words.length >= 2) {
+    return `${words[0][0]}${words[1][0]}`.toUpperCase();
+  }
+  return text.substring(0, 2).toUpperCase();
+}

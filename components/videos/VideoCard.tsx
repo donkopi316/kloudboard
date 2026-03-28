@@ -65,6 +65,7 @@ interface Video {
     is_cover?: boolean;
   }>;
   show_preview?: boolean;
+  custom_fields?: Record<string, unknown>;
   checklist_stats?: {
     total: number;
     completed: number;
@@ -116,6 +117,16 @@ function isVideoFile(url: string, fileType?: string, fileName?: string): boolean
   const nameExt = (fileName || '').match(/\.([a-zA-Z0-9]+)$/)?.[1]?.toLowerCase();
   if (nameExt && VIDEO_EXTENSIONS.includes(nameExt)) return true;
   return false;
+}
+
+/** Card icon from JSON custom fields (set via API or future UI). */
+function getCardEmojiFromCustomFields(customFields: unknown): string | null {
+  if (!customFields || typeof customFields !== "object") return null;
+  const o = customFields as Record<string, unknown>;
+  const raw = o.emoji ?? o.card_emoji ?? o.icon;
+  if (typeof raw !== "string") return null;
+  const t = raw.trim();
+  return t.length > 0 ? t : null;
 }
 
 export const VideoCard = React.memo(function VideoCard({
@@ -246,7 +257,13 @@ export const VideoCard = React.memo(function VideoCard({
       ? `/api/projects/${projectId}/videos/${video.id}/attachments/${effectiveVideoAttachment.id}/file`
       : effectiveVideoAttachment?.file_url || null;
 
-  const showCover = video.show_preview !== false && (hasImages || !!effectiveVideoAttachment);
+  const cardEmoji =
+    video.show_preview !== false ? getCardEmojiFromCustomFields(video.custom_fields) : null;
+  const showEmojiCover = Boolean(cardEmoji);
+  const showAttachmentCover =
+    video.show_preview !== false &&
+    !showEmojiCover &&
+    (hasImages || !!effectiveVideoAttachment);
 
   useEffect(() => {
     // Reset lazy attachment fetch state when switching cards.
@@ -398,6 +415,13 @@ export const VideoCard = React.memo(function VideoCard({
 
   const hasLabels = video.labels && video.labels.length > 0 && video.labels.some(l => l.label);
 
+  const hasFooterMeta =
+    Boolean(video.due_date) ||
+    checklistStats.total > 0 ||
+    Boolean(video.comment_count && video.comment_count > 0) ||
+    Boolean(video.attachments && video.attachments.length > 0);
+  const hasAssigneeFooter = Boolean(video.assignees && video.assignees.length > 0);
+
   return (
     <div
       ref={innerRef}
@@ -421,10 +445,19 @@ export const VideoCard = React.memo(function VideoCard({
       }}
       onContextMenu={handleContextMenu}
     >
-      {/* Cover image — shown inline when attachments exist */}
-      {showCover && (
+      {/* Cover: optional emoji (custom_fields) replaces attachment preview; else images/video in a wide frame */}
+      {(showEmojiCover || showAttachmentCover) && (
         <>
-          {hasImages && (
+          {showEmojiCover && (
+            <div
+              className="relative w-full overflow-hidden rounded-t-xl bg-gray-50 border-b border-gray-100 flex items-center justify-center aspect-video min-h-[80px]"
+              aria-label="Card icon"
+            >
+              <span className="text-[2.25rem] leading-none select-none">{cardEmoji}</span>
+            </div>
+          )}
+
+          {showAttachmentCover && hasImages && (
             <div className="relative w-full group/cover overflow-hidden rounded-t-xl">
               {/* Horizontally scrollable images */}
               <div
@@ -436,13 +469,13 @@ export const VideoCard = React.memo(function VideoCard({
                   return (
                     <div
                       key={attachment.id}
-                      className="w-full flex-shrink-0 snap-center aspect-[16/10] bg-gray-100 relative"
+                      className="w-full flex-shrink-0 snap-center aspect-video bg-gray-100 relative"
                     >
                       {src ? (
                         <img
                           src={src}
                           alt={attachment.name || `Attachment ${index + 1}`}
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-contain"
                           loading="lazy"
                         />
                       ) : (
@@ -464,14 +497,14 @@ export const VideoCard = React.memo(function VideoCard({
             </div>
           )}
 
-          {!hasImages && effectiveVideoAttachment && (
+          {showAttachmentCover && !hasImages && effectiveVideoAttachment && (
             <div className="relative w-full group/cover overflow-hidden rounded-t-xl bg-black">
-              <div className="relative w-full aspect-[16/10] bg-black">
+              <div className="relative w-full aspect-video bg-black">
                 {videoObjectUrl && !videoLoadFailed ? (
                   <video
                     ref={previewVideoRef}
                     src={videoObjectUrl}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain"
                     muted
                     preload="metadata"
                     playsInline
@@ -505,10 +538,31 @@ export const VideoCard = React.memo(function VideoCard({
         </>
       )}
 
-      <div className="px-3 py-2.5 flex flex-col flex-1">
-        {/* Main row: status + title + labels + assignees + complete */}
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="relative shrink-0" data-sortable-no-drag>
+      <div className="px-3 py-2.5 flex flex-col flex-1 min-w-0">
+        {/* Labels above title (Trello-style) so the title can use full card width */}
+        {hasLabels && (
+          <div className="flex items-center gap-1 flex-wrap mb-1.5">
+            {video.labels!.filter(l => l.label).slice(0, 3).map((l) => (
+              <span
+                key={l.id}
+                className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium whitespace-nowrap"
+                style={{
+                  backgroundColor: l.label!.color + "18",
+                  color: l.label!.color,
+                }}
+              >
+                {l.label!.name}
+              </span>
+            ))}
+            {video.labels!.filter(l => l.label).length > 3 && (
+              <span className="text-[10px] text-gray-400">+{video.labels!.filter(l => l.label).length - 3}</span>
+            )}
+          </div>
+        )}
+
+        {/* Status + title column: title uses full width (no avatars beside it); footer row for meta + members */}
+        <div className="flex items-start gap-2 min-w-0">
+          <div className="relative shrink-0 mt-[3px]" data-sortable-no-drag>
             {stages.length > 0 && onStatusChange ? (
               <DropdownMenu modal>
                 <SimpleTooltip content="Change status" side="top">
@@ -569,109 +623,111 @@ export const VideoCard = React.memo(function VideoCard({
             )}
           </div>
 
-          <h4 className="text-[13px] font-medium text-gray-800 leading-snug truncate min-w-0 flex-1">{video.title}</h4>
-
-          {/* Labels — inline to the right of title */}
-          {hasLabels && (
-            <div className="flex items-center gap-1 shrink-0 overflow-hidden">
-              {video.labels!.filter(l => l.label).slice(0, 3).map((l) => (
-                <span
-                  key={l.id}
-                  className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium whitespace-nowrap"
-                  style={{
-                    backgroundColor: l.label!.color + "18",
-                    color: l.label!.color,
-                  }}
-                >
-                  {l.label!.name}
-                </span>
-              ))}
-              {video.labels!.filter(l => l.label).length > 3 && (
-                <span className="text-[10px] text-gray-400">+{video.labels!.filter(l => l.label).length - 3}</span>
-              )}
+          <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+            <div className="flex items-start gap-0.5 min-w-0">
+              <h4 className="text-[13px] font-medium text-gray-800 leading-snug min-w-0 flex-1 line-clamp-3 break-words">
+                {video.title}
+              </h4>
+              <button
+                type="button"
+                data-sortable-no-drag
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setContextMenu({ x: rect.right - 180, y: rect.bottom + 4 });
+                  setShowMoveSubmenu(false);
+                }}
+                className="shrink-0 p-1 -mr-1 rounded-md text-gray-300 hover:text-gray-500 hover:bg-gray-100 transition-colors opacity-0 group-hover/card:opacity-100 self-start mt-0.5"
+              >
+                <MoreHorizontal className="h-3.5 w-3.5" strokeWidth={2} />
+              </button>
             </div>
-          )}
 
-          {/* Assignee avatars — inline */}
-          {video.assignees && video.assignees.length > 0 && (
-            <div className="flex -space-x-1.5 shrink-0">
-              {video.assignees.slice(0, 3).map((assignee) => {
-                const u = assignee.user;
-                const name = (u?.full_name || u?.email || "").trim();
-                const initials = name.length >= 2
-                  ? name.slice(0, 2).toUpperCase()
-                  : name.length === 1 ? name[0].toUpperCase() : "?";
+            {(hasFooterMeta || hasAssigneeFooter) && (
+              <div
+                className={
+                  hasFooterMeta && hasAssigneeFooter
+                    ? "flex flex-wrap items-center justify-between gap-x-2 gap-y-1 min-w-0"
+                    : `flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 ${hasAssigneeFooter ? "justify-end" : ""}`
+                }
+              >
+                {hasFooterMeta && (
+                <div className="flex items-center gap-3 min-w-0 text-[11px] text-gray-400">
+                  {video.due_date && (
+                    <span className={`flex items-center gap-1 shrink-0 ${new Date(video.due_date) < new Date() ? "text-red-500" : ""}`}>
+                      <Calendar className="h-3 w-3" />
+                      <span>{format(new Date(video.due_date), "MMM d")}</span>
+                    </span>
+                  )}
 
-                return (
-                  <SimpleTooltip key={assignee.id} content={u?.full_name || u?.email || "Unknown"} side="bottom">
-                    <div
-                      className="w-5.5 h-5.5 rounded-full overflow-hidden bg-blue-500 flex items-center justify-center border-[1.5px] border-white"
-                      style={{ width: 22, height: 22 }}
-                    >
-                      {u?.avatar_url ? (
-                        <img src={u.avatar_url} alt={name} className="w-full h-full object-cover" />
-                      ) : (
-                        <span className="text-[8px] font-semibold text-white leading-none">{initials}</span>
-                      )}
-                    </div>
-                  </SimpleTooltip>
-                );
-              })}
-              {video.assignees.length > 3 && (
-                <div className="rounded-full bg-gray-100 flex items-center justify-center border-[1.5px] border-white" style={{ width: 22, height: 22 }}>
-                  <span className="text-[8px] font-medium text-gray-500">+{video.assignees.length - 3}</span>
+                  {checklistStats.total > 0 && (
+                    <span className={`flex items-center gap-1 shrink-0 ${checklistComplete ? "text-blue-500" : ""}`}>
+                      <Check className="h-3 w-3" strokeWidth={2} />
+                      <span>
+                        {checklistStats.completed}/{checklistStats.total}
+                      </span>
+                    </span>
+                  )}
+
+                  {video.comment_count && video.comment_count > 0 ? (
+                    <span className="flex items-center gap-1 shrink-0">
+                      <svg className="h-3 w-3" viewBox="0 0 16 16" fill="currentColor">
+                        <path d="M2.5 3A1.5 1.5 0 0 0 1 4.5v5A1.5 1.5 0 0 0 2.5 11H4v2.5l3.5-2.5h4A1.5 1.5 0 0 0 13 9.5v-5A1.5 1.5 0 0 0 11.5 3h-9z" />
+                      </svg>
+                      <span>{video.comment_count}</span>
+                    </span>
+                  ) : null}
+
+                  {video.attachments && video.attachments.length > 0 && (
+                    <span className="flex items-center gap-1 shrink-0">
+                      <Paperclip className="h-3 w-3" />
+                      <span>{video.attachments.length}</span>
+                    </span>
+                  )}
                 </div>
-              )}
-            </div>
-          )}
+                )}
 
-          <button
-            type="button"
-            data-sortable-no-drag
-            onClick={(e) => {
-              e.stopPropagation();
-              const rect = e.currentTarget.getBoundingClientRect();
-              setContextMenu({ x: rect.right - 180, y: rect.bottom + 4 });
-              setShowMoveSubmenu(false);
-            }}
-            className="flex-shrink-0 p-1 rounded-md text-gray-300 hover:text-gray-500 hover:bg-gray-100 transition-colors opacity-0 group-hover/card:opacity-100"
-          >
-            <MoreHorizontal className="h-3.5 w-3.5" strokeWidth={2} />
-          </button>
-        </div>
+                {hasAssigneeFooter && (
+                  <div className="flex -space-x-1.5 shrink-0">
+                    {(video.assignees ?? []).slice(0, 3).map((assignee) => {
+                      const u = assignee.user;
+                      const name = (u?.full_name || u?.email || "").trim();
+                      const initials =
+                        name.length >= 2
+                          ? name.slice(0, 2).toUpperCase()
+                          : name.length === 1
+                            ? name[0].toUpperCase()
+                            : "?";
 
-        {/* Metadata row: due date, checklist, comments, attachments — always reserve min-height */}
-        {(video.due_date || checklistStats.total > 0 || (video.comment_count && video.comment_count > 0) || (video.attachments && video.attachments.length > 0)) && (
-          <div className="flex items-center gap-3 mt-1.5 ml-[22px] text-[11px] text-gray-400">
-            {video.due_date && (
-              <span className={`flex items-center gap-1 ${new Date(video.due_date) < new Date() ? 'text-red-500' : ''}`}>
-                <Calendar className="h-3 w-3" />
-                <span>{format(new Date(video.due_date), "MMM d")}</span>
-              </span>
-            )}
-
-            {checklistStats.total > 0 && (
-              <span className={`flex items-center gap-1 ${checklistComplete ? 'text-blue-500' : ''}`}>
-                <Check className="h-3 w-3" strokeWidth={2} />
-                <span>{checklistStats.completed}/{checklistStats.total}</span>
-              </span>
-            )}
-
-            {video.comment_count && video.comment_count > 0 ? (
-              <span className="flex items-center gap-1">
-                <svg className="h-3 w-3" viewBox="0 0 16 16" fill="currentColor"><path d="M2.5 3A1.5 1.5 0 0 0 1 4.5v5A1.5 1.5 0 0 0 2.5 11H4v2.5l3.5-2.5h4A1.5 1.5 0 0 0 13 9.5v-5A1.5 1.5 0 0 0 11.5 3h-9z" /></svg>
-                <span>{video.comment_count}</span>
-              </span>
-            ) : null}
-
-            {video.attachments && video.attachments.length > 0 && (
-              <span className="flex items-center gap-1">
-                <Paperclip className="h-3 w-3" />
-                <span>{video.attachments.length}</span>
-              </span>
+                      return (
+                        <SimpleTooltip key={assignee.id} content={u?.full_name || u?.email || "Unknown"} side="bottom">
+                          <div
+                            className="w-5.5 h-5.5 rounded-full overflow-hidden bg-blue-500 flex items-center justify-center border-[1.5px] border-white"
+                            style={{ width: 22, height: 22 }}
+                          >
+                            {u?.avatar_url ? (
+                              <img src={u.avatar_url} alt={name} className="w-full h-full object-cover" />
+                            ) : (
+                              <span className="text-[8px] font-semibold text-white leading-none">{initials}</span>
+                            )}
+                          </div>
+                        </SimpleTooltip>
+                      );
+                    })}
+                    {(video.assignees ?? []).length > 3 && (
+                      <div
+                        className="rounded-full bg-gray-100 flex items-center justify-center border-[1.5px] border-white"
+                        style={{ width: 22, height: 22 }}
+                      >
+                        <span className="text-[8px] font-medium text-gray-500">+{(video.assignees ?? []).length - 3}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
           </div>
-        )}
+        </div>
       </div>
 
       {/* Right-click context menu */}

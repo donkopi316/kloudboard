@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useState, createContext, useContext, useRef } from "react";
+import { useEffect, useState, createContext, useContext, useRef, useMemo } from "react";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
+import { BoardPageLoadingShell } from "@/components/skeletons/board-page-loading-shell";
+import { DashboardMainContentSkeleton } from "@/components/skeletons/dashboard-main-content-skeleton";
+import { getBoardRouteLoadingVariant } from "@/hooks/use-board";
 import { useQueryClient } from "@tanstack/react-query";
 import { DashboardLayout } from "@/components/dashboard-layout";
 import { usePresence } from "@/hooks/use-presence";
@@ -18,6 +21,13 @@ import {
   useProjectPermissions,
   ProjectPermissionsProvider,
 } from "@/hooks/use-project-permissions";
+import { createClient } from "@/lib/supabase/client";
+import { useToast } from "@/hooks/use-toast";
+import {
+  getIndependentProjectCreationEligibility,
+  INDEPENDENT_PROJECT_FORBIDDEN_DESCRIPTION,
+  INDEPENDENT_PROJECT_FORBIDDEN_TITLE,
+} from "@/lib/project-creation-eligibility";
 
 const OnboardingModal = dynamic(
   () => import("@/components/onboarding-modal").then((m) => ({ default: m.OnboardingModal })),
@@ -75,6 +85,33 @@ const PresenceContext = createContext<PresenceContextType>({
 
 export const usePresenceContext = () => useContext(PresenceContext);
 
+/** Board route: match page skeleton so layout gate does not flash a spinner before BoardPageLoadingShell. */
+function DashboardMainLoading({
+  isBoardRoute,
+  boardShellVariant,
+}: {
+  isBoardRoute: boolean;
+  boardShellVariant: "kanban" | "dashboard";
+}) {
+  if (isBoardRoute) {
+    return <BoardPageLoadingShell variant={boardShellVariant} />;
+  }
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <DashboardMainContentSkeleton />
+    </div>
+  );
+}
+
+function readSavedProjectIdFromStorage(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return localStorage.getItem("selectedProjectId") ?? "";
+  } catch {
+    return "";
+  }
+}
+
 function PermissionsGate({
   projectId,
   children,
@@ -114,16 +151,26 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
       document.removeEventListener("keydown", unlock);
     };
   }, []);
-  const [currentProjectId, setCurrentProjectId] = useState<string>("");
+  const [currentProjectId, setCurrentProjectId] = useState<string>(readSavedProjectIdFromStorage);
+  const pathname = usePathname();
+  const isBoardRoute = pathname === "/board";
+  const boardShellVariant = useMemo(
+    () => getBoardRouteLoadingVariant(currentProjectId || undefined),
+    [currentProjectId],
+  );
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [isFirstProject, setIsFirstProject] = useState(true);
   const router = useRouter();
-  const initDoneRef = useRef(false);
+  const { toast } = useToast();
+  const pendingInviteCheckDoneRef = useRef(false);
+  const postJoinProjectsRefetchSentRef = useRef(false);
+  const queryClient = useQueryClient();
 
   // Use React Query for projects — cached across navigations, instant on re-mount
   const {
     data: projectsData,
     isLoading: projectsLoading,
+    isFetching: projectsFetching,
   } = useProjectsQuery(user?.id ?? null);
 
   const projects = (projectsData ?? []).map((p: any) => ({
@@ -132,37 +179,89 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     user_id: p.user_id,
     logo_url: p.logo_url ?? null,
   }));
-  const loading = authLoading || (!!user && projectsLoading && projects.length === 0);
+  const hasProjects = projects.length > 0;
+  const projectIdResolved =
+    !hasProjects ||
+    Boolean(
+      currentProjectId &&
+        projects.some((p: { id: string }) => p.id === currentProjectId),
+    );
+  const loading =
+    authLoading ||
+    (!!user && projectsLoading && projects.length === 0) ||
+    (!!user && !projectsLoading && hasProjects && !projectIdResolved);
 
-  // Derive currentProjectId and onboarding state from projects data
+  // Derive currentProjectId and onboarding state from projects data.
+  // Must re-run when the project list updates (e.g. after accepting an invite); a one-shot ref
+  // would leave "Create your first project" open while React Query still had a stale empty cache.
+  // Depend on `projectsData`, not mapped `projects`, to avoid re-running every render (new array ref from .map).
   useEffect(() => {
-    if (!user || projectsLoading || initDoneRef.current) return;
-    initDoneRef.current = true;
+    if (!user || projectsLoading) return;
 
-    const pendingInvitation = localStorage.getItem("pendingInvitation");
-    if (pendingInvitation) {
-      localStorage.removeItem("pendingInvitation");
-      router.push(`/invite/${pendingInvitation}`);
+    if (!pendingInviteCheckDoneRef.current) {
+      const pendingInvitation = localStorage.getItem("pendingInvitation");
+      if (pendingInvitation) {
+        pendingInviteCheckDoneRef.current = true;
+        localStorage.removeItem("pendingInvitation");
+        router.push(`/invite/${pendingInvitation}`);
+        return;
+      }
+      pendingInviteCheckDoneRef.current = true;
+    }
+
+    const list = (projectsData ?? []).map((p: any) => ({
+      id: String(p.id),
+      name: (p.name ?? "Untitled") as string,
+      user_id: p.user_id,
+      logo_url: p.logo_url ?? null,
+    }));
+
+    const hasProfile = !!user?.user_metadata?.full_name;
+    setIsFirstProject(list.length === 0 && !hasProfile);
+
+    if (list.length === 0) {
+      const joinedViaInvite =
+        typeof sessionStorage !== "undefined" &&
+        sessionStorage.getItem("joinedProjectViaInvite") === "1";
+      if (joinedViaInvite) {
+        if (!postJoinProjectsRefetchSentRef.current) {
+          postJoinProjectsRefetchSentRef.current = true;
+          void queryClient.invalidateQueries({ queryKey: ["projects"] });
+        } else if (!projectsFetching) {
+          try {
+            sessionStorage.removeItem("joinedProjectViaInvite");
+          } catch {
+            // ignore
+          }
+          postJoinProjectsRefetchSentRef.current = false;
+          setShowOnboarding(true);
+        }
+        return;
+      }
+      postJoinProjectsRefetchSentRef.current = false;
+      setShowOnboarding(true);
       return;
     }
 
-    const hasProfile = !!user?.user_metadata?.full_name;
-    setIsFirstProject(projects.length === 0 && !hasProfile);
-
-    if (projects.length === 0) {
-      setShowOnboarding(true);
-    } else {
-      const savedProjectId = localStorage.getItem("selectedProjectId");
-      const initialProjectId =
-        savedProjectId &&
-          projects.some((p: { id: string }) => p.id === savedProjectId)
-          ? savedProjectId
-          : projects[0].id;
-
-      setCurrentProjectId(initialProjectId);
-      localStorage.setItem("selectedProjectId", initialProjectId);
+    postJoinProjectsRefetchSentRef.current = false;
+    try {
+      sessionStorage.removeItem("joinedProjectViaInvite");
+    } catch {
+      // ignore
     }
-  }, [user, projectsLoading, projects, router]);
+
+    setShowOnboarding(false);
+
+    const savedProjectId = localStorage.getItem("selectedProjectId");
+    const initialProjectId =
+      savedProjectId &&
+        list.some((p: { id: string }) => p.id === savedProjectId)
+        ? savedProjectId
+        : list[0].id;
+
+    setCurrentProjectId(initialProjectId);
+    localStorage.setItem("selectedProjectId", initialProjectId);
+  }, [user, projectsLoading, projectsFetching, projectsData, router, queryClient]);
 
   // Redirect to login if not authenticated
   useEffect(() => {
@@ -179,8 +278,30 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     };
 
     const handleCreateProject = () => {
-      setIsFirstProject(false);
-      setShowOnboarding(true);
+      void (async () => {
+        const userId = getCurrentUserId(user);
+        if (!userId) return;
+        const supabase = createClient();
+        const eligibility = await getIndependentProjectCreationEligibility(supabase, userId);
+        if (!eligibility.allowed) {
+          if (eligibility.reason === "member_only") {
+            toast({
+              title: INDEPENDENT_PROJECT_FORBIDDEN_TITLE,
+              description: INDEPENDENT_PROJECT_FORBIDDEN_DESCRIPTION,
+              variant: "destructive",
+            });
+          } else {
+            toast({
+              title: "Error",
+              description: eligibility.message ?? "Could not verify workspace permissions.",
+              variant: "destructive",
+            });
+          }
+          return;
+        }
+        setIsFirstProject(false);
+        setShowOnboarding(true);
+      })();
     };
 
     window.addEventListener("projectChange", handleProjectChange);
@@ -189,10 +310,9 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
       window.removeEventListener("projectChange", handleProjectChange);
       window.removeEventListener("createProject", handleCreateProject);
     };
-  }, []);
+  }, [user, toast]);
 
   const { isOnline, getUserPresence } = usePresence(currentProjectId, user?.id || "");
-  const queryClient = useQueryClient();
 
   if (authLoading) {
     return (
@@ -201,13 +321,13 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
           <DashboardLayout
             userEmail=""
             userName=""
-            userAvatarUrl=""
             projects={[]}
             currentProjectId=""
           >
-            <div className="flex min-h-[60vh] items-center justify-center">
-              <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-            </div>
+            <DashboardMainLoading
+              isBoardRoute={isBoardRoute}
+              boardShellVariant={boardShellVariant}
+            />
           </DashboardLayout>
         </UploadProvider>
       </PresenceContext.Provider>
@@ -260,14 +380,14 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
                 <DashboardLayout
                   userEmail={user?.email || ""}
                   userName={user?.user_metadata?.full_name || ""}
-                  userAvatarUrl={user?.user_metadata?.avatar_url || ""}
                   projects={projects}
                   currentProjectId={currentProjectId}
                 >
                   {loading ? (
-                    <div className="flex min-h-[60vh] items-center justify-center">
-                      <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                    </div>
+                    <DashboardMainLoading
+                      isBoardRoute={isBoardRoute}
+                      boardShellVariant={boardShellVariant}
+                    />
                   ) : (
                     children
                   )}

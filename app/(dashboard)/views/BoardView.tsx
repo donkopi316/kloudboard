@@ -22,7 +22,7 @@ import { apiFetch } from "@/lib/api-client";
 import type { PermissionKey } from "@/lib/permissions/types";
 import type { KanbanStage, VideoWithDetails } from "@/lib/types/video.types";
 import { kanbanCardToInitialVideo } from "@/lib/kanban-card-to-initial-video";
-import { KANBAN_QUERY_KEY, type KanbanData, type KanbanVideo } from "@/hooks/use-kanban-data";
+import { KANBAN_QUERY_KEY, useInvalidateKanban, type KanbanData, type KanbanVideo } from "@/hooks/use-kanban-data";
 
 export default function BoardPage() {
   const { user, loading: authLoading } = useAuth();
@@ -40,10 +40,10 @@ export default function BoardPage() {
   const [editingTemplate, setEditingTemplate] = useState<any>(null);
   const [boardStages, setBoardStages] = useState<KanbanStage[]>([]);
   const [boardTeamMembers, setBoardTeamMembers] = useState<any[]>([]);
-  const [optimisticVideo, setOptimisticVideo] = useState<{ id: string; title: string; status: string;[k: string]: unknown } | null>(null);
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
+  const invalidateKanban = useInvalidateKanban();
   const supabase = createClient();
 
   const loading = authLoading || projectLoading || permissionsLoading;
@@ -107,12 +107,14 @@ export default function BoardPage() {
     [projectId, boardId]
   );
   const handleManageTemplates = () => router.push("/templates");
-  const handleSuccess = (createdVideo?: { id: string; title: string; status: string;[k: string]: unknown }) => {
-    if (createdVideo) {
-      setOptimisticVideo(createdVideo);
-      setTimeout(() => setOptimisticVideo(null), 5000);
-    }
-    setRefreshKey(prev => prev + 1);
+  /** Full board remount + refetch — new card / template flows only, not routine card edits. */
+  const handleCreateVideoSuccess = () => {
+    if (projectId) invalidateKanban(projectId, boardId ?? undefined);
+    setRefreshKey((prev) => prev + 1);
+  };
+
+  const handleDetailModalSuccess = () => {
+    if (projectId) invalidateKanban(projectId, boardId ?? undefined);
   };
 
   const refreshStagesOnly = useCallback(async () => {
@@ -295,8 +297,8 @@ export default function BoardPage() {
         </div>
       </PageToolbar>
 
-      <PageContentNoScroll>
-        <div className="h-full px-8 pt-4">
+      <PageContentNoScroll className="px-0">
+        <div className="h-full pt-4">
           {loading ? (
             <KanbanSkeleton />
           ) : (
@@ -320,7 +322,7 @@ export default function BoardPage() {
         open={createModalOpen}
         onOpenChange={setCreateModalOpen}
         projectId={projectId ?? ""}
-        onSuccess={handleSuccess}
+        onSuccess={handleCreateVideoSuccess}
       />
 
       {(selectedVideoId || creatingFromTemplate) && (
@@ -336,7 +338,7 @@ export default function BoardPage() {
           videoId={selectedVideoId}
           projectId={projectId}
           boardId={boardId || undefined}
-          onSuccess={handleSuccess}
+          onSuccess={handleDetailModalSuccess}
           initialVideo={initialVideoForModal}
           initialStages={boardStages}
           initialTeamMembers={boardTeamMembers}
@@ -357,7 +359,7 @@ export default function BoardPage() {
         projectId={projectId ?? ""}
         template={editingTemplate}
         onSuccess={() => {
-          handleSuccess();
+          handleCreateVideoSuccess();
           setEditingTemplate(null);
         }}
       />

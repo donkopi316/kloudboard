@@ -27,6 +27,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { DashboardHomeView } from "@/components/dashboard/dashboard-home-view";
 import { useKanbanData, useInvalidateKanban } from "@/hooks/use-kanban-data";
 import { useSocialConnections } from "@/hooks/use-social-connections";
+import { dispatchSocialChannelStatsUpdated } from "@/lib/social/stats-events";
 import { useNotificationsApi } from "@/hooks/use-notifications-api";
 
 /** POST /api/social/stats/:platform — include project so the backend picks the right social_connections row. */
@@ -321,6 +322,7 @@ export default function DashboardPage() {
           },
         });
 
+        if (response.ok) dispatchSocialChannelStatsUpdated();
         return response.ok;
       } catch (error) {
         console.error(`Error fetching stats for ${platform}:`, error);
@@ -590,6 +592,7 @@ export default function DashboardPage() {
       });
 
       await refetchConnections();
+      dispatchSocialChannelStatsUpdated();
     } catch (error) {
       console.error("Error disconnecting:", error);
       toast({
@@ -623,11 +626,14 @@ export default function DashboardPage() {
         },
       });
 
-      const responseData = await response.json().catch(() => ({}));
+      const responseData = (await response.json().catch(() => ({}))) as {
+        message?: string | string[];
+        twitterPartialMetrics?: boolean;
+      };
       console.log(`[Social Refresh] Response ${response.status}:`, responseData);
 
       if (!response.ok) {
-        const rawMsg = (responseData as { message?: string | string[] })?.message;
+        const rawMsg = responseData?.message;
         const msg = Array.isArray(rawMsg) ? rawMsg.join(" ") : (rawMsg ?? "");
         if (response.status === 401) {
           toast({
@@ -643,6 +649,14 @@ export default function DashboardPage() {
             description: "Please try again in a moment.",
             variant: "destructive",
           });
+        } else if (response.status === 403 && platform === "twitter") {
+          toast({
+            title: `X (Twitter) stats blocked`,
+            description:
+              msg ||
+              "X denied this request. Check developer console access and credits, then reconnect.",
+            variant: "destructive",
+          });
         } else {
           toast({
             title: `Could not refresh ${displayName}`,
@@ -652,10 +666,20 @@ export default function DashboardPage() {
         }
       } else {
         console.log(`[Social Refresh] ${displayName} stats refreshed successfully:`, responseData);
-        toast({
-          title: "Stats updated",
-          description: `${displayName} stats refreshed.`,
-        });
+        if (platform === "twitter" && responseData.twitterPartialMetrics) {
+          toast({
+            title: "X profile updated",
+            description:
+              "Follower and post counts are still unavailable from X for this app. Check API access in the X developer console, then reconnect.",
+            variant: "destructive",
+          });
+        } else {
+          toast({
+            title: "Stats updated",
+            description: `${displayName} stats refreshed.`,
+          });
+        }
+        dispatchSocialChannelStatsUpdated();
       }
 
       await refetchConnections();
@@ -682,6 +706,7 @@ export default function DashboardPage() {
     ];
     const failed: string[] = [];
     const succeeded: string[] = [];
+    let xPartialMetrics = false;
 
     try {
       const {
@@ -715,8 +740,12 @@ export default function DashboardPage() {
               method: "POST",
               headers: { Authorization: `Bearer ${session.access_token}` },
             });
-            const data = (await response.json().catch(() => ({}))) as { message?: string | string[] };
+            const data = (await response.json().catch(() => ({}))) as {
+              message?: string | string[];
+              twitterPartialMetrics?: boolean;
+            };
             if (response.ok) {
+              if (platform === "twitter" && data.twitterPartialMetrics) xPartialMetrics = true;
               succeeded.push(label);
             } else {
               const m = Array.isArray(data.message) ? data.message.join(" ") : data.message;
@@ -730,6 +759,10 @@ export default function DashboardPage() {
 
       await refetchConnections();
 
+      if (succeeded.length > 0) {
+        dispatchSocialChannelStatsUpdated();
+      }
+
       if (failed.length > 0) {
         toast({
           title: failed.length === platformsToRefresh.length ? "Refresh failed" : "Some stats could not be refreshed",
@@ -740,7 +773,15 @@ export default function DashboardPage() {
           variant: "destructive",
         });
       } else if (succeeded.length > 0) {
-        toast({ title: "Stats updated", description: `${succeeded.join(", ")} refreshed.` });
+        if (xPartialMetrics) {
+          toast({
+            title: "Stats partially updated",
+            description: `${succeeded.join(", ")} refreshed. X follower/post counts may still be unavailable — check API access in the X developer console.`,
+            variant: "destructive",
+          });
+        } else {
+          toast({ title: "Stats updated", description: `${succeeded.join(", ")} refreshed.` });
+        }
       }
     } catch {
       toast({
@@ -795,15 +836,18 @@ export default function DashboardPage() {
   }, [currentProjectId]);
 
   // Chart series: only rows with a real period (daily/weekly buckets). Cumulative snapshot
-  // rows (e.g. YouTube period_start null) must not use fetched_at or they inject a fake day.
+  // rows (period_start null) must not use fetched_at or they inject a fake day.
+  // Require period_end so we only chart closed daily buckets (same rule for every platform).
   const chartStats = allHistoricalStats
     .map((stat) => {
       const connection = connections.find((c) => c.id === stat.connection_id);
       if (!connection) return null;
       if (!stat.period_start) return null;
+      if (!stat.period_end) return null;
+      const platform = connection.platform as SocialPlatform;
       return {
         connection_id: stat.connection_id,
-        platform: connection.platform as SocialPlatform,
+        platform,
         subscribers_count: stat.subscribers_count,
         total_views: stat.total_views,
         likes_count: stat.likes_count,
@@ -811,6 +855,8 @@ export default function DashboardPage() {
         estimated_revenue: stat.estimated_revenue,
         ad_revenue: stat.ad_revenue,
         period_start: stat.period_start,
+        period_end: stat.period_end,
+        fetched_at: stat.fetched_at,
       };
     })
     .filter((s): s is NonNullable<typeof s> => s != null);

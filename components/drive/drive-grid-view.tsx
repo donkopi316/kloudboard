@@ -30,6 +30,8 @@ interface DriveGridViewProps {
   onDuplicate?: (file: DriveFile) => void;
   onStar?: (file: DriveFile) => void;
   onDropMove?: (fileId: string, folderId: string) => void;
+  allowShareReviewLink?: boolean;
+  allowFileDrag?: boolean;
 }
 
 const isKloudboardDoc = (file: DriveFile) =>
@@ -49,6 +51,7 @@ function FolderRow({
   onDuplicate,
   onStar,
   onDropMove,
+  allowDrag = true,
 }: {
   file: DriveFile;
   selected: boolean;
@@ -62,6 +65,7 @@ function FolderRow({
   onDuplicate?: () => void;
   onStar?: () => void;
   onDropMove?: (draggedFileId: string) => void;
+  allowDrag?: boolean;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -71,10 +75,11 @@ function FolderRow({
   const rowRef = useRef<HTMLDivElement>(null);
 
   const handleDragStart = useCallback((e: React.DragEvent) => {
+    if (!allowDrag) return;
     e.dataTransfer.setData("text/plain", file.id);
     e.dataTransfer.effectAllowed = "move";
     setIsDragging(true);
-  }, [file.id]);
+  }, [allowDrag, file.id]);
 
   const handleDragEnd = useCallback(() => setIsDragging(false), []);
 
@@ -122,7 +127,7 @@ function FolderRow({
         if (clickTimerRef.current) { clearTimeout(clickTimerRef.current); clickTimerRef.current = null; }
         onOpen();
       }}
-      draggable
+      draggable={allowDrag}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
       onDragOver={handleDragOver}
@@ -213,6 +218,8 @@ export function DriveGridView({
   onDuplicate,
   onStar,
   onDropMove,
+  allowShareReviewLink = true,
+  allowFileDrag = true,
 }: DriveGridViewProps) {
   const folders = files.filter((f) => f.type === "folder");
   const regularFiles = files.filter((f) => f.type === "file" || f.type === "doc");
@@ -239,6 +246,7 @@ export function DriveGridView({
                 onShare={!file.shared && onShare ? () => onShare(file) : undefined}
                 onUnshare={file.shared && onUnshare ? () => onUnshare(file) : undefined}
                 onDropMove={onDropMove ? (draggedFileId) => onDropMove(draggedFileId, file.id) : undefined}
+                allowDrag={allowFileDrag}
               />
             ))}
           </div>
@@ -266,6 +274,8 @@ export function DriveGridView({
                 onMove={onMove ? () => onMove(file) : undefined}
                 onDuplicate={onDuplicate ? () => onDuplicate(file) : undefined}
                 onStar={onStar ? () => onStar(file) : undefined}
+                allowDrag={allowFileDrag}
+                allowShareReviewLink={allowShareReviewLink}
               />
             ))}
           </div>

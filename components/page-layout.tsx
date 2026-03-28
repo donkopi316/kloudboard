@@ -170,7 +170,7 @@ export function PageContentNoScroll({
   className = "",
 }: PageContentProps) {
   return (
-    <div className={`flex-1 px-8 pt-2 pb-6 overflow-hidden ${className}`}>
+    <div className={cn("flex-1 px-8 pt-2 pb-6 overflow-hidden", className)}>
       <div className="w-full h-full">{children}</div>
     </div>
   );

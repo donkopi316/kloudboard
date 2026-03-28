@@ -49,8 +49,14 @@ import {
   ArrowUp,
   ArrowDown,
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
-import { useKanbanData, useInvalidateKanban, type KanbanVideo } from "@/hooks/use-kanban-data";
+import {
+  useKanbanData,
+  useInvalidateKanban,
+  removeKanbanVideoFromCache,
+  type KanbanVideo,
+} from "@/hooks/use-kanban-data";
 import { KanbanSkeleton } from "@/components/skeletons/kanban-skeleton";
 import { BoardSetupWizard } from "@/components/board/board-setup-wizard";
 import { cn } from "@/lib/utils";
@@ -211,6 +217,7 @@ interface Video {
   }>;
   due_date?: string;
   comment_count?: number;
+  custom_fields?: Record<string, unknown>;
 }
 
 export interface GuestFilter {
@@ -291,6 +298,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
   const addColumnRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
+  const queryClient = useQueryClient();
   const invalidateKanban = useInvalidateKanban();
   const kanbanQuery = useKanbanData(projectId, {
     enabled: !previewMode,
@@ -457,12 +465,13 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
         method: "DELETE",
       });
 
-      if (!res.ok) {
-        // Revert on failure
-        invalidateKanban(projectId);
+      if (res.ok) {
+        removeKanbanVideoFromCache(queryClient, projectId, videoId);
+      } else {
+        invalidateKanban(projectId, boardId);
       }
     } catch {
-      invalidateKanban(projectId);
+      invalidateKanban(projectId, boardId);
     }
   };
 
@@ -1201,7 +1210,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
               onDragEnd={handleDragEnd}
             >
               <div className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden">
-                <div className="inline-flex h-full pb-4 -ml-3">
+                <div className="inline-flex h-full pb-4 px-3">
                   <SortableContext
                     items={stagesForRender.map((s) => `column::${s.id}`)}
                     strategy={horizontalListSortingStrategy}
@@ -1255,7 +1264,7 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
 
                   {/* Quick-add column — Trello-style inline form */}
                   {canManageStages && !previewMode && (
-                    <div className="ml-3 mr-1 shrink-0 w-[280px] self-start">
+                    <div className="ml-3 shrink-0 w-[280px] self-start">
                       {addColumnOpen ? (
                         <div className="rounded-xl bg-gray-100/80 p-2.5">
                           <input

@@ -127,42 +127,44 @@ export default function EconomyPage() {
 
   // Load overview payout lines for the dashboard section
   useEffect(() => {
-    if (activeSection === "dashboard" && currentProjectId) {
-      (async () => {
-        try {
-          const { getBackendUrl } = await import("@/lib/api-client");
-          const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
-          const { createClient } = await import("@/lib/supabase/client");
-          const sb = createClient();
-          const { data: { session } } = await sb.auth.getSession();
-          const token = session?.access_token;
-          const headers = {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            "Content-Type": "application/json",
-          };
-          // Ensure recurring payouts are generated before loading
-          await fetch(
-            `${baseUrl}/projects/${currentProjectId}/economy/generate-recurring`,
-            { method: "POST", headers, credentials: "include" }
-          ).catch(() => null);
-          const res = await fetch(
-            `${baseUrl}/projects/${currentProjectId}/economy/payout-lines?status=pending_approval,approved_unpaid,paid&limit=20`,
-            { headers, credentials: "include" }
-          );
-          if (res.ok) {
-            const data = await res.json();
-            const lines = data.payout_lines || [];
-            if (lines.length > 0) {
-              setOverviewPayoutLines(lines);
-              return;
-            }
-          }
-        } catch (e) {
-          console.error("Error loading overview payout lines:", e);
+    if (activeSection !== "dashboard" || !currentProjectId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { getBackendUrl } = await import("@/lib/api-client");
+        const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
+        const { createClient } = await import("@/lib/supabase/client");
+        const sb = createClient();
+        const { data: { session } } = await sb.auth.getSession();
+        const token = session?.access_token;
+        const headers = {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          "Content-Type": "application/json",
+        };
+        await fetch(
+          `${baseUrl}/projects/${currentProjectId}/economy/generate-recurring`,
+          { method: "POST", headers, credentials: "include" }
+        ).catch(() => null);
+        if (cancelled) return;
+        const res = await fetch(
+          `${baseUrl}/projects/${currentProjectId}/economy/payout-lines?status=pending_approval,approved_unpaid,paid&limit=20`,
+          { headers, credentials: "include" }
+        );
+        if (cancelled) return;
+        if (!res.ok) {
+          return;
         }
-        setOverviewPayoutLines([]);
-      })();
-    }
+        const data = await res.json();
+        const lines = data.payout_lines || [];
+        if (cancelled) return;
+        setOverviewPayoutLines(lines);
+      } catch (e) {
+        console.error("Error loading overview payout lines:", e);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [activeSection, currentProjectId]);
 
   // Load payout lines when switching to payouts section or changing payout tab
