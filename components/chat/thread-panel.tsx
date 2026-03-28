@@ -22,6 +22,10 @@ import { format } from "date-fns";
 import { apiFetch } from "@/lib/api-client";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import {
+  isSingleEmojiOnlyMessage,
+  threadJumboEmojiClassName,
+} from "@/lib/chat/is-single-emoji-message";
 import dynamic from "next/dynamic";
 import { SuggestionMode, Categories, EmojiStyle } from "emoji-picker-react";
 
@@ -295,7 +299,16 @@ function ThreadMessageRow({
             </div>
           ) : (
             <>
-              <p className="text-sm text-gray-800 leading-relaxed break-words whitespace-pre-wrap">{message.content}</p>
+              <p
+                className={cn(
+                  "break-words whitespace-pre-wrap text-gray-800",
+                  isSingleEmojiOnlyMessage(message.content)
+                    ? threadJumboEmojiClassName
+                    : "text-sm leading-relaxed",
+                )}
+              >
+                {message.content}
+              </p>
 
               {/* Reactions */}
               {reactions.length > 0 && (
@@ -580,7 +593,14 @@ export function ThreadPanel({
                   {format(new Date(parentMessage.created_at), "h:mm a")}
                 </span>
               </div>
-              <p className="text-[13px] text-gray-700 leading-relaxed break-words whitespace-pre-wrap">
+              <p
+                className={cn(
+                  "break-words whitespace-pre-wrap text-gray-700",
+                  isSingleEmojiOnlyMessage(parentMessage.content)
+                    ? threadJumboEmojiClassName
+                    : "text-[13px] leading-relaxed",
+                )}
+              >
                 {parentMessage.content}
               </p>
             </div>
@@ -666,7 +686,14 @@ export function ThreadPanel({
                           {format(new Date(reply.created_at), "h:mm a")}
                         </span>
                       </div>
-                      <p className="text-[13px] text-gray-700 leading-relaxed break-words whitespace-pre-wrap">
+                      <p
+                        className={cn(
+                          "break-words whitespace-pre-wrap text-gray-700",
+                          isSingleEmojiOnlyMessage(reply.content)
+                            ? threadJumboEmojiClassName
+                            : "text-[13px] leading-relaxed",
+                        )}
+                      >
                         {reply.content}
                       </p>
                     </div>

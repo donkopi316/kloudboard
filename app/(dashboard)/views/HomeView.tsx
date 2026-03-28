@@ -836,15 +836,18 @@ export default function DashboardPage() {
   }, [currentProjectId]);
 
   // Chart series: only rows with a real period (daily/weekly buckets). Cumulative snapshot
-  // rows (e.g. YouTube period_start null) must not use fetched_at or they inject a fake day.
+  // rows (period_start null) must not use fetched_at or they inject a fake day.
+  // Require period_end so we only chart closed daily buckets (same rule for every platform).
   const chartStats = allHistoricalStats
     .map((stat) => {
       const connection = connections.find((c) => c.id === stat.connection_id);
       if (!connection) return null;
       if (!stat.period_start) return null;
+      if (!stat.period_end) return null;
+      const platform = connection.platform as SocialPlatform;
       return {
         connection_id: stat.connection_id,
-        platform: connection.platform as SocialPlatform,
+        platform,
         subscribers_count: stat.subscribers_count,
         total_views: stat.total_views,
         likes_count: stat.likes_count,
@@ -852,6 +855,8 @@ export default function DashboardPage() {
         estimated_revenue: stat.estimated_revenue,
         ad_revenue: stat.ad_revenue,
         period_start: stat.period_start,
+        period_end: stat.period_end,
+        fetched_at: stat.fetched_at,
       };
     })
     .filter((s): s is NonNullable<typeof s> => s != null);

@@ -899,6 +899,13 @@
   .scrollbar-thin::-webkit-scrollbar-thumb:hover {
     background: #6b7280;
   }
+
+  /* Video card deadline time columns: wheel/trackpad + touch scroll over nested buttons */
+  .time-picker-scrollbar {
+    touch-action: pan-y;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
 }
 .outline-none {
     --tw-outline-style: none;

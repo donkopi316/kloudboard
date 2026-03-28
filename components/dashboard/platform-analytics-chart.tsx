@@ -97,6 +97,9 @@ export interface PlatformStat {
   estimated_revenue?: number;
   ad_revenue?: number;
   period_start?: string;
+  /** Daily bucket rows use end-of-day UTC; cumulative snapshot rows (period_start null) omit this. */
+  period_end?: string | null;
+  fetched_at?: string;
 }
 
 interface PlatformAnalyticsChartProps {
@@ -115,6 +118,87 @@ function getAutoGranularity(daySpan: number): Granularity {
   if (daySpan <= 30) return "daily";
   if (daySpan <= 120) return "weekly";
   return "monthly";
+}
+
+const CONN_BUCKET_KEY_SEP = "\x1e";
+
+function parseStatTime(iso?: string | null): number {
+  if (!iso) return 0;
+  const t = new Date(iso).getTime();
+  return Number.isFinite(t) ? t : 0;
+}
+
+/** One connection’s rows that fall in the same chart bucket. */
+function mergeConnectionBucketRows(
+  rows: PlatformStat[],
+  platform: SocialPlatform,
+  metric: ChartMetric,
+): PlatformStat {
+  const base = rows[0];
+  if (metric === "followers") {
+    if (platform === "youtube") {
+      return rows.reduce(
+        (acc, r) => ({
+          ...acc,
+          subscribers_count: (acc.subscribers_count || 0) + (r.subscribers_count || 0),
+          total_views: (acc.total_views || 0) + (r.total_views || 0),
+          likes_count: (acc.likes_count || 0) + (r.likes_count || 0),
+          total_watch_hours: (acc.total_watch_hours || 0) + (r.total_watch_hours || 0),
+          estimated_revenue: (acc.estimated_revenue || 0) + (r.estimated_revenue || 0),
+          ad_revenue: (acc.ad_revenue || 0) + (r.ad_revenue || 0),
+        }),
+        {
+          ...base,
+          subscribers_count: 0,
+          total_views: 0,
+          likes_count: 0,
+          total_watch_hours: 0,
+          estimated_revenue: 0,
+          ad_revenue: 0,
+        },
+      );
+    }
+    const latest = rows.reduce((best, r) => {
+      const rStart = parseStatTime(r.period_start);
+      const bStart = parseStatTime(best.period_start);
+      if (rStart > bStart) return r;
+      if (rStart < bStart) return best;
+      return parseStatTime(r.fetched_at) >= parseStatTime(best.fetched_at) ? r : best;
+    });
+    return { ...latest };
+  }
+  return rows.reduce(
+    (acc, r) => ({
+      ...acc,
+      subscribers_count: (acc.subscribers_count || 0) + (r.subscribers_count || 0),
+      total_views: (acc.total_views || 0) + (r.total_views || 0),
+      likes_count: (acc.likes_count || 0) + (r.likes_count || 0),
+      total_watch_hours: (acc.total_watch_hours || 0) + (r.total_watch_hours || 0),
+      estimated_revenue: (acc.estimated_revenue || 0) + (r.estimated_revenue || 0),
+      ad_revenue: (acc.ad_revenue || 0) + (r.ad_revenue || 0),
+    }),
+    {
+      ...base,
+      subscribers_count: 0,
+      total_views: 0,
+      likes_count: 0,
+      total_watch_hours: 0,
+      estimated_revenue: 0,
+      ad_revenue: 0,
+    },
+  );
+}
+
+function sumPlatformStatsAcrossConnections(a: PlatformStat, b: PlatformStat): PlatformStat {
+  return {
+    ...a,
+    subscribers_count: (a.subscribers_count || 0) + (b.subscribers_count || 0),
+    total_views: (a.total_views || 0) + (b.total_views || 0),
+    likes_count: (a.likes_count || 0) + (b.likes_count || 0),
+    total_watch_hours: (a.total_watch_hours || 0) + (b.total_watch_hours || 0),
+    estimated_revenue: (a.estimated_revenue || 0) + (b.estimated_revenue || 0),
+    ad_revenue: (a.ad_revenue || 0) + (b.ad_revenue || 0),
+  };
 }
 
 function getBucketKey(date: Date, granularity: Granularity): string {
@@ -325,34 +409,36 @@ export function PlatformAnalyticsChart({
       return dateKey >= periodStartKey && dateKey <= periodEndKey;
     });
 
-    const statsByPlatformBucket: Record<string, Record<string, PlatformStat>> = {};
-
+    // Group by connection + bucket, then merge (followers: YouTube sums net deltas; other platforms use latest total in bucket).
+    const byConnectionBucket = new Map<string, PlatformStat[]>();
     relevantStats.forEach((stat) => {
       const dateKey = extractDateKey(stat.period_start);
       if (!dateKey) return;
       const date = parseISO(dateKey);
-      const key = getBucketKey(date, effectiveGranularity);
-
-      if (!statsByPlatformBucket[stat.platform]) {
-        statsByPlatformBucket[stat.platform] = {};
-      }
-
-      const existing = statsByPlatformBucket[stat.platform][key];
-      if (!existing) {
-        statsByPlatformBucket[stat.platform][key] = stat;
-      } else {
-        // Sum daily values when aggregating into weekly/monthly buckets
-        statsByPlatformBucket[stat.platform][key] = {
-          ...existing,
-          subscribers_count: (existing.subscribers_count || 0) + (stat.subscribers_count || 0),
-          total_views: (existing.total_views || 0) + (stat.total_views || 0),
-          likes_count: (existing.likes_count || 0) + (stat.likes_count || 0),
-          total_watch_hours: (existing.total_watch_hours || 0) + (stat.total_watch_hours || 0),
-          estimated_revenue: (existing.estimated_revenue || 0) + (stat.estimated_revenue || 0),
-          ad_revenue: (existing.ad_revenue || 0) + (stat.ad_revenue || 0),
-        };
-      }
+      const bucketKey = getBucketKey(date, effectiveGranularity);
+      const gk = `${stat.connection_id}${CONN_BUCKET_KEY_SEP}${bucketKey}`;
+      const arr = byConnectionBucket.get(gk);
+      if (arr) arr.push(stat);
+      else byConnectionBucket.set(gk, [stat]);
     });
+
+    const statsByPlatformBucket: Record<string, Record<string, PlatformStat>> = {};
+
+    for (const [gk, rows] of byConnectionBucket) {
+      const sepIdx = gk.indexOf(CONN_BUCKET_KEY_SEP);
+      if (sepIdx < 0) continue;
+      const bucketKey = gk.slice(sepIdx + CONN_BUCKET_KEY_SEP.length);
+      const platform = rows[0].platform;
+      const mergedConn = mergeConnectionBucketRows(rows, platform, metric);
+
+      if (!statsByPlatformBucket[platform]) {
+        statsByPlatformBucket[platform] = {};
+      }
+      const existing = statsByPlatformBucket[platform][bucketKey];
+      statsByPlatformBucket[platform][bucketKey] = existing
+        ? sumPlatformStatsAcrossConnections(existing, mergedConn)
+        : mergedConn;
+    }
 
     // Generate ALL bucket keys for the full time range (even empty ones)
     const sortedBuckets = generateAllBucketKeys(periodStart, periodEnd, effectiveGranularity);
@@ -475,6 +561,11 @@ export function PlatformAnalyticsChart({
           <p className="font-medium text-xs mb-2 text-gray-500">
             {dataPoint?.fullDate || label}
           </p>
+          {metric === "followers" && (
+            <p className="text-[10px] text-gray-400 mb-2 leading-snug">
+              YouTube: net new subscribers in this period. Other platforms: follower total at the latest sync in the period.
+            </p>
+          )}
           <div className="space-y-1.5">
             {entries.map((entry: any, index: number) => {
               const platform = entry.dataKey as SocialPlatform;
@@ -670,6 +761,11 @@ export function PlatformAnalyticsChart({
             </span>
           )}
         </div>
+        {metric === "followers" && (
+          <p className="text-[11px] text-gray-500 mt-2 max-w-xl leading-snug">
+            YouTube shows net new subscribers per period. Other platforms show follower total from the latest sync in each bucket.
+          </p>
+        )}
         <div className="flex items-center gap-3 mt-2">
           {connectedPlatforms.map((platform) => {
             const isSelected = selectedPlatforms.has(platform);

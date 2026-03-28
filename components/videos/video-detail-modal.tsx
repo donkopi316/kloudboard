@@ -860,7 +860,7 @@ export function VideoDetailModal({
           const fromNested =
             nested && typeof nested === "object"
               ? (nested as Record<string, unknown>).checklist_item ??
-                (nested as Record<string, unknown>).item
+              (nested as Record<string, unknown>).item
               : null;
           const wrapped =
             o.checklist_item ??
@@ -940,9 +940,9 @@ export function VideoDetailModal({
     setVideo((prev) =>
       prev
         ? {
-            ...prev,
-            checklist_items: (prev.checklist_items || []).filter((i) => i.id !== itemId),
-          }
+          ...prev,
+          checklist_items: (prev.checklist_items || []).filter((i) => i.id !== itemId),
+        }
         : null,
     );
 
@@ -997,9 +997,9 @@ export function VideoDetailModal({
     setVideo((prev) =>
       prev
         ? {
-            ...prev,
-            checklist_items: (prev.checklist_items || []).filter((i) => !idSet.has(i.id)),
-          }
+          ...prev,
+          checklist_items: (prev.checklist_items || []).filter((i) => !idSet.has(i.id)),
+        }
         : null,
     );
 

@@ -1,5 +1,6 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
+import { getEffectiveFolderShareLevel, levelAllowsUpload } from "@/lib/drive-folder-access";
 
 interface RouteContext {
   params: Promise<{ projectId: string; fileId: string }>;
@@ -84,6 +85,21 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     if (fetchError || !original) {
       return NextResponse.json({ error: "File not found" }, { status: 404 });
+    }
+
+    if (!isOwner && original.parent_id != null && String(original.parent_id).length > 0) {
+      const cap = await getEffectiveFolderShareLevel(
+        serviceClient,
+        projectId,
+        user.id,
+        String(original.parent_id),
+      );
+      if (!levelAllowsUpload(cap)) {
+        return NextResponse.json(
+          { error: "Folder share does not allow duplicating files here" },
+          { status: 403 },
+        );
+      }
     }
 
     // Build the duplicate record

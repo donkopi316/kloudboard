@@ -46,26 +46,25 @@ function PreviewCard({ card, labels }: { card: BoardTemplateCard; labels: { name
 
   return (
     <div className="group/card bg-white rounded-xl border border-gray-100 shadow-sm hover:shadow-md hover:border-gray-200 transition-all duration-150 cursor-default">
-      <div className="px-3 py-2.5">
-        <div className="flex items-center gap-2 min-w-0">
-          <Circle className="h-[14px] w-[14px] text-gray-300 shrink-0 stroke-[2]" />
-          <h4 className="text-[13px] font-medium text-gray-800 leading-snug truncate min-w-0 flex-1">
+      <div className="px-3 py-2.5 min-w-0">
+        {cardLabels.length > 0 && (
+          <div className="flex items-center gap-1 flex-wrap mb-1.5">
+            {cardLabels.slice(0, 3).map((label) => (
+              <span
+                key={label!.name}
+                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium leading-none"
+                style={{ backgroundColor: `${label!.color}18`, color: label!.color }}
+              >
+                {label!.name}
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="flex items-start gap-2 min-w-0">
+          <Circle className="h-[14px] w-[14px] text-gray-300 shrink-0 stroke-[2] mt-0.5" />
+          <h4 className="text-[13px] font-medium text-gray-800 leading-snug min-w-0 flex-1 line-clamp-2 break-words">
             {card.title}
           </h4>
-          {/* Labels inline — same as real VideoCard */}
-          {cardLabels.length > 0 && (
-            <div className="flex items-center gap-1 shrink-0">
-              {cardLabels.slice(0, 3).map((label) => (
-                <span
-                  key={label!.name}
-                  className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium leading-none"
-                  style={{ backgroundColor: `${label!.color}18`, color: label!.color }}
-                >
-                  {label!.name}
-                </span>
-              ))}
-            </div>
-          )}
         </div>
         {/* Second row — checklist */}
         {checklistTotal > 0 && (

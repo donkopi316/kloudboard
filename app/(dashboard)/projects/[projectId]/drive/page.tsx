@@ -58,6 +58,13 @@ import {
   getCachedDriveFiles,
   setCachedDriveFiles,
 } from "@/lib/drive/cache";
+import {
+  levelAllowsDelete,
+  levelAllowsEdit,
+  levelAllowsManage,
+  levelAllowsUpload,
+  type DriveFolderPermissionLevel,
+} from "@/lib/drive-folder-access";
 
 export default function ProjectDrivePage() {
   const perfStartRef = useRef<number | null>(null);
@@ -66,7 +73,7 @@ export default function ProjectDrivePage() {
   const searchParams = useSearchParams();
   const projectId = params.projectId as string;
   const { toast } = useToast();
-  const { can, tier, loading: permissionsLoading } = useProjectPermissionsContext();
+  const { can, tier, loading: permissionsLoading, isOwner } = useProjectPermissionsContext();
   const isGuest = tier === "guest";
   const canAccessDrive =
     can("page_drive") && (can("drive_view_files") || can("drive_upload_files"));
@@ -97,6 +104,17 @@ export default function ProjectDrivePage() {
   const [shareFolder, setShareFolder] = useState<DriveFile | null>(null);
   const [moveFile, setMoveFile] = useState<DriveFile | null>(null);
   const [files, setFiles] = useState<DriveFile[]>([]);
+  const [folderSharePermission, setFolderSharePermission] =
+    useState<DriveFolderPermissionLevel | null>(null);
+  const shareCap = isOwner ? null : folderSharePermission;
+  const effectiveCanUpload = canUpload && levelAllowsUpload(shareCap);
+  const effectiveCanCreateFolder = canCreateFolder && levelAllowsUpload(shareCap);
+  const effectiveCanManageFolders = canManageFolders && levelAllowsEdit(shareCap);
+  const effectiveCanDuplicate = canManageFolders && levelAllowsUpload(shareCap);
+  const effectiveCanDeleteFiles = canDeleteFiles && levelAllowsDelete(shareCap);
+  const effectiveCanShareFolder = canShareFiles && levelAllowsManage(shareCap);
+  const effectiveCanShareReviewLink = canShareFiles && levelAllowsManage(shareCap);
+  const effectiveCanStar = levelAllowsEdit(shareCap);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [storageBlockedOpen, setStorageBlockedOpen] = useState(false);
@@ -165,6 +183,7 @@ export default function ProjectDrivePage() {
     if (!canViewFilesRef.current || list403Ref.current) {
       setLoading(false);
       setFiles([]);
+      setFolderSharePermission(null);
       setLoadError("You do not have permission to view drive files.");
       return;
     }
@@ -212,6 +231,7 @@ export default function ProjectDrivePage() {
 
       if (response.status === 404) {
         setFiles([]);
+        setFolderSharePermission(null);
         setLoading(false);
         setCachedDriveFiles(cacheKey, []);
         return;
@@ -220,6 +240,7 @@ export default function ProjectDrivePage() {
       if (response.status === 403) {
         list403Ref.current = true;
         setFiles([]);
+        setFolderSharePermission(null);
         setLoading(false);
         const data = await response.json().catch(() => ({}));
         const msg = data?.error ?? "You do not have permission to view drive files.";
@@ -238,12 +259,26 @@ export default function ProjectDrivePage() {
         const msg = errorData?.error || errorData?.details || "Failed to fetch files";
         setLoadError(msg);
         setLoading(false);
+        setFolderSharePermission(null);
         setCachedDriveFiles(cacheKey, []);
         return;
       }
 
       const data = await response.json();
       const filesList = data.files || [];
+      const validLevels: DriveFolderPermissionLevel[] = [
+        "view",
+        "edit",
+        "upload",
+        "delete",
+        "manage",
+      ];
+      const fp = data.folderSharePermission as string | null | undefined;
+      setFolderSharePermission(
+        fp && validLevels.includes(fp as DriveFolderPermissionLevel)
+          ? (fp as DriveFolderPermissionLevel)
+          : null,
+      );
 
       console.log('[Drive] Files fetched successfully:', {
         count: filesList.length,
@@ -267,6 +302,7 @@ export default function ProjectDrivePage() {
       const errorMessage =
         error instanceof Error ? error.message : "Failed to load files";
       setLoadError(errorMessage);
+      setFolderSharePermission(null);
       if (errorMessage !== "Failed to fetch files") {
         toast({
           title: "Error",
@@ -1121,7 +1157,7 @@ export default function ProjectDrivePage() {
                         : "text-gray-400 hover:text-gray-600"
                     )}
                     onDragOver={(e) => {
-                      if (!canManageFolders) return;
+                      if (!effectiveCanManageFolders) return;
                       e.preventDefault();
                       e.dataTransfer.dropEffect = "move";
                       if (breadcrumbDragLeaveTimeout.current) {
@@ -1137,7 +1173,7 @@ export default function ProjectDrivePage() {
                       e.preventDefault();
                       setDragOverBreadcrumb(null);
                       const fileId = e.dataTransfer.getData("text/plain");
-                      if (fileId && canManageFolders) handleBreadcrumbDrop(fileId, -1);
+                      if (fileId && effectiveCanManageFolders) handleBreadcrumbDrop(fileId, -1);
                     }}
                   >
                     {dragOverBreadcrumb === -1 ? (
@@ -1164,7 +1200,7 @@ export default function ProjectDrivePage() {
                               : "text-gray-400 hover:text-gray-600"
                           )}
                           onDragOver={(e) => {
-                            if (!canManageFolders) return;
+                            if (!effectiveCanManageFolders) return;
                             e.preventDefault();
                             e.dataTransfer.dropEffect = "move";
                             if (breadcrumbDragLeaveTimeout.current) {
@@ -1180,7 +1216,7 @@ export default function ProjectDrivePage() {
                             e.preventDefault();
                             setDragOverBreadcrumb(null);
                             const fileId = e.dataTransfer.getData("text/plain");
-                            if (fileId && canManageFolders) handleBreadcrumbDrop(fileId, index);
+                            if (fileId && effectiveCanManageFolders) handleBreadcrumbDrop(fileId, index);
                           }}
                         >
                           {dragOverBreadcrumb === index ? (
@@ -1240,12 +1276,12 @@ export default function ProjectDrivePage() {
             <DriveSidebar
               activeSection={activeSection}
               onSectionChange={handleSectionChange}
-              onUpload={canUpload ? () => setUploadModalOpen(true) : undefined}
-              onCreateFolder={canCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
+              onUpload={effectiveCanUpload ? () => setUploadModalOpen(true) : undefined}
+              onCreateFolder={effectiveCanCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
               recentFiles={recentFiles}
               onOpenRecentFile={handleOpenRecentFile}
-              onDropToRoot={canManageFolders ? handleDropToRoot : undefined}
-              onDropToTrash={canDeleteFiles ? handleTrashDrop : undefined}
+              onDropToRoot={effectiveCanManageFolders ? handleDropToRoot : undefined}
+              onDropToTrash={effectiveCanDeleteFiles ? handleTrashDrop : undefined}
             />
             <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
               {!isGuest && quota && !bannerDismissed && warningLevel !== "ok" && (
@@ -1269,16 +1305,24 @@ export default function ProjectDrivePage() {
                 onSortOrderChange={setSortOrder}
                 selectedCount={selectedItems.size}
                 onClearSelection={handleClearSelection}
-                onUpload={canUpload ? () => setUploadModalOpen(true) : undefined}
-                onCreateFolder={canCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
-                onCreateDocument={canCreateFolder ? () => setCreateDocumentOpen(true) : undefined}
+                onUpload={effectiveCanUpload ? () => setUploadModalOpen(true) : undefined}
+                onCreateFolder={effectiveCanCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
+                onCreateDocument={effectiveCanCreateFolder ? () => setCreateDocumentOpen(true) : undefined}
                 onDownloadSelected={handleDownloadSelected}
-                onDeleteSelected={canDeleteFiles ? handleDeleteSelected : undefined}
+                onDeleteSelected={
+                  activeSection === "shared"
+                    ? effectiveCanShareFolder || effectiveCanDeleteFiles
+                      ? handleDeleteSelected
+                      : undefined
+                    : effectiveCanDeleteFiles
+                      ? handleDeleteSelected
+                      : undefined
+                }
                 folderPath={folderPath}
                 onNavigateToFolder={handleNavigateToFolder}
                 searchQuery={searchQuery}
                 onSearchChange={setSearchQuery}
-                showNewButton={activeSection === 'my-drive'}
+                showNewButton={activeSection === "my-drive"}
                 showDownloadSelected={canDownloadFiles}
                 section={activeSection}
                 onEmptyTrash={
@@ -1338,17 +1382,17 @@ export default function ProjectDrivePage() {
                   onOpenFolder={handleOpenFolder}
                   onPreviewFile={handlePreviewFile}
                   onReviewFile={(file) => router.push(`/projects/${projectId}/drive/review/${file.id}`)}
-                  onUpload={canUpload ? () => setUploadModalOpen(true) : undefined}
-                  onCreateFolder={canCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
+                  onUpload={effectiveCanUpload ? () => setUploadModalOpen(true) : undefined}
+                  onCreateFolder={effectiveCanCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
                   onDownload={canDownloadFiles ? handleDownload : undefined}
-                  onRename={canManageFolders ? (file) => setRenameFile(file) : undefined}
+                  onRename={effectiveCanManageFolders ? (file) => setRenameFile(file) : undefined}
                   onDelete={
-                    canDeleteFiles
-                      ? activeSection === "shared"
+                    activeSection === "shared"
+                      ? effectiveCanShareFolder || effectiveCanDeleteFiles
                         ? (file) => {
                           if (file.type === "folder") {
-                            handleUnshare(file);
-                          } else {
+                            if (effectiveCanShareFolder) handleUnshare(file);
+                          } else if (effectiveCanDeleteFiles) {
                             toast({
                               title: "Remove file from Shared",
                               description:
@@ -1356,15 +1400,19 @@ export default function ProjectDrivePage() {
                             });
                           }
                         }
-                        : (file) => handleDelete([file.id])
-                      : undefined
+                        : undefined
+                      : effectiveCanDeleteFiles
+                        ? (file) => handleDelete([file.id])
+                        : undefined
                   }
-                  onShare={canShareFiles ? (file) => setShareFolder(file) : undefined}
-                  onUnshare={canShareFiles ? handleUnshare : undefined}
-                  onMove={canManageFolders ? (file) => setMoveFile(file) : undefined}
-                  onDuplicate={canManageFolders ? handleDuplicate : undefined}
-                  onStar={handleStar}
-                  onDropMove={canManageFolders ? handleDropMove : undefined}
+                  onShare={effectiveCanShareFolder ? (file) => setShareFolder(file) : undefined}
+                  onUnshare={effectiveCanShareFolder ? handleUnshare : undefined}
+                  onMove={effectiveCanManageFolders ? (file) => setMoveFile(file) : undefined}
+                  onDuplicate={effectiveCanDuplicate ? handleDuplicate : undefined}
+                  onStar={effectiveCanStar ? handleStar : undefined}
+                  onDropMove={effectiveCanManageFolders ? handleDropMove : undefined}
+                  allowShareReviewLink={effectiveCanShareReviewLink}
+                  allowFileDrag={effectiveCanManageFolders}
                   section={activeSection}
                 />
               )}
@@ -1405,8 +1453,8 @@ export default function ProjectDrivePage() {
             open={!!previewFile}
             onOpenChange={(open: boolean) => !open && setPreviewFile(null)}
             onDelete={
-              canDeleteFiles
-                ? activeSection === "shared"
+              activeSection === "shared"
+                ? effectiveCanDeleteFiles
                   ? () => {
                     toast({
                       title: "Remove file from Shared",
@@ -1414,8 +1462,10 @@ export default function ProjectDrivePage() {
                         "To remove a file from Shared, unshare its folder or move the file to a non-shared folder.",
                     });
                   }
-                  : (file) => handleDelete([file.id])
-                : undefined
+                  : undefined
+                : effectiveCanDeleteFiles
+                  ? (file) => handleDelete([file.id])
+                  : undefined
             }
           />
         )}

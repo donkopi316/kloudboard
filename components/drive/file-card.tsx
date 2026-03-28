@@ -117,9 +117,11 @@ interface FileCardProps {
   onStar?: () => void;
   /** Called when a file is dropped onto this folder card */
   onDropMove?: (draggedFileId: string) => void;
+  allowDrag?: boolean;
+  allowShareReviewLink?: boolean;
 }
 
-export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId, onReview, onDownload, onRename, onMove, onDuplicate, onDelete, onShare, onUnshare, onStar, onDropMove }: FileCardProps) {
+export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId, onReview, onDownload, onRename, onMove, onDuplicate, onDelete, onShare, onUnshare, onStar, onDropMove, allowDrag = true, allowShareReviewLink = true }: FileCardProps) {
   const [imageError, setImageError] = useState(false);
   const [resolvedImageUrl, setResolvedImageUrl] = useState<string | null>(null);
   const [isInView, setIsInView] = useState(false);
@@ -140,10 +142,11 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
     triggerRef.current?.click();
   }, []);
 
-  const isDraggable = true;
+  const isDraggable = allowDrag;
   const isDropTarget = file.type === "folder" && !!onDropMove;
 
   const handleDragStart = useCallback((e: React.DragEvent) => {
+    if (!allowDrag) return;
     e.dataTransfer.setData("text/plain", file.id);
     e.dataTransfer.effectAllowed = "move";
     // Clone the actual card as the drag image so it looks identical
@@ -168,7 +171,7 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
       });
     }
     setIsDragging(true);
-  }, [file.id]);
+  }, [allowDrag, file.id]);
 
   const handleDragEnd = useCallback(() => {
     setIsDragging(false);
@@ -251,6 +254,7 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
   const showImagePreview = isImageFile && imageUrl && !imageError;
   const showVideoPreview = isVideo(mimeType) && imageUrl && !imageError;
   const canShareReviewLink =
+    allowShareReviewLink &&
     file.type === "file" &&
     (isImageFile || isVideoFile || isPdf(mimeType) || isAudio(mimeType));
 

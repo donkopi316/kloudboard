@@ -92,7 +92,7 @@ function BoardPageContent() {
   const { user, loading: authLoading } = useAuth();
   const { projectId, loading: projectLoading } = useProject();
   const { can, loading: permissionsLoading, tier, boardAccessMode, guestLabelIds } = useProjectPermissions(projectId || null);
-  const { boardId, setBoard, boards, currentBoard, loading: boardLoading, refreshBoards, showDashboard, clearBoard } = useBoard(projectId);
+  const { boardId, setBoard, boards, currentBoard, loading: boardLoading, refreshBoards, mergeBoard, showDashboard, clearBoard } = useBoard(projectId);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [createModalStatus, setCreateModalStatus] = useState<string | undefined>();
   const [createBoardModalOpen, setCreateBoardModalOpen] = useState(false);
@@ -137,6 +137,11 @@ function BoardPageContent() {
   useEffect(() => {
     setRefreshKey(prev => prev + 1);
   }, [projectId, boardId]);
+
+  /** Warm the kanban chunk during the same phase as BoardPageLoadingShell to avoid spinner→skeleton→skeleton. */
+  useEffect(() => {
+    void import("@/components/videos/kanban-board");
+  }, []);
 
   useEffect(() => {
     if (!projectId) return;
@@ -422,7 +427,10 @@ function BoardPageContent() {
             }}
             projectId={projectId}
             board={dashboardEditBoardObj}
-            onSuccess={refreshBoards}
+            onSuccess={async (updated) => {
+              await refreshBoards();
+              if (updated) mergeBoard(updated);
+            }}
             onDelete={(boardId) => {
               setDashboardEditBoard(null);
               handleDeleteBoard(boardId);
@@ -571,9 +579,10 @@ function BoardPageContent() {
           }}
           projectId={projectId}
           board={currentBoard}
-          onSuccess={() => {
-            refreshBoards();
-            setRefreshKey(prev => prev + 1);
+          onSuccess={async (updated) => {
+            await refreshBoards();
+            if (updated) mergeBoard(updated);
+            setRefreshKey((prev) => prev + 1);
           }}
           onDelete={handleDeleteBoard}
           members={projectMembers}

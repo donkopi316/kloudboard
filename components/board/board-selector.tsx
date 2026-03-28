@@ -39,6 +39,45 @@ function normalizeBoardColor(rawColor?: string | null): string | undefined {
   return trimmed;
 }
 
+/** Header / list: emoji when set; else landscape cover preview (same pattern as edit-board cover); else color + icon */
+function BoardSwitcherIcon({
+  board,
+}: {
+  board: Pick<Board, "emoji" | "image_url" | "color" | "name">;
+}) {
+  const boardColor = normalizeBoardColor(board.color);
+  if (board.emoji) {
+    return (
+      <span className="h-7 w-7 rounded-sm flex items-center justify-center shrink-0 bg-gray-100 text-[20px] leading-none">
+        {board.emoji}
+      </span>
+    );
+  }
+  if (board.image_url) {
+    // Match edit-board-modal cover preview: 16×10 aspect, rounded-md, border, object-cover (no letterboxing bars)
+    return (
+      <span className="h-7 aspect-8/5 shrink-0 rounded-md overflow-hidden border border-gray-200 bg-gray-100 block">
+        <img
+          src={board.image_url}
+          alt={`${board.name} cover`}
+          className="h-full w-full object-cover"
+        />
+      </span>
+    );
+  }
+  return (
+    <span
+      className="h-7 w-7 rounded-sm flex items-center justify-center shrink-0"
+      style={{
+        backgroundColor: boardColor ? `${boardColor}18` : "#f3f4f6",
+        color: boardColor || "#9ca3af",
+      }}
+    >
+      <BoardIcon size={18} strokeWidth={2} />
+    </span>
+  );
+}
+
 export function BoardSelector({
   boards,
   selectedBoardId,
@@ -71,7 +110,6 @@ export function BoardSelector({
     onTemplateHintDismissed?.();
   };
   const selectedBoard = boards.find((b) => b.id === selectedBoardId);
-  const selectedColor = normalizeBoardColor(selectedBoard?.color);
   const displayName = selectedBoard?.name || "Select board";
 
   return (
@@ -83,26 +121,14 @@ export function BoardSelector({
             className="flex items-center gap-2.5 px-1 py-0.5 -mx-1 rounded-md text-[15px] font-semibold text-[#1a2530] hover:bg-gray-100 transition-colors disabled:opacity-50"
             disabled={loading}
           >
-            {selectedBoard?.image_url ? (
-              <span className="h-7 w-7 rounded-sm overflow-hidden border border-gray-200 bg-gray-100 shrink-0">
-                <img
-                  src={selectedBoard.image_url}
-                  alt={`${selectedBoard.name} cover`}
-                  className="w-full h-full object-cover"
-                />
-              </span>
-            ) : selectedBoard?.emoji ? (
-              <span className="h-7 w-7 rounded-sm flex items-center justify-center shrink-0 bg-gray-100 text-[20px] leading-none">
-                {selectedBoard.emoji}
-              </span>
+            {selectedBoard ? (
+              <BoardSwitcherIcon board={selectedBoard} />
             ) : (
               <span
                 className="h-7 w-7 rounded-sm flex items-center justify-center shrink-0"
                 style={{
-                  backgroundColor: selectedColor
-                    ? `${selectedColor}18`
-                    : "#f3f4f6",
-                  color: selectedColor || "#9ca3af",
+                  backgroundColor: "#f3f4f6",
+                  color: "#9ca3af",
                 }}
               >
                 <BoardIcon size={18} strokeWidth={2} />
@@ -122,7 +148,6 @@ export function BoardSelector({
             </div>
           ) : (
             boards.map((board) => {
-              const boardColor = normalizeBoardColor(board.color);
               const isSelected = board.id === selectedBoardId;
               return (
                 <DropdownMenuItem
@@ -130,32 +155,7 @@ export function BoardSelector({
                   onClick={() => onSelectBoard(board.id)}
                   className={`flex items-center gap-2.5 py-2 ${isSelected ? "bg-gray-50" : ""}`}
                 >
-                  {board.image_url ? (
-                    <div className="h-7 w-7 rounded-sm overflow-hidden border border-gray-200 bg-gray-100 shrink-0">
-                      <img
-                        src={board.image_url}
-                        alt={`${board.name} cover`}
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  ) : board.emoji ? (
-                    <div className="h-7 w-7 rounded flex items-center justify-center shrink-0 bg-gray-100 text-[20px] leading-none">
-                      {board.emoji}
-                    </div>
-                  ) : (
-                    <div
-                      className="h-7 w-7 rounded flex items-center justify-center shrink-0"
-                      style={{
-                        backgroundColor: boardColor ? `${boardColor}18` : "#f3f4f6",
-                        color: boardColor || "#9ca3af",
-                      }}
-                    >
-                      <BoardIcon
-                        size={18}
-                        strokeWidth={2}
-                      />
-                    </div>
-                  )}
+                  <BoardSwitcherIcon board={board} />
                   <span className="flex-1 truncate text-[15px]">{board.name}</span>
                   {isSelected && (
                     <Check className="h-3.5 w-3.5 text-gray-500 shrink-0" />

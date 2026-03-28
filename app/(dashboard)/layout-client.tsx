@@ -311,7 +311,6 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
         <DashboardLayout
           userEmail=""
           userName=""
-          userAvatarUrl=""
           projects={[]}
           currentProjectId=""
         >
@@ -371,7 +370,6 @@ function DashboardLayoutInner({ children, initialProjects, initialProjectId }: D
             <DashboardLayout
               userEmail={user?.email || ""}
               userName={user?.user_metadata?.full_name || ""}
-              userAvatarUrl={user?.user_metadata?.avatar_url || ""}
               projects={projects}
               currentProjectId={currentProjectId}
             >

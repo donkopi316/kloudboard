@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useState, createContext, useContext, useRef } from "react";
+import { useEffect, useState, createContext, useContext, useRef, useMemo } from "react";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
+import { BoardPageLoadingShell } from "@/components/skeletons/board-page-loading-shell";
+import { DashboardMainContentSkeleton } from "@/components/skeletons/dashboard-main-content-skeleton";
+import { getBoardRouteLoadingVariant } from "@/hooks/use-board";
 import { useQueryClient } from "@tanstack/react-query";
 import { DashboardLayout } from "@/components/dashboard-layout";
 import { usePresence } from "@/hooks/use-presence";
@@ -82,6 +85,24 @@ const PresenceContext = createContext<PresenceContextType>({
 
 export const usePresenceContext = () => useContext(PresenceContext);
 
+/** Board route: match page skeleton so layout gate does not flash a spinner before BoardPageLoadingShell. */
+function DashboardMainLoading({
+  isBoardRoute,
+  boardShellVariant,
+}: {
+  isBoardRoute: boolean;
+  boardShellVariant: "kanban" | "dashboard";
+}) {
+  if (isBoardRoute) {
+    return <BoardPageLoadingShell variant={boardShellVariant} />;
+  }
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <DashboardMainContentSkeleton />
+    </div>
+  );
+}
+
 function readSavedProjectIdFromStorage(): string {
   if (typeof window === "undefined") return "";
   try {
@@ -131,6 +152,12 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     };
   }, []);
   const [currentProjectId, setCurrentProjectId] = useState<string>(readSavedProjectIdFromStorage);
+  const pathname = usePathname();
+  const isBoardRoute = pathname === "/board";
+  const boardShellVariant = useMemo(
+    () => getBoardRouteLoadingVariant(currentProjectId || undefined),
+    [currentProjectId],
+  );
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [isFirstProject, setIsFirstProject] = useState(true);
   const router = useRouter();
@@ -294,13 +321,13 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
           <DashboardLayout
             userEmail=""
             userName=""
-            userAvatarUrl=""
             projects={[]}
             currentProjectId=""
           >
-            <div className="flex min-h-[60vh] items-center justify-center">
-              <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-            </div>
+            <DashboardMainLoading
+              isBoardRoute={isBoardRoute}
+              boardShellVariant={boardShellVariant}
+            />
           </DashboardLayout>
         </UploadProvider>
       </PresenceContext.Provider>
@@ -353,14 +380,14 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
                 <DashboardLayout
                   userEmail={user?.email || ""}
                   userName={user?.user_metadata?.full_name || ""}
-                  userAvatarUrl={user?.user_metadata?.avatar_url || ""}
                   projects={projects}
                   currentProjectId={currentProjectId}
                 >
                   {loading ? (
-                    <div className="flex min-h-[60vh] items-center justify-center">
-                      <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                    </div>
+                    <DashboardMainLoading
+                      isBoardRoute={isBoardRoute}
+                      boardShellVariant={boardShellVariant}
+                    />
                   ) : (
                     children
                   )}

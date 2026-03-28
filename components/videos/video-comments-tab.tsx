@@ -6,10 +6,8 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { apiFetch } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { AvatarImage } from "@/components/ui/avatar-image";
 import { useToast } from "@/hooks/use-toast";
-import { User } from "lucide-react";
 import { VideoComment, VideoActivityLog } from "@/lib/types/video.types";
 import { cn } from "@/lib/utils";
 
@@ -660,6 +658,11 @@ export function VideoCommentsTab({
   }
 
   // Comments tab — thread + composer
+  const viewerDisplayName =
+    viewerProfile?.full_name ||
+    viewerProfile?.email?.split("@")[0] ||
+    "You";
+
   return (
     <div className="flex flex-col h-full">
       {/* Comment input at top */}
@@ -676,11 +679,15 @@ export function VideoCommentsTab({
           </div>
         )}
         <div className="flex gap-2.5">
-          <Avatar className="h-7 w-7 shrink-0">
-            <AvatarFallback className="text-[10px] bg-gray-200 text-gray-600">
-              <User className="h-3.5 w-3.5" />
-            </AvatarFallback>
-          </Avatar>
+          <div className="shrink-0">
+            <AvatarImage
+              src={viewerProfile?.avatar_url}
+              alt={viewerDisplayName}
+              fallbackText={viewerDisplayName}
+              size="xs"
+              className="h-7 w-7 text-[10px]"
+            />
+          </div>
           <div className="flex-1 space-y-2">
             <Textarea
               placeholder="Write a comment... Use @ to mention"
@@ -728,15 +735,18 @@ export function VideoCommentsTab({
             .map((comment) => {
               const user = comment.user;
               const userName = user?.full_name || user?.email || "Unknown";
-              const userInitials = (userName[0] || "U").toUpperCase();
 
               return (
                 <div key={comment.id} className="flex gap-2.5 group">
-                  <Avatar className="h-6 w-6 mt-0.5 shrink-0">
-                    <AvatarFallback className="text-[9px] font-medium bg-gray-200 text-gray-600">
-                      {userInitials}
-                    </AvatarFallback>
-                  </Avatar>
+                  <div className="mt-0.5 shrink-0">
+                    <AvatarImage
+                      src={user?.avatar_url}
+                      alt={userName}
+                      fallbackText={userName}
+                      size="xs"
+                      className="h-6 w-6 text-[9px]"
+                    />
+                  </div>
                   <div className="flex-1 min-w-0">
                     <div className="bg-gray-50 rounded-lg px-3 py-2">
                       <div className="flex items-center gap-2 mb-1">

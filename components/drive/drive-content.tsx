@@ -27,6 +27,9 @@ interface DriveContentProps {
   onDuplicate?: (file: DriveFile) => void;
   onStar?: (file: DriveFile) => void;
   onDropMove?: (fileId: string, folderId: string) => void;
+  /** When false, hide "Share review link" and disable row/file drag-and-drop moves. */
+  allowShareReviewLink?: boolean;
+  allowFileDrag?: boolean;
   section?: DriveSection;
 }
 
@@ -51,6 +54,8 @@ export function DriveContent({
   onDuplicate,
   onStar,
   onDropMove,
+  allowShareReviewLink = true,
+  allowFileDrag = true,
   section = 'my-drive',
 }: DriveContentProps) {
   if (files.length === 0) {
@@ -87,6 +92,8 @@ export function DriveContent({
           onDuplicate={onDuplicate}
           onStar={onStar}
           onDropMove={onDropMove}
+          allowShareReviewLink={allowShareReviewLink}
+          allowFileDrag={allowFileDrag}
         />
       ) : (
         <DriveListView
@@ -107,6 +114,8 @@ export function DriveContent({
           onDuplicate={onDuplicate}
           onStar={onStar}
           onDropMove={onDropMove}
+          allowShareReviewLink={allowShareReviewLink}
+          allowFileDrag={allowFileDrag}
         />
       )}
     </div>

@@ -132,7 +132,6 @@ interface DashboardSidebarProps {
   currentProjectId?: string;
   userEmail?: string;
   userName?: string;
-  userAvatarUrl?: string;
 }
 
 const SIDEBAR_WIDTH = 272;
@@ -143,7 +142,6 @@ export function DashboardSidebar({
   currentProjectId,
   userEmail,
   userName,
-  userAvatarUrl,
 }: DashboardSidebarProps) {
   const [hasMounted, setHasMounted] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -189,8 +187,8 @@ export function DashboardSidebar({
   );
   const { data: notificationPreferences } = useNotificationPreferences(userId);
   const { data: accountProfile } = useAccountProfile();
-  const sidebarAvatarUrl =
-    accountProfile?.avatar_url || userAvatarUrl || undefined;
+  /** Same source as Account Settings: `users.avatar_url` only (no OAuth metadata fallback). */
+  const sidebarAvatarUrl = accountProfile?.avatar_url ?? undefined;
   const sidebarProfileLabel =
     accountProfile?.full_name?.trim() ||
     userName?.trim() ||

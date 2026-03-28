@@ -84,6 +84,9 @@ export interface GuestReviewer {
   email: string;
 }
 
+/** Effective share level for the current listing folder (from API); re-exported for UI typing. */
+export type { DriveFolderPermissionLevel } from "@/lib/drive-folder-access";
+
 export type ViewMode = "grid" | "list";
 export type SortBy = "name" | "modified" | "size" | "type";
 export type SortOrder = "asc" | "desc";

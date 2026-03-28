@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
 import type { Board } from "@/lib/types/video.types";
 import { boardFallbackColor } from "@/components/board/board-card";
@@ -49,6 +49,11 @@ export interface BoardTrackingStats {
   lastActivity: string | null;
 }
 
+export interface BoardMemberRow {
+  board_id: string;
+  user_id: string;
+}
+
 export function useBoardTracking(
   projectId: string,
   boards: Board[]
@@ -56,18 +61,27 @@ export function useBoardTracking(
   const [stats, setStats] = useState<BoardTrackingStats[]>([]);
   const [recentActivity, setRecentActivity] = useState<RecentActivityItem[]>([]);
   const [teamActivity, setTeamActivity] = useState<TeamActivityMember[]>([]);
+  const [boardMembers, setBoardMembers] = useState<BoardMemberRow[]>([]);
   const [unassignedCount, setUnassignedCount] = useState(0);
   const [loading, setLoading] = useState(false);
 
+  /** Refetch only when the set of board ids changes — avoids duplicate calls when parent passes a new boards array reference. */
+  const boardSetKey = useMemo(
+    () => boards.map((b) => b.id).sort().join(","),
+    [boards],
+  );
+
   useEffect(() => {
-    if (!projectId || boards.length === 0) return;
+    if (!projectId || boardSetKey.length === 0) return;
 
     let cancelled = false;
     setLoading(true);
 
     async function fetchData() {
       try {
-        const res = await apiFetch(`/api/projects/${projectId}/boards/summary`);
+        const res = await apiFetch(`/api/projects/${projectId}/boards/summary`, {
+          cache: "no-store",
+        });
 
         if (cancelled) return;
 
@@ -75,6 +89,7 @@ export function useBoardTracking(
           setStats([]);
           setRecentActivity([]);
           setTeamActivity([]);
+          setBoardMembers([]);
           setUnassignedCount(0);
           setLoading(false);
           return;
@@ -84,6 +99,7 @@ export function useBoardTracking(
         const statsFromApi: BoardTrackingStats[] = data.stats || [];
         const activityFromApi: RecentActivityItem[] = data.recentActivity || [];
         const teamFromApi: TeamActivityMember[] = data.teamActivity || [];
+        const membersFromApi: BoardMemberRow[] = data.boardMembers || [];
         const unassigned = typeof data.unassignedCount === "number" ? data.unassignedCount : 0;
 
         if (!cancelled) {
@@ -103,6 +119,7 @@ export function useBoardTracking(
           setStats(enrichedStats);
           setRecentActivity(enrichedActivity);
           setTeamActivity(teamFromApi);
+          setBoardMembers(membersFromApi);
           setUnassignedCount(unassigned);
           setLoading(false);
         }
@@ -114,7 +131,7 @@ export function useBoardTracking(
 
     fetchData();
     return () => { cancelled = true; };
-  }, [projectId, boards]);
+  }, [projectId, boardSetKey]);
 
-  return { stats, recentActivity, teamActivity, unassignedCount, loading };
+  return { stats, recentActivity, teamActivity, boardMembers, unassignedCount, loading };
 }

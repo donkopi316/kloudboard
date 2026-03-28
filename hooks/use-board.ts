@@ -37,7 +37,9 @@ export function useBoard(projectId?: string) {
     try {
       setLoading(true);
 
-      const response = await apiFetch(`/api/projects/${projectId}/boards`);
+      const response = await apiFetch(`/api/projects/${projectId}/boards`, {
+        cache: "no-store",
+      });
 
       if (response.ok) {
         const data = await response.json();
@@ -115,9 +117,18 @@ export function useBoard(projectId?: string) {
     }
   }, [projectId]);
 
-  const refreshBoards = useCallback(() => {
-    fetchBoards();
-  }, [fetchBoards]);
+  const refreshBoards = useCallback(() => fetchBoards(), [fetchBoards]);
+
+  /** Merge a board row from PATCH (or elsewhere) so UI updates immediately; pair with refreshBoards if needed. */
+  const mergeBoard = useCallback((updated: Board) => {
+    setBoards((prev) => {
+      const idx = prev.findIndex((b) => b.id === updated.id);
+      if (idx === -1) return prev;
+      const next = [...prev];
+      next[idx] = { ...next[idx], ...updated };
+      return next;
+    });
+  }, []);
 
   const currentBoard = boards.find((b) => b.id === boardId) || null;
 
@@ -128,6 +139,7 @@ export function useBoard(projectId?: string) {
     currentBoard,
     loading,
     refreshBoards,
+    mergeBoard,
     showDashboard,
     clearBoard,
   };

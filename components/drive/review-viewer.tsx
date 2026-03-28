@@ -883,8 +883,14 @@ export function ReviewViewer({
       if (!isImage && !isVideo) return;
       e.preventDefault();
 
-      const ZOOM_SENSITIVITY = 0.003;
-      const factor = Math.exp(-e.deltaY * ZOOM_SENSITIVITY);
+      // Line-mode (mouse wheel): ~100 per notch — keep 0.003 and you get ~26% zoom/notch.
+      // Pixel-mode (trackpad): many events; dampen so gestures don't overshoot.
+      let dy = e.deltaY;
+      if (e.deltaMode === WheelEvent.DOM_DELTA_PIXEL) {
+        dy *= 0.35;
+      }
+      const ZOOM_SENSITIVITY = 0.0011;
+      const factor = Math.exp(-dy * ZOOM_SENSITIVITY);
 
       const oldZ = zoomRef.current;
       const oldPan = panRef.current;

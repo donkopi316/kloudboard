@@ -21,7 +21,15 @@ import {
   ViewMode,
   SortBy,
   SortOrder,
+  type DriveFolderPermissionLevel,
 } from "@/lib/types/drive.types";
+import {
+  levelAllowsDelete,
+  levelAllowsEdit,
+  levelAllowsManage,
+  levelAllowsUpload,
+} from "@/lib/drive-folder-access";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { useStorageQuota } from "@/hooks/use-storage-quota";
 import { useDriveRecentFiles } from "@/hooks/use-drive-recent-files";
 import { formatBytes, getStorageWarningLevel } from "@/lib/storage";
@@ -46,6 +54,8 @@ function DrivePageContent() {
   const [previewFile, setPreviewFile] = useState<DriveFile | null>(null);
   const [reviewFile, setReviewFile] = useState<DriveFile | null>(null);
   const [files, setFiles] = useState<DriveFile[]>([]);
+  const [folderSharePermission, setFolderSharePermission] =
+    useState<DriveFolderPermissionLevel | null>(null);
   const [loading, setLoading] = useState(true);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [storageBlockedOpen, setStorageBlockedOpen] = useState(false);
@@ -54,6 +64,7 @@ function DrivePageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
+  const { can, isOwner } = useProjectPermissionsContext();
 
   // Preview mode support: ?preview=true&section=starred&review=true
   const previewMode = searchParams.get("preview") === "true";
@@ -114,6 +125,22 @@ function DrivePageContent() {
   };
 
   const currentProjectId = projectId || getProjectId();
+  const shareCap = isOwner ? null : folderSharePermission;
+  const effectiveCanUpload =
+    !previewMode && !!currentProjectId && can("drive_upload_files") && levelAllowsUpload(shareCap);
+  const effectiveCanCreateFolder =
+    !previewMode && !!currentProjectId && can("drive_create_folders") && levelAllowsUpload(shareCap);
+  const effectiveCanManageFolders =
+    !previewMode && !!currentProjectId && can("drive_manage_folders") && levelAllowsEdit(shareCap);
+  const effectiveCanShareReviewLink =
+    !previewMode &&
+    !!currentProjectId &&
+    can("drive_share_files") &&
+    levelAllowsManage(shareCap);
+  const effectiveCanStar =
+    !previewMode && !!currentProjectId && levelAllowsEdit(shareCap);
+  const effectiveCanDeleteFiles =
+    !previewMode && !!currentProjectId && can("drive_delete_files") && levelAllowsDelete(shareCap);
   const { completedCount, isUploading } = useProjectUploads(currentProjectId);
   const { recentFiles, addRecent } = useDriveRecentFiles(currentProjectId);
 
@@ -145,12 +172,14 @@ function DrivePageContent() {
     // In preview mode, use mock data
     if (previewMode) {
       setFiles([]);
+      setFolderSharePermission(null);
       setLoading(false);
       return;
     }
 
     const projectId = getProjectId();
     if (!projectId) {
+      setFolderSharePermission(null);
       setLoading(false);
       return;
     }
@@ -183,6 +212,7 @@ function DrivePageContent() {
       if (response.status === 404) {
         console.log('[Drive] Files endpoint returned 404');
         setFiles([]);
+        setFolderSharePermission(null);
         setLoading(false);
         return;
       }
@@ -192,6 +222,7 @@ function DrivePageContent() {
         const errorText = await response.text().catch(() => 'Unknown error');
         console.error('[Drive] Error response:', errorText);
         setFiles([]);
+        setFolderSharePermission(null);
         setLoading(false);
         return;
       }
@@ -211,9 +242,23 @@ function DrivePageContent() {
 
       console.log('[Drive] Mapped files:', mappedFiles.length, 'files');
       setFiles(mappedFiles);
+      const validLevels: DriveFolderPermissionLevel[] = [
+        "view",
+        "edit",
+        "upload",
+        "delete",
+        "manage",
+      ];
+      const fp = data.folderSharePermission as string | null | undefined;
+      setFolderSharePermission(
+        fp && validLevels.includes(fp as DriveFolderPermissionLevel)
+          ? (fp as DriveFolderPermissionLevel)
+          : null,
+      );
     } catch (error) {
       console.error("[Drive] Error fetching files:", error);
       setFiles([]);
+      setFolderSharePermission(null);
     } finally {
       setLoading(false);
     }
@@ -587,7 +632,7 @@ function DrivePageContent() {
             onSectionChange={handleSectionChange}
             recentFiles={recentFiles}
             onOpenRecentFile={handleOpenRecentFile}
-            onDropToTrash={!previewMode && (currentProjectId || getProjectId()) ? handleTrashDrop : undefined}
+            onDropToTrash={effectiveCanDeleteFiles ? handleTrashDrop : undefined}
           />
 
           <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
@@ -636,9 +681,11 @@ function DrivePageContent() {
                 onSelectAll={handleSelectAll}
                 onOpenFolder={handleOpenFolder}
                 onPreviewFile={handlePreviewFile}
-                onUpload={() => setUploadModalOpen(true)}
-                onCreateFolder={() => setCreateFolderModalOpen(true)}
-                onStar={!previewMode && (currentProjectId || getProjectId()) ? handleStar : undefined}
+                onUpload={effectiveCanUpload ? () => setUploadModalOpen(true) : undefined}
+                onCreateFolder={effectiveCanCreateFolder ? () => setCreateFolderModalOpen(true) : undefined}
+                onStar={effectiveCanStar ? handleStar : undefined}
+                allowShareReviewLink={effectiveCanShareReviewLink}
+                allowFileDrag={effectiveCanManageFolders}
                 section={activeSection}
               />
             )}

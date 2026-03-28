@@ -28,6 +28,8 @@ export interface KanbanVideo {
   labels?: Array<{ id: string; label?: { id: string; name: string; color: string } }>;
   due_date?: string;
   comment_count?: number;
+  /** Optional card icon; board cards can read `emoji` or `card_emoji` for the cover strip */
+  custom_fields?: Record<string, unknown>;
 }
 
 export interface KanbanData {

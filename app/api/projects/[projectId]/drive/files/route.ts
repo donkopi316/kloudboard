@@ -9,7 +9,11 @@ import {
   isB2Configured,
 } from "@/lib/b2/client";
 import { writeDriveFile, deleteDriveFile } from "@/lib/drive-storage";
-import { userHasInheritedFolderAccess } from "@/lib/drive-folder-access";
+import {
+  getEffectiveFolderShareLevel,
+  userHasInheritedFolderAccess,
+  levelAllowsUpload,
+} from "@/lib/drive-folder-access";
 
 const ONE_GB = 1024 * 1024 * 1024;
 const DEFAULT_MAX_FILE_SIZE_BYTES = ONE_GB;
@@ -265,7 +269,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
       const combined = [...sharedFolders, ...sharedDocs];
       if (combined.length === 0) {
-        return NextResponse.json({ files: [] });
+        return NextResponse.json({ files: [], folderSharePermission: null });
       }
 
       const filesWithMeta = combined.map((file) => ({
@@ -306,11 +310,12 @@ export async function GET(request: NextRequest, context: RouteContext) {
         };
       });
 
-      return NextResponse.json({ files: enriched });
+      return NextResponse.json({ files: enriched, folderSharePermission: null });
     }
 
     // When listing a specific folder, verify the current user can access it (direct share or inherited)
     const normalizedParentId = parentId && parentId.trim() ? parentId.trim() : null;
+    let folderSharePermission: Awaited<ReturnType<typeof getEffectiveFolderShareLevel>> = null;
     if (normalizedParentId) {
       const canAccess = await userHasInheritedFolderAccess(
         serviceClient,
@@ -319,8 +324,14 @@ export async function GET(request: NextRequest, context: RouteContext) {
         normalizedParentId,
       );
       if (!canAccess) {
-        return NextResponse.json({ files: [] });
+        return NextResponse.json({ files: [], folderSharePermission: null });
       }
+      folderSharePermission = await getEffectiveFolderShareLevel(
+        serviceClient,
+        projectId,
+        user.id,
+        normalizedParentId,
+      );
     }
 
     let query = serviceClient
@@ -463,7 +474,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
       };
     });
 
-    return NextResponse.json({ files: enriched });
+    return NextResponse.json({
+      files: enriched,
+      folderSharePermission: normalizedParentId ? folderSharePermission : null,
+    });
   } catch (error) {
     console.error("Error in drive files GET:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -523,6 +537,30 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const file = formData.get("file") as File;
     const parentIdParam = formData.get("parent_id") as string | null;
     const parentId = parentIdParam && parentIdParam.trim() ? parentIdParam.trim() : null;
+
+    if (parentId && !access.isOwner) {
+      const canAccessParent = await userHasInheritedFolderAccess(
+        serviceClient,
+        projectId,
+        user.id,
+        parentId,
+      );
+      if (!canAccessParent) {
+        return NextResponse.json({ error: "You do not have access to that folder" }, { status: 403 });
+      }
+      const uploadCap = await getEffectiveFolderShareLevel(
+        serviceClient,
+        projectId,
+        user.id,
+        parentId,
+      );
+      if (!levelAllowsUpload(uploadCap)) {
+        return NextResponse.json(
+          { error: "Folder share does not allow uploading here" },
+          { status: 403 },
+        );
+      }
+    }
 
     console.log(`[Drive Files POST] Uploading file:`, {
       fileName: file.name,

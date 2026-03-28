@@ -15,10 +15,20 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { useToast } from "@/hooks/use-toast";
-import { Tag, User, Calendar, Plus, X, Check, CheckCircle2, Loader2, Mail, Palette, Pencil } from "lucide-react";
+import { Tag, User, Calendar, Plus, X, Check, CheckCircle2, Loader2, Palette, Pencil, Trash2 } from "lucide-react";
 import { VideoLabel, VideoAssignee } from "@/lib/types/video.types";
+import { getAvatarInitials } from "@/lib/utils/user";
 
 export type VideoAssigneesSyncMeta =
   | { kind: "add"; userId: string; memberName: string | null }
@@ -32,6 +42,12 @@ function memberDisplayNameFromAssignee(a: VideoAssignee | undefined): string | n
   if (!a?.user) return null;
   return a.user.full_name || a.user.email || null;
 }
+
+/** Native color inputs leave padding + a dark swatch border; wrapper + these classes fill the frame. */
+const LABEL_COLOR_INPUT_FRAME =
+  "relative h-8 w-8 shrink-0 overflow-hidden rounded-md border border-[#E4E7EB]";
+const LABEL_COLOR_INPUT_CLASS =
+  "absolute inset-0 h-full w-full cursor-pointer border-0 p-0 appearance-none bg-transparent disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-color-swatch-wrapper]:border-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch]:rounded-none [&::-moz-color-swatch]:border-0 [&::-moz-color-swatch]:rounded-none";
 
 const LABEL_COLOR_PRESETS = [
   "#ef4444",
@@ -127,10 +143,15 @@ export function VideoMetadataSection({
   const [nameEditOpenFor, setNameEditOpenFor] = useState<string | null>(null);
   const [nameEditDraft, setNameEditDraft] = useState("");
   const [updatingLabelId, setUpdatingLabelId] = useState<string | null>(null);
+  const [labelPendingDelete, setLabelPendingDelete] = useState<{ id: string; name: string } | null>(null);
+  const [deletingLabelId, setDeletingLabelId] = useState<string | null>(null);
   const nameEditContainerRef = useRef<HTMLDivElement>(null);
   const nameEditInputRef = useRef<HTMLInputElement>(null);
   /** True while pointer targets Save — blur often fires with relatedTarget=null before mousedown (matches kanban column rename). */
   const nameEditCommitIntentRef = useRef(false);
+  /** Project id for which `labels` is already loaded; avoids refetch on every card open. */
+  const labelsProjectIdRef = useRef<string | null>(null);
+  const labelsFetchAbortRef = useRef<AbortController | null>(null);
   const [checklistTitle, setChecklistTitle] = useState("Checklist");
   const [isChecklistPopoverOpen, setIsChecklistPopoverOpen] = useState(false);
   const [isCreatingChecklist, setIsCreatingChecklist] = useState(false);
@@ -140,6 +161,13 @@ export function VideoMetadataSection({
 
   // Labels list is only needed inside the Labels popover; don't block the modal on it.
   const isLoading = assignedLabels === null || assignees === null || teamMembers === null;
+
+  useEffect(() => {
+    labelsProjectIdRef.current = null;
+    labelsFetchAbortRef.current?.abort();
+    labelsFetchAbortRef.current = null;
+    setLabels(null);
+  }, [projectId]);
 
   useEffect(() => {
     fetchAllData();
@@ -166,7 +194,10 @@ export function VideoMetadataSection({
   const fetchAllData = async () => {
     const tasks: Promise<void>[] = [];
 
-    if (isLabelsPopoverOpen && labels === null) tasks.push(fetchLabels());
+    // Prefetch project labels in parallel with card metadata so the Labels popover opens instantly.
+    if (labelsProjectIdRef.current !== projectId) {
+      tasks.push(fetchLabels());
+    }
     if (!initialAssignedLabels) {
       tasks.push(fetchAssignedLabels());
     }
@@ -183,12 +214,11 @@ export function VideoMetadataSection({
   };
 
   useEffect(() => {
-    // Lazy-load labels when opening the Labels popover.
     if (!isLabelsPopoverOpen) return;
-    if (labels !== null) return;
+    if (labelsProjectIdRef.current === projectId) return;
     void fetchLabels();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLabelsPopoverOpen]);
+  }, [isLabelsPopoverOpen, projectId]);
 
   useEffect(() => {
     if (!nameEditOpenFor) return;
@@ -201,16 +231,31 @@ export function VideoMetadataSection({
   }, [nameEditOpenFor]);
 
   const fetchLabels = async () => {
+    const pid = projectId;
+    labelsFetchAbortRef.current?.abort();
+    const ac = new AbortController();
+    labelsFetchAbortRef.current = ac;
     try {
-      const response = await apiFetch(`/api/projects/${projectId}/labels`, { credentials: "include" });
+      const response = await apiFetch(`/api/projects/${pid}/labels`, {
+        credentials: "include",
+        signal: ac.signal,
+      });
+      if (projectId !== pid) return;
       if (response.ok) {
         const data = await response.json();
-        setLabels(data);
+        const rows = Array.isArray(data) ? data : [];
+        setLabels(rows);
       } else {
         setLabels([]);
       }
-    } catch (error) {
-      setLabels([]);
+      labelsProjectIdRef.current = pid;
+    } catch (error: unknown) {
+      const name = error instanceof Error ? error.name : "";
+      if (name === "AbortError") return;
+      if (projectId === pid) {
+        setLabels([]);
+        labelsProjectIdRef.current = pid;
+      }
     }
   };
 
@@ -341,7 +386,23 @@ export function VideoMetadataSection({
       });
       if (response.ok) {
         setColorEditOpenFor(null);
-        await fetchLabels();
+        const updated = (await response.json().catch(() => null)) as
+          | { id?: string; name?: string; color?: string }
+          | null;
+        if (updated?.id) {
+          setLabels((prev) => {
+            if (!Array.isArray(prev)) return prev;
+            return prev.map((l) =>
+              l.id === labelId
+                ? {
+                    ...l,
+                    color: typeof updated.color === "string" ? updated.color : l.color,
+                    name: typeof updated.name === "string" ? updated.name : l.name,
+                  }
+                : l
+            );
+          });
+        }
         onUpdate();
         toast({ title: "Label color updated" });
       } else {
@@ -393,8 +454,39 @@ export function VideoMetadataSection({
       });
       if (response.ok) {
         setNameEditOpenFor(null);
-        await fetchLabels();
-        await fetchAssignedLabels();
+        const updated = (await response.json().catch(() => null)) as
+          | { id?: string; name?: string; color?: string }
+          | null;
+        if (updated?.id && typeof updated.name === "string") {
+          setLabels((prev) => {
+            if (!Array.isArray(prev)) return prev;
+            const next = prev.map((l) =>
+              l.id === labelId
+                ? {
+                    ...l,
+                    name: updated.name!,
+                    color: typeof updated.color === "string" ? updated.color : l.color,
+                  }
+                : l
+            );
+            next.sort((a, b) => a.name.localeCompare(b.name));
+            return next;
+          });
+          setAssignedLabels((prev) => {
+            if (!Array.isArray(prev)) return prev;
+            return prev.map((al) => {
+              if (assignedProjectLabelId(al) !== labelId) return al;
+              const inner = al.label;
+              if (inner && typeof inner === "object") {
+                return {
+                  ...al,
+                  label: { ...inner, name: updated.name!, color: updated.color ?? inner.color },
+                };
+              }
+              return al;
+            });
+          });
+        }
         onUpdate();
         toast({ title: "Label renamed" });
       } else {
@@ -516,6 +608,61 @@ export function VideoMetadataSection({
       console.log("Labels feature not available");
     } finally {
       setPendingLabelId(null);
+    }
+  };
+
+  const handleConfirmDeleteProjectLabel = async () => {
+    if (!labelPendingDelete) return;
+    const { id: labelId, name: labelName } = labelPendingDelete;
+    setDeletingLabelId(labelId);
+    try {
+      const response = await apiFetch(`/api/projects/${projectId}/labels/${labelId}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (response.ok) {
+        setLabelPendingDelete(null);
+        setColorEditOpenFor((prev) => (prev === labelId ? null : prev));
+        setNameEditOpenFor((prev) => (prev === labelId ? null : prev));
+        setLabels((prev) => (Array.isArray(prev) ? prev.filter((l) => l.id !== labelId) : prev));
+        const wasAssigned = (Array.isArray(assignedLabels) ? assignedLabels : []).some(
+          (al) => assignedProjectLabelId(al) === labelId
+        );
+        if (wasAssigned) {
+          setAssignedLabels((prev) => {
+            const list = Array.isArray(prev) ? prev : [];
+            const next = list.filter((al) => assignedProjectLabelId(al) !== labelId);
+            queueMicrotask(() => {
+              onLabelsSynced?.(next, { kind: "remove", labelId, labelName });
+            });
+            return next;
+          });
+          if (!onLabelsSynced) {
+            await fetchAssignedLabels();
+          }
+        }
+        onUpdate();
+        toast({ title: "Label deleted" });
+      } else {
+        const text = await response.text();
+        let description = "Could not delete label.";
+        try {
+          const json = JSON.parse(text);
+          if (json.message) description = json.message;
+          else if (json.error) description = json.error;
+        } catch {
+          if (text) description = text;
+        }
+        toast({ title: "Could not delete label", description, variant: "destructive" });
+      }
+    } catch (error) {
+      toast({
+        title: "Could not delete label",
+        description: error instanceof Error ? error.message : "Network or server error.",
+        variant: "destructive",
+      });
+    } finally {
+      setDeletingLabelId(null);
     }
   };
 
@@ -842,16 +989,19 @@ export function VideoMetadataSection({
                 );
                 const isPending = pendingLabelId === label.id;
                 const isEditingName = nameEditOpenFor === label.id;
-                const rowBusy = isPending || (updatingLabelId === label.id && !isEditingName);
+                const rowBusy =
+                  isPending ||
+                  deletingLabelId === label.id ||
+                  (updatingLabelId === label.id && !isEditingName);
                 return (
                   <div
                     key={label.id}
                     role="option"
                     aria-selected={isAssigned}
                     title={isAssigned ? "Applied to this card — click row to remove" : undefined}
-                    className={`group/label flex items-center gap-0.5 rounded-lg transition-colors ${
+                    className={`group/label flex items-center gap-0.5 rounded-lg transition-colors overflow-hidden ${
                       isAssigned
-                        ? "bg-blue-50 ring-1 ring-inset ring-blue-400/70 border-l-[3px] border-l-blue-500 pl-[5px] shadow-sm"
+                        ? "bg-blue-50 ring-1 ring-inset ring-blue-400/70 border-l-[3px] border-l-blue-500 pl-[5px] shadow-sm hover:bg-rose-50/90 hover:ring-rose-300/60"
                         : "border-l-[3px] border-l-transparent pl-[5px]"
                     }`}
                   >
@@ -923,7 +1073,7 @@ export function VideoMetadataSection({
                     ) : (
                       <button
                         type="button"
-                        className={`group/labelrow flex flex-1 min-w-0 items-center gap-2.5 px-2 py-2 rounded-lg text-left transition-colors ${isAssigned ? "hover:bg-red-50/80" : "hover:bg-gray-50"}`}
+                        className={`group/labelrow flex flex-1 min-w-0 items-center gap-2.5 px-2 py-2 text-left transition-colors min-h-8 ${isAssigned ? "rounded-none hover:bg-transparent" : "rounded-lg hover:bg-gray-50"}`}
                         style={{ pointerEvents: rowBusy ? "none" : undefined, opacity: rowBusy ? 0.6 : 1 }}
                         onClick={() =>
                           !rowBusy && (isAssigned ? handleRemoveLabel(label.id) : handleAddLabel(label.id))
@@ -983,7 +1133,7 @@ export function VideoMetadataSection({
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 shrink-0 text-gray-400 hover:text-gray-700 rounded-lg"
-                          disabled={isPending || updatingLabelId === label.id}
+                          disabled={isPending || updatingLabelId === label.id || deletingLabelId === label.id}
                           aria-label={`Change color for ${label.name}`}
                           onClick={(e) => e.stopPropagation()}
                         >
@@ -1011,13 +1161,15 @@ export function VideoMetadataSection({
                             ))}
                           </div>
                           <div className="flex items-center gap-2">
-                            <input
-                              type="color"
-                              value={normalizeLabelHex(colorEditDraft)}
-                              onChange={(e) => setColorEditDraft(e.target.value)}
-                              className="h-8 w-8 rounded-md border border-gray-200 bg-transparent cursor-pointer shrink-0"
-                              aria-label="Pick label color"
-                            />
+                            <div className={LABEL_COLOR_INPUT_FRAME}>
+                              <input
+                                type="color"
+                                value={normalizeLabelHex(colorEditDraft)}
+                                onChange={(e) => setColorEditDraft(e.target.value)}
+                                className={LABEL_COLOR_INPUT_CLASS}
+                                aria-label="Pick label color"
+                              />
+                            </div>
                           </div>
                           <Button
                             type="button"
@@ -1035,6 +1187,22 @@ export function VideoMetadataSection({
                         </div>
                       </PopoverContent>
                     </Popover>
+                    {!isEditingName && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 shrink-0 text-gray-400 hover:text-red-600 rounded-lg"
+                        disabled={rowBusy}
+                        aria-label={`Delete ${label.name}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setLabelPendingDelete({ id: label.id, name: label.name });
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
                   </div>
                 );
                 })
@@ -1058,14 +1226,16 @@ export function VideoMetadataSection({
                 ))}
               </div>
               <div className="flex gap-1.5 items-center">
-                <input
-                  type="color"
-                  value={normalizeLabelHex(newLabelColor)}
-                  onChange={(e) => setNewLabelColor(e.target.value)}
-                  className="h-8 w-8 rounded-md border border-gray-200 bg-transparent cursor-pointer shrink-0"
-                  aria-label="New label color"
-                  disabled={isCreatingLabel}
-                />
+                <div className={LABEL_COLOR_INPUT_FRAME}>
+                  <input
+                    type="color"
+                    value={normalizeLabelHex(newLabelColor)}
+                    onChange={(e) => setNewLabelColor(e.target.value)}
+                    className={LABEL_COLOR_INPUT_CLASS}
+                    aria-label="New label color"
+                    disabled={isCreatingLabel}
+                  />
+                </div>
                 <Input
                   placeholder="New label…"
                   value={newLabelName}
@@ -1109,7 +1279,11 @@ export function VideoMetadataSection({
                 Dates
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-auto p-0 rounded-xl border border-[#E4E7EB] shadow-lg overflow-hidden bg-white" align="start">
+            <PopoverContent
+              className="w-auto p-0 rounded-xl border border-[#E4E7EB] shadow-lg overflow-hidden bg-white overscroll-contain"
+              align="start"
+              onWheel={(e) => e.stopPropagation()}
+            >
               <div className="relative">
                 {isUpdatingDueDate && (
                   <div className="absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-white/80 backdrop-blur-[2px]">
@@ -1162,10 +1336,11 @@ export function VideoMetadataSection({
                     <div className="px-3 pt-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
                       Time
                     </div>
-                    <div className="flex flex-row gap-1 px-1 pb-2">
+                    <div className="flex flex-row gap-1 px-1 pb-2 min-h-0">
                       <div
-                        className="time-picker-scrollbar h-[260px] min-w-[56px] overflow-y-auto overflow-x-hidden py-1 rounded-lg"
+                        className="time-picker-scrollbar h-[260px] min-h-0 min-w-[56px] shrink-0 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y py-1 rounded-lg"
                         style={{ scrollbarGutter: "stable" }}
+                        onWheel={(e) => e.stopPropagation()}
                       >
                         <div className="flex flex-col gap-0.5 items-center">
                           {Array.from({ length: 24 }, (_, i) => i)
@@ -1192,8 +1367,9 @@ export function VideoMetadataSection({
                         </div>
                       </div>
                       <div
-                        className="time-picker-scrollbar h-[260px] min-w-[56px] overflow-y-auto overflow-x-hidden py-1 rounded-lg"
+                        className="time-picker-scrollbar h-[260px] min-h-0 min-w-[56px] shrink-0 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y py-1 rounded-lg"
                         style={{ scrollbarGutter: "stable" }}
+                        onWheel={(e) => e.stopPropagation()}
                       >
                         <div className="flex flex-col gap-0.5 items-center">
                           {Array.from({ length: 12 }, (_, i) => i * 5).map((minute) => {
@@ -1306,16 +1482,21 @@ export function VideoMetadataSection({
                 Members
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-64 p-3 rounded-xl border border-[#E4E7EB] shadow-lg bg-white">
-              <div className="space-y-3">
-                <h3 className="text-sm font-semibold text-gray-800 flex items-center gap-2">
-                  <span className="size-2 rounded-full bg-gray-400" />
-                  Members
-                </h3>
-                <div className="space-y-1 max-h-64 overflow-y-auto">
+            <PopoverContent className="flex w-64 max-h-[min(24rem,calc(100vh-2rem))] flex-col gap-3 overflow-hidden p-3 rounded-xl border border-[#E4E7EB] shadow-lg bg-white">
+              <h3 className="shrink-0 text-sm font-semibold text-gray-800 flex items-center gap-2">
+                <span className="size-2 rounded-full bg-gray-400" />
+                Members
+              </h3>
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5">
+                <div className="space-y-1">
                   {(Array.isArray(teamMembers) ? teamMembers : []).map((member) => {
                     const isAssigned = (Array.isArray(assignees) ? assignees : []).some((a) => a.user_id === member.user_id);
                     const isLoading = memberActionUserId === member.user_id;
+                    const memberLabel = member.full_name || member.email || "Unknown";
+                    const avatarSrc =
+                      typeof member.avatar_url === "string" && member.avatar_url.trim()
+                        ? member.avatar_url.trim()
+                        : undefined;
                     return (
                       <div
                         key={member.id ?? member.user_id}
@@ -1330,13 +1511,15 @@ export function VideoMetadataSection({
                       >
                         <div className="flex items-center gap-2 min-w-0 flex-1">
                           <Avatar className="h-7 w-7 shrink-0 border border-border">
-                            <RadixAvatarImage src={member.avatar_url || undefined} alt={member.full_name || member.email || "Unknown"} />
-                            <AvatarFallback className="flex items-center justify-center bg-primary text-primary-foreground">
-                              <Mail className="h-3.5 w-3.5" />
+                            {avatarSrc ? (
+                              <RadixAvatarImage src={avatarSrc} alt={memberLabel} />
+                            ) : null}
+                            <AvatarFallback className="text-[10px] font-medium bg-gray-100 text-gray-600">
+                              {getAvatarInitials(memberLabel)}
                             </AvatarFallback>
                           </Avatar>
                           <span className="text-sm font-medium text-foreground truncate">
-                            {member.full_name || member.email || "Unknown"}
+                            {memberLabel}
                           </span>
                         </div>
                         {isLoading ? (
@@ -1437,6 +1620,42 @@ export function VideoMetadataSection({
           </div>
         </div>
       )}
+
+      <AlertDialog
+        open={labelPendingDelete !== null}
+        onOpenChange={(open) => {
+          if (!open && !deletingLabelId) setLabelPendingDelete(null);
+        }}
+      >
+        <AlertDialogContent className="sm:max-w-[400px] border-[#E4E7EB] rounded-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-base font-semibold text-gray-900">Delete label</AlertDialogTitle>
+            <AlertDialogDescription className="text-sm text-gray-500">
+              {labelPendingDelete
+                ? `“${labelPendingDelete.name}” will be removed from the project. It will be unassigned from all cards.`
+                : null}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingLabelId !== null}>Cancel</AlertDialogCancel>
+            <Button
+              type="button"
+              className="bg-red-600 hover:bg-red-700 text-white sm:ml-2"
+              disabled={deletingLabelId !== null}
+              onClick={() => void handleConfirmDeleteProjectLabel()}
+            >
+              {deletingLabelId ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin mr-2 inline" />
+                  Deleting…
+                </>
+              ) : (
+                "Delete label"
+              )}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

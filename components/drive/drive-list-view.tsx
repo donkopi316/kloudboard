@@ -36,6 +36,8 @@ interface DriveListViewProps {
   onDuplicate?: (file: DriveFile) => void;
   onStar?: (file: DriveFile) => void;
   onDropMove?: (fileId: string, folderId: string) => void;
+  allowShareReviewLink?: boolean;
+  allowFileDrag?: boolean;
 }
 
 
@@ -60,6 +62,8 @@ export function DriveListView({
   onDuplicate,
   onStar,
   onDropMove,
+  allowShareReviewLink = true,
+  allowFileDrag = true,
 }: DriveListViewProps) {
   const [dragOverRowId, setDragOverRowId] = useState<string | null>(null);
   const [draggingRowId, setDraggingRowId] = useState<string | null>(null);
@@ -100,7 +104,8 @@ export function DriveListView({
             <tr
               key={file.id}
               className={cn(
-                "group hover:bg-gray-50 cursor-grab active:cursor-grabbing transition-all duration-75",
+                "group hover:bg-gray-50 transition-all duration-75",
+                allowFileDrag && "cursor-grab active:cursor-grabbing",
                 dragOverRowId === file.id && file.type === "folder" && "bg-primary/[0.06] ring-1 ring-inset ring-primary/30",
                 draggingRowId === file.id && "opacity-30"
               )}
@@ -116,8 +121,9 @@ export function DriveListView({
                 file.type === "folder" ? onOpenFolder(file) : onPreviewFile(file);
               }}
               onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); triggerRefs.current.get(file.id)?.click(); }}
-              draggable
+              draggable={allowFileDrag}
               onDragStart={(e) => {
+                if (!allowFileDrag) return;
                 e.dataTransfer.setData("text/plain", file.id);
                 e.dataTransfer.effectAllowed = "move";
                 // Clone the row inside a table wrapper for a proper drag preview
@@ -238,7 +244,7 @@ export function DriveListView({
                         Review
                       </DropdownMenuItem>
                     )}
-                    {file.type === "file" && isFileReviewable(file) && (
+                    {allowShareReviewLink && file.type === "file" && isFileReviewable(file) && (
                       <DropdownMenuItem
                         onClick={async () => {
                           const url = await getOrCreateReviewShareUrl(projectId, file.id);

@@ -30,25 +30,25 @@ export function KanbanSkeleton() {
   ];
 
   return (
-    <div className="flex-1 min-h-full flex px-3">
-      <div className="inline-flex gap-0 min-h-full pb-4">
+    <div className="flex-1 min-h-full flex">
+      <div className="inline-flex gap-0 min-h-full pb-4 px-3">
         {columns.map((col, i) => (
-          <div
-            key={i}
-            className="flex flex-col w-[340px] flex-shrink-0 rounded-xl px-2.5 py-2.5 mx-3 bg-gray-100/80"
-          >
-            {/* Column header */}
-            <div className="flex items-center gap-1.5 mb-2.5">
-              <Skeleton className="h-[14px] w-[14px] rounded-full" />
-              <Skeleton className="h-4 w-20" />
-              <Skeleton className="h-4 w-5 ml-auto rounded" />
-            </div>
+          <div key={i} className="px-3 flex-shrink-0 self-stretch">
+            <div className="flex flex-col w-[340px] rounded-xl px-2.5 py-2.5 bg-gray-100/80"
+            >
+              {/* Column header */}
+              <div className="flex items-center gap-1.5 mb-2.5">
+                <Skeleton className="h-[14px] w-[14px] rounded-full" />
+                <Skeleton className="h-4 w-20" />
+                <Skeleton className="h-4 w-5 ml-auto rounded" />
+              </div>
 
-            {/* Cards */}
-            <div className="flex-1 space-y-1.5">
-              {[...Array(col.cards)].map((_, cardIndex) => (
-                <SkeletonCard key={cardIndex} hasMetadata={cardIndex % 2 === 0} />
-              ))}
+              {/* Cards */}
+              <div className="flex-1 space-y-1.5">
+                {[...Array(col.cards)].map((_, cardIndex) => (
+                  <SkeletonCard key={cardIndex} hasMetadata={cardIndex % 2 === 0} />
+                ))}
+              </div>
             </div>
           </div>
         ))}

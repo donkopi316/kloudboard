@@ -307,6 +307,10 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
 import { parseMarkdown } from "@/lib/chat/markdown-parser";
+import {
+  chatJumboEmojiClassName,
+  isSingleEmojiOnlyMessage,
+} from "@/lib/chat/is-single-emoji-message";
 
 function normalizeFileName(name: string): string {
   return name.replace(/×/g, "x");
@@ -768,9 +772,18 @@ function MessageContent({
   const isYou =
     !!selectedMember && currentUserId === selectedMember.user_id;
 
+  const jumboEmoji = isSingleEmojiOnlyMessage(content);
+
   return (
     <>
-      <div className="text-[15px] leading-[1.46] wrap-break-word">
+      <div
+        className={cn(
+          "wrap-break-word",
+          jumboEmoji
+            ? chatJumboEmojiClassName
+            : "text-[15px] leading-[1.46]",
+        )}
+      >
         {formattedContent}
         {previewUrls.map((url) => (
           <LinkPreview key={url} url={url} />

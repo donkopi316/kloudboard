@@ -36,7 +36,7 @@ import { SimpleTooltip } from "@/components/ui/tooltip";
 import {
   Hash, Users, Calendar, User, Crown,
   UserPlus, UserMinus, Pencil, Check, X, Loader2, Globe, ChevronDown,
-  Lock, MoreHorizontal, Info, Mail,
+  Lock, MoreHorizontal, Info,
 } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
@@ -962,11 +962,11 @@ function MembersPermissionsSubTab({
                   <AvatarImage src={member.avatar_url || undefined} />
                   <AvatarFallback
                     className={cn(
-                      "flex items-center justify-center",
+                      "text-[7px] font-semibold leading-none",
                       isSelected ? "bg-gray-700 text-gray-300" : "bg-gray-200 text-gray-500"
                     )}
                   >
-                    <Mail className="h-3 w-3" />
+                    {getInitials(getMemberName(member))}
                   </AvatarFallback>
                 </Avatar>
                 <span className="truncate max-w-[80px]">

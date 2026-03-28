@@ -27,6 +27,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
+import { uploadBoardImage } from "@/lib/supabase/upload-board-image";
 import {
   Loader2,
   Plus,
@@ -74,7 +75,8 @@ interface EditBoardModalProps {
   onOpenChange: (open: boolean) => void;
   projectId: string;
   board: Board;
-  onSuccess: () => void;
+  /** Called with board row from PATCH when board fields were saved; use to update local list without stale GET cache. */
+  onSuccess: (updatedBoard?: Board) => void;
   onDelete?: (boardId: string) => void;
   members?: BoardMemberInfo[];
 }
@@ -229,6 +231,8 @@ export function EditBoardModal({
   const [emoji, setEmoji] = useState(board.emoji ?? "");
   const [color, setColor] = useState(board.color ?? "");
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [imageUrl, setImageUrl] = useState<string | null>(board.image_url ?? null);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [saving, setSaving] = useState(false);
   const [stages, setStages] = useState<KanbanStage[]>([]);
   const [originalStages, setOriginalStages] = useState<KanbanStage[]>([]);
@@ -261,7 +265,8 @@ export function EditBoardModal({
     name.trim() !== board.name ||
     (description.trim() || "") !== (board.description || "") ||
     (emoji?.trim() || "") !== (board.emoji || "") ||
-    (normalizeBoardColor(color) || "") !== (normalizeBoardColor(board.color) || "");
+    (normalizeBoardColor(color) || "") !== (normalizeBoardColor(board.color) || "") ||
+    (imageUrl || "").trim() !== (board.image_url || "").trim();
   const membersDirty = !setsEqual(selectedMemberIds, originalMemberIds);
   const stagesOrderDirty =
     stages.length === originalStages.length &&
@@ -273,6 +278,7 @@ export function EditBoardModal({
     setDescription(board.description || "");
     setEmoji(board.emoji ?? "");
     setColor(board.color ?? "");
+    setImageUrl(board.image_url ?? null);
   }, [board]);
 
   useEffect(() => {
@@ -360,24 +366,58 @@ export function EditBoardModal({
     setSelectedMemberIds(new Set(members.map((m) => m.user_id)));
   };
 
+  const handleImageChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setUploadingImage(true);
+    try {
+      const { url } = await uploadBoardImage(file);
+      setImageUrl(url);
+      toast({
+        title: "Image uploaded",
+        description: "Your board cover image has been uploaded.",
+      });
+    } catch (error: unknown) {
+      console.error("Failed to upload board image:", error);
+      const message =
+        error instanceof Error ? error.message : "There was a problem uploading the image.";
+      toast({
+        title: "Image upload failed",
+        description: message,
+        variant: "destructive",
+      });
+    } finally {
+      setUploadingImage(false);
+      event.target.value = "";
+    }
+  };
+
   // Save all changes (board details + members)
   const handleSave = async () => {
     if (!name.trim()) return;
     setSaving(true);
+    let savedBoard: Board | undefined;
     try {
       // Save board details if changed
       if (boardDirty) {
         const normalizedColor = normalizeBoardColor(color);
+        const patchBody: Record<string, unknown> = {
+          name: name.trim(),
+          description: description.trim() || null,
+          emoji: emoji?.trim() || null,
+          color: normalizedColor,
+        };
+        const serverImg = (board.image_url || "").trim();
+        const draftImg = (imageUrl ?? "").trim();
+        if (draftImg !== serverImg) {
+          patchBody.image_url = draftImg ? draftImg : null;
+        }
         const res = await apiFetch(
           `/api/projects/${projectId}/boards/${board.id}`,
           {
             method: "PATCH",
-            body: JSON.stringify({
-              name: name.trim(),
-              description: description.trim() || null,
-              emoji: emoji?.trim() || null,
-              color: normalizedColor,
-            }),
+            body: JSON.stringify(patchBody),
           }
         );
         if (!res.ok) {
@@ -388,6 +428,12 @@ export function EditBoardModal({
             variant: "destructive",
           });
           return;
+        }
+        const patchJson = (await res.json().catch(() => ({}))) as {
+          board?: Board;
+        };
+        if (patchJson.board) {
+          savedBoard = patchJson.board;
         }
       }
 
@@ -469,7 +515,7 @@ export function EditBoardModal({
       }
 
       toast({ title: "Board updated" });
-      onSuccess();
+      onSuccess(savedBoard);
       onOpenChange(false);
     } catch {
       toast({
@@ -495,6 +541,7 @@ export function EditBoardModal({
     setDescription(board.description || "");
     setEmoji(board.emoji ?? "");
     setColor(board.color ?? "");
+    setImageUrl(board.image_url ?? null);
     setSelectedMemberIds(new Set(originalMemberIds));
     setStages(originalStages);
     hasLocalStagesReorderRef.current = false;
@@ -791,6 +838,41 @@ export function EditBoardModal({
                   )}
                 </div>
               </div>
+              <div className="space-y-1.5">
+                <label htmlFor="editBoardImage" className="text-xs font-medium text-gray-500">
+                  Cover image{" "}
+                  <span className="text-gray-400 font-normal">(optional)</span>
+                </label>
+                <div className="space-y-2">
+                  <input
+                    id="editBoardImage"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={handleImageChange}
+                    disabled={saving || uploadingImage}
+                    className="block w-full text-xs text-gray-500 file:mr-4 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-gray-900 file:text-white hover:file:bg-gray-800 file:cursor-pointer disabled:opacity-50"
+                  />
+                  {imageUrl && (
+                    <div className="flex items-center gap-3">
+                      <div className="h-10 w-16 rounded-md overflow-hidden bg-gray-100 border border-gray-200">
+                        <img
+                          src={imageUrl}
+                          alt="Board cover preview"
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setImageUrl(null)}
+                        className="text-xs text-gray-500 hover:text-gray-700 underline"
+                        disabled={saving || uploadingImage}
+                      >
+                        Remove image
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
 
             {/* Columns section */}
@@ -1032,11 +1114,13 @@ export function EditBoardModal({
               <Button
                 size="sm"
                 onClick={handleSave}
-                disabled={!hasUnsavedChanges || saving || !name.trim()}
+                disabled={!hasUnsavedChanges || saving || uploadingImage || !name.trim()}
                 className="text-xs bg-gray-900 text-white hover:bg-gray-800"
               >
-                {saving && <Loader2 className="mr-1.5 h-3 w-3 animate-spin" />}
-                Save
+                {(saving || uploadingImage) && (
+                  <Loader2 className="mr-1.5 h-3 w-3 animate-spin" />
+                )}
+                {uploadingImage ? "Uploading..." : "Save"}
               </Button>
             </div>
           </div>
