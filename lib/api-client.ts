@@ -29,9 +29,10 @@ export async function getAuthHeaders(): Promise<Record<string, string>> {
  * Paths handled by Next.js API routes (not proxied to backend). Use same-origin
  * so the request hits this app and avoids 404 when backend doesn't have the route.
  */
-function isNextApiPath(path: string): boolean {
+function isNextApiPath(path: string, init?: RequestInit): boolean {
   const p = path.startsWith("/") ? path : `/${path}`;
   const normalized = p.split("?")[0];
+  const method = (init?.method ?? "GET").toUpperCase();
   // Only treat specific routes as Next.js API routes.
   // Project stages: same-origin handlers in app/api/.../stages (matches next.config rewrites
   // exclusion). Using the backend URL here fails with ERR_CONNECTION_REFUSED when Nest is down.
@@ -39,12 +40,20 @@ function isNextApiPath(path: string): boolean {
     /^\/api\/projects\/[^/]+\/stages(?:\/[^/]+)?$/.test(normalized);
   const isDriveFoldersList =
     /^\/api\/projects\/[^/]+\/drive\/folders\/?$/.test(normalized);
+  const isDriveFilesList =
+    method === "GET" &&
+    /^\/api\/projects\/[^/]+\/drive\/files\/?$/.test(normalized);
+  const isDriveFolderPermissions =
+    /^\/api\/projects\/[^/]+\/drive\/folders\/[^/]+\/permissions\/?$/.test(
+      normalized,
+    );
   return (
     normalized.includes("/member-permissions") ||
     // Project templates (legacy Next.js routes)
     /^\/api\/projects\/[^/]+\/templates(\/[^/]+)?$/.test(normalized) ||
-    // GET drive/folders (list) only; drive/files list and folder create go to backend.
     isDriveFoldersList ||
+    isDriveFilesList ||
+    isDriveFolderPermissions ||
     isProjectStages ||
     normalized === "/api/notifications/self"
   );
@@ -72,7 +81,7 @@ export async function apiFetch(
   }
 
   const useNextApi =
-    typeof window !== "undefined" && isNextApiPath(path);
+    typeof window !== "undefined" && isNextApiPath(path, init);
   const url = path.startsWith("http")
     ? path
     : useNextApi

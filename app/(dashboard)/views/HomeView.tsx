@@ -27,6 +27,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { DashboardHomeView } from "@/components/dashboard/dashboard-home-view";
 import { useKanbanData, useInvalidateKanban } from "@/hooks/use-kanban-data";
 import { useSocialConnections } from "@/hooks/use-social-connections";
+import { dispatchSocialChannelStatsUpdated } from "@/lib/social/stats-events";
 import { useNotificationsApi } from "@/hooks/use-notifications-api";
 
 /** POST /api/social/stats/:platform — include project so the backend picks the right social_connections row. */
@@ -321,6 +322,7 @@ export default function DashboardPage() {
           },
         });
 
+        if (response.ok) dispatchSocialChannelStatsUpdated();
         return response.ok;
       } catch (error) {
         console.error(`Error fetching stats for ${platform}:`, error);
@@ -590,6 +592,7 @@ export default function DashboardPage() {
       });
 
       await refetchConnections();
+      dispatchSocialChannelStatsUpdated();
     } catch (error) {
       console.error("Error disconnecting:", error);
       toast({
@@ -676,6 +679,7 @@ export default function DashboardPage() {
             description: `${displayName} stats refreshed.`,
           });
         }
+        dispatchSocialChannelStatsUpdated();
       }
 
       await refetchConnections();
@@ -754,6 +758,10 @@ export default function DashboardPage() {
       );
 
       await refetchConnections();
+
+      if (succeeded.length > 0) {
+        dispatchSocialChannelStatsUpdated();
+      }
 
       if (failed.length > 0) {
         toast({

@@ -13,7 +13,8 @@ import {
   Bar,
 } from "recharts";
 import { BarChart3, LineChart } from "lucide-react";
-import { type TimeFilter } from "./time-filter-select";
+import { type TimeFilter, getDateRange } from "./time-filter-select";
+import { calendarMonthKey, calendarDayKey } from "@/lib/economy/recurring";
 
 interface ChartDataPoint {
   date: string;
@@ -57,12 +58,62 @@ export function EconomyChart({
     setReady(true);
   }, []);
   const chartData = useMemo(() => {
-    const monthlyData: Record<string, { income: number; expenses: number }> =
-      {};
-
     const now = new Date();
 
-    // Determine how many months to show based on timeFilter
+    const useDailyBuckets =
+      timeFilter === "today" ||
+      timeFilter === "last_7_days" ||
+      timeFilter === "last_30_days";
+
+    if (useDailyBuckets && timeFilter) {
+      const { start, end } = getDateRange(timeFilter);
+      const dailyData: Record<string, { income: number; expenses: number }> = {};
+      const dayOrder: string[] = [];
+      const cursor = new Date(
+        start.getFullYear(),
+        start.getMonth(),
+        start.getDate(),
+      );
+      const endDay = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+      while (cursor <= endDay) {
+        const key = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}-${String(cursor.getDate()).padStart(2, "0")}`;
+        dailyData[key] = { income: 0, expenses: 0 };
+        dayOrder.push(key);
+        cursor.setDate(cursor.getDate() + 1);
+      }
+
+      income.forEach((item) => {
+        const key = calendarDayKey(item.date);
+        if (dailyData[key]) {
+          dailyData[key].income += Number(item.amount);
+        }
+      });
+
+      expenses.forEach((item) => {
+        const key = calendarDayKey(item.date);
+        if (dailyData[key]) {
+          dailyData[key].expenses += Number(item.amount);
+        }
+      });
+
+      return dayOrder.map((key) => {
+        const data = dailyData[key];
+        const [y, m, d] = key.split("-").map((x) => parseInt(x, 10));
+        const date = new Date(y, m - 1, d);
+        return {
+          date: date.toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+          }),
+          income: data.income,
+          expenses: data.expenses,
+          net: data.income - data.expenses,
+        };
+      });
+    }
+
+    const monthlyData: Record<string, { income: number; expenses: number }> = {};
+
     let monthCount = 12;
     if (timeFilter === "this_month" || timeFilter === "last_month") {
       monthCount = 1;
@@ -79,16 +130,14 @@ export function EconomyChart({
     }
 
     income.forEach((item) => {
-      const date = new Date(item.date);
-      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+      const key = calendarMonthKey(item.date);
       if (monthlyData[key]) {
         monthlyData[key].income += Number(item.amount);
       }
     });
 
     expenses.forEach((item) => {
-      const date = new Date(item.date);
-      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+      const key = calendarMonthKey(item.date);
       if (monthlyData[key]) {
         monthlyData[key].expenses += Number(item.amount);
       }
@@ -207,7 +256,7 @@ export function EconomyChart({
             {chartType === "area" ? (
               <AreaChart
                 data={chartData}
-                margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
+                margin={{ top: 10, right: 28, left: -10, bottom: 12 }}
               >
                 <defs>
                   <linearGradient id="incomeGradient" x1="0" y1="0" x2="0" y2="1">
@@ -222,6 +271,7 @@ export function EconomyChart({
                 <CartesianGrid strokeDasharray="3 3" stroke="#f4f4f5" vertical={false} />
                 <XAxis
                   dataKey="date"
+                  padding={{ left: 4, right: 20 }}
                   tick={{ fontSize: 11, fill: "#a1a1aa" }}
                   tickLine={false}
                   axisLine={false}
@@ -255,11 +305,12 @@ export function EconomyChart({
             ) : (
               <BarChart
                 data={chartData}
-                margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
+                margin={{ top: 10, right: 28, left: -10, bottom: 12 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="#f4f4f5" vertical={false} />
                 <XAxis
                   dataKey="date"
+                  padding={{ left: 4, right: 20 }}
                   tick={{ fontSize: 11, fill: "#a1a1aa" }}
                   tickLine={false}
                   axisLine={false}

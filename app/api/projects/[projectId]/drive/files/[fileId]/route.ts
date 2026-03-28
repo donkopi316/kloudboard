@@ -1,5 +1,6 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
+import { userHasInheritedFolderAccess } from "@/lib/drive-folder-access";
 
 interface RouteContext {
   params: Promise<{ projectId: string; fileId: string }>;
@@ -146,15 +147,13 @@ export async function GET(request: NextRequest, context: RouteContext) {
       if (!parentId) {
         return NextResponse.json({ error: "File not found" }, { status: 404 });
       }
-      const { data: permRow } = await serviceClient
-        .from("drive_folder_permissions")
-        .select("id")
-        .eq("folder_id", parentId)
-        .eq("project_id", projectId)
-        .or(`user_id.eq.${user.id},user_id.is.null`)
-        .limit(1)
-        .maybeSingle();
-      if (!permRow) {
+      const canViaFolder = await userHasInheritedFolderAccess(
+        serviceClient,
+        projectId,
+        user.id,
+        parentId,
+      );
+      if (!canViaFolder) {
         return NextResponse.json({ error: "File not found" }, { status: 404 });
       }
     }

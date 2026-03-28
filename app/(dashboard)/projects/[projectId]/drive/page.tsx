@@ -186,6 +186,9 @@ export default function ProjectDrivePage() {
         params.set("trashed", "true");
       } else if (activeSection === "shared") {
         params.set("shared", "true");
+        if (currentFolder) {
+          params.set("parent_id", currentFolder);
+        }
       } else if (activeSection === "starred") {
         params.set("starred", "true");
       } else {
@@ -248,7 +251,13 @@ export default function ProjectDrivePage() {
       });
 
       setFiles(filesList);
-      setCachedDriveFiles(cacheKey, filesList);
+      if (
+        filesList.length > 0 ||
+        activeSection !== "shared" ||
+        !currentFolder
+      ) {
+        setCachedDriveFiles(cacheKey, filesList);
+      }
 
       if (filesList.length > 0) {
         console.log('[Drive] Files list updated, total files:', filesList.length);
@@ -290,7 +299,10 @@ export default function ProjectDrivePage() {
       folderId: currentFolder,
       search: debouncedSearch.trim() || "",
     });
-    const cached = getCachedDriveFiles(cacheKey);
+    // Avoid hydrating stale empty lists for nested Shared folders (listing moved to Next API).
+    const skipCacheHydrate =
+      activeSection === "shared" && currentFolder != null;
+    const cached = skipCacheHydrate ? null : getCachedDriveFiles(cacheKey);
     if (cached) {
       setFiles(cached);
       setLoading(false);
@@ -1036,7 +1048,10 @@ export default function ProjectDrivePage() {
         return sortedFiles.filter(f => f.starred && !f.trashed);
 
       case 'shared':
-        return sortedFiles.filter(f => f.shared && !f.trashed);
+        if (currentFolder) {
+          return sortedFiles.filter((f) => !f.trashed);
+        }
+        return sortedFiles.filter((f) => f.shared && !f.trashed);
 
       case 'trash':
         return sortedFiles.filter(f => f.trashed);
@@ -1094,7 +1109,8 @@ export default function ProjectDrivePage() {
         <PageNavbar
           title={
             <div className="flex items-center gap-1">
-              {activeSection === 'my-drive' && folderPath.length > 0 ? (
+              {(activeSection === 'my-drive' || activeSection === 'shared') &&
+              folderPath.length > 0 ? (
                 <>
                   <button
                     onClick={() => handleNavigateToFolder(-1)}
@@ -1130,7 +1146,7 @@ export default function ProjectDrivePage() {
                         Drop here
                       </span>
                     ) : (
-                      "Drive"
+                      activeSection === "shared" ? "Shared" : "Drive"
                     )}
                   </button>
                   {folderPath.map((folder, index) => (
@@ -1181,7 +1197,9 @@ export default function ProjectDrivePage() {
                   ))}
                 </>
               ) : (
-                <span>Drive</span>
+                <span>
+                  {activeSection === "shared" ? "Shared" : "Drive"}
+                </span>
               )}
             </div>
           }

@@ -9,6 +9,7 @@ import {
   isB2Configured,
 } from "@/lib/b2/client";
 import { writeDriveFile, deleteDriveFile } from "@/lib/drive-storage";
+import { userHasInheritedFolderAccess } from "@/lib/drive-folder-access";
 
 const ONE_GB = 1024 * 1024 * 1024;
 const DEFAULT_MAX_FILE_SIZE_BYTES = ONE_GB;
@@ -139,8 +140,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
       usingServiceClient: true
     });
 
-    // Shared section: return folders and documents that are shared WITH or BY the current user.
-    if (sharedOnly) {
+    // Shared section root: flat aggregate of shared folders + documents.
+    // When parent_id is set (navigating inside a shared folder), fall through to the normal
+    // folder listing below so children are returned after the same access check.
+    if (sharedOnly && !parentId) {
       // 1) Folders shared with the current user (drive_folder_permissions)
       const { data: permRows, error: permError } = await serviceClient
         .from("drive_folder_permissions")
@@ -306,35 +309,17 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ files: enriched });
     }
 
-    // When listing a specific folder, verify the current user can access it
+    // When listing a specific folder, verify the current user can access it (direct share or inherited)
     const normalizedParentId = parentId && parentId.trim() ? parentId.trim() : null;
     if (normalizedParentId) {
-      const { data: parentFolder } = await serviceClient
-        .from("drive_files")
-        .select("id, uploaded_by")
-        .eq("id", normalizedParentId)
-        .eq("project_id", projectId)
-        .eq("type", "folder")
-        .maybeSingle();
-
-      if (!parentFolder) {
+      const canAccess = await userHasInheritedFolderAccess(
+        serviceClient,
+        projectId,
+        user.id,
+        normalizedParentId,
+      );
+      if (!canAccess) {
         return NextResponse.json({ files: [] });
-      }
-
-      const isOwnerOfFolder = parentFolder.uploaded_by === user.id;
-      if (!isOwnerOfFolder) {
-        const { data: permRow } = await serviceClient
-          .from("drive_folder_permissions")
-          .select("id")
-          .eq("folder_id", normalizedParentId)
-          .eq("project_id", projectId)
-          .or(`user_id.eq.${user.id},user_id.is.null`)
-          .limit(1)
-          .maybeSingle();
-
-        if (!permRow) {
-          return NextResponse.json({ files: [] });
-        }
       }
     }
 

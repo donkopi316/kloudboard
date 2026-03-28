@@ -163,6 +163,9 @@ function DrivePageContent() {
         params.set("trashed", "true");
       } else if (activeSection === "shared") {
         params.set("shared", "true");
+        if (currentFolder) {
+          params.set("parent_id", currentFolder);
+        }
       } else if (activeSection === "kloudboard-uploads") {
         params.set("all_files", "true");
       } else if (activeSection === "starred") {
@@ -514,6 +517,9 @@ function DrivePageContent() {
         return sortedFiles.filter(f => f.starred && !f.trashed);
 
       case 'shared':
+        if (currentFolder) {
+          return sortedFiles.filter(f => !f.trashed);
+        }
         return sortedFiles.filter(f => f.shared && !f.trashed);
 
       case 'trash':

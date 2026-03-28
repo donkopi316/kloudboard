@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Loader2, Wallet } from "lucide-react";
 import { AITransactionInput } from "@/components/ai-transaction-input";
+import { DEFAULT_PAYMENT_METHOD_NAMES } from "@/lib/default-payment-method-names";
 import { useAuth } from "@/contexts/auth-context";
 import type { ComboboxOption } from "@/components/ui/creatable-combobox";
 
@@ -213,13 +214,40 @@ export function IncomeModal({ isOpen, onClose, onSuccess, onDelete, projectId, i
   };
 
   const loadPaymentSources = async () => {
+    const userId = user?.id ?? user?.user?.id;
     const { data } = await supabase
       .from("payment_sources")
       .select("id, name")
       .eq("type", "income")
       .order("name");
 
-    setPaymentSources(data || []);
+    let sources = data ?? [];
+    if (userId) {
+      const existingLower = new Set(sources.map((s) => s.name.toLowerCase()));
+      const toCreate = DEFAULT_PAYMENT_METHOD_NAMES.filter(
+        (name) => !existingLower.has(name.toLowerCase())
+      );
+      if (toCreate.length > 0) {
+        const { data: inserted, error } = await supabase
+          .from("payment_sources")
+          .insert(
+            toCreate.map((name) => ({
+              user_id: userId,
+              name,
+              type: "income" as const,
+            }))
+          )
+          .select("id, name");
+
+        if (!error && inserted?.length) {
+          sources = [...sources, ...inserted].sort((a, b) =>
+            a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
+          );
+        }
+      }
+    }
+
+    setPaymentSources(sources);
   };
 
   const createCategory = async (name: string) => {
@@ -471,14 +499,14 @@ export function IncomeModal({ isOpen, onClose, onSuccess, onDelete, projectId, i
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl max-h-[90vh]">
+      <DialogContent className="flex max-h-[90vh] max-w-md flex-col gap-0 overflow-visible rounded-2xl border-[#E4E7EB] bg-white p-0 shadow-2xl">
         <DialogTitle className="sr-only">{income ? "Edit Income" : "Add Income"}</DialogTitle>
         <DialogDescription className="sr-only">
           {income ? "Update the income details below." : "Record a new income transaction."}
         </DialogDescription>
 
         {/* Header */}
-        <div className="flex items-center gap-4 px-5 py-4 border-b border-[#E4E7EB]">
+        <div className="flex shrink-0 items-center gap-4 border-b border-[#E4E7EB] px-5 py-4">
           <div className="h-9 w-9 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
             <Wallet className="h-4 w-4 text-gray-500" />
           </div>
@@ -492,7 +520,10 @@ export function IncomeModal({ isOpen, onClose, onSuccess, onDelete, projectId, i
           </div>
         </div>
 
-        <form onSubmit={form.handleSubmit(onSubmit)} className="overflow-y-auto">
+        <form
+          onSubmit={form.handleSubmit(onSubmit)}
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto"
+        >
           {/* AI Input */}
           <div className="px-5 py-4 bg-gray-50 border-b border-[#E4E7EB]">
             <AITransactionInput
@@ -506,7 +537,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, onDelete, projectId, i
 
           <div className="px-5 py-4 space-y-4">
             {/* Row 1: Title & Description */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3 *:min-w-0">
               <Controller
                 name="name"
                 control={form.control}
@@ -547,7 +578,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, onDelete, projectId, i
             </div>
 
             {/* Row 2: Amount & Date */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3 *:min-w-0">
               <Controller
                 name="amount"
                 control={form.control}
@@ -590,7 +621,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, onDelete, projectId, i
             </div>
 
             {/* Row 3: Category & Payment Method */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3 *:min-w-0">
               <Controller
                 name="category_id"
                 control={form.control}
@@ -658,7 +689,7 @@ export function IncomeModal({ isOpen, onClose, onSuccess, onDelete, projectId, i
 
               {isRecurring && (
                 <div className="mt-3 pt-3 border-t border-[#E4E7EB] space-y-3">
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-2 gap-3 *:min-w-0">
                     <Controller
                       name="recurring_interval"
                       control={form.control}

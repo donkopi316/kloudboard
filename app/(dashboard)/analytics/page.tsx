@@ -50,6 +50,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
+import { SOCIAL_CHANNEL_STATS_UPDATED_EVENT } from "@/lib/social/stats-events";
 
 export default function AnalyticsPage() {
   const [loading, setLoading] = useState(true);
@@ -143,6 +144,14 @@ export default function AnalyticsPage() {
     window.addEventListener("projectChange", handleProjectChange);
     return () => window.removeEventListener("projectChange", handleProjectChange);
   }, [loadConnections]);
+
+  useEffect(() => {
+    const onSocialStatsUpdated = () => {
+      void loadConnections(currentProjectId.trim() || undefined);
+    };
+    window.addEventListener(SOCIAL_CHANNEL_STATS_UPDATED_EVENT, onSocialStatsUpdated);
+    return () => window.removeEventListener(SOCIAL_CHANNEL_STATS_UPDATED_EVENT, onSocialStatsUpdated);
+  }, [loadConnections, currentProjectId]);
 
   const handleConnect = async (
     platform: SocialPlatform,

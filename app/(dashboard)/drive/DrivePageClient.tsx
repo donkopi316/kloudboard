@@ -388,6 +388,9 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
         params.set("trashed", "true");
       } else if (activeSection === "shared") {
         params.set("shared", "true");
+        if (currentFolder) {
+          params.set("parent_id", currentFolder);
+        }
       } else if (activeSection === "kloudboard-uploads") {
         params.set("all_files", "true");
       } else if (activeSection === "starred") {
@@ -463,7 +466,13 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
         })),
       );
       setFiles(mappedFiles);
-      setCachedDriveFiles(cacheKey, mappedFiles);
+      if (
+        mappedFiles.length > 0 ||
+        activeSection !== "shared" ||
+        !currentFolder
+      ) {
+        setCachedDriveFiles(cacheKey, mappedFiles);
+      }
     } catch (error) {
       console.error("[Drive] Error fetching files:", error);
       setFiles([]);
@@ -491,7 +500,9 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
       folderId: currentFolder,
       search: debouncedSearch.trim() || "",
     });
-    const cached = getCachedDriveFiles(cacheKey);
+    const skipCacheHydrate =
+      activeSection === "shared" && currentFolder != null;
+    const cached = skipCacheHydrate ? null : getCachedDriveFiles(cacheKey);
     if (cached) {
       setFiles(cached);
       // Only clear loading when we have cached content; if cache is empty, keep loading
@@ -786,6 +797,9 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
         return sortedFiles.filter((f) => f.starred && !f.trashed);
 
       case "shared":
+        if (currentFolder) {
+          return sortedFiles.filter((f) => !f.trashed);
+        }
         return sortedFiles.filter((f) => f.shared && !f.trashed);
 
       case "trash":
