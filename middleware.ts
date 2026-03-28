@@ -1,27 +1,82 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
+import {
+  MARKETING_ROUTES,
+  MARKETING_DOMAIN,
+  APP_DOMAIN,
+  isMarketingHost,
+  isAppHost,
+} from "@/lib/domains";
+
+function isMarketingRoute(pathname: string): boolean {
+  if (pathname === "/") return true;
+  return MARKETING_ROUTES.some(
+    (route) => pathname === route || pathname.startsWith(route + "/"),
+  );
+}
+
+/** Paths that should never be redirected between domains. */
+function isSharedRoute(pathname: string): boolean {
+  return (
+    pathname.startsWith("/api/") ||
+    pathname.startsWith("/auth/") ||
+    pathname.startsWith("/_next/") ||
+    pathname.startsWith("/invite/") ||
+    pathname.startsWith("/share/") ||
+    pathname.startsWith("/t/") ||
+    pathname.startsWith("/b/") ||
+    pathname.match(/\.\w+$/) !== null // static files (.ico, .png, etc.)
+  );
+}
 
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+  const host = request.headers.get("host") || "";
 
-  // Chat API routes are handled by Next.js API routes; skip Supabase session refresh here.
+  // Chat API routes: skip Supabase session refresh.
   if (pathname.startsWith("/api/projects/") && pathname.includes("/chat/")) {
     return NextResponse.next();
   }
 
+  // --- Domain-based routing (production only) ---
+
+  if (isMarketingHost(host)) {
+    // On kloudboard.com — redirect app routes to app.kloudboard.com
+    if (!isMarketingRoute(pathname) && !isSharedRoute(pathname)) {
+      return NextResponse.redirect(
+        `${APP_DOMAIN}${pathname}${request.nextUrl.search}`,
+        308,
+      );
+    }
+    // Marketing routes don't need session refresh
+    return NextResponse.next();
+  }
+
+  if (isAppHost(host)) {
+    // On app.kloudboard.com — redirect root to /dashboard
+    if (pathname === "/") {
+      return NextResponse.redirect(`${APP_DOMAIN}/dashboard`, 308);
+    }
+    // Redirect marketing-only routes to kloudboard.com
+    if (isMarketingRoute(pathname) && !isSharedRoute(pathname)) {
+      return NextResponse.redirect(
+        `${MARKETING_DOMAIN}${pathname}${request.nextUrl.search}`,
+        308,
+      );
+    }
+  }
+
+  // --- Session refresh for protected routes ---
   return updateSession(request);
 }
 
 export const config = {
   matcher: [
-    "/dashboard/:path*",
-    "/projects/:path*",
-    "/export/:path*",
-    "/editor-00",
-    "/auth/session-sync",
-    "/t/:path*",
-    "/templates/:path*",
-    "/share/:path*",
-    "/api/projects/:path*/chat/:path*",
+    /*
+     * Match all paths except Next.js internals and static files.
+     * _next/static and _next/image are excluded; everything else runs
+     * through the middleware for domain routing + auth.
+     */
+    "/((?!_next/static|_next/image|favicon.ico).*)",
   ],
 };

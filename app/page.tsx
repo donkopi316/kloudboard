@@ -140,9 +140,9 @@ const features = [
 
 const faqs = [
   {
-    question: "Is it free during the open beta?",
+    question: "How does the open beta work?",
     answer:
-      "Yes! During the beta period, all features are completely free with unlimited usage. We want you to fully experience kloudboard and help us shape the platform before we introduce pricing. Beta users get 50% off for life.",
+      "During the open beta, teams of up to 5 members can use kloudboard for free. For larger teams, standard pricing applies. We want you to fully experience kloudboard and help us shape the platform.",
   },
   {
     question: "What happens after I sign up?",
@@ -157,23 +157,20 @@ const faqs = [
   {
     question: "What happens when the beta ends?",
     answer:
-      "When we launch paid plans, beta users keep 50% off for life. You'll never lose access to features you've been using.",
+      "You'll transition seamlessly to our standard plans. You'll never lose access to features you've been using.",
   },
 ];
 
 function HeroCTA() {
   return (
     <div className="flex flex-col items-center gap-4">
-      <Link
-        href="/dashboard"
+      <a
+        href="https://app.kloudboard.com/dashboard"
         className="inline-flex items-center gap-2 bg-white text-blue-600 hover:bg-white/90 font-semibold px-8 py-3.5 rounded-full text-lg transition-colors shadow-lg"
       >
-        Get Started Free
+        Get Started
         <ArrowRight className="h-5 w-5" />
-      </Link>
-      <p className="text-white/70 text-sm">
-        Free during beta · <span className="text-yellow-300 font-medium">50% off for life</span>
-      </p>
+      </a>
     </div>
   );
 }
@@ -287,12 +284,12 @@ function HeroSection() {
           >
             FAQ
           </a>
-          <Link
-            href="/dashboard"
+          <a
+            href="https://app.kloudboard.com/dashboard"
             className="text-sm font-medium text-white bg-white/20 hover:bg-white/30 backdrop-blur-sm px-4 py-2 rounded-full border border-white/30 transition-colors"
           >
             Dashboard
-          </Link>
+          </a>
         </div>
 
         <button
@@ -368,13 +365,13 @@ function HeroSection() {
           >
             FAQ
           </a>
-          <Link
-            href="/dashboard"
+          <a
+            href="https://app.kloudboard.com/dashboard"
             onClick={() => setMobileMenuOpen(false)}
             className="block px-6 py-4 text-gray-800 font-medium hover:bg-gray-100"
           >
             Dashboard
-          </Link>
+          </a>
         </div>
       )}
 
@@ -388,7 +385,7 @@ function HeroSection() {
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-green-400"></span>
             </span>
-            Open Beta — Free for all users
+            Open Beta — Now available for all teams
           </div>
 
           <h1
@@ -865,13 +862,13 @@ function FeaturesSection() {
 
                   {isLastFeature && (
                     <div className="mt-12">
-                      <Link
-                        href="/dashboard"
+                      <a
+                        href="https://app.kloudboard.com/dashboard"
                         className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-medium px-6 py-3 rounded-full transition-colors shadow-md hover:shadow-lg"
                       >
-                        Get Started Free
+                        Get Started
                         <ArrowRight className="h-4 w-4" />
-                      </Link>
+                      </a>
                     </div>
                   )}
                 </div>
@@ -915,12 +912,12 @@ function PricingSection() {
 
             <div className="mb-6">
               <span className="text-4xl font-bold">Free</span>
-              <span className="text-blue-200 ml-2">during beta</span>
+              <span className="text-blue-200 ml-2">up to 5 users</span>
             </div>
 
             <ul className="space-y-3 flex-1">
               {[
-                "Everything free, unlimited use",
+                "Full access to all features",
                 "Help shape the platform for your needs",
                 "Early feature access",
                 "Direct founder feedback loop",
@@ -936,20 +933,20 @@ function PricingSection() {
 
           <div className="relative bg-white border border-gray-200 rounded-2xl p-6 md:p-8 flex flex-col">
             <h3 className="text-xl font-bold text-gray-900 mb-2">
-              After Launch
+              Pro Plans
             </h3>
 
             <div className="mb-6">
-              <span className="text-4xl font-bold text-gray-900">50% Off</span>
-              <span className="text-gray-500 ml-2">for life</span>
+              <span className="text-4xl font-bold text-gray-900">Scale</span>
+              <span className="text-gray-500 ml-2">your team</span>
             </div>
 
             <ul className="space-y-3 flex-1">
               {[
-                "50% off all plans after launch",
+                "Unlimited team members",
                 "Keep all features forever, even new ones",
                 "Direct access to founders",
-                "Early access to new features",
+                "Priority support",
                 "Founding member badge",
               ].map((item) => (
                 <li
@@ -966,15 +963,15 @@ function PricingSection() {
 
         <div className="text-center">
           <p className="text-gray-600 max-w-xl mx-auto mb-4 text-lg text-balance">
-            Free during the open beta. Beta users get 50% off for life after launch.
+            Free for teams up to 5 members during the open beta.
           </p>
-          <Link
-            href="/dashboard"
+          <a
+            href="https://app.kloudboard.com/dashboard"
             className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-8 py-3 rounded-full transition-colors shadow-md hover:shadow-lg"
           >
-            Get Started Free
+            Get Started
             <ArrowRight className="h-4 w-4" />
-          </Link>
+          </a>
         </div>
       </div>
     </section>
@@ -990,16 +987,16 @@ function FinalCTASection() {
         </p>
 
         <p className="text-blue-600 font-medium mb-6 md:mb-8 text-sm md:text-base">
-          Free during beta. 50% off for life after launch.
+          Free for teams up to 5 members.
         </p>
 
-        <Link
-          href="/dashboard"
+        <a
+          href="https://app.kloudboard.com/dashboard"
           className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-8 py-3 rounded-full transition-colors shadow-md hover:shadow-lg"
         >
-          Get Started Free
+          Get Started
           <ArrowRight className="h-4 w-4" />
-        </Link>
+        </a>
       </div>
     </section>
   );

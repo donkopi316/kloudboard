@@ -17,28 +17,21 @@ import { Sheet, SheetContent, SheetTrigger, SheetHeader, SheetTitle } from "@/co
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { LogOut, Settings, User, Gift, Menu } from "lucide-react";
 import { useAuth } from "@/contexts/auth-context";
+import { useSubscription } from "@/hooks/use-subscription";
+import { APP_DOMAIN } from "@/lib/domains";
 
 function DashboardButtonNav() {
-  const router = useRouter();
-  const supabase = createClient();
   const { user } = useAuth();
 
-  const handleClick = async () => {
-    if (!user) {
-      router.push("/login");
-      return;
-    }
-
-    router.push("/dashboard");
-  };
+  const href = user ? `${APP_DOMAIN}/dashboard` : "/login";
 
   return (
-    <button
-      onClick={handleClick}
-      className="h-10 px-5 text-sm font-medium bg-green-500 hover:bg-green-600 text-white rounded-full transition-colors"
+    <a
+      href={href}
+      className="h-10 px-5 text-sm font-medium bg-green-500 hover:bg-green-600 text-white rounded-full transition-colors inline-flex items-center"
     >
       Dashboard
-    </button>
+    </a>
   );
 }
 
@@ -48,6 +41,7 @@ export function Navbar() {
   const router = useRouter();
   const supabase = createClient();
   const { user: authUser } = useAuth();
+  const { isSubscribed } = useSubscription();
 
   useEffect(() => {
     if (authUser) {
@@ -130,16 +124,25 @@ export function Navbar() {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-56">
                     <DropdownMenuLabel className="font-normal">
-                      <div className="flex flex-col space-y-1">
+                      <div className="flex flex-col space-y-2">
+                        {isSubscribed ? (
+                          <span className="inline-flex items-center self-start px-2.5 py-1 text-[10px] font-bold tracking-wider uppercase bg-gray-100 text-gray-900 rounded-lg">
+                            PRO
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center self-start px-2.5 py-1 text-[10px] font-bold tracking-wider uppercase bg-gray-100 text-gray-400 rounded-lg">
+                            Free
+                          </span>
+                        )}
                         <p className="text-sm font-medium leading-none">{user.email}</p>
                       </div>
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem asChild>
-                      <Link href="/dashboard" className="cursor-pointer">
+                      <a href="https://app.kloudboard.com/dashboard" className="cursor-pointer flex items-center">
                         <User className="mr-2 h-4 w-4" />
                         Dashboard
-                      </Link>
+                      </a>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
                       <Link href="/account" className="cursor-pointer">
@@ -157,16 +160,16 @@ export function Navbar() {
               </>
             ) : (
               <>
-                <Link href="/login">
+                <a href="https://app.kloudboard.com/login">
                   <button className="h-10 px-5 text-sm font-medium text-gray-700 hover:text-gray-900 transition-colors">
                     Log in
                   </button>
-                </Link>
-                <Link href="/login?mode=signup">
+                </a>
+                <a href="https://app.kloudboard.com/login?mode=signup">
                   <button className="h-10 px-5 text-sm font-medium bg-green-500 hover:bg-green-600 text-white rounded-full transition-colors">
                     Register
                   </button>
-                </Link>
+                </a>
               </>
             )}
           </div>
@@ -191,6 +194,17 @@ export function Navbar() {
 
                 {user ? (
                   <div className="pt-4 mt-4">
+                    <div className="flex items-center gap-2 mb-2">
+                      {isSubscribed ? (
+                        <span className="inline-flex items-center px-2.5 py-1 text-[10px] font-bold tracking-wider uppercase bg-gray-100 text-gray-900 rounded-lg">
+                          PRO
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-2.5 py-1 text-[10px] font-bold tracking-wider uppercase bg-gray-100 text-gray-400 rounded-lg">
+                          Free
+                        </span>
+                      )}
+                    </div>
                     <p className="text-xs text-gray-500 mb-4">{user.email}</p>
                     <div className="flex flex-col gap-3">
                       <DashboardButtonNav />
@@ -209,16 +223,16 @@ export function Navbar() {
                   </div>
                 ) : (
                   <div className="flex flex-col gap-3 pt-6 mt-4">
-                    <Link href="/login">
+                    <a href="https://app.kloudboard.com/login">
                       <button className="w-full h-10 text-sm font-medium text-gray-700 border border-gray-200 rounded-full hover:bg-gray-50 transition-colors">
                         Log in
                       </button>
-                    </Link>
-                    <Link href="/login?mode=signup">
+                    </a>
+                    <a href="https://app.kloudboard.com/login?mode=signup">
                       <button className="w-full h-10 text-sm font-medium bg-green-500 hover:bg-green-600 text-white rounded-full transition-colors">
                         Register
                       </button>
-                    </Link>
+                    </a>
                   </div>
                 )}
               </div>
