@@ -875,7 +875,7 @@ export function ReviewViewer({
   };
 
   // Wheel zoom: use non-passive listener so preventDefault() works.
-  // Zooms towards the cursor position by adjusting pan.
+  // Always zoom about the viewport center (ignore cursor), matching toolbar +/- behavior.
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -898,17 +898,9 @@ export function ReviewViewer({
       if (newZ === oldZ) return;
       const ratio = newZ / oldZ;
 
-      // Cursor offset from container center (screen pixels)
-      const rect = el.getBoundingClientRect();
-      const cx = e.clientX - rect.left - rect.width / 2;
-      const cy = e.clientY - rect.top - rect.height / 2;
-
-      // Adjust pan so the world point under the cursor stays at the cursor
-      // screen = worldPt * Z + pan  →  worldPt = (screen - pan) / Z
-      // After: screen = worldPt * newZ + newPan  →  newPan = screen - worldPt * newZ
-      //        = cx - ((cx - oldPan.x) / oldZ) * newZ = cx * (1 - ratio) + oldPan.x * ratio
-      const newPanX = cx * (1 - ratio) + oldPan.x * ratio;
-      const newPanY = cy * (1 - ratio) + oldPan.y * ratio;
+      // Zoom anchor at container center: cx=cy=0 → newPan = oldPan * ratio
+      const newPanX = oldPan.x * ratio;
+      const newPanY = oldPan.y * ratio;
 
       setPan({ x: newPanX, y: newPanY });
       setZoom(newZ);
@@ -1939,12 +1931,12 @@ export function ReviewViewer({
             annotations:
               annotations.length > 0
                 ? annotations.map((a) => ({
-                    id: `ann-${Date.now()}-${Math.random()}`,
-                    type: a.type,
-                    color: a.color,
-                    stroke_width: 3,
-                    points: a.points,
-                  }))
+                  id: `ann-${Date.now()}-${Math.random()}`,
+                  type: a.type,
+                  color: a.color,
+                  stroke_width: 3,
+                  points: a.points,
+                }))
                 : undefined,
           };
           setComments((prev) => [...prev, localComment]);
@@ -2004,11 +1996,11 @@ export function ReviewViewer({
               annotations:
                 annotations.length > 0
                   ? annotations.map((a) => ({
-                      type: a.type,
-                      color: a.color,
-                      strokeWidth: 3,
-                      points: a.points,
-                    }))
+                    type: a.type,
+                    color: a.color,
+                    strokeWidth: 3,
+                    points: a.points,
+                  }))
                   : undefined,
             }),
           }
@@ -2771,7 +2763,8 @@ export function ReviewViewer({
                       !isPanning && "transition-transform duration-100"
                     )}
                     style={{
-                      transform: `scale(${zoom}) translate(${pan.x / zoom}px, ${pan.y / zoom}px)`,
+                      transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                      transformOrigin: "center center",
                     }}
                   >
                     {!displayUrl && !isText && (

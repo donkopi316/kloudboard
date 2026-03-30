@@ -246,7 +246,6 @@ import {
   Edit2,
   Trash2,
   Reply,
-  MessageSquareText,
   Smile,
   Copy,
   Pin,
@@ -1090,6 +1089,8 @@ interface MessageListProps {
   channelCan?: (key: string) => boolean;
   channelName?: string;
   lastReadAt?: string | null;
+  /** Temporarily emphasize a row (e.g. after search / inbox jump). */
+  highlightMessageId?: string | null;
 }
 
 export function MessageList({
@@ -1110,6 +1111,7 @@ export function MessageList({
   channelCan = () => false,
   channelName,
   lastReadAt,
+  highlightMessageId = null,
 }: MessageListProps) {
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [bulkReactions, setBulkReactions] = useState<
@@ -1470,7 +1472,7 @@ export function MessageList({
           const stableKey = (message as any).client_id || message.id;
 
           return (
-            <div key={stableKey} id={`msg-${message.id}`}>
+            <React.Fragment key={stableKey}>
               {showDateDivider && (
                 <DateDivider date={new Date(message.created_at)} onJumpToDate={handleJumpToDate} />
               )}
@@ -1481,31 +1483,40 @@ export function MessageList({
                   <div className="flex-1 h-px bg-red-400" />
                 </div>
               )}
-              <MessageItem
-                message={message}
-                isSequential={isSequential}
-                isOwnMessage={message.user_id === userId}
-                userId={userId}
-                projectId={projectId}
-                onEdit={onEditMessage}
-                onDelete={onDeleteMessage}
-                onReplyInThread={onReplyInThread}
-                onCreateTask={onCreateTask}
-                isCreatingTask={creatingTaskForMessageId === message.id}
-                onCardClick={onCardClick}
-                teamMembers={teamMembers}
-                initialReactions={bulkReactions[message.id] || []}
-                attachmentUrls={attachmentUrls}
-                isPinned={pinnedMessageIds.has(message.id)}
-                onPinChange={refreshPinnedMessages}
-                threadInfo={bulkThreads[message.id]}
-                isOnline={isOnline}
-                getUserPresence={getUserPresence}
-                channelCan={channelCan}
-                isEditing={editingMessageId === message.id}
-                onEditingChange={(editing) => setEditingMessageId(editing ? message.id : null)}
-              />
-            </div>
+              <div
+                id={`msg-${message.id}`}
+                className={cn(
+                  "rounded-md transition-[background-color,box-shadow] duration-1000 ease-in-out",
+                  highlightMessageId === message.id &&
+                    "bg-yellow-100/90 ring-1 ring-inset ring-yellow-300/50 dark:bg-yellow-400/22 dark:ring-yellow-300/70",
+                )}
+              >
+                <MessageItem
+                  message={message}
+                  isSequential={isSequential}
+                  isOwnMessage={message.user_id === userId}
+                  userId={userId}
+                  projectId={projectId}
+                  onEdit={onEditMessage}
+                  onDelete={onDeleteMessage}
+                  onReplyInThread={onReplyInThread}
+                  onCreateTask={onCreateTask}
+                  isCreatingTask={creatingTaskForMessageId === message.id}
+                  onCardClick={onCardClick}
+                  teamMembers={teamMembers}
+                  initialReactions={bulkReactions[message.id] || []}
+                  attachmentUrls={attachmentUrls}
+                  isPinned={pinnedMessageIds.has(message.id)}
+                  onPinChange={refreshPinnedMessages}
+                  threadInfo={bulkThreads[message.id]}
+                  isOnline={isOnline}
+                  getUserPresence={getUserPresence}
+                  channelCan={channelCan}
+                  isEditing={editingMessageId === message.id}
+                  onEditingChange={(editing) => setEditingMessageId(editing ? message.id : null)}
+                />
+              </div>
+            </React.Fragment>
           );
         });
       })()}
@@ -2200,7 +2211,7 @@ function MessageItem({
                     className="h-7 w-7 text-gray-800"
                     onClick={() => onReplyInThread?.(message)}
                   >
-                    <MessageSquareText className="h-4 w-4" />
+                    <MessageSquare className="h-4 w-4" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent side="top" className="text-xs">Reply in thread</TooltipContent>

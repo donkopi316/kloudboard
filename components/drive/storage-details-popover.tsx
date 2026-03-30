@@ -26,15 +26,18 @@ export function StorageDetailsPopover({
   onUpgrade,
   children,
 }: StorageDetailsPopoverProps) {
-  const formatGb = (bytes: number) => {
-    const gb = bytes / (1024 * 1024 * 1024);
-    return gb >= 1 ? `${gb.toFixed(0)} GB` : `${(gb * 1024).toFixed(0)} MB`;
+  const { breakdown } = quota;
+
+  /** Per-seat line that always matches API breakdown + limit (no hardcoded plan sizes). */
+  const perSeatLine = (count: number, totalBytes: number) => {
+    if (totalBytes <= 0) return null;
+    const n = Math.max(1, count);
+    const per = totalBytes / n;
+    return `${n} × ${formatBytes(per)} = ${formatBytes(totalBytes)}`;
   };
 
-  const formatTb = (bytes: number) => {
-    const tb = bytes / (1024 * 1024 * 1024 * 1024);
-    return `${tb.toFixed(0)} TB`;
-  };
+  const owners = teamCounts?.owners ?? 0;
+  const members = teamCounts?.members ?? 0;
 
   return (
     <Popover>
@@ -43,7 +46,13 @@ export function StorageDetailsPopover({
           {children}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-96 p-0 shadow-lg" align="start">
+      <PopoverContent
+        className="w-[min(24rem,calc(100vw-1.5rem))] p-0 shadow-lg rounded-xl border border-gray-200 overflow-hidden"
+        align="end"
+        side="bottom"
+        sideOffset={8}
+        collisionPadding={16}
+      >
         <div className="px-6 pt-5 pb-4 border-b border-gray-200">
           <h3 className="font-semibold text-base mb-4">Storage Overview</h3>
           
@@ -81,31 +90,46 @@ export function StorageDetailsPopover({
           </h4>
           
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-gray-700">1 Owner</span>
-              <span className="text-gray-500 text-sm">
-                1 × 50 GB = 50 GB
-              </span>
-            </div>
-
-            {teamCounts && teamCounts.members > 0 && (
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-700">
-                  {teamCounts.members} Team member
-                  {teamCounts.members > 1 ? "s" : ""}
+            {breakdown.fromOwner > 0 && (
+              <div className="flex items-center justify-between text-sm gap-3">
+                <span className="text-gray-700 shrink-0">
+                  {owners <= 0
+                    ? "Owner storage"
+                    : owners === 1
+                      ? "1 Owner"
+                      : `${owners} Owners`}
                 </span>
-                <span className="text-gray-500 text-sm">
-                  {teamCounts.members} × 50 GB ={" "}
-                  {formatGb(teamCounts.members * 50 * 1024 * 1024 * 1024)}
+                <span className="text-gray-500 text-sm text-right tabular-nums">
+                  {owners > 0
+                    ? perSeatLine(owners, breakdown.fromOwner)
+                    : formatBytes(breakdown.fromOwner)}
                 </span>
               </div>
             )}
 
-            {quota.extraPacks > 0 && (
-              <div className="flex items-center justify-between text-sm">
+            {breakdown.fromMembers > 0 && (
+              <div className="flex items-center justify-between text-sm gap-3">
+                <span className="text-gray-700 shrink-0">
+                  {members <= 0
+                    ? "Team storage"
+                    : members === 1
+                      ? "1 Team member"
+                      : `${members} Team members`}
+                </span>
+                <span className="text-gray-500 text-sm text-right tabular-nums">
+                  {members > 0
+                    ? perSeatLine(members, breakdown.fromMembers)
+                    : formatBytes(breakdown.fromMembers)}
+                </span>
+              </div>
+            )}
+
+            {quota.extraPacks > 0 && breakdown.fromExtraPacks > 0 && (
+              <div className="flex items-center justify-between text-sm gap-3">
                 <span className="text-gray-700">Extra storage</span>
-                <span className="text-gray-500 text-sm">
-                  {formatTb(quota.breakdown.fromExtraPacks)}
+                <span className="text-gray-500 text-sm text-right tabular-nums">
+                  {quota.extraPacks} × {formatBytes(breakdown.fromExtraPacks / quota.extraPacks)} ={" "}
+                  {formatBytes(breakdown.fromExtraPacks)}
                 </span>
               </div>
             )}
@@ -113,7 +137,9 @@ export function StorageDetailsPopover({
             <div className="border-t border-gray-200 pt-2.5 mt-3">
               <div className="flex items-center justify-between text-sm">
                 <span className="font-medium text-gray-700">Total Storage</span>
-                <span className="font-medium text-gray-900">{formatBytes(quota.limit)}</span>
+                <span className="font-medium text-gray-900 tabular-nums">
+                  {formatBytes(quota.limit)}
+                </span>
               </div>
             </div>
           </div>

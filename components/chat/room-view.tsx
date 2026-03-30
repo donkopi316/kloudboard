@@ -13,7 +13,7 @@ import { TypingIndicator } from "./typing-indicator";
 import { TaskCreatedConfirmation, type CreatedTaskData } from "./task-created-confirmation";
 import { useTasks } from "@/hooks/use-tasks";
 import { useToast } from "@/hooks/use-toast";
-import { MessageCircle } from "lucide-react";
+import { MessageSquare } from "lucide-react";
 import {
   shouldPlayChatAudio,
   hasAnyChatSoundEnabled,
@@ -63,6 +63,9 @@ interface RoomViewProps {
   can?: (permission: string) => boolean;
   /** Per-channel permission overrides for the current user (from project_members.permissions.channel_permissions). When set, chat actions (e.g. delete message) respect these. */
   channelPermissions?: Record<string, Record<string, boolean>> | null;
+  /** When set (e.g. search or inbox open), scroll to this message and highlight after load. */
+  jumpToMessage?: { messageId: string; token: number } | null;
+  onJumpHandled?: () => void;
 }
 
 export function RoomView({
@@ -76,9 +79,13 @@ export function RoomView({
   onChannelUpdated,
   can = () => true,
   channelPermissions = null,
+  jumpToMessage = null,
+  onJumpHandled,
 }: RoomViewProps) {
   const [messages, setMessages] = useState<ChannelMessageWithUser[]>([]);
   const [initialLoading, setInitialLoading] = useState(false);
+  const [highlightMessageId, setHighlightMessageId] = useState<string | null>(null);
+  const [channelFetchNonce, setChannelFetchNonce] = useState(0);
   const [sendingCount, setSendingCount] = useState(0);
   const [threadMessage, setThreadMessage] = useState<ChannelMessageWithUser | null>(null);
   const [creatingTaskForMessageId, setCreatingTaskForMessageId] = useState<string | null>(null);
@@ -97,6 +104,13 @@ export function RoomView({
   const lastReadAtRef = useRef<string | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const loadMessagesInFlightRef = useRef(false);
+  const messagesRef = useRef<ChannelMessageWithUser[]>([]);
+  const jumpToMessageRef = useRef(jumpToMessage);
+  jumpToMessageRef.current = jumpToMessage;
+  const processedJumpTokenRef = useRef<number | null>(null);
+  /** Must survive jump effect cleanup when `jumpToMessage` is cleared (otherwise the fade timer is never fired). */
+  const jumpHighlightClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastChannelIdForJumpHighlightRef = useRef<string | null>(null);
   const [isAtBottom, setIsAtBottom] = useState(true);
   const [newMessageCount, setNewMessageCount] = useState(0);
   const { addTask, editTask } = useTasks(userId);
@@ -124,6 +138,14 @@ export function RoomView({
     map.set(key, value);
     return value;
   }, []);
+
+  messagesRef.current = messages;
+
+  useEffect(() => {
+    if (!jumpToMessage) {
+      processedJumpTokenRef.current = null;
+    }
+  }, [jumpToMessage]);
 
   const sortMessages = useCallback(
     (list: ChannelMessageWithUser[]) =>
@@ -292,7 +314,84 @@ export function RoomView({
     [],
   );
 
-  const loadMessages = useCallback(async (options?: { silent?: boolean }) => {
+  const mergeServerSnapshot = useCallback(
+    (
+      snapshotMessages: ChannelMessageWithUser[],
+      prev: ChannelMessageWithUser[],
+    ): ChannelMessageWithUser[] => {
+      if (!channel) return prev;
+      const channelId = channel.id;
+
+      const prevById = new Map<string, ChannelMessageWithUser>();
+      const prevByClientId = new Map<string, ChannelMessageWithUser>();
+      prev.forEach((m) => {
+        if (m.id) prevById.set(m.id, m);
+        if (m.client_id) prevByClientId.set(m.client_id, m);
+      });
+
+      const merged: ChannelMessageWithUser[] = [];
+
+      for (const msg of snapshotMessages) {
+        const snapshot = msg as any;
+        const key: string = snapshot.client_id || snapshot.id;
+        const existing =
+          (snapshot.client_id && prevByClientId.get(snapshot.client_id)) ||
+          (snapshot.id && prevById.get(snapshot.id)) ||
+          null;
+
+        const localOrder =
+          (existing as any)?.local_order ?? getOrAssignLocalOrder(key);
+
+        merged.push({
+          ...(existing ?? msg),
+          ...msg,
+          local_order: localOrder,
+        } as ChannelMessageWithUser);
+      }
+
+      const preservedOptimistic = prev.filter((m) => {
+        if ((m as any).__fromCache) return false;
+        if (m.channel_id !== channel.id) return false;
+        const byId = m.id && snapshotMessages.some((s) => s.id === m.id);
+        const byClientId =
+          m.client_id &&
+          snapshotMessages.some(
+            (s: any) =>
+              s.client_id === m.client_id || s.id === `opt-${m.client_id}`,
+          );
+        return !byId && !byClientId;
+      });
+
+      const mergedWithOptimistic = sortMessages([...merged, ...preservedOptimistic]);
+
+      const cacheKey = getMessagesCacheKey({
+        projectId,
+        channelId,
+      });
+      setCachedMessages(cacheKey, mergedWithOptimistic);
+
+      try {
+        // eslint-disable-next-line no-console
+        console.log("[chat-debug] mergeSnapshot", {
+          prevCount: prev.length,
+          snapshotCount: snapshotMessages.length,
+          preservedOptimisticCount: preservedOptimistic.length,
+          mergedCount: mergedWithOptimistic.length,
+        });
+        debugLogMessagesOrder("loadMessages:merged", mergedWithOptimistic);
+      } catch {
+        /* ignore */
+      }
+
+      return mergedWithOptimistic;
+    },
+    [channel, projectId, getOrAssignLocalOrder, sortMessages, debugLogMessagesOrder],
+  );
+
+  const loadMessages = useCallback(async (options?: {
+    silent?: boolean;
+    skipScrollToBottom?: boolean;
+  }) => {
     if (!channel) return;
     if (loadMessagesInFlightRef.current) return;
     loadMessagesInFlightRef.current = true;
@@ -349,80 +448,7 @@ export function RoomView({
         },
       );
 
-      setMessages((prev) => {
-        // Merge snapshot into the existing list without dropping optimistic/newer messages.
-        const prevById = new Map<string, ChannelMessageWithUser>();
-        const prevByClientId = new Map<string, ChannelMessageWithUser>();
-        prev.forEach((m) => {
-          if (m.id) prevById.set(m.id, m);
-          if (m.client_id) prevByClientId.set(m.client_id, m);
-        });
-
-        const merged: ChannelMessageWithUser[] = [];
-
-        // 1) Apply snapshot messages, preserving existing local_order when present.
-        for (const msg of snapshotMessages) {
-          const snapshot = msg as any;
-          const key: string = snapshot.client_id || snapshot.id;
-          const existing =
-            (snapshot.client_id && prevByClientId.get(snapshot.client_id)) ||
-            (snapshot.id && prevById.get(snapshot.id)) ||
-            null;
-
-          const localOrder =
-            (existing as any)?.local_order ?? getOrAssignLocalOrder(key);
-
-          merged.push({
-            ...(existing ?? msg),
-            ...msg,
-            local_order: localOrder,
-          } as ChannelMessageWithUser);
-        }
-
-        // 2) Preserve optimistic / newer messages that are not yet in the snapshot,
-        //    BUT only if they belong to this channel. This prevents messages from
-        //    a previously viewed channel from leaking into the current one when
-        //    that channel has no persisted messages yet.
-        const preservedOptimistic = prev.filter((m) => {
-          if ((m as any).__fromCache) return false;
-          if (m.channel_id !== channel.id) return false;
-          const byId = m.id && snapshotMessages.some((s) => s.id === m.id);
-          const byClientId =
-            m.client_id &&
-            snapshotMessages.some(
-              (s: any) =>
-                s.client_id === m.client_id || s.id === `opt-${m.client_id}`,
-            );
-          return !byId && !byClientId;
-        });
-
-        const mergedWithOptimistic = sortMessages([
-          ...merged,
-          ...preservedOptimistic,
-        ]);
-
-        const cacheKey = getMessagesCacheKey({
-          projectId,
-          channelId,
-        });
-        setCachedMessages(cacheKey, mergedWithOptimistic);
-
-        // Diagnostics: how many messages came from snapshot vs preserved.
-        try {
-          // eslint-disable-next-line no-console
-          console.log("[chat-debug] mergeSnapshot", {
-            prevCount: prev.length,
-            snapshotCount: snapshotMessages.length,
-            preservedOptimisticCount: preservedOptimistic.length,
-            mergedCount: mergedWithOptimistic.length,
-          });
-          debugLogMessagesOrder("loadMessages:merged", mergedWithOptimistic);
-        } catch {
-          // ignore logging errors
-        }
-
-        return mergedWithOptimistic;
-      });
+      setMessages((prev) => mergeServerSnapshot(snapshotMessages, prev));
 
       // Mark as read - these may fail if tables don't exist yet, that's OK
       try {
@@ -447,8 +473,8 @@ export function RoomView({
       }
 
       // Only auto-scroll on the very first visible load; silent/background merges
-      // should not move the user's scroll position.
-      if (!silent) {
+      // should not move the user's scroll position. Skip when jumping to a search/inbox message.
+      if (!silent && !options?.skipScrollToBottom) {
         setTimeout(() => {
           messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
         }, 100);
@@ -464,6 +490,7 @@ export function RoomView({
       });
     } finally {
       loadMessagesInFlightRef.current = false;
+      setChannelFetchNonce((n) => n + 1);
       if (!silent) {
         setInitialLoading(false);
         hasLoadedOnceRef.current.set(channelId, true);
@@ -481,7 +508,133 @@ export function RoomView({
         }
       }
     }
-  }, [channel?.id, projectId, supabase, teamMembers, userId, toast, sortMessages, getOrAssignLocalOrder, debugLogMessagesOrder]);
+  }, [channel?.id, projectId, supabase, teamMembers, userId, toast, mergeServerSnapshot]);
+
+  const mergeMessagesAroundAnchor = useCallback(
+    async (anchorMessageId: string): Promise<boolean> => {
+      if (!channel) return false;
+      const channelId = channel.id;
+      const res = await apiFetch(
+        `/api/projects/${projectId}/chat/channels/${channelId}/messages?limit=100&anchor_message_id=${encodeURIComponent(anchorMessageId)}`
+      );
+      if (!res.ok) return false;
+      const body = await res.json().catch(() => null);
+      const rawMessages =
+        (body && (body.messages || body.data || body.results || body.items)) || [];
+      const scoped = (rawMessages as any[]).filter(
+        (msg) => msg && msg.channel_id === channelId
+      );
+      if (scoped.length === 0) return false;
+      const snapshotMessages: ChannelMessageWithUser[] = scoped.map((msg) => {
+        const member = teamMembers.find((tm) => tm.user_id === msg.user_id);
+        return {
+          ...msg,
+          user_name:
+            member?.full_name ||
+            member?.email?.split("@")[0] ||
+            "Unknown User",
+          user_email: member?.email,
+          user_role: member?.role ?? undefined,
+          user_avatar_url: member?.avatar_url || undefined,
+        };
+      });
+      setMessages((prev) => mergeServerSnapshot(snapshotMessages, prev));
+      return true;
+    },
+    [channel, projectId, teamMembers, mergeServerSnapshot],
+  );
+
+  useEffect(() => {
+    if (!channel || !jumpToMessage) return;
+    const { messageId, token } = jumpToMessage;
+
+    if (processedJumpTokenRef.current === token) return;
+
+    if (jumpHighlightClearTimerRef.current) {
+      clearTimeout(jumpHighlightClearTimerRef.current);
+      jumpHighlightClearTimerRef.current = null;
+    }
+
+    // Show highlight as soon as the user clicks a result (row picks it up when in DOM).
+    setHighlightMessageId(messageId);
+
+    let cancelled = false;
+
+    const scheduleHighlightFadeOut = (holdMs: number) => {
+      if (jumpHighlightClearTimerRef.current) {
+        clearTimeout(jumpHighlightClearTimerRef.current);
+        jumpHighlightClearTimerRef.current = null;
+      }
+      // After hold, remove classes so CSS transition on the row fades background/ring smoothly.
+      jumpHighlightClearTimerRef.current = setTimeout(() => {
+        jumpHighlightClearTimerRef.current = null;
+        setHighlightMessageId(null);
+      }, holdMs);
+    };
+
+    // Failsafe if async jump never finishes; reset to a shorter hold once scroll completes.
+    scheduleHighlightFadeOut(4500);
+
+    const run = async () => {
+      while (loadMessagesInFlightRef.current && !cancelled) {
+        await new Promise((r) => setTimeout(r, 24));
+      }
+      if (cancelled) return;
+
+      const hasMessage = messagesRef.current.some(
+        (m) => m.id === messageId && m.channel_id === channel.id,
+      );
+      if (!hasMessage) {
+        const ok = await mergeMessagesAroundAnchor(messageId);
+        if (cancelled) return;
+        if (!ok) {
+          if (jumpHighlightClearTimerRef.current) {
+            clearTimeout(jumpHighlightClearTimerRef.current);
+            jumpHighlightClearTimerRef.current = null;
+          }
+          setHighlightMessageId(null);
+          toast({
+            title: "Message not found",
+            description: "Could not load that message in this channel.",
+            variant: "destructive",
+          });
+          processedJumpTokenRef.current = token;
+          onJumpHandled?.();
+          return;
+        }
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+      if (cancelled) return;
+
+      const el = document.getElementById(`msg-${messageId}`);
+      if (el) {
+        el.scrollIntoView({ block: "center", behavior: "smooth" });
+      } else {
+        toast({
+          title: "Message not found",
+          description: "That message is not visible in the list.",
+          variant: "destructive",
+        });
+      }
+      setHighlightMessageId(messageId);
+      scheduleHighlightFadeOut(1400);
+      processedJumpTokenRef.current = token;
+      onJumpHandled?.();
+    };
+
+    void run();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    channel?.id,
+    channelFetchNonce,
+    jumpToMessage,
+    mergeMessagesAroundAnchor,
+    onJumpHandled,
+    toast,
+  ]);
 
   // Re-enrich messages when teamMembers updates (fixes "Unknown User" race condition)
   useEffect(() => {
@@ -511,11 +664,26 @@ export function RoomView({
 
   useEffect(() => {
     if (!channel) {
+      lastChannelIdForJumpHighlightRef.current = null;
+      if (jumpHighlightClearTimerRef.current) {
+        clearTimeout(jumpHighlightClearTimerRef.current);
+        jumpHighlightClearTimerRef.current = null;
+      }
+      setHighlightMessageId(null);
       setMessages([]);
       pendingOptimisticIdsRef.current = [];
       lastReadAtRef.current = null;
       setNewMessageCount(0);
       return;
+    }
+
+    if (lastChannelIdForJumpHighlightRef.current !== channel.id) {
+      lastChannelIdForJumpHighlightRef.current = channel.id;
+      if (jumpHighlightClearTimerRef.current) {
+        clearTimeout(jumpHighlightClearTimerRef.current);
+        jumpHighlightClearTimerRef.current = null;
+      }
+      setHighlightMessageId(null);
     }
 
     // Clear out messages immediately when switching to a different channel so
@@ -538,6 +706,7 @@ export function RoomView({
       channelId: channel.id,
     });
     const cachedMessages = getCachedMessages(cacheKey);
+    const skipScrollToBottom = !!jumpToMessageRef.current?.messageId;
     if (cachedMessages && cachedMessages.length > 0) {
       setMessages(
         cachedMessages.map((m) => ({
@@ -546,11 +715,11 @@ export function RoomView({
         })) as ChannelMessageWithUser[],
       );
       hasLoadedOnceRef.current.set(channel.id, true);
-      loadMessages({ silent: true });
+      loadMessages({ silent: true, skipScrollToBottom });
       return;
     }
 
-    loadMessages();
+    loadMessages({ skipScrollToBottom });
   }, [channel?.id, projectId, userId, loadMessages]);
 
   // Re-enrich messages when teamMembers updates (names/avatars can arrive late or change).
@@ -1372,7 +1541,7 @@ export function RoomView({
       <div className="flex-1 flex items-center justify-center bg-white">
         <div className="text-center text-muted-foreground max-w-md px-6">
           <div className="h-24 w-24 bg-muted/30 rounded-full flex items-center justify-center mx-auto mb-6 ring-1 ring-border/50">
-            <MessageCircle className="h-10 w-10 opacity-50" />
+            <MessageSquare className="h-10 w-10 opacity-50" />
           </div>
           <h3 className="text-2xl font-semibold mb-3 tracking-tight text-foreground">Welcome to Chat</h3>
           <p className="text-[#7c8595] leading-relaxed">
@@ -1425,6 +1594,7 @@ export function RoomView({
               channelCan={channelCan}
               channelName={channel.name ?? undefined}
               lastReadAt={lastReadAtRef.current}
+              highlightMessageId={highlightMessageId}
             />
           </div>
           {newMessageCount > 0 && !isAtBottom && (

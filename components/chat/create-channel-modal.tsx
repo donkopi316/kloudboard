@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 import { apiFetch } from "@/lib/api-client";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -9,6 +9,14 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Hash, Check } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import type { ChannelCategory } from "@/lib/types/chat.types";
 
 interface TeamMember {
   id: string;
@@ -41,7 +49,28 @@ export function CreateChannelModal({
   const [description, setDescription] = useState("");
   const [selectedMemberIds, setSelectedMemberIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
+  const [sidebarCategories, setSidebarCategories] = useState<ChannelCategory[]>([]);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>("");
   const { toast } = useToast();
+
+  useEffect(() => {
+    if (!open) return;
+    (async () => {
+      try {
+        const res = await apiFetch(
+          `/api/projects/${projectId}/chat/categories`
+        );
+        if (!res.ok) return;
+        const j = (await res.json()) as { categories?: ChannelCategory[] };
+        const list = j.categories || [];
+        setSidebarCategories(
+          [...list].sort((a, b) => a.position - b.position)
+        );
+      } catch {
+        setSidebarCategories([]);
+      }
+    })();
+  }, [open, projectId]);
 
   const toggleMember = (userId: string) => {
     setSelectedMemberIds((prev) => {
@@ -59,6 +88,7 @@ export function CreateChannelModal({
     setName("");
     setDescription("");
     setSelectedMemberIds(new Set());
+    setSelectedCategoryId("");
     onOpenChange(false);
   };
 
@@ -83,6 +113,9 @@ export function CreateChannelModal({
           name: name.trim(),
           description: description.trim() || undefined,
           member_ids: [...selectedMemberIds],
+          ...(selectedCategoryId
+            ? { category_id: selectedCategoryId }
+            : {}),
         }),
       });
 
@@ -96,6 +129,7 @@ export function CreateChannelModal({
       setName("");
       setDescription("");
       setSelectedMemberIds(new Set());
+      setSelectedCategoryId("");
       onOpenChange(false);
       onSuccess();
     } catch (error: any) {
@@ -153,6 +187,33 @@ export function CreateChannelModal({
                 className="h-9 text-sm"
               />
             </div>
+
+            {sidebarCategories.length > 0 && (
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-gray-500">
+                  Category <span className="text-gray-400 font-normal">(optional)</span>
+                </label>
+                <Select
+                  value={selectedCategoryId || "__none__"}
+                  onValueChange={(v) =>
+                    setSelectedCategoryId(v === "__none__" ? "" : v)
+                  }
+                  disabled={loading}
+                >
+                  <SelectTrigger className="h-9 text-sm">
+                    <SelectValue placeholder="No category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">No category</SelectItem>
+                    {sidebarCategories.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </div>
 
           {/* Members section */}

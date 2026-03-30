@@ -18,12 +18,8 @@ import {
   PageNavbar,
   PageContentFullHeight,
 } from "@/components/page-layout";
-import {
-  DriveFile,
-  ViewMode,
-  SortBy,
-  SortOrder,
-} from "@/lib/types/drive.types";
+import { DriveFile, SortBy, SortOrder } from "@/lib/types/drive.types";
+import { usePersistedDriveViewMode } from "@/hooks/use-drive-view-mode";
 import { useStorageQuota } from "@/hooks/use-storage-quota";
 import { useDriveRecentFiles } from "@/hooks/use-drive-recent-files";
 import { formatBytes, getStorageWarningLevel } from "@/lib/storage";
@@ -39,7 +35,7 @@ import { DriveUploadShell } from "@/components/drive/drive-upload-shell";
 import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 
 export default function DrivePage() {
-  const [viewMode, setViewMode] = useState<ViewMode>("grid");
+  const [viewMode, setViewMode] = usePersistedDriveViewMode();
   const [sortBy, setSortBy] = useState<SortBy>("name");
   const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
   const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());

@@ -8,7 +8,7 @@ import {
   ChevronDown,
   Lock,
   Home,
-  MessagesSquare,
+  MessageSquare,
   CalendarDays,
   FolderOpen,
   LineChart,
@@ -219,7 +219,7 @@ const PAGES: PageConfig[] = [
   {
     id: "chat",
     label: "Chat",
-    icon: MessagesSquare,
+    icon: MessageSquare,
     accessKey: "page_chat",
     permissions: [
       { key: "chat_create_channels", label: "Create channels", description: "Create new chat channels for the team", section: "viewing" },

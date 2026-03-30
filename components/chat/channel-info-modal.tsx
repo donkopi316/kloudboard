@@ -1,7 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { ChatChannelWithMembers } from "@/lib/types/chat.types";
+import {
+  ChannelCategory,
+  ChatChannelWithMembers,
+} from "@/lib/types/chat.types";
 import { createClient } from "@/lib/supabase/client";
 import { apiFetch } from "@/lib/api-client";
 import {
@@ -121,6 +124,8 @@ export function ChannelInfoModal({
     channel.members?.map((m: any) => m.user_id) || []
   );
   const [profileAvatars, setProfileAvatars] = useState<Record<string, string>>({});
+  const [sidebarCategories, setSidebarCategories] = useState<ChannelCategory[]>([]);
+  const [categoryMoveSaving, setCategoryMoveSaving] = useState(false);
   const supabase = createClient();
   const { toast } = useToast();
 
@@ -163,6 +168,25 @@ export function ChannelInfoModal({
   useEffect(() => {
     setLocalMemberIds(channel.members?.map((m: any) => m.user_id) || []);
   }, [channel.members]);
+
+  useEffect(() => {
+    if (!open || isDM || !isOwner) return;
+    (async () => {
+      try {
+        const res = await apiFetch(
+          `/api/projects/${projectId}/chat/categories`
+        );
+        if (res.ok) {
+          const j = (await res.json()) as { categories?: ChannelCategory[] };
+          setSidebarCategories(
+            [...(j.categories || [])].sort((a, b) => a.position - b.position)
+          );
+        }
+      } catch {
+        setSidebarCategories([]);
+      }
+    })();
+  }, [open, isDM, isOwner, projectId]);
 
   // Fetch avatar URLs from profiles table for members missing avatars
   useEffect(() => {
@@ -258,6 +282,42 @@ export function ChannelInfoModal({
       toast({ title: "Error", description: "Failed to rename channel", variant: "destructive" });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSidebarCategoryChange = async (value: string) => {
+    const category_id = value === "__uncat" ? null : value;
+    if (
+      (category_id === null && !channel.category_id) ||
+      category_id === channel.category_id
+    ) {
+      return;
+    }
+    setCategoryMoveSaving(true);
+    try {
+      const res = await apiFetch(
+        `/api/projects/${projectId}/chat/channels/${channel.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ category_id }),
+        }
+      );
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to update category");
+      }
+      toast({ title: "Category updated" });
+      onChannelUpdated?.();
+    } catch (e) {
+      toast({
+        title: "Error",
+        description:
+          e instanceof Error ? e.message : "Failed to update category",
+        variant: "destructive",
+      });
+    } finally {
+      setCategoryMoveSaving(false);
     }
   };
 
@@ -686,6 +746,31 @@ export function ChannelInfoModal({
                       </p>
                     )}
                   </div>
+
+                  {!isDM && isOwner && (
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">
+                        Sidebar category
+                      </p>
+                      <Select
+                        value={channel.category_id ?? "__uncat"}
+                        onValueChange={handleSidebarCategoryChange}
+                        disabled={categoryMoveSaving}
+                      >
+                        <SelectTrigger className="h-9 text-[13px] border-[#E4E7EB]">
+                          <SelectValue placeholder="No category" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__uncat">No category</SelectItem>
+                          {sidebarCategories.map((c) => (
+                            <SelectItem key={c.id} value={c.id}>
+                              {c.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
 
                   {/* Info rows */}
                   <div className="rounded-lg border border-[#E4E7EB] divide-y divide-[#E4E7EB] overflow-hidden">

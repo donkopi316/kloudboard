@@ -1,4 +1,5 @@
 import type {
+  ChannelCategory,
   ChatChannelWithMembers,
   ChannelMessageWithUser,
 } from "@/lib/types/chat.types";
@@ -12,6 +13,7 @@ export type ChannelsCacheKeyParams = {
 
 export type ChannelsCacheData = {
   channels: ChatChannelWithMembers[];
+  categories: ChannelCategory[];
   unreadInboxCount: number;
 };
 

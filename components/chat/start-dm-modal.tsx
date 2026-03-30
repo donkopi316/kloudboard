@@ -6,7 +6,7 @@ import { apiFetch } from "@/lib/api-client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, MessageCircle } from "lucide-react";
+import { Loader2, MessageSquare } from "lucide-react";
 
 interface TeamMember {
   id: string;
@@ -94,7 +94,7 @@ export function StartDMModal({
                 disabled={loading}
                 className="w-full flex items-center gap-3 p-3 rounded-lg border hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <MessageCircle className="h-5 w-5 text-gray-400" />
+                <MessageSquare className="h-5 w-5 text-gray-400" />
                 <span className="text-sm font-medium">
                   {(member as any).full_name || member.email || `User ${member.user_id.substring(0, 8)}`}
                 </span>

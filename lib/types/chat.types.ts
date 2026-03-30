@@ -2,6 +2,15 @@ import type { ChannelMemberPermissionRow } from "@/lib/permissions/chat-channel-
 
 export type ChannelType = 'general' | 'channel' | 'dm';
 
+export interface ChannelCategory {
+  id: string;
+  project_id: string;
+  name: string;
+  position: number;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface ChatChannel {
   id: string;
   project_id: string;
@@ -12,6 +21,8 @@ export interface ChatChannel {
   created_at: string;
   updated_at: string;
   default_permissions?: Record<string, boolean> | null;
+  category_id?: string | null;
+  sidebar_position?: number | null;
 }
 
 export interface ChannelMember {

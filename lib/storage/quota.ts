@@ -1,12 +1,12 @@
-/** Pro plan: each seat adds this much to the shared pool */
-export const STORAGE_PER_SEAT = 50 * 1024 * 1024 * 1024; // 50 GB
+/** Per owner/member seat — must match `kloudboard-backend/src/storage/storage.service.ts` */
+export const STORAGE_PER_SEAT = 10 * 1024 * 1024 * 1024; // 10 GB
 
-/** Free plan: flat pool (not per-seat) */
+/** Default pool when treating workspace as a single bucket (fallbacks / copy) */
 export const STORAGE_FREE_BASE = 10 * 1024 * 1024 * 1024; // 10 GB
 
 export const STORAGE_PER_ROLE = {
-  owner: 50 * 1024 * 1024 * 1024,
-  member: 50 * 1024 * 1024 * 1024,
+  owner: STORAGE_PER_SEAT,
+  member: STORAGE_PER_SEAT,
   guest: 0,
 } as const;
 

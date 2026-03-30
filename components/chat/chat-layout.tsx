@@ -2,8 +2,16 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { ChatChannelWithMembers, ChannelMessageWithUser } from "@/lib/types/chat.types";
-import { RoomSidebar } from "./room-sidebar";
+import {
+  ChannelCategory,
+  ChatChannelWithMembers,
+  ChannelMessageWithUser,
+} from "@/lib/types/chat.types";
+import { sortChatChannelsForSidebar } from "@/lib/chat/sort-channels-sidebar";
+import {
+  RoomSidebar,
+  type ChannelSidebarReorderItem,
+} from "./room-sidebar";
 import { RoomView } from "./room-view";
 import { CreateChannelModal } from "./create-channel-modal";
 import { StartDMModal } from "./start-dm-modal";
@@ -54,6 +62,7 @@ export function ChatLayout({
   dmAllowedMemberIds = [],
 }: ChatLayoutProps) {
   const [channels, setChannels] = useState<ChatChannelWithMembers[]>([]);
+  const [channelCategories, setChannelCategories] = useState<ChannelCategory[]>([]);
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem(`chatChannel_${projectId}`) || null;
@@ -65,6 +74,11 @@ export function ChatLayout({
   const [startDMOpen, setStartDMOpen] = useState(false);
   const [isInboxOpen, setIsInboxOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [jumpToMessage, setJumpToMessage] = useState<{
+    messageId: string;
+    token: number;
+  } | null>(null);
+  const jumpTokenRef = useRef(0);
 
   const { isOnline, getUserPresence } = usePresenceContext();
   const { setActiveChatChannelId } = useActiveChatChannel();
@@ -95,13 +109,19 @@ export function ChatLayout({
     }
     loadChannelsInFlightRef.current = true;
     try {
-      // Run channels and inbox queries in parallel for faster loading
-      const [channelsResult, inboxResult] = await Promise.all([
+      const [channelsResult, categoriesResult, inboxResult] = await Promise.all([
         supabase
           .from("chat_channels")
           .select("*")
           .eq("project_id", projectId)
           .order("created_at", { ascending: true }),
+        Promise.resolve(
+          supabase
+            .from("channel_categories")
+            .select("*")
+            .eq("project_id", projectId)
+            .order("position", { ascending: true })
+        ).catch(() => ({ data: [] as ChannelCategory[], error: null })),
         Promise.resolve(
           supabase
             .from("chat_inbox")
@@ -177,16 +197,28 @@ export function ChatLayout({
         unread_count: unreadByChannel.get(channel.id) || 0,
       }));
 
+      const categories: ChannelCategory[] =
+        !categoriesResult.error && Array.isArray(categoriesResult.data)
+          ? (categoriesResult.data as ChannelCategory[])
+          : [];
+
+      const sortedChannels = sortChatChannelsForSidebar(
+        channelsWithUnread,
+        categories,
+      );
+
       const cacheKey = getChannelsCacheKey({ projectId, userId });
       setCachedChannels(cacheKey, {
-        channels: channelsWithUnread,
+        channels: sortedChannels,
+        categories,
         unreadInboxCount: totalUnread,
       });
 
-      setChannels(channelsWithUnread);
+      setChannelCategories(categories);
+      setChannels(sortedChannels);
 
-      if (!selectedChannelIdRef.current && channelsWithUnread.length > 0) {
-        setSelectedChannelId(channelsWithUnread[0].id);
+      if (!selectedChannelIdRef.current && sortedChannels.length > 0) {
+        setSelectedChannelId(sortedChannels[0].id);
       }
     } catch (error) {
       console.error("Error loading channels:", error);
@@ -219,11 +251,54 @@ export function ChatLayout({
     }
   }, [projectId, userId, supabase, toast]);
 
+  const applySidebarReorderOptimistic = useCallback(
+    (items: ChannelSidebarReorderItem[]) => {
+      if (items.length === 0) return;
+      const byId = new Map(items.map((i) => [i.channel_id, i]));
+      setChannels((prev) => {
+        const updated = prev.map((ch) => {
+          const u = byId.get(ch.id);
+          if (!u) return ch;
+          return {
+            ...ch,
+            category_id: u.category_id,
+            sidebar_position: u.sidebar_position,
+          };
+        });
+        return sortChatChannelsForSidebar(updated, channelCategories);
+      });
+      const cacheKey = getChannelsCacheKey({ projectId, userId });
+      const cached = getCachedChannels(cacheKey);
+      if (cached) {
+        const nextChannels = sortChatChannelsForSidebar(
+          cached.channels.map((ch) => {
+            const u = byId.get(ch.id);
+            if (!u) return ch;
+            return {
+              ...ch,
+              category_id: u.category_id,
+              sidebar_position: u.sidebar_position,
+            };
+          }),
+          channelCategories.length > 0 ? channelCategories : cached.categories
+        );
+        setCachedChannels(cacheKey, {
+          channels: nextChannels,
+          categories:
+            channelCategories.length > 0 ? channelCategories : cached.categories,
+          unreadInboxCount: cached.unreadInboxCount,
+        });
+      }
+    },
+    [channelCategories, projectId, userId]
+  );
+
   useEffect(() => {
     const cacheKey = getChannelsCacheKey({ projectId, userId });
     const cached = getCachedChannels(cacheKey);
     if (cached) {
       setChannels(cached.channels);
+      setChannelCategories(cached.categories ?? []);
       setUnreadInboxCount(cached.unreadInboxCount);
       setLoading(false);
     }
@@ -272,6 +347,16 @@ export function ChatLayout({
         },
         debouncedLoadChannels
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "channel_categories",
+          filter: `project_id=eq.${projectId}`,
+        },
+        debouncedLoadChannels
+      )
       .subscribe();
 
     return () => {
@@ -281,10 +366,16 @@ export function ChatLayout({
     };
   }, [projectId, userId, loadChannels, supabase]);
 
-  const handleChannelSelect = (channelId: string) => {
+  const handleChannelSelect = (channelId: string, messageId?: string) => {
     setSelectedChannelId(channelId);
     setActiveChatChannelId(channelId);
     setIsInboxOpen(false);
+    if (messageId) {
+      jumpTokenRef.current += 1;
+      setJumpToMessage({ messageId, token: jumpTokenRef.current });
+    } else {
+      setJumpToMessage(null);
+    }
   };
 
   const handleOpenInbox = () => {
@@ -297,6 +388,8 @@ export function ChatLayout({
     setSelectedChannelId(channelId);
     setActiveChatChannelId(channelId);
     setIsInboxOpen(false);
+    jumpTokenRef.current += 1;
+    setJumpToMessage({ messageId, token: jumpTokenRef.current });
   };
 
   const handleChannelCreated = () => {
@@ -305,8 +398,12 @@ export function ChatLayout({
 
   const selectedChannel = channels.find(c => c.id === selectedChannelId) || null;
 
-  const handleMobileChannelSelect = (channelId: string) => {
-    handleChannelSelect(channelId);
+  const handleJumpHandled = useCallback(() => {
+    setJumpToMessage(null);
+  }, []);
+
+  const handleMobileChannelSelect = (channelId: string, messageId?: string) => {
+    handleChannelSelect(channelId, messageId);
     setMobileMenuOpen(false);
   };
 
@@ -373,26 +470,30 @@ export function ChatLayout({
             <VisuallyHidden>
               <SheetTitle>Chat Navigation</SheetTitle>
             </VisuallyHidden>
-            <RoomSidebar
-              projectId={projectId}
-              channels={channels}
-              selectedChannelId={selectedChannelId}
-              onChannelSelect={handleMobileChannelSelect}
-              onCreateChannel={() => { setCreateChannelOpen(true); setMobileMenuOpen(false); }}
-              onStartDM={() => { setStartDMOpen(true); setMobileMenuOpen(false); }}
-              onCreateDM={handleCreateDM}
-              onOpenInbox={handleMobileInboxOpen}
-              userId={userId}
-              teamMembers={teamMembers}
-              loading={loading}
-              unreadInboxCount={unreadInboxCount}
-              isInboxOpen={isInboxOpen}
-              isOnline={isOnline}
-              getUserPresence={getUserPresence}
-              can={can}
-              dmAccessMode={dmAccessMode}
-              dmAllowedMemberIds={dmAllowedMemberIds}
-            />
+        <RoomSidebar
+          projectId={projectId}
+          channels={channels}
+          channelCategories={channelCategories}
+          isOwner={isOwner}
+          onChannelsRefresh={loadChannels}
+          onSidebarReorderOptimistic={applySidebarReorderOptimistic}
+          selectedChannelId={selectedChannelId}
+          onChannelSelect={handleMobileChannelSelect}
+          onCreateChannel={() => { setCreateChannelOpen(true); setMobileMenuOpen(false); }}
+          onStartDM={() => { setStartDMOpen(true); setMobileMenuOpen(false); }}
+          onCreateDM={handleCreateDM}
+          onOpenInbox={handleMobileInboxOpen}
+          userId={userId}
+          teamMembers={teamMembers}
+          loading={loading}
+          unreadInboxCount={unreadInboxCount}
+          isInboxOpen={isInboxOpen}
+          isOnline={isOnline}
+          getUserPresence={getUserPresence}
+          can={can}
+          dmAccessMode={dmAccessMode}
+          dmAllowedMemberIds={dmAllowedMemberIds}
+        />
           </SheetContent>
         </Sheet>
       </div>
@@ -401,6 +502,10 @@ export function ChatLayout({
         <RoomSidebar
           projectId={projectId}
           channels={channels}
+          channelCategories={channelCategories}
+          isOwner={isOwner}
+          onChannelsRefresh={loadChannels}
+          onSidebarReorderOptimistic={applySidebarReorderOptimistic}
           selectedChannelId={selectedChannelId}
           onChannelSelect={handleChannelSelect}
           onCreateChannel={() => setCreateChannelOpen(true)}
@@ -446,6 +551,8 @@ export function ChatLayout({
           onChannelUpdated={loadChannels}
           can={can}
           channelPermissions={channelPermissions}
+          jumpToMessage={jumpToMessage}
+          onJumpHandled={handleJumpHandled}
         />
       )}
 

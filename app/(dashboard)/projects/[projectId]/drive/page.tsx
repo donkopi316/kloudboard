@@ -40,12 +40,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useStorageQuota } from "@/hooks/use-storage-quota";
 import { useDriveRecent } from "@/hooks/use-drive-recent";
 import { formatBytes } from "@/lib/storage";
-import {
-  DriveFile,
-  ViewMode,
-  SortBy,
-  SortOrder,
-} from "@/lib/types/drive.types";
+import { DriveFile, SortBy, SortOrder } from "@/lib/types/drive.types";
+import { usePersistedDriveViewMode } from "@/hooks/use-drive-view-mode";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api-client";
@@ -85,7 +81,7 @@ export default function ProjectDrivePage() {
   const canManageFolders = can("drive_manage_folders");
   const canDownloadFiles = can("drive_download_files");
 
-  const [viewMode, setViewMode] = useState<ViewMode>("grid");
+  const [viewMode, setViewMode] = usePersistedDriveViewMode();
   const [sortBy, setSortBy] = useState<SortBy>("name");
   const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
   const [activeSection, setActiveSection] = useState<DriveSection>('my-drive');

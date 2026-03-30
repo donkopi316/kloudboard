@@ -66,7 +66,7 @@ const nextConfig: NextConfig = {
       },
       {
         protocol: "https",
-        hostname: "f003.backblazeb2.com",
+        hostname: "*.backblazeb2.com",
         port: "",
         pathname: "/file/**",
       },

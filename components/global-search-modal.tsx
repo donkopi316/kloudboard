@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import {
   Search,
   LayoutGrid,
-  Inbox,
+  MessageSquare,
   CalendarDays,
   LineChart,
   Wallet,
@@ -81,7 +81,7 @@ const pageDefinitions: Array<{
   permissionKey?: PermissionKey;
 }> = [
     { id: "dashboard", title: "Dashboard", icon: LayoutGrid, path: "/dashboard", permissionKey: "page_dashboard" },
-    { id: "chats", title: "Chats", icon: Inbox, path: "/chat", permissionKey: "page_chat" },
+    { id: "chats", title: "Chats", icon: MessageSquare, path: "/chat", permissionKey: "page_chat" },
     { id: "board", title: "Board", icon: BoardIcon, path: "/board", permissionKey: "page_board" },
     { id: "calendar", title: "Calendar", icon: CalendarDays, path: "/calendar", permissionKey: "page_calendar" },
     { id: "drive", title: "Drive", icon: KloudIcon, path: "/drive", permissionKey: "page_drive" },

@@ -18,11 +18,11 @@ import {
 } from "@/components/page-layout";
 import {
   DriveFile,
-  ViewMode,
   SortBy,
   SortOrder,
   type DriveFolderPermissionLevel,
 } from "@/lib/types/drive.types";
+import { usePersistedDriveViewMode } from "@/hooks/use-drive-view-mode";
 import {
   levelAllowsDelete,
   levelAllowsEdit,
@@ -42,7 +42,7 @@ import { useToast } from "@/hooks/use-toast";
 
 
 function DrivePageContent() {
-  const [viewMode, setViewMode] = useState<ViewMode>("grid");
+  const [viewMode, setViewMode] = usePersistedDriveViewMode();
   const [sortBy, setSortBy] = useState<SortBy>("name");
   const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
   const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
