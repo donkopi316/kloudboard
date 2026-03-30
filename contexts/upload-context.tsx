@@ -250,6 +250,16 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
       }
 
       // Board card attachments: create the video_attachments row only after the Drive object exists.
+      let createdBoardAttachment:
+        | {
+            id: string;
+            name?: string;
+            file_url?: string | null;
+            file_type?: string | null;
+            is_cover?: boolean;
+          }
+        | undefined;
+
       if (pendingUpload.videoId) {
         // Call the backend directly to avoid Next.js API route collisions.
         const fromDriveResponse = await apiFetch(
@@ -271,9 +281,31 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
           const errorData = await fromDriveResponse.json().catch(() => ({}));
           throw new Error(
             errorData.error ||
-              errorData.message ||
-              "Failed to create board attachment record",
+            errorData.message ||
+            "Failed to create board attachment record",
           );
+        }
+
+        const parsed = (await fromDriveResponse.json().catch(() => null)) as Record<
+          string,
+          unknown
+        > | null;
+        if (parsed && parsed.id != null) {
+          const rowId = String(parsed.id);
+          createdBoardAttachment = {
+            id: rowId,
+            name:
+              typeof parsed.name === "string"
+                ? parsed.name
+                : pendingUpload.file.name,
+            file_url:
+              typeof parsed.file_url === "string" ? parsed.file_url : null,
+            file_type:
+              typeof parsed.file_type === "string"
+                ? parsed.file_type
+                : normalizedContentType,
+            is_cover: Boolean(parsed.is_cover),
+          };
         }
       }
 
@@ -283,18 +315,21 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
         ),
       );
 
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('fileUploadCompleted', {
-          detail: {
-            projectId: pendingUpload.projectId,
-            parentId: pendingUpload.parentId,
-            videoId: pendingUpload.videoId,
-            storagePath,
-            fileName: pendingUpload.file.name,
-            fileSize: pendingUpload.file.size,
-            lastModified: pendingUpload.file.lastModified,
-          }
-        }));
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("fileUploadCompleted", {
+            detail: {
+              projectId: pendingUpload.projectId,
+              parentId: pendingUpload.parentId,
+              videoId: pendingUpload.videoId,
+              storagePath,
+              fileName: pendingUpload.file.name,
+              fileSize: pendingUpload.file.size,
+              lastModified: pendingUpload.file.lastModified,
+              attachment: createdBoardAttachment,
+            },
+          }),
+        );
       }
     } catch (error) {
       const errorMessage =

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
 import {
@@ -17,16 +18,23 @@ import {
   Loader2,
 } from "lucide-react";
 import { VideoAttachment } from "@/lib/types/video.types";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { UploadModal } from "@/components/drive/upload-modal";
 import { getAttachmentImageUrl, setAttachmentImageUrl } from "@/lib/attachment-image-cache";
+import { inferMimeTypeFromFileName } from "@/lib/utils/file-types";
 import type { DriveFile } from "@/lib/types/drive.types";
-import dynamic from "next/dynamic";
-
-const ReviewViewer = dynamic(
-  () => import("@/components/drive/review-viewer").then((m) => ({ default: m.ReviewViewer })),
-  { ssr: false }
-);
+import { DismissableLayerBranch } from "@radix-ui/react-dismissable-layer";
+import { FocusScope } from "@radix-ui/react-focus-scope";
+import { ReviewViewer } from "@/components/drive/review-viewer";
 
 interface VideoAttachmentsTabProps {
   projectId: string;
@@ -98,6 +106,12 @@ function isTextUrl(url: string): boolean {
   return ["txt", "md", "rtf", "doc", "docx"].includes(ext);
 }
 
+function mimeTypeForReview(fileName: string, fileType: string | null | undefined): string | undefined {
+  const t = (fileType || "").trim();
+  if (t && t !== "application/octet-stream") return t;
+  return inferMimeTypeFromFileName(fileName) || t || undefined;
+}
+
 function getFileType(url: string, fileType?: string, fileName?: string): "image" | "video" | "audio" | "pdf" | "archive" | "code" | "text" | "other" {
   if (fileType === "image" || (typeof fileType === "string" && fileType.startsWith("image/")) || isImageUrl(url) || (fileName && isImageFileName(fileName))) return "image";
   if (
@@ -163,7 +177,7 @@ function AttachmentCard({
   const [imageError, setImageError] = useState(false);
   const [imageSrc, setImageSrc] = useState<string | null>(null);
   const [videoError, setVideoError] = useState(false);
-  const [videoObjectUrl, setVideoObjectUrl] = useState<string | null>(null);
+  const [videoMetadataReady, setVideoMetadataReady] = useState(false);
   const fileName = attachment.name || (attachment.file_url ? attachment.file_url.split("/").pop() : "") || "file";
   const fileType = getFileType(attachment.file_url || "", attachment.file_type, fileName);
   const isImage = fileType === "image";
@@ -212,38 +226,9 @@ function AttachmentCard({
   }, [attachment.id, projectId, videoId, tryAsImage]);
 
   useEffect(() => {
-    // If user clicks through different attachments, reset error so video can retry.
     setVideoError(false);
-    setVideoObjectUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return null;
-    });
+    setVideoMetadataReady(false);
   }, [attachment.id]);
-
-  useEffect(() => {
-    if (!isVideo || !videoSrc) return;
-    let cancelled = false;
-    let localObjectUrl: string | null = null;
-
-    (async () => {
-      try {
-        const res = await apiFetch(videoSrc, { credentials: "include" });
-        if (!res.ok) throw new Error("Failed to fetch video blob");
-        const blob = await res.blob();
-        if (cancelled) return;
-        localObjectUrl = URL.createObjectURL(blob);
-        setVideoObjectUrl(localObjectUrl);
-        setVideoError(false);
-      } catch {
-        if (!cancelled) setVideoError(true);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      if (localObjectUrl) URL.revokeObjectURL(localObjectUrl);
-    };
-  }, [isVideo, videoSrc]);
 
   const handleDeleteClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -298,18 +283,22 @@ function AttachmentCard({
             <div className="w-14 h-14 rounded-xl flex items-center justify-center bg-gray-100">
               <Loader2 className="h-7 w-7 text-gray-400 animate-spin" />
             </div>
-          ) : isVideo && videoSrc && videoObjectUrl && !videoError ? (
-            <video
-              src={videoObjectUrl}
-              className="w-full h-full object-cover"
-              muted
-              preload="metadata"
-              playsInline
-              onError={() => setVideoError(true)}
-            />
           ) : isVideo && videoSrc && !videoError ? (
-            <div className="w-14 h-14 rounded-xl flex items-center justify-center bg-gray-100">
-              <Loader2 className="h-7 w-7 text-gray-400 animate-spin" />
+            <div className="relative w-full h-full min-h-[7rem]">
+              <video
+                src={videoSrc}
+                className="w-full h-full object-cover"
+                muted
+                preload="metadata"
+                playsInline
+                onLoadedMetadata={() => setVideoMetadataReady(true)}
+                onError={() => setVideoError(true)}
+              />
+              {!videoMetadataReady && (
+                <div className="absolute inset-0 flex items-center justify-center bg-gray-50">
+                  <Loader2 className="h-7 w-7 text-gray-400 animate-spin" />
+                </div>
+              )}
             </div>
           ) : isVideo ? (
             <div className="w-14 h-14 rounded-xl flex items-center justify-center bg-gray-100">
@@ -343,39 +332,33 @@ function AttachmentCard({
         </div>
       </div>
 
-      {/* Delete confirmation dialog */}
-      {showDeleteConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
-          <div
-            className="absolute inset-0 bg-black/50"
-            onClick={() => setShowDeleteConfirm(false)}
-          />
-          <div className="relative bg-white rounded-xl shadow-xl p-5 max-w-sm mx-4">
-            <h3 className="text-[15px] font-semibold text-gray-900 mb-2">
+      {/* AlertDialog portals above parent card Dialog (z-210); inline z-50 overlay sat behind the card */}
+      <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
+        <AlertDialogContent className="max-w-sm rounded-xl border-gray-200 p-5 shadow-xl sm:max-w-sm">
+          <AlertDialogHeader className="space-y-2 text-left">
+            <AlertDialogTitle className="text-[15px] font-semibold text-gray-900">
               Delete attachment?
-            </h3>
-            <p className="text-[13px] text-gray-500 mb-4">
-              Are you sure you want to delete{' '}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-[13px] text-gray-500">
+              Are you sure you want to delete{" "}
               <span className="font-medium text-gray-700">{fileName}</span>? This action cannot be
               undone.
-            </p>
-            <div className="flex gap-2 justify-end">
-              <button
-                onClick={() => setShowDeleteConfirm(false)}
-                className="px-4 py-2 text-[13px] font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleConfirmDelete}
-                className="px-4 py-2 text-[13px] font-medium text-white bg-red-500 hover:bg-red-600 rounded-lg transition-colors"
-              >
-                Delete
-              </button>
-            </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="flex gap-2 justify-end pt-2">
+            <AlertDialogCancel className="mt-0 border-0 shadow-none text-[13px]">
+              Cancel
+            </AlertDialogCancel>
+            <Button
+              size="sm"
+              className="bg-red-600 text-white hover:bg-red-700 text-[13px]"
+              onClick={handleConfirmDelete}
+            >
+              Delete
+            </Button>
           </div>
-        </div>
-      )}
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }
@@ -451,14 +434,21 @@ export function VideoAttachmentsTab({
     }
   }, [projectId]);
 
+  // Hydrate list only when the card context changes. Do not depend on `initialAttachments`:
+  // after upload, `fileUploadCompleted` refetches here, but the parent can re-render with a new
+  // `video.attachments` array reference that is still stale — that would overwrite the fresh list.
   useEffect(() => {
-    if (!previewMode && !initialAttachments) {
-      void fetchAttachments();
-    } else if (initialAttachments) {
+    if (previewMode) return;
+    if (!projectId || !videoId) return;
+
+    if (initialAttachments != null) {
       setAttachments(initialAttachments);
       setLoading(false);
+    } else {
+      void fetchAttachments();
     }
-  }, [projectId, videoId, previewMode, initialAttachments, fetchAttachments]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional; see comment above
+  }, [projectId, videoId, previewMode, fetchAttachments]);
 
   useEffect(() => {
     if (!uploadModalOpen || previewMode) return;
@@ -472,9 +462,45 @@ export function VideoAttachmentsTab({
         projectId?: string;
         videoId?: string;
         fileName?: string;
+        attachment?: {
+          id: string;
+          name?: string;
+          file_url?: string | null;
+          file_type?: string | null;
+          is_cover?: boolean;
+        };
       }>;
       const d = custom.detail;
-      if (d?.projectId === projectId && d?.videoId === videoId) {
+      const sameProject =
+        String(d?.projectId ?? "") === String(projectId ?? "");
+      const sameVideo =
+        String(d?.videoId ?? "") === String(videoId ?? "");
+      if (sameProject && sameVideo) {
+        const att = d.attachment;
+        if (att?.id) {
+          setAttachments((prev) => {
+            if (prev.some((a) => a.id === att.id)) return prev;
+            const name =
+              att.name ||
+              (typeof d.fileName === "string" && d.fileName.trim()
+                ? d.fileName.trim()
+                : "file");
+            return [
+              ...prev,
+              {
+                id: att.id,
+                video_id: videoId,
+                uploaded_by: "",
+                name,
+                file_url: att.file_url ?? "",
+                file_type: att.file_type ?? undefined,
+                is_cover: Boolean(att.is_cover),
+                created_at: new Date().toISOString(),
+              },
+            ];
+          });
+          setLoading(false);
+        }
         void fetchAttachments({ silent: true });
         const fileName =
           typeof d.fileName === "string" && d.fileName.trim()
@@ -599,11 +625,10 @@ export function VideoAttachmentsTab({
             <button
               type="button"
               onClick={() => openAttachmentUpload()}
-              className={`w-full py-8 border-2 border-dashed rounded-xl transition-all flex flex-col items-center gap-2 group ${
-                dragOver
-                  ? "border-blue-300 bg-blue-50/60"
-                  : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
-              }`}
+              className={`w-full py-8 border-2 border-dashed rounded-xl transition-all flex flex-col items-center gap-2 group ${dragOver
+                ? "border-blue-300 bg-blue-50/60"
+                : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
+                }`}
             >
               <div className="h-10 w-10 rounded-full bg-gray-100 group-hover:bg-gray-200 flex items-center justify-center transition-colors">
                 <Upload className="h-5 w-5 text-gray-400" />
@@ -630,13 +655,16 @@ export function VideoAttachmentsTab({
                 projectId={projectId}
                 videoId={videoId}
                 onDelete={() => handleDelete(attachment.id)}
-                onReview={() => setReviewFile({
-                  id: attachment.id,
-                  name: attachment.name || "file",
-                  type: "file",
-                  mime_type: attachment.file_type,
-                  url: `/api/projects/${projectId}/videos/${videoId}/attachments/${attachment.id}/file`,
-                })}
+                onReview={() => {
+                  const name = attachment.name || "file";
+                  setReviewFile({
+                    id: attachment.id,
+                    name,
+                    type: "file",
+                    mime_type: mimeTypeForReview(name, attachment.file_type),
+                    url: `/api/projects/${projectId}/videos/${videoId}/attachments/${attachment.id}/file`,
+                  });
+                }}
                 previewMode={previewMode}
               />
             ))}
@@ -671,11 +699,10 @@ export function VideoAttachmentsTab({
                 <button
                   type="button"
                   onClick={() => openAttachmentUpload()}
-                  className={`h-full min-h-[156px] w-full border-2 border-dashed rounded-xl transition-all flex flex-col items-center justify-center gap-2 ${
-                    dragOver
-                      ? "border-blue-300 bg-blue-50/60"
-                      : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
-                  }`}
+                  className={`h-full min-h-[156px] w-full border-2 border-dashed rounded-xl transition-all flex flex-col items-center justify-center gap-2 ${dragOver
+                    ? "border-blue-300 bg-blue-50/60"
+                    : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
+                    }`}
                 >
                   <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center">
                     <Upload className="h-4 w-4 text-gray-400" />
@@ -688,15 +715,30 @@ export function VideoAttachmentsTab({
         </div>
       )}
 
-      {/* Review Viewer Overlay */}
-      {reviewFile && (
-        <ReviewViewer
-          file={reviewFile}
-          projectId={projectId}
-          onClose={() => setReviewFile(null)}
-          videoContext={{ videoId, videoTitle: videoTitle || "" }}
-        />
-      )}
+      {/* Portal: escape dialog transform so fixed = viewport. pointer-events-auto: modal Dialog sets
+          body to pointer-events:none; only DismissableLayers get auto — without this, clicks pass
+          through to the card overlay and close the card. DismissableLayerBranch: clicks on the
+          viewer are not treated as "outside" the card dialog, so they do not dismiss it.
+          FocusScope: pause the video card Dialog's trapped FocusScope as soon as this subtree
+          mounts (before ReviewViewer's inner scope), so the comment field can receive focus. */}
+      {reviewFile &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <DismissableLayerBranch className="fixed inset-0 z-220 pointer-events-auto">
+            <FocusScope asChild>
+              <div className="h-full w-full">
+                <ReviewViewer
+                  key={reviewFile.id}
+                  file={reviewFile}
+                  projectId={projectId}
+                  onClose={() => setReviewFile(null)}
+                  videoContext={{ videoId, videoTitle: videoTitle || "" }}
+                />
+              </div>
+            </FocusScope>
+          </DismissableLayerBranch>,
+          document.body,
+        )}
 
     </>
   );

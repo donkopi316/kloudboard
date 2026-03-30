@@ -1,14 +1,12 @@
-const ONE_GB = 1024 * 1024 * 1024;
+import {
+  getDriveMaxFileSizeBytesClient,
+  MAX_SINGLE_PART_OBJECT_BYTES,
+} from "@/lib/drive-upload-limits";
 
-export const MAX_FILE_SIZE_BYTES = (() => {
-  const raw =
-    process.env.NEXT_PUBLIC_DRIVE_MAX_FILE_SIZE_BYTES ||
-    process.env.DRIVE_MAX_FILE_SIZE_BYTES;
-  if (!raw) return ONE_GB;
-  const parsed = Number(raw);
-  if (!Number.isFinite(parsed) || parsed <= 0) return ONE_GB;
-  return Math.min(parsed, 5 * ONE_GB);
-})();
+/** Re-export for callers that need the single-object ceiling (S3/B2 PutObject). */
+export { MAX_SINGLE_PART_OBJECT_BYTES };
+
+export const MAX_FILE_SIZE_BYTES = getDriveMaxFileSizeBytesClient();
 
 export function isFileTooLarge(file: File, maxBytes: number = MAX_FILE_SIZE_BYTES): boolean {
   return file.size > maxBytes;

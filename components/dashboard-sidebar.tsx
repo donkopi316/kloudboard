@@ -186,8 +186,8 @@ export function DashboardSidebar({
   );
   const { data: notificationPreferences } = useNotificationPreferences(userId);
   const { data: accountProfile } = useAccountProfile();
-  /** Same source as Account Settings: `users.avatar_url` only (no OAuth metadata fallback). */
-  const sidebarAvatarUrl = accountProfile?.avatar_url ?? undefined;
+  /** Same as card comments + composer: `users.avatar_url` only (no OAuth metadata). */
+  const sidebarAvatarUrl = accountProfile?.avatar_url?.trim() || undefined;
   const sidebarProfileLabel =
     accountProfile?.full_name?.trim() ||
     userName?.trim() ||

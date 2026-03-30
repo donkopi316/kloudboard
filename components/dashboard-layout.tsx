@@ -184,9 +184,10 @@ function DashboardLayoutInner({
   currentProjectId,
 }: DashboardLayoutProps) {
   const { collapsed } = useSidebar();
-  const { isOpen: aiOpen, toggle, close } = useAiPanel();
+  const { isOpen: aiOpen, toggle, close, suppressLayoutAiPanel } = useAiPanel();
   const pathname = usePathname();
   const isOnKloudie = pathname === "/kloudie";
+  const showMainAiPanel = aiOpen && !isOnKloudie && !suppressLayoutAiPanel;
 
   // Auto-close panel when navigating to /kloudie
   useEffect(() => {
@@ -220,22 +221,24 @@ function DashboardLayoutInner({
       <main className="relative flex-1 flex flex-col min-w-0 h-full overflow-hidden rounded-2xl bg-white transition-[margin] duration-300">
         {children}
 
-        {/* Floating draggable Kloudie button — hidden on /kloudie */}
-        {!aiOpen && !isOnKloudie && <DraggableKloudie onClick={toggle} />}
+        {/* Floating draggable Kloudie — hidden when review modal owns Kloudie (suppressLayoutAiPanel) */}
+        {!aiOpen && !isOnKloudie && !suppressLayoutAiPanel && <DraggableKloudie onClick={toggle} />}
       </main>
 
-      {/* AI Panel — inline flex column, pushes main content left (hidden on /kloudie) */}
+      {/* AI Panel — hidden on /kloudie and while ReviewViewer shows Kloudie (avoids duplicate GlobalAiChatPanel) */}
       <div
         className={cn(
           "shrink-0 transition-all duration-300 ease-in-out overflow-hidden",
-          aiOpen && !isOnKloudie ? "w-[340px] ml-1" : "w-0"
+          showMainAiPanel ? "w-[340px] ml-1" : "w-0"
         )}
       >
-        <div className="w-[340px] h-full overflow-hidden bg-white rounded-2xl">
-          <Suspense fallback={null}>
-            <GlobalAiChatPanel />
-          </Suspense>
-        </div>
+        {showMainAiPanel && (
+          <div className="w-[340px] h-full overflow-hidden bg-white rounded-2xl">
+            <Suspense fallback={null}>
+              <GlobalAiChatPanel />
+            </Suspense>
+          </div>
+        )}
       </div>
 
     </div>

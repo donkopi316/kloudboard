@@ -154,7 +154,7 @@ export function UploadProgressPanel({
   if (uploads.length === 0) return null;
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 w-80 rounded-lg border bg-white shadow-xl">
+    <div className="fixed bottom-8 right-8 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-gray-200/60 bg-white shadow-xl overflow-hidden">
       <div 
         className="flex items-center justify-between px-4 py-3 cursor-pointer border-b bg-muted/30"
         onClick={() => setMinimized(!minimized)}

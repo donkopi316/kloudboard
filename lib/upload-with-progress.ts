@@ -1,6 +1,11 @@
 /**
  * PUT a File to a URL with upload progress (bytes sent).
  * The standard fetch() API does not expose upload progress; XHR does.
+ *
+ * Single-part uploads are limited by S3/B2 (~5 GiB per object). To exceed that,
+ * implement multipart upload (CreateMultipartUpload → UploadPart × N → CompleteMultipartUpload),
+ * extend the upload-url API to mint part URLs or server-side orchestration, then branch in
+ * UploadProvider when `file.size > MAX_SINGLE_PART_OBJECT_BYTES`.
  */
 export function putFileWithProgress(
   url: string,

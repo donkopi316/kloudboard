@@ -2,21 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { ensureProjectAccess } from "@/lib/api-project-permissions";
 import { B2_BUCKETS, getSignedUploadUrl } from "@/lib/b2";
-
-const ONE_GB = 1024 * 1024 * 1024;
-const DEFAULT_MAX_FILE_SIZE_BYTES = ONE_GB;
-
-function getDriveMaxFileSizeBytes(): number {
-  const raw =
-    process.env.DRIVE_MAX_FILE_SIZE_BYTES ||
-    process.env.NEXT_PUBLIC_DRIVE_MAX_FILE_SIZE_BYTES;
-  if (!raw) return DEFAULT_MAX_FILE_SIZE_BYTES;
-  const parsed = Number(raw);
-  if (!Number.isFinite(parsed) || parsed <= 0) {
-    return DEFAULT_MAX_FILE_SIZE_BYTES;
-  }
-  return Math.min(parsed, 5 * ONE_GB);
-}
+import { getDriveMaxFileSizeBytesServer } from "@/lib/drive-upload-limits";
+import { getDriveProjectStorageCapBytes } from "@/lib/drive-project-storage-cap";
 
 interface RouteContext {
   params: Promise<{
@@ -73,7 +60,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   const serviceClient = createServiceClient();
 
-  const maxFileSizeBytes = getDriveMaxFileSizeBytes();
+  const maxFileSizeBytes = getDriveMaxFileSizeBytesServer();
   if (fileSize > maxFileSizeBytes) {
     return NextResponse.json(
       {
@@ -93,9 +80,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   const usedBytes =
     (storageData || []).reduce((sum, f) => sum + (f.size || 0), 0) ?? 0;
-  const DEFAULT_LIMIT = 10 * 1024 * 1024 * 1024;
+  const storageCapBytes = getDriveProjectStorageCapBytes();
 
-  if (usedBytes + fileSize > DEFAULT_LIMIT) {
+  if (usedBytes + fileSize > storageCapBytes) {
     return NextResponse.json(
       {
         error: "Storage limit reached",

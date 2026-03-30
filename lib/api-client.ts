@@ -47,6 +47,11 @@ function isNextApiPath(path: string, init?: RequestInit): boolean {
     /^\/api\/projects\/[^/]+\/drive\/folders\/[^/]+\/permissions\/?$/.test(
       normalized,
     );
+  const isVideoAttachmentFile =
+    method === "GET" &&
+    /^\/api\/projects\/[^/]+\/videos\/[^/]+\/attachments\/[^/]+\/file\/?$/.test(
+      normalized,
+    );
   return (
     normalized.includes("/member-permissions") ||
     // Project templates (legacy Next.js routes)
@@ -55,6 +60,7 @@ function isNextApiPath(path: string, init?: RequestInit): boolean {
     isDriveFilesList ||
     isDriveFolderPermissions ||
     isProjectStages ||
+    isVideoAttachmentFile ||
     normalized === "/api/notifications/self"
   );
 }
@@ -110,7 +116,11 @@ export async function apiFetch(
   const response = await fetch(url, {
     ...init,
     headers,
-    credentials: useNextApi ? "include" : init?.credentials,
+    credentials: useNextApi
+      ? "include"
+      : init?.credentials !== undefined
+        ? init.credentials
+        : "include",
   });
 
   if (timingEnabled) {

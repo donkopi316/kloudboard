@@ -19,7 +19,15 @@ export interface KanbanVideo {
   checklist_stats: { total: number; completed: number };
   financial_summary: { income: number; expenses: number; net: number };
   order_index?: number;
-  attachments?: Array<{ id: string; file_url: string; is_cover?: boolean }>;
+  attachments?: Array<{
+    id: string;
+    file_url: string;
+    is_cover?: boolean;
+    name?: string;
+    file_type?: string;
+  }>;
+  /** Set when `attachments` is omitted; use for instant board card badge without loading full list */
+  attachment_count?: number;
   assignees?: Array<{
     id: string;
     user_id?: string;
@@ -39,6 +47,61 @@ export interface KanbanData {
 }
 
 export const KANBAN_QUERY_KEY = "kanban";
+
+/** Payload from POST …/attachments/from-drive (used to patch board cache before refetch). */
+export type KanbanAttachmentCreatedPayload = {
+  id: string;
+  name?: string;
+  file_url?: string | null;
+  file_type?: string | null;
+  is_cover?: boolean;
+};
+
+/** Merge a new attachment into every kanban query for this project (board + project-wide keys). */
+export function patchKanbanAfterAttachmentCreated(
+  queryClient: QueryClient,
+  projectId: string,
+  videoId: string,
+  attachment: KanbanAttachmentCreatedPayload,
+) {
+  queryClient.setQueriesData<KanbanData>(
+    { queryKey: [KANBAN_QUERY_KEY, projectId] },
+    (old) => {
+      if (!old) return old;
+      const apply = (list: KanbanVideo[]) =>
+        list.map((v) => {
+          if (v.id !== videoId) return v;
+          const prev = v.attachments ?? [];
+          if (prev.some((a) => a.id === attachment.id)) return v;
+          const fileUrl = attachment.file_url ?? "";
+          const nextAtt = [
+            ...prev,
+            {
+              id: attachment.id,
+              file_url: fileUrl,
+              name: attachment.name,
+              file_type: attachment.file_type ?? undefined,
+              is_cover: attachment.is_cover ?? false,
+            },
+          ];
+          const prevCount =
+            typeof v.attachment_count === "number"
+              ? v.attachment_count
+              : prev.length;
+          return {
+            ...v,
+            attachments: nextAtt,
+            attachment_count: prevCount + 1,
+          };
+        });
+      return {
+        ...old,
+        videos: apply(old.videos || []),
+        archivedVideos: apply(old.archivedVideos || []),
+      };
+    },
+  );
+}
 
 /** Remove a video from all kanban caches for a project (board-scoped and project-wide keys). */
 export function removeKanbanVideoFromCache(

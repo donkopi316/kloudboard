@@ -178,25 +178,27 @@ export async function GET(request: NextRequest, context: RouteContext) {
           .then((r) => (r.data ?? [])),
       ]);
 
-      // Attachments: return metadata only; thumbnails load via /attachments/:id/image
-      if (attachmentRows.length > 0) {
-        const byVideo = new Map<string, any[]>();
-        for (const row of attachmentRows) {
-          if (!byVideo.has(row.video_id)) byVideo.set(row.video_id, []);
-          byVideo.get(row.video_id)!.push({
-            id: row.id,
-            video_id: row.video_id,
-            name: row.name,
-            file_url: "",
-            file_type: row.file_type ?? undefined,
-            file_size: row.file_size ?? undefined,
-            is_cover: row.is_cover,
-            created_at: row.created_at,
-          });
-        }
-        for (const video of allVideos as any[]) {
-          video.attachments = byVideo.get(video.id) || [];
-        }
+      // Attachments: return metadata only; thumbnails load via /attachments/:id/image.
+      // Always set `attachments` + `attachment_count` so clients never see `undefined` and
+      // can show the paperclip count without per-card fetches.
+      const attachmentsByVideo = new Map<string, any[]>();
+      for (const row of attachmentRows) {
+        if (!attachmentsByVideo.has(row.video_id)) attachmentsByVideo.set(row.video_id, []);
+        attachmentsByVideo.get(row.video_id)!.push({
+          id: row.id,
+          video_id: row.video_id,
+          name: row.name,
+          file_url: "",
+          file_type: row.file_type ?? undefined,
+          file_size: row.file_size ?? undefined,
+          is_cover: row.is_cover,
+          created_at: row.created_at,
+        });
+      }
+      for (const video of allVideos as any[]) {
+        const att = attachmentsByVideo.get(video.id) || [];
+        video.attachments = att;
+        video.attachment_count = att.length;
       }
 
       // Labels

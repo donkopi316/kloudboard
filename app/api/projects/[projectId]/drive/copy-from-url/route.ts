@@ -6,6 +6,7 @@ import {
   getSignedDownloadUrl,
   deleteFromB2,
 } from "@/lib/b2/client";
+import { getDriveProjectStorageCapBytes } from "@/lib/drive-project-storage-cap";
 
 interface RouteContext {
   params: Promise<{ projectId: string }>;
@@ -169,8 +170,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
       (sum, f) => sum + (f.size || 0),
       0
     );
-    const DEFAULT_LIMIT = 10 * 1024 * 1024 * 1024;
-    if (usedBytes + buffer.length > DEFAULT_LIMIT) {
+    const storageCapBytes = getDriveProjectStorageCapBytes();
+    if (usedBytes + buffer.length > storageCapBytes) {
       return NextResponse.json(
         {
           error: "Storage limit reached",

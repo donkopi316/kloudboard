@@ -47,6 +47,7 @@ import {
 } from "@/lib/drive/cache";
 import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import { DriveContentSkeleton } from "@/components/skeletons/drive-skeleton";
+import { isDriveFileReviewable } from "@/lib/utils/file-types";
 
 export interface DrivePageClientProps {
   initialProjectId?: string | null;
@@ -639,15 +640,6 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
     setSelectedItems(new Set());
   };
 
-  const isReviewableFile = (file: DriveFile) => {
-    return (
-      file.mimeType?.startsWith("video/") ||
-      file.mimeType?.startsWith("image/") ||
-      file.mime_type?.startsWith("video/") ||
-      file.mime_type?.startsWith("image/")
-    );
-  };
-
   const handlePreviewFile = (file: DriveFile) => {
     const isKloudboardDoc =
       file.mime_type?.startsWith("application/kloudboard.") ||
@@ -673,8 +665,7 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
         mime_type: file.mime_type || file.mimeType,
       });
     }
-    const isReviewable = isReviewableFile(file);
-    if (isReviewable) {
+    if (isDriveFileReviewable(file)) {
       setReviewFile(file);
     } else {
       setPreviewFile(file);
@@ -704,12 +695,7 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
           );
           return;
         }
-        const isReviewable =
-          file.mime_type?.startsWith("video/") ||
-          file.mime_type?.startsWith("image/") ||
-          file.mimeType?.startsWith("video/") ||
-          file.mimeType?.startsWith("image/");
-        if (isReviewable) {
+        if (isDriveFileReviewable(file)) {
           setReviewFile({
             ...file,
             mimeType: file.mime_type || file.mimeType,
@@ -1049,6 +1035,7 @@ function DrivePageContent({ initialProjectId }: DrivePageClientProps) {
 
         {reviewFile && (currentProjectId || previewMode) && (
           <ReviewViewer
+            key={reviewFile.id}
             file={reviewFile}
             projectId={currentProjectId || "preview-project"}
             onClose={() => setReviewFile(null)}

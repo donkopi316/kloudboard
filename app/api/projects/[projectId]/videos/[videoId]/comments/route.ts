@@ -81,7 +81,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Video not found" }, { status: 404 });
     }
 
-    const commentCols = "id, video_id, user_id, content, is_edited, created_at, updated_at";
+    const commentCols =
+      "id, video_id, user_id, parent_id, content, is_edited, edited_at, created_at, updated_at";
     const { data: rows, error } = await db
       .from("video_comments")
       .select(commentCols)
@@ -109,6 +110,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
             id: r.id,
             video_id: r.video_id,
             user_id: r.user_id,
+            parent_id: (r as { parent_id?: string | null }).parent_id ?? null,
             content: r.content,
             is_edited: r.is_edited ?? false,
             edited_at: (r as { edited_at?: string | null }).edited_at ?? null,
@@ -135,6 +137,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       id: r.id,
       video_id: r.video_id,
       user_id: r.user_id,
+      parent_id: (r as { parent_id?: string | null }).parent_id ?? null,
       content: r.content,
       is_edited: r.is_edited ?? false,
       edited_at: (r as { edited_at?: string | null }).edited_at ?? null,
@@ -171,13 +174,38 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if (!content) {
       return NextResponse.json({ error: "Content is required" }, { status: 400 });
     }
+    let parentId: string | null = null;
+    const rawParent = body?.parent_id;
+    const svcForRead = getServiceClientIfAvailable();
+    if (rawParent != null && rawParent !== "") {
+      const pid = String(rawParent).trim();
+      if (!pid) {
+        return NextResponse.json({ error: "Invalid parent_id" }, { status: 400 });
+      }
+      const dbCheck = svcForRead ?? supabase;
+      const { data: parentRow, error: pErr } = await dbCheck
+        .from("video_comments")
+        .select("id, video_id, parent_id")
+        .eq("id", pid)
+        .eq("video_id", videoId)
+        .maybeSingle();
+      if (pErr || !parentRow) {
+        return NextResponse.json({ error: "Parent comment not found" }, { status: 404 });
+      }
+      if ((parentRow as { parent_id?: string | null }).parent_id) {
+        return NextResponse.json({ error: "Cannot reply to a reply" }, { status: 400 });
+      }
+      parentId = pid;
+    }
     const insertPayload = {
       video_id: videoId,
       user_id: auth.user.id,
       content,
       is_edited: false,
+      parent_id: parentId,
     };
-    const selectCols = "id, video_id, user_id, content, is_edited, created_at, updated_at";
+    const selectCols =
+      "id, video_id, user_id, parent_id, content, is_edited, edited_at, created_at, updated_at";
     const user = auth.user;
     const makePayload = (comment: Record<string, unknown>) => ({
       ...comment,
@@ -185,7 +213,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     });
 
     // 1) Try service client first (no RLS when key is set)
-    const svc = getServiceClientIfAvailable();
+    const svc = svcForRead ?? getServiceClientIfAvailable();
     if (svc) {
       const res = await svc
         .from("video_comments")

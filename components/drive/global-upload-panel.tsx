@@ -85,14 +85,12 @@ export function GlobalUploadPanel() {
   };
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 w-[360px] rounded-lg bg-white shadow-2xl border border-gray-200">
-      {}
+    <div className="fixed bottom-8 right-8 z-50 w-[360px] max-w-[calc(100vw-2rem)] rounded-2xl bg-white shadow-2xl border border-gray-200/60 overflow-hidden">
       <div className="flex items-center justify-between px-4 py-3">
         <span className="text-sm font-medium text-gray-900">
           {getHeaderText()}
         </span>
         <div className="flex items-center gap-1">
-          {}
           {activeCount > 0 && (
             <button
               onClick={clearAll}
@@ -101,7 +99,6 @@ export function GlobalUploadPanel() {
               Cancel
             </button>
           )}
-          {}
           <button
             onClick={() => setMinimized(!minimized)}
             className="p-1.5 hover:bg-gray-100 rounded-full transition-colors"
@@ -112,7 +109,6 @@ export function GlobalUploadPanel() {
               <Check className="h-5 w-5 text-gray-600" />
             )}
           </button>
-          {}
           <button
             onClick={clearAll}
             className="p-1.5 hover:bg-gray-100 rounded-full transition-colors"
@@ -122,7 +118,6 @@ export function GlobalUploadPanel() {
         </div>
       </div>
 
-      {}
       {activeCount > 0 && !minimized && (
         <div className="px-4 pb-3">
           <div className="flex items-center justify-between text-xs text-gray-500 mb-1.5">
@@ -138,7 +133,6 @@ export function GlobalUploadPanel() {
         </div>
       )}
 
-      {}
       {!minimized && (
         <div className="max-h-[280px] overflow-y-auto border-t border-gray-100">
           {uploads.map((upload) => {
@@ -149,12 +143,10 @@ export function GlobalUploadPanel() {
                 key={upload.id}
                 className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 border-b border-gray-100 last:border-b-0"
               >
-                {}
-                <div className="shrink-0 w-8 h-8 rounded bg-gray-100 flex items-center justify-center">
+                <div className="shrink-0 w-8 h-8 rounded-xl bg-gray-100 flex items-center justify-center">
                   <FileIconComponent className="h-4 w-4 text-gray-500" />
                 </div>
-                
-                {}
+
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-gray-900 truncate">{upload.file.name}</p>
                   <p className="text-xs text-gray-500">
@@ -167,7 +159,6 @@ export function GlobalUploadPanel() {
                   </p>
                 </div>
 
-                {}
                 <div className="shrink-0">
                   {upload.status === "uploading" && (
                     <button

@@ -22,6 +22,10 @@ interface AiPanelContextValue {
   setSelectedContext: (ctx: AiSelectedContext | null) => void;
   clearSelectedContext: () => void;
   editorRef: React.MutableRefObject<Editor | null>;
+  /** True while a surface (e.g. ReviewViewer) owns the Kloudie UI — hide dashboard panel + floater to avoid duplicate chat. */
+  suppressLayoutAiPanel: boolean;
+  pushLayoutAiPanelSuppression: () => void;
+  popLayoutAiPanelSuppression: () => void;
 }
 
 const AiPanelContext = createContext<AiPanelContextValue | null>(null);
@@ -30,6 +34,7 @@ export function AiPanelProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<AiPanelTab>("chat");
   const [selectedContext, setSelectedContext] = useState<AiSelectedContext | null>(null);
+  const [layoutSuppressionCount, setLayoutSuppressionCount] = useState(0);
   const editorRef = useRef<Editor | null>(null);
 
   const open = useCallback((tab?: AiPanelTab) => {
@@ -39,6 +44,15 @@ export function AiPanelProvider({ children }: { children: ReactNode }) {
   const close = useCallback(() => setIsOpen(false), []);
   const toggle = useCallback(() => setIsOpen((prev) => !prev), []);
   const clearSelectedContext = useCallback(() => setSelectedContext(null), []);
+
+  const pushLayoutAiPanelSuppression = useCallback(() => {
+    setLayoutSuppressionCount((c) => c + 1);
+  }, []);
+  const popLayoutAiPanelSuppression = useCallback(() => {
+    setLayoutSuppressionCount((c) => Math.max(0, c - 1));
+  }, []);
+
+  const suppressLayoutAiPanel = layoutSuppressionCount > 0;
 
   return (
     <AiPanelContext.Provider
@@ -53,6 +67,9 @@ export function AiPanelProvider({ children }: { children: ReactNode }) {
         setSelectedContext,
         clearSelectedContext,
         editorRef,
+        suppressLayoutAiPanel,
+        pushLayoutAiPanelSuppression,
+        popLayoutAiPanelSuppression,
       }}
     >
       {children}

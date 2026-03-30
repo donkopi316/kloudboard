@@ -19,7 +19,11 @@ import { Eye, HardDrive, Download, MoreHorizontal, MessageSquare } from "lucide-
 import { SaveToDriveModal } from "@/components/drive/save-to-drive-modal";
 import { ReviewViewer } from "@/components/drive/review-viewer";
 import { cn } from "@/lib/utils";
-import { isReviewable as checkReviewable, getReviewLabel } from "@/lib/utils/file-types";
+import {
+  getReviewLabel,
+  isDriveFileReviewable,
+  resolveDriveFileMimeType,
+} from "@/lib/utils/file-types";
 
 interface AttachmentActionsProps {
   attachment: {
@@ -49,9 +53,11 @@ export function AttachmentActions({
   const [saveToDriveOpen, setSaveToDriveOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
 
-  const mimeType = attachment.mimeType || attachment.mime_type || "";
-  const isReviewable = checkReviewable(mimeType);
-  const reviewLabel = getReviewLabel(mimeType);
+  const rawMime = attachment.mimeType || attachment.mime_type || "";
+  const effectiveMime =
+    resolveDriveFileMimeType(attachment.name, rawMime) || rawMime;
+  const isReviewable = isDriveFileReviewable(attachment);
+  const reviewLabel = getReviewLabel(effectiveMime);
 
   const handleDownload = () => {
     const a = document.createElement("a");
@@ -100,18 +106,19 @@ export function AttachmentActions({
           file={{
             name: attachment.name,
             url: attachment.url,
-            mimeType: mimeType,
+            mimeType: effectiveMime,
           }}
           onSaved={onSavedToDrive}
         />
 
         {reviewOpen && (
           <ReviewViewer
+            key={attachment.id}
             file={{
               id: attachment.id,
               name: attachment.name,
               type: "file",
-              mime_type: mimeType,
+              mime_type: effectiveMime,
               url: attachment.url,
             }}
             projectId={projectId}
@@ -182,18 +189,19 @@ export function AttachmentActions({
           file={{
             name: attachment.name,
             url: attachment.url,
-            mimeType: mimeType,
+            mimeType: effectiveMime,
           }}
           onSaved={onSavedToDrive}
         />
 
         {reviewOpen && (
           <ReviewViewer
+            key={attachment.id}
             file={{
               id: attachment.id,
               name: attachment.name,
               type: "file",
-              mime_type: mimeType,
+              mime_type: effectiveMime,
               url: attachment.url,
             }}
             projectId={projectId}

@@ -150,7 +150,7 @@ export function CommentsPanel({ documentId, onClose }: CommentsPanelProps) {
                 )}
 
                 {/* Content */}
-                <p className="text-sm text-gray-600 ml-9 line-clamp-2">{comment.content}</p>
+                <p className="text-sm text-gray-600 ml-9 line-clamp-2 whitespace-pre-wrap break-words">{comment.content}</p>
 
                 {/* Reply count */}
                 {comment.replies && comment.replies.length > 0 && (

@@ -1291,7 +1291,7 @@ export function ImportBoardModal({
 
       {/* Fixed bottom-right import progress panel */}
       {importStatus && (
-        <div className="fixed bottom-4 right-4 z-50 w-[360px] rounded-lg bg-white shadow-2xl border border-gray-200">
+        <div className="fixed bottom-8 right-8 z-50 w-[360px] max-w-[calc(100vw-2rem)] rounded-2xl bg-white shadow-2xl border border-gray-200/60 overflow-hidden">
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3">
             <div className="flex items-center gap-2">

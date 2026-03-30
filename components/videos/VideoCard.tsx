@@ -57,6 +57,8 @@ interface Video {
     };
   }>;
   comment_count?: number;
+  /** When present without `attachments` array, shows attachment badge immediately on the card */
+  attachment_count?: number;
   attachments?: Array<{
     id: string;
     file_url: string;
@@ -64,6 +66,7 @@ interface Video {
     name?: string;
     is_cover?: boolean;
   }>;
+  /** When true, show image/video attachment cover on the kanban card. Default: off (paperclip count only). */
   show_preview?: boolean;
   custom_fields?: Record<string, unknown>;
   checklist_stats?: {
@@ -150,7 +153,7 @@ export const VideoCard = React.memo(function VideoCard({
   const [thumbnailObjectUrl, setThumbnailObjectUrl] = useState<string | null>(null);
   const [, setThumbnailLoadFailed] = useState(false);
   const [videoLoadFailed, setVideoLoadFailed] = useState(false);
-  const [videoObjectUrl, setVideoObjectUrl] = useState<string | null>(null);
+  const [videoCoverMetadataLoaded, setVideoCoverMetadataLoaded] = useState(false);
   // `Video["attachments"]` is optional, so it can be `undefined`. Keep this state always as an array
   // to avoid null/undefined checks everywhere.
   const [fetchedAttachments, setFetchedAttachments] = useState<NonNullable<Video["attachments"]>>([]);
@@ -227,10 +230,14 @@ export const VideoCard = React.memo(function VideoCard({
   const hasKnownAttachments = Array.isArray(video.attachments);
   const attachmentsFromProps = hasKnownAttachments ? video.attachments : undefined;
   const attachments = hasKnownAttachments ? (attachmentsFromProps || []) : fetchedAttachments;
+  const displayAttachmentCount = Array.isArray(video.attachments)
+    ? video.attachments.length
+    : Math.max(video.attachment_count ?? 0, fetchedAttachments.length);
   const shouldFetchAttachments =
     projectId &&
     video.id &&
     !hasKnownAttachments &&
+    video.show_preview === true &&
     !isFetchingAttachments &&
     fetchedAttachments.length === 0 &&
     !attachmentsFetchAttempted;
@@ -261,7 +268,7 @@ export const VideoCard = React.memo(function VideoCard({
     video.show_preview !== false ? getCardEmojiFromCustomFields(video.custom_fields) : null;
   const showEmojiCover = Boolean(cardEmoji);
   const showAttachmentCover =
-    video.show_preview !== false &&
+    video.show_preview === true &&
     !showEmojiCover &&
     (hasImages || !!effectiveVideoAttachment);
 
@@ -274,10 +281,7 @@ export const VideoCard = React.memo(function VideoCard({
     setVideoLoadFailed(false);
     setShowVideoControls(false);
     setIsPreviewPlaying(false);
-    setVideoObjectUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return null;
-    });
+    setVideoCoverMetadataLoaded(false);
   }, [video.id]);
 
   useEffect(() => {
@@ -313,12 +317,8 @@ export const VideoCard = React.memo(function VideoCard({
   }, [projectId, video.id, shouldFetchAttachments]);
 
   useEffect(() => {
-    // Reset video error state when switching videos/attachments.
     setVideoLoadFailed(false);
-    setVideoObjectUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return null;
-    });
+    setVideoCoverMetadataLoaded(false);
     setShowVideoControls(false);
     setIsPreviewPlaying(false);
   }, [videoCoverSrc]);
@@ -340,36 +340,11 @@ export const VideoCard = React.memo(function VideoCard({
     [],
   );
 
-  useEffect(() => {
-    if (!videoCoverSrc) return;
-    let cancelled = false;
-    let localObjectUrl: string | null = null;
-    (async () => {
-      try {
-        // Fetch via apiFetch so Authorization headers are included (video tag can't set them).
-        const res = await apiFetch(videoCoverSrc, { credentials: "include" });
-        if (!res.ok) throw new Error("Failed to fetch video blob");
-        const blob = await res.blob();
-        if (cancelled) return;
-        localObjectUrl = URL.createObjectURL(blob);
-        setVideoObjectUrl(localObjectUrl);
-        setVideoLoadFailed(false);
-      } catch {
-        if (!cancelled) setVideoLoadFailed(true);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      if (localObjectUrl) URL.revokeObjectURL(localObjectUrl);
-    };
-  }, [videoCoverSrc]);
-
   // First attachment id for caching / proxy route
   const firstAttachmentId = imageAttachments[0]?.id;
 
   useEffect(() => {
-    if (!hasImages || !firstAttachmentId || !projectId || !video.id) return;
+    if (!showAttachmentCover || !hasImages || !firstAttachmentId || !projectId || !video.id) return;
     const cached = getAttachmentImageUrl(projectId, video.id, firstAttachmentId);
     if (cached) {
       setThumbnailObjectUrl(cached);
@@ -394,7 +369,7 @@ export const VideoCard = React.memo(function VideoCard({
         if (!cancelled) setThumbnailLoadFailed(true);
       });
     return () => { cancelled = true; };
-  }, [projectId, video.id, hasImages, firstAttachmentId]);
+  }, [projectId, video.id, hasImages, firstAttachmentId, showAttachmentCover]);
 
   // Resolve the image URL for a given attachment
   const getImageSrc = useCallback(
@@ -419,7 +394,7 @@ export const VideoCard = React.memo(function VideoCard({
     Boolean(video.due_date) ||
     checklistStats.total > 0 ||
     Boolean(video.comment_count && video.comment_count > 0) ||
-    Boolean(video.attachments && video.attachments.length > 0);
+    displayAttachmentCount > 0;
   const hasAssigneeFooter = Boolean(video.assignees && video.assignees.length > 0);
 
   return (
@@ -500,27 +475,35 @@ export const VideoCard = React.memo(function VideoCard({
           {showAttachmentCover && !hasImages && effectiveVideoAttachment && (
             <div className="relative w-full group/cover overflow-hidden rounded-t-xl bg-black">
               <div className="relative w-full aspect-video bg-black">
-                {videoObjectUrl && !videoLoadFailed ? (
-                  <video
-                    ref={previewVideoRef}
-                    src={videoObjectUrl}
-                    className="w-full h-full object-contain"
-                    muted
-                    preload="metadata"
-                    playsInline
-                    controls={showVideoControls}
-                    onPlaying={() => setIsPreviewPlaying(true)}
-                    onPause={() => setIsPreviewPlaying(false)}
-                    onEnded={() => setIsPreviewPlaying(false)}
-                    onError={() => setVideoLoadFailed(true)}
-                  />
+                {videoCoverSrc && !videoLoadFailed ? (
+                  <>
+                    <video
+                      ref={previewVideoRef}
+                      src={videoCoverSrc}
+                      className="w-full h-full object-contain"
+                      muted
+                      preload="metadata"
+                      playsInline
+                      controls={showVideoControls}
+                      onLoadedMetadata={() => setVideoCoverMetadataLoaded(true)}
+                      onPlaying={() => setIsPreviewPlaying(true)}
+                      onPause={() => setIsPreviewPlaying(false)}
+                      onEnded={() => setIsPreviewPlaying(false)}
+                      onError={() => setVideoLoadFailed(true)}
+                    />
+                    {!videoCoverMetadataLoaded && (
+                      <div className="absolute inset-0 flex items-center justify-center bg-black">
+                        <Loader2 className="h-6 w-6 text-white/60 animate-spin" />
+                      </div>
+                    )}
+                  </>
                 ) : (
                   <div className="w-full h-full flex items-center justify-center bg-black">
                     <Play className="h-6 w-6 text-white fill-white/80" />
                   </div>
                 )}
 
-                {!isPreviewPlaying && videoObjectUrl && !videoLoadFailed && (
+                {!isPreviewPlaying && videoCoverSrc && !videoLoadFailed && videoCoverMetadataLoaded && (
                   <button
                     type="button"
                     aria-label="Play video"
@@ -678,10 +661,10 @@ export const VideoCard = React.memo(function VideoCard({
                     </span>
                   ) : null}
 
-                  {video.attachments && video.attachments.length > 0 && (
+                  {displayAttachmentCount > 0 && (
                     <span className="flex items-center gap-1 shrink-0">
-                      <Paperclip className="h-3 w-3" />
-                      <span>{video.attachments.length}</span>
+                      <Paperclip className="h-3 w-3" aria-hidden />
+                      <span>{displayAttachmentCount}</span>
                     </span>
                   )}
                 </div>

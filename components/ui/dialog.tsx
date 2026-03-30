@@ -32,13 +32,18 @@ const DialogOverlay = React.forwardRef<
 ))
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 
+type DialogContentProps = React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
+  /** Merged onto `DialogOverlay` (e.g. higher z-index when opening from ReviewViewer). */
+  overlayClassName?: string;
+};
+
 function DialogContentImpl(
-  { className, children, ...props }: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>,
+  { className, children, overlayClassName, ...props }: DialogContentProps,
   ref: React.Ref<React.ElementRef<typeof DialogPrimitive.Content>>
 ) {
   return (
     <DialogPortal>
-      <DialogOverlay />
+      <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Content
         ref={ref}
         className={cn(

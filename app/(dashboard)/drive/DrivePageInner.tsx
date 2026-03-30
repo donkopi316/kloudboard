@@ -10,7 +10,7 @@ import { useProjectUploads } from "@/contexts/upload-context";
 import { CreateFolderModal } from "@/components/drive/create-folder-modal";
 import { FilePreviewModal } from "@/components/drive/file-preview-modal";
 import { ReviewViewer } from "@/components/drive/review-viewer";
-import { isReviewable } from "@/lib/utils/file-types";
+import { isDriveFileReviewable } from "@/lib/utils/file-types";
 import {
   PageLayout,
   PageNavbar,
@@ -367,7 +367,7 @@ function DrivePageContent() {
     if (currentProjectId && !previewMode) {
       addRecent({ id: file.id, name: file.name, mime_type: file.mime_type || file.mimeType });
     }
-    if (isReviewable(file.mime_type || file.mimeType)) {
+    if (isDriveFileReviewable(file)) {
       setReviewFile(file);
     } else {
       setPreviewFile(file);
@@ -393,7 +393,7 @@ function DrivePageContent() {
           router.push(`/projects/${projectIdToUse}/drive/doc/${file.id}`);
           return;
         }
-        if (isReviewable(file.mime_type || file.mimeType)) {
+        if (isDriveFileReviewable(file)) {
           setReviewFile({ ...file, mimeType: file.mime_type || file.mimeType });
         } else {
           setPreviewFile({ ...file, mimeType: file.mime_type || file.mimeType });
@@ -695,6 +695,7 @@ function DrivePageContent() {
 
       {reviewFile && (currentProjectId || previewMode) && (
         <ReviewViewer
+          key={reviewFile.id}
           file={reviewFile}
           projectId={currentProjectId || "preview-project"}
           onClose={() => setReviewFile(null)}

@@ -247,6 +247,8 @@ export interface VideoComment {
   edited_at?: string;
   created_at: string;
   updated_at: string;
+  /** Set when this row is a reply to another comment (same video). */
+  parent_id?: string | null;
   user?: {
     id: string;
     email: string;

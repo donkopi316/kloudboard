@@ -73,41 +73,53 @@ const getFreshCachedToken = () => {
 };
 
 export const ensureAuthToken = async () => {
-  let token: string | null = getAccessToken();
-
   const cachedToken = getFreshCachedToken();
   if (cachedToken) {
-    token = cachedToken;
     if (!getAccessToken() && cachedToken) {
       setAccessToken(cachedToken);
     }
-    return token;
+    return cachedToken;
   }
 
-  if (!token) {
-    try {
-      const supabase = createClient();
-      const {
-        data: { session },
-        error,
-      } = await supabase.auth.getSession();
-      if (session?.access_token && !error) {
-        token = session.access_token;
-        setAccessToken(token);
+  // Cache miss or near-expiry: always reconcile with Supabase. Do not return a
+  // localStorage-only JWT after refresh/navigation — it is often expired and
+  // causes 401 "Invalid or expired token" on the Nest API.
+  try {
+    const supabase = createClient();
+    const {
+      data: { session },
+      error,
+    } = await supabase.auth.getSession();
+
+    if (session?.access_token && !error) {
+      const exp = session.expires_at;
+      const now = Date.now() / 1000;
+      const freshEnough = typeof exp !== "number" || exp - now > 60;
+      if (freshEnough) {
+        setAccessToken(session.access_token);
         updateSessionCacheFromSession(session);
-        return token;
+        return session.access_token;
       }
-    } catch (error) {
-      console.warn(
-        "[Axios] Failed to get session from Supabase when ensuring auth token:",
-        error,
-      );
     }
-  } else {
-    updateSessionCacheFromToken(token);
+
+    const { data: refreshed, error: refreshErr } = await supabase.auth.refreshSession();
+    if (refreshed?.session?.access_token && !refreshErr) {
+      setAccessToken(refreshed.session.access_token);
+      updateSessionCacheFromSession(refreshed.session);
+      return refreshed.session.access_token;
+    }
+  } catch (error) {
+    console.warn(
+      "[Axios] Failed to get/refresh Supabase session when ensuring auth token:",
+      error,
+    );
   }
 
-  return token;
+  const fallback = getAccessToken();
+  if (fallback) {
+    updateSessionCacheFromToken(fallback);
+  }
+  return fallback;
 };
 
 export const clearPendingRequests = () => {

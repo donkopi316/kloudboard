@@ -18,7 +18,7 @@ import { CreateDocumentModal } from "@/components/drive/create-document-modal";
 import { RenameModal } from "@/components/drive/rename-modal";
 import { FilePreviewModal } from "@/components/drive/file-preview-modal";
 // ReviewViewer now at dedicated route: /projects/[projectId]/drive/review/[fileId]
-import { isReviewable } from "@/lib/utils/file-types";
+import { isDriveFileReviewable } from "@/lib/utils/file-types";
 import { FolderPermissionsDialog } from "@/components/drive/folder-permissions-dialog";
 import { StorageDetailsPopover } from "@/components/drive/storage-details-popover";
 import { StorageLimitBanner, StorageBlockedModal } from "@/components/storage";
@@ -127,6 +127,8 @@ export default function ProjectDrivePage() {
   const prevIsUploadingRef = useRef(false);
   const prevProjectIdRef = useRef<string | null>(null);
   const prevFolderRef = useRef<string | null>(null);
+  const prevActiveSectionRef = useRef<DriveSection | null>(null);
+  const prevDebouncedSearchRef = useRef<string | null>(null);
   const uploadEventRefreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const canViewFilesRef = useRef(canViewFiles);
   const list403Ref = useRef(false);
@@ -322,8 +324,16 @@ export default function ProjectDrivePage() {
     const isProjectOrFolderChange =
       prevProjectIdRef.current !== projectId ||
       prevFolderRef.current !== currentFolder;
+    const sectionChanged = prevActiveSectionRef.current !== activeSection;
+    const searchChanged = prevDebouncedSearchRef.current !== debouncedSearch;
+    const showFullPageLoading =
+      isProjectOrFolderChange || sectionChanged || searchChanged;
+
     prevProjectIdRef.current = projectId;
     prevFolderRef.current = currentFolder;
+    prevActiveSectionRef.current = activeSection;
+    prevDebouncedSearchRef.current = debouncedSearch;
+
     setLoadError(null);
     const cacheKey = getDriveCacheKey({
       projectId,
@@ -337,9 +347,13 @@ export default function ProjectDrivePage() {
     const cached = skipCacheHydrate ? null : getCachedDriveFiles(cacheKey);
     if (cached) {
       setFiles(cached);
-      setLoading(false);
+      // Only clear loading when we have cached content; if cache is empty, keep loading
+      // until fetchFiles() completes (avoids empty-state flash).
+      if (cached.length > 0) {
+        setLoading(false);
+      }
     }
-    fetchFiles(isProjectOrFolderChange);
+    fetchFiles(showFullPageLoading);
   }, [permissionsLoading, canViewFiles, fetchFiles, projectId, currentFolder, activeSection, debouncedSearch]);
 
   useEffect(() => {
@@ -456,8 +470,7 @@ export default function ProjectDrivePage() {
       return;
     }
 
-    const mimeType = file.mime_type ?? file.mimeType;
-    if (isReviewable(mimeType)) {
+    if (isDriveFileReviewable(file)) {
       router.push(`/projects/${projectId}/drive/review/${file.id}`);
       return;
     } else {
@@ -501,7 +514,7 @@ export default function ProjectDrivePage() {
           router.push(`/projects/${projectId}/drive/doc/${file.id}`);
           return;
         }
-        if (isReviewable(file.mime_type || file.mimeType)) {
+        if (isDriveFileReviewable(file)) {
           router.push(`/projects/${projectId}/drive/review/${file.id}`);
           return;
         }
@@ -1007,6 +1020,9 @@ export default function ProjectDrivePage() {
   };
 
   const handleSectionChange = (section: DriveSection) => {
+    if (section !== activeSection) {
+      setLoading(true);
+    }
     setActiveSection(section);
     setCurrentFolder(null);
     setFolderPath([]);

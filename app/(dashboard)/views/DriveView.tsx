@@ -33,6 +33,7 @@ import { apiFetch } from "@/lib/api-client";
 import { useToast } from "@/hooks/use-toast";
 import { DriveUploadShell } from "@/components/drive/drive-upload-shell";
 import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
+import { isDriveFileReviewable } from "@/lib/utils/file-types";
 
 export default function DrivePage() {
   const [viewMode, setViewMode] = usePersistedDriveViewMode();
@@ -242,6 +243,10 @@ export default function DrivePage() {
       router.push(`/projects/${currentProjectId}/drive/doc/${file.id}`);
       return;
     }
+    if (currentProjectId && isDriveFileReviewable(file)) {
+      router.push(`/projects/${currentProjectId}/drive/review/${file.id}`);
+      return;
+    }
     setPreviewFile(file);
   };
 
@@ -262,6 +267,10 @@ export default function DrivePage() {
         const isKloudboardDoc = file.mime_type?.startsWith("application/kloudboard.") || file.mimeType?.startsWith("application/kloudboard.");
         if (isKloudboardDoc) {
           router.push(`/projects/${projectIdToUse}/drive/doc/${file.id}`);
+          return;
+        }
+        if (isDriveFileReviewable(file)) {
+          router.push(`/projects/${projectIdToUse}/drive/review/${file.id}`);
           return;
         }
         setPreviewFile({ ...file, mimeType: file.mime_type || file.mimeType });

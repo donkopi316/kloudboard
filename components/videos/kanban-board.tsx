@@ -55,6 +55,7 @@ import {
   useKanbanData,
   useInvalidateKanban,
   removeKanbanVideoFromCache,
+  patchKanbanAfterAttachmentCreated,
   type KanbanVideo,
 } from "@/hooks/use-kanban-data";
 import { KanbanSkeleton } from "@/components/skeletons/kanban-skeleton";
@@ -196,6 +197,7 @@ interface Video {
     name?: string;
     is_cover?: boolean;
   }>;
+  attachment_count?: number;
   show_preview?: boolean;
   assignees?: Array<{
     id: string;
@@ -304,6 +306,30 @@ export const KanbanBoard = forwardRef<KanbanBoardHandle, KanbanBoardProps>(funct
     enabled: !previewMode,
     boardId,
   });
+
+  useEffect(() => {
+    if (previewMode || typeof window === "undefined") return;
+    const handler = (event: Event) => {
+      const custom = event as CustomEvent<{
+        projectId?: string;
+        videoId?: string;
+        attachment?: {
+          id: string;
+          name?: string;
+          file_url?: string | null;
+          file_type?: string | null;
+          is_cover?: boolean;
+        };
+      }>;
+      const d = custom.detail;
+      if (!d?.projectId || d.projectId !== projectId) return;
+      if (!d.videoId || !d.attachment?.id) return;
+      patchKanbanAfterAttachmentCreated(queryClient, projectId, String(d.videoId), d.attachment);
+    };
+    window.addEventListener("fileUploadCompleted", handler as EventListener);
+    return () =>
+      window.removeEventListener("fileUploadCompleted", handler as EventListener);
+  }, [previewMode, projectId, queryClient]);
 
   const prevBoardContextRef = useRef({ projectId, boardId });
   // When switching project or board, clear local state so previous columns/cards

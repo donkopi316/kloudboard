@@ -14,7 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { isReviewable, formatFileSize } from "@/lib/utils/file-types";
+import { isDriveFileReviewable, formatFileSize } from "@/lib/utils/file-types";
 import { useToast } from "@/hooks/use-toast";
 import { getOrCreateReviewShareUrl } from "@/lib/drive/review-links";
 
@@ -41,8 +41,7 @@ interface DriveListViewProps {
 }
 
 
-const isFileReviewable = (f: DriveFile) =>
-  isReviewable(f.mime_type || f.mimeType);
+const isFileReviewable = (f: DriveFile) => isDriveFileReviewable(f);
 
 export function DriveListView({
   projectId,

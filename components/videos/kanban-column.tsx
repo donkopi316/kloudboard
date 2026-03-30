@@ -53,6 +53,7 @@ interface Video {
     file_url: string;
     file_type?: string;
   }>;
+  attachment_count?: number;
   assignees?: Array<{
     id: string;
     user?: {

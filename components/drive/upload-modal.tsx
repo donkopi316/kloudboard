@@ -218,11 +218,6 @@ export function UploadModal({
         videoId ? { videoId } : undefined,
       );
 
-      toast({
-        title: "Upload started",
-        description: `${pendingFiles.length} file(s) are uploading in the background.`,
-      });
-
       onOpenChange(false);
     } finally {
       setUploading(false);

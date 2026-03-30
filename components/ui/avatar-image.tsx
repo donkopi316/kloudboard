@@ -38,7 +38,10 @@ export function AvatarImage({
   className,
 }: AvatarImageProps) {
   const [imageError, setImageError] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(() => Boolean(src));
+
+  /** Tiny avatars (comments, lists): skip pulse + fade-in so profiles feel instant. */
+  const compact = size === 'xs' || size === 'sm';
 
   useEffect(() => {
     setImageError(false);
@@ -69,20 +72,20 @@ export function AvatarImage({
         </div>
       ) : (
         <>
-          { }
-          {isLoading && (
+          {isLoading && !compact && (
             <div className="absolute inset-0 bg-muted animate-pulse" />
           )}
 
-          { }
           <Image
             src={src}
             alt={alt}
             fill
+            unoptimized
             sizes={`${iconSizes[size] * 2}px`}
             className={cn(
-              'object-cover transition-opacity duration-300',
-              isLoading ? 'opacity-0' : 'opacity-100'
+              'object-cover',
+              compact ? 'opacity-100' : 'transition-opacity duration-300',
+              !compact && isLoading ? 'opacity-0' : 'opacity-100'
             )}
             onError={() => {
               setImageError(true);

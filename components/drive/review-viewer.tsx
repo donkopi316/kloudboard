@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { FocusScope } from "@radix-ui/react-focus-scope";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -67,6 +67,7 @@ import {
   Type,
   Sparkles,
   UserPlus,
+  Mic,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiFetch } from "@/lib/api-client";
@@ -116,6 +117,7 @@ import {
   hasAnnotationSupport,
   hasTimestampSupport,
   hasSpatialSupport,
+  inferMimeTypeFromFileName,
 } from "@/lib/utils/file-types";
 import type { GuestReviewer } from "@/lib/types/drive.types";
 
@@ -278,6 +280,9 @@ interface ReviewComment {
   /** Set on guest-only reviews (user_id null); used for display when reviewer is not from users table */
   guest_name?: string | null;
   guest_email?: string | null;
+  voice_note_url?: string | null;
+  voice_note_mime_type?: string | null;
+  voice_note_duration_sec?: number | null;
   reviewer?: {
     user_id: string;
     full_name?: string;
@@ -292,6 +297,35 @@ interface ReviewComment {
     points: { x: number; y: number }[];
   }[];
   replies?: ReviewComment[];
+}
+
+type UploadedVoiceMeta = {
+  voice_note_url: string;
+  voice_note_mime_type: string;
+  voice_note_duration_sec: number | null;
+};
+
+type ReviewVoiceDraft =
+  | { kind: "none" }
+  | { kind: "recording" }
+  | { kind: "preview"; blob: Blob; durationSec: number; previewUrl: string }
+  | { kind: "uploaded"; meta: UploadedVoiceMeta };
+
+function pickAudioMimeTypeForRecorder(): string {
+  if (typeof MediaRecorder === "undefined") return "";
+  if (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) return "audio/webm;codecs=opus";
+  if (MediaRecorder.isTypeSupported("audio/webm")) return "audio/webm";
+  if (MediaRecorder.isTypeSupported("audio/mp4")) return "audio/mp4";
+  return "";
+}
+
+function extensionForVoiceBlob(blob: Blob): string {
+  const t = blob.type || "";
+  if (t.includes("webm")) return "webm";
+  if (t.includes("mp4") || t.includes("m4a")) return "m4a";
+  if (t.includes("mpeg") || t.includes("mp3")) return "mp3";
+  if (t.includes("wav")) return "wav";
+  return "webm";
 }
 
 interface ReviewViewerProps {
@@ -398,6 +432,16 @@ function buildPinCursor(): string {
   return `url("data:image/svg+xml,${svg}") 16 28, pointer`;
 }
 
+/** Radix / shadow roots: `document.activeElement` can stop at the host; review shortcuts need the real focused field. */
+function getDeepActiveElement(root: Document | ShadowRoot = document): Element | null {
+  const a = root.activeElement;
+  if (!a) return null;
+  if (a.shadowRoot?.activeElement) {
+    return getDeepActiveElement(a.shadowRoot);
+  }
+  return a;
+}
+
 export function ReviewViewer({
   file,
   projectId,
@@ -412,12 +456,23 @@ export function ReviewViewer({
   shareToken,
 }: ReviewViewerProps) {
   const { toast } = useToast();
-  const { viewers: presenceViewers } = useReviewPresence(file.id, projectId, { shareToken, enabled: !guestMode });
-  const fileMimeType = file.mimeType || file.mime_type;
+  const { viewers: presenceViewers } = useReviewPresence(file.id, projectId, {
+    shareToken,
+    // Drive-file presence route only; board attachments use video attachment IDs.
+    enabled: !guestMode && !videoContext?.videoId,
+  });
+  const rawMimeFromFile = file.mimeType || file.mime_type;
+  const fileMimeType = useMemo(() => {
+    const m = (rawMimeFromFile || "").trim();
+    if (m && m !== "application/octet-stream") return m;
+    return inferMimeTypeFromFileName(file.name) || m || "";
+  }, [rawMimeFromFile, file.name]);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const inlineCommentTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const mainReviewCommentTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   const seekBarRef = useRef<HTMLDivElement>(null);
   const [isSeeking, setIsSeeking] = useState(false);
@@ -451,7 +506,8 @@ export function ReviewViewer({
   const [annotationHistory, setAnnotationHistory] = useState<typeof annotations[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
 
-  const [renderedImageSize, setRenderedImageSize] = useState<{ w: number; h: number } | null>(null);
+  /** Bumped by ResizeObserver on the annotation canvas so drawing stays aligned after layout changes. */
+  const [canvasLayoutTick, setCanvasLayoutTick] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   // Refs so the wheel handler (which can't re-attach on every render) always reads fresh values
@@ -464,7 +520,21 @@ export function ReviewViewer({
   const [interactionMode, setInteractionMode] = useState<"default" | "pan">("pan");
   const [fitMode, setFitMode] = useState<"fit" | "fill" | "actual">("fit");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const { isOpen: showAiChat, toggle: toggleAiChat, close: closeAiChat } = useAiPanel();
+  const {
+    isOpen: showAiChat,
+    toggle: toggleAiChat,
+    close: closeAiChat,
+    pushLayoutAiPanelSuppression,
+    popLayoutAiPanelSuppression,
+  } = useAiPanel();
+
+  // One Kloudie surface: hide dashboard floater + panel while this modal is open (members only).
+  useEffect(() => {
+    if (guestMode) return;
+    pushLayoutAiPanelSuppression();
+    return () => popLayoutAiPanelSuppression();
+  }, [guestMode, pushLayoutAiPanelSuppression, popLayoutAiPanelSuppression]);
+
   const [volume, setVolume] = useState(1);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -478,6 +548,16 @@ export function ReviewViewer({
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [replyContent, setReplyContent] = useState("");
   const [submittingReply, setSubmittingReply] = useState(false);
+  const [mainVoice, setMainVoice] = useState<ReviewVoiceDraft>({ kind: "none" });
+  const [replyVoice, setReplyVoice] = useState<ReviewVoiceDraft>({ kind: "none" });
+  const [voiceUploadBusy, setVoiceUploadBusy] = useState(false);
+  const voiceRecorderRef = useRef<MediaRecorder | null>(null);
+  const voiceStreamRef = useRef<MediaStream | null>(null);
+  const voiceChunksRef = useRef<BlobPart[]>([]);
+  const voiceRecordStartRef = useRef<number>(0);
+  const voiceRecordingTargetRef = useRef<"main" | "reply" | null>(null);
+  /** When true, MediaRecorder `onstop` must not promote chunks to preview (abort / switch recorder). */
+  const suppressVoiceRecorderOnStopRef = useRef(false);
   const [editingComment, setEditingComment] = useState<string | null>(null);
   const [editContent, setEditContent] = useState("");
   const [submittingEdit, setSubmittingEdit] = useState(false);
@@ -513,11 +593,8 @@ export function ReviewViewer({
   }, []);
 
 
-  // Track media aspect ratio for portrait-aware padding
-  const [mediaAspectRatio, setMediaAspectRatio] = useState<number | null>(null);
-  const isPortrait = mediaAspectRatio != null && mediaAspectRatio < 1;
-  const fitPadding = fitMode === "fill" ? 0 : isPortrait ? 16 : 64;
-  const fitPaddingClass = fitMode === "fill" ? "p-0" : isPortrait ? "p-2" : "p-8";
+  const fitPaddingClass = fitMode === "fill" ? "p-0" : "p-2 sm:p-3";
+  const [videoLoadError, setVideoLoadError] = useState<string | null>(null);
 
   // Frozen video frame for annotation — when set, we show this image instead of the live video
   const [frozenFrame, setFrozenFrame] = useState<string | null>(null);
@@ -561,22 +638,29 @@ export function ReviewViewer({
   const [textContent, setTextContent] = useState<string | null>(null);
   const [textLoading, setTextLoading] = useState(false);
 
-  // Prefer any URL that already came with the file (e.g. Drive's `file_url` / `thumbnail_url`)
-  const initialMediaUrl =
+  // Prefer any URL that already came with the file (e.g. Drive's `file_url` / `thumbnail_url`).
+  // Never reuse a fetched Drive URL for a different `file.id` — that showed the previous file's
+  // bytes (e.g. .tsx) after opening another card (e.g. .txt) without remounting ReviewViewer.
+  const propMediaUrl =
     (file as any).url ||
     (file as any).file_url ||
     (file as any).thumbnail_url ||
     null;
 
-  const [resolvedMediaUrl, setResolvedMediaUrl] = useState<string | null>(initialMediaUrl);
+  const [fetchedDriveMedia, setFetchedDriveMedia] = useState<{
+    fileId: string;
+    url: string;
+  } | null>(null);
+
   useEffect(() => {
-    // If we already have a usable URL from the file metadata, don't hit the API.
-    const haveUrlAlready =
-      !!initialMediaUrl ||
-      !!resolvedMediaUrl;
-    const needUrl = !haveUrlAlready && projectId && file.id;
-    if (!needUrl) return;
+    // Video attachment IDs are not Drive file IDs; resolving via drive/files would return the wrong object.
+    if (videoContext?.videoId) {
+      setFetchedDriveMedia(null);
+      return;
+    }
+    if (propMediaUrl || !projectId || !file.id) return;
     let cancelled = false;
+    const targetFileId = file.id;
     const url = `/api/projects/${projectId}/drive/files/${file.id}?url=1`;
     (async () => {
       let token: string | null = null;
@@ -598,13 +682,23 @@ export function ReviewViewer({
       if (cancelled) return;
       if (r.ok) {
         const data = await r.json();
-        if (data?.file?.url) setResolvedMediaUrl(data.file.url);
+        if (data?.file?.url) {
+          setFetchedDriveMedia({ fileId: targetFileId, url: data.file.url });
+        }
       }
     })();
-    return () => { cancelled = true; };
-  }, [file.id, projectId, initialMediaUrl, resolvedMediaUrl]);
+    return () => {
+      cancelled = true;
+    };
+  }, [file.id, projectId, propMediaUrl, videoContext?.videoId]);
 
-  const displayUrl = resolvedMediaUrl || (file as any).url || (file as any).file_url || (file as any).thumbnail_url || null;
+  const displayUrl =
+    propMediaUrl ||
+    (fetchedDriveMedia?.fileId === file.id ? fetchedDriveMedia.url : null);
+
+  useEffect(() => {
+    setVideoLoadError(null);
+  }, [file.id, displayUrl]);
 
   // Guest identity is needed only when `guestMode` is enabled and the visitor can comment.
   useEffect(() => {
@@ -649,7 +743,13 @@ export function ReviewViewer({
   }, [file.id, fileMimeType]);
 
   const localComments = viewOnly ? comments.filter(c => c.id.startsWith("local-")) : [];
-  const hasUnsavedChanges = annotations.length > 0 || newComment.trim().length > 0 || localComments.length > 0;
+  const hasVoiceDraft =
+    mainVoice.kind !== "none" || replyVoice.kind !== "none";
+  const hasUnsavedChanges =
+    annotations.length > 0 ||
+    newComment.trim().length > 0 ||
+    localComments.length > 0 ||
+    hasVoiceDraft;
 
   const getAuthHeaders = useCallback(async (): Promise<HeadersInit> => {
     const { getAccessToken } = await import("@/lib/utils/token");
@@ -881,6 +981,16 @@ export function ReviewViewer({
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       if (!isImage && !isVideo) return;
+      const t = e.target;
+      if (t instanceof Element) {
+        if (
+          t.closest(
+            'textarea, input, select, [contenteditable="true"], [data-review-inline-comment], [data-review-comment-composer]'
+          )
+        ) {
+          return;
+        }
+      }
       e.preventDefault();
 
       // Line-mode (mouse wheel): ~100 per notch — keep 0.003 and you get ~26% zoom/notch.
@@ -965,15 +1075,33 @@ export function ReviewViewer({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const isEditableTarget =
-        e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
-
-      // Let undo/redo hotkeys work even while the user is focused inside comment inputs.
-      // This is specifically for annotation undo/redo (draw strokes + related actions).
       const isUndoRedoHotkey =
         (e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === "z" || e.key.toLowerCase() === "y");
 
-      if (isEditableTarget && !isUndoRedoHotkey) return;
+      const t = e.target;
+      const isEditableTarget =
+        t instanceof HTMLInputElement ||
+        t instanceof HTMLTextAreaElement ||
+        t instanceof HTMLSelectElement ||
+        (t instanceof HTMLElement && t.isContentEditable);
+
+      const ae =
+        typeof document !== "undefined"
+          ? getDeepActiveElement()
+          : null;
+      const focusInsideReviewComposer =
+        ae instanceof HTMLElement && !!ae.closest("[data-review-comment-composer]");
+      const focusInsideInlineComment =
+        ae instanceof HTMLElement && !!ae.closest("[data-review-inline-comment]");
+
+      // Let native undo/redo run in real text fields (not when focus is only on a toolbar button).
+      if (isUndoRedoHotkey && isEditableTarget) return;
+
+      if (
+        (isEditableTarget || focusInsideReviewComposer || focusInsideInlineComment) &&
+        !isUndoRedoHotkey
+      )
+        return;
 
       switch (e.key) {
         case " ":
@@ -1195,20 +1323,280 @@ export function ReviewViewer({
     return roots;
   }, []);
 
+  const reviewsListUrl = useMemo(() => {
+    if (videoContext?.videoId) {
+      return `/api/projects/${projectId}/videos/${videoContext.videoId}/attachments/${file.id}/reviews`;
+    }
+    if (guestMode) {
+      return `/api/projects/${projectId}/drive/files/${file.id}/reviews/guest`;
+    }
+    return `/api/projects/${projectId}/drive/files/${file.id}/reviews`;
+  }, [projectId, videoContext?.videoId, file.id, guestMode]);
+
+  const reviewsSubmitUrl = useMemo(() => {
+    if (videoContext?.videoId) {
+      return `/api/projects/${projectId}/videos/${videoContext.videoId}/attachments/${file.id}/reviews`;
+    }
+    if (guestMode) {
+      return `/api/projects/${projectId}/drive/files/${file.id}/reviews/guest`;
+    }
+    return `/api/projects/${projectId}/drive/files/${file.id}/reviews`;
+  }, [projectId, videoContext?.videoId, file.id, guestMode]);
+
+  const reviewItemUrl = useCallback(
+    (reviewId: string) =>
+      videoContext?.videoId
+        ? `/api/projects/${projectId}/videos/${videoContext.videoId}/attachments/${file.id}/reviews/${reviewId}`
+        : `/api/projects/${projectId}/drive/files/${file.id}/reviews/${reviewId}`,
+    [projectId, videoContext?.videoId, file.id],
+  );
+
+  const reviewsVoiceUploadUrl = useMemo(() => {
+    if (videoContext?.videoId) {
+      return `/api/projects/${projectId}/videos/${videoContext.videoId}/attachments/${file.id}/reviews/voice`;
+    }
+    if (guestMode) {
+      return `/api/projects/${projectId}/drive/files/${file.id}/reviews/guest/voice`;
+    }
+    return `/api/projects/${projectId}/drive/files/${file.id}/reviews/voice`;
+  }, [projectId, videoContext?.videoId, file.id, guestMode]);
+
+  const guestVoiceHeaders = useMemo(
+    () =>
+      guestMode && !videoContext?.videoId
+        ? { "x-review-share-token": shareToken ?? "" }
+        : undefined,
+    [guestMode, videoContext?.videoId, shareToken],
+  );
+
+  const cleanupVoiceStream = useCallback(() => {
+    const rec = voiceRecorderRef.current;
+    if (rec && rec.state !== "inactive") {
+      suppressVoiceRecorderOnStopRef.current = true;
+      try {
+        rec.stop();
+      } catch {
+        suppressVoiceRecorderOnStopRef.current = false;
+      }
+    }
+    voiceStreamRef.current?.getTracks().forEach((t) => t.stop());
+    voiceStreamRef.current = null;
+    voiceRecorderRef.current = null;
+    voiceChunksRef.current = [];
+    voiceRecordingTargetRef.current = null;
+  }, []);
+
+  useEffect(() => () => cleanupVoiceStream(), [cleanupVoiceStream]);
+
+  const uploadVoiceBlobToServer = useCallback(
+    async (blob: Blob, durationSec: number): Promise<UploadedVoiceMeta> => {
+      const form = new FormData();
+      form.append("file", blob, `voice.${extensionForVoiceBlob(blob)}`);
+      form.append("duration_sec", String(Math.round(durationSec * 1000) / 1000));
+      const headers = new Headers();
+      if (guestVoiceHeaders?.["x-review-share-token"]) {
+        headers.set("x-review-share-token", guestVoiceHeaders["x-review-share-token"]);
+      }
+      const res = await apiFetch(reviewsVoiceUploadUrl, {
+        method: "POST",
+        credentials: "include",
+        headers,
+        body: form,
+      });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        const msg =
+          (errJson as { message?: string }).message || res.statusText || "Voice upload failed";
+        throw new Error(msg);
+      }
+      const data = (await res.json()) as UploadedVoiceMeta & { voice_note_duration_sec?: number };
+      return {
+        voice_note_url: data.voice_note_url,
+        voice_note_mime_type: data.voice_note_mime_type,
+        voice_note_duration_sec:
+          data.voice_note_duration_sec != null && Number.isFinite(Number(data.voice_note_duration_sec))
+            ? Number(data.voice_note_duration_sec)
+            : null,
+      };
+    },
+    [reviewsVoiceUploadUrl, guestVoiceHeaders],
+  );
+
+  const startVoiceRecording = useCallback(
+    async (target: "main" | "reply") => {
+      if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+        toast({ title: "Microphone not available", variant: "destructive" });
+        return;
+      }
+      cleanupVoiceStream();
+      if (target === "main") {
+        setMainVoice((p) => {
+          if (p.kind === "preview") URL.revokeObjectURL(p.previewUrl);
+          return { kind: "none" };
+        });
+      } else {
+        setReplyVoice((p) => {
+          if (p.kind === "preview") URL.revokeObjectURL(p.previewUrl);
+          return { kind: "none" };
+        });
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        voiceStreamRef.current = stream;
+        const mime = pickAudioMimeTypeForRecorder();
+        const options = mime ? { mimeType: mime } : undefined;
+        const rec = new MediaRecorder(stream, options);
+        voiceRecorderRef.current = rec;
+        voiceChunksRef.current = [];
+        voiceRecordStartRef.current = Date.now();
+        voiceRecordingTargetRef.current = target;
+        rec.ondataavailable = (e) => {
+          if (e.data.size > 0) voiceChunksRef.current.push(e.data);
+        };
+        rec.onerror = () => {
+          toast({ title: "Recording error", variant: "destructive" });
+          cleanupVoiceStream();
+          if (target === "main") setMainVoice({ kind: "none" });
+          else setReplyVoice({ kind: "none" });
+        };
+        rec.onstop = () => {
+          if (suppressVoiceRecorderOnStopRef.current) {
+            suppressVoiceRecorderOnStopRef.current = false;
+            voiceStreamRef.current?.getTracks().forEach((x) => x.stop());
+            voiceStreamRef.current = null;
+            voiceRecorderRef.current = null;
+            voiceChunksRef.current = [];
+            voiceRecordingTargetRef.current = null;
+            return;
+          }
+          const t = voiceRecordingTargetRef.current;
+          const rawChunks = [...voiceChunksRef.current];
+          voiceRecordingTargetRef.current = null;
+          voiceStreamRef.current?.getTracks().forEach((x) => x.stop());
+          voiceStreamRef.current = null;
+          voiceRecorderRef.current = null;
+          voiceChunksRef.current = [];
+          const blobType = rec.mimeType || mime || "audio/webm";
+          const blob = new Blob(rawChunks, { type: blobType });
+          const durationSec = Math.max(0, (Date.now() - voiceRecordStartRef.current) / 1000);
+          if (!blob.size || !t) return;
+          const previewUrl = URL.createObjectURL(blob);
+          const draft: ReviewVoiceDraft = { kind: "preview", blob, durationSec, previewUrl };
+          if (t === "main") setMainVoice(draft);
+          else setReplyVoice(draft);
+        };
+        rec.start();
+        if (target === "main") setMainVoice({ kind: "recording" });
+        else setReplyVoice({ kind: "recording" });
+      } catch (e) {
+        cleanupVoiceStream();
+        const denied = e instanceof DOMException && e.name === "NotAllowedError";
+        toast({
+          title: denied ? "Microphone permission denied" : "Could not start recording",
+          variant: "destructive",
+        });
+      }
+    },
+    [cleanupVoiceStream, toast],
+  );
+
+  const stopVoiceRecording = useCallback(() => {
+    const r = voiceRecorderRef.current;
+    if (r && r.state !== "inactive") r.stop();
+  }, []);
+
+  const clearMainVoice = useCallback(() => {
+    setMainVoice((prev) => {
+      if (prev.kind === "preview") URL.revokeObjectURL(prev.previewUrl);
+      return { kind: "none" };
+    });
+  }, []);
+
+  const clearReplyVoice = useCallback(() => {
+    setReplyVoice((prev) => {
+      if (prev.kind === "preview") URL.revokeObjectURL(prev.previewUrl);
+      return { kind: "none" };
+    });
+  }, []);
+
+  const attachMainVoice = useCallback(async () => {
+    if (mainVoice.kind !== "preview") return;
+    setVoiceUploadBusy(true);
+    try {
+      const meta = await uploadVoiceBlobToServer(mainVoice.blob, mainVoice.durationSec);
+      URL.revokeObjectURL(mainVoice.previewUrl);
+      setMainVoice({ kind: "uploaded", meta });
+    } catch (e) {
+      const description = e instanceof Error ? e.message : "Voice upload failed";
+      toast({ title: "Upload failed", description, variant: "destructive" });
+    } finally {
+      setVoiceUploadBusy(false);
+    }
+  }, [mainVoice, uploadVoiceBlobToServer, toast]);
+
+  const attachReplyVoice = useCallback(async () => {
+    if (replyVoice.kind !== "preview") return;
+    setVoiceUploadBusy(true);
+    try {
+      const meta = await uploadVoiceBlobToServer(replyVoice.blob, replyVoice.durationSec);
+      URL.revokeObjectURL(replyVoice.previewUrl);
+      setReplyVoice({ kind: "uploaded", meta });
+    } catch (e) {
+      const description = e instanceof Error ? e.message : "Voice upload failed";
+      toast({ title: "Upload failed", description, variant: "destructive" });
+    } finally {
+      setVoiceUploadBusy(false);
+    }
+  }, [replyVoice, uploadVoiceBlobToServer, toast]);
+
+  const resolveMainVoiceMeta = useCallback(async (): Promise<UploadedVoiceMeta | null> => {
+    if (mainVoice.kind === "uploaded") return mainVoice.meta;
+    if (mainVoice.kind !== "preview") return null;
+    try {
+      setVoiceUploadBusy(true);
+      const meta = await uploadVoiceBlobToServer(mainVoice.blob, mainVoice.durationSec);
+      URL.revokeObjectURL(mainVoice.previewUrl);
+      setMainVoice({ kind: "uploaded", meta });
+      return meta;
+    } catch (e) {
+      const description = e instanceof Error ? e.message : "Voice upload failed";
+      toast({ title: "Upload failed", description, variant: "destructive" });
+      return null;
+    } finally {
+      setVoiceUploadBusy(false);
+    }
+  }, [mainVoice, uploadVoiceBlobToServer, toast]);
+
+  const resolveReplyVoiceMeta = useCallback(async (): Promise<UploadedVoiceMeta | null> => {
+    if (replyVoice.kind === "uploaded") return replyVoice.meta;
+    if (replyVoice.kind !== "preview") return null;
+    try {
+      setVoiceUploadBusy(true);
+      const meta = await uploadVoiceBlobToServer(replyVoice.blob, replyVoice.durationSec);
+      URL.revokeObjectURL(replyVoice.previewUrl);
+      setReplyVoice({ kind: "uploaded", meta });
+      return meta;
+    } catch (e) {
+      const description = e instanceof Error ? e.message : "Voice upload failed";
+      toast({ title: "Upload failed", description, variant: "destructive" });
+      return null;
+    } finally {
+      setVoiceUploadBusy(false);
+    }
+  }, [replyVoice, uploadVoiceBlobToServer, toast]);
+
   const fetchReviews = useCallback(async () => {
     if (viewOnly) {
       setLoading(false);
       return;
     }
     try {
-      const reviewsEndpoint = guestMode
-        ? `/api/projects/${projectId}/drive/files/${file.id}/reviews/guest`
-        : `/api/projects/${projectId}/drive/files/${file.id}/reviews`;
-      const guestHeaders = guestMode
-        ? { "x-review-share-token": shareToken ?? "" }
-        : undefined;
+      const guestHeaders =
+        guestMode && !videoContext?.videoId
+          ? { "x-review-share-token": shareToken ?? "" }
+          : undefined;
       const response = await apiFetch(
-        reviewsEndpoint,
+        reviewsListUrl,
         { method: "GET", credentials: "include", headers: guestHeaders }
       );
       if (response.ok) {
@@ -1229,7 +1617,7 @@ export function ReviewViewer({
     } finally {
       setLoading(false);
     }
-  }, [projectId, file.id, viewOnly, guestMode, shareToken, nestReplies, enrichCommentsWithUsers]);
+  }, [reviewsListUrl, viewOnly, guestMode, shareToken, videoContext?.videoId, nestReplies, enrichCommentsWithUsers]);
 
   useEffect(() => {
     fetchReviews();
@@ -1237,7 +1625,7 @@ export function ReviewViewer({
 
   // Load or auto-create review share token for inline link preview
   useEffect(() => {
-    if (guestMode || viewOnly) return;
+    if (guestMode || viewOnly || videoContext?.videoId) return;
     (async () => {
       try {
         const headers = await getAuthHeaders();
@@ -1273,7 +1661,7 @@ export function ReviewViewer({
         // non-critical, ignore
       }
     })();
-  }, [projectId, file.id, guestMode, viewOnly, getAuthHeaders]);
+  }, [projectId, file.id, guestMode, viewOnly, videoContext?.videoId, getAuthHeaders]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -1610,17 +1998,17 @@ export function ReviewViewer({
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container) return;
+    if (!canvas) return;
 
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
     const dpr = window.devicePixelRatio || 1;
-    // For images, use the rendered image size so the canvas matches exactly;
-    // for video, fall back to the container dimensions.
-    const cw = (isImage && renderedImageSize) ? renderedImageSize.w : container.clientWidth;
-    const ch = (isImage && renderedImageSize) ? renderedImageSize.h : container.clientHeight;
+    // Match the canvas element's layout box — same as getCanvasCoordinates (getBoundingClientRect).
+    const cw = canvas.clientWidth;
+    const ch = canvas.clientHeight;
+    if (cw <= 0 || ch <= 0) return;
+
     canvas.width = cw * dpr;
     canvas.height = ch * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1833,7 +2221,54 @@ export function ReviewViewer({
           }
         });
     }
-  }, [annotations, currentPath, isDrawing, drawingTool, drawingColor, strokeWidth, viewingAnnotations, commentMarker, comments, selectedComments, isImage, renderedImageSize]);
+  }, [
+    annotations,
+    currentPath,
+    isDrawing,
+    drawingTool,
+    drawingColor,
+    strokeWidth,
+    viewingAnnotations,
+    commentMarker,
+    comments,
+    selectedComments,
+    markerMode,
+    isDrawingRegion,
+    canvasLayoutTick,
+    zoom,
+    pan,
+  ]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || (!isImage && !isVideo) || !displayUrl) return;
+    const ro = new ResizeObserver(() => {
+      setCanvasLayoutTick((t) => t + 1);
+    });
+    ro.observe(canvas);
+    return () => ro.disconnect();
+  }, [isImage, isVideo, displayUrl]);
+
+  useEffect(() => {
+    if (!commentMarker) return;
+    const showPinInline =
+      !commentMarker.width && !commentMarker.height && !isDrawingRegion && markerMode !== "region";
+    const showRegionInline = !!(commentMarker.width && commentMarker.height) && !isDrawingRegion;
+    if (!showPinInline && !showRegionInline) return;
+
+    let cancelled = false;
+    const outer = requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (!cancelled) {
+          inlineCommentTextareaRef.current?.focus({ preventScroll: true });
+        }
+      });
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(outer);
+    };
+  }, [commentMarker, isDrawingRegion, markerMode]);
 
   const intentionalPlayRef = useRef(false);
 
@@ -1901,7 +2336,24 @@ export function ReviewViewer({
 
   const handleAddComment = async (contentOverride?: string) => {
     const commentText = contentOverride ?? newComment;
-    if (!commentText.trim() && annotations.length === 0 && !commentMarker) return;
+    const mainVoiceSendable =
+      mainVoice.kind === "uploaded" || mainVoice.kind === "preview";
+    if (
+      !commentText.trim() &&
+      annotations.length === 0 &&
+      !commentMarker &&
+      !mainVoiceSendable
+    ) {
+      return;
+    }
+    if (viewOnly && mainVoice.kind !== "none") {
+      toast({
+        title: "Voice notes need a saved file",
+        description: "Save to Drive first to post voice comments.",
+        variant: "destructive",
+      });
+      return;
+    }
 
     // Use the frozen annotation timestamp if set, otherwise live currentTime
     const ts = annotationTimestamp ?? currentTime;
@@ -1942,6 +2394,7 @@ export function ReviewViewer({
           setComments((prev) => [...prev, localComment]);
           setNewComment("");
           setPinComment("");
+          clearMainVoice();
           setAnnotations([]);
           setAnnotationHistory([]);
           setHistoryIndex(-1);
@@ -1959,6 +2412,17 @@ export function ReviewViewer({
         }
 
         const isGuest = guestMode;
+        let voiceMeta: UploadedVoiceMeta | null = null;
+        if (mainVoice.kind === "uploaded") {
+          voiceMeta = mainVoice.meta;
+        } else if (mainVoice.kind === "preview") {
+          voiceMeta = await resolveMainVoiceMeta();
+        }
+        if (!voiceMeta && mainVoice.kind === "recording") {
+          setSubmitting(false);
+          return;
+        }
+
         const contentValue =
           commentText.trim() ||
           (annotations.length > 0
@@ -1968,23 +2432,24 @@ export function ReviewViewer({
                 ? "Marked region"
                 : "Marked location"
               : "");
-        if (!contentValue) {
+        if (!contentValue && !voiceMeta) {
           toast({
             title: "Error",
-            description: "Please enter comment text or add a marker.",
+            description: "Please enter comment text, add a voice note, or add a marker.",
             variant: "destructive",
           });
           setSubmitting(false);
           return;
         }
         const response = await apiFetch(
-          isGuest
-            ? `/api/projects/${projectId}/drive/files/${file.id}/reviews/guest`
-            : `/api/projects/${projectId}/drive/files/${file.id}/reviews`,
+          reviewsSubmitUrl,
           {
             method: "POST",
             credentials: "include",
-            headers: isGuest ? { "x-review-share-token": shareToken ?? "" } : undefined,
+            headers:
+              isGuest && !videoContext?.videoId
+                ? { "x-review-share-token": shareToken ?? "" }
+                : undefined,
             body: JSON.stringify({
               ...(isGuest && guest ? { guest: { name: guest.name.trim(), email: guest.email.trim().toLowerCase() } } : {}),
               content: contentValue,
@@ -2002,6 +2467,15 @@ export function ReviewViewer({
                     points: a.points,
                   }))
                   : undefined,
+              ...(voiceMeta
+                ? {
+                    voice_note_url: voiceMeta.voice_note_url,
+                    voice_note_mime_type: voiceMeta.voice_note_mime_type,
+                    ...(voiceMeta.voice_note_duration_sec != null
+                      ? { voice_note_duration_sec: voiceMeta.voice_note_duration_sec }
+                      : {}),
+                  }
+                : {}),
             }),
           }
         );
@@ -2017,6 +2491,7 @@ export function ReviewViewer({
         setComments((prev) => [...prev, enrichedReview]);
         setNewComment("");
         setPinComment("");
+        clearMainVoice();
         setAnnotations([]);
         setAnnotationHistory([]);
         setHistoryIndex(-1);
@@ -2076,7 +2551,7 @@ export function ReviewViewer({
     );
     try {
       const response = await apiFetch(
-        `/api/projects/${projectId}/drive/files/${file.id}/reviews/${commentId}`,
+        reviewItemUrl(commentId),
         {
           method: "PATCH",
           credentials: "include",
@@ -2099,7 +2574,7 @@ export function ReviewViewer({
     setComments((prev) => prev.filter((c) => c.id !== commentId));
     try {
       const response = await apiFetch(
-        `/api/projects/${projectId}/drive/files/${file.id}/reviews/${commentId}`,
+        reviewItemUrl(commentId),
         { method: "DELETE", credentials: "include" }
       );
       if (!response.ok) throw new Error("Failed to delete");
@@ -2112,6 +2587,13 @@ export function ReviewViewer({
   };
 
   const startEditComment = (comment: ReviewComment) => {
+    if (comment.voice_note_url) {
+      toast({
+        title: "Voice notes can’t be edited",
+        description: "Delete the comment and add a new one, or post a text reply.",
+      });
+      return;
+    }
     setEditingComment(comment.id);
     setEditContent(comment.content);
   };
@@ -2133,7 +2615,7 @@ export function ReviewViewer({
 
     try {
       const response = await apiFetch(
-        `/api/projects/${projectId}/drive/files/${file.id}/reviews/${commentId}`,
+        reviewItemUrl(commentId),
         {
           method: "PATCH",
           credentials: "include",
@@ -2153,31 +2635,53 @@ export function ReviewViewer({
   };
 
   const handleReply = async (parentId: string) => {
-    if (!replyContent.trim()) return;
+    const replyVoiceSendable =
+      replyVoice.kind === "uploaded" || replyVoice.kind === "preview";
+    if (!replyContent.trim() && !replyVoiceSendable) return;
 
     const submitReply = async (guest?: GuestReviewer) => {
       setSubmittingReply(true);
       try {
         const isGuest = guestMode;
+        let voiceMeta: UploadedVoiceMeta | null = null;
+        if (replyVoice.kind === "uploaded") {
+          voiceMeta = replyVoice.meta;
+        } else if (replyVoice.kind === "preview") {
+          voiceMeta = await resolveReplyVoiceMeta();
+        }
+        if (!voiceMeta && replyVoice.kind === "recording") {
+          setSubmittingReply(false);
+          return;
+        }
         const replyText = replyContent.trim();
-        if (!replyText) {
+        if (!replyText && !voiceMeta) {
           setSubmittingReply(false);
           return;
         }
         const response = await apiFetch(
-          isGuest
-            ? `/api/projects/${projectId}/drive/files/${file.id}/reviews/guest`
-            : `/api/projects/${projectId}/drive/files/${file.id}/reviews`,
+          reviewsSubmitUrl,
           {
             method: "POST",
             credentials: "include",
-            headers: isGuest ? { "x-review-share-token": shareToken ?? "" } : undefined,
+            headers:
+              isGuest && !videoContext?.videoId
+                ? { "x-review-share-token": shareToken ?? "" }
+                : undefined,
             body: JSON.stringify({
               ...(isGuest && guest
                 ? { guest: { name: guest.name.trim(), email: guest.email.trim().toLowerCase() } }
                 : {}),
               content: replyText,
               parent_id: parentId,
+              ...(voiceMeta
+                ? {
+                    voice_note_url: voiceMeta.voice_note_url,
+                    voice_note_mime_type: voiceMeta.voice_note_mime_type,
+                    ...(voiceMeta.voice_note_duration_sec != null
+                      ? { voice_note_duration_sec: voiceMeta.voice_note_duration_sec }
+                      : {}),
+                  }
+                : {}),
             }),
           }
         );
@@ -2204,6 +2708,7 @@ export function ReviewViewer({
         );
 
         setReplyContent("");
+        clearReplyVoice();
         setReplyingTo(null);
 
         setExpandedComments((prev) => new Set([...prev, parentId]));
@@ -2287,6 +2792,13 @@ export function ReviewViewer({
   const [submittingEditReply, setSubmittingEditReply] = useState(false);
 
   const startEditReply = (reply: ReviewComment) => {
+    if (reply.voice_note_url) {
+      toast({
+        title: "Voice notes can’t be edited",
+        description: "Delete the reply and add a new one.",
+      });
+      return;
+    }
     setEditingReply(reply.id);
     setEditReplyContent(reply.content);
   };
@@ -2312,7 +2824,7 @@ export function ReviewViewer({
 
     try {
       const response = await apiFetch(
-        `/api/projects/${projectId}/drive/files/${file.id}/reviews/${replyId}`,
+        reviewItemUrl(replyId),
         {
           method: "PATCH",
           credentials: "include",
@@ -2342,7 +2854,7 @@ export function ReviewViewer({
     );
     try {
       const response = await apiFetch(
-        `/api/projects/${projectId}/drive/files/${file.id}/reviews/${replyId}`,
+        reviewItemUrl(replyId),
         { method: "DELETE", credentials: "include" }
       );
       if (!response.ok) throw new Error("Failed to delete");
@@ -2488,7 +3000,13 @@ export function ReviewViewer({
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div className={cn("fixed inset-0 z-100 flex bg-[#e8e8ec]", isMobile ? "p-0" : "p-2")}>
+      {/*
+        Nested FocusScope pauses the parent modal's trapped scope (e.g. VideoDetailModal Dialog).
+        ReviewViewer is often portaled to document.body, outside DialogContent, so without this
+        Radix would immediately refocus the card and the comment textarea could never hold focus.
+      */}
+      <FocusScope asChild>
+        <div className={cn("fixed inset-0 z-100 flex bg-white", isMobile ? "p-0" : "p-2 sm:p-3")}>
         {/* Escape hint */}
         {showEscapeHint && (
           <div className="absolute top-6 left-1/2 -translate-x-1/2 z-110 animate-in fade-in slide-in-from-top-2 duration-200">
@@ -2499,8 +3017,8 @@ export function ReviewViewer({
           </div>
         )}
         {/* Main content card */}
-        <div className="flex-1 flex flex-col min-w-0 rounded-2xl overflow-hidden shadow-lg bg-white">
-          <div className="flex items-center justify-between border-b border-[#E4E7EB] px-5 py-3 bg-white">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl ring-1 ring-black/6 dark:bg-white dark:border-gray-200">
+          <div className="flex items-center justify-between border-b border-gray-200 bg-white px-4 py-3 sm:px-5 dark:bg-white">
             <div className="flex items-center gap-3 min-w-0">
               <Button
                 variant="ghost"
@@ -2552,8 +3070,8 @@ export function ReviewViewer({
                 </>
               )}
 
-              {/* Share review — link preview + copy + settings (hidden on mobile) */}
-              {!guestMode && !viewOnly && !isMobile && (
+              {/* Share review — link preview + copy + settings (hidden on mobile; N/A for board attachments) */}
+              {!guestMode && !viewOnly && !isMobile && !videoContext?.videoId && (
                 <>
                   <div className="h-5 w-px bg-gray-200 shrink-0" />
                   <div className="flex items-center h-8 rounded-lg border border-[#E4E7EB] overflow-hidden shrink-0">
@@ -2673,12 +3191,19 @@ export function ReviewViewer({
                     </DialogTitle>
                   </DialogHeader>
                   <p className="text-sm text-muted-foreground py-2">
-                    You have {annotations.length > 0 && `${annotations.length} annotation${annotations.length !== 1 ? 's' : ''}`}
-                    {annotations.length > 0 && newComment.trim() && ' and '}
-                    {newComment.trim() && 'a comment draft'}
+                    You have{" "}
+                    {[
+                      annotations.length > 0
+                        ? `${annotations.length} annotation${annotations.length !== 1 ? "s" : ""}`
+                        : null,
+                      newComment.trim() ? "a comment draft" : null,
+                      mainVoice.kind !== "none" ? "a voice note draft" : null,
+                    ]
+                      .filter(Boolean)
+                      .join(", ") || "unsaved changes"}
                     {viewOnly
-                      ? '. Save to Drive to keep your review and share it with your team.'
-                      : ' that will be lost.'}
+                      ? ". Save to Drive to keep your review and share it with your team."
+                      : " that will be lost."}
                   </p>
                   <div className="flex justify-end gap-2 pt-2">
                     <Button
@@ -2687,6 +3212,7 @@ export function ReviewViewer({
                         setShowDiscardDialog(false);
                         setAnnotations([]);
                         setNewComment("");
+                        clearMainVoice();
                         setAnnotationHistory([]);
                         setHistoryIndex(-1);
                         onClose();
@@ -2742,7 +3268,7 @@ export function ReviewViewer({
               <div
                 ref={containerRef}
                 className={cn(
-                  "relative flex-1 overflow-hidden bg-white",
+                  "relative flex-1 overflow-hidden bg-white dark:bg-white",
                   interactionMode === "pan" && !drawingTool && !isPlacingMarker && !commentMarker && "cursor-grab",
                   isPanning && "cursor-grabbing"
                 )}
@@ -2753,13 +3279,13 @@ export function ReviewViewer({
               >
                 <div
                   className={cn(
-                    "absolute inset-0 flex items-center justify-center",
+                    "absolute inset-0 flex min-h-0 min-w-0 items-center justify-center overflow-hidden",
                     fitPaddingClass
                   )}
                 >
                   <div
                     className={cn(
-                      "relative flex items-center justify-center max-h-full max-w-full",
+                      "relative flex h-full w-full min-h-0 min-w-0 max-h-full max-w-full items-center justify-center overflow-hidden",
                       !isPanning && "transition-transform duration-100"
                     )}
                     style={{
@@ -2774,26 +3300,35 @@ export function ReviewViewer({
                       </div>
                     )}
                     {isVideo && displayUrl && (
-                      <>
-                        {/* Video — pointer-events disabled during annotation mode */}
+                      <div className="relative flex h-full w-full min-h-0 min-w-0 items-center justify-center overflow-hidden">
+                        {/* Video — fill bounded box so object-* scales inside viewport (max-h/w on flex + intrinsic size used to overflow). */}
                         <video
                           ref={videoRef}
                           src={displayUrl}
+                          playsInline
+                          preload="metadata"
                           className={cn(
-                            "rounded-lg shadow-2xl",
+                            "rounded-md shadow-lg ring-1 ring-black/5",
                             fitMode === "fill"
-                              ? "h-full w-full object-cover"
-                              : "max-h-full max-w-full object-contain",
+                              ? "h-full w-full min-h-0 min-w-0 object-cover"
+                              : fitMode === "actual"
+                                ? "max-h-full max-w-full w-auto h-auto object-contain"
+                                : "h-full w-full min-h-0 min-w-0 object-contain",
                             isAnnotationMode && "pointer-events-none"
                           )}
                           onLoadedMetadata={(e) => {
+                            setVideoLoadError(null);
                             const video = e.currentTarget;
                             if (!video.videoWidth || !video.videoHeight) return;
-                            setMediaAspectRatio(video.videoWidth / video.videoHeight);
                             // CSS max-h-full/max-w-full object-contain handles initial fit.
                             // Zoom starts at 1 (= "fit to screen"); user can zoom from there.
                             setPan({ x: 0, y: 0 });
                             setZoom(1);
+                          }}
+                          onError={() => {
+                            setVideoLoadError(
+                              "This file could not be played here. Your browser may not support the codec, or the file failed to load. Try downloading it, or use an H.264/AAC MP4 for web playback.",
+                            );
                           }}
                           onClick={!isAnnotationMode ? togglePlayPause : undefined}
                           onPlay={() => {
@@ -2815,8 +3350,12 @@ export function ReviewViewer({
                               src={frozenFrame}
                               alt="Video frame"
                               className={cn(
-                                "select-none rounded-lg",
-                                fitMode === "fill" ? "h-full w-full object-cover" : "max-h-full max-w-full object-contain"
+                                "select-none rounded-md",
+                                fitMode === "fill"
+                                  ? "h-full w-full min-h-0 min-w-0 object-cover"
+                                  : fitMode === "actual"
+                                    ? "max-h-full max-w-full w-auto h-auto object-contain"
+                                    : "h-full w-full min-h-0 min-w-0 object-contain"
                               )}
                               draggable={false}
                             />
@@ -2830,7 +3369,7 @@ export function ReviewViewer({
                         {(
                           <canvas
                             ref={canvasRef}
-                            className="absolute inset-0 h-full w-full z-10"
+                            className="absolute inset-0 z-10 h-full w-full"
                             style={{
                               cursor: drawingTool
                                 ? buildToolCursor(drawingColor)
@@ -2864,15 +3403,9 @@ export function ReviewViewer({
                                 transform: `scale(${1 / zoom})`,
                               }}
                             >
-                              {/* Pin icon */}
-                              <div className="absolute -translate-x-1/2 -translate-y-full drop-shadow-md">
-                                <svg width="32" height="40" viewBox="0 0 32 40" fill="none">
-                                  <path d="M16 0C7.163 0 0 7.163 0 16c0 12 16 24 16 24s16-12 16-24C32 7.163 24.837 0 16 0z" fill="#111827" />
-                                  <circle cx="16" cy="15" r="5" fill="white" />
-                                </svg>
-                              </div>
-                              {/* Comment input card */}
+                              {/* Comment input card (canvas draws the map pin) */}
                               <div
+                                data-review-inline-comment
                                 className="absolute w-[280px] bg-white rounded-xl shadow-[0_8px_30px_-4px_rgba(0,0,0,0.15),0_0_0_1px_rgba(0,0,0,0.06)] overflow-hidden"
                                 style={{
                                   ...(flipH ? { right: 4, left: "auto" } : { left: 20 }),
@@ -2887,6 +3420,7 @@ export function ReviewViewer({
                                 </div>
                                 <div className="px-3.5 pb-2">
                                   <Textarea
+                                    ref={inlineCommentTextareaRef}
                                     placeholder="Write a comment..."
                                     value={pinComment}
                                     onChange={(e) => setPinComment(e.target.value)}
@@ -2903,8 +3437,8 @@ export function ReviewViewer({
                                       }
                                     }}
                                     autoFocus
-                                    rows={2}
-                                    className="w-full resize-none border-none shadow-none bg-transparent text-[13px] text-gray-900 placeholder:text-gray-400 p-0 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 min-h-0 leading-relaxed"
+                                    rows={3}
+                                    className="w-full max-h-32 resize-none overflow-y-auto border-none shadow-none bg-transparent text-[13px] text-gray-900 placeholder:text-gray-400 p-0 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 min-h-0 leading-relaxed"
                                   />
                                 </div>
                                 <div className="px-3 py-2.5 border-t border-[#E4E7EB] bg-gray-50/50 flex items-center justify-end gap-2">
@@ -2947,6 +3481,7 @@ export function ReviewViewer({
                               }}
                             >
                               <div
+                                data-review-inline-comment
                                 className="absolute w-[280px] bg-white rounded-xl shadow-[0_8px_30px_-4px_rgba(0,0,0,0.15),0_0_0_1px_rgba(0,0,0,0.06)] overflow-hidden"
                                 style={{
                                   ...(flipH ? { right: 4, left: "auto" } : { left: 8 }),
@@ -2961,6 +3496,7 @@ export function ReviewViewer({
                                 </div>
                                 <div className="px-3.5 pb-2">
                                   <Textarea
+                                    ref={inlineCommentTextareaRef}
                                     placeholder="Write a comment..."
                                     value={pinComment}
                                     onChange={(e) => setPinComment(e.target.value)}
@@ -2977,8 +3513,8 @@ export function ReviewViewer({
                                       }
                                     }}
                                     autoFocus
-                                    rows={2}
-                                    className="w-full resize-none border-none shadow-none bg-transparent text-[13px] text-gray-900 placeholder:text-gray-400 p-0 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 min-h-0 leading-relaxed"
+                                    rows={3}
+                                    className="w-full max-h-32 resize-none overflow-y-auto border-none shadow-none bg-transparent text-[13px] text-gray-900 placeholder:text-gray-400 p-0 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 min-h-0 leading-relaxed"
                                   />
                                 </div>
                                 <div className="px-3 py-2.5 border-t border-[#E4E7EB] bg-gray-50/50 flex items-center justify-end gap-2">
@@ -3005,7 +3541,16 @@ export function ReviewViewer({
                             </div>
                           );
                         })()}
-                      </>
+                        {videoLoadError && (
+                          <div className="pointer-events-auto absolute inset-0 z-[28] flex flex-col items-center justify-center gap-4 rounded-md bg-white/95 p-6 text-center shadow-inner ring-1 ring-gray-200 backdrop-blur-sm dark:bg-white/95">
+                            <p className="max-w-sm text-sm text-gray-900">{videoLoadError}</p>
+                            <Button size="sm" className="gap-2" onClick={handleDownload}>
+                              <Download className="h-4 w-4" />
+                              Download
+                            </Button>
+                          </div>
+                        )}
+                      </div>
                     )}
                     {isImage && displayUrl && (
                       <>
@@ -3027,15 +3572,11 @@ export function ReviewViewer({
                                 : "max-h-full max-w-full object-contain"
                             )}
                             draggable={false}
-                            onLoad={(e) => {
-                              const img = e.currentTarget;
-                              setMediaAspectRatio(img.naturalWidth / img.naturalHeight);
+                            onLoad={() => {
                               // CSS max-h-full/max-w-full object-contain handles initial fit.
                               // Zoom starts at 1 (= "fit to screen"); user can zoom from there.
                               setPan({ x: 0, y: 0 });
                               setZoom(1);
-                              // Track rendered size for accurate canvas alignment
-                              setRenderedImageSize({ w: img.clientWidth, h: img.clientHeight });
                             }}
                           />
                           {(
@@ -3076,15 +3617,9 @@ export function ReviewViewer({
                                 transform: `scale(${1 / zoom})`,
                               }}
                             >
-                              {/* Pin icon */}
-                              <div className="absolute -translate-x-1/2 -translate-y-full drop-shadow-md">
-                                <svg width="32" height="40" viewBox="0 0 32 40" fill="none">
-                                  <path d="M16 0C7.163 0 0 7.163 0 16c0 12 16 24 16 24s16-12 16-24C32 7.163 24.837 0 16 0z" fill="#111827" />
-                                  <circle cx="16" cy="15" r="5" fill="white" />
-                                </svg>
-                              </div>
-                              {/* Comment input card */}
+                              {/* Comment input card (canvas draws the map pin) */}
                               <div
+                                data-review-inline-comment
                                 className="absolute w-[280px] bg-white rounded-xl shadow-[0_8px_30px_-4px_rgba(0,0,0,0.15),0_0_0_1px_rgba(0,0,0,0.06)] overflow-hidden"
                                 style={{
                                   ...(flipH ? { right: 4, left: "auto" } : { left: 20 }),
@@ -3099,6 +3634,7 @@ export function ReviewViewer({
                                 </div>
                                 <div className="px-3.5 pb-2">
                                   <Textarea
+                                    ref={inlineCommentTextareaRef}
                                     placeholder="Write a comment..."
                                     value={pinComment}
                                     onChange={(e) => setPinComment(e.target.value)}
@@ -3115,8 +3651,8 @@ export function ReviewViewer({
                                       }
                                     }}
                                     autoFocus
-                                    rows={2}
-                                    className="w-full resize-none border-none shadow-none bg-transparent text-[13px] text-gray-900 placeholder:text-gray-400 p-0 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 min-h-0 leading-relaxed"
+                                    rows={3}
+                                    className="w-full max-h-32 resize-none overflow-y-auto border-none shadow-none bg-transparent text-[13px] text-gray-900 placeholder:text-gray-400 p-0 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 min-h-0 leading-relaxed"
                                   />
                                 </div>
                                 <div className="px-3 py-2.5 border-t border-[#E4E7EB] bg-gray-50/50 flex items-center justify-end gap-2">
@@ -3159,6 +3695,7 @@ export function ReviewViewer({
                               }}
                             >
                               <div
+                                data-review-inline-comment
                                 className="absolute w-[280px] bg-white rounded-xl shadow-[0_8px_30px_-4px_rgba(0,0,0,0.15),0_0_0_1px_rgba(0,0,0,0.06)] overflow-hidden"
                                 style={{
                                   ...(flipH ? { right: 4, left: "auto" } : { left: 8 }),
@@ -3173,6 +3710,7 @@ export function ReviewViewer({
                                 </div>
                                 <div className="px-3.5 pb-2">
                                   <Textarea
+                                    ref={inlineCommentTextareaRef}
                                     placeholder="Write a comment..."
                                     value={pinComment}
                                     onChange={(e) => setPinComment(e.target.value)}
@@ -3189,8 +3727,8 @@ export function ReviewViewer({
                                       }
                                     }}
                                     autoFocus
-                                    rows={2}
-                                    className="w-full resize-none border-none shadow-none bg-transparent text-[13px] text-gray-900 placeholder:text-gray-400 p-0 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 min-h-0 leading-relaxed"
+                                    rows={3}
+                                    className="w-full max-h-32 resize-none overflow-y-auto border-none shadow-none bg-transparent text-[13px] text-gray-900 placeholder:text-gray-400 p-0 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 min-h-0 leading-relaxed"
                                   />
                                 </div>
                                 <div className="px-3 py-2.5 border-t border-[#E4E7EB] bg-gray-50/50 flex items-center justify-end gap-2">
@@ -3282,7 +3820,7 @@ export function ReviewViewer({
 
               {/* Unified Bottom Controls Bar */}
               {(hasTimestamps || hasAnnotations || isImage) && (
-                <div className="relative border-t border-[#E4E7EB] bg-gray-50/50">
+                <div className="relative flex min-w-0 flex-col border-t border-gray-200 bg-white dark:bg-white">
                   {/* Seek bar - video/audio only */}
                   {hasTimestamps && (
                     <div
@@ -3327,8 +3865,8 @@ export function ReviewViewer({
                     </div>
                   )}
 
-                  {/* Controls row */}
-                  <div className="relative flex items-center justify-between px-4 py-2">
+                  {/* Controls row — playback + time + zoom only (draw tools get their own row) */}
+                  <div className="relative flex min-w-0 items-center justify-between gap-2 px-2 py-2 sm:px-4">
                     {/* Left: Playback controls + speed */}
                     <div className="flex items-center gap-1">
                       {hasTimestamps && (
@@ -3429,107 +3967,6 @@ export function ReviewViewer({
                       </div>
                     )}
 
-                    {/* Center: Drawing tools panel — visible when Draw is active */}
-                    {hasAnnotations && showDrawingTools && (
-                      <div className="flex items-center gap-1.5">
-                        {/* Close button */}
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <button
-                              onClick={() => closeDrawingTools()}
-                              className="h-7 w-7 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-700 transition-all"
-                            >
-                              <ChevronLeft className="h-4 w-4" />
-                            </button>
-                          </TooltipTrigger>
-                          <TooltipContent>Close</TooltipContent>
-                        </Tooltip>
-
-                        {/* Inline hint so it's obvious that you can always click the canvas to start a pin comment. */}
-                        <span className="ml-2 text-[11px] text-gray-400 hidden md:inline">
-                          Click the image to drop a pin comment.
-                        </span>
-
-                        <div className="h-5 w-px bg-gray-200 shrink-0" />
-
-                        {/* Tool buttons */}
-                        <div className="flex items-center gap-0.5">
-                          {([
-                            { tool: "arrow" as const, icon: <ArrowRight className="h-3.5 w-3.5 -rotate-45" />, label: "Arrow", kbd: "A" },
-                            { tool: "line" as const, icon: <Slash className="h-3.5 w-3.5" />, label: "Line", kbd: "L" },
-                            { tool: "rectangle" as const, icon: <Square className="h-3.5 w-3.5" />, label: "Rectangle", kbd: "R" },
-                            { tool: "freehand" as const, icon: <Pencil className="h-3.5 w-3.5" />, label: "Freehand", kbd: "F" },
-                          ]).map(({ tool, icon, label, kbd }) => (
-                            <Tooltip key={tool}>
-                              <TooltipTrigger asChild>
-                                <button
-                                  onClick={() => selectDrawingTool(tool)}
-                                  className={cn(
-                                    "h-7 w-7 rounded-md flex items-center justify-center transition-all",
-                                    drawingTool === tool
-                                      ? "bg-gray-200 text-gray-900"
-                                      : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
-                                  )}
-                                >
-                                  {icon}
-                                </button>
-                              </TooltipTrigger>
-                              <TooltipContent className="flex items-center gap-2">{label} <Kbd>{kbd}</Kbd></TooltipContent>
-                            </Tooltip>
-                          ))}
-                        </div>
-
-                        <div className="h-5 w-px bg-gray-200 shrink-0" />
-
-                        {/* Colors */}
-                        <div className="flex items-center gap-1">
-                          {COLORS.map((color) => (
-                            <div
-                              key={color}
-                              onClick={() => setDrawingColor(color)}
-                              className={cn(
-                                "h-5 w-5 rounded-full transition-all shrink-0 hover:cursor-pointer",
-                                drawingColor === color
-                                  ? "outline-2 outline-gray-900 outline-offset-2"
-                                  : "hover:scale-110"
-                              )}
-                              style={{ backgroundColor: color }}
-                            />
-                          ))}
-                        </div>
-
-                        <div className="h-5 w-px bg-gray-200 shrink-0" />
-
-                        {/* Undo / Redo */}
-                        <div className="flex items-center gap-0.5">
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <button
-                                onClick={handleUndo}
-                                disabled={historyIndex < 0}
-                                className="h-7 w-7 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 disabled:opacity-25 disabled:pointer-events-none transition-all"
-                              >
-                                <Undo2 className="h-3.5 w-3.5" />
-                              </button>
-                            </TooltipTrigger>
-                            <TooltipContent className="flex items-center gap-1">Undo <Kbd>{modKey}</Kbd><Kbd>Z</Kbd></TooltipContent>
-                          </Tooltip>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <button
-                                onClick={handleRedo}
-                                disabled={historyIndex >= annotationHistory.length - 1}
-                                className="h-7 w-7 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 disabled:opacity-25 disabled:pointer-events-none transition-all"
-                              >
-                                <Redo2 className="h-3.5 w-3.5" />
-                              </button>
-                            </TooltipTrigger>
-                            <TooltipContent className="flex items-center gap-1">Redo <Kbd>{modKey}</Kbd><Kbd>{isMac ? "⇧" : "Shift"}</Kbd><Kbd>Z</Kbd></TooltipContent>
-                          </Tooltip>
-                        </div>
-                      </div>
-                    )}
-
                     {/* Right: Zoom + fullscreen */}
                     <div className="flex items-center gap-1 ml-auto">
                       {/* Zoom controls */}
@@ -3602,6 +4039,114 @@ export function ReviewViewer({
 
                     </div>
                   </div>
+
+                  {/* Full-width draw toolbar — avoids clipping colors/tools in narrow modals */}
+                  {hasAnnotations && showDrawingTools && (
+                    <div className="flex min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-2 border-t border-gray-100 bg-gray-50/60 px-2 py-2 sm:px-3 sm:py-2.5 [scrollbar-width:thin] dark:bg-gray-50/60">
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            onClick={() => closeDrawingTools()}
+                            className="h-7 w-7 shrink-0 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-700 transition-all"
+                          >
+                            <ChevronLeft className="h-4 w-4" />
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent>Close</TooltipContent>
+                      </Tooltip>
+
+                      <span className="hidden text-[11px] text-gray-400 md:inline shrink-0">
+                        Click the image to drop a pin comment.
+                      </span>
+
+                      <div className="h-5 w-px shrink-0 bg-gray-200 hidden sm:block" />
+
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        {([
+                          { tool: "arrow" as const, icon: <ArrowRight className="h-3.5 w-3.5 -rotate-45" />, label: "Arrow", kbd: "A" },
+                          { tool: "line" as const, icon: <Slash className="h-3.5 w-3.5" />, label: "Line", kbd: "L" },
+                          { tool: "rectangle" as const, icon: <Square className="h-3.5 w-3.5" />, label: "Rectangle", kbd: "R" },
+                          { tool: "freehand" as const, icon: <Pencil className="h-3.5 w-3.5" />, label: "Freehand", kbd: "F" },
+                        ]).map(({ tool, icon, label, kbd }) => (
+                          <Tooltip key={tool}>
+                            <TooltipTrigger asChild>
+                              <button
+                                type="button"
+                                onClick={() => selectDrawingTool(tool)}
+                                className={cn(
+                                  "h-7 w-7 shrink-0 rounded-md flex items-center justify-center transition-all",
+                                  drawingTool === tool
+                                    ? "bg-gray-200 text-gray-900"
+                                    : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
+                                )}
+                              >
+                                {icon}
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent className="flex items-center gap-2">{label} <Kbd>{kbd}</Kbd></TooltipContent>
+                          </Tooltip>
+                        ))}
+                      </div>
+
+                      <div className="h-5 w-px shrink-0 bg-gray-200" />
+
+                      <div className="flex shrink-0 flex-wrap items-center justify-center gap-1">
+                        {COLORS.map((color) => (
+                          <div
+                            key={color}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => setDrawingColor(color)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                setDrawingColor(color);
+                              }
+                            }}
+                            className={cn(
+                              "h-5 w-5 shrink-0 rounded-full transition-all hover:cursor-pointer",
+                              drawingColor === color
+                                ? "outline-2 outline-gray-900 outline-offset-2"
+                                : "hover:scale-110"
+                            )}
+                            style={{ backgroundColor: color }}
+                          />
+                        ))}
+                      </div>
+
+                      <div className="h-5 w-px shrink-0 bg-gray-200" />
+
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              onClick={handleUndo}
+                              disabled={historyIndex < 0}
+                              className="h-7 w-7 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 disabled:opacity-25 disabled:pointer-events-none transition-all"
+                            >
+                              <Undo2 className="h-3.5 w-3.5" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent className="flex items-center gap-1">Undo <Kbd>{modKey}</Kbd><Kbd>Z</Kbd></TooltipContent>
+                        </Tooltip>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              onClick={handleRedo}
+                              disabled={historyIndex >= annotationHistory.length - 1}
+                              className="h-7 w-7 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 disabled:opacity-25 disabled:pointer-events-none transition-all"
+                            >
+                              <Redo2 className="h-3.5 w-3.5" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent className="flex items-center gap-1">Redo <Kbd>{modKey}</Kbd><Kbd>{isMac ? "⇧" : "Shift"}</Kbd><Kbd>Z</Kbd></TooltipContent>
+                        </Tooltip>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -3622,12 +4167,14 @@ export function ReviewViewer({
             )}
 
             {/* Desktop sidebar — hidden on mobile (Sheet used instead) */}
-            <div className={cn(
-              "flex flex-col border-r border-[#E4E7EB] bg-white transition-all duration-300 min-h-0 order-first",
-              isMobile ? "hidden" : sidebarCollapsed ? "w-0 overflow-hidden border-r-0" : "w-[340px]"
-            )}>
+            <div
+              className={cn(
+                "order-first flex min-h-0 min-w-0 flex-col border-r border-gray-200 bg-white transition-all duration-300 dark:bg-white",
+                isMobile ? "hidden" : sidebarCollapsed ? "w-0 overflow-hidden border-r-0" : "w-[min(300px,32vw)] min-w-[280px] max-w-[440px] shrink-0"
+              )}
+            >
               {/* Header */}
-              <div className="border-b border-[#E4E7EB] px-5 py-4">
+              <div className="border-b border-border px-4 py-3 sm:px-5 sm:py-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <h3 className="text-[13px] font-medium tracking-tight text-gray-900">Comments</h3>
@@ -3905,13 +4452,14 @@ export function ReviewViewer({
                             {comment.timestamp_seconds != null && (
                               <div className="mb-1.5">
                                 <button
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FF6B35]/15 text-[#FF6B35] text-[11px] font-medium leading-none hover:bg-[#FF6B35]/25 transition-colors"
+                                  type="button"
+                                  className="inline-flex items-center gap-0.5 rounded-full bg-[#FF6B35]/15 px-1.5 py-0.5 text-[10px] font-medium leading-none text-[#FF6B35] transition-colors hover:bg-[#FF6B35]/25"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     jumpToTimestamp(comment.timestamp_seconds!);
                                   }}
                                 >
-                                  <Clock className="h-2.5 w-2.5" />
+                                  <Clock className="h-2 w-2 shrink-0" />
                                   {formatTime(comment.timestamp_seconds)}
                                 </button>
                               </div>
@@ -3957,40 +4505,52 @@ export function ReviewViewer({
                                 </div>
                               ) : (
                                 <>
-                                  {comment.content}
+                                  {comment.voice_note_url ? (
+                                    <div className="mb-2">
+                                      <audio
+                                        src={comment.voice_note_url}
+                                        controls
+                                        className="h-9 w-full max-w-sm"
+                                        preload="metadata"
+                                      />
+                                    </div>
+                                  ) : null}
+                                  {comment.content.trim() ? (
+                                    <span className="whitespace-pre-wrap break-words">{comment.content}</span>
+                                  ) : null}
                                   <span className="inline-flex items-center gap-1 ml-1.5 align-middle">
                                     {comment.position_x != null && comment.position_y != null && (!comment.marker_width || !comment.marker_height) && (
                                       <span
                                         className={cn(
-                                          "inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[11px] font-medium leading-none",
+                                          "inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-medium leading-none",
                                           selectedComments.has(comment.id)
                                             ? "bg-orange-500 text-white"
                                             : "bg-orange-50 text-orange-600"
                                         )}
                                       >
-                                        <MapPin className="h-2.5 w-2.5" />
+                                        <MapPin className="h-2 w-2 shrink-0" />
                                         Pin
                                       </span>
                                     )}
                                     {comment.position_x != null && comment.position_y != null && comment.marker_width && comment.marker_height && (
                                       <span
                                         className={cn(
-                                          "inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[11px] font-medium leading-none",
+                                          "inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-medium leading-none",
                                           selectedComments.has(comment.id)
                                             ? "bg-blue-500 text-white"
                                             : "bg-blue-50 text-blue-600"
                                         )}
                                       >
-                                        <Square className="h-2.5 w-2.5" />
+                                        <Square className="h-2 w-2 shrink-0" />
                                         Region
                                       </span>
                                     )}
                                     {comment.annotations && comment.annotations.length > 0 && (
-                                      <span className="inline-flex items-center gap-1 align-middle">
-                                        <span className="inline-flex items-center justify-center h-5 w-5 rounded-md bg-gray-900 shrink-0">
-                                          <Pencil className="h-2.5 w-2.5 text-white" />
+                                      <span className="inline-flex items-center gap-0.5 align-middle">
+                                        <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-md bg-gray-900">
+                                          <Pencil className="h-2 w-2 text-white" />
                                         </span>
-                                        <span className="text-[11px] text-gray-500 font-medium">
+                                        <span className="text-[10px] font-medium text-gray-500">
                                           {comment.annotations.length}
                                         </span>
                                       </span>
@@ -4061,7 +4621,7 @@ export function ReviewViewer({
                                       <Reply className="h-4 w-4 mr-2" />
                                       Reply
                                     </DropdownMenuItem>
-                                    {!guestMode && (
+                                    {!guestMode && !comment.voice_note_url && (
                                       <DropdownMenuItem onClick={() => startEditComment(comment)}>
                                         <Pencil className="h-4 w-4 mr-2" />
                                         Edit
@@ -4147,10 +4707,12 @@ export function ReviewViewer({
                                             </button>
                                           </DropdownMenuTrigger>
                                           <DropdownMenuContent align="end" className="w-36 bg-white border-[#E4E7EB]">
-                                            <DropdownMenuItem onClick={() => startEditReply(reply)}>
-                                              <Pencil className="h-4 w-4 mr-2" />
-                                              Edit
-                                            </DropdownMenuItem>
+                                            {!reply.voice_note_url && (
+                                              <DropdownMenuItem onClick={() => startEditReply(reply)}>
+                                                <Pencil className="h-4 w-4 mr-2" />
+                                                Edit
+                                              </DropdownMenuItem>
+                                            )}
                                             <DropdownMenuItem
                                               onClick={() => handleDeleteReply(comment.id, reply.id)}
                                               className="text-destructive focus:text-destructive"
@@ -4199,7 +4761,19 @@ export function ReviewViewer({
                                         </div>
                                       </div>
                                     ) : (
-                                      <p className="text-[13px] text-gray-600 mt-0.5">{reply.content}</p>
+                                      <div className="text-[13px] text-gray-600 mt-0.5 space-y-1.5">
+                                        {reply.voice_note_url ? (
+                                          <audio
+                                            src={reply.voice_note_url}
+                                            controls
+                                            className="h-8 w-full max-w-[220px]"
+                                            preload="metadata"
+                                          />
+                                        ) : null}
+                                        {reply.content.trim() ? (
+                                          <p className="whitespace-pre-wrap break-words">{reply.content}</p>
+                                        ) : null}
+                                      </div>
                                     )}
                                   </div>
                                 </div>
@@ -4209,9 +4783,84 @@ export function ReviewViewer({
 
                           {/* Reply input (inside card) */}
                           {replyingTo === comment.id && (
-                            <div className="border-t border-[#E4E7EB] p-3">
-                              <div className="flex gap-1.5">
-                                <Input
+                            <div className="border-t border-[#E4E7EB] p-3 space-y-2">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {replyVoice.kind === "none" && (
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <button
+                                        type="button"
+                                        className={cn(
+                                          "flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#E4E7EB] text-gray-500 hover:bg-gray-50",
+                                          voiceUploadBusy && "pointer-events-none opacity-50",
+                                        )}
+                                        onClick={() => void startVoiceRecording("reply")}
+                                        disabled={voiceUploadBusy || submittingReply}
+                                      >
+                                        <Mic className="h-3 w-3" />
+                                      </button>
+                                    </TooltipTrigger>
+                                    <TooltipContent>Record voice note</TooltipContent>
+                                  </Tooltip>
+                                )}
+                                {replyVoice.kind === "recording" && (
+                                  <>
+                                    <span className="text-[10px] font-medium text-red-600 animate-pulse">Recording…</span>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      className="h-7 text-[10px] px-2"
+                                      onClick={stopVoiceRecording}
+                                    >
+                                      Stop
+                                    </Button>
+                                  </>
+                                )}
+                                {replyVoice.kind === "preview" && (
+                                  <>
+                                    <audio
+                                      src={replyVoice.previewUrl}
+                                      controls
+                                      className="h-7 max-w-[min(100%,180px)]"
+                                    />
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      className="h-7 text-[10px] px-2"
+                                      onClick={() => void attachReplyVoice()}
+                                      disabled={voiceUploadBusy}
+                                    >
+                                      {voiceUploadBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : "Attach"}
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      className="h-7 text-[10px] px-2"
+                                      onClick={clearReplyVoice}
+                                    >
+                                      Discard
+                                    </Button>
+                                  </>
+                                )}
+                                {replyVoice.kind === "uploaded" && (
+                                  <span className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary">
+                                    <Mic className="h-2.5 w-2.5 shrink-0" />
+                                    Voice attached
+                                    <button
+                                      type="button"
+                                      className="text-primary/70 hover:text-primary"
+                                      onClick={clearReplyVoice}
+                                      aria-label="Remove voice note"
+                                    >
+                                      <X className="h-2.5 w-2.5" />
+                                    </button>
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex gap-1.5 items-end">
+                                <Textarea
                                   placeholder="Write a reply..."
                                   value={replyContent}
                                   onChange={(e) => setReplyContent(e.target.value)}
@@ -4223,16 +4872,24 @@ export function ReviewViewer({
                                     if (e.key === "Escape") {
                                       setReplyingTo(null);
                                       setReplyContent("");
+                                      clearReplyVoice();
                                     }
                                   }}
                                   disabled={submittingReply}
-                                  className="flex-1 h-8 text-xs bg-white border-[#E4E7EB] text-gray-900 placeholder:text-gray-400"
+                                  rows={2}
+                                  className="flex-1 min-h-8 max-h-28 resize-y text-xs bg-white border-[#E4E7EB] text-gray-900 placeholder:text-gray-400"
                                   autoFocus
                                 />
                                 <Button
                                   size="icon"
                                   onClick={() => handleReply(comment.id)}
-                                  disabled={!replyContent.trim() || submittingReply}
+                                  disabled={
+                                    (!replyContent.trim() &&
+                                      replyVoice.kind !== "uploaded" &&
+                                      replyVoice.kind !== "preview") ||
+                                    submittingReply ||
+                                    replyVoice.kind === "recording"
+                                  }
                                   className="h-8 w-8 shrink-0"
                                 >
                                   {submittingReply ? (
@@ -4247,6 +4904,7 @@ export function ReviewViewer({
                                   onClick={() => {
                                     setReplyingTo(null);
                                     setReplyContent("");
+                                    clearReplyVoice();
                                   }}
                                   className="h-8 w-8 shrink-0 text-gray-400 hover:text-gray-700"
                                 >
@@ -4265,37 +4923,49 @@ export function ReviewViewer({
               {/* Annotation timestamp badge for video */}
               {annotationTimestamp !== null && (
                 <div className="px-3 pb-1.5">
-                  <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#FF6B35]/10 border border-[#FF6B35]/20 text-[#FF6B35] text-xs font-medium">
-                    <Clock className="h-3 w-3" />
-                    <span>Annotating at {formatTime(annotationTimestamp)}</span>
+                  <div className="flex items-center gap-1 rounded-lg border border-[#FF6B35]/20 bg-[#FF6B35]/10 px-2 py-1 text-[11px] font-medium text-[#FF6B35]">
+                    <Clock className="h-2.5 w-2.5 shrink-0" />
+                    <span className="min-w-0 truncate">Annotating at {formatTime(annotationTimestamp)}</span>
                   </div>
                 </div>
               )}
 
-              {/* Comment Input Footer */}
-              <div className="mt-auto p-3 pt-0">
-                <div className="rounded-2xl border border-[#E4E7EB] bg-white shadow-sm overflow-hidden">
+              {/* Comment Input Footer — compact annotation chrome (~⅓ narrower) + inset so nothing clips */}
+              <div
+                className="relative z-30 mt-auto shrink-0 px-3 pb-3 pt-0 isolate pointer-events-auto"
+                data-review-comment-composer
+                onMouseDown={(e) => {
+                  const el = e.target as HTMLElement;
+                  if (el.closest?.('button, a, audio, textarea, input, select, [role="slider"]')) return;
+                  const ta = mainReviewCommentTextareaRef.current;
+                  if (!ta || ta.disabled) return;
+                  e.preventDefault();
+                  ta.focus();
+                }}
+              >
+                <div className="rounded-2xl border border-[#E4E7EB] bg-white shadow-sm overflow-visible">
                   {/* Active markup badges */}
                   {(annotations.length > 0 || (commentMarker && !!commentMarker.width && !!commentMarker.height)) && (
-                    <div className="flex items-center gap-1.5 px-3 pt-2.5 flex-wrap">
+                    <div className="flex items-center gap-1 px-2.5 pt-2 flex-wrap sm:px-3 sm:pt-2.5">
                       {commentMarker && !!commentMarker.width && !!commentMarker.height && (
-                        <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-blue-50 text-blue-600 text-[11px] font-medium">
-                          <Square className="h-2.5 w-2.5" />
+                        <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-600">
+                          <Square className="h-2 w-2 shrink-0" />
                           Region
                           <button
+                            type="button"
                             onClick={() => {
                               setCommentMarker(null);
                               setIsPlacingMarker(true);
                             }}
-                            className="ml-0.5 text-blue-400 hover:text-blue-700 transition-colors"
+                            className="ml-0.5 text-blue-400 hover:text-blue-700 transition-colors inline-flex"
                           >
-                            <X className="h-3 w-3" />
+                            <X className="h-2.5 w-2.5" />
                           </button>
                         </span>
                       )}
                       {annotations.length > 0 && (
-                        <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-blue-50 text-blue-600 text-[11px] font-medium">
-                          <Pencil className="h-2.5 w-2.5" />
+                        <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-600">
+                          <Pencil className="h-2 w-2 shrink-0" />
                           {annotations.length} annotation{annotations.length !== 1 && "s"}
                           <button
                             type="button"
@@ -4304,29 +4974,31 @@ export function ReviewViewer({
                             title="Undo"
                             aria-label="Undo"
                             className={cn(
-                              "ml-0.5 text-blue-400 hover:text-blue-700 transition-colors inline-flex items-center justify-center",
-                              historyIndex < 0 && "opacity-40 pointer-events-none"
+                              "ml-0.5 inline-flex items-center justify-center text-blue-400 hover:text-blue-700 transition-colors",
+                              historyIndex < 0 && "pointer-events-none opacity-40"
                             )}
                           >
-                            <Undo2 className="h-3 w-3" />
+                            <Undo2 className="h-2.5 w-2.5" />
                           </button>
                           <button
+                            type="button"
                             onClick={() => {
                               setAnnotations([]);
                               setAnnotationHistory([]);
                               setHistoryIndex(-1);
                             }}
-                            className="ml-0.5 text-blue-400 hover:text-blue-700 transition-colors"
+                            className="ml-0.5 text-blue-400 hover:text-blue-700 transition-colors inline-flex"
                           >
-                            <X className="h-3 w-3" />
+                            <X className="h-2.5 w-2.5" />
                           </button>
                         </span>
                       )}
                     </div>
                   )}
 
-                  {/* Textarea */}
+                  {/* Textarea — keep above tool row; voice row sits below so typing stays unobstructed */}
                   <Textarea
+                    ref={mainReviewCommentTextareaRef}
                     placeholder="Add a comment..."
                     value={newComment}
                     onChange={(e) => setNewComment(e.target.value)}
@@ -4337,9 +5009,82 @@ export function ReviewViewer({
                       }
                     }}
                     disabled={submitting}
-                    rows={2}
-                    className="resize-none border-none shadow-none bg-transparent px-3.5 py-3 text-sm text-gray-900 placeholder:text-gray-400 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0"
+                    rows={3}
+                    autoComplete="off"
+                    className="relative z-[1] min-h-[4.5rem] resize-y border-none shadow-none bg-transparent px-3.5 py-3 text-sm text-gray-900 placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:ring-offset-0"
                   />
+
+                  {!viewOnly && (
+                    <div className="flex flex-wrap items-center gap-1.5 px-3 pb-1.5">
+                      {mainVoice.kind === "none" && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              className={cn(
+                                "flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#E4E7EB] text-gray-500 hover:bg-gray-50",
+                                voiceUploadBusy && "pointer-events-none opacity-50",
+                              )}
+                              onClick={() => void startVoiceRecording("main")}
+                              disabled={voiceUploadBusy || submitting}
+                            >
+                              <Mic className="h-3.5 w-3.5" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>Record voice note</TooltipContent>
+                        </Tooltip>
+                      )}
+                      {mainVoice.kind === "recording" && (
+                        <>
+                          <span className="text-[11px] font-medium text-red-600 animate-pulse">Recording…</span>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs"
+                            onClick={stopVoiceRecording}
+                          >
+                            Stop
+                          </Button>
+                        </>
+                      )}
+                      {mainVoice.kind === "preview" && (
+                        <>
+                          <audio
+                            src={mainVoice.previewUrl}
+                            controls
+                            className="h-8 max-w-[min(100%,220px)]"
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="h-7 text-xs"
+                            onClick={() => void attachMainVoice()}
+                            disabled={voiceUploadBusy}
+                          >
+                            {voiceUploadBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : "Attach"}
+                          </Button>
+                          <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={clearMainVoice}>
+                            Discard
+                          </Button>
+                        </>
+                      )}
+                      {mainVoice.kind === "uploaded" && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-0.5 text-[11px] text-primary">
+                          <Mic className="h-3 w-3 shrink-0" />
+                          Voice attached
+                          <button
+                            type="button"
+                            className="ml-0.5 text-primary/70 hover:text-primary"
+                            onClick={clearMainVoice}
+                            aria-label="Remove voice note"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                  )}
 
                   {showGuestReviewerPrompt && guestMode && !viewOnly && (
                     <div className="px-3 pb-2">
@@ -4357,176 +5102,194 @@ export function ReviewViewer({
                     </div>
                   )}
 
-                  {/* Always-visible toolbar with annotation tools + conditional action buttons */}
-                  <div className="flex items-center px-2.5 pb-2.5 gap-1">
-                    {/* Annotation tools — left side */}
-                    {hasAnnotations && (
-                      <>
-                        {!guestMode && (
+                  {/* Single row: scrollable tools + time, then Clear/Send (never wraps to second line) */}
+                  <div className="flex min-w-0 items-center gap-1 px-2 pb-2.5 pt-0 sm:px-2.5">
+                    <div className="flex min-h-[28px] min-w-0 flex-1 items-center gap-0.5 overflow-x-auto overflow-y-visible py-0.5 pl-1 [scrollbar-width:thin] sm:min-h-[30px] sm:gap-1">
+                      {/* Annotation tools */}
+                      {hasAnnotations && (
+                        <>
+                          {!guestMode && (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <button
+                                  type="button"
+                                  className={cn(
+                                    "flex h-5 w-5 shrink-0 items-center justify-center rounded-md transition-all sm:h-[22px] sm:w-[22px]",
+                                    showDrawingTools || drawingTool
+                                      ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
+                                      : "text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                                  )}
+                                  onClick={() => {
+                                    if (showDrawingTools) {
+                                      closeDrawingTools();
+                                    } else {
+                                      guardModeSwitch(() => {
+                                        setInteractionMode("default");
+                                        setIsPlacingMarker(false);
+                                        setCommentMarker(null);
+                                        setShowDrawingTools(true);
+                                        if (!drawingTool) setDrawingTool("freehand");
+                                      });
+                                    }
+                                  }}
+                                >
+                                  <Pencil className="h-3 w-3" />
+                                </button>
+                              </TooltipTrigger>
+                              <TooltipContent>Draw</TooltipContent>
+                            </Tooltip>
+                          )}
+
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <button
+                                type="button"
                                 className={cn(
-                                  "h-7 w-7 shrink-0 rounded-md flex items-center justify-center transition-all",
-                                  showDrawingTools || drawingTool
+                                  "flex h-5 w-5 shrink-0 items-center justify-center rounded-md transition-all sm:h-[22px] sm:w-[22px]",
+                                  interactionMode === "pan" && !drawingTool && !isPlacingMarker
                                     ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
-                                    : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
+                                    : "text-gray-400 hover:bg-gray-100 hover:text-gray-700"
                                 )}
                                 onClick={() => {
-                                  if (showDrawingTools) {
-                                    closeDrawingTools();
-                                  } else {
-                                    guardModeSwitch(() => {
-                                      setInteractionMode("default");
+                                  guardModeSwitch(() => {
+                                    const nextMode = interactionMode === "pan" ? "default" : "pan";
+                                    setInteractionMode(nextMode);
+                                    if (nextMode === "pan") {
+                                      closeDrawingTools();
                                       setIsPlacingMarker(false);
                                       setCommentMarker(null);
-                                      setShowDrawingTools(true);
-                                      if (!drawingTool) setDrawingTool("freehand");
-                                    });
-                                  }
-                                }}
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                              </button>
-                            </TooltipTrigger>
-                            <TooltipContent>Draw</TooltipContent>
-                          </Tooltip>
-                        )}
-
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <button
-                              className={cn(
-                                "h-7 w-7 shrink-0 rounded-md flex items-center justify-center transition-all",
-                                interactionMode === "pan" && !drawingTool && !isPlacingMarker
-                                  ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
-                                  : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
-                              )}
-                              onClick={() => {
-                                guardModeSwitch(() => {
-                                  const nextMode = interactionMode === "pan" ? "default" : "pan";
-                                  setInteractionMode(nextMode);
-                                  if (nextMode === "pan") {
-                                    closeDrawingTools();
-                                    setIsPlacingMarker(false);
-                                    setCommentMarker(null);
-                                  } else {
-                                    setIsPanning(false);
-                                    setPanStart({ x: 0, y: 0 });
-                                  }
-                                });
-                              }}
-                            >
-                              <MousePointer className="h-3.5 w-3.5" />
-                            </button>
-                          </TooltipTrigger>
-                          <TooltipContent>Drag / Reposition</TooltipContent>
-                        </Tooltip>
-                        {!guestMode && (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <button
-                                className={cn(
-                                  "h-7 w-7 shrink-0 rounded-md flex items-center justify-center transition-all",
-                                  ((isPlacingMarker && markerMode === "region") ||
-                                    (commentMarker && commentMarker.width))
-                                    ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
-                                    : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
-                                )}
-                                onClick={() => {
-                                  if (isPlacingMarker && markerMode === "region") {
-                                    setIsPlacingMarker(false);
-                                    setCommentMarker(null);
-                                  } else {
-                                    guardModeSwitch(() => {
-                                      closeDrawingTools();
-                                      setInteractionMode("default");
+                                    } else {
                                       setIsPanning(false);
-                                      setCommentMarker(null);
-                                      setPinComment("");
-                                      setIsPlacingMarker(true);
-                                      setMarkerMode("region");
-                                    });
-                                  }
+                                      setPanStart({ x: 0, y: 0 });
+                                    }
+                                  });
                                 }}
                               >
-                                <Square className="h-3.5 w-3.5" />
+                                <MousePointer className="h-3 w-3" />
                               </button>
                             </TooltipTrigger>
-                            <TooltipContent>Mark Region</TooltipContent>
+                            <TooltipContent>Drag / Reposition</TooltipContent>
                           </Tooltip>
-                        )}
-
-                        {!guestMode && (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <button
-                                className={cn(
-                                  "h-7 w-7 shrink-0 rounded-md flex items-center justify-center transition-all",
-                                  ((isPlacingMarker && markerMode === "click") ||
-                                    (commentMarker && !commentMarker.width && markerMode === "click"))
-                                    ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
-                                    : "text-gray-400 hover:text-gray-700 hover:bg-gray-100"
-                                )}
-                                onClick={() => {
-                                  if (isPlacingMarker && markerMode === "click") {
-                                    setIsPlacingMarker(false);
-                                    setCommentMarker(null);
-                                  } else {
-                                    guardModeSwitch(() => {
-                                      closeDrawingTools();
-                                      setInteractionMode("default");
-                                      setIsPanning(false);
+                          {!guestMode && (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <button
+                                  type="button"
+                                  className={cn(
+                                    "flex h-5 w-5 shrink-0 items-center justify-center rounded-md transition-all sm:h-[22px] sm:w-[22px]",
+                                    ((isPlacingMarker && markerMode === "region") ||
+                                      (commentMarker && commentMarker.width))
+                                      ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
+                                      : "text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                                  )}
+                                  onClick={() => {
+                                    if (isPlacingMarker && markerMode === "region") {
+                                      setIsPlacingMarker(false);
                                       setCommentMarker(null);
-                                      setPinComment("");
-                                      setIsPlacingMarker(true);
-                                      setMarkerMode("click");
-                                    });
-                                  }
-                                }}
-                              >
-                                <MapPin className="h-3.5 w-3.5" />
-                              </button>
-                            </TooltipTrigger>
-                            <TooltipContent>Mark Point</TooltipContent>
-                          </Tooltip>
-                        )}
-                      </>
-                    )}
+                                    } else {
+                                      guardModeSwitch(() => {
+                                        closeDrawingTools();
+                                        setInteractionMode("default");
+                                        setIsPanning(false);
+                                        setCommentMarker(null);
+                                        setPinComment("");
+                                        setIsPlacingMarker(true);
+                                        setMarkerMode("region");
+                                      });
+                                    }
+                                  }}
+                                >
+                                  <Square className="h-3 w-3" />
+                                </button>
+                              </TooltipTrigger>
+                              <TooltipContent>Mark Region</TooltipContent>
+                            </Tooltip>
+                          )}
 
-                    {hasTimestamps && (
-                      <div className="flex items-center gap-1 px-2 py-1 rounded-full bg-gray-100 text-gray-500 text-[11px] font-medium shrink-0 ml-0.5">
-                        <Clock className="h-2.5 w-2.5" />
-                        {formatTime(annotationTimestamp ?? currentTime)}
-                      </div>
-                    )}
+                          {!guestMode && (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <button
+                                  type="button"
+                                  className={cn(
+                                    "flex h-5 w-5 shrink-0 items-center justify-center rounded-md transition-all sm:h-[22px] sm:w-[22px]",
+                                    ((isPlacingMarker && markerMode === "click") ||
+                                      (commentMarker && !commentMarker.width && markerMode === "click"))
+                                      ? "bg-gray-900 text-white shadow-sm hover:bg-gray-700"
+                                      : "text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                                  )}
+                                  onClick={() => {
+                                    if (isPlacingMarker && markerMode === "click") {
+                                      setIsPlacingMarker(false);
+                                      setCommentMarker(null);
+                                    } else {
+                                      guardModeSwitch(() => {
+                                        closeDrawingTools();
+                                        setInteractionMode("default");
+                                        setIsPanning(false);
+                                        setCommentMarker(null);
+                                        setPinComment("");
+                                        setIsPlacingMarker(true);
+                                        setMarkerMode("click");
+                                      });
+                                    }
+                                  }}
+                                >
+                                  <MapPin className="h-3 w-3" />
+                                </button>
+                              </TooltipTrigger>
+                              <TooltipContent>Mark Point</TooltipContent>
+                            </Tooltip>
+                          )}
+                        </>
+                      )}
 
-                    <div className="flex-1" />
+                      {hasTimestamps && (
+                        <div className="flex shrink-0 items-center gap-0.5 rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500 sm:text-[11px] sm:px-2 sm:py-1">
+                          <Clock className="h-2 w-2 shrink-0 sm:h-2.5 sm:w-2.5" />
+                          <span className="whitespace-nowrap tabular-nums">
+                            {formatTime(annotationTimestamp ?? currentTime)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
 
-                    {newComment.trim() && (
+                    <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+                      {(newComment.trim() || mainVoice.kind !== "none") && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-6 rounded-lg px-2 text-[11px] text-gray-400 hover:text-gray-600 sm:h-7 sm:px-2.5 sm:text-xs"
+                          onClick={() => {
+                            setNewComment("");
+                            clearMainVoice();
+                          }}
+                        >
+                          Clear
+                        </Button>
+                      )}
                       <Button
                         size="sm"
-                        variant="ghost"
-                        className="h-7 px-2.5 text-xs text-gray-400 hover:text-gray-600 rounded-lg"
-                        onClick={() => setNewComment('')}
+                        onClick={() => handleAddComment()}
+                        disabled={
+                          (!newComment.trim() &&
+                            annotations.length === 0 &&
+                            !commentMarker &&
+                            mainVoice.kind !== "uploaded" &&
+                            mainVoice.kind !== "preview") ||
+                          submitting ||
+                          mainVoice.kind === "recording"
+                        }
+                        className="h-6 shrink-0 gap-1 rounded-lg bg-gray-900 px-2.5 text-[11px] text-white hover:bg-gray-800 whitespace-nowrap sm:h-7 sm:gap-1.5 sm:px-3 sm:text-xs"
                       >
-                        Clear
+                        {submitting ? (
+                          <Loader2 className="h-2.5 w-2.5 animate-spin sm:h-3 sm:w-3" />
+                        ) : (
+                          <Send className="h-2.5 w-2.5 shrink-0 sm:h-3 sm:w-3" />
+                        )}
+                        Send
                       </Button>
-                    )}
-
-                    <Button
-                      size="sm"
-                      onClick={() => handleAddComment()}
-                      disabled={(!newComment.trim() && annotations.length === 0 && !commentMarker) || submitting}
-                      className="h-7 shrink-0 gap-1.5 px-3 text-xs bg-gray-900 text-white hover:bg-gray-800 rounded-lg"
-                    >
-                      {submitting ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : (
-                        <Send className="h-3 w-3" />
-                      )}
-                      Send
-                    </Button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -4537,8 +5300,8 @@ export function ReviewViewer({
         {/* Mobile comments sheet */}
         {isMobile && (
           <Sheet open={!sidebarCollapsed} onOpenChange={(open) => setSidebarCollapsed(!open)}>
-            <SheetContent side="bottom" className="h-[60vh] p-0 rounded-t-2xl">
-              <div className="flex flex-col h-full">
+            <SheetContent side="bottom" className="h-[60vh] p-0 rounded-t-2xl bg-white dark:bg-white">
+              <div className="flex h-full flex-col bg-white dark:bg-white">
                 {/* Sheet header */}
                 <div className="border-b border-[#E4E7EB] px-5 py-3 flex items-center justify-between shrink-0">
                   <div className="flex items-center gap-2">
@@ -4582,7 +5345,19 @@ export function ReviewViewer({
                             <span className="text-[12px] font-medium text-gray-900 truncate">{getReviewerName(comment)}</span>
                             <span className="text-[10px] text-gray-400 ml-auto shrink-0">#{commentNumber}</span>
                           </div>
-                          <p className="text-[12px] text-gray-600 line-clamp-2">{comment.content}</p>
+                          <div className="text-[12px] text-gray-600 space-y-1">
+                            {comment.voice_note_url ? (
+                              <audio
+                                src={comment.voice_note_url}
+                                controls
+                                className="h-8 w-full max-w-[240px]"
+                                preload="metadata"
+                              />
+                            ) : null}
+                            {comment.content.trim() ? (
+                              <p className="line-clamp-2 whitespace-pre-wrap break-words">{comment.content}</p>
+                            ) : null}
+                          </div>
                         </div>
                       );
                     })}
@@ -4590,9 +5365,73 @@ export function ReviewViewer({
                 </ScrollArea>
 
                 {/* Mobile comment input */}
-                <div className="border-t border-[#E4E7EB] p-3 shrink-0">
-                  <div className="flex gap-2">
-                    <Input
+                <div
+                  className="relative z-30 border-t border-[#E4E7EB] p-3 shrink-0 space-y-2 isolate pointer-events-auto"
+                  data-review-comment-composer
+                  onMouseDown={(e) => {
+                    const el = e.target as HTMLElement;
+                    if (el.closest('button, a, audio, textarea, input, select, [role="slider"]')) return;
+                    const ta = mainReviewCommentTextareaRef.current;
+                    if (!ta || ta.disabled) return;
+                    e.preventDefault();
+                    ta.focus();
+                  }}
+                >
+                  {!viewOnly && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {mainVoice.kind === "none" && (
+                        <button
+                          type="button"
+                          className={cn(
+                            "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E4E7EB] text-gray-500",
+                            voiceUploadBusy && "pointer-events-none opacity-50",
+                          )}
+                          onClick={() => void startVoiceRecording("main")}
+                          disabled={voiceUploadBusy || submitting}
+                          aria-label="Record voice note"
+                        >
+                          <Mic className="h-4 w-4" />
+                        </button>
+                      )}
+                      {mainVoice.kind === "recording" && (
+                        <>
+                          <span className="text-[11px] font-medium text-red-600 animate-pulse">Recording…</span>
+                          <Button type="button" size="sm" variant="outline" className="h-8 text-xs" onClick={stopVoiceRecording}>
+                            Stop
+                          </Button>
+                        </>
+                      )}
+                      {mainVoice.kind === "preview" && (
+                        <>
+                          <audio src={mainVoice.previewUrl} controls className="h-8 max-w-[200px]" />
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="h-8 text-xs"
+                            onClick={() => void attachMainVoice()}
+                            disabled={voiceUploadBusy}
+                          >
+                            {voiceUploadBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : "Attach"}
+                          </Button>
+                          <Button type="button" size="sm" variant="ghost" className="h-8 text-xs" onClick={clearMainVoice}>
+                            Discard
+                          </Button>
+                        </>
+                      )}
+                      {mainVoice.kind === "uploaded" && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-1 text-[11px] text-primary">
+                          <Mic className="h-3 w-3" />
+                          Voice attached
+                          <button type="button" className="text-primary/70" onClick={clearMainVoice} aria-label="Remove voice">
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  <div className="flex gap-2 items-end">
+                    <Textarea
+                      ref={mainReviewCommentTextareaRef}
                       placeholder="Add a comment..."
                       value={newComment}
                       onChange={(e) => setNewComment(e.target.value)}
@@ -4603,12 +5442,22 @@ export function ReviewViewer({
                         }
                       }}
                       disabled={submitting}
-                      className="flex-1 h-9 text-sm bg-white border-[#E4E7EB]"
+                      rows={3}
+                      autoComplete="off"
+                      className="flex-1 min-h-[4.5rem] max-h-32 resize-y text-sm bg-white border-[#E4E7EB] focus-visible:ring-2 focus-visible:ring-primary/25"
                     />
                     <Button
                       size="icon"
                       onClick={() => handleAddComment()}
-                      disabled={!newComment.trim() || submitting}
+                      disabled={
+                        (!newComment.trim() &&
+                          annotations.length === 0 &&
+                          !commentMarker &&
+                          mainVoice.kind !== "uploaded" &&
+                          mainVoice.kind !== "preview") ||
+                        submitting ||
+                        mainVoice.kind === "recording"
+                      }
                       className="h-9 w-9 bg-gray-900 hover:bg-gray-800"
                     >
                       {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
@@ -4632,6 +5481,7 @@ export function ReviewViewer({
           </div>
         )}
       </div>
+      </FocusScope>
 
       {viewOnly && (
         <SaveToDriveModal
@@ -4742,6 +5592,7 @@ export function ReviewViewer({
 
               setAnnotations([]);
               setNewComment("");
+              clearMainVoice();
               setAnnotationHistory([]);
               setHistoryIndex(-1);
               setComments([]);
@@ -4752,6 +5603,7 @@ export function ReviewViewer({
                 title: "Saved to Drive",
                 description: "File saved, but couldn't save all annotations.",
               });
+              clearMainVoice();
               onClose();
             } finally {
               setSavingReview(false);

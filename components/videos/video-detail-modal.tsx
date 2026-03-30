@@ -25,6 +25,7 @@ import {
   VideoActivityLog,
 } from "@/lib/types/video.types";
 import { useAuth } from "@/hooks/use-auth";
+import { useAccountProfile } from "@/hooks/use-account-profile";
 import { getAuthViewerProfile } from "@/lib/user-profile";
 import { VideoCommentsTab } from "./video-comments-tab";
 import { VideoAttachmentsTab } from "./video-attachments-tab";
@@ -200,6 +201,7 @@ export function VideoDetailModal({
   const PENDING_SAVED_TITLE_TTL_MS = 25_000;
   const { toast } = useToast();
   const { user: authUser } = useAuth();
+  const { data: accountProfile } = useAccountProfile();
   const queryClient = useQueryClient();
   const fetchSeqRef = useRef(0);
   /** Blocks a second POST for the same checklist section while one is in flight (ref does not re-render). */
@@ -210,6 +212,14 @@ export function VideoDetailModal({
     | { key: number; entries: VideoActivityLog[] }
     | null
   >(null);
+
+  const [activeRightTab, setActiveRightTab] = useState<"activity" | "comments">("comments");
+  const [activityRefreshKey, setActivityRefreshKey] = useState(0);
+
+  useEffect(() => {
+    if (!videoId) return;
+    setActiveRightTab("comments");
+  }, [videoId]);
 
   const kanbanQueryKey =
     boardId && String(boardId).trim().length > 0
@@ -334,8 +344,8 @@ export function VideoDetailModal({
 
       // 1) Fast payload: render the modal immediately.
       const fastResponse = await apiFetch(
-        // Request a fast/lean payload first so the modal renders immediately.
-        `/api/projects/${projectId}/videos/${videoId}/details?fast=1`,
+        // Fast video row + fan-out; includeComments avoids a second /comments round-trip (default tab).
+        `/api/projects/${projectId}/videos/${videoId}/details?fast=1&includeComments=1`,
       );
 
       if (fastResponse.ok) {
@@ -518,7 +528,46 @@ export function VideoDetailModal({
   > &
     Partial<Pick<VideoActivityLog, "entity_id">>;
 
-  const activityViewerProfile = useMemo(() => getAuthViewerProfile(authUser), [authUser]);
+  /**
+   * Same DB-backed avatar as comment rows. Prefer account profile, then any comment/team row
+   * already returned with card details so the composer does not wait on a separate profile query.
+   */
+  const activityViewerProfile = useMemo(() => {
+    const base = getAuthViewerProfile(authUser);
+    if (!base) return null;
+    const uid = base.userId;
+    const dbAvatar = accountProfile?.avatar_url?.trim();
+    let fromComment: string | undefined;
+    for (const c of video?.comments ?? []) {
+      const u = c.user?.avatar_url?.trim();
+      if (c.user_id === uid && u) {
+        fromComment = u;
+        break;
+      }
+    }
+    const member = teamMembers.find((m) => m.user_id === uid);
+    const rosterAvatar =
+      member?.avatar_url?.trim() ||
+      member?.user?.avatar_url?.trim() ||
+      undefined;
+    const displayName =
+      accountProfile?.full_name?.trim() ||
+      (video?.comments ?? []).find((c) => c.user_id === uid)?.user?.full_name?.trim() ||
+      member?.full_name ||
+      member?.user?.full_name?.trim() ||
+      base.full_name;
+    return {
+      ...base,
+      full_name: displayName || base.full_name,
+      avatar_url: dbAvatar || fromComment || rosterAvatar || undefined,
+    };
+  }, [
+    authUser,
+    accountProfile?.avatar_url,
+    accountProfile?.full_name,
+    teamMembers,
+    video?.comments,
+  ]);
 
   const appendOptimisticActivities = useCallback(
     (inputs: OptimisticActivityInput[]) => {
@@ -531,9 +580,9 @@ export function VideoDetailModal({
       const profile = getAuthViewerProfile(authUser);
       const userBlock = {
         id: uid,
-        email: profile?.email ?? String(u?.email ?? ""),
-        full_name: profile?.full_name ?? "",
-        avatar_url: profile?.avatar_url,
+        email: activityViewerProfile?.email ?? profile?.email ?? String(u?.email ?? ""),
+        full_name: activityViewerProfile?.full_name ?? profile?.full_name ?? "",
+        avatar_url: activityViewerProfile?.avatar_url,
       };
       const entries: VideoActivityLog[] = inputs.map((input, i) => ({
         id: `opt-act-${key}-${i}-${Date.now()}`,
@@ -550,7 +599,7 @@ export function VideoDetailModal({
         entries.length === 1 ? { key, entry: entries[0]! } : { key, entries },
       );
     },
-    [authUser, video?.id],
+    [authUser, activityViewerProfile, video?.id],
   );
 
   const appendOptimisticActivity = useCallback(
@@ -1239,9 +1288,6 @@ export function VideoDetailModal({
   const completedItems = currentStageTaskItems.filter((i) => i.is_completed).length;
   const totalItems = currentStageTaskItems.length;
 
-  const [activeRightTab, setActiveRightTab] = useState<"activity" | "comments">("activity");
-  const [activityRefreshKey, setActivityRefreshKey] = useState(0);
-
   const hasChecklist = currentStageItems.length > 0;
   const hasAttachments = video?.attachments && video.attachments.length > 0;
 
@@ -1256,7 +1302,7 @@ export function VideoDetailModal({
         </DialogHeader>
 
         {!video ? (
-          <div className="flex flex-col max-h-[85vh]">
+          <div className="flex min-h-0 flex-col max-h-[85vh]">
             {/* Header skeleton */}
             <div className="px-6 pt-5 pb-4 border-b border-gray-100">
               <div className="flex items-center gap-3">
@@ -1322,7 +1368,7 @@ export function VideoDetailModal({
             </div>
           </div>
         ) : (
-          <div className="flex flex-col max-h-[85vh]">
+          <div className="flex min-h-0 flex-col max-h-[85vh]">
             {/* Header */}
             <div className="px-6 pt-5 pb-4 border-b border-gray-100">
               <div className="flex items-center gap-3">
@@ -1513,8 +1559,8 @@ export function VideoDetailModal({
             </div>
 
             {/* Main Content Area */}
-            <div className="flex-1 overflow-y-auto">
-              <div className="flex">
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className="flex items-stretch">
                 {/* Left Column - Main Content */}
                 <div className="flex-1 p-6 space-y-6">
                   {/* Properties Card with Description */}
@@ -1778,21 +1824,12 @@ export function VideoDetailModal({
                 </div>
 
                 {/* Right Column - Activity / Comments + Attachment Preview */}
-                <div className="w-[340px] border-l border-gray-100 bg-gray-50/50 shrink-0 flex flex-col">
+                <div className="flex w-[340px] min-h-0 shrink-0 flex-col self-stretch border-l border-gray-100 bg-gray-50/50">
                   {/* Tab Header */}
                   <div className="px-5 pt-4 pb-3 border-b border-gray-100">
                     <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-1">
                       <button
-                        onClick={() => setActiveRightTab("activity")}
-                        className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-medium transition-all ${activeRightTab === "activity"
-                          ? "bg-white text-gray-900 shadow-sm"
-                          : "text-gray-500 hover:text-gray-700"
-                          }`}
-                      >
-                        <Users className="h-3.5 w-3.5" />
-                        Activity
-                      </button>
-                      <button
+                        type="button"
                         onClick={() => setActiveRightTab("comments")}
                         className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-medium transition-all ${activeRightTab === "comments"
                           ? "bg-white text-gray-900 shadow-sm"
@@ -1804,11 +1841,22 @@ export function VideoDetailModal({
                         </svg>
                         Comments
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveRightTab("activity")}
+                        className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-[12px] font-medium transition-all ${activeRightTab === "activity"
+                          ? "bg-white text-gray-900 shadow-sm"
+                          : "text-gray-500 hover:text-gray-700"
+                          }`}
+                      >
+                        <Users className="h-3.5 w-3.5" />
+                        Activity
+                      </button>
                     </div>
                   </div>
 
-                  {/* Tab Content */}
-                  <div className="flex-1 overflow-y-auto p-5">
+                  {/* Tab Content — flex column so Activity/Comments fill height and scroll inside */}
+                  <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-5">
                     <VideoCommentsTab
                       projectId={projectId}
                       videoId={video?.id || videoId || ""}
@@ -1868,28 +1916,31 @@ export function VideoDetailModal({
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Delete Checklist Confirmation */}
-      <Dialog open={!!pendingChecklistDelete} onOpenChange={(open) => { if (!open) setPendingChecklistDelete(null); }}>
-        <DialogContent className="sm:max-w-[400px] p-0 gap-0 border-gray-200 rounded-xl shadow-xl">
-          <DialogHeader className="px-5 pt-5 pb-0">
-            <DialogTitle className="text-base font-semibold text-gray-900">Delete checklist</DialogTitle>
-            <DialogDescription className="text-sm text-gray-500 mt-1">
+      {/* Delete Checklist Confirmation — AlertDialog so overlay (z-250) stacks above parent card Dialog (z-210) */}
+      <AlertDialog
+        open={!!pendingChecklistDelete}
+        onOpenChange={(next) => {
+          if (!next) setPendingChecklistDelete(null);
+        }}
+      >
+        <AlertDialogContent className="sm:max-w-[400px] p-0 gap-0 border-gray-200 rounded-xl shadow-xl">
+          <AlertDialogHeader className="px-5 pt-5 pb-0">
+            <AlertDialogTitle className="text-base font-semibold text-gray-900">Delete checklist</AlertDialogTitle>
+            <AlertDialogDescription className="text-sm text-gray-500 mt-1">
               Are you sure you want to delete &apos;{pendingChecklistDelete?.header?.title || "Checklist"}&apos;
               {(pendingChecklistDelete?.items.length ?? 0) > 0
                 ? ` and its ${pendingChecklistDelete?.items.length} task${pendingChecklistDelete?.items.length === 1 ? "" : "s"}`
                 : ""}
               ? This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
           <div className="px-5 py-4 flex justify-end gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setPendingChecklistDelete(null)}
+            <AlertDialogCancel
               disabled={isDeletingChecklist}
+              className="border-0 shadow-none"
             >
               Cancel
-            </Button>
+            </AlertDialogCancel>
             <Button
               size="sm"
               className="bg-red-600 text-white hover:bg-red-700 shadow-sm"
@@ -1900,8 +1951,8 @@ export function VideoDetailModal({
               Delete
             </Button>
           </div>
-        </DialogContent>
-      </Dialog>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Completion Modal */}
       {video && (

@@ -433,7 +433,7 @@ export const CommentCard = forwardRef<CommentCardRef, CommentCardProps>(
             </div>
           </div>
         ) : (
-          <p className="text-sm text-gray-700">{activeComment.content}</p>
+          <p className="text-sm text-gray-700 whitespace-pre-wrap break-words">{activeComment.content}</p>
         )}
       </div>
 
@@ -459,7 +459,7 @@ export const CommentCard = forwardRef<CommentCardRef, CommentCardProps>(
                     {formatTime(reply.created_at)}
                   </span>
                 </div>
-                <p className="text-sm text-gray-600">{reply.content}</p>
+                <p className="text-sm text-gray-600 whitespace-pre-wrap break-words">{reply.content}</p>
               </div>
             </div>
           );
@@ -470,8 +470,7 @@ export const CommentCard = forwardRef<CommentCardRef, CommentCardProps>(
       {/* Reply input */}
       {!isEditing && (
         <div className="px-4 pb-3">
-          <input
-            type="text"
+          <textarea
             value={replyText}
             onChange={(e) => setReplyText(e.target.value)}
             onKeyDown={(e) => {
@@ -481,7 +480,8 @@ export const CommentCard = forwardRef<CommentCardRef, CommentCardProps>(
               }
             }}
             placeholder="Reply..."
-            className="w-full px-3.5 py-2 text-sm rounded-full border border-gray-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 placeholder:text-gray-400 transition-colors disabled:opacity-50"
+            rows={2}
+            className="w-full min-h-10 px-3.5 py-2 text-sm rounded-xl border border-gray-300 bg-white resize-y focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 placeholder:text-gray-400 transition-colors disabled:opacity-50"
             disabled={isSubmitting}
           />
         </div>

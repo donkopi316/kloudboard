@@ -39,6 +39,8 @@ interface SaveToDriveModalProps {
   };
   fileNamePrefix?: string;
   onSaved?: (folderId: string | null, fileName: string, fileId?: string) => void;
+  /** Stack above ReviewViewer (z-220); keep default when used outside review. */
+  stackAboveReview?: boolean;
 }
 
 export function SaveToDriveModal({
@@ -48,6 +50,7 @@ export function SaveToDriveModal({
   file,
   fileNamePrefix,
   onSaved,
+  stackAboveReview = false,
 }: SaveToDriveModalProps) {
   const [folders, setFolders] = useState<FolderItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -239,7 +242,13 @@ export function SaveToDriveModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl">
+      <DialogContent
+        overlayClassName={stackAboveReview ? "z-[238]" : undefined}
+        className={cn(
+          "p-0 gap-0 max-w-md overflow-hidden bg-white border-[#E4E7EB] shadow-2xl rounded-2xl",
+          stackAboveReview && "z-[239]",
+        )}
+      >
         <DialogTitle className="sr-only">Save to Drive</DialogTitle>
         <DialogDescription className="sr-only">Choose a folder to save the file</DialogDescription>
 

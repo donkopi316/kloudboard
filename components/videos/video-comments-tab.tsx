@@ -57,6 +57,35 @@ const OPT_ACT_PREFIX = "opt-act-";
 /** @deprecated checklist-only prefix; still recognized for merge */
 const OPT_CLI_PREFIX = "opt-cli-";
 
+type VideoCommentWithReplies = VideoComment & { replies: VideoComment[] };
+
+function nestVideoComments(flat: VideoComment[]): VideoCommentWithReplies[] {
+  const nodes = flat.map((c) => ({ ...c, replies: [] as VideoComment[] }));
+  const byId = new Map<string, VideoCommentWithReplies>();
+  for (const c of nodes) {
+    byId.set(c.id, c as VideoCommentWithReplies);
+  }
+  const roots: VideoCommentWithReplies[] = [];
+  for (const c of nodes) {
+    const pid = c.parent_id;
+    if (!pid) {
+      roots.push(c as VideoCommentWithReplies);
+    } else {
+      const parent = byId.get(pid);
+      if (parent) {
+        parent.replies.push(c);
+      } else {
+        roots.push(c as VideoCommentWithReplies);
+      }
+    }
+  }
+  roots.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  for (const r of roots) {
+    r.replies.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+  }
+  return roots;
+}
+
 function isOptimisticActivityId(id: string | undefined): boolean {
   return typeof id === "string" && (id.startsWith(OPT_ACT_PREFIX) || id.startsWith(OPT_CLI_PREFIX));
 }
@@ -182,6 +211,9 @@ export function VideoCommentsTab({
   const [logs, setLogs] = useState<VideoActivityLog[]>(initialActivity ?? []);
   const appliedOptimisticKeysRef = useRef<Set<number>>(new Set());
   const [newComment, setNewComment] = useState("");
+  const [replyingToId, setReplyingToId] = useState<string | null>(null);
+  const [replyText, setReplyText] = useState("");
+  const [submittingReply, setSubmittingReply] = useState(false);
   const [editingComment, setEditingComment] = useState<VideoComment | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -223,7 +255,12 @@ export function VideoCommentsTab({
       const response = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/comments`);
       if (response.ok) {
         const data = await response.json();
-        setComments(Array.isArray(data?.comments) ? data.comments : []);
+        const raw = Array.isArray(data?.comments)
+          ? data.comments
+          : Array.isArray(data)
+            ? data
+            : [];
+        setComments(raw);
       }
     } catch (error) {
       console.error("Error fetching comments:", error);
@@ -283,21 +320,13 @@ export function VideoCommentsTab({
         }
 
         // mode === "comments"
+        if (shouldFetchLogs && !cancelled) {
+          void fetchLogs();
+        }
         if (shouldFetchComments && !cancelled) {
           setLoading(true);
           await fetchComments();
           if (!cancelled) setLoading(false);
-        }
-        if (shouldFetchLogs && !cancelled) {
-          const silent =
-            activitySilentEligibleRef.current || logsRef.current.length > 0;
-          if (!silent) {
-            setLoading(true);
-            await fetchLogs();
-            if (!cancelled) setLoading(false);
-          } else {
-            void fetchLogs();
-          }
         }
       })();
     };
@@ -418,7 +447,13 @@ export function VideoCommentsTab({
       );
 
       if (response.ok) {
-        setComments((prev) => prev.filter((c) => c.id !== commentId));
+        setComments((prev) =>
+          prev.filter((c) => c.id !== commentId && c.parent_id !== commentId),
+        );
+        if (replyingToId === commentId) {
+          setReplyingToId(null);
+          setReplyText("");
+        }
         toast({ title: "Comment deleted" });
         if (onChange) onChange();
       }
@@ -427,7 +462,40 @@ export function VideoCommentsTab({
     }
   };
 
+  const handlePostReply = async (parentId: string) => {
+    const text = replyText.trim();
+    if (!text) return;
+    setSubmittingReply(true);
+    try {
+      const response = await apiFetch(`/api/projects/${projectId}/videos/${videoId}/comments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: text, parent_id: parentId }),
+      });
+      if (response.ok) {
+        setReplyText("");
+        setReplyingToId(null);
+        await fetchComments();
+        toast({ title: "Reply posted" });
+        if (onChange) onChange();
+      } else {
+        const err = await response.json().catch(() => ({}));
+        toast({
+          title: "Failed to post reply",
+          description: typeof (err as { error?: string }).error === "string" ? (err as { error: string }).error : undefined,
+          variant: "destructive",
+        });
+      }
+    } catch {
+      toast({ title: "Failed to post reply", variant: "destructive" });
+    } finally {
+      setSubmittingReply(false);
+    }
+  };
+
   const startEdit = (comment: VideoComment) => {
+    setReplyingToId(null);
+    setReplyText("");
     setEditingComment(comment);
     setNewComment(comment.content);
   };
@@ -588,6 +656,8 @@ export function VideoCommentsTab({
     [logs],
   );
 
+  const threadedComments = useMemo(() => nestVideoComments(comments), [comments]);
+
   const activityScrollParentRef = useRef<HTMLDivElement>(null);
   const activityVirtualCount =
     mode === "activity" && !loading && sortedActivityLogs.length > 0 ? sortedActivityLogs.length : 0;
@@ -598,10 +668,11 @@ export function VideoCommentsTab({
     overscan: 8,
   });
 
-  // Activity mode - show all activity logs
+  // Activity mode - show all activity logs (fill modal column; scroll inside, no fixed cap)
   if (mode === "activity") {
     return (
-      <div ref={activityScrollParentRef} className="max-h-[400px] overflow-y-auto pr-1">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div ref={activityScrollParentRef} className="min-h-0 flex-1 overflow-y-auto pr-1">
         {loading ? (
           <div className="space-y-3">
             {[1, 2, 3].map((i) => (
@@ -653,6 +724,7 @@ export function VideoCommentsTab({
             })}
           </div>
         )}
+        </div>
       </div>
     );
   }
@@ -664,7 +736,7 @@ export function VideoCommentsTab({
     "You";
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {/* Comment input at top */}
       <div className="space-y-2 mb-4">
         {editingComment && (
@@ -724,25 +796,24 @@ export function VideoCommentsTab({
               </div>
             ))}
           </div>
-        ) : comments.length === 0 ? (
+        ) : threadedComments.length === 0 ? (
           <div className="text-center py-8">
             <p className="text-[12px] text-gray-400 mb-1">No comments yet</p>
             <p className="text-[11px] text-gray-400">Be the first to comment</p>
           </div>
         ) : (
-          comments
-            .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-            .map((comment) => {
-              const user = comment.user;
-              const userName = user?.full_name || user?.email || "Unknown";
+          threadedComments.map((root) => {
+            const rootUser = root.user;
+            const rootName = rootUser?.full_name || rootUser?.email || "Unknown";
 
-              return (
-                <div key={comment.id} className="flex gap-2.5 group">
+            return (
+              <div key={root.id} className="space-y-2">
+                <div className="flex gap-2.5 group">
                   <div className="mt-0.5 shrink-0">
                     <AvatarImage
-                      src={user?.avatar_url}
-                      alt={userName}
-                      fallbackText={userName}
+                      src={rootUser?.avatar_url}
+                      alt={rootName}
+                      fallbackText={rootName}
                       size="xs"
                       className="h-6 w-6 text-[9px]"
                     />
@@ -750,36 +821,134 @@ export function VideoCommentsTab({
                   <div className="flex-1 min-w-0">
                     <div className="bg-gray-50 rounded-lg px-3 py-2">
                       <div className="flex items-center gap-2 mb-1">
-                        <span className="text-[12px] font-medium text-gray-800">{userName}</span>
-                        <span className="text-[10px] text-gray-400">
-                          {formatDate(comment.created_at)}
-                        </span>
-                        {comment.is_edited && (
+                        <span className="text-[12px] font-medium text-gray-800">{rootName}</span>
+                        <span className="text-[10px] text-gray-400">{formatDate(root.created_at)}</span>
+                        {root.is_edited && (
                           <span className="text-[10px] text-gray-400">(edited)</span>
                         )}
                       </div>
-                      <p className="text-[12px] text-gray-700 leading-relaxed">
-                        {comment.content}
-                      </p>
+                      <p className="text-[12px] text-gray-700 leading-relaxed">{root.content}</p>
                     </div>
                     <div className="flex gap-2 mt-1 ml-1 opacity-0 group-hover:opacity-100 transition-opacity">
                       <button
+                        type="button"
+                        className="text-[10px] text-gray-400 hover:text-gray-700"
+                        onClick={() => {
+                          setEditingComment(null);
+                          setNewComment("");
+                          if (replyingToId === root.id) {
+                            setReplyingToId(null);
+                            setReplyText("");
+                          } else {
+                            setReplyText("");
+                            setReplyingToId(root.id);
+                          }
+                        }}
+                      >
+                        Reply
+                      </button>
+                      <button
+                        type="button"
                         className="text-[10px] text-gray-400 hover:text-gray-600"
-                        onClick={() => startEdit(comment)}
+                        onClick={() => startEdit(root)}
                       >
                         Edit
                       </button>
                       <button
+                        type="button"
                         className="text-[10px] text-gray-400 hover:text-red-500"
-                        onClick={() => handleDeleteComment(comment.id)}
+                        onClick={() => handleDeleteComment(root.id)}
                       >
                         Delete
                       </button>
                     </div>
                   </div>
                 </div>
-              );
-            })
+
+                {root.replies.map((reply) => {
+                  const ru = reply.user;
+                  const rName = ru?.full_name || ru?.email || "Unknown";
+                  return (
+                    <div key={reply.id} className="ml-6 pl-3 border-l border-gray-200 flex gap-2.5 group">
+                      <div className="mt-0.5 shrink-0">
+                        <AvatarImage
+                          src={ru?.avatar_url}
+                          alt={rName}
+                          fallbackText={rName}
+                          size="xs"
+                          className="h-6 w-6 text-[9px]"
+                        />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="bg-white border border-gray-100 rounded-lg px-3 py-2">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="text-[12px] font-medium text-gray-800">{rName}</span>
+                            <span className="text-[10px] text-gray-400">{formatDate(reply.created_at)}</span>
+                            {reply.is_edited && (
+                              <span className="text-[10px] text-gray-400">(edited)</span>
+                            )}
+                          </div>
+                          <p className="text-[12px] text-gray-700 leading-relaxed">{reply.content}</p>
+                        </div>
+                        <div className="flex gap-2 mt-1 ml-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <button
+                            type="button"
+                            className="text-[10px] text-gray-400 hover:text-gray-600"
+                            onClick={() => startEdit(reply)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="text-[10px] text-gray-400 hover:text-red-500"
+                            onClick={() => handleDeleteComment(reply.id)}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {replyingToId === root.id && (
+                  <div className="ml-6 pl-3 border-l border-gray-200 space-y-2">
+                    <Textarea
+                      placeholder="Write a reply..."
+                      value={replyText}
+                      onChange={(e) => setReplyText(e.target.value)}
+                      rows={2}
+                      className="min-h-[44px] resize-none text-[12px] bg-white border border-gray-200 rounded-lg py-2 px-3 placeholder:text-gray-400"
+                      autoFocus
+                    />
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 text-[11px]"
+                        onClick={() => {
+                          setReplyingToId(null);
+                          setReplyText("");
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-7 text-[11px] bg-gray-900 text-white hover:bg-gray-800 disabled:bg-gray-200"
+                        disabled={submittingReply || !replyText.trim()}
+                        onClick={() => void handlePostReply(root.id)}
+                      >
+                        {submittingReply ? "Posting…" : "Post reply"}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })
         )}
       </div>
     </div>

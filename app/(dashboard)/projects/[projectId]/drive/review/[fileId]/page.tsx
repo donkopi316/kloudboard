@@ -18,6 +18,10 @@ export default function ReviewPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    setError(null);
+    setFile(null);
+    setLoading(true);
+
     async function fetchFile() {
       try {
         const session = await getSafeSession();
@@ -49,7 +53,7 @@ export default function ReviewPage() {
       }
     }
 
-    fetchFile();
+    void fetchFile();
   }, [projectId, fileId]);
 
   const handleClose = () => {
@@ -85,6 +89,7 @@ export default function ReviewPage() {
 
   return (
     <ReviewViewer
+      key={file.id}
       file={{
         id: file.id,
         name: file.name,

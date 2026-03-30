@@ -48,7 +48,7 @@ export function CommentBubble({
   const [mentionStartIndex, setMentionStartIndex] = useState<number | null>(null);
   const [mentionSearch, setMentionSearch] = useState("");
 
-  const inputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const mentionRef = useRef<HTMLDivElement>(null);
   const commentTextRef = useRef(commentText);
@@ -137,8 +137,8 @@ export function CommentBubble({
   }, [showInput]);
 
   useEffect(() => {
-    if (showInput && inputRef.current) {
-      inputRef.current.focus();
+    if (showInput && textareaRef.current) {
+      textareaRef.current.focus();
     }
   }, [showInput]);
 
@@ -165,7 +165,7 @@ export function CommentBubble({
   }, [editor, selectionInfo]);
 
   // --- @mention logic ---
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const value = e.target.value;
     const cursorPos = e.target.selectionStart || 0;
     setCommentText(value);
@@ -178,7 +178,8 @@ export function CommentBubble({
       const charBeforeAt = lastAtIndex > 0 ? textBeforeCursor[lastAtIndex - 1] : " ";
       if (
         (charBeforeAt === " " || charBeforeAt === "\n" || lastAtIndex === 0) &&
-        !textAfterAt.includes(" ")
+        !textAfterAt.includes(" ") &&
+        !textAfterAt.includes("\n")
       ) {
         setMentionOpen(true);
         setMentionStartIndex(lastAtIndex);
@@ -191,10 +192,10 @@ export function CommentBubble({
   };
 
   const handleMentionSelect = (member: TeamMember) => {
-    if (mentionStartIndex === null || !inputRef.current) return;
+    if (mentionStartIndex === null || !textareaRef.current) return;
 
     const displayName = member.full_name || member.email?.split("@")[0] || "user";
-    const cursorPos = inputRef.current.selectionStart || commentText.length;
+    const cursorPos = textareaRef.current.selectionStart || commentText.length;
     const beforeMention = commentText.substring(0, mentionStartIndex);
     const afterMention = commentText.substring(cursorPos);
 
@@ -204,10 +205,10 @@ export function CommentBubble({
     setMentionStartIndex(null);
 
     setTimeout(() => {
-      if (inputRef.current) {
+      if (textareaRef.current) {
         const newCursorPos = beforeMention.length + displayName.length + 2;
-        inputRef.current.focus();
-        inputRef.current.setSelectionRange(newCursorPos, newCursorPos);
+        textareaRef.current.focus();
+        textareaRef.current.setSelectionRange(newCursorPos, newCursorPos);
       }
     }, 0);
   };
@@ -335,11 +336,10 @@ export function CommentBubble({
 
             {/* Input */}
             <div className="px-4 pb-3 relative">
-              <input
-                ref={inputRef}
-                type="text"
+              <textarea
+                ref={textareaRef}
                 value={commentText}
-                onChange={handleInputChange}
+                onChange={handleTextareaChange}
                 onKeyDown={(e) => {
                   if (mentionOpen && filteredMembers.length > 0) {
                     if (e.key === "Enter") {
@@ -362,7 +362,8 @@ export function CommentBubble({
                   }
                 }}
                 placeholder="Comment or add others with @"
-                className="w-full px-3.5 py-2 text-sm rounded-full border border-gray-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 placeholder:text-gray-400 transition-colors"
+                rows={3}
+                className="w-full min-h-[4.5rem] px-3.5 py-2 text-sm rounded-xl border border-gray-300 bg-white resize-y focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 placeholder:text-gray-400 transition-colors"
                 disabled={isSubmitting}
               />
 
