@@ -1,6 +1,14 @@
 "use client";
 
-import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from "react";
+import {
+  useState,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useMemo,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import { FocusScope } from "@radix-ui/react-focus-scope";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -335,6 +343,39 @@ function formatVoicePlayerClock(sec: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+/** Auth context so private B2 voice URLs play via same-origin API (see chat image proxy). */
+type VoiceNotePlaybackAuth = {
+  projectId: string;
+  fileId: string;
+  guestMode?: boolean;
+  shareToken?: string | null;
+};
+
+function resolveReviewVoicePlaybackSrc(
+  rawUrl: string | null | undefined,
+  auth: VoiceNotePlaybackAuth | undefined,
+): string {
+  const u = (rawUrl ?? "").trim();
+  if (!u || !auth?.projectId || !auth.fileId) return u;
+  let hostname = "";
+  try {
+    hostname = new URL(u).hostname.toLowerCase();
+  } catch {
+    return u;
+  }
+  if (!hostname.includes("backblazeb2.com")) return u;
+  if (auth.guestMode && auth.shareToken) {
+    const q = new URLSearchParams({
+      url: u,
+      projectId: auth.projectId,
+      fileId: auth.fileId,
+      shareToken: auth.shareToken,
+    });
+    return `/api/review/guest-voice-proxy?${q.toString()}`;
+  }
+  return `/api/chat/proxy-attachment?projectId=${encodeURIComponent(auth.projectId)}&url=${encodeURIComponent(u)}`;
+}
+
 /**
  * MediaRecorder WebM often has no duration in file metadata, so the browser's
  * default audio UI shows 0:00 / 0:00. Use custom controls and
@@ -345,17 +386,31 @@ function VoiceNoteInlinePlayer({
   durationSec,
   size = "default",
   className,
+  playbackAuth,
 }: {
   src: string;
   durationSec?: number | null;
   size?: "default" | "compact";
   className?: string;
+  playbackAuth?: VoiceNotePlaybackAuth;
 }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [mediaDuration, setMediaDuration] = useState<number | null>(null);
   const [muted, setMuted] = useState(false);
+  const [mediaError, setMediaError] = useState(false);
+
+  const playbackSrc = useMemo(
+    () => resolveReviewVoicePlaybackSrc(src, playbackAuth),
+    [
+      src,
+      playbackAuth?.projectId,
+      playbackAuth?.fileId,
+      playbackAuth?.guestMode,
+      playbackAuth?.shareToken,
+    ],
+  );
 
   const fallbackDuration =
     durationSec != null && Number.isFinite(durationSec) && durationSec >= 0
@@ -393,12 +448,13 @@ function VoiceNoteInlinePlayer({
     setMediaDuration(null);
     setCurrentTime(0);
     setPlaying(false);
+    setMediaError(false);
     const el = audioRef.current;
     if (el) {
       el.pause();
       el.currentTime = 0;
     }
-  }, [src]);
+  }, [playbackSrc]);
 
   useEffect(() => {
     const el = audioRef.current;
@@ -414,6 +470,7 @@ function VoiceNoteInlinePlayer({
       readMediaDuration();
       setCurrentTime(el.currentTime);
     };
+    const onErr = () => setMediaError(true);
     el.addEventListener("timeupdate", onTime);
     el.addEventListener("play", onPlay);
     el.addEventListener("pause", onPause);
@@ -421,6 +478,7 @@ function VoiceNoteInlinePlayer({
     el.addEventListener("loadedmetadata", onMeta);
     el.addEventListener("durationchange", onMeta);
     el.addEventListener("canplay", onMeta);
+    el.addEventListener("error", onErr);
     return () => {
       el.removeEventListener("timeupdate", onTime);
       el.removeEventListener("play", onPlay);
@@ -429,15 +487,25 @@ function VoiceNoteInlinePlayer({
       el.removeEventListener("loadedmetadata", onMeta);
       el.removeEventListener("durationchange", onMeta);
       el.removeEventListener("canplay", onMeta);
+      el.removeEventListener("error", onErr);
     };
-  }, [src, readMediaDuration]);
+  }, [playbackSrc, readMediaDuration]);
 
+  // Use element.paused, not React `playing` — state can desync and then "Play" calls pause().
   const togglePlay = useCallback(() => {
     const el = audioRef.current;
     if (!el) return;
-    if (playing) el.pause();
-    else void el.play().catch(() => {});
-  }, [playing]);
+    if (el.paused) {
+      void el.play().catch((err) => {
+        console.warn("[VoiceNoteInlinePlayer] play failed", err);
+      });
+    } else {
+      el.pause();
+    }
+  }, []);
+
+  /** Mouse/touch: pointerdown then click — both would toggle and cancel playback. */
+  const lastToggleFromPointerAtRef = useRef(0);
 
   const seekPercent = useCallback(
     (pct: number) => {
@@ -456,31 +524,62 @@ function VoiceNoteInlinePlayer({
 
   const barH = size === "compact" ? "h-8" : "h-9";
   const iconSize = size === "compact" ? "h-3 w-3" : "h-3.5 w-3.5";
+  const hitBtn = size === "compact" ? "h-8 w-8" : "h-9 w-9";
 
   const gapClass = size === "compact" ? "gap-1 px-1.5" : "gap-1.5 px-2";
 
   return (
     <div
+      data-voice-note-controls
       className={cn(
-        "mb-2 w-full min-w-0 max-w-full box-border",
+        "pointer-events-auto mb-2 w-full min-w-0 max-w-full box-border",
         className,
       )}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
     >
-      <audio ref={audioRef} src={src} preload="metadata" playsInline className="sr-only" />
       <div
         className={cn(
-          "flex w-full min-w-0 max-w-full box-border items-center rounded-lg border border-gray-200 bg-gray-100",
-          gapClass,
+          "relative w-full min-w-0 max-w-full overflow-hidden rounded-lg border border-gray-200 bg-gray-100",
           barH,
         )}
       >
+        <audio
+          ref={audioRef}
+          src={playbackSrc || undefined}
+          preload="auto"
+          playsInline
+          aria-hidden
+          tabIndex={-1}
+          className="pointer-events-none absolute inset-0 z-0 h-full w-full opacity-0"
+        />
+        <div
+          className={cn(
+            "relative z-10 flex h-full w-full min-w-0 max-w-full touch-manipulation select-none box-border items-center",
+            gapClass,
+          )}
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          role="group"
+          aria-label="Voice note playback"
+        >
         <button
           type="button"
-          onClick={(e) => {
+          onPointerDown={(e) => {
             e.stopPropagation();
+            if (e.pointerType === "mouse" && e.button !== 0) return;
+            lastToggleFromPointerAtRef.current = Date.now();
             togglePlay();
           }}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-700 hover:bg-gray-200/80"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (Date.now() - lastToggleFromPointerAtRef.current < 500) return;
+            togglePlay();
+          }}
+          className={cn(
+            "flex shrink-0 items-center justify-center rounded-md text-gray-700 transition-transform active:scale-95 hover:bg-gray-200/80",
+            hitBtn,
+          )}
           aria-label={playing ? "Pause voice note" : "Play voice note"}
         >
           {playing ? <Pause className={iconSize} /> : <Play className={cn(iconSize, "ml-0.5")} />}
@@ -511,16 +610,26 @@ function VoiceNoteInlinePlayer({
         </div>
         <button
           type="button"
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
             setMuted((m) => !m);
           }}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-600 hover:bg-gray-200/80"
+          className={cn(
+            "flex shrink-0 items-center justify-center rounded-md text-gray-600 transition-transform active:scale-95 hover:bg-gray-200/80",
+            hitBtn,
+          )}
           aria-label={muted ? "Unmute" : "Mute"}
         >
           {muted ? <VolumeX className={iconSize} /> : <Volume2 className={iconSize} />}
         </button>
+        </div>
       </div>
+      {mediaError ? (
+        <p className="mt-1 text-[10px] text-red-600" role="alert">
+          Could not load this voice note. Try refreshing the page.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -664,6 +773,15 @@ export function ReviewViewer({
     if (m && m !== "application/octet-stream") return m;
     return inferMimeTypeFromFileName(file.name) || m || "";
   }, [rawMimeFromFile, file.name]);
+  const voiceNotePlaybackAuth = useMemo(
+    (): VoiceNotePlaybackAuth => ({
+      projectId,
+      fileId: file.id,
+      guestMode,
+      shareToken: shareToken ?? null,
+    }),
+    [projectId, file.id, guestMode, shareToken],
+  );
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
@@ -1071,7 +1189,17 @@ export function ReviewViewer({
     }
   };
 
-  const handleCommentClick = (comment: ReviewComment) => {
+  const handleCommentClick = (comment: ReviewComment, e?: ReactMouseEvent<HTMLElement>) => {
+    if (e) {
+      const path = e.nativeEvent.composedPath();
+      const hitVoicePlayer = path.some(
+        (node) =>
+          node instanceof Element &&
+          (node.hasAttribute("data-voice-note-controls") ||
+            Boolean(node.closest("[data-voice-note-controls]"))),
+      );
+      if (hitVoicePlayer) return;
+    }
     setSelectedComments(prev => {
       const next = new Set(prev);
       if (next.has(comment.id)) {
@@ -4657,7 +4785,7 @@ export function ReviewViewer({
                               : "bg-white hover:bg-gray-50",
                             comment.resolved && "opacity-60"
                           )}
-                          onClick={() => handleCommentClick(comment)}
+                          onClick={(e) => handleCommentClick(comment, e)}
                         >
                           {selectedComments.has(comment.id) && (
                             <div className="absolute top-2 right-2 h-4 w-4 rounded-full bg-primary flex items-center justify-center z-10">
@@ -4746,6 +4874,7 @@ export function ReviewViewer({
                                     <VoiceNoteInlinePlayer
                                       src={comment.voice_note_url}
                                       durationSec={comment.voice_note_duration_sec}
+                                      playbackAuth={voiceNotePlaybackAuth}
                                     />
                                   ) : null}
                                   {comment.content.trim() ? (
@@ -5000,6 +5129,7 @@ export function ReviewViewer({
                                             src={reply.voice_note_url}
                                             durationSec={reply.voice_note_duration_sec}
                                             size="compact"
+                                            playbackAuth={voiceNotePlaybackAuth}
                                           />
                                         ) : null}
                                         {reply.content.trim() ? (
@@ -5564,7 +5694,7 @@ export function ReviewViewer({
                               : "bg-white",
                             comment.resolved && "opacity-60"
                           )}
-                          onClick={() => handleCommentClick(comment)}
+                          onClick={(e) => handleCommentClick(comment, e)}
                         >
                           <div className="flex min-w-0 items-center gap-2 mb-1">
                             <Avatar className="h-6 w-6">
@@ -5582,6 +5712,7 @@ export function ReviewViewer({
                                 src={comment.voice_note_url}
                                 durationSec={comment.voice_note_duration_sec}
                                 size="compact"
+                                playbackAuth={voiceNotePlaybackAuth}
                               />
                             ) : null}
                             {comment.content.trim() ? (
