@@ -7,6 +7,7 @@ import {
   hostnameFromRequestHeaders,
   isMarketingHost,
   isAppHost,
+  isAppHostnameFromUrl,
 } from "@/lib/domains";
 
 function isMarketingRoute(pathname: string): boolean {
@@ -54,9 +55,11 @@ export async function middleware(request: NextRequest) {
   }
 
   if (isAppHost(host)) {
-    // On app.kloudboard.com — redirect root to /dashboard
+    // On app.kloudboard.com — redirect root to /dashboard (same-origin URL so CloudFront Host matches)
     if (pathname === "/") {
-      return NextResponse.redirect(`${APP_DOMAIN}/dashboard`, 308);
+      const url = request.nextUrl.clone();
+      url.pathname = "/dashboard";
+      return NextResponse.redirect(url, 308);
     }
     // Redirect marketing-only routes to kloudboard.com
     if (isMarketingRoute(pathname) && !isSharedRoute(pathname)) {
@@ -65,6 +68,14 @@ export async function middleware(request: NextRequest) {
         308,
       );
     }
+  } else if (
+    pathname === "/" &&
+    isAppHostnameFromUrl(request.nextUrl.hostname)
+  ) {
+    // Proxy sent a non-public Host / X-Forwarded-Host but the browser URL is still app.kloudboard.com
+    const url = request.nextUrl.clone();
+    url.pathname = "/dashboard";
+    return NextResponse.redirect(url, 308);
   }
 
   // --- Session refresh for protected routes ---

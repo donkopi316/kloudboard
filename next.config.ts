@@ -7,6 +7,18 @@ const turbopackRoot = path.resolve(process.cwd());
 const nextConfig: NextConfig = {
   reactStrictMode: false,
   productionBrowserSourceMaps: false,
+  // Runs early in the routing pipeline so / on the app host redirects even if middleware
+  // sees an internal Host (some CloudFront / origin setups).
+  async redirects() {
+    return [
+      {
+        source: "/",
+        destination: "/dashboard",
+        permanent: true,
+        has: [{ type: "host", value: "app.kloudboard.com" }],
+      },
+    ];
+  },
   // Do not use standalone for Amplify: artifact is `.next` only; standalone duplicates node_modules and is deleted postbuild anyway.
   // Keeping default output avoids generating ~100MB+ duplicate tree during CI.
   experimental: {

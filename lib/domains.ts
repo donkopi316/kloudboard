@@ -4,6 +4,15 @@ export const MARKETING_DOMAIN =
 export const APP_DOMAIN =
   process.env.NEXT_PUBLIC_APP_URL || "https://app.kloudboard.com";
 
+/** Normalize host for comparisons (CloudFront / DNS may send mixed case or a trailing dot). */
+export function normalizeHostname(host: string): string {
+  return host
+    .trim()
+    .replace(/:\d+$/, "")
+    .replace(/\.$/, "")
+    .toLowerCase();
+}
+
 /**
  * Public hostname for domain routing when the app sits behind CloudFront / Amplify.
  * The origin often sees an internal Host; X-Forwarded-Host carries the viewer host.
@@ -11,11 +20,31 @@ export const APP_DOMAIN =
 export function hostnameFromRequestHeaders(headers: Headers): string {
   const forwarded = headers.get("x-forwarded-host");
   if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first.replace(/:\d+$/, "");
+    const candidates = forwarded.split(",").map((h) => normalizeHostname(h));
+    const appLike = candidates.find((h) => h === "app.kloudboard.com");
+    if (appLike) return appLike;
+    const marketingLike = candidates.find(
+      (h) => h === "kloudboard.com" || h === "www.kloudboard.com",
+    );
+    if (marketingLike) return marketingLike;
+    const first = candidates.find(Boolean);
+    if (first) return first;
+  }
+  // RFC 7239 Forwarded: host=example.com
+  const fwd = headers.get("forwarded");
+  if (fwd) {
+    const parts = fwd.split(",");
+    for (const part of parts) {
+      const m = /(?:^|;)\s*host=([^;]+)/i.exec(part);
+      if (m) {
+        const raw = m[1].trim().replace(/^"|"$/g, "");
+        const h = normalizeHostname(raw);
+        if (h) return h;
+      }
+    }
   }
   const host = headers.get("host") ?? "";
-  return host.replace(/:\d+$/, "");
+  return normalizeHostname(host);
 }
 
 /** Routes that belong on the marketing domain (kloudboard.com). */
@@ -37,7 +66,7 @@ export const MARKETING_ROUTES = [
  * Returns false for localhost / dev environments.
  */
 export function isMarketingHost(host: string): boolean {
-  const h = host.replace(/:\d+$/, ""); // strip port
+  const h = normalizeHostname(host);
   return h === "kloudboard.com" || h === "www.kloudboard.com";
 }
 
@@ -46,6 +75,10 @@ export function isMarketingHost(host: string): boolean {
  * Returns false for localhost / dev environments.
  */
 export function isAppHost(host: string): boolean {
-  const h = host.replace(/:\d+$/, ""); // strip port
-  return h === "app.kloudboard.com";
+  return normalizeHostname(host) === "app.kloudboard.com";
+}
+
+/** True when the request URL's hostname is the app domain (fallback if proxy headers are wrong). */
+export function isAppHostnameFromUrl(hostname: string): boolean {
+  return normalizeHostname(hostname) === "app.kloudboard.com";
 }

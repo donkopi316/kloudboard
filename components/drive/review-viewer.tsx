@@ -328,6 +328,203 @@ function extensionForVoiceBlob(blob: Blob): string {
   return "webm";
 }
 
+function formatVoicePlayerClock(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return "0:00";
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+/**
+ * MediaRecorder WebM often has no duration in file metadata, so the browser's
+ * default audio UI shows 0:00 / 0:00. Use custom controls and
+ * `voice_note_duration_sec` (and real metadata when present) for the timeline.
+ */
+function VoiceNoteInlinePlayer({
+  src,
+  durationSec,
+  size = "default",
+  className,
+}: {
+  src: string;
+  durationSec?: number | null;
+  size?: "default" | "compact";
+  className?: string;
+}) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [mediaDuration, setMediaDuration] = useState<number | null>(null);
+  const [muted, setMuted] = useState(false);
+
+  const fallbackDuration =
+    durationSec != null && Number.isFinite(durationSec) && durationSec >= 0
+      ? durationSec
+      : null;
+
+  const totalDuration = useMemo(() => {
+    if (
+      mediaDuration != null &&
+      Number.isFinite(mediaDuration) &&
+      mediaDuration > 0 &&
+      mediaDuration !== Infinity
+    ) {
+      return mediaDuration;
+    }
+    if (fallbackDuration != null && fallbackDuration > 0) return fallbackDuration;
+    return 0;
+  }, [mediaDuration, fallbackDuration]);
+
+  const readMediaDuration = useCallback(() => {
+    const el = audioRef.current;
+    if (!el) return;
+    const d = el.duration;
+    if (Number.isFinite(d) && d > 0 && d !== Infinity) {
+      setMediaDuration(d);
+    }
+  }, []);
+
+  useEffect(() => {
+    const el = audioRef.current;
+    if (el) el.muted = muted;
+  }, [muted]);
+
+  useEffect(() => {
+    setMediaDuration(null);
+    setCurrentTime(0);
+    setPlaying(false);
+    const el = audioRef.current;
+    if (el) {
+      el.pause();
+      el.currentTime = 0;
+    }
+  }, [src]);
+
+  useEffect(() => {
+    const el = audioRef.current;
+    if (!el) return;
+    const onTime = () => setCurrentTime(el.currentTime);
+    const onPlay = () => setPlaying(true);
+    const onPause = () => setPlaying(false);
+    const onEnded = () => {
+      setPlaying(false);
+      setCurrentTime(0);
+    };
+    const onMeta = () => {
+      readMediaDuration();
+      setCurrentTime(el.currentTime);
+    };
+    el.addEventListener("timeupdate", onTime);
+    el.addEventListener("play", onPlay);
+    el.addEventListener("pause", onPause);
+    el.addEventListener("ended", onEnded);
+    el.addEventListener("loadedmetadata", onMeta);
+    el.addEventListener("durationchange", onMeta);
+    el.addEventListener("canplay", onMeta);
+    return () => {
+      el.removeEventListener("timeupdate", onTime);
+      el.removeEventListener("play", onPlay);
+      el.removeEventListener("pause", onPause);
+      el.removeEventListener("ended", onEnded);
+      el.removeEventListener("loadedmetadata", onMeta);
+      el.removeEventListener("durationchange", onMeta);
+      el.removeEventListener("canplay", onMeta);
+    };
+  }, [src, readMediaDuration]);
+
+  const togglePlay = useCallback(() => {
+    const el = audioRef.current;
+    if (!el) return;
+    if (playing) el.pause();
+    else void el.play().catch(() => {});
+  }, [playing]);
+
+  const seekPercent = useCallback(
+    (pct: number) => {
+      const el = audioRef.current;
+      if (!el || totalDuration <= 0) return;
+      el.currentTime = Math.max(0, Math.min((pct / 100) * totalDuration, totalDuration));
+      setCurrentTime(el.currentTime);
+    },
+    [totalDuration],
+  );
+
+  const progressPct =
+    totalDuration > 0
+      ? Math.min(100, Math.max(0, (currentTime / totalDuration) * 100))
+      : 0;
+
+  const barH = size === "compact" ? "h-8" : "h-9";
+  const iconSize = size === "compact" ? "h-3 w-3" : "h-3.5 w-3.5";
+
+  const gapClass = size === "compact" ? "gap-1 px-1.5" : "gap-1.5 px-2";
+
+  return (
+    <div
+      className={cn(
+        "mb-2 w-full min-w-0 max-w-full box-border",
+        className,
+      )}
+    >
+      <audio ref={audioRef} src={src} preload="metadata" playsInline className="sr-only" />
+      <div
+        className={cn(
+          "flex w-full min-w-0 max-w-full box-border items-center rounded-lg border border-gray-200 bg-gray-100",
+          gapClass,
+          barH,
+        )}
+      >
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            togglePlay();
+          }}
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-700 hover:bg-gray-200/80"
+          aria-label={playing ? "Pause voice note" : "Play voice note"}
+        >
+          {playing ? <Pause className={iconSize} /> : <Play className={cn(iconSize, "ml-0.5")} />}
+        </button>
+        <span
+          className={cn(
+            "shrink-0 font-mono tabular-nums text-gray-600 whitespace-nowrap",
+            size === "compact" ? "text-[10px] min-w-[3.5rem]" : "text-[11px] min-w-[4rem]",
+          )}
+        >
+          {formatVoicePlayerClock(currentTime)} / {formatVoicePlayerClock(totalDuration)}
+        </span>
+        <div className="min-w-0 flex-1 self-stretch flex items-center">
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={0.25}
+            value={progressPct}
+            onChange={(e) => {
+              e.stopPropagation();
+              seekPercent(Number(e.target.value));
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className="h-1.5 w-full min-w-0 max-w-full cursor-pointer accent-gray-700"
+            aria-label="Seek voice note"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setMuted((m) => !m);
+          }}
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-600 hover:bg-gray-200/80"
+          aria-label={muted ? "Unmute" : "Mute"}
+        >
+          {muted ? <VolumeX className={iconSize} /> : <Volume2 className={iconSize} />}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 interface ReviewViewerProps {
   file: {
     id: string;
@@ -1411,13 +1608,23 @@ export function ReviewViewer({
         throw new Error(msg);
       }
       const data = (await res.json()) as UploadedVoiceMeta & { voice_note_duration_sec?: number };
+      const fromServer =
+        data.voice_note_duration_sec != null &&
+        Number.isFinite(Number(data.voice_note_duration_sec))
+          ? Number(data.voice_note_duration_sec)
+          : null;
+      const roundedClient = Math.round(durationSec * 1000) / 1000;
+      // Keep client-measured length when the origin omits it (multipart body quirks) or WebM has no meta.
+      const voice_note_duration_sec =
+        fromServer != null
+          ? fromServer
+          : Number.isFinite(roundedClient) && roundedClient >= 0
+            ? roundedClient
+            : null;
       return {
         voice_note_url: data.voice_note_url,
         voice_note_mime_type: data.voice_note_mime_type,
-        voice_note_duration_sec:
-          data.voice_note_duration_sec != null && Number.isFinite(Number(data.voice_note_duration_sec))
-            ? Number(data.voice_note_duration_sec)
-            : null,
+        voice_note_duration_sec,
       };
     },
     [reviewsVoiceUploadUrl, guestVoiceHeaders],
@@ -4395,8 +4602,8 @@ export function ReviewViewer({
               )}
 
               {/* Comment List */}
-              <ScrollArea className="flex-1">
-                <div className="p-3 space-y-2">
+              <ScrollArea className="flex-1 min-w-0">
+                <div className="min-w-0 p-3 space-y-2">
                   {loading ? (
                     /* Skeleton loading - card style */
                     <div className="space-y-2">
@@ -4457,16 +4664,16 @@ export function ReviewViewer({
                               <Check className="h-2.5 w-2.5 text-white" />
                             </div>
                           )}
-                          <div className="p-3">
+                          <div className="min-w-0 p-3">
                             {/* Row 1: Avatar + Name + Time ... #N + Globe */}
-                            <div className="flex items-center gap-2 mb-1.5">
+                            <div className="flex items-center gap-2 mb-1.5 min-w-0">
                               <Avatar className="h-7 w-7">
                                 <AvatarImage src={comment.reviewer?.avatar_url} />
                                 <AvatarFallback className="bg-gray-200 text-[10px] font-medium text-gray-700">
                                   {getReviewerInitial(comment)}
                                 </AvatarFallback>
                               </Avatar>
-                              <span className="text-[13px] font-medium text-gray-900 leading-none truncate">
+                              <span className="text-[13px] font-medium text-gray-900 leading-none truncate min-w-0">
                                 {getReviewerName(comment)}
                               </span>
                               <span className="text-[11px] text-gray-400 leading-none shrink-0">
@@ -4496,7 +4703,7 @@ export function ReviewViewer({
                             )}
 
                             {/* Row 3: Content + annotation badge */}
-                            <div className="text-[13px] text-gray-700 leading-relaxed mb-2">
+                            <div className="min-w-0 text-[13px] text-gray-700 leading-relaxed mb-2">
                               {editingComment === comment.id ? (
                                 <div className="space-y-2" onClick={(e) => e.stopPropagation()}>
                                   <Textarea
@@ -4536,14 +4743,10 @@ export function ReviewViewer({
                               ) : (
                                 <>
                                   {comment.voice_note_url ? (
-                                    <div className="mb-2">
-                                      <audio
-                                        src={comment.voice_note_url}
-                                        controls
-                                        className="h-9 w-full max-w-sm"
-                                        preload="metadata"
-                                      />
-                                    </div>
+                                    <VoiceNoteInlinePlayer
+                                      src={comment.voice_note_url}
+                                      durationSec={comment.voice_note_duration_sec}
+                                    />
                                   ) : null}
                                   {comment.content.trim() ? (
                                     <span className="whitespace-pre-wrap break-words">{comment.content}</span>
@@ -4791,13 +4994,12 @@ export function ReviewViewer({
                                         </div>
                                       </div>
                                     ) : (
-                                      <div className="text-[13px] text-gray-600 mt-0.5 space-y-1.5">
+                                      <div className="min-w-0 text-[13px] text-gray-600 mt-0.5 space-y-1.5">
                                         {reply.voice_note_url ? (
-                                          <audio
+                                          <VoiceNoteInlinePlayer
                                             src={reply.voice_note_url}
-                                            controls
-                                            className="h-8 w-full max-w-[220px]"
-                                            preload="metadata"
+                                            durationSec={reply.voice_note_duration_sec}
+                                            size="compact"
                                           />
                                         ) : null}
                                         {reply.content.trim() ? (
@@ -5348,15 +5550,15 @@ export function ReviewViewer({
                 </div>
 
                 {/* Comments list */}
-                <ScrollArea className="flex-1 min-h-0">
-                  <div className="p-3 space-y-2">
+                <ScrollArea className="flex-1 min-h-0 min-w-0">
+                  <div className="min-w-0 p-3 space-y-2">
                     {filteredComments.map((comment) => {
                       const commentNumber = comments.indexOf(comment) + 1;
                       return (
                         <div
                           key={comment.id}
                           className={cn(
-                            "group relative rounded-lg border border-[#E4E7EB] transition-all cursor-pointer p-3",
+                            "group relative min-w-0 rounded-lg border border-[#E4E7EB] transition-all cursor-pointer p-3",
                             selectedComments.has(comment.id)
                               ? "border-primary/40 ring-1 ring-primary/20 bg-primary/6"
                               : "bg-white",
@@ -5364,23 +5566,22 @@ export function ReviewViewer({
                           )}
                           onClick={() => handleCommentClick(comment)}
                         >
-                          <div className="flex items-center gap-2 mb-1">
+                          <div className="flex min-w-0 items-center gap-2 mb-1">
                             <Avatar className="h-6 w-6">
                               <AvatarImage src={comment.reviewer?.avatar_url} />
                               <AvatarFallback className="bg-gray-200 text-[9px] font-medium text-gray-700">
                                 {getReviewerInitial(comment)}
                               </AvatarFallback>
                             </Avatar>
-                            <span className="text-[12px] font-medium text-gray-900 truncate">{getReviewerName(comment)}</span>
+                            <span className="min-w-0 text-[12px] font-medium text-gray-900 truncate">{getReviewerName(comment)}</span>
                             <span className="text-[10px] text-gray-400 ml-auto shrink-0">#{commentNumber}</span>
                           </div>
-                          <div className="text-[12px] text-gray-600 space-y-1">
+                          <div className="min-w-0 text-[12px] text-gray-600 space-y-1">
                             {comment.voice_note_url ? (
-                              <audio
+                              <VoiceNoteInlinePlayer
                                 src={comment.voice_note_url}
-                                controls
-                                className="h-8 w-full max-w-[240px]"
-                                preload="metadata"
+                                durationSec={comment.voice_note_duration_sec}
+                                size="compact"
                               />
                             ) : null}
                             {comment.content.trim() ? (
