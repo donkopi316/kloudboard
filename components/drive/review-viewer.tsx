@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from "react";
 import { FocusScope } from "@radix-ui/react-focus-scope";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -473,6 +473,7 @@ export function ReviewViewer({
   const containerRef = useRef<HTMLDivElement>(null);
   const inlineCommentTextareaRef = useRef<HTMLTextAreaElement>(null);
   const mainReviewCommentTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const reviewShellRef = useRef<HTMLDivElement>(null);
 
   const seekBarRef = useRef<HTMLDivElement>(null);
   const [isSeeking, setIsSeeking] = useState(false);
@@ -2998,6 +2999,32 @@ export function ReviewViewer({
     return result;
   }, [comments, commentSearch, commentFilter, commentSort]);
 
+  // Never leave the main composer stuck non-interactive: submitting only gates Send, not typing.
+  useLayoutEffect(() => {
+    setSubmitting(false);
+  }, [file.id]);
+
+  // Radix Dialog hideOthers() can tag portaled siblings with data-aria-hidden; strip so inputs stay usable.
+  useLayoutEffect(() => {
+    const stripStack = () => {
+      let el: HTMLElement | null = reviewShellRef.current;
+      while (el && el !== document.body) {
+        if (el.hasAttribute("data-aria-hidden")) {
+          el.removeAttribute("aria-hidden");
+          el.removeAttribute("data-aria-hidden");
+        }
+        el = el.parentElement;
+      }
+    };
+    stripStack();
+    const t = window.setTimeout(stripStack, 0);
+    const r = requestAnimationFrame(stripStack);
+    return () => {
+      window.clearTimeout(t);
+      cancelAnimationFrame(r);
+    };
+  }, []);
+
   return (
     <TooltipProvider delayDuration={300}>
       {/*
@@ -3006,7 +3033,10 @@ export function ReviewViewer({
         Radix would immediately refocus the card and the comment textarea could never hold focus.
       */}
       <FocusScope asChild>
-        <div className={cn("fixed inset-0 z-100 flex bg-white", isMobile ? "p-0" : "p-2 sm:p-3")}>
+        <div
+          ref={reviewShellRef}
+          className={cn("fixed inset-0 z-100 flex bg-white", isMobile ? "p-0" : "p-2 sm:p-3")}
+        >
         {/* Escape hint */}
         {showEscapeHint && (
           <div className="absolute top-6 left-1/2 -translate-x-1/2 z-110 animate-in fade-in slide-in-from-top-2 duration-200">
@@ -5005,10 +5035,9 @@ export function ReviewViewer({
                     onKeyDown={(e) => {
                       if (e.key === "Enter" && !e.shiftKey) {
                         e.preventDefault();
-                        handleAddComment();
+                        if (!submitting) handleAddComment();
                       }
                     }}
-                    disabled={submitting}
                     rows={3}
                     autoComplete="off"
                     className="relative z-[1] min-h-[4.5rem] resize-y border-none shadow-none bg-transparent px-3.5 py-3 text-sm text-gray-900 placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:ring-offset-0"
@@ -5438,10 +5467,9 @@ export function ReviewViewer({
                       onKeyDown={(e) => {
                         if (e.key === "Enter" && !e.shiftKey) {
                           e.preventDefault();
-                          handleAddComment();
+                          if (!submitting) handleAddComment();
                         }
                       }}
-                      disabled={submitting}
                       rows={3}
                       autoComplete="off"
                       className="flex-1 min-h-[4.5rem] max-h-32 resize-y text-sm bg-white border-[#E4E7EB] focus-visible:ring-2 focus-visible:ring-primary/25"

@@ -51,62 +51,71 @@ export async function updateSession(request: NextRequest) {
   if (cached && cached.expiresAt > now) {
     sessionUser = cached.sessionUser;
   } else {
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookies: {
-          getAll() {
-            return request.cookies.getAll();
-          },
-          setAll(
-            cookiesToSet: Array<{ name: string; value: string; options?: any }>,
-          ) {
-            cookiesToSet.forEach(
-              ({
-                name,
-                value,
-                options,
-              }: {
-                name: string;
-                value: string;
-                options?: any;
-              }) => request.cookies.set(name, value),
-            );
-            supabaseResponse = NextResponse.next({
-              request,
-            });
-            cookiesToSet.forEach(
-              ({
-                name,
-                value,
-                options,
-              }: {
-                name: string;
-                value: string;
-                options?: any;
-              }) => supabaseResponse.cookies.set(name, value, options),
-            );
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!supabaseUrl || !supabaseAnonKey) {
+      console.warn(
+        "[Supabase middleware] missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY",
+      );
+      sessionUser = null;
+    } else {
+      const supabase = createServerClient(
+        supabaseUrl,
+        supabaseAnonKey,
+        {
+          cookies: {
+            getAll() {
+              return request.cookies.getAll();
+            },
+            setAll(
+              cookiesToSet: Array<{ name: string; value: string; options?: any }>,
+            ) {
+              cookiesToSet.forEach(
+                ({
+                  name,
+                  value,
+                  options,
+                }: {
+                  name: string;
+                  value: string;
+                  options?: any;
+                }) => request.cookies.set(name, value),
+              );
+              supabaseResponse = NextResponse.next({
+                request,
+              });
+              cookiesToSet.forEach(
+                ({
+                  name,
+                  value,
+                  options,
+                }: {
+                  name: string;
+                  value: string;
+                  options?: any;
+                }) => supabaseResponse.cookies.set(name, value, options),
+              );
+            },
           },
         },
-      },
-    );
-
-    try {
-      const {
-        data: { session },
-      } = await withTimeout(
-        supabase.auth.getSession(),
-        SUPABASE_MIDDLEWARE_TIMEOUT_MS,
       );
-      sessionUser = session?.user ?? null;
-      sessionCache.set(cacheKey, {
-        sessionUser,
-        expiresAt: now + SESSION_CACHE_TTL_MS,
-      });
-    } catch (error) {
-      console.warn("[Supabase middleware] getSession failed or timed out:", error);
-      sessionUser = null;
+
+      try {
+        const {
+          data: { session },
+        } = await withTimeout(
+          supabase.auth.getSession(),
+          SUPABASE_MIDDLEWARE_TIMEOUT_MS,
+        );
+        sessionUser = session?.user ?? null;
+        sessionCache.set(cacheKey, {
+          sessionUser,
+          expiresAt: now + SESSION_CACHE_TTL_MS,
+        });
+      } catch (error) {
+        console.warn("[Supabase middleware] getSession failed or timed out:", error);
+        sessionUser = null;
+      }
     }
   }
 

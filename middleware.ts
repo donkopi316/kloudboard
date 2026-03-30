@@ -4,6 +4,7 @@ import {
   MARKETING_ROUTES,
   MARKETING_DOMAIN,
   APP_DOMAIN,
+  hostnameFromRequestHeaders,
   isMarketingHost,
   isAppHost,
 } from "@/lib/domains";
@@ -31,7 +32,7 @@ function isSharedRoute(pathname: string): boolean {
 
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
-  const host = request.headers.get("host") || "";
+  const host = hostnameFromRequestHeaders(request.headers);
 
   // Chat API routes: skip Supabase session refresh.
   if (pathname.startsWith("/api/projects/") && pathname.includes("/chat/")) {
@@ -74,9 +75,10 @@ export const config = {
   matcher: [
     /*
      * Match all paths except Next.js internals and static files.
-     * _next/static and _next/image are excluded; everything else runs
-     * through the middleware for domain routing + auth.
+     * Include "/" explicitly so app-host redirect to /dashboard always runs
+     * (some proxy/edge stacks are picky about regex-only matchers).
      */
+    "/",
     "/((?!_next/static|_next/image|favicon.ico).*)",
   ],
 };

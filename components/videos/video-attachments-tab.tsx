@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
@@ -378,7 +378,32 @@ export function VideoAttachmentsTab({
   const [seedFiles, setSeedFiles] = useState<File[]>([]);
   const [driveFolders, setDriveFolders] = useState<DriveFile[]>([]);
   const [reviewFile, setReviewFile] = useState<{ id: string; name: string; type: "file"; mime_type?: string; url: string } | null>(null);
+  const reviewPortalLayerRef = useRef<HTMLDivElement | null>(null);
   const { toast } = useToast();
+
+  // Dialog hideOthers() may tag this portal root after mount; clear so the review UI stays interactive.
+  useLayoutEffect(() => {
+    if (!reviewFile) return;
+    const strip = () => {
+      const root = reviewPortalLayerRef.current;
+      if (!root) return;
+      let el: HTMLElement | null = root;
+      while (el && el !== document.body) {
+        if (el.hasAttribute("data-aria-hidden")) {
+          el.removeAttribute("aria-hidden");
+          el.removeAttribute("data-aria-hidden");
+        }
+        el = el.parentElement;
+      }
+    };
+    strip();
+    const t = window.setTimeout(strip, 0);
+    const r = requestAnimationFrame(strip);
+    return () => {
+      window.clearTimeout(t);
+      cancelAnimationFrame(r);
+    };
+  }, [reviewFile]);
 
   const fetchAttachments = useCallback(async (options?: { silent?: boolean }) => {
     const silent = options?.silent === true;
@@ -724,7 +749,7 @@ export function VideoAttachmentsTab({
       {reviewFile &&
         typeof document !== "undefined" &&
         createPortal(
-          <DismissableLayerBranch className="fixed inset-0 z-220 pointer-events-auto">
+          <DismissableLayerBranch ref={reviewPortalLayerRef} className="fixed inset-0 z-220 pointer-events-auto">
             <FocusScope asChild>
               <div className="h-full w-full">
                 <ReviewViewer
