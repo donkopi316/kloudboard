@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useCallback, useRef, ChangeEvent } from "react";
 import { createPortal } from "react-dom";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
+import { useUploadContext } from "@/contexts/upload-context";
+import { MAX_FILE_SIZE_BYTES, isFileTooLarge, formatMaxFileSize } from "@/lib/file-upload";
 import {
   X,
   Eye,
@@ -28,12 +30,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { SimpleTooltip } from "@/components/ui/tooltip";
-import { UploadModal } from "@/components/drive/upload-modal";
 import { getAttachmentImageUrl, setAttachmentImageUrl } from "@/lib/attachment-image-cache";
 import { inferMimeTypeFromFileName } from "@/lib/utils/file-types";
-import type { DriveFile } from "@/lib/types/drive.types";
 import { DismissableLayerBranch } from "@radix-ui/react-dismissable-layer";
-import { FocusScope } from "@radix-ui/react-focus-scope";
 import { ReviewViewer } from "@/components/drive/review-viewer";
 
 interface VideoAttachmentsTabProps {
@@ -45,6 +44,8 @@ interface VideoAttachmentsTabProps {
   previewMode?: boolean;
   onChange?: (detail?: { kind: "attachment_added"; fileName: string }) => void;
 }
+
+const MAX_ATTACHMENT_FILES = 10;
 
 function getFileExtension(url: string): string {
   const match = url.match(/\.([a-zA-Z0-9]+)(?:\?|$)/);
@@ -374,14 +375,28 @@ export function VideoAttachmentsTab({
   const [attachments, setAttachments] = useState<VideoAttachment[]>(initialAttachments || []);
   const [loading, setLoading] = useState(!initialAttachments && !previewMode);
   const [dragOver, setDragOver] = useState(false);
-  const [uploadModalOpen, setUploadModalOpen] = useState(false);
-  const [seedFiles, setSeedFiles] = useState<File[]>([]);
-  const [driveFolders, setDriveFolders] = useState<DriveFile[]>([]);
   const [reviewFile, setReviewFile] = useState<{ id: string; name: string; type: "file"; mime_type?: string; url: string } | null>(null);
   const reviewPortalLayerRef = useRef<HTMLDivElement | null>(null);
+  const attachmentFileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+  const uploadContext = useUploadContext();
 
-  // Dialog hideOthers() may tag this portal root after mount; clear so the review UI stays interactive.
+  const assignReviewPortalRef = useCallback((el: HTMLDivElement | null) => {
+    reviewPortalLayerRef.current = el;
+    if (!el) return;
+    let n: HTMLElement | null = el;
+    while (n && n !== document.body) {
+      n.removeAttribute("aria-hidden");
+      n.removeAttribute("data-aria-hidden");
+      n.removeAttribute("inert");
+      n.removeAttribute("data-inert-ed");
+      n = n.parentElement;
+    }
+  }, []);
+
+  // Dialog modal + hideOthers (aria-hidden / inert) can affect portaled siblings; strip from portal root up.
+  // Note: do not wrap ReviewViewer in an extra FocusScope here — parent useEffects run after child's, so an
+  // outer scope would pause ReviewViewer's inner FocusScope and break dialog focus pause ordering.
   useLayoutEffect(() => {
     if (!reviewFile) return;
     const strip = () => {
@@ -389,19 +404,45 @@ export function VideoAttachmentsTab({
       if (!root) return;
       let el: HTMLElement | null = root;
       while (el && el !== document.body) {
-        if (el.hasAttribute("data-aria-hidden")) {
-          el.removeAttribute("aria-hidden");
-          el.removeAttribute("data-aria-hidden");
-        }
+        el.removeAttribute("aria-hidden");
+        el.removeAttribute("data-aria-hidden");
+        el.removeAttribute("inert");
+        el.removeAttribute("data-inert-ed");
         el = el.parentElement;
       }
     };
     strip();
     const t = window.setTimeout(strip, 0);
     const r = requestAnimationFrame(strip);
+    let burstCount = 0;
+    let burstCancelled = false;
+    const burst = () => {
+      if (burstCancelled) return;
+      strip();
+      if (++burstCount < 45) requestAnimationFrame(burst);
+    };
+    requestAnimationFrame(burst);
+
+    const root = reviewPortalLayerRef.current;
+    const observers: MutationObserver[] = [];
+    if (root && typeof MutationObserver !== "undefined") {
+      let node: HTMLElement | null = root;
+      while (node && node !== document.body) {
+        const obs = new MutationObserver(() => strip());
+        obs.observe(node, {
+          attributes: true,
+          attributeFilter: ["inert", "aria-hidden", "data-aria-hidden", "data-inert-ed"],
+        });
+        observers.push(obs);
+        node = node.parentElement;
+      }
+    }
+
     return () => {
+      burstCancelled = true;
       window.clearTimeout(t);
       cancelAnimationFrame(r);
+      observers.forEach((o) => o.disconnect());
     };
   }, [reviewFile]);
 
@@ -438,27 +479,6 @@ export function VideoAttachmentsTab({
     }
   }, [projectId, videoId, toast]);
 
-  const fetchDriveFoldersForModal = useCallback(async () => {
-    try {
-      const res = await apiFetch(`/api/projects/${projectId}/drive/files`);
-      if (!res.ok) {
-        setDriveFolders([]);
-        return;
-      }
-      const data = await res.json();
-      const mapped: DriveFile[] = (data.files || []).map((file: Record<string, unknown>) => ({
-        ...file,
-        mimeType: file.mime_type,
-        modifiedAt: file.updated_at ? new Date(String(file.updated_at)) : undefined,
-        modifiedBy: "You",
-        owner: "You",
-      })) as DriveFile[];
-      setDriveFolders(mapped);
-    } catch {
-      setDriveFolders([]);
-    }
-  }, [projectId]);
-
   // Hydrate list only when the card context changes. Do not depend on `initialAttachments`:
   // after upload, `fileUploadCompleted` refetches here, but the parent can re-render with a new
   // `video.attachments` array reference that is still stale — that would overwrite the fresh list.
@@ -474,11 +494,6 @@ export function VideoAttachmentsTab({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional; see comment above
   }, [projectId, videoId, previewMode, fetchAttachments]);
-
-  useEffect(() => {
-    if (!uploadModalOpen || previewMode) return;
-    void fetchDriveFoldersForModal();
-  }, [uploadModalOpen, previewMode, fetchDriveFoldersForModal]);
 
   useEffect(() => {
     if (previewMode || typeof window === "undefined") return;
@@ -542,14 +557,54 @@ export function VideoAttachmentsTab({
     return () => window.removeEventListener("fileUploadCompleted", handler as EventListener);
   }, [projectId, videoId, previewMode, fetchAttachments, onChange]);
 
-  const openAttachmentUpload = useCallback(
-    (files?: File[]) => {
-      if (previewMode) return;
-      setSeedFiles(files?.length ? Array.from(files) : []);
-      setUploadModalOpen(true);
+  const startDirectAttachmentUpload = useCallback(
+    (files: FileList | File[]) => {
+      if (previewMode || !projectId || !videoId) return;
+      const fileArray = Array.from(files);
+      if (fileArray.length === 0) return;
+
+      if (fileArray.length > MAX_ATTACHMENT_FILES) {
+        toast({
+          title: "Too many files",
+          description: `Maximum ${MAX_ATTACHMENT_FILES} files at once`,
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const validFiles: File[] = [];
+      for (const file of fileArray) {
+        if (isFileTooLarge(file, MAX_FILE_SIZE_BYTES)) {
+          toast({
+            title: "File too large",
+            description: `${file.name} exceeds the maximum size of ${formatMaxFileSize()}`,
+            variant: "destructive",
+          });
+          continue;
+        }
+        validFiles.push(file);
+      }
+
+      if (validFiles.length === 0) return;
+
+      uploadContext.setMinimized(false);
+      uploadContext.addUploads(validFiles, projectId, null, { videoId });
     },
-    [previewMode],
+    [previewMode, projectId, videoId, toast, uploadContext],
   );
+
+  const handleAttachmentFileInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const list = e.target.files;
+    if (list?.length) {
+      startDirectAttachmentUpload(list);
+    }
+    e.target.value = "";
+  };
+
+  const openAttachmentFilePicker = useCallback(() => {
+    if (previewMode) return;
+    attachmentFileInputRef.current?.click();
+  }, [previewMode]);
 
   const handleDelete = async (attachmentId: string) => {
     try {
@@ -593,23 +648,14 @@ export function VideoAttachmentsTab({
 
   return (
     <>
-      <UploadModal
-        open={uploadModalOpen}
-        onOpenChange={(o) => {
-          if (!o) setSeedFiles([]);
-          setUploadModalOpen(o);
-        }}
-        projectId={projectId}
-        folders={driveFolders}
-        videoId={videoId}
-        initialFiles={seedFiles}
-        onStorageLimitHit={() =>
-          toast({
-            title: "Storage limit reached",
-            description: "Free up space or upgrade your plan to upload more.",
-            variant: "destructive",
-          })
-        }
+      <input
+        ref={attachmentFileInputRef}
+        type="file"
+        multiple
+        className="sr-only"
+        onChange={handleAttachmentFileInputChange}
+        tabIndex={-1}
+        aria-hidden
       />
 
       {attachments.length > 0 && !previewMode && (
@@ -644,12 +690,12 @@ export function VideoAttachmentsTab({
               e.stopPropagation();
               setDragOver(false);
               const list = e.dataTransfer.files;
-              if (list?.length) openAttachmentUpload(Array.from(list));
+              if (list?.length) startDirectAttachmentUpload(list);
             }}
           >
             <button
               type="button"
-              onClick={() => openAttachmentUpload()}
+              onClick={openAttachmentFilePicker}
               className={`w-full py-8 border-2 border-dashed rounded-xl transition-all flex flex-col items-center gap-2 group ${dragOver
                 ? "border-blue-300 bg-blue-50/60"
                 : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
@@ -662,7 +708,7 @@ export function VideoAttachmentsTab({
                 Drop files here or click to add attachments
               </span>
               <span className="text-[11px] text-gray-400">
-                Same flow as Drive — choose folder, then upload
+                Files upload to this card as soon as you choose them
               </span>
             </button>
           </div>
@@ -718,12 +764,12 @@ export function VideoAttachmentsTab({
                   e.stopPropagation();
                   setDragOver(false);
                   const list = e.dataTransfer.files;
-                  if (list?.length) openAttachmentUpload(Array.from(list));
+                  if (list?.length) startDirectAttachmentUpload(list);
                 }}
               >
                 <button
                   type="button"
-                  onClick={() => openAttachmentUpload()}
+                  onClick={openAttachmentFilePicker}
                   className={`h-full min-h-[156px] w-full border-2 border-dashed rounded-xl transition-all flex flex-col items-center justify-center gap-2 ${dragOver
                     ? "border-blue-300 bg-blue-50/60"
                     : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
@@ -740,27 +786,18 @@ export function VideoAttachmentsTab({
         </div>
       )}
 
-      {/* Portal: escape dialog transform so fixed = viewport. pointer-events-auto: modal Dialog sets
-          body to pointer-events:none; only DismissableLayers get auto — without this, clicks pass
-          through to the card overlay and close the card. DismissableLayerBranch: clicks on the
-          viewer are not treated as "outside" the card dialog, so they do not dismiss it.
-          FocusScope: pause the video card Dialog's trapped FocusScope as soon as this subtree
-          mounts (before ReviewViewer's inner scope), so the comment field can receive focus. */}
+      {/* Fullscreen review portal on document.body. DismissableLayerBranch keeps clicks from closing the card dialog. */}
       {reviewFile &&
         typeof document !== "undefined" &&
         createPortal(
-          <DismissableLayerBranch ref={reviewPortalLayerRef} className="fixed inset-0 z-220 pointer-events-auto">
-            <FocusScope asChild>
-              <div className="h-full w-full">
-                <ReviewViewer
-                  key={reviewFile.id}
-                  file={reviewFile}
-                  projectId={projectId}
-                  onClose={() => setReviewFile(null)}
-                  videoContext={{ videoId, videoTitle: videoTitle || "" }}
-                />
-              </div>
-            </FocusScope>
+          <DismissableLayerBranch ref={assignReviewPortalRef} className="fixed inset-0 z-220 pointer-events-auto">
+            <ReviewViewer
+              key={reviewFile.id}
+              file={reviewFile}
+              projectId={projectId}
+              onClose={() => setReviewFile(null)}
+              videoContext={{ videoId, videoTitle: videoTitle || "" }}
+            />
           </DismissableLayerBranch>,
           document.body,
         )}

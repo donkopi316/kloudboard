@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef, type ComponentType } from "react";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { DiscordModal } from "@/components/discord-modal";
@@ -15,6 +15,7 @@ import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import {
   Menu,
   LogOut,
+  Loader2,
   User,
   ChevronDown,
   Plus,
@@ -63,6 +64,23 @@ import { useToast } from "@/hooks/use-toast";
 import { useNotificationPreferences } from "@/hooks/use-notification-preferences";
 import { useAccountProfile } from "@/hooks/use-account-profile";
 import { AvatarImage as ProfileAvatarImage } from "@/components/ui/avatar-image";
+import { useRouteTransition } from "@/contexts/route-transition-context";
+
+/** Must render as a descendant of `<Link>` (Next.js useLinkStatus). Fixed 16×16 slot to avoid layout shift. */
+function NavLinkPendingIndicator() {
+  const { pending } = useLinkStatus();
+  return (
+    <span
+      className={cn(
+        "inline-flex h-4 w-4 shrink-0 items-center justify-center",
+        pending ? "opacity-100" : "opacity-0",
+      )}
+      aria-hidden
+    >
+      <Loader2 className="h-3.5 w-3.5 animate-spin text-white/75" />
+    </span>
+  );
+}
 
 function FeedbackForm({ onClose }: { onClose: () => void }) {
   const [feedback, setFeedback] = useState("");
@@ -177,6 +195,7 @@ export function DashboardSidebar({
     return () => window.removeEventListener("showDiscordModal", handler);
   }, []);
   const router = useRouter();
+  const { beginRouteTransition } = useRouteTransition();
   const supabase = createClient();
   const { user, logout } = useAuth();
   const { can, loading: permissionsLoading, isOwner } = useProjectPermissionsContext();
@@ -484,13 +503,14 @@ export function DashboardSidebar({
       }
     };
 
-    const isBoardPath = path === "/dashboard/board";
-
     return (
       <Link
         href={path}
-        prefetch={!isBoardPath}
-        onClick={() => setMobileOpen(false)}
+        prefetch={path !== "/board"}
+        onClick={() => {
+          if (path !== pathname) beginRouteTransition();
+          setMobileOpen(false);
+        }}
         onMouseEnter={prefetchRoute}
         onFocus={prefetchRoute}
         className={cn(
@@ -502,6 +522,7 @@ export function DashboardSidebar({
       >
         <Icon size={18} strokeWidth={1.25} className={cn("shrink-0", active ? "opacity-100" : "opacity-70")} />
         <span className="flex-1 truncate">{label}</span>
+        <NavLinkPendingIndicator />
         {shortcut && (
           <span className="text-[11px] text-gray-500 font-medium">
             {shortcut}

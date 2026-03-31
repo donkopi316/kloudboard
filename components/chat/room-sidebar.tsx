@@ -42,7 +42,7 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Plus, Hash, Search, Users, Inbox, Star, Clock, Globe, Circle, Mail, Briefcase, Loader2, MessageSquare, GripVertical, ChevronRight, ChevronDown, FolderPlus, Trash2, X } from "lucide-react";
+import { Plus, Hash, Search, Users, Inbox, Star, Clock, Globe, Circle, Mail, Briefcase, Loader2, MessageSquare, ChevronRight, ChevronDown, FolderPlus, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -1282,11 +1282,8 @@ function MainChannelDragOverlay({
   const preview = lastMessage?.content || "No messages yet";
 
   return (
-    <div className="flex items-stretch gap-0.5 rounded-lg bg-white py-0.5 shadow-xl ring-1 ring-gray-200/90 cursor-grabbing select-none w-[min(100vw-2rem,300px)]">
-      <div className="flex-shrink-0 self-center py-2 pl-1 pr-0 text-muted-foreground/55">
-        <GripVertical className="h-4 w-4" strokeWidth={2.25} />
-      </div>
-      <div className="flex min-w-0 flex-1 items-center gap-3 py-2 pl-1 pr-2">
+    <div className="flex min-w-0 items-stretch rounded-lg bg-white py-0.5 shadow-xl ring-1 ring-gray-200/90 cursor-grabbing select-none w-[min(100vw-2rem,300px)]">
+      <div className="flex min-w-0 flex-1 items-center gap-3 py-2 px-2">
         <Hash className="h-4 w-4 shrink-0 text-gray-400" />
         <div className="min-w-0 flex-1 text-left">
           <p className="text-[13px] font-medium text-foreground truncate">
@@ -1334,14 +1331,8 @@ function SortableChannelRow({
   /** Hide the in-list item while dragging when using DragOverlay (avoids double visuals + overflow jank). */
   ghostWhileDragging?: boolean;
 }) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id, disabled: dragDisabled });
+  const { listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id, disabled: dragDisabled });
 
   const style: CSSProperties = {
     transform: CSS.Transform.toString(transform),
@@ -1354,26 +1345,18 @@ function SortableChannelRow({
       ref={setNodeRef}
       style={style}
       className={cn(
-        "flex items-stretch gap-0.5 rounded-lg",
+        "flex min-w-0 items-stretch rounded-lg",
+        !dragDisabled &&
+          "touch-none cursor-grab active:cursor-grabbing [&_button]:cursor-grab [&_button]:active:cursor-grabbing",
         isDragging &&
           !ghostWhileDragging &&
           "relative z-50 opacity-90 shadow-md ring-1 ring-gray-200/80 bg-white"
       )}
+      title={
+        dragDisabled ? undefined : "Drag to reorder or move to another category"
+      }
+      {...(!dragDisabled ? listeners : {})}
     >
-      {dragDisabled ? (
-        <div className="w-1 flex-shrink-0" aria-hidden />
-      ) : (
-        <button
-          type="button"
-          className="flex-shrink-0 self-center touch-none rounded-md py-2 pl-0.5 pr-0 text-muted-foreground/55 hover:text-muted-foreground cursor-grab active:cursor-grabbing"
-          aria-label="Drag to reorder or move to another category"
-          title="Drag to reorder or move to another category"
-          {...attributes}
-          {...listeners}
-        >
-          <GripVertical className="h-4 w-4" strokeWidth={2.25} />
-        </button>
-      )}
       <div className="min-w-0 flex-1">{children}</div>
     </div>
   );

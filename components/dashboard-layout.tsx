@@ -3,6 +3,10 @@
 import { ReactNode, lazy, Suspense, useEffect, useState, useRef, useCallback, useMemo } from "react";
 import { usePathname } from "next/navigation";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
+import {
+  RouteTransitionProvider,
+  RouteTransitionMainBar,
+} from "@/contexts/route-transition-context";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { SidebarProvider, useSidebar } from "@/contexts/sidebar-context";
 import { AiPanelProvider, useAiPanel } from "@/contexts/ai-panel-context";
@@ -219,6 +223,7 @@ function DashboardLayoutInner({
       </div>
 
       <main className="relative flex-1 flex flex-col min-w-0 h-full overflow-hidden rounded-2xl bg-white transition-[margin] duration-300">
+        <RouteTransitionMainBar />
         {children}
 
         {/* Floating draggable Kloudie — hidden when review modal owns Kloudie (suppressLayoutAiPanel) */}
@@ -250,7 +255,9 @@ export function DashboardLayout(props: DashboardLayoutProps) {
     <TooltipProvider>
       <SidebarProvider>
         <AiPanelProvider>
-          <DashboardLayoutInner {...props} />
+          <RouteTransitionProvider>
+            <DashboardLayoutInner {...props} />
+          </RouteTransitionProvider>
         </AiPanelProvider>
       </SidebarProvider>
     </TooltipProvider>

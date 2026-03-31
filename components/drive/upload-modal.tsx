@@ -65,6 +65,9 @@ export function UploadModal({
   const uploadContext = useUploadContext();
 
   const isCardAttach = Boolean(videoId);
+  /** Card attachments go to project root in Drive; skip the folder picker step. */
+  const needsDestinationStep = !isCardAttach;
+  const shouldFetchFolders = fetchAllProjectFolders && needsDestinationStep;
 
   const [projectFolderList, setProjectFolderList] = useState<
     | { status: "idle" }
@@ -74,7 +77,7 @@ export function UploadModal({
   >({ status: "idle" });
 
   useEffect(() => {
-    if (!open || !projectId || !fetchAllProjectFolders) {
+    if (!open || !projectId || !shouldFetchFolders) {
       setProjectFolderList({ status: "idle" });
       return;
     }
@@ -102,7 +105,7 @@ export function UploadModal({
     return () => {
       cancelled = true;
     };
-  }, [open, projectId, fetchAllProjectFolders]);
+  }, [open, projectId, shouldFetchFolders]);
 
   // Reset everything when modal closes
   useEffect(() => {
@@ -230,7 +233,7 @@ export function UploadModal({
       : folders.filter((f) => f.type === "folder");
 
   const foldersLoading =
-    fetchAllProjectFolders && open && projectId && projectFolderList.status === "loading";
+    shouldFetchFolders && open && projectId && projectFolderList.status === "loading";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -245,7 +248,9 @@ export function UploadModal({
           </DialogTitle>
           <DialogDescription className="sr-only">
             {step === "files"
-              ? "Select files, then click Next to choose a destination"
+              ? needsDestinationStep
+                ? "Select files, then click Next to choose a destination"
+                : "Select files, then click Upload to attach them to this card"
               : "Pick a folder to upload your files to"}
           </DialogDescription>
         </DialogHeader>
@@ -341,12 +346,22 @@ export function UploadModal({
                   >
                     Cancel
                   </Button>
-                  <Button
-                    variant="dark"
-                    onClick={() => setStep("destination")}
-                  >
-                    Next
-                  </Button>
+                  {needsDestinationStep ? (
+                    <Button
+                      variant="dark"
+                      onClick={() => setStep("destination")}
+                    >
+                      Next
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="dark"
+                      onClick={handleUpload}
+                      disabled={uploading}
+                    >
+                      {uploading ? "Attaching…" : "Attach"}
+                    </Button>
+                  )}
                 </div>
               </div>
             )}

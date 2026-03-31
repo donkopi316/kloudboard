@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useCallback, useRef, useLayoutEffect } from "react";
+import { createPortal } from "react-dom";
+import { DismissableLayerBranch } from "@radix-ui/react-dismissable-layer";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -15,7 +17,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { Eye, HardDrive, Download, MoreHorizontal, MessageSquare } from "lucide-react";
+import { Eye, HardDrive, Download, MoreHorizontal } from "lucide-react";
 import { SaveToDriveModal } from "@/components/drive/save-to-drive-modal";
 import { ReviewViewer } from "@/components/drive/review-viewer";
 import { cn } from "@/lib/utils";
@@ -52,6 +54,70 @@ export function AttachmentActions({
 }: AttachmentActionsProps) {
   const [saveToDriveOpen, setSaveToDriveOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const reviewPortalLayerRef = useRef<HTMLDivElement | null>(null);
+
+  const assignReviewPortalRef = useCallback((el: HTMLDivElement | null) => {
+    reviewPortalLayerRef.current = el;
+    if (!el) return;
+    let n: HTMLElement | null = el;
+    while (n && n !== document.body) {
+      n.removeAttribute("aria-hidden");
+      n.removeAttribute("data-aria-hidden");
+      n.removeAttribute("inert");
+      n.removeAttribute("data-inert-ed");
+      n = n.parentElement;
+    }
+  }, []);
+
+  // Same as video-attachments-tab: dialog hideOthers can inert portaled siblings; strip and re-strip briefly.
+  useLayoutEffect(() => {
+    if (!reviewOpen) return;
+    const strip = () => {
+      const root = reviewPortalLayerRef.current;
+      if (!root) return;
+      let el: HTMLElement | null = root;
+      while (el && el !== document.body) {
+        el.removeAttribute("aria-hidden");
+        el.removeAttribute("data-aria-hidden");
+        el.removeAttribute("inert");
+        el.removeAttribute("data-inert-ed");
+        el = el.parentElement;
+      }
+    };
+    strip();
+    const t = window.setTimeout(strip, 0);
+    const r = requestAnimationFrame(strip);
+    let burstCount = 0;
+    let burstCancelled = false;
+    const burst = () => {
+      if (burstCancelled) return;
+      strip();
+      if (++burstCount < 45) requestAnimationFrame(burst);
+    };
+    requestAnimationFrame(burst);
+
+    const root = reviewPortalLayerRef.current;
+    const observers: MutationObserver[] = [];
+    if (root && typeof MutationObserver !== "undefined") {
+      let node: HTMLElement | null = root;
+      while (node && node !== document.body) {
+        const obs = new MutationObserver(() => strip());
+        obs.observe(node, {
+          attributes: true,
+          attributeFilter: ["inert", "aria-hidden", "data-aria-hidden", "data-inert-ed"],
+        });
+        observers.push(obs);
+        node = node.parentElement;
+      }
+    }
+
+    return () => {
+      burstCancelled = true;
+      window.clearTimeout(t);
+      cancelAnimationFrame(r);
+      observers.forEach((o) => o.disconnect());
+    };
+  }, [reviewOpen]);
 
   const rawMime = attachment.mimeType || attachment.mime_type || "";
   const effectiveMime =
@@ -70,6 +136,30 @@ export function AttachmentActions({
     setReviewOpen(false);
     onReviewComplete?.();
   };
+
+  const reviewPortal =
+    reviewOpen && typeof document !== "undefined"
+      ? createPortal(
+          <DismissableLayerBranch
+            ref={assignReviewPortalRef}
+            className="fixed inset-0 z-220 pointer-events-auto"
+          >
+            <ReviewViewer
+              key={attachment.id}
+              file={{
+                id: attachment.id,
+                name: attachment.name,
+                type: "file",
+                mime_type: effectiveMime,
+                url: attachment.url,
+              }}
+              projectId={projectId}
+              onClose={handleReviewClose}
+            />
+          </DismissableLayerBranch>,
+          document.body,
+        )
+      : null;
 
   if (variant === "dropdown") {
     return (
@@ -111,20 +201,7 @@ export function AttachmentActions({
           onSaved={onSavedToDrive}
         />
 
-        {reviewOpen && (
-          <ReviewViewer
-            key={attachment.id}
-            file={{
-              id: attachment.id,
-              name: attachment.name,
-              type: "file",
-              mime_type: effectiveMime,
-              url: attachment.url,
-            }}
-            projectId={projectId}
-            onClose={handleReviewClose}
-          />
-        )}
+        {reviewPortal}
       </>
     );
   }
@@ -194,20 +271,7 @@ export function AttachmentActions({
           onSaved={onSavedToDrive}
         />
 
-        {reviewOpen && (
-          <ReviewViewer
-            key={attachment.id}
-            file={{
-              id: attachment.id,
-              name: attachment.name,
-              type: "file",
-              mime_type: effectiveMime,
-              url: attachment.url,
-            }}
-            projectId={projectId}
-            onClose={handleReviewClose}
-          />
-        )}
+        {reviewPortal}
       </div>
     </TooltipProvider>
   );
