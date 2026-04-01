@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { apiFetch } from "@/lib/api-client";
@@ -104,7 +104,10 @@ export function RoomView({
   const lastReadAtRef = useRef<string | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const loadMessagesInFlightRef = useRef(false);
+  const loadingChannelIdRef = useRef<string | null>(null);
   const messagesRef = useRef<ChannelMessageWithUser[]>([]);
+  const teamMembersRef = useRef(teamMembers);
+  teamMembersRef.current = teamMembers;
   const jumpToMessageRef = useRef(jumpToMessage);
   jumpToMessageRef.current = jumpToMessage;
   const processedJumpTokenRef = useRef<number | null>(null);
@@ -370,17 +373,19 @@ export function RoomView({
       });
       setCachedMessages(cacheKey, mergedWithOptimistic);
 
-      try {
-        // eslint-disable-next-line no-console
-        console.log("[chat-debug] mergeSnapshot", {
-          prevCount: prev.length,
-          snapshotCount: snapshotMessages.length,
-          preservedOptimisticCount: preservedOptimistic.length,
-          mergedCount: mergedWithOptimistic.length,
-        });
-        debugLogMessagesOrder("loadMessages:merged", mergedWithOptimistic);
-      } catch {
-        /* ignore */
+      if (process.env.NODE_ENV === "development") {
+        try {
+          // eslint-disable-next-line no-console
+          console.log("[chat-debug] mergeSnapshot", {
+            prevCount: prev.length,
+            snapshotCount: snapshotMessages.length,
+            preservedOptimisticCount: preservedOptimistic.length,
+            mergedCount: mergedWithOptimistic.length,
+          });
+          debugLogMessagesOrder("loadMessages:merged", mergedWithOptimistic);
+        } catch {
+          /* ignore */
+        }
       }
 
       return mergedWithOptimistic;
@@ -433,7 +438,7 @@ export function RoomView({
 
       const snapshotMessages: ChannelMessageWithUser[] = scopedMessages.map(
         (msg) => {
-          const member = teamMembers.find((tm) => tm.user_id === msg.user_id);
+          const member = teamMembersRef.current.find((tm) => tm.user_id === msg.user_id);
           const messageWithUser: ChannelMessageWithUser = {
             ...msg,
             user_name:
@@ -448,32 +453,12 @@ export function RoomView({
         },
       );
 
+      if (loadingChannelIdRef.current !== channelId) {
+        return;
+      }
+
       setMessages((prev) => mergeServerSnapshot(snapshotMessages, prev));
 
-      // Mark as read - these may fail if tables don't exist yet, that's OK
-      try {
-        await supabase
-          .from("channel_members")
-          .update({ last_read_at: new Date().toISOString() })
-          .eq("channel_id", channelId)
-          .eq("user_id", userId);
-      } catch (e) {
-        // channel_members table may not exist
-      }
-
-      try {
-        await supabase
-          .from("chat_inbox")
-          .update({ read: true })
-          .eq("channel_id", channelId)
-          .eq("user_id", userId)
-          .eq("read", false);
-      } catch (e) {
-        // chat_inbox table may not exist
-      }
-
-      // Only auto-scroll on the very first visible load; silent/background merges
-      // should not move the user's scroll position. Skip when jumping to a search/inbox message.
       if (!silent && !options?.skipScrollToBottom) {
         setTimeout(() => {
           messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -490,8 +475,11 @@ export function RoomView({
       });
     } finally {
       loadMessagesInFlightRef.current = false;
-      setChannelFetchNonce((n) => n + 1);
-      if (!silent) {
+      const isStale = loadingChannelIdRef.current !== channelId;
+      if (!isStale) {
+        setChannelFetchNonce((n) => n + 1);
+      }
+      if (!silent && !isStale) {
         setInitialLoading(false);
         hasLoadedOnceRef.current.set(channelId, true);
 
@@ -508,7 +496,7 @@ export function RoomView({
         }
       }
     }
-  }, [channel?.id, projectId, supabase, teamMembers, userId, toast, mergeServerSnapshot]);
+  }, [channel?.id, projectId, userId, toast, mergeServerSnapshot]);
 
   const mergeMessagesAroundAnchor = useCallback(
     async (anchorMessageId: string): Promise<boolean> => {
@@ -686,6 +674,10 @@ export function RoomView({
       setHighlightMessageId(null);
     }
 
+    // Track which channel we are loading so stale responses from a previous
+    // channel's in-flight request are safely discarded inside loadMessages.
+    loadingChannelIdRef.current = channel.id;
+
     // Clear out messages immediately when switching to a different channel so
     // the previous channel's conversation never appears under the new header,
     // even briefly while the new messages are loading.
@@ -697,6 +689,11 @@ export function RoomView({
     lastReadAtRef.current = membership?.last_read_at || null;
 
     setNewMessageCount(0);
+
+    // Allow the new load to proceed even if the previous channel's request is
+    // still in flight. The stale-response guard (loadingChannelIdRef) ensures
+    // the old response won't corrupt state.
+    loadMessagesInFlightRef.current = false;
 
     // Fast-path: restore cached messages so the UI doesn't feel empty while
     // we fetch a fresh snapshot. We mark cached entries and ensure the merge
@@ -719,6 +716,10 @@ export function RoomView({
       return;
     }
 
+    // Cache miss (expired or first visit): reset the "loaded once" flag so
+    // loadMessages runs in non-silent mode and shows the loading skeleton.
+    hasLoadedOnceRef.current.delete(channel.id);
+    setInitialLoading(true);
     loadMessages({ skipScrollToBottom });
   }, [channel?.id, projectId, userId, loadMessages]);
 
@@ -1536,6 +1537,34 @@ export function RoomView({
     }
   };
 
+  const messageListTeamMembers = useMemo(
+    () =>
+      teamMembers.map((m) => ({
+        ...m,
+        role: m.role ?? undefined,
+        full_name: m.full_name ?? undefined,
+        avatar_url: m.avatar_url ?? undefined,
+      })),
+    [teamMembers],
+  );
+
+  const threadPanelTeamMembers = useMemo(
+    () =>
+      teamMembers.map((m) => ({
+        ...m,
+        role: m.role || undefined,
+        full_name: m.full_name || undefined,
+      })),
+    [teamMembers],
+  );
+
+  const handleReplyInThread = useCallback(
+    (message: ChannelMessageWithUser) => setThreadMessage(message),
+    [],
+  );
+
+  const handleCloseThread = useCallback(() => setThreadMessage(null), []);
+
   if (!channel) {
     return (
       <div className="flex-1 flex items-center justify-center bg-white">
@@ -1576,15 +1605,10 @@ export function RoomView({
               loading={initialLoading && messages.length === 0}
               userId={userId}
               projectId={projectId}
-              teamMembers={teamMembers.map((m) => ({
-                ...m,
-                role: m.role ?? undefined,
-                full_name: m.full_name ?? undefined,
-                avatar_url: m.avatar_url ?? undefined,
-              }))}
+              teamMembers={messageListTeamMembers}
               onEditMessage={handleEditMessage}
               onDeleteMessage={handleDeleteMessage}
-              onReplyInThread={(message: ChannelMessageWithUser) => setThreadMessage(message)}
+              onReplyInThread={handleReplyInThread}
               onCreateTask={handleCreateTaskFromMessage}
               creatingTaskForMessageId={creatingTaskForMessageId}
               onCardClick={handleCardClick}
@@ -1637,14 +1661,10 @@ export function RoomView({
       {threadMessage && (
         <ThreadPanel
           parentMessage={threadMessage}
-          onClose={() => setThreadMessage(null)}
+          onClose={handleCloseThread}
           userId={userId}
           projectId={projectId}
-          teamMembers={teamMembers.map((m) => ({
-            ...m,
-            role: m.role || undefined,
-            full_name: m.full_name || undefined,
-          }))}
+          teamMembers={threadPanelTeamMembers}
         />
       )}
 

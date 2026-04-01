@@ -8,6 +8,7 @@ import {
 } from "@/lib/drive-storage";
 import { userHasInheritedFolderAccess } from "@/lib/drive-folder-access";
 import fs from "node:fs";
+import { Readable } from "node:stream";
 
 interface RouteContext {
   params: Promise<{ projectId: string; fileId: string }>;
@@ -74,12 +75,16 @@ function hasDrivePermission(check: MemberCheck, key: string): boolean {
   return check.permissions?.[key] === true;
 }
 
+const DRIVE_IMAGE_PREVIEW_SUFFIX = ".drive-thumb.jpg";
+
 export async function GET(
   request: NextRequest,
   context: RouteContext,
 ): Promise<NextResponse> {
   try {
     const { projectId, fileId } = await context.params;
+    const wantPreview =
+      new URL(request.url).searchParams.get("preview") === "1";
     const user = await getCurrentUser(request);
     if (!user) {
       return new NextResponse("Unauthorized", { status: 401 });
@@ -174,6 +179,54 @@ export async function GET(
         return new NextResponse("Failed to generate download URL", { status: 500 });
       }
 
+      const needsImagePreview =
+        wantPreview &&
+        typeof mimeType === "string" &&
+        mimeType.startsWith("image/") &&
+        mimeType !== "image/svg+xml";
+
+      if (!needsImagePreview) {
+        // B2-only (typical for production): stream with Range passthrough. Avoids buffering
+        // entire videos into memory and fixes playback when the first request is a Range.
+        const rangeHeader = request.headers.get("range");
+        const b2Headers: HeadersInit = {};
+        if (rangeHeader) {
+          b2Headers.Range = rangeHeader;
+        }
+        const b2Response = await fetch(downloadUrl, { headers: b2Headers });
+        if (!b2Response.ok) {
+          console.warn(
+            "[Drive Files content] B2 download failed:",
+            b2Response.status,
+            b2Response.statusText,
+            "key:",
+            key,
+          );
+          if (b2Response.status >= 400 && b2Response.status < 500) {
+            return new NextResponse("File not found in storage", { status: 404 });
+          }
+          return new NextResponse("Storage temporarily unavailable", { status: 502 });
+        }
+        const outHeaders = new Headers();
+        const ct = b2Response.headers.get("content-type") || mimeType;
+        const cl = b2Response.headers.get("content-length");
+        const cr = b2Response.headers.get("content-range");
+        const etag = b2Response.headers.get("etag");
+        if (ct) outHeaders.set("Content-Type", ct);
+        if (cl) outHeaders.set("Content-Length", cl);
+        if (cr) outHeaders.set("Content-Range", cr);
+        if (etag) outHeaders.set("ETag", etag);
+        outHeaders.set(
+          "Accept-Ranges",
+          b2Response.headers.get("accept-ranges") || "bytes",
+        );
+        outHeaders.set("Cache-Control", "private, max-age=300");
+        return new NextResponse(b2Response.body, {
+          status: b2Response.status,
+          headers: outHeaders,
+        });
+      }
+
       const b2Response = await fetch(downloadUrl);
       if (!b2Response.ok) {
         console.warn(
@@ -183,7 +236,6 @@ export async function GET(
           "key:",
           key,
         );
-        // 4xx (not found, forbidden, etc.) -> 404 so client never sees 502 for missing files
         if (b2Response.status >= 400 && b2Response.status < 500) {
           return new NextResponse("File not found in storage", { status: 404 });
         }
@@ -203,19 +255,112 @@ export async function GET(
       }
     }
 
-    const size = stats?.size ?? bufferToStream?.length ?? 0;
+    if (
+      wantPreview &&
+      typeof mimeType === "string" &&
+      mimeType.startsWith("image/") &&
+      mimeType !== "image/svg+xml"
+    ) {
+      const thumbStoragePath = `${storagePath}${DRIVE_IMAGE_PREVIEW_SUFFIX}`;
+      const cachedThumb = await statDriveFile(thumbStoragePath);
+      if (cachedThumb) {
+        const thumbAbs = getDriveFileAbsolutePath(thumbStoragePath);
+        const thumbBuf = await fs.promises.readFile(thumbAbs);
+        return new NextResponse(thumbBuf, {
+          status: 200,
+          headers: {
+            "Content-Type": "image/jpeg",
+            "Content-Length": String(thumbBuf.length),
+            "Cache-Control": "public, max-age=31536000, immutable",
+          },
+        });
+      }
+
+      try {
+        const sharp = (await import("sharp")).default;
+        const pipeline = bufferToStream
+          ? sharp(bufferToStream)
+          : sharp(absolutePath);
+        const outBuf = await pipeline
+          .rotate()
+          .resize(480, 480, {
+            fit: "inside",
+            withoutEnlargement: true,
+          })
+          .jpeg({ quality: 80, mozjpeg: true })
+          .toBuffer();
+        await writeDriveFile(thumbStoragePath, outBuf);
+        const ab = (outBuf.buffer as ArrayBuffer).slice(
+          outBuf.byteOffset,
+          outBuf.byteOffset + outBuf.byteLength,
+        );
+        return new NextResponse(ab, {
+          status: 200,
+          headers: {
+            "Content-Type": "image/jpeg",
+            "Content-Length": String(outBuf.length),
+            "Cache-Control": "public, max-age=31536000, immutable",
+          },
+        });
+      } catch (previewErr) {
+        console.warn(
+          "[Drive Files content] preview=1 failed, serving original:",
+          previewErr,
+        );
+      }
+    }
+
+    const totalSize = stats?.size ?? bufferToStream?.length ?? 0;
+
+    const rangeHeader = request.headers.get("range");
+    if (rangeHeader) {
+      const match = rangeHeader.match(/bytes=(\d+)-(\d*)/);
+      if (match) {
+        const start = parseInt(match[1], 10);
+        const end = match[2] ? parseInt(match[2], 10) : Math.min(start + 1024 * 1024 - 1, totalSize - 1);
+        const clampedEnd = Math.min(end, totalSize - 1);
+        const chunkSize = clampedEnd - start + 1;
+
+        const rangeHeaders: Record<string, string> = {
+          "Content-Type": mimeType,
+          "Content-Length": String(chunkSize),
+          "Content-Range": `bytes ${start}-${clampedEnd}/${totalSize}`,
+          "Accept-Ranges": "bytes",
+          "Cache-Control": "public, max-age=31536000",
+        };
+
+        if (bufferToStream) {
+          const slice = bufferToStream.subarray(start, clampedEnd + 1);
+          const ab = (slice.buffer as ArrayBuffer).slice(
+            slice.byteOffset,
+            slice.byteOffset + slice.byteLength
+          );
+          return new NextResponse(ab, { status: 206, headers: rangeHeaders });
+        }
+
+        const fh = await fs.promises.open(absolutePath, "r");
+        try {
+          const rangeBuf = Buffer.alloc(chunkSize);
+          const { bytesRead } = await fh.read(rangeBuf, 0, chunkSize, start);
+          const ab = (rangeBuf.buffer as ArrayBuffer).slice(
+            rangeBuf.byteOffset,
+            rangeBuf.byteOffset + bytesRead,
+          );
+          return new NextResponse(ab, { status: 206, headers: rangeHeaders });
+        } finally {
+          await fh.close();
+        }
+      }
+    }
+
     const headers: Record<string, string> = {
       "Content-Type": mimeType,
-      "Content-Length": String(size),
+      "Content-Length": String(totalSize),
+      "Accept-Ranges": "bytes",
       "Cache-Control": "public, max-age=31536000",
     };
 
     if (bufferToStream) {
-      // Use the raw buffer to avoid Web-stream controller edge cases.
-      // NextResponse expects a Web-compatible body type; convert Node Buffer
-      // to Uint8Array to satisfy TypeScript (and avoid stray Buffer typings).
-      // Some Next.js/TS versions don't treat `Uint8Array<...>` as `BodyInit`,
-      // but `ArrayBuffer` is accepted consistently.
       const arrayBuffer = (bufferToStream.buffer as ArrayBuffer).slice(
         bufferToStream.byteOffset,
         bufferToStream.byteOffset + bufferToStream.byteLength
@@ -224,8 +369,8 @@ export async function GET(
     }
 
     const nodeStream = fs.createReadStream(absolutePath);
-    // Next can stream Node Readable streams; don't convert to a Web stream.
-    return new NextResponse(nodeStream as any, { status: 200, headers });
+    const webStream = Readable.toWeb(nodeStream) as ReadableStream;
+    return new NextResponse(webStream, { status: 200, headers });
   } catch (err) {
     console.error("[Drive Files content] Error:", err);
     return new NextResponse("Internal server error", { status: 500 });

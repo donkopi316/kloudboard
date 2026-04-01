@@ -297,8 +297,22 @@ export function DashboardHomeView({
                           <p className="text-xs text-gray-400">{PLATFORM_CONFIGS[platform]?.contentLabel || 'Posts'}</p>
                         </div>
                         <div>
-                          <p className="text-sm font-semibold text-gray-900">{formatNumber(stat?.total_views || 0)}</p>
-                          <p className="text-xs text-gray-400">Views</p>
+                          {PLATFORM_CONFIGS[platform]?.hasViews !== false ? (
+                            <>
+                              <p className="text-sm font-semibold text-gray-900">{formatNumber(stat?.total_views || 0)}</p>
+                              <p className="text-xs text-gray-400">{PLATFORM_CONFIGS[platform]?.viewsLabel || 'Views'}</p>
+                            </>
+                          ) : platform === 'tiktok' ? (
+                            <>
+                              <p className="text-sm font-semibold text-gray-900">{formatNumber(stat?.likes_count || 0)}</p>
+                              <p className="text-xs text-gray-400">Likes</p>
+                            </>
+                          ) : (
+                            <>
+                              <p className="text-sm font-semibold text-gray-900">—</p>
+                              <p className="text-xs text-gray-400">Views</p>
+                            </>
+                          )}
                         </div>
                         <div>
                           {PLATFORM_CONFIGS[platform]?.revenueIsEstimated ? (

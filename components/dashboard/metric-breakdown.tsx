@@ -20,13 +20,10 @@ import {
 import { SocialPlatform, PLATFORM_CONFIGS, formatNumber, formatRevenue } from "@/lib/types/social.types";
 import { cn } from "@/lib/utils";
 import {
-  Eye,
   Users,
+  Video,
   DollarSign,
-  Clock,
   Heart,
-  MessageCircle,
-  Share2,
   TrendingUp,
   TrendingDown,
   BarChart3,
@@ -41,13 +38,10 @@ interface MetricBreakdownProps {
 }
 
 const METRICS = [
-  { id: "views", label: "Views", key: "total_views", icon: Eye, format: formatNumber },
   { id: "subscribers", label: "Followers", key: "subscribers_count", icon: Users, format: formatNumber },
-  { id: "revenue", label: "Revenue", key: "estimated_revenue", icon: DollarSign, format: formatRevenue },
-  { id: "watch_hours", label: "Watch Hours", key: "total_watch_hours", icon: Clock, format: (v: number) => `${formatNumber(v)} hrs` },
+  { id: "videos", label: "Videos", key: "total_videos", icon: Video, format: formatNumber },
   { id: "likes", label: "Likes", key: "likes_count", icon: Heart, format: formatNumber },
-  { id: "comments", label: "Comments", key: "comments_count", icon: MessageCircle, format: formatNumber },
-  { id: "shares", label: "Shares", key: "shares_count", icon: Share2, format: formatNumber },
+  { id: "revenue", label: "Revenue", key: "estimated_revenue", icon: DollarSign, format: formatRevenue },
 ];
 
 const platformIcons: Record<SocialPlatform, React.ReactNode> = {
@@ -59,7 +53,7 @@ const platformIcons: Record<SocialPlatform, React.ReactNode> = {
 };
 
 export function MetricBreakdown({ data, platforms, colors }: MetricBreakdownProps) {
-  const [selectedMetric, setSelectedMetric] = useState("views");
+  const [selectedMetric, setSelectedMetric] = useState("subscribers");
   const [chartView, setChartView] = useState<"pie" | "bar">("pie");
 
   const breakdown = useMemo(() => {

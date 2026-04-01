@@ -344,8 +344,7 @@ export function VideoDetailModal({
 
       // 1) Fast payload: render the modal immediately.
       const fastResponse = await apiFetch(
-        // Fast video row + fan-out; includeComments avoids a second /comments round-trip (default tab).
-        `/api/projects/${projectId}/videos/${videoId}/details?fast=1&includeComments=1`,
+        `/api/projects/${projectId}/videos/${videoId}/details?fast=1&includeComments=1&includeActivity=1`,
       );
 
       if (fastResponse.ok) {

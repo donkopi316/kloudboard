@@ -44,9 +44,9 @@ async function fetchSocialConnections(projectId?: string): Promise<SocialConnect
   eighteenMonthsAgo.setMonth(eighteenMonthsAgo.getMonth() - 18);
   const since = eighteenMonthsAgo.toISOString();
 
-  // Latest row per connection (by fetched_at). A single global `.limit(2000)` can omit a
-  // platform's newest row when another connection has many daily history rows.
-  const [latestRows, historicalResponse] = await Promise.all([
+  const PER_CONNECTION_LIMIT = 550;
+
+  const [latestRows, historicalResponses] = await Promise.all([
     Promise.all(
       connectionIds.map((connectionId) =>
         supabase
@@ -70,13 +70,28 @@ async function fetchSocialConnections(projectId?: string): Promise<SocialConnect
           }),
       ),
     ),
-    supabase
-      .from("social_channel_stats")
-      .select("*")
-      .in("connection_id", connectionIds)
-      .gte("fetched_at", since)
-      .order("fetched_at", { ascending: false })
-      .limit(2000),
+    Promise.all(
+      connectionIds.map((connectionId) =>
+        supabase
+          .from("social_channel_stats")
+          .select("*")
+          .eq("connection_id", connectionId)
+          .gte("fetched_at", since)
+          .order("fetched_at", { ascending: false })
+          .limit(PER_CONNECTION_LIMIT)
+          .then(({ data, error }) => {
+            if (error) {
+              console.warn(
+                "[socialConnections] history for connection",
+                connectionId,
+                error.message,
+              );
+              return [] as SocialChannelStats[];
+            }
+            return (data ?? []) as SocialChannelStats[];
+          }),
+      ),
+    ),
   ]);
 
   const latestStats: Record<string, SocialChannelStats> = {};
@@ -85,7 +100,7 @@ async function fetchSocialConnections(projectId?: string): Promise<SocialConnect
     if (row) latestStats[id] = row;
   });
 
-  const allHistoricalStats = (historicalResponse.data ?? []) as SocialChannelStats[];
+  const allHistoricalStats = historicalResponses.flat();
 
   return { connections, stats: latestStats, allHistoricalStats };
 }

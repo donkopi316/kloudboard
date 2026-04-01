@@ -39,12 +39,20 @@ export function ChannelsTable({ connections, stats, onRefresh, isRefreshing }: C
   };
 
   const getSecondaryMetric = (connection: SocialConnection, channelStats?: SocialChannelStats) => {
-    if (!channelStats) return { label: "Views", value: "—" };
+    if (!channelStats) return { label: "—", value: "—" };
 
-    return {
-      label: "Views",
-      value: formatNumber(channelStats.total_views || 0)
-    };
+    switch (connection.platform) {
+      case 'youtube':
+        return { label: "Views", value: formatNumber(channelStats.total_views || 0) };
+      case 'instagram':
+        return { label: "Impressions (28d)", value: formatNumber(channelStats.total_views || 0) };
+      case 'tiktok':
+        return { label: "Likes", value: formatNumber(channelStats.likes_count || 0) };
+      case 'twitter':
+        return { label: "Posts", value: formatNumber(channelStats.total_videos || 0) };
+      default:
+        return { label: "Views", value: formatNumber(channelStats.total_views || 0) };
+    }
   };
 
   const getRevenueMetric = (connection: SocialConnection, channelStats?: SocialChannelStats) => {

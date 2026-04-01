@@ -11,7 +11,7 @@ import {
   AreaChart,
 } from "recharts";
 import { ChevronDown, Calendar as CalendarIcon, AlertCircle, ArrowUpRight, ArrowDownRight } from "lucide-react";
-import { SocialPlatform } from "@/lib/types/social.types";
+import { SocialPlatform, PLATFORM_CONFIGS } from "@/lib/types/social.types";
 import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
@@ -43,7 +43,7 @@ export const PLATFORM_LABELS: Record<SocialPlatform, string> = {
   twitter: "X (Twitter)",
 };
 
-export type ChartMetric = "followers" | "views" | "engagements" | "watch_hours" | "revenue";
+export type ChartMetric = "followers" | "videos" | "engagements" | "revenue";
 
 export type TimePeriod =
   | "7d"
@@ -81,9 +81,8 @@ const TIME_PERIOD_ORDER: TimePeriod[] = ["7d", "14d", "30d", "3m", "6m", "12m", 
 
 export const METRIC_LABELS: Record<ChartMetric, string> = {
   followers: "Followers",
-  views: "Views",
+  videos: "Videos",
   engagements: "Likes",
-  watch_hours: "Watch Hours",
   revenue: "Revenue",
 };
 
@@ -92,6 +91,7 @@ export interface PlatformStat {
   platform: SocialPlatform;
   subscribers_count: number;
   total_views: number;
+  total_videos?: number;
   likes_count?: number;
   total_watch_hours?: number;
   estimated_revenue?: number;
@@ -142,6 +142,7 @@ function mergeConnectionBucketRows(
           ...acc,
           subscribers_count: (acc.subscribers_count || 0) + (r.subscribers_count || 0),
           total_views: (acc.total_views || 0) + (r.total_views || 0),
+          total_videos: (acc.total_videos || 0) + (r.total_videos || 0),
           likes_count: (acc.likes_count || 0) + (r.likes_count || 0),
           total_watch_hours: (acc.total_watch_hours || 0) + (r.total_watch_hours || 0),
           estimated_revenue: (acc.estimated_revenue || 0) + (r.estimated_revenue || 0),
@@ -151,6 +152,7 @@ function mergeConnectionBucketRows(
           ...base,
           subscribers_count: 0,
           total_views: 0,
+          total_videos: 0,
           likes_count: 0,
           total_watch_hours: 0,
           estimated_revenue: 0,
@@ -172,6 +174,7 @@ function mergeConnectionBucketRows(
       ...acc,
       subscribers_count: (acc.subscribers_count || 0) + (r.subscribers_count || 0),
       total_views: (acc.total_views || 0) + (r.total_views || 0),
+      total_videos: (acc.total_videos || 0) + (r.total_videos || 0),
       likes_count: (acc.likes_count || 0) + (r.likes_count || 0),
       total_watch_hours: (acc.total_watch_hours || 0) + (r.total_watch_hours || 0),
       estimated_revenue: (acc.estimated_revenue || 0) + (r.estimated_revenue || 0),
@@ -181,6 +184,7 @@ function mergeConnectionBucketRows(
       ...base,
       subscribers_count: 0,
       total_views: 0,
+      total_videos: 0,
       likes_count: 0,
       total_watch_hours: 0,
       estimated_revenue: 0,
@@ -194,6 +198,7 @@ function sumPlatformStatsAcrossConnections(a: PlatformStat, b: PlatformStat): Pl
     ...a,
     subscribers_count: (a.subscribers_count || 0) + (b.subscribers_count || 0),
     total_views: (a.total_views || 0) + (b.total_views || 0),
+    total_videos: (a.total_videos || 0) + (b.total_videos || 0),
     likes_count: (a.likes_count || 0) + (b.likes_count || 0),
     total_watch_hours: (a.total_watch_hours || 0) + (b.total_watch_hours || 0),
     estimated_revenue: (a.estimated_revenue || 0) + (b.estimated_revenue || 0),
@@ -342,12 +347,10 @@ export function PlatformAnalyticsChart({
     switch (metric) {
       case "followers":
         return stat.subscribers_count || 0;
-      case "views":
-        return stat.total_views || 0;
+      case "videos":
+        return stat.total_videos || 0;
       case "engagements":
         return stat.likes_count || 0;
-      case "watch_hours":
-        return stat.total_watch_hours || 0;
       case "revenue":
         return stat.estimated_revenue || 0;
       default:

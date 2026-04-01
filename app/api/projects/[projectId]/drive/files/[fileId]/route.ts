@@ -7,6 +7,7 @@ import {
   levelAllowsManage,
   levelAllowsDelete,
 } from "@/lib/drive-folder-access";
+import { B2_BUCKETS, getSignedDownloadUrl, isB2Configured } from "@/lib/b2";
 
 interface RouteContext {
   params: Promise<{ projectId: string; fileId: string }>;
@@ -166,7 +167,15 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
     let url: string | null = null;
     if (includeUrl && file.type !== "folder" && file.storage_path) {
-      url = `/api/projects/${projectId}/drive/files/${fileId}/content`;
+      if (isB2Configured()) {
+        try {
+          url = await getSignedDownloadUrl(B2_BUCKETS.DRIVE_FILES, file.storage_path, 3600);
+        } catch {
+          url = `/api/projects/${projectId}/drive/files/${fileId}/content`;
+        }
+      } else {
+        url = `/api/projects/${projectId}/drive/files/${fileId}/content`;
+      }
     }
 
     const payload = { ...file, url };

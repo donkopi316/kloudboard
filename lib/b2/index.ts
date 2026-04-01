@@ -11,4 +11,9 @@ export {
   deleteMultipleFromB2,
   fileExistsInB2,
   fileToBuffer,
+  createMultipartUpload,
+  getSignedPartUploadUrl,
+  listUploadedParts,
+  completeMultipartUpload,
+  abortMultipartUpload,
 } from "./client";

@@ -33,10 +33,9 @@ import {
   Trophy,
   Flame,
   Zap,
-  Eye,
+  Video,
   Users,
   DollarSign,
-  Clock,
   Heart,
   CheckCircle2,
   AlertCircle,
@@ -60,11 +59,10 @@ interface GoalsTrackerProps {
 }
 
 const METRICS = [
-  { id: "views", label: "Views", key: "total_views", icon: Eye, format: formatNumber },
   { id: "subscribers", label: "Followers", key: "subscribers_count", icon: Users, format: formatNumber },
-  { id: "revenue", label: "Revenue", key: "estimated_revenue", icon: DollarSign, format: formatRevenue },
-  { id: "watch_hours", label: "Watch Hours", key: "total_watch_hours", icon: Clock, format: (v: number) => `${formatNumber(v)} hrs` },
+  { id: "videos", label: "Videos", key: "total_videos", icon: Video, format: formatNumber },
   { id: "likes", label: "Likes", key: "likes_count", icon: Heart, format: formatNumber },
+  { id: "revenue", label: "Revenue", key: "estimated_revenue", icon: DollarSign, format: formatRevenue },
 ];
 
 const platformIcons: Record<SocialPlatform | "all", React.ReactNode> = {
@@ -88,10 +86,10 @@ const DEMO_GOALS: Goal[] = [
   },
   {
     id: "2",
-    metric: "views",
+    metric: "videos",
     platform: "youtube",
-    target: 1000000,
-    current: 650000,
+    target: 1000,
+    current: 650,
     deadline: "2025-06-30",
     createdAt: "2025-01-01",
   },

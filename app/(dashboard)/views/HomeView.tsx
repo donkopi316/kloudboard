@@ -838,6 +838,19 @@ export default function DashboardPage() {
   // Chart series: only rows with a real period (daily/weekly buckets). Cumulative snapshot
   // rows (period_start null) must not use fetched_at or they inject a fake day.
   // Require period_end so we only chart closed daily buckets (same rule for every platform).
+  //
+  // YouTube guard: a backfill migration incorrectly stamped cumulative snapshot rows
+  // with period_start/period_end, making lifetime totals appear as a single day's data.
+  // Detect these by comparing total_views against the known cumulative snapshot value;
+  // real daily analytics rows have much smaller per-day numbers.
+  const ytSnapshotViews = new Map<string, number>();
+  for (const [connId, s] of Object.entries(stats)) {
+    const conn = connections.find((c) => c.id === connId);
+    if (conn?.platform === "youtube" && s.total_views > 0) {
+      ytSnapshotViews.set(connId, s.total_views);
+    }
+  }
+
   const chartStats = allHistoricalStats
     .map((stat) => {
       const connection = connections.find((c) => c.id === stat.connection_id);
@@ -845,11 +858,24 @@ export default function DashboardPage() {
       if (!stat.period_start) return null;
       if (!stat.period_end) return null;
       const platform = connection.platform as SocialPlatform;
+
+      if (platform === "youtube") {
+        const cumulativeViews = ytSnapshotViews.get(stat.connection_id);
+        if (
+          cumulativeViews != null &&
+          cumulativeViews > 0 &&
+          stat.total_views >= cumulativeViews * 0.5
+        ) {
+          return null;
+        }
+      }
+
       return {
         connection_id: stat.connection_id,
         platform,
         subscribers_count: stat.subscribers_count,
         total_views: stat.total_views,
+        total_videos: stat.total_videos,
         likes_count: stat.likes_count,
         total_watch_hours: stat.total_watch_hours,
         estimated_revenue: stat.estimated_revenue,

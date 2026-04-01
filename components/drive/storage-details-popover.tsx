@@ -1,6 +1,5 @@
 "use client";
 
-import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -39,6 +38,22 @@ export function StorageDetailsPopover({
   const owners = teamCounts?.owners ?? 0;
   const members = teamCounts?.members ?? 0;
 
+  const usedNum = Number(quota.used);
+  const limitNum = Number(quota.limit);
+  const usedPercent =
+    limitNum > 0 && Number.isFinite(usedNum) && Number.isFinite(limitNum)
+      ? Math.min(100, Math.max(0, (usedNum / limitNum) * 100))
+      : 0;
+
+  const overviewFillClass =
+    warningLevel === "blocked"
+      ? "bg-red-500"
+      : warningLevel === "critical"
+        ? "bg-amber-500"
+        : warningLevel === "warning"
+          ? "bg-yellow-500"
+          : "bg-gray-400";
+
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -55,7 +70,7 @@ export function StorageDetailsPopover({
       >
         <div className="px-6 pt-5 pb-4 border-b border-gray-200">
           <h3 className="font-semibold text-base mb-4">Storage Overview</h3>
-          
+
           <div className="space-y-2.5">
             <div className="flex justify-between text-sm mb-1.5">
               <span className="text-gray-600">
@@ -71,16 +86,24 @@ export function StorageDetailsPopover({
                 {formatBytes(quota.remaining)} left
               </span>
             </div>
-            <Progress 
-              value={Math.min(100, quota.percentUsed)} 
-              className={cn(
-                "h-1.5 bg-gray-200",
-                warningLevel === 'blocked' && "[&>div]:bg-red-500",
-                warningLevel === 'critical' && "[&>div]:bg-amber-500",
-                warningLevel === 'warning' && "[&>div]:bg-yellow-500",
-                warningLevel === 'ok' && "[&>div]:bg-primary"
-              )}
-            />
+            <div
+              className="min-w-0 w-full"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(usedPercent)}
+              aria-label="Storage used"
+            >
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-200">
+                <div
+                  className={cn(
+                    "h-full rounded-full transition-[width] duration-300 ease-out",
+                    overviewFillClass
+                  )}
+                  style={{ width: `${usedPercent}%` }}
+                />
+              </div>
+            </div>
           </div>
         </div>
 
@@ -88,7 +111,7 @@ export function StorageDetailsPopover({
           <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
             Storage Breakdown
           </h4>
-          
+
           <div className="space-y-2.5">
             {breakdown.fromOwner > 0 && (
               <div className="flex items-center justify-between text-sm gap-3">
@@ -161,9 +184,9 @@ export function StorageDetailsPopover({
               Add 1 TB of storage for just $10/month
             </p>
           </div>
-          <Button 
-            onClick={onUpgrade} 
-            size="sm" 
+          <Button
+            onClick={onUpgrade}
+            size="sm"
             variant="dark"
             className="w-full"
           >

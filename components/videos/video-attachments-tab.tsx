@@ -31,6 +31,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { getAttachmentImageUrl, setAttachmentImageUrl } from "@/lib/attachment-image-cache";
+import { getLocalAttachmentBlob, revokeLocalAttachmentBlob } from "@/lib/drive/local-video-cache";
 import { inferMimeTypeFromFileName } from "@/lib/utils/file-types";
 import { DismissableLayerBranch } from "@radix-ui/react-dismissable-layer";
 import { ReviewViewer } from "@/components/drive/review-viewer";
@@ -175,10 +176,6 @@ function AttachmentCard({
   previewMode?: boolean;
 }) {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [imageError, setImageError] = useState(false);
-  const [imageSrc, setImageSrc] = useState<string | null>(null);
-  const [videoError, setVideoError] = useState(false);
-  const [videoMetadataReady, setVideoMetadataReady] = useState(false);
   const fileName = attachment.name || (attachment.file_url ? attachment.file_url.split("/").pop() : "") || "file";
   const fileType = getFileType(attachment.file_url || "", attachment.file_type, fileName);
   const isImage = fileType === "image";
@@ -186,24 +183,37 @@ function AttachmentCard({
   const Icon = getFileIcon(fileType);
   const colorClass = getFileColor();
   const label = getFileLabel(fileType);
-
-  // Fetch image via backend proxy; also try for "other" type (may be image with missing metadata)
   const tryAsImage = isImage || fileType === "other";
-  const videoSrc =
-    projectId && videoId && attachment.id
-      ? `/api/projects/${projectId}/videos/${videoId}/attachments/${attachment.id}/file`
-      : null;
+
+  const [imageError, setImageError] = useState(false);
+  const [imageSrc, setImageSrc] = useState<string | null>(() => {
+    if (!tryAsImage || !attachment.id || !projectId || !videoId) return null;
+    return getAttachmentImageUrl(projectId, videoId, attachment.id);
+  });
+  const [videoError, setVideoError] = useState(false);
+  const [videoMetadataReady, setVideoMetadataReady] = useState(false);
+  const [cachedVideoThumb, setCachedVideoThumb] = useState<string | null>(() => {
+    if (!isVideo || !attachment.id || !projectId || !videoId) return null;
+    return getAttachmentImageUrl(projectId, videoId, attachment.id);
+  });
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  const localBlob = getLocalAttachmentBlob(attachment.id);
+  const videoSrc = localBlob
+    ? localBlob
+    : attachment.file_url
+      ? `${attachment.file_url}#t=0.1`
+      : projectId && videoId && attachment.id
+        ? `/api/projects/${projectId}/videos/${videoId}/attachments/${attachment.id}/file#t=0.1`
+        : null;
 
   useEffect(() => {
     if (!tryAsImage || !attachment.id || !projectId || !videoId) return;
-    // Check cache first
     const cached = getAttachmentImageUrl(projectId, videoId, attachment.id);
     if (cached) {
-      setImageSrc(cached);
-      setImageError(false);
+      if (!imageSrc) setImageSrc(cached);
       return;
     }
-    // Start loading
     setImageError(false);
     let cancelled = false;
     const url = `/api/projects/${projectId}/videos/${videoId}/attachments/${attachment.id}/image`;
@@ -230,6 +240,39 @@ function AttachmentCard({
     setVideoError(false);
     setVideoMetadataReady(false);
   }, [attachment.id]);
+
+  const handleVideoLoadedData = useCallback(() => {
+    setVideoMetadataReady(true);
+    const video = videoRef.current;
+    if (!video || cachedVideoThumb || !attachment.id || !projectId || !videoId) return;
+    if (getAttachmentImageUrl(projectId, videoId, attachment.id)) return;
+    requestAnimationFrame(() => {
+      const v = videoRef.current;
+      if (!v || !v.videoWidth) return;
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = v.videoWidth;
+        canvas.height = v.videoHeight;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(
+          (blob) => {
+            if (blob) {
+              const objectUrl = URL.createObjectURL(blob);
+              setAttachmentImageUrl(projectId, videoId, attachment.id, objectUrl);
+              setCachedVideoThumb(objectUrl);
+              revokeLocalAttachmentBlob(attachment.id);
+            }
+          },
+          "image/jpeg",
+          0.75,
+        );
+      } catch {
+        /* canvas taint or codec error */
+      }
+    });
+  }, [attachment.id, projectId, videoId, cachedVideoThumb]);
 
   const handleDeleteClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -284,15 +327,22 @@ function AttachmentCard({
             <div className="w-14 h-14 rounded-xl flex items-center justify-center bg-gray-100">
               <Loader2 className="h-7 w-7 text-gray-400 animate-spin" />
             </div>
+          ) : isVideo && cachedVideoThumb ? (
+            <img
+              src={cachedVideoThumb}
+              alt={fileName}
+              className="w-full h-full object-cover"
+            />
           ) : isVideo && videoSrc && !videoError ? (
             <div className="relative w-full h-full min-h-[7rem]">
               <video
+                ref={videoRef}
                 src={videoSrc}
                 className="w-full h-full object-cover"
                 muted
                 preload="metadata"
                 playsInline
-                onLoadedMetadata={() => setVideoMetadataReady(true)}
+                onLoadedData={handleVideoLoadedData}
                 onError={() => setVideoError(true)}
               />
               {!videoMetadataReady && (
@@ -733,7 +783,7 @@ export function VideoAttachmentsTab({
                     name,
                     type: "file",
                     mime_type: mimeTypeForReview(name, attachment.file_type),
-                    url: `/api/projects/${projectId}/videos/${videoId}/attachments/${attachment.id}/file`,
+                    url: attachment.file_url || `/api/projects/${projectId}/videos/${videoId}/attachments/${attachment.id}/file`,
                   });
                 }}
                 previewMode={previewMode}

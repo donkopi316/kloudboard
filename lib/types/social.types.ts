@@ -53,6 +53,10 @@ export interface PlatformConfig {
   revenueIsEstimated?: boolean;
   /** Label for the content count (e.g. "Videos", "Posts"). Defaults to "Posts". */
   contentLabel?: string;
+  /** Label for the views/reach column. Defaults to "Views". */
+  viewsLabel?: string;
+  /** Whether the platform's API actually provides view/impression data. */
+  hasViews?: boolean;
 }
 
 export const PLATFORM_CONFIGS: Record<SocialPlatform, PlatformConfig> = {
@@ -66,7 +70,9 @@ export const PLATFORM_CONFIGS: Record<SocialPlatform, PlatformConfig> = {
     description: 'Connect your YouTube to track views, subscribers, and revenue',
     metrics: ['subscribers', 'views', 'watch_hours', 'videos', 'revenue'],
     hasRevenue: true,
+    hasViews: true,
     contentLabel: 'Videos',
+    viewsLabel: 'Views',
   },
   instagram: {
     id: 'instagram',
@@ -78,6 +84,8 @@ export const PLATFORM_CONFIGS: Record<SocialPlatform, PlatformConfig> = {
     description: 'Connect your Instagram to track followers, reach, and engagement',
     metrics: ['followers', 'reach', 'engagement', 'posts'],
     hasRevenue: false,
+    hasViews: true,
+    viewsLabel: 'Impressions (28d)',
   },
   tiktok: {
     id: 'tiktok',
@@ -86,9 +94,10 @@ export const PLATFORM_CONFIGS: Record<SocialPlatform, PlatformConfig> = {
     color: 'text-gray-900',
     bgColor: 'bg-gray-50',
     borderColor: 'border-gray-200',
-    description: 'Connect your TikTok to track followers, views, and engagement',
-    metrics: ['followers', 'views', 'likes', 'videos', 'revenue'],
+    description: 'Connect your TikTok to track followers, likes, and engagement',
+    metrics: ['followers', 'likes', 'videos', 'revenue'],
     hasRevenue: true,
+    hasViews: false,
     revenueIsEstimated: true,
     contentLabel: 'Videos',
   },
@@ -102,6 +111,7 @@ export const PLATFORM_CONFIGS: Record<SocialPlatform, PlatformConfig> = {
     description: 'Connect your Facebook page to track followers and engagement',
     metrics: ['followers', 'reach', 'engagement', 'posts'],
     hasRevenue: false,
+    hasViews: false,
   },
   twitter: {
     id: 'twitter',
@@ -110,9 +120,10 @@ export const PLATFORM_CONFIGS: Record<SocialPlatform, PlatformConfig> = {
     color: 'text-gray-900',
     bgColor: 'bg-gray-50',
     borderColor: 'border-gray-200',
-    description: 'Connect your X account to track followers and impressions',
-    metrics: ['followers', 'impressions', 'engagement', 'posts', 'revenue'],
+    description: 'Connect your X account to track followers and posts',
+    metrics: ['followers', 'posts', 'revenue'],
     hasRevenue: true,
+    hasViews: false,
     revenueIsEstimated: true,
   },
 };

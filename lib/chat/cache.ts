@@ -62,7 +62,7 @@ export type MessagesCacheKeyParams = {
   channelId: string;
 };
 
-const MESSAGES_CACHE_TTL_MS = 60_000;
+const MESSAGES_CACHE_TTL_MS = 300_000;
 
 type MessagesCacheEntry = {
   messages: ChannelMessageWithUser[];

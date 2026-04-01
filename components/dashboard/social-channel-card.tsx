@@ -100,7 +100,7 @@ export function SocialChannelCard({
             icon: Users,
           },
           {
-            label: 'Total Reach',
+            label: 'Impressions (28d)',
             value: formatNumber(stats.total_views),
             icon: Eye,
           },
@@ -123,11 +123,6 @@ export function SocialChannelCard({
             icon: Users,
           },
           {
-            label: 'Total Views',
-            value: formatNumber(stats.total_views),
-            icon: Eye,
-          },
-          {
             label: 'Likes',
             value: formatNumber(stats.likes_count),
             icon: TrendingUp,
@@ -144,16 +139,6 @@ export function SocialChannelCard({
             label: 'Followers',
             value: formatNumber(stats.subscribers_count),
             icon: Users,
-          },
-          {
-            label: 'Impressions',
-            value: formatNumber(stats.total_views),
-            icon: Eye,
-          },
-          {
-            label: 'Engagement',
-            value: formatNumber(stats.likes_count),
-            icon: TrendingUp,
           },
           {
             label: 'Posts',

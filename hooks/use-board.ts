@@ -22,10 +22,17 @@ export function getBoardRouteLoadingVariant(
 }
 
 export function useBoard(projectId?: string) {
-  const [boardId, setBoardId] = useState<string>("");
+  const [boardId, setBoardId] = useState<string>(() => {
+    if (!projectId || typeof window === "undefined") return "";
+    if (localStorage.getItem(getDashboardKey(projectId)) === "dashboard") return "";
+    return localStorage.getItem(`selectedBoardId_${projectId}`) || "";
+  });
   const [boards, setBoards] = useState<Board[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showDashboard, setShowDashboard] = useState(false);
+  const [showDashboard, setShowDashboard] = useState(() => {
+    if (!projectId || typeof window === "undefined") return false;
+    return localStorage.getItem(getDashboardKey(projectId)) === "dashboard";
+  });
 
   const fetchBoards = useCallback(async () => {
     if (!projectId) {
@@ -83,7 +90,6 @@ export function useBoard(projectId?: string) {
 
   useEffect(() => {
     if (projectId) {
-      // Check persisted view preference before restoring board
       const viewPref = localStorage.getItem(getDashboardKey(projectId));
       if (viewPref === "dashboard") {
         setShowDashboard(true);

@@ -17,6 +17,18 @@ function isMarketingRoute(pathname: string): boolean {
   );
 }
 
+const DASHBOARD_FAST_PATHS = [
+  "/chat", "/board", "/economy", "/calendar", "/settings",
+  "/drive", "/dashboard", "/kloudie", "/account", "/payouts",
+  "/projects", "/templates",
+];
+
+function isDashboardFastPath(pathname: string): boolean {
+  return DASHBOARD_FAST_PATHS.some(
+    (p) => pathname === p || pathname.startsWith(p + "/"),
+  );
+}
+
 /** Paths that should never be redirected between domains. */
 function isSharedRoute(pathname: string): boolean {
   return (
@@ -37,6 +49,12 @@ export async function middleware(request: NextRequest) {
 
   // Chat API routes: skip Supabase session refresh.
   if (pathname.startsWith("/api/projects/") && pathname.includes("/chat/")) {
+    return NextResponse.next();
+  }
+
+  // Dashboard sub-routes: skip session refresh — client-side AuthProvider
+  // already guards these and redirects to /login when unauthenticated.
+  if (isDashboardFastPath(pathname)) {
     return NextResponse.next();
   }
 

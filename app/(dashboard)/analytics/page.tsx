@@ -9,9 +9,8 @@ import {
   Settings,
   ArrowUpRight,
   Users,
-  Eye,
+  Video,
   Heart,
-  Clock,
   DollarSign,
 } from "lucide-react";
 import {
@@ -375,6 +374,7 @@ export default function AnalyticsPage() {
         platform,
         subscribers_count: stat.subscribers_count,
         total_views: stat.total_views,
+        total_videos: stat.total_videos,
         likes_count: stat.likes_count,
         total_watch_hours: stat.total_watch_hours,
         estimated_revenue: stat.estimated_revenue,
@@ -393,9 +393,8 @@ export default function AnalyticsPage() {
   const kpiData = useMemo(() => {
     const metrics: { key: ChartMetric; icon: React.ReactNode; getValue: (stat: SocialChannelStats) => number; format: (v: number) => string }[] = [
       { key: "followers", icon: <Users size={14} />, getValue: (s) => s.subscribers_count || 0, format: formatNumber },
-      { key: "views", icon: <Eye size={14} />, getValue: (s) => s.total_views || 0, format: formatNumber },
+      { key: "videos", icon: <Video size={14} />, getValue: (s) => s.total_videos || 0, format: formatNumber },
       { key: "engagements", icon: <Heart size={14} />, getValue: (s) => s.likes_count || 0, format: formatNumber },
-      { key: "watch_hours", icon: <Clock size={14} />, getValue: (s) => s.total_watch_hours || 0, format: formatNumber },
       { key: "revenue", icon: <DollarSign size={14} />, getValue: (s) => s.estimated_revenue || 0, format: (v) => formatRevenue(v) },
     ];
 
@@ -590,9 +589,9 @@ export default function AnalyticsPage() {
                         </div>
                         <div className="text-right">
                           <p className="text-sm font-semibold">
-                            {formatNumber(stat?.total_views || 0)}
+                            {formatNumber(stat?.likes_count || 0)}
                           </p>
-                          <p className="text-xs text-muted-foreground">Views</p>
+                          <p className="text-xs text-muted-foreground">Likes</p>
                         </div>
                         <div className="text-right">
                           {PLATFORM_CONFIGS[platform]?.revenueIsEstimated ? (

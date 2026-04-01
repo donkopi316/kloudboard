@@ -4,7 +4,9 @@ import { createContext, useContext, useState, useCallback, useRef, useEffect, Re
 import { createClient } from "@/lib/supabase/client";
 import { getAccessToken } from "@/lib/utils/token";
 import { putFileWithProgress } from "@/lib/upload-with-progress";
+import { multipartUploadWithProgress, MULTIPART_THRESHOLD } from "@/lib/multipart-upload";
 import { apiFetch } from "@/lib/api-client";
+import { setLocalVideoBlob, setLocalAttachmentBlob } from "@/lib/drive/local-video-cache";
 
 export interface UploadItem {
   id: string;
@@ -134,6 +136,8 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
     const controller = new AbortController();
     controllersRef.current.set(pendingUpload.id, controller);
 
+    let multipartState: { uploadId: string; storagePath: string } | null = null;
+
     try {
       let token: string | null = getAccessToken();
 
@@ -160,93 +164,174 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
         headers.Authorization = `Bearer ${token}`;
       }
 
-      const uploadUrlResponse = await fetch(
-        `/api/projects/${pendingUpload.projectId}/drive/files/upload-url`,
-        {
-          method: "POST",
-          credentials: "include",
-          headers,
-          body: JSON.stringify({
-            fileName: pendingUpload.file.name,
-            fileSize: pendingUpload.file.size,
-            contentType: normalizedContentType,
-            parentId: pendingUpload.parentId,
-          }),
-          signal: controller.signal,
+      const useMultipart = pendingUpload.file.size >= MULTIPART_THRESHOLD;
+      let storagePath: string;
+
+      if (useMultipart) {
+        // ── Multipart upload: parallel chunked PUT ──────────────────────
+        const initiateResponse = await fetch(
+          `/api/projects/${pendingUpload.projectId}/drive/files/multipart-upload/initiate`,
+          {
+            method: "POST",
+            credentials: "include",
+            headers,
+            body: JSON.stringify({
+              fileName: pendingUpload.file.name,
+              fileSize: pendingUpload.file.size,
+              contentType: normalizedContentType,
+              parentId: pendingUpload.parentId,
+            }),
+            signal: controller.signal,
+          },
+        );
+
+        if (!initiateResponse.ok) {
+          const errorData = await initiateResponse.json().catch(() => ({}));
+          if (errorData.code === "STORAGE_LIMIT_EXCEEDED") throw new Error("Storage limit reached");
+          if (errorData.code === "FILE_TOO_LARGE") throw new Error("File too large");
+          throw new Error(errorData.error || "Upload failed");
         }
-      );
 
-      if (!uploadUrlResponse.ok) {
-        const errorData = await uploadUrlResponse.json().catch(() => ({}));
-        if (errorData.code === "STORAGE_LIMIT_EXCEEDED") {
-          throw new Error("Storage limit reached");
+        const initData = await initiateResponse.json();
+        storagePath = initData.storagePath;
+        multipartState = { uploadId: initData.uploadId, storagePath };
+
+        setUploads(prev =>
+          prev.map(u =>
+            u.id === pendingUpload.id ? { ...u, progress: 3 } : u,
+          ),
+        );
+
+        let lastReportedProgress = 3;
+        await multipartUploadWithProgress(
+          initData.parts,
+          pendingUpload.file,
+          initData.partSize,
+          (loaded, total) => {
+            if (total <= 0) return;
+            const overall = 3 + Math.round((loaded / total) * 92);
+            if (overall <= lastReportedProgress) return;
+            lastReportedProgress = overall;
+            setUploads(prev =>
+              prev.map(u =>
+                u.id === pendingUpload.id ? { ...u, progress: overall } : u,
+              ),
+            );
+          },
+          controller.signal,
+        );
+
+        setUploads(prev =>
+          prev.map(u =>
+            u.id === pendingUpload.id ? { ...u, progress: 95 } : u,
+          ),
+        );
+
+        const completeResponse = await fetch(
+          `/api/projects/${pendingUpload.projectId}/drive/files/multipart-upload/complete`,
+          {
+            method: "POST",
+            credentials: "include",
+            headers,
+            body: JSON.stringify({
+              uploadId: initData.uploadId,
+              storagePath,
+              fileName: pendingUpload.file.name,
+              fileSize: pendingUpload.file.size,
+              contentType: normalizedContentType,
+              parentId: pendingUpload.parentId,
+            }),
+            signal: controller.signal,
+          },
+        );
+
+        if (!completeResponse.ok) {
+          const errorData = await completeResponse.json().catch(() => ({}));
+          throw new Error(errorData.error || "Upload failed");
         }
-        if (errorData.code === "FILE_TOO_LARGE") {
-          throw new Error("File too large");
+
+        multipartState = null;
+      } else {
+        // ── Single-part upload: one presigned PUT ───────────────────────
+        const uploadUrlResponse = await fetch(
+          `/api/projects/${pendingUpload.projectId}/drive/files/upload-url`,
+          {
+            method: "POST",
+            credentials: "include",
+            headers,
+            body: JSON.stringify({
+              fileName: pendingUpload.file.name,
+              fileSize: pendingUpload.file.size,
+              contentType: normalizedContentType,
+              parentId: pendingUpload.parentId,
+            }),
+            signal: controller.signal,
+          },
+        );
+
+        if (!uploadUrlResponse.ok) {
+          const errorData = await uploadUrlResponse.json().catch(() => ({}));
+          if (errorData.code === "STORAGE_LIMIT_EXCEEDED") throw new Error("Storage limit reached");
+          if (errorData.code === "FILE_TOO_LARGE") throw new Error("File too large");
+          throw new Error(errorData.error || "Upload failed");
         }
-        throw new Error(errorData.error || "Upload failed");
-      }
 
-      const { uploadUrl, storagePath } = await uploadUrlResponse.json();
+        const urlData = await uploadUrlResponse.json();
+        storagePath = urlData.storagePath;
 
-      // Signed URL ready — small slice before the heavy PUT.
-      setUploads(prev =>
-        prev.map(u =>
-          u.id === pendingUpload.id ? { ...u, progress: 5 } : u,
-        ),
-      );
+        setUploads(prev =>
+          prev.map(u =>
+            u.id === pendingUpload.id ? { ...u, progress: 5 } : u,
+          ),
+        );
 
-      let lastReportedProgress = 5;
-      await putFileWithProgress(
-        uploadUrl,
-        pendingUpload.file,
-        normalizedContentType,
-        (loaded, total) => {
-          if (total <= 0) return;
-          // Map PUT bytes to 5%–95% of overall flow; finalize uses 95%–100%.
-          const overall = 5 + Math.round((loaded / total) * 90);
-          if (overall <= lastReportedProgress) return;
-          lastReportedProgress = overall;
-          setUploads(prev =>
-            prev.map(u =>
-              u.id === pendingUpload.id ? { ...u, progress: overall } : u,
-            ),
-          );
-        },
-        controller.signal,
-      );
+        let lastReportedProgress = 5;
+        await putFileWithProgress(
+          urlData.uploadUrl,
+          pendingUpload.file,
+          normalizedContentType,
+          (loaded, total) => {
+            if (total <= 0) return;
+            const overall = 5 + Math.round((loaded / total) * 90);
+            if (overall <= lastReportedProgress) return;
+            lastReportedProgress = overall;
+            setUploads(prev =>
+              prev.map(u =>
+                u.id === pendingUpload.id ? { ...u, progress: overall } : u,
+              ),
+            );
+          },
+          controller.signal,
+        );
 
-      setUploads(prev =>
-        prev.map(u =>
-          u.id === pendingUpload.id ? { ...u, progress: 95 } : u,
-        ),
-      );
+        setUploads(prev =>
+          prev.map(u =>
+            u.id === pendingUpload.id ? { ...u, progress: 95 } : u,
+          ),
+        );
 
-      // Use the same Next.js origin as the upload-url call above.
-      // The finalize endpoint is a Next.js route, so hard-coding backend ports
-      // (e.g. localhost:5000) breaks with 404s.
-      const finalizeUrl = `/api/projects/${pendingUpload.projectId}/drive/files/complete`;
+        const finalizeResponse = await fetch(
+          `/api/projects/${pendingUpload.projectId}/drive/files/complete`,
+          {
+            method: "POST",
+            credentials: "include",
+            headers,
+            body: JSON.stringify({
+              fileName: pendingUpload.file.name,
+              fileSize: pendingUpload.file.size,
+              contentType: normalizedContentType,
+              storagePath,
+              parentId: pendingUpload.parentId,
+            }),
+            signal: controller.signal,
+          },
+        );
 
-      const finalizeResponse = await fetch(finalizeUrl, {
-        method: "POST",
-        credentials: "include",
-        headers,
-        body: JSON.stringify({
-          fileName: pendingUpload.file.name,
-          fileSize: pendingUpload.file.size,
-          contentType: normalizedContentType,
-          storagePath,
-          parentId: pendingUpload.parentId,
-        }),
-        signal: controller.signal,
-      });
-
-      if (!finalizeResponse.ok) {
-        const errorData = await finalizeResponse.json().catch(() => ({}));
-        if (errorData.code === "STORAGE_LIMIT_EXCEEDED") {
-          throw new Error("Storage limit reached");
+        if (!finalizeResponse.ok) {
+          const errorData = await finalizeResponse.json().catch(() => ({}));
+          if (errorData.code === "STORAGE_LIMIT_EXCEEDED") throw new Error("Storage limit reached");
+          throw new Error(errorData.error || "Upload failed");
         }
-        throw new Error(errorData.error || "Upload failed");
       }
 
       // Board card attachments: create the video_attachments row only after the Drive object exists.
@@ -261,7 +346,6 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
         | undefined;
 
       if (pendingUpload.videoId) {
-        // Call the backend directly to avoid Next.js API route collisions.
         const fromDriveResponse = await apiFetch(
           `/api/projects/${pendingUpload.projectId}/videos/${pendingUpload.videoId}/attachments/from-drive`,
           {
@@ -306,7 +390,19 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
                 : normalizedContentType,
             is_cover: Boolean(parsed.is_cover),
           };
+
+          if (pendingUpload.file.type.startsWith("video/")) {
+            try {
+              setLocalAttachmentBlob(rowId, URL.createObjectURL(pendingUpload.file));
+            } catch { /* ignore */ }
+          }
         }
+      }
+
+      if (pendingUpload.file.type.startsWith("video/")) {
+        try {
+          setLocalVideoBlob(storagePath, URL.createObjectURL(pendingUpload.file));
+        } catch { /* ignore */ }
       }
 
       setUploads(prev =>
@@ -332,6 +428,18 @@ export function UploadProvider({ children, onStorageLimitHit }: UploadProviderPr
         );
       }
     } catch (error) {
+      if (multipartState) {
+        fetch(
+          `/api/projects/${pendingUpload.projectId}/drive/files/multipart-upload/abort`,
+          {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(multipartState),
+          },
+        ).catch(() => {});
+      }
+
       const errorMessage =
         error instanceof DOMException && error.name === "AbortError"
           ? "Canceled by user"

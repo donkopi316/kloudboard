@@ -1783,6 +1783,10 @@ export function ReviewViewer({
         toast({ title: "Microphone not available", variant: "destructive" });
         return;
       }
+      // Pause playback immediately so the review timeline matches the moment recording starts
+      // (before awaiting the mic — avoids continued playback during permission prompts).
+      const media = videoRef.current || audioRef.current;
+      if (media && !media.paused) media.pause();
       cleanupVoiceStream();
       if (target === "main") {
         setMainVoice((p) => {
@@ -3719,7 +3723,7 @@ export function ReviewViewer({
                                 ? "h-full w-full min-h-0 min-w-0 object-cover"
                                 : fitMode === "actual"
                                   ? "max-h-full max-w-full w-auto h-auto object-contain"
-                                  : "h-full w-full min-h-0 min-w-0 object-contain",
+                                  : "max-h-full max-w-full object-contain",
                               isAnnotationMode && "pointer-events-none"
                             )}
                             onLoadedMetadata={(e) => {
@@ -3761,7 +3765,7 @@ export function ReviewViewer({
                                     ? "h-full w-full min-h-0 min-w-0 object-cover"
                                     : fitMode === "actual"
                                       ? "max-h-full max-w-full w-auto h-auto object-contain"
-                                      : "h-full w-full min-h-0 min-w-0 object-contain"
+                                      : "max-h-full max-w-full object-contain"
                                 )}
                                 draggable={false}
                               />

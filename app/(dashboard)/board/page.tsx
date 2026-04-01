@@ -24,10 +24,10 @@ import {
 } from "@/components/skeletons/board-page-loading-shell";
 import { PageLayout, PageNavbar, PageContent, PageContentNoScroll } from "@/components/page-layout";
 import { BoardSelector } from "@/components/board/board-selector";
-import { useAuth } from "@/hooks/use-auth";
-import { useProject } from "@/hooks/use-project";
+import { useAuth } from "@/contexts/auth-context";
+import { useProjectContext } from "@/contexts/project-context";
 import { useBoard, getBoardRouteLoadingVariant } from "@/hooks/use-board";
-import { useProjectPermissions } from "@/hooks/use-project-permissions";
+import { useProjectPermissionsContext } from "@/hooks/use-project-permissions";
 import type { PermissionKey } from "@/lib/permissions/types";
 import { PageAccessDenied } from "@/components/page-access-denied";
 import { getFirstAccessibleDashboardRoute } from "@/lib/permissions/dashboard-routing";
@@ -37,6 +37,10 @@ import { useInvalidateKanban, useKanbanData, type KanbanData, KANBAN_QUERY_KEY, 
 import { useQueryClient } from "@tanstack/react-query";
 import { kanbanCardToInitialVideo } from "@/lib/kanban-card-to-initial-video";
 import type { VideoWithDetails } from "@/lib/types/video.types";
+
+if (typeof window !== "undefined") {
+  import("@/components/videos/kanban-board");
+}
 
 const KanbanBoard = dynamic(
   () => import("@/components/videos/kanban-board").then((m) => ({ default: m.KanbanBoard })),
@@ -89,9 +93,9 @@ const BoardDashboard = dynamic(
 );
 
 function BoardPageContent() {
-  const { user, loading: authLoading } = useAuth();
-  const { projectId, loading: projectLoading } = useProject();
-  const { can, loading: permissionsLoading, tier, boardAccessMode, guestLabelIds } = useProjectPermissions(projectId || null);
+  const { user } = useAuth();
+  const { projectId } = useProjectContext();
+  const { can, loading: permissionsLoading, tier, boardAccessMode, guestLabelIds } = useProjectPermissionsContext();
   const { boardId, setBoard, boards, currentBoard, loading: boardLoading, refreshBoards, mergeBoard, showDashboard, clearBoard } = useBoard(projectId);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [createModalStatus, setCreateModalStatus] = useState<string | undefined>();
@@ -123,7 +127,7 @@ function BoardPageContent() {
     boardId,
   });
 
-  const loading = authLoading || projectLoading || boardLoading || permissionsLoading;
+  const loading = permissionsLoading;
   const loadingShellVariant = useMemo(
     () => getBoardRouteLoadingVariant(projectId),
     [projectId],
@@ -137,11 +141,6 @@ function BoardPageContent() {
   useEffect(() => {
     setRefreshKey(prev => prev + 1);
   }, [projectId, boardId]);
-
-  /** Warm the kanban chunk during the same phase as BoardPageLoadingShell to avoid spinner→skeleton→skeleton. */
-  useEffect(() => {
-    void import("@/components/videos/kanban-board");
-  }, []);
 
   useEffect(() => {
     if (!projectId) return;

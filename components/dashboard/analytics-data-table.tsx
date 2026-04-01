@@ -42,13 +42,10 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
-  Eye,
   Users,
+  Video,
   DollarSign,
-  Clock,
   Heart,
-  MessageCircle,
-  Share2,
 } from "lucide-react";
 import { SiYoutube, SiInstagram, SiTiktok, SiFacebook, SiX } from "react-icons/si";
 import {
@@ -70,13 +67,10 @@ interface Column {
 const COLUMNS: Column[] = [
   { id: "date", label: "Date", accessor: "date", sortable: true, align: "left" },
   { id: "platform", label: "Platform", accessor: "platform", sortable: true, align: "left" },
-  { id: "views", label: "Views", accessor: "total_views", sortable: true, align: "right", icon: <Eye className="h-3 w-3" /> },
-  { id: "subscribers", label: "Subscribers", accessor: "subscribers_count", sortable: true, align: "right", icon: <Users className="h-3 w-3" /> },
-  { id: "revenue", label: "Revenue", accessor: "estimated_revenue", sortable: true, align: "right", icon: <DollarSign className="h-3 w-3" /> },
-  { id: "watch_hours", label: "Watch Hours", accessor: "total_watch_hours", sortable: true, align: "right", icon: <Clock className="h-3 w-3" /> },
+  { id: "subscribers", label: "Followers", accessor: "subscribers_count", sortable: true, align: "right", icon: <Users className="h-3 w-3" /> },
+  { id: "videos", label: "Videos", accessor: "total_videos", sortable: true, align: "right", icon: <Video className="h-3 w-3" /> },
   { id: "likes", label: "Likes", accessor: "likes_count", sortable: true, align: "right", icon: <Heart className="h-3 w-3" /> },
-  { id: "comments", label: "Comments", accessor: "comments_count", sortable: true, align: "right", icon: <MessageCircle className="h-3 w-3" /> },
-  { id: "shares", label: "Shares", accessor: "shares_count", sortable: true, align: "right", icon: <Share2 className="h-3 w-3" /> },
+  { id: "revenue", label: "Revenue", accessor: "estimated_revenue", sortable: true, align: "right", icon: <DollarSign className="h-3 w-3" /> },
 ];
 
 interface AnalyticsDataTableProps {
@@ -97,7 +91,7 @@ export function AnalyticsDataTable({ data, platforms }: AnalyticsDataTableProps)
   const [sortColumn, setSortColumn] = useState<string>("date");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
   const [visibleColumns, setVisibleColumns] = useState<string[]>([
-    "date", "platform", "views", "subscribers", "revenue", "likes"
+    "date", "platform", "subscribers", "videos", "likes", "revenue"
   ]);
   const [pageSize, setPageSize] = useState(10);
   const [currentPage, setCurrentPage] = useState(0);
@@ -216,9 +210,6 @@ export function AnalyticsDataTable({ data, platforms }: AnalyticsDataTableProps)
         );
       }
       return formatted;
-    }
-    if (column.id === "watch_hours") {
-      return `${(value || 0).toLocaleString()} hrs`;
     }
     return (value || 0).toLocaleString();
   };
@@ -437,8 +428,6 @@ export function AnalyticsDataTable({ data, platforms }: AnalyticsDataTableProps)
                           <span className="text-muted-foreground">{sortedData.length} records</span>
                         ) : column.id === "revenue" ? (
                           `$${totals[column.id]?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                        ) : column.id === "watch_hours" ? (
-                          `${totals[column.id]?.toLocaleString()} hrs`
                         ) : (
                           totals[column.id]?.toLocaleString()
                         )}

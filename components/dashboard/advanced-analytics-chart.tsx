@@ -74,13 +74,10 @@ interface MetricConfig {
 }
 
 const METRICS: MetricConfig[] = [
-  { label: "Views", value: "views", key: "total_views", color: "#3B82F6", description: "Total video/post views" },
-  { label: "Subscribers", value: "subscribers", key: "subscribers_count", color: "#10B981", description: "Total followers/subscribers" },
-  { label: "Revenue", value: "revenue", key: "estimated_revenue", prefix: "$", color: "#F59E0B", description: "Estimated ad revenue" },
-  { label: "Watch Hours", value: "watch_hours", key: "total_watch_hours", suffix: " hrs", color: "#8B5CF6", description: "Total watch time" },
+  { label: "Followers", value: "subscribers", key: "subscribers_count", color: "#10B981", description: "Total followers/subscribers" },
+  { label: "Videos", value: "videos", key: "total_videos", color: "#3B82F6", description: "Total videos/posts published" },
   { label: "Likes", value: "likes", key: "likes_count", color: "#EC4899", description: "Total likes received" },
-  { label: "Comments", value: "comments", key: "comments_count", color: "#06B6D4", description: "Total comments" },
-  { label: "Shares", value: "shares", key: "shares_count", color: "#84CC16", description: "Total shares" },
+  { label: "Revenue", value: "revenue", key: "estimated_revenue", prefix: "$", color: "#F59E0B", description: "Estimated ad revenue" },
 ];
 
 interface AdvancedAnalyticsChartProps {
@@ -97,7 +94,7 @@ export function AdvancedAnalyticsChart({
   colors,
 }: AdvancedAnalyticsChartProps) {
   const [chartType, setChartType] = useState<ChartType>("area");
-  const [selectedMetrics, setSelectedMetrics] = useState<string[]>(["views"]);
+  const [selectedMetrics, setSelectedMetrics] = useState<string[]>(["subscribers"]);
   const [datePreset, setDatePreset] = useState<DatePreset>("30d");
   const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>({
     from: subDays(new Date(), 30),
@@ -249,7 +246,7 @@ export function AdvancedAnalyticsChart({
           </p>
           <div className="space-y-2">
             {payload.map((entry: any, index: number) => {
-              const metricValue = entry.dataKey.split(".").pop() || "views";
+              const metricValue = entry.dataKey.split(".").pop() || "subscribers_count";
               const metric = METRICS.find((m) => m.key === metricValue);
               return (
                 <div key={index} className="flex items-center justify-between gap-4 text-sm">

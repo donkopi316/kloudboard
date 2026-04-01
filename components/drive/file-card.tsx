@@ -15,6 +15,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { getOrCreateReviewShareUrl } from "@/lib/drive/review-links";
+import { getLocalVideoBlob, revokeLocalVideoBlob } from "@/lib/drive/local-video-cache";
 
 const IMAGE_EXTENSIONS = /\.(png|jpe?g|gif|webp|bmp|svg|ico)(\?|$)/i;
 const isImage = (mimeType?: string, fileName?: string) =>
@@ -104,7 +105,7 @@ interface FileCardProps {
   onOpen: (fileToOpen: DriveFile) => void;
   /** When set, opening uses client-side Link navigation (no full page refresh). Used for Kloudboard docs. */
   docHref?: string;
-  /** When set, image files without file.url will fetch URL on demand for preview. */
+  /** When set, grid thumbnails use `/content?preview=1` (cached) and full `/content` for open/preview. */
   projectId?: string;
   onReview?: () => void;
   onDownload?: () => void;
@@ -123,7 +124,6 @@ interface FileCardProps {
 
 export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId, onReview, onDownload, onRename, onMove, onDuplicate, onDelete, onShare, onUnshare, onStar, onDropMove, allowDrag = true, allowShareReviewLink = true }: FileCardProps) {
   const [imageError, setImageError] = useState(false);
-  const [resolvedImageUrl, setResolvedImageUrl] = useState<string | null>(null);
   const [isInView, setIsInView] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -205,7 +205,20 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
 
   const isImageFile = isImage(mimeType, file.name);
   const isVideoFile = isVideo(mimeType);
-  const needsThumbnailUrl = (isImageFile || isVideoFile) && !file.url && file.type !== "folder";
+  const driveContentUrl =
+    projectId && file.type === "file"
+      ? `/api/projects/${projectId}/drive/files/${file.id}/content`
+      : null;
+  const localBlob = isVideoFile ? getLocalVideoBlob(file.storage_path) : null;
+  const fullMediaUrl = localBlob || file.url || driveContentUrl;
+
+  const [videoThumbnail, setVideoThumbnail] = useState<string | null>(null);
+  const thumbnailUploaded = useRef(false);
+
+  useEffect(() => {
+    const url = videoThumbnail;
+    return () => { if (url) URL.revokeObjectURL(url); };
+  }, [videoThumbnail]);
 
   useEffect(() => {
     const el = cardRef.current;
@@ -220,10 +233,13 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
     return () => io.disconnect();
   }, []);
 
+  const hasThumbnailFlag = !!(file.metadata as any)?.has_thumbnail;
+
   useEffect(() => {
-    if (!isInView || !needsThumbnailUrl || !projectId) return;
+    if (!isInView || !isVideoFile || !projectId || file.type === "folder") return;
+    if (!hasThumbnailFlag) return;
     let cancelled = false;
-    const url = `/api/projects/${projectId}/drive/files/${file.id}?url=1`;
+    const thumbUrl = `/api/projects/${projectId}/drive/files/${file.id}/thumbnail`;
     (async () => {
       let token: string | null = null;
       try {
@@ -235,24 +251,30 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
           const { data: { session } } = await supabase.auth.getSession();
           if (session?.access_token) token = session.access_token;
         }
-      } catch {
-        // ignore
-      }
+      } catch { /* ignore */ }
       const headers: HeadersInit = {};
       if (token) headers.Authorization = `Bearer ${token}`;
-      const r = await fetch(url, { credentials: "include", headers });
-      if (cancelled) return;
-      if (r.ok) {
-        const data = await r.json();
-        if (data?.file?.url) setResolvedImageUrl(data.file.url);
-      }
+      try {
+        const r = await fetch(thumbUrl, { credentials: "include", headers });
+        if (cancelled) return;
+        if (r.ok) {
+          const blob = await r.blob();
+          if (!cancelled) setVideoThumbnail(URL.createObjectURL(blob));
+        }
+      } catch { /* ignore - will fall back to video preview */ }
     })();
     return () => { cancelled = true; };
-  }, [isInView, needsThumbnailUrl, file.id, file.url, projectId]);
+  }, [isInView, isVideoFile, file.id, file.type, projectId, hasThumbnailFlag]);
 
-  const imageUrl = file.url || resolvedImageUrl;
-  const showImagePreview = isImageFile && imageUrl && !imageError;
-  const showVideoPreview = isVideo(mimeType) && imageUrl && !imageError;
+  const imageGridSrc =
+    file.url ||
+    (isImageFile && driveContentUrl && isInView
+      ? `${driveContentUrl}?preview=1`
+      : null);
+  const hasVideoThumb = isVideoFile && videoThumbnail && !imageError;
+  const showImagePreview = isImageFile && !!imageGridSrc && !imageError;
+  const showVideoPreview =
+    isVideoFile && !!fullMediaUrl && !imageError && !hasVideoThumb;
   const canShareReviewLink =
     allowShareReviewLink &&
     file.type === "file" &&
@@ -300,7 +322,7 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
     } else if (docHref) {
       window.location.href = docHref;
     } else {
-      onOpen({ ...file, url: imageUrl || file.url });
+      onOpen({ ...file, url: fullMediaUrl || file.url });
     }
   };
 
@@ -345,7 +367,7 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onOpen({ ...file, url: imageUrl || file.url }); }}>
+            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onOpen({ ...file, url: fullMediaUrl || file.url }); }}>
               <ExternalLink className="h-4 w-4 mr-2" />
               Open
             </DropdownMenuItem>
@@ -452,21 +474,92 @@ export function FileCard({ file, selected, onSelect, onOpen, docHref, projectId,
         )}
         {file.type === "folder" ? (
           <Folder className={cn("h-10 w-10 text-primary transition-opacity", isDragOver && "opacity-20")} fill="currentColor" />
+        ) : hasVideoThumb ? (
+          <div className="relative h-full w-full bg-black">
+            <img
+              src={videoThumbnail!}
+              alt={file.name}
+              className="h-full w-full object-cover"
+              onError={() => setImageError(true)}
+            />
+            <div className="absolute inset-0 flex items-center justify-center bg-black/20">
+              <div className="rounded-full bg-white/90 p-2">
+                <Play className="h-5 w-5 text-black fill-black" />
+              </div>
+            </div>
+          </div>
         ) : showImagePreview ? (
           <img
-            src={imageUrl!}
+            src={imageGridSrc!}
             alt={file.name}
             className="h-full w-full object-cover"
             onError={() => setImageError(true)}
+            decoding="async"
           />
         ) : showVideoPreview ? (
           <div className="relative h-full w-full bg-black">
             <video
-              src={imageUrl!}
+              src={fullMediaUrl!}
               className="h-full w-full object-cover"
               onError={() => setImageError(true)}
               muted
+              playsInline
               preload="metadata"
+              onLoadedMetadata={(e) => {
+                const video = e.currentTarget;
+                const dur = video.duration;
+                const safe =
+                  Number.isFinite(dur) && dur > 0
+                    ? Math.min(0.1, Math.max(0.02, dur * 0.05))
+                    : 0.1;
+                try {
+                  video.currentTime = safe;
+                } catch {
+                  /* ignore */
+                }
+              }}
+              onSeeked={(e) => {
+                const video = e.currentTarget;
+                // Browsers often fire seeked at t=0 before our metadata seek; skip black frame.
+                if (video.currentTime < 0.015) return;
+                if (thumbnailUploaded.current || !projectId) return;
+                if (!video.videoWidth || !video.videoHeight) return;
+                thumbnailUploaded.current = true;
+                try {
+                  const canvas = document.createElement("canvas");
+                  canvas.width = Math.min(video.videoWidth, 480);
+                  canvas.height = Math.round(
+                    canvas.width * (video.videoHeight / video.videoWidth),
+                  );
+                  const ctx = canvas.getContext("2d");
+                  if (!ctx) return;
+                  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                  canvas.toBlob(
+                    async (blob) => {
+                      if (!blob) return;
+                      try {
+                        let token: string | null = null;
+                        try {
+                          const { getAccessToken } = await import("@/lib/utils/token");
+                          token = getAccessToken();
+                        } catch { /* ignore */ }
+                        const headers: HeadersInit = {};
+                        if (token) headers.Authorization = `Bearer ${token}`;
+                        const fd = new FormData();
+                        fd.append("thumbnail", blob, "thumb.jpg");
+                        await fetch(
+                          `/api/projects/${projectId}/drive/files/${file.id}/thumbnail`,
+                          { method: "POST", body: fd, credentials: "include", headers },
+                        );
+                        revokeLocalVideoBlob(file.storage_path);
+                        setVideoThumbnail(URL.createObjectURL(blob));
+                      } catch { /* best-effort */ }
+                    },
+                    "image/jpeg",
+                    0.7,
+                  );
+                } catch { /* canvas security error — ignore */ }
+              }}
             />
             <div className="absolute inset-0 flex items-center justify-center bg-black/20">
               <div className="rounded-full bg-white/90 p-2">

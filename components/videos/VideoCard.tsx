@@ -261,7 +261,7 @@ export const VideoCard = React.memo(function VideoCard({
   // Prefer an authenticated proxy to avoid broken/inaccessible `file_url` values.
   const videoCoverSrc =
     projectId && video.id && effectiveVideoAttachment?.id
-      ? `/api/projects/${projectId}/videos/${video.id}/attachments/${effectiveVideoAttachment.id}/file`
+      ? `/api/projects/${projectId}/videos/${video.id}/attachments/${effectiveVideoAttachment.id}/file#t=0.1`
       : effectiveVideoAttachment?.file_url || null;
 
   const cardEmoji =

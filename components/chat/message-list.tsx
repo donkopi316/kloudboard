@@ -1555,7 +1555,7 @@ interface MessageItemProps {
   onEditingChange?: (editing: boolean) => void;
 }
 
-function MessageItem({
+const MessageItem = React.memo(function MessageItem({
   message,
   isSequential,
   isOwnMessage,
@@ -2414,4 +2414,17 @@ function MessageItem({
       }
     </div >
   );
-}
+}, (prev, next) => {
+  return (
+    prev.message === next.message &&
+    prev.isSequential === next.isSequential &&
+    prev.isEditing === next.isEditing &&
+    prev.isCreatingTask === next.isCreatingTask &&
+    prev.isPinned === next.isPinned &&
+    prev.initialReactions === next.initialReactions &&
+    prev.threadInfo === next.threadInfo &&
+    prev.attachmentUrls === next.attachmentUrls &&
+    prev.isOwnMessage === next.isOwnMessage &&
+    prev.userId === next.userId
+  );
+});

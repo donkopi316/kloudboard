@@ -54,7 +54,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { playChatSound, toBool, hasAnyChatSoundEnabled } from "@/lib/notifications/notification-helpers";
 import { useAuth } from "@/contexts/auth-context";
 import { GlobalSearchModal, useGlobalSearch } from "@/components/global-search-modal";
+import { useQueryClient } from "@tanstack/react-query";
 import { preloadDashboardView } from "@/components/dashboard/dashboard-tabs";
+import { fetchProjectTeam } from "@/hooks/use-project-team";
+import { permissionsQueryKey, fetchPermissionsForUser } from "@/hooks/use-project-permissions";
 import {
   Popover,
   PopoverContent,
@@ -79,6 +82,119 @@ function NavLinkPendingIndicator() {
     >
       <Loader2 className="h-3.5 w-3.5 animate-spin text-white/75" />
     </span>
+  );
+}
+
+type DashboardNavIcon = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
+
+type DashboardSidebarNavRouter = { prefetch: (href: string) => void };
+
+type DashboardSidebarNavLinkProps = {
+  icon: DashboardNavIcon;
+  label: string;
+  path: string;
+  badge?: number | string;
+  shortcut?: string;
+  tabKey?: string;
+  inactive?: boolean;
+  active: boolean;
+  pathname: string;
+  router: DashboardSidebarNavRouter;
+  setOptimisticPath: (path: string | null) => void;
+  setMobileOpen: (open: boolean) => void;
+  beginRouteTransition: () => void;
+  prefetchDataForRoute: (path: string) => void;
+};
+
+/** Module-level so React does not remount the whole sidebar on every parent re-render. */
+function DashboardSidebarNavLink({
+  icon: Icon,
+  label,
+  path,
+  badge,
+  shortcut,
+  tabKey,
+  inactive = false,
+  active,
+  pathname,
+  router,
+  setOptimisticPath,
+  setMobileOpen,
+  beginRouteTransition,
+  prefetchDataForRoute,
+}: DashboardSidebarNavLinkProps) {
+  if (inactive) {
+    return (
+      <div
+        className={cn(
+          "w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] text-gray-600 cursor-not-allowed select-none"
+        )}
+        aria-disabled
+        title="You don't have access"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        onKeyDown={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        role="presentation"
+      >
+        <Icon size={18} strokeWidth={1.25} className="shrink-0 opacity-50" />
+        <span className="flex-1 truncate">{label}</span>
+        <Lock className="size-3.5 shrink-0 opacity-50" aria-hidden />
+      </div>
+    );
+  }
+
+  const prefetchRoute = () => {
+    if (path) router.prefetch(path);
+    if (tabKey !== undefined) preloadDashboardView(tabKey);
+    if (path === "/board") {
+      void import("@/components/videos/kanban-board");
+    }
+    prefetchDataForRoute(path);
+  };
+
+  return (
+    <Link
+      href={path}
+      prefetch
+      onClick={() => {
+        if (path !== pathname) {
+          setOptimisticPath(path);
+          beginRouteTransition();
+        }
+        setMobileOpen(false);
+      }}
+      onMouseEnter={prefetchRoute}
+      onFocus={prefetchRoute}
+      className={cn(
+        "w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] transition-all duration-150",
+        active
+          ? "bg-white/[0.12] text-white font-medium"
+          : "text-gray-300 hover:text-white hover:bg-white/[0.08] active:bg-white/[0.12]"
+      )}
+    >
+      <Icon size={18} strokeWidth={1.25} className={cn("shrink-0", active ? "opacity-100" : "opacity-70")} />
+      <span className="flex-1 truncate">{label}</span>
+      <NavLinkPendingIndicator />
+      {shortcut && (
+        <span className="text-[11px] text-gray-500 font-medium">
+          {shortcut}
+        </span>
+      )}
+      {badge !== undefined && (typeof badge === "string" ? (
+        <span className="shrink-0 text-[10px] font-semibold text-blue-200 bg-white/10 px-2 py-0.5 rounded-md">
+          {badge}
+        </span>
+      ) : badge > 0 ? (
+        <span className="text-[11px] font-medium bg-white text-gray-900 rounded-full min-w-[20px] h-5 px-1.5 flex items-center justify-center">
+          {badge}
+        </span>
+      ) : null)}
+    </Link>
   );
 }
 
@@ -172,6 +288,11 @@ export function DashboardSidebar({
   const [showDiscordModal, setShowDiscordModal] = useState(false);
 
   const pathname = usePathname();
+  const [optimisticPath, setOptimisticPath] = useState<string | null>(null);
+
+  useEffect(() => {
+    setOptimisticPath(null);
+  }, [pathname]);
 
   // Avoid hydration mismatch issues by only rendering sidebar after mount
   useEffect(() => {
@@ -195,6 +316,7 @@ export function DashboardSidebar({
     return () => window.removeEventListener("showDiscordModal", handler);
   }, []);
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { beginRouteTransition } = useRouteTransition();
   const supabase = createClient();
   const { user, logout } = useAuth();
@@ -207,10 +329,14 @@ export function DashboardSidebar({
   const { data: accountProfile } = useAccountProfile();
   /** Same as card comments + composer: `users.avatar_url` only (no OAuth metadata). */
   const sidebarAvatarUrl = accountProfile?.avatar_url?.trim() || undefined;
+  const effectiveUserEmail =
+    (userEmail?.trim() || user?.email?.trim() || "") as string;
+  const effectiveUserName =
+    (userName?.trim() || user?.user_metadata?.full_name?.trim() || "") as string;
   const sidebarProfileLabel =
     accountProfile?.full_name?.trim() ||
-    userName?.trim() ||
-    userEmail ||
+    effectiveUserName ||
+    effectiveUserEmail ||
     "";
 
   useEffect(() => {
@@ -282,6 +408,27 @@ export function DashboardSidebar({
     };
   }, [currentProjectId, userId, supabase, fetchCatchUpCount]);
 
+  const prefetchDataForRoute = useCallback(
+    (path: string) => {
+      if (!currentProjectId || !userId) return;
+      if (path === "/chat" || path === "/board") {
+        queryClient.prefetchQuery({
+          queryKey: ["project-team", currentProjectId],
+          queryFn: () => fetchProjectTeam(currentProjectId),
+          staleTime: 5 * 60 * 1000,
+        });
+      }
+      if (path === "/board" || path === "/economy" || path === "/settings") {
+        queryClient.prefetchQuery({
+          queryKey: permissionsQueryKey(currentProjectId, userId),
+          queryFn: () => fetchPermissionsForUser(currentProjectId, userId),
+          staleTime: 2 * 60 * 1000,
+        });
+      }
+    },
+    [currentProjectId, userId, queryClient],
+  );
+
   // Eagerly prefetch the most common dashboard routes and their heavy component
   // chunks once on mount in the background so first navigation feels instant.
   useEffect(() => {
@@ -315,11 +462,13 @@ export function DashboardSidebar({
     logout();
   };
 
+  const activePath = optimisticPath ?? pathname;
+
   const isActive = (path: string) => {
     if (path === "/dashboard") {
-      return pathname === "/dashboard";
+      return activePath === "/dashboard";
     }
-    return pathname.startsWith(path);
+    return activePath.startsWith(path);
   };
 
   const currentProject = projects.find((p) => p.id === currentProjectId);
@@ -347,12 +496,11 @@ export function DashboardSidebar({
 
   // Navigation items with optional permission key (no key = always visible, e.g. Search)
   // tabKey: used to preload dashboard view chunk on hover for faster tab switch
-  type NavIcon = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
   const allNavItems: Array<
     | { divider: true }
     | { sectionLabel: string }
     | {
-      icon: NavIcon;
+      icon: DashboardNavIcon;
       label: string;
       path?: string;
       action?: string;
@@ -450,98 +598,7 @@ export function DashboardSidebar({
     } catch { /* ignore */ }
   }, [permissionsLoading, currentProjectId, isOwner, can]);
 
-  // Nav Item Component
-  const NavItem = ({
-    icon: Icon,
-    label,
-    path,
-    badge,
-    shortcut,
-    tabKey,
-    inactive = false,
-  }: {
-    icon: any;
-    label: string;
-    path: string;
-    badge?: number | string;
-    shortcut?: string;
-    tabKey?: string;
-    inactive?: boolean;
-  }) => {
-    const active = !inactive && isActive(path);
-
-    if (inactive) {
-      return (
-        <div
-          className={cn(
-            "w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] text-gray-600 cursor-not-allowed select-none"
-          )}
-          aria-disabled
-          title="You don't have access"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-          }}
-          onKeyDown={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-          }}
-          role="presentation"
-        >
-          <Icon size={18} strokeWidth={1.25} className="shrink-0 opacity-50" />
-          <span className="flex-1 truncate">{label}</span>
-          <Lock className="size-3.5 shrink-0 opacity-50" aria-hidden />
-        </div>
-      );
-    }
-
-    const prefetchRoute = () => {
-      if (path) router.prefetch(path);
-      if (tabKey !== undefined) preloadDashboardView(tabKey);
-      if (path === "/board") {
-        void import("@/components/videos/kanban-board");
-      }
-    };
-
-    return (
-      <Link
-        href={path}
-        prefetch={path !== "/board"}
-        onClick={() => {
-          if (path !== pathname) beginRouteTransition();
-          setMobileOpen(false);
-        }}
-        onMouseEnter={prefetchRoute}
-        onFocus={prefetchRoute}
-        className={cn(
-          "w-full flex items-center gap-2 h-10 px-3 rounded-lg text-[13px] transition-all duration-150",
-          active
-            ? "bg-white/[0.12] text-white font-medium"
-            : "text-gray-300 hover:text-white hover:bg-white/[0.08] active:bg-white/[0.12]"
-        )}
-      >
-        <Icon size={18} strokeWidth={1.25} className={cn("shrink-0", active ? "opacity-100" : "opacity-70")} />
-        <span className="flex-1 truncate">{label}</span>
-        <NavLinkPendingIndicator />
-        {shortcut && (
-          <span className="text-[11px] text-gray-500 font-medium">
-            {shortcut}
-          </span>
-        )}
-        {badge !== undefined && (typeof badge === "string" ? (
-          <span className="shrink-0 text-[10px] font-semibold text-blue-200 bg-white/10 px-2 py-0.5 rounded-md">
-            {badge}
-          </span>
-        ) : badge > 0 ? (
-          <span className="text-[11px] font-medium bg-white text-gray-900 rounded-full min-w-[20px] h-5 px-1.5 flex items-center justify-center">
-            {badge}
-          </span>
-        ) : null)}
-      </Link>
-    );
-  };
-
-  const SidebarContent = () => {
+  function renderSidebarPanel() {
     return (
       <div
         className="flex flex-col h-full bg-[#131525] group/sidebar"
@@ -698,7 +755,7 @@ export function DashboardSidebar({
                 navLabel = "My Earnings";
               }
               return (
-                <NavItem
+                <DashboardSidebarNavLink
                   key={item.path}
                   icon={item.icon}
                   label={navLabel}
@@ -707,6 +764,13 @@ export function DashboardSidebar({
                   shortcut={item.shortcut}
                   tabKey={"tabKey" in item ? item.tabKey : undefined}
                   inactive={inactive}
+                  active={!inactive && isActive(item.path!)}
+                  pathname={pathname}
+                  router={router}
+                  setOptimisticPath={setOptimisticPath}
+                  setMobileOpen={setMobileOpen}
+                  beginRouteTransition={beginRouteTransition}
+                  prefetchDataForRoute={prefetchDataForRoute}
                 />
               );
             })}
@@ -746,7 +810,7 @@ export function DashboardSidebar({
           {/* Bottom row: Avatar + Give feedback */}
           <div className="flex items-center gap-1.5 pt-1.5">
             {/* Avatar / Account */}
-            {!userEmail ? (
+            {!effectiveUserEmail && !user?.id ? (
               <Skeleton className="h-10 w-10 rounded-lg bg-white/10 shrink-0" />
             ) : (
               <DropdownMenu>
@@ -764,9 +828,9 @@ export function DashboardSidebar({
                 <DropdownMenuContent variant="dark" align="start" side="top" className="w-56 mb-1">
                   <DropdownMenuLabel className="font-normal">
                     <div className="flex flex-col space-y-1">
-                      <p className="text-sm font-medium leading-none text-gray-100">{userName || "Account"}</p>
+                      <p className="text-sm font-medium leading-none text-gray-100">{effectiveUserName || "Account"}</p>
                       <p className="text-xs leading-none text-gray-400 truncate">
-                        {userEmail}
+                        {effectiveUserEmail || user?.email || ""}
                       </p>
                     </div>
                   </DropdownMenuLabel>
@@ -798,7 +862,7 @@ export function DashboardSidebar({
         </div>
       </div>
     );
-  };
+  }
 
   if (!hasMounted) {
     return null;
@@ -822,7 +886,7 @@ export function DashboardSidebar({
             <VisuallyHidden>
               <SheetTitle>Navigation Menu</SheetTitle>
             </VisuallyHidden>
-            <SidebarContent />
+            {renderSidebarPanel()}
           </SheetContent>
         </Sheet>
       </div>
@@ -835,7 +899,7 @@ export function DashboardSidebar({
         )}
         style={collapsed ? undefined : { width: `${SIDEBAR_WIDTH}px` }}
       >
-        <SidebarContent />
+        {renderSidebarPanel()}
       </aside>
 
       {/* Global Search Modal */}

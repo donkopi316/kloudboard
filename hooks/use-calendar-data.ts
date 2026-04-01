@@ -31,11 +31,20 @@ interface CalendarFilters {
   subscriptions: boolean;
 }
 
+export interface Subscription {
+  id: string;
+  name: string;
+  amount: number;
+  date: string;
+  recurring_interval: string;
+}
+
 export interface CalendarDataResult {
   videoEvents: VideoEvent[];
   meetings: Meeting[];
   calendarEvents: CalendarEvent[];
   recurringExpenses: CalendarEvent[];
+  subscriptions: Subscription[];
 }
 
 function generateRecurringDatesFromStart(
@@ -103,7 +112,8 @@ function generateRecurringDatesFromStart(
 async function fetchCalendarData(
   projectId: string | null | undefined,
   filters: CalendarFilters,
-  canViewEconomy: boolean
+  canViewEconomy: boolean,
+  dateRange?: { from: string; to: string },
 ): Promise<CalendarDataResult> {
   if (!projectId) {
     return {
@@ -111,6 +121,7 @@ async function fetchCalendarData(
       meetings: [],
       calendarEvents: [],
       recurringExpenses: [],
+      subscriptions: [],
     };
   }
 
@@ -119,6 +130,10 @@ async function fetchCalendarData(
   params.set("meetings", filters.meetings ? "1" : "0");
   params.set("events", filters.reminders ? "1" : "0");
   params.set("expenses", filters.expenses && canViewEconomy ? "1" : "0");
+  if (dateRange) {
+    params.set("from", dateRange.from);
+    params.set("to", dateRange.to);
+  }
 
   try {
     const response = await apiFetch(
@@ -136,6 +151,7 @@ async function fetchCalendarData(
         meetings: [],
         calendarEvents: [],
         recurringExpenses: [],
+        subscriptions: [],
       };
     }
 
@@ -163,6 +179,16 @@ async function fetchCalendarData(
     );
 
     const calendarEvents: CalendarEvent[] = rawEvents || [];
+
+    const subscriptions: Subscription[] = (rawExpenses || [])
+      .filter((e: any) => e.is_recurring && e.category === "subscription")
+      .map((e: any) => ({
+        id: e.id,
+        name: e.name,
+        amount: e.amount,
+        date: e.recurring_start_date || e.date,
+        recurring_interval: e.recurring_interval,
+      }));
 
     const now = new Date();
     now.setHours(0, 0, 0, 0);
@@ -256,6 +282,7 @@ async function fetchCalendarData(
       meetings,
       calendarEvents,
       recurringExpenses: expenseEvents,
+      subscriptions,
     };
   } catch (error) {
     console.error("[Calendar] Error fetching summary:", error);
@@ -264,6 +291,7 @@ async function fetchCalendarData(
       meetings: [],
       calendarEvents: [],
       recurringExpenses: [],
+      subscriptions: [],
     };
   }
 }
@@ -271,12 +299,13 @@ async function fetchCalendarData(
 export function useCalendarData(
   projectId: string | null,
   filters: CalendarFilters,
-  canViewEconomy: boolean
+  canViewEconomy: boolean,
+  dateRange?: { from: string; to: string },
 ): UseQueryResult<CalendarDataResult, Error> {
   return useQuery({
-    queryKey: [CALENDAR_QUERY_KEY, projectId, filters, canViewEconomy],
+    queryKey: [CALENDAR_QUERY_KEY, projectId, filters, canViewEconomy, dateRange?.from, dateRange?.to],
     queryFn: (): Promise<CalendarDataResult> =>
-      fetchCalendarData(projectId, filters, canViewEconomy),
+      fetchCalendarData(projectId, filters, canViewEconomy, dateRange),
     enabled: Boolean(projectId),
     staleTime: 60 * 1000,
   }) as UseQueryResult<CalendarDataResult, Error>;

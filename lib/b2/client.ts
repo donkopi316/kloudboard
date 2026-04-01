@@ -4,6 +4,11 @@ import {
   GetObjectCommand,
   DeleteObjectCommand,
   HeadObjectCommand,
+  CreateMultipartUploadCommand,
+  UploadPartCommand,
+  CompleteMultipartUploadCommand,
+  AbortMultipartUploadCommand,
+  ListPartsCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
@@ -231,4 +236,113 @@ export async function fileExistsInB2(
 export async function fileToBuffer(file: File | Blob): Promise<Buffer> {
   const arrayBuffer = await file.arrayBuffer();
   return Buffer.from(arrayBuffer);
+}
+
+// ---------------------------------------------------------------------------
+// Multipart upload helpers
+// ---------------------------------------------------------------------------
+
+export async function createMultipartUpload(
+  bucket: B2Bucket,
+  key: string,
+  contentType: string,
+): Promise<string> {
+  if (key.includes("..") || key.startsWith("/")) {
+    throw new Error("Invalid file key");
+  }
+
+  const client = getB2Client();
+  const command = new CreateMultipartUploadCommand({
+    Bucket: bucket,
+    Key: key,
+    ContentType: contentType,
+  });
+  const response = await client.send(command);
+  if (!response.UploadId) {
+    throw new Error("Failed to create multipart upload: no UploadId returned");
+  }
+  return response.UploadId;
+}
+
+export async function getSignedPartUploadUrl(
+  bucket: B2Bucket,
+  key: string,
+  uploadId: string,
+  partNumber: number,
+  expiresInSeconds: number = 3600,
+): Promise<string> {
+  const client = getB2Client();
+  const command = new UploadPartCommand({
+    Bucket: bucket,
+    Key: key,
+    UploadId: uploadId,
+    PartNumber: partNumber,
+  });
+  return getSignedUrl(client, command, {
+    expiresIn: Math.min(expiresInSeconds, MAX_SIGNED_URL_EXPIRY),
+  });
+}
+
+export async function listUploadedParts(
+  bucket: B2Bucket,
+  key: string,
+  uploadId: string,
+): Promise<{ PartNumber: number; ETag: string }[]> {
+  const client = getB2Client();
+  const parts: { PartNumber: number; ETag: string }[] = [];
+  let marker: string | undefined;
+
+  do {
+    const command = new ListPartsCommand({
+      Bucket: bucket,
+      Key: key,
+      UploadId: uploadId,
+      PartNumberMarker: marker,
+    });
+    const response = await client.send(command);
+
+    for (const p of response.Parts ?? []) {
+      if (p.PartNumber != null && p.ETag) {
+        parts.push({ PartNumber: p.PartNumber, ETag: p.ETag });
+      }
+    }
+
+    marker = response.IsTruncated
+      ? String(response.NextPartNumberMarker)
+      : undefined;
+  } while (marker);
+
+  return parts;
+}
+
+export async function completeMultipartUpload(
+  bucket: B2Bucket,
+  key: string,
+  uploadId: string,
+  parts: { PartNumber: number; ETag: string }[],
+): Promise<void> {
+  const client = getB2Client();
+  const command = new CompleteMultipartUploadCommand({
+    Bucket: bucket,
+    Key: key,
+    UploadId: uploadId,
+    MultipartUpload: {
+      Parts: parts.sort((a, b) => a.PartNumber - b.PartNumber),
+    },
+  });
+  await client.send(command);
+}
+
+export async function abortMultipartUpload(
+  bucket: B2Bucket,
+  key: string,
+  uploadId: string,
+): Promise<void> {
+  const client = getB2Client();
+  const command = new AbortMultipartUploadCommand({
+    Bucket: bucket,
+    Key: key,
+    UploadId: uploadId,
+  });
+  await client.send(command);
 }

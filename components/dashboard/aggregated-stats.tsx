@@ -3,6 +3,8 @@
 import { cn } from "@/lib/utils";
 import {
   SocialChannelStats,
+  SocialConnection,
+  PLATFORM_CONFIGS,
   formatNumber,
   formatRevenue,
   formatWatchHours
@@ -10,13 +12,20 @@ import {
 
 interface AggregatedStatsProps {
   stats: SocialChannelStats[];
+  connections?: SocialConnection[];
 }
 
-export function AggregatedStats({ stats }: AggregatedStatsProps) {
+export function AggregatedStats({ stats, connections = [] }: AggregatedStatsProps) {
+  const viewsEligibleIds = new Set(
+    connections
+      .filter((c) => PLATFORM_CONFIGS[c.platform]?.hasViews !== false)
+      .map((c) => c.id),
+  );
+
   const totals = stats.reduce(
     (acc, stat) => ({
       subscribers: acc.subscribers + (stat.subscribers_count || 0),
-      views: acc.views + (stat.total_views || 0),
+      views: acc.views + (viewsEligibleIds.size === 0 || viewsEligibleIds.has(stat.connection_id) ? (stat.total_views || 0) : 0),
       watchHours: acc.watchHours + (stat.total_watch_hours || 0),
       videos: acc.videos + (stat.total_videos || 0),
       revenue: acc.revenue + (stat.estimated_revenue || 0),

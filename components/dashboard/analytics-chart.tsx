@@ -30,10 +30,10 @@ interface AnalyticsChartProps {
 }
 
 const METRICS = [
-    { label: "Views", value: "views", key: "total_views" },
-    { label: "Subscribers", value: "subscribers", key: "subscribers_count" },
+    { label: "Followers", value: "subscribers", key: "subscribers_count" },
+    { label: "Videos", value: "videos", key: "total_videos" },
+    { label: "Likes", value: "likes", key: "likes_count" },
     { label: "Revenue", value: "revenue", key: "estimated_revenue", prefix: "$" },
-    { label: "Watch Hours", value: "watch_hours", key: "total_watch_hours" },
 ];
 
 export function AnalyticsChart({ data, platforms, colors, icons }: AnalyticsChartProps) {

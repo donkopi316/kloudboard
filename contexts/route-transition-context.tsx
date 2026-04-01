@@ -52,16 +52,16 @@ export function useRouteTransition(): RouteTransitionContextValue {
   return ctx;
 }
 
-/** Renders at the top of `<main>` while a sidebar route navigation is in flight. */
+/** NProgress-style sliding bar at the top of `<main>` during route transitions. */
 export function RouteTransitionMainBar() {
   const { pending } = useRouteTransition();
   if (!pending) return null;
   return (
     <div
-      className="pointer-events-none absolute left-0 right-0 top-0 z-50 h-0.5 overflow-hidden rounded-t-2xl"
+      className="pointer-events-none absolute left-0 right-0 top-0 z-50 h-[3px] overflow-hidden rounded-t-2xl"
       aria-hidden
     >
-      <div className="h-full w-full animate-pulse bg-sky-500 shadow-[0_0_10px_rgba(14,165,233,0.6)]" />
+      <div className="h-full animate-route-progress bg-sky-500 shadow-[0_0_12px_rgba(14,165,233,0.7)]" />
     </div>
   );
 }
