@@ -1,22 +1,71 @@
 "use client";
 
-import { createContext, useContext, useState, ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+
+export type SidebarMode = "expanded" | "mini" | "hidden";
+
+const STORAGE_KEY = "dashboard-sidebar-mode";
+/** Legacy boolean key from before tri-state; "1" meant narrow — map to mini */
+const LEGACY_STORAGE_KEY = "dashboard-sidebar-collapsed";
 
 interface SidebarContextValue {
-  collapsed: boolean;
-  setCollapsed: (collapsed: boolean) => void;
+  mode: SidebarMode;
+  setMode: (mode: SidebarMode) => void;
 }
 
 const SidebarContext = createContext<SidebarContextValue>({
-  collapsed: false,
-  setCollapsed: () => {},
+  mode: "expanded",
+  setMode: () => {},
 });
 
+export function isSidebarHidden(mode: SidebarMode): boolean {
+  return mode === "hidden";
+}
+
 export function SidebarProvider({ children }: { children: ReactNode }) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [mode, setModeState] = useState<SidebarMode>("expanded");
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      if (stored === "mini") {
+        setModeState("mini");
+        return;
+      }
+      if (stored === "expanded") {
+        setModeState("expanded");
+        return;
+      }
+      const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (legacy === "1") {
+        setModeState("mini");
+        localStorage.setItem(STORAGE_KEY, "mini");
+        localStorage.removeItem(LEGACY_STORAGE_KEY);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const setMode = useCallback((next: SidebarMode) => {
+    setModeState(next);
+    if (next === "hidden") return;
+    try {
+      localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   return (
-    <SidebarContext.Provider value={{ collapsed, setCollapsed }}>
+    <SidebarContext.Provider value={{ mode, setMode }}>
       {children}
     </SidebarContext.Provider>
   );

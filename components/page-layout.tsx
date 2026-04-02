@@ -2,6 +2,7 @@
 
 import { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { useSidebar } from "@/contexts/sidebar-context";
 import { ClientOnly } from "@/components/ui/client-only";
 import { GlobalInbox } from "@/components/notifications/global-inbox";
 import { WorkspaceUsageButton } from "@/components/dashboard/workspace-usage-button";
@@ -53,9 +54,14 @@ export function PageNavbar({
   hideDefaultInbox = false,
   className = "",
 }: PageNavbarProps) {
+  const { mode } = useSidebar();
   return (
     <header
-      className={`flex-shrink-0 py-2 pr-8 pl-16 lg:pl-8 bg-white flex items-center border-b border-[#E4E7EB] ${className}`}
+      className={cn(
+        "flex-shrink-0 py-2 pr-8 pl-16 bg-white flex items-center border-b border-[#E4E7EB]",
+        mode === "hidden" ? "lg:pl-16" : "lg:pl-8",
+        className,
+      )}
     >
       <div className="flex items-center justify-between gap-6 w-full">
         <div className="flex items-center gap-4 min-w-0">

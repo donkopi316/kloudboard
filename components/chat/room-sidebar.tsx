@@ -1531,7 +1531,7 @@ function UserAvatarWithStatus({ member, memberName, online, getUserPresence }: U
         <span
           role="button"
           tabIndex={0}
-          className="relative flex-shrink-0 focus:outline-none cursor-pointer inline-flex"
+          className="relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full focus:outline-none"
           onClick={openPopover}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -1540,15 +1540,15 @@ function UserAvatarWithStatus({ member, memberName, online, getUserPresence }: U
             }
           }}
         >
-          <Avatar className="h-9 w-9">
-            <AvatarImage src={member.avatar_url || undefined} />
+          <Avatar className="size-9">
+            <AvatarImage src={member.avatar_url || undefined} alt={memberName} />
             <AvatarFallback className="text-xs bg-gray-100 text-muted-foreground">
               {getInitials(memberName)}
             </AvatarFallback>
           </Avatar>
           {/* Status indicator dot */}
           <span className={cn(
-            "absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white",
+            "pointer-events-none absolute bottom-0 right-0 z-10 h-2.5 w-2.5 rounded-full border-2 border-white",
             online ? "bg-emerald-500" : "bg-gray-300"
           )} />
         </span>
@@ -1615,15 +1615,15 @@ function UserAvailabilityCard({ member, memberName, online, getUserPresence }: U
     <div className="p-4">
       {/* User info header */}
       <div className="flex items-center gap-3 mb-3">
-        <div className="relative">
-          <Avatar className="h-10 w-10">
-            <AvatarImage src={member.avatar_url || undefined} />
+        <div className="relative flex size-9 shrink-0 items-center justify-center">
+          <Avatar className="size-9">
+            <AvatarImage src={member.avatar_url || undefined} alt={memberName} />
             <AvatarFallback className="text-sm bg-gray-100 text-muted-foreground">
               {getInitials(memberName)}
             </AvatarFallback>
           </Avatar>
           <span className={cn(
-            "absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white",
+            "pointer-events-none absolute bottom-0 right-0 z-10 h-2.5 w-2.5 rounded-full border-2 border-white",
             online ? "bg-emerald-500" : "bg-gray-300"
           )} />
         </div>

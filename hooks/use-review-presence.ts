@@ -28,8 +28,10 @@ export function useReviewPresence(
   const heartbeatRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   const pollRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
+  // Backend presence is under:
+  // /api/projects/:projectId/drive/files/:fileId/reviews/presence
   const basePath = projectId && fileId
-    ? `/api/projects/${projectId}/drive/${fileId}/review/presence`
+    ? `/api/projects/${projectId}/drive/files/${fileId}/reviews/presence`
     : null;
 
   const sendHeartbeat = useCallback(async () => {
@@ -48,6 +50,10 @@ export function useReviewPresence(
     try {
       const query = options?.shareToken ? `?token=${options.shareToken}` : "";
       const res = await apiFetch(`${basePath}${query}`, { method: "GET" });
+      if (res.status === 404) {
+        setSupported(false);
+        return;
+      }
       if (!res.ok) return;
       const data = (await res.json()) as { viewers?: ReviewViewer[] };
       if (Array.isArray(data?.viewers)) {

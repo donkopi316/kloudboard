@@ -86,15 +86,15 @@ export function EconomyActivitySkeleton() {
 // Income list skeleton
 export function EconomyIncomeSkeleton() {
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-      <div className="px-6 py-5 flex items-center justify-between border-b border-gray-100">
+    <div className="flex h-full min-h-0 flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+      <div className="shrink-0 px-6 py-5 flex items-center justify-between border-b border-gray-100">
         <div className="flex items-center gap-3">
           <Skeleton className="h-8 w-8 rounded-xl" />
           <Skeleton className="h-5 w-16" />
         </div>
         <Skeleton className="h-9 w-28 rounded-xl" />
       </div>
-      <div className="p-4">
+      <div className="flex-1 min-h-0 p-4">
         <div className="space-y-1">
           {[...Array(5)].map((_, i) => (
             <div key={i} className="flex items-center justify-between py-3 px-4">
@@ -117,15 +117,15 @@ export function EconomyIncomeSkeleton() {
 // Expenses list skeleton
 export function EconomyExpensesSkeleton() {
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-      <div className="px-6 py-5 flex items-center justify-between border-b border-gray-100">
+    <div className="flex h-full min-h-0 flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+      <div className="shrink-0 px-6 py-5 flex items-center justify-between border-b border-gray-100">
         <div className="flex items-center gap-3">
           <Skeleton className="h-8 w-8 rounded-xl" />
           <Skeleton className="h-5 w-20" />
         </div>
         <Skeleton className="h-9 w-32 rounded-xl" />
       </div>
-      <div className="p-4">
+      <div className="flex-1 min-h-0 p-4">
         <div className="space-y-1">
           {[...Array(5)].map((_, i) => (
             <div key={i} className="flex items-center justify-between py-3 px-4">
