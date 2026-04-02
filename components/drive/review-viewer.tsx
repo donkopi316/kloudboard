@@ -753,6 +753,20 @@ function getDeepActiveElement(root: Document | ShadowRoot = document): Element |
   return a;
 }
 
+/** True when the URL is our proxied `/attachments/:id/file` route (each video byte range hits Next.js + Nest). */
+function isProxiedVideoAttachmentFileUrl(url: string | null | undefined): boolean {
+  if (!url) return false;
+  const u = url.trim();
+  if (u.startsWith("blob:")) return false;
+  let path: string;
+  try {
+    path = /^https?:\/\//i.test(u) ? new URL(u).pathname : u.split("?")[0].split("#")[0];
+  } catch {
+    path = u.split("?")[0].split("#")[0];
+  }
+  return /\/attachments\/[^/]+\/file$/.test(path);
+}
+
 export function ReviewViewer({
   file,
   projectId,
@@ -930,6 +944,8 @@ export function ReviewViewer({
 
   const fitPaddingClass = fitMode === "fill" ? "p-0" : "p-2 sm:p-3";
   const [videoLoadError, setVideoLoadError] = useState<string | null>(null);
+  /** Direct signed storage URL for video-attachment review — avoids hundreds of proxied Range requests (Next→Nest→B2). */
+  const [videoAttachmentDirectUrl, setVideoAttachmentDirectUrl] = useState<string | null>(null);
 
   // Frozen video frame for annotation — when set, we show this image instead of the live video
   const [frozenFrame, setFrozenFrame] = useState<string | null>(null);
@@ -1030,6 +1046,36 @@ export function ReviewViewer({
   const displayUrl =
     propMediaUrl ||
     (fetchedDriveMedia?.fileId === file.id ? fetchedDriveMedia.url : null);
+
+  useEffect(() => {
+    if (!videoContext?.videoId || !isVideo || !displayUrl || !isProxiedVideoAttachmentFileUrl(displayUrl)) {
+      setVideoAttachmentDirectUrl(null);
+      return;
+    }
+    let cancelled = false;
+    setVideoAttachmentDirectUrl(null);
+    const path = `/api/projects/${projectId}/videos/${videoContext.videoId}/attachments/${file.id}/file-url`;
+    void (async () => {
+      try {
+        const res = await apiFetch(path, { credentials: "include" });
+        if (cancelled) return;
+        if (!res.ok) return;
+        const data = (await res.json()) as { url?: string };
+        if (cancelled) return;
+        if (data?.url && typeof data.url === "string") {
+          setVideoAttachmentDirectUrl(data.url);
+        }
+      } catch {
+        /* keep proxy displayUrl */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [videoContext?.videoId, isVideo, projectId, file.id, displayUrl]);
+
+  /** Prefer signed direct storage URL (same as Drive ?url=1); fall back to prop/proxy while resolving. */
+  const videoPlaybackUrl = videoAttachmentDirectUrl ?? displayUrl;
 
   useEffect(() => {
     setVideoLoadError(null);
@@ -3703,18 +3749,18 @@ export function ReviewViewer({
                         transformOrigin: "center center",
                       }}
                     >
-                      {!displayUrl && !isText && (
+                      {(!displayUrl && !isText) && (
                         <div className="flex flex-col items-center justify-center gap-2 text-gray-400">
                           <Loader2 className="h-10 w-10 animate-spin" />
                           <span className="text-sm">Loading…</span>
                         </div>
                       )}
-                      {isVideo && displayUrl && (
+                      {isVideo && displayUrl && videoPlaybackUrl && (
                         <div className="relative flex h-full w-full min-h-0 min-w-0 items-center justify-center overflow-hidden">
                           {/* Video — fill bounded box so object-* scales inside viewport (max-h/w on flex + intrinsic size used to overflow). */}
                           <video
                             ref={videoRef}
-                            src={displayUrl}
+                            src={videoPlaybackUrl}
                             playsInline
                             preload="metadata"
                             className={cn(
@@ -5993,7 +6039,7 @@ export function ReviewViewer({
           projectId={projectId}
           file={{
             name: file.name,
-            url: displayUrl ?? undefined,
+            url: (videoAttachmentDirectUrl ?? displayUrl) ?? undefined,
             mimeType: fileMimeType,
           }}
           fileNamePrefix="Reviewed - "

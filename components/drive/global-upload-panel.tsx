@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { X, Check, ChevronUp, RotateCcw, FileIcon, ImageIcon, FileVideo, FileAudio, FileText } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { X, Check, ChevronUp, RotateCcw, FileIcon, ImageIcon, FileVideo, FileAudio, FileText, Loader2 } from "lucide-react";
 import { useUploadContextSafe } from "@/contexts/upload-context";
+import { captureVideoPosterJpeg } from "@/lib/drive/capture-video-poster";
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";
@@ -23,25 +24,82 @@ function getFileIcon(file: File) {
 
 export function GlobalUploadPanel() {
   const uploadContext = useUploadContextSafe();
-  
-  if (!uploadContext) return null;
-  
-  const { 
-    uploads, 
-    retryFailed, 
-    retryUpload,
-    cancelUpload,
-    clearAll, 
-    minimized,
-    setMinimized 
-  } = uploadContext;
+
+  const uploads = uploadContext?.uploads ?? [];
+  const retryUpload = uploadContext?.retryUpload ?? (() => {});
+  const cancelUpload = uploadContext?.cancelUpload ?? (() => {});
+  const clearAll = uploadContext?.clearAll ?? (() => {});
+  const minimized = uploadContext?.minimized ?? false;
+  const setMinimized = uploadContext?.setMinimized ?? (() => {});
 
   const completedCount = uploads.filter(u => u.status === "complete").length;
   const failedCount = uploads.filter(u => u.status === "error").length;
   const activeCount = uploads.filter(u => u.status === "uploading" || u.status === "pending").length;
   
   const autoDismissRef = useRef<NodeJS.Timeout | null>(null);
-  
+  const uploadsRef = useRef(uploads);
+  uploadsRef.current = uploads;
+
+  const [videoPosters, setVideoPosters] = useState<Record<string, string>>({});
+  const [videoPosterFailed, setVideoPosterFailed] = useState<Record<string, boolean>>({});
+  const videoPosterCaptureStartedRef = useRef<Set<string>>(new Set());
+
+  const uploadIdsKey = uploads.map((u) => u.id).join(",");
+
+  useEffect(() => {
+    const ids = new Set(uploads.map((u) => u.id));
+    setVideoPosters((prev) => {
+      const next = { ...prev };
+      for (const id of Object.keys(next)) {
+        if (!ids.has(id)) {
+          URL.revokeObjectURL(next[id]);
+          delete next[id];
+          videoPosterCaptureStartedRef.current.delete(id);
+        }
+      }
+      return next;
+    });
+    setVideoPosterFailed((prev) => {
+      const next = { ...prev };
+      for (const id of Object.keys(next)) {
+        if (!ids.has(id)) delete next[id];
+      }
+      return next;
+    });
+  }, [uploadIdsKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const list = uploadsRef.current;
+    for (const u of list) {
+      if (!u.file.type.startsWith("video/")) continue;
+      if (videoPosterCaptureStartedRef.current.has(u.id)) continue;
+      videoPosterCaptureStartedRef.current.add(u.id);
+      captureVideoPosterJpeg(u.file)
+        .then((blob) => {
+          if (cancelled) {
+            videoPosterCaptureStartedRef.current.delete(u.id);
+            return;
+          }
+          const url = URL.createObjectURL(blob);
+          setVideoPosters((prev) => {
+            if (prev[u.id]) {
+              URL.revokeObjectURL(url);
+              return prev;
+            }
+            return { ...prev, [u.id]: url };
+          });
+        })
+        .catch(() => {
+          videoPosterCaptureStartedRef.current.delete(u.id);
+          setVideoPosterFailed((f) => ({ ...f, [u.id]: true }));
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [uploadIdsKey]);
+
   useEffect(() => {
     if (autoDismissRef.current) {
       clearTimeout(autoDismissRef.current);
@@ -69,6 +127,7 @@ export function GlobalUploadPanel() {
   }, 0);
   const remainingBytes = totalBytes - uploadedBytes;
 
+  if (!uploadContext) return null;
   if (uploads.length === 0) return null;
 
   const getHeaderText = () => {
@@ -143,8 +202,18 @@ export function GlobalUploadPanel() {
                 key={upload.id}
                 className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 border-b border-gray-100 last:border-b-0"
               >
-                <div className="shrink-0 w-8 h-8 rounded-xl bg-gray-100 flex items-center justify-center">
-                  <FileIconComponent className="h-4 w-4 text-gray-500" />
+                <div className="shrink-0 w-8 h-8 rounded-xl bg-gray-100 flex items-center justify-center overflow-hidden">
+                  {upload.file.type.startsWith("video/") && videoPosters[upload.id] ? (
+                    <img
+                      src={videoPosters[upload.id]}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  ) : upload.file.type.startsWith("video/") && !videoPosterFailed[upload.id] ? (
+                    <Loader2 className="h-4 w-4 text-gray-400 animate-spin" />
+                  ) : (
+                    <FileIconComponent className="h-4 w-4 text-gray-500" />
+                  )}
                 </div>
 
                 <div className="flex-1 min-w-0">

@@ -32,6 +32,7 @@ import { Button } from "@/components/ui/button";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { getAttachmentImageUrl, setAttachmentImageUrl } from "@/lib/attachment-image-cache";
 import { getLocalAttachmentBlob, revokeLocalAttachmentBlob } from "@/lib/drive/local-video-cache";
+import { posterTimeSeconds } from "@/lib/drive/capture-video-poster";
 import { inferMimeTypeFromFileName } from "@/lib/utils/file-types";
 import { DismissableLayerBranch } from "@radix-ui/react-dismissable-layer";
 import { ReviewViewer } from "@/components/drive/review-viewer";
@@ -167,6 +168,7 @@ function AttachmentCard({
   onDelete,
   onReview,
   previewMode,
+  reviewOpenForThisAttachment,
 }: {
   attachment: VideoAttachment;
   projectId: string;
@@ -174,6 +176,8 @@ function AttachmentCard({
   onDelete: () => void;
   onReview: () => void;
   previewMode?: boolean;
+  /** When true and there is no cached thumbnail yet, skip mounting a grid `<video>` so ReviewViewer is the only consumer of the file. */
+  reviewOpenForThisAttachment?: boolean;
 }) {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const fileName = attachment.name || (attachment.file_url ? attachment.file_url.split("/").pop() : "") || "file";
@@ -197,6 +201,7 @@ function AttachmentCard({
     return getAttachmentImageUrl(projectId, videoId, attachment.id);
   });
   const videoRef = useRef<HTMLVideoElement>(null);
+  const videoThumbCaptureRef = useRef(false);
 
   const localBlob = getLocalAttachmentBlob(attachment.id);
   const videoSrc = localBlob
@@ -239,13 +244,15 @@ function AttachmentCard({
   useEffect(() => {
     setVideoError(false);
     setVideoMetadataReady(false);
+    videoThumbCaptureRef.current = false;
   }, [attachment.id]);
 
-  const handleVideoLoadedData = useCallback(() => {
+  const handleVideoSeeked = useCallback(() => {
     setVideoMetadataReady(true);
-    const video = videoRef.current;
-    if (!video || cachedVideoThumb || !attachment.id || !projectId || !videoId) return;
+    if (cachedVideoThumb || !attachment.id || !projectId || !videoId) return;
     if (getAttachmentImageUrl(projectId, videoId, attachment.id)) return;
+    if (videoThumbCaptureRef.current) return;
+    videoThumbCaptureRef.current = true;
     requestAnimationFrame(() => {
       const v = videoRef.current;
       if (!v || !v.videoWidth) return;
@@ -273,6 +280,22 @@ function AttachmentCard({
       }
     });
   }, [attachment.id, projectId, videoId, cachedVideoThumb]);
+
+  const handleVideoLoadedMetadata = useCallback(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const dur = v.duration;
+    if (!Number.isFinite(dur) || dur <= 0) {
+      setVideoError(true);
+      return;
+    }
+    const target = posterTimeSeconds(dur);
+    if (Math.abs(v.currentTime - target) < 0.02) {
+      handleVideoSeeked();
+    } else {
+      v.currentTime = target;
+    }
+  }, [handleVideoSeeked]);
 
   const handleDeleteClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -333,7 +356,10 @@ function AttachmentCard({
               alt={fileName}
               className="w-full h-full object-cover"
             />
-          ) : isVideo && videoSrc && !videoError ? (
+          ) : isVideo &&
+            videoSrc &&
+            !videoError &&
+            !(reviewOpenForThisAttachment && !cachedVideoThumb) ? (
             <div className="relative w-full h-full min-h-[7rem]">
               <video
                 ref={videoRef}
@@ -342,7 +368,8 @@ function AttachmentCard({
                 muted
                 preload="metadata"
                 playsInline
-                onLoadedData={handleVideoLoadedData}
+                onLoadedMetadata={handleVideoLoadedMetadata}
+                onSeeked={handleVideoSeeked}
                 onError={() => setVideoError(true)}
               />
               {!videoMetadataReady && (
@@ -775,15 +802,22 @@ export function VideoAttachmentsTab({
                 attachment={attachment}
                 projectId={projectId}
                 videoId={videoId}
+                reviewOpenForThisAttachment={reviewFile?.id === attachment.id}
                 onDelete={() => handleDelete(attachment.id)}
                 onReview={() => {
                   const name = attachment.name || "file";
+                  // Fresh uploads cache a blob URL on the attachment id — use it so ReviewViewer
+                  // can play immediately without waiting on /attachments/:id/file-url resolution.
+                  const localBlob = getLocalAttachmentBlob(attachment.id);
                   setReviewFile({
                     id: attachment.id,
                     name,
                     type: "file",
                     mime_type: mimeTypeForReview(name, attachment.file_type),
-                    url: attachment.file_url || `/api/projects/${projectId}/videos/${videoId}/attachments/${attachment.id}/file`,
+                    url:
+                      localBlob ||
+                      attachment.file_url ||
+                      `/api/projects/${projectId}/videos/${videoId}/attachments/${attachment.id}/file`,
                   });
                 }}
                 previewMode={previewMode}
