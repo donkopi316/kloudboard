@@ -296,7 +296,10 @@ export function DriveSidebar({
                         {getFileIcon(file.mime_type)}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <span className="text-[12px] text-foreground block truncate">
+                        <span
+                          className="text-[12px] text-foreground block overflow-hidden text-ellipsis whitespace-nowrap max-w-[190px]"
+                          title={file.name}
+                        >
                           {file.name}
                         </span>
                         <span className="text-[10px] text-muted-foreground/60">
