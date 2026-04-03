@@ -29,6 +29,7 @@ import { useKanbanData, useInvalidateKanban } from "@/hooks/use-kanban-data";
 import { useSocialConnections } from "@/hooks/use-social-connections";
 import { dispatchSocialChannelStatsUpdated } from "@/lib/social/stats-events";
 import { useNotificationsApi } from "@/hooks/use-notifications-api";
+import { resolveSocialOAuthErrorToast } from "@/lib/social-oauth-error-toast";
 
 /** POST /api/social/stats/:platform — include project so the backend picks the right social_connections row. */
 function socialStatsRefreshUrl(platform: SocialPlatform, projectId: string, twitterForce: boolean): string {
@@ -242,9 +243,14 @@ export default function DashboardPage() {
               /* ignore */
             }
             if (event.data.error) {
+              const { title, description } = resolveSocialOAuthErrorToast({
+                errorCode: String(event.data.error),
+                errorDescription: event.data.errorDescription,
+                oauthPlatform: event.data.oauthPlatform,
+              });
               toast({
-                title: "Connection failed",
-                description: event.data.error,
+                title,
+                description,
                 variant: "destructive",
               });
             } else if (event.data.platform) {
@@ -379,8 +385,19 @@ export default function DashboardPage() {
         window.location.origin
       );
     } else if (error) {
+      const errorDescription = searchParams.get("error_description");
+      const oauthPlatform = searchParams.get("oauth_platform");
       window.opener.postMessage(
-        { type: "oauth-result", error: decodeURIComponent(error) },
+        {
+          type: "oauth-result",
+          error: decodeURIComponent(error),
+          ...(errorDescription
+            ? { errorDescription: decodeURIComponent(errorDescription) }
+            : {}),
+          ...(oauthPlatform
+            ? { oauthPlatform: decodeURIComponent(oauthPlatform) }
+            : {}),
+        },
         window.location.origin
       );
     }
@@ -482,6 +499,25 @@ export default function DashboardPage() {
   }, [searchParams, refetchConnections, fetchStatsForPlatform, router, toast]);
 
   useEffect(() => {
+    // Same-window OAuth (e.g. oauth-closing.html → /dashboard?social_connected=false&error=…)
+    if (
+      searchParams.get("social_connected") === "false" &&
+      searchParams.get("error")
+    ) {
+      const { title, description } = resolveSocialOAuthErrorToast({
+        errorCode: searchParams.get("error") || "",
+        errorDescription: searchParams.get("error_description"),
+        oauthPlatform: searchParams.get("oauth_platform"),
+      });
+      toast({
+        title,
+        description,
+        variant: "destructive",
+      });
+      router.replace("/dashboard", { scroll: false });
+      return;
+    }
+
     const connectedPlatform = searchParams.get(
       "social_connected",
     ) as SocialPlatform | null;

@@ -11,6 +11,8 @@
     (function() {
       var params = new URLSearchParams(window.location.search);
       var error = params.get('error');
+      var errorDescription = params.get('error_description');
+      var oauthPlatform = params.get('oauth_platform');
       var socialConnected = params.get('social_connected');
       var youtubeConnected = params.get('youtube_connected');
       var twitterConnected = params.get('twitter_connected');
@@ -18,7 +20,13 @@
       if (window.opener) {
         try {
           if (error) {
-            window.opener.postMessage({ type: 'oauth-result', error: decodeURIComponent(error) }, origin);
+            var payload = {
+              type: 'oauth-result',
+              error: decodeURIComponent(error),
+              errorDescription: errorDescription ? decodeURIComponent(errorDescription) : undefined,
+              oauthPlatform: oauthPlatform ? decodeURIComponent(oauthPlatform) : undefined
+            };
+            window.opener.postMessage(payload, origin);
           } else if (youtubeConnected === 'true') {
             window.opener.postMessage({ type: 'oauth-result', platform: 'YouTube' }, origin);
           } else if (twitterConnected === 'true') {

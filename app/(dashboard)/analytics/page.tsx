@@ -50,6 +50,7 @@ import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
 import { SOCIAL_CHANNEL_STATS_UPDATED_EVENT } from "@/lib/social/stats-events";
+import { resolveSocialOAuthErrorToast } from "@/lib/social-oauth-error-toast";
 
 export default function AnalyticsPage() {
   const [loading, setLoading] = useState(true);
@@ -223,9 +224,14 @@ export default function AnalyticsPage() {
               /* ignore */
             }
             if (event.data.error) {
+              const { title, description } = resolveSocialOAuthErrorToast({
+                errorCode: String(event.data.error),
+                errorDescription: event.data.errorDescription,
+                oauthPlatform: event.data.oauthPlatform,
+              });
               toast({
-                title: "Connection failed",
-                description: event.data.error,
+                title,
+                description,
                 variant: "destructive",
               });
             } else if (event.data.platform) {
