@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useEffect } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -15,6 +16,7 @@ import {
   TrendingUp,
   LayoutGrid,
   Calendar,
+  ArrowRight,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { apiFetch } from "@/lib/api-client";
@@ -235,6 +237,8 @@ export function DashboardHomeView({
                 stats={chartStats}
                 allPlatforms={ALL_PLATFORMS}
                 connectedPlatforms={connectedPlatforms}
+                socialConnections={connections}
+                latestStatsByConnection={stats}
               />
             </div>
           )}
@@ -242,19 +246,28 @@ export function DashboardHomeView({
           {/* Channel Breakdown */}
           {hasConnections && !socialLoading && connections.length > 0 && (
             <div className="border-t border-gray-100">
-              <div className="px-6 py-3 flex items-center justify-between">
+              <div className="px-6 py-3 flex items-center justify-between gap-3">
                 <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Channel Breakdown</h3>
-                {onConnectPlatform && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="h-7 gap-1.5 text-xs text-gray-500 hover:text-gray-900"
-                    onClick={onConnectPlatform}
+                <div className="flex items-center gap-3 shrink-0">
+                  {onConnectPlatform && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 gap-1.5 text-xs text-gray-500 hover:text-gray-900"
+                      onClick={onConnectPlatform}
+                    >
+                      <Settings className="h-3.5 w-3.5" />
+                      Manage Channels
+                    </Button>
+                  )}
+                  <Link
+                    href="/analytics"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 hover:text-gray-900 transition-colors"
                   >
-                    <Settings className="h-3.5 w-3.5" />
-                    Manage Channels
-                  </Button>
-                )}
+                    View all
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                  </Link>
+                </div>
               </div>
               <div className="divide-y divide-gray-100">
                 {connections.map((connection) => {

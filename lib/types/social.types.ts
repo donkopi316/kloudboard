@@ -37,6 +37,25 @@ export interface SocialChannelStats {
   period_end: string | null;
   fetched_at: string;
   created_at: string;
+  /** Native / extended metrics (reach 28d, X tier flags, TikTok video sync count, etc.) */
+  platform_metrics?: Record<string, unknown> | null;
+}
+
+/** Row from `social_tiktok_videos` (Display API video.list). */
+export interface SocialTikTokVideo {
+  id: string;
+  connection_id: string;
+  video_id: string;
+  title: string | null;
+  cover_url: string | null;
+  share_url: string | null;
+  video_created_at: string | null;
+  duration_sec: number | null;
+  view_count: number;
+  like_count: number;
+  comment_count: number;
+  share_count: number;
+  fetched_at: string;
 }
 
 export interface PlatformConfig {

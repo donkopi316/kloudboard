@@ -27,6 +27,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { DashboardHomeView } from "@/components/dashboard/dashboard-home-view";
 import { useKanbanData, useInvalidateKanban } from "@/hooks/use-kanban-data";
 import { useSocialConnections } from "@/hooks/use-social-connections";
+import { buildChartPlatformStats } from "@/lib/social/build-chart-platform-stats";
 import { dispatchSocialChannelStatsUpdated } from "@/lib/social/stats-events";
 import { useNotificationsApi } from "@/hooks/use-notifications-api";
 import { resolveSocialOAuthErrorToast } from "@/lib/social-oauth-error-toast";
@@ -604,12 +605,19 @@ export default function DashboardPage() {
         return;
       }
 
-      const response = await apiFetch(`/api/social/${platform}/disconnect`, {
-        method: "DELETE",
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
+      const projectQs =
+        connection.project_id && String(connection.project_id).trim()
+          ? `?projectId=${encodeURIComponent(String(connection.project_id).trim())}`
+          : "";
+      const response = await apiFetch(
+        `/api/social/${platform}/disconnect${projectQs}`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+          },
         },
-      });
+      );
 
       if (!response.ok) {
         const error = await response.json();
@@ -871,58 +879,15 @@ export default function DashboardPage() {
     }
   }, [currentProjectId]);
 
-  // Chart series: only rows with a real period (daily/weekly buckets). Cumulative snapshot
-  // rows (period_start null) must not use fetched_at or they inject a fake day.
-  // Require period_end so we only chart closed daily buckets (same rule for every platform).
-  //
-  // YouTube guard: a backfill migration incorrectly stamped cumulative snapshot rows
-  // with period_start/period_end, making lifetime totals appear as a single day's data.
-  // Detect these by comparing total_views against the known cumulative snapshot value;
-  // real daily analytics rows have much smaller per-day numbers.
-  const ytSnapshotViews = new Map<string, number>();
-  for (const [connId, s] of Object.entries(stats)) {
-    const conn = connections.find((c) => c.id === connId);
-    if (conn?.platform === "youtube" && s.total_views > 0) {
-      ytSnapshotViews.set(connId, s.total_views);
-    }
-  }
-
-  const chartStats = allHistoricalStats
-    .map((stat) => {
-      const connection = connections.find((c) => c.id === stat.connection_id);
-      if (!connection) return null;
-      if (!stat.period_start) return null;
-      if (!stat.period_end) return null;
-      const platform = connection.platform as SocialPlatform;
-
-      if (platform === "youtube") {
-        const cumulativeViews = ytSnapshotViews.get(stat.connection_id);
-        if (
-          cumulativeViews != null &&
-          cumulativeViews > 0 &&
-          stat.total_views >= cumulativeViews * 0.5
-        ) {
-          return null;
-        }
-      }
-
-      return {
-        connection_id: stat.connection_id,
-        platform,
-        subscribers_count: stat.subscribers_count,
-        total_views: stat.total_views,
-        total_videos: stat.total_videos,
-        likes_count: stat.likes_count,
-        total_watch_hours: stat.total_watch_hours,
-        estimated_revenue: stat.estimated_revenue,
-        ad_revenue: stat.ad_revenue,
-        period_start: stat.period_start,
-        period_end: stat.period_end,
-        fetched_at: stat.fetched_at,
-      };
-    })
-    .filter((s): s is NonNullable<typeof s> => s != null);
-
+  const chartStats = useMemo(
+    () =>
+      buildChartPlatformStats({
+        allHistoricalStats,
+        connections,
+        latestByConnection: stats,
+      }),
+    [allHistoricalStats, connections, stats],
+  );
 
   // Generate inbox items from kanban data for the dashboard Inbox.
   // We use all active kanban cards here (not just assigned ones) so the Inbox

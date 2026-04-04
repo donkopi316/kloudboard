@@ -12,6 +12,7 @@ import {
   Video,
   Heart,
   DollarSign,
+  ChevronDown,
 } from "lucide-react";
 import {
   SiYoutube,
@@ -45,18 +46,35 @@ import {
   PLATFORM_CONFIGS,
   formatNumber,
   formatRevenue,
+  type SocialTikTokVideo,
 } from "@/lib/types/social.types";
+import { pickLatestChannelStat } from "@/lib/social/pick-latest-channel-stat";
+import { buildChartPlatformStats } from "@/lib/social/build-chart-platform-stats";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
 import { SOCIAL_CHANNEL_STATS_UPDATED_EVENT } from "@/lib/social/stats-events";
 import { resolveSocialOAuthErrorToast } from "@/lib/social-oauth-error-toast";
 
+function formatPlatformMetricLabel(key: string): string {
+  return key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function formatPlatformMetricValue(v: unknown): string {
+  if (v === null || v === undefined) return "—";
+  if (typeof v === "boolean") return v ? "Yes" : "No";
+  if (typeof v === "object") return JSON.stringify(v);
+  return String(v);
+}
+
 export default function AnalyticsPage() {
   const [loading, setLoading] = useState(true);
   const [connections, setConnections] = useState<SocialConnection[]>([]);
   const [stats, setStats] = useState<Record<string, SocialChannelStats>>({});
   const [allHistoricalStats, setAllHistoricalStats] = useState<SocialChannelStats[]>([]);
+  const [tiktokVideosByConnection, setTiktokVideosByConnection] = useState<
+    Record<string, SocialTikTokVideo[]>
+  >({});
   const [showConnectModal, setShowConnectModal] = useState(false);
   const [currentProjectId, setCurrentProjectId] = useState<string>("");
 
@@ -106,19 +124,49 @@ export default function AnalyticsPage() {
           .from("social_channel_stats")
           .select("*")
           .in("connection_id", connectionIds)
-          .order("fetched_at", { ascending: false });
+          .order("fetched_at", { ascending: false })
+          .limit(8000);
 
         if (statsData) {
           setAllHistoricalStats(statsData);
 
           const latestStats: Record<string, SocialChannelStats> = {};
-          statsData.forEach((stat) => {
-            if (!latestStats[stat.connection_id]) {
-              latestStats[stat.connection_id] = stat;
-            }
-          });
+          for (const c of connectionsData) {
+            const list = statsData.filter((s) => s.connection_id === c.id);
+            const picked = pickLatestChannelStat(list, c.platform as SocialPlatform);
+            if (picked) latestStats[c.id] = picked;
+          }
           setStats(latestStats);
+        } else {
+          setAllHistoricalStats([]);
+          setStats({});
         }
+
+        const tiktokConnIds = connectionsData
+          .filter((c: SocialConnection) => c.platform === "tiktok")
+          .map((c: SocialConnection) => c.id);
+        if (tiktokConnIds.length > 0) {
+          const { data: ttRows } = await supabase
+            .from("social_tiktok_videos")
+            .select("*")
+            .in("connection_id", tiktokConnIds);
+          const grouped: Record<string, SocialTikTokVideo[]> = {};
+          for (const row of (ttRows ?? []) as SocialTikTokVideo[]) {
+            if (!grouped[row.connection_id]) grouped[row.connection_id] = [];
+            grouped[row.connection_id].push(row);
+          }
+          for (const id of Object.keys(grouped)) {
+            grouped[id].sort((a, b) => (b.view_count ?? 0) - (a.view_count ?? 0));
+            grouped[id] = grouped[id].slice(0, 20);
+          }
+          setTiktokVideosByConnection(grouped);
+        } else {
+          setTiktokVideosByConnection({});
+        }
+      } else {
+        setAllHistoricalStats([]);
+        setStats({});
+        setTiktokVideosByConnection({});
       }
     } catch (err) {
       console.error("Error loading connections:", err);
@@ -300,10 +348,17 @@ export default function AnalyticsPage() {
         return;
       }
 
-      const response = await apiFetch(`/api/social/${platform}/disconnect`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      });
+      const projectQs =
+        connection.project_id && String(connection.project_id).trim()
+          ? `?projectId=${encodeURIComponent(String(connection.project_id).trim())}`
+          : "";
+      const response = await apiFetch(
+        `/api/social/${platform}/disconnect${projectQs}`,
+        {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        },
+      );
 
       if (!response.ok) {
         const error = await response.json();
@@ -332,7 +387,10 @@ export default function AnalyticsPage() {
 
 
   const hasConnections = connections.length > 0;
-  const connectedPlatforms = connections.map((c) => c.platform);
+  const connectedPlatforms = useMemo(
+    () => connections.map((c) => c.platform),
+    [connections],
+  );
 
   // Active metric and time period
   const [activeMetric, setActiveMetric] = useState<ChartMetric>("followers");
@@ -341,7 +399,7 @@ export default function AnalyticsPage() {
 
   useEffect(() => {
     if (selectedPlatformsForStats.length === 0 && connectedPlatforms.length > 0) {
-      setSelectedPlatformsForStats(connectedPlatforms as SocialPlatform[]);
+      setSelectedPlatformsForStats([...connectedPlatforms] as SocialPlatform[]);
     }
   }, [connectedPlatforms, selectedPlatformsForStats.length]);
 
@@ -368,29 +426,15 @@ export default function AnalyticsPage() {
     return acc + (stat?.likes_count || 0);
   }, 0);
 
-  const chartStats = allHistoricalStats
-    .map((stat) => {
-      const connection = connections.find((c) => c.id === stat.connection_id);
-      if (!connection) return null;
-      if (!stat.period_start) return null;
-      if (!stat.period_end) return null;
-      const platform = connection.platform as SocialPlatform;
-      return {
-        connection_id: stat.connection_id,
-        platform,
-        subscribers_count: stat.subscribers_count,
-        total_views: stat.total_views,
-        total_videos: stat.total_videos,
-        likes_count: stat.likes_count,
-        total_watch_hours: stat.total_watch_hours,
-        estimated_revenue: stat.estimated_revenue,
-        ad_revenue: stat.ad_revenue,
-        period_start: stat.period_start,
-        period_end: stat.period_end,
-        fetched_at: stat.fetched_at,
-      };
-    })
-    .filter((s): s is NonNullable<typeof s> => s != null);
+  const chartStats = useMemo(
+    () =>
+      buildChartPlatformStats({
+        allHistoricalStats,
+        connections,
+        latestByConnection: stats,
+      }),
+    [allHistoricalStats, connections, stats],
+  );
 
   const handleTimePeriodChange = useCallback((period: TimePeriod) => {
     setActiveTimePeriod(period);
@@ -541,6 +585,8 @@ export default function AnalyticsPage() {
             stats={chartStats}
             allPlatforms={ALL_PLATFORMS}
             connectedPlatforms={connectedPlatforms as SocialPlatform[]}
+            socialConnections={connections}
+            latestStatsByConnection={stats}
             onPlatformSelectionChange={handlePlatformSelectionChange}
             onTimePeriodChange={handleTimePeriodChange}
             initialMetric={activeMetric}
@@ -562,64 +608,156 @@ export default function AnalyticsPage() {
                 {connections.map((connection) => {
                   const stat = stats[connection.id];
                   const platform = connection.platform as SocialPlatform;
+                  const pm = stat?.platform_metrics;
+                  const pmEntries =
+                    pm && typeof pm === "object"
+                      ? Object.entries(pm as Record<string, unknown>).filter(
+                          ([k]) => k !== "source",
+                        )
+                      : [];
+                  const ttVideos = tiktokVideosByConnection[connection.id] ?? [];
+                  const revenueTooltip =
+                    platform === "tiktok"
+                      ? "Our estimate (not provided by TikTok at account level)"
+                      : "Our estimate (not provided by X)";
                   return (
-                    <div
+                    <details
                       key={connection.id}
-                      className="px-6 py-4 flex items-center justify-between hover:bg-gray-50 transition-colors"
+                      className="group border-0 [&_summary::-webkit-details-marker]:hidden"
                     >
-                      <div className="flex items-center gap-4">
-                        <div className="p-2.5 bg-white rounded-xl shadow-sm border border-gray-100">
-                          {platformIcons[platform]}
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium">
-                            {connection.platform_username || platformNames[platform]}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {platformNames[platform]}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-8">
-                        <div className="text-right">
-                          <p className="text-sm font-semibold">
-                            {formatNumber(stat?.subscribers_count || 0)}
-                          </p>
-                          <p className="text-xs text-muted-foreground">Followers</p>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-sm font-semibold">
-                            {formatNumber(stat?.total_videos || 0)}
-                          </p>
-                          <p className="text-xs text-muted-foreground">{PLATFORM_CONFIGS[platform]?.contentLabel || 'Posts'}</p>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-sm font-semibold">
-                            {formatNumber(stat?.likes_count || 0)}
-                          </p>
-                          <p className="text-xs text-muted-foreground">Likes</p>
-                        </div>
-                        <div className="text-right">
-                          {PLATFORM_CONFIGS[platform]?.revenueIsEstimated ? (
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <p className="text-sm font-semibold cursor-help underline decoration-dotted decoration-muted-foreground/50">
-                                  {formatRevenue(stat?.estimated_revenue || 0)}
-                                </p>
-                              </TooltipTrigger>
-                              <TooltipContent>
-                                <p>Our estimate (not provided by X)</p>
-                              </TooltipContent>
-                            </Tooltip>
-                          ) : (
-                            <p className="text-sm font-semibold">
-                              {formatRevenue(stat?.estimated_revenue || 0)}
+                      <summary className="px-6 py-4 flex items-center justify-between cursor-pointer list-none hover:bg-gray-50 transition-colors">
+                        <div className="flex items-center gap-4 min-w-0">
+                          <div className="p-2.5 bg-white rounded-xl shadow-sm border border-gray-100 shrink-0">
+                            {platformIcons[platform]}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium truncate">
+                              {connection.platform_username || platformNames[platform]}
                             </p>
-                          )}
-                          <p className="text-xs text-muted-foreground">Revenue</p>
+                            <p className="text-xs text-muted-foreground">
+                              {platformNames[platform]}
+                            </p>
+                          </div>
                         </div>
+                        <div className="flex items-center gap-6 sm:gap-8 shrink-0">
+                          <div className="text-right hidden sm:block">
+                            <p className="text-sm font-semibold">
+                              {formatNumber(stat?.subscribers_count || 0)}
+                            </p>
+                            <p className="text-xs text-muted-foreground">Followers</p>
+                          </div>
+                          <div className="text-right hidden md:block">
+                            <p className="text-sm font-semibold">
+                              {formatNumber(stat?.total_videos || 0)}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {PLATFORM_CONFIGS[platform]?.contentLabel || "Posts"}
+                            </p>
+                          </div>
+                          <div className="text-right hidden lg:block">
+                            <p className="text-sm font-semibold">
+                              {formatNumber(stat?.likes_count || 0)}
+                            </p>
+                            <p className="text-xs text-muted-foreground">Likes</p>
+                          </div>
+                          <div className="text-right">
+                            {PLATFORM_CONFIGS[platform]?.revenueIsEstimated ? (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <p className="text-sm font-semibold cursor-help underline decoration-dotted decoration-muted-foreground/50">
+                                    {formatRevenue(stat?.estimated_revenue || 0)}
+                                  </p>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  <p>{revenueTooltip}</p>
+                                </TooltipContent>
+                              </Tooltip>
+                            ) : (
+                              <p className="text-sm font-semibold">
+                                {formatRevenue(stat?.estimated_revenue || 0)}
+                              </p>
+                            )}
+                            <p className="text-xs text-muted-foreground">Revenue</p>
+                          </div>
+                          <ChevronDown className="h-4 w-4 text-gray-400 shrink-0 transition-transform group-open:rotate-180" />
+                        </div>
+                      </summary>
+                      <div className="px-6 pb-4 pt-0 space-y-4 border-t border-gray-50 bg-gray-50/40">
+                        {connection.connection_error && platform === "twitter" ? (
+                          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+                            <p className="font-medium text-amber-900">X API notice</p>
+                            <p className="mt-1 text-amber-900/90">{connection.connection_error}</p>
+                            <p className="mt-2 text-amber-800/80">
+                              Free tiers often block follower/post metrics. Upgrade the app in the X
+                              developer portal or reconnect after enabling access.
+                            </p>
+                          </div>
+                        ) : null}
+                        {pmEntries.length > 0 ? (
+                          <div>
+                            <p className="text-xs font-medium text-gray-500 mb-2">
+                              Native metrics (from the platform API)
+                            </p>
+                            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-xs">
+                              {pmEntries.map(([k, v]) => (
+                                <div key={k} className="flex justify-between gap-4 border-b border-gray-100/80 pb-1.5 last:border-0">
+                                  <dt className="text-muted-foreground shrink-0">
+                                    {formatPlatformMetricLabel(k)}
+                                  </dt>
+                                  <dd className="text-gray-900 text-right max-w-[70%] wrap-break-word">
+                                    {formatPlatformMetricValue(v)}
+                                  </dd>
+                                </div>
+                              ))}
+                            </dl>
+                          </div>
+                        ) : null}
+                        {platform === "tiktok" && ttVideos.length > 0 ? (
+                          <div>
+                            <p className="text-xs font-medium text-gray-500 mb-2">
+                              Recent videos (by views)
+                            </p>
+                            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                              {ttVideos.map((v) => (
+                                <div
+                                  key={v.video_id}
+                                  className="flex items-start gap-3 rounded-lg border border-gray-100 bg-white p-2 text-xs"
+                                >
+                                  {v.cover_url ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img
+                                      src={v.cover_url}
+                                      alt=""
+                                      className="h-12 w-9 rounded object-cover shrink-0"
+                                    />
+                                  ) : null}
+                                  <div className="min-w-0 flex-1">
+                                    <p className="font-medium text-gray-900 line-clamp-2">
+                                      {v.title || "Video"}
+                                    </p>
+                                    <p className="text-muted-foreground mt-0.5">
+                                      {formatNumber(v.view_count)} views · {formatNumber(v.like_count)}{" "}
+                                      likes
+                                    </p>
+                                    {v.share_url ? (
+                                      <a
+                                        href={v.share_url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-[11px] text-blue-600 hover:underline mt-1 inline-flex items-center gap-0.5"
+                                      >
+                                        Open on TikTok
+                                        <ArrowUpRight className="h-3 w-3" />
+                                      </a>
+                                    ) : null}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ) : null}
                       </div>
-                    </div>
+                    </details>
                   );
                 })}
               </div>
