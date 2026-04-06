@@ -41,6 +41,10 @@ export function buildChartPlatformStats(params: {
     const periodEnd = coercePeriodEndForDailyRow(stat.period_start, stat.period_end);
     const platform = connection.platform as SocialPlatform;
 
+    // Some daily rows incorrectly store cumulative channel lifetime views in total_views.
+    // Skipping the row also removed subscriber deltas used for the Followers chart.
+    let totalViews = stat.total_views;
+    let totalWatchHours = stat.total_watch_hours;
     if (platform === "youtube") {
       const cumulativeViews = ytSnapshotViews.get(stat.connection_id);
       if (
@@ -48,7 +52,8 @@ export function buildChartPlatformStats(params: {
         cumulativeViews > 0 &&
         stat.total_views >= cumulativeViews * 0.5
       ) {
-        continue;
+        totalViews = 0;
+        totalWatchHours = 0;
       }
     }
 
@@ -56,10 +61,10 @@ export function buildChartPlatformStats(params: {
       connection_id: stat.connection_id,
       platform,
       subscribers_count: stat.subscribers_count,
-      total_views: stat.total_views,
+      total_views: totalViews,
       total_videos: stat.total_videos,
       likes_count: stat.likes_count,
-      total_watch_hours: stat.total_watch_hours,
+      total_watch_hours: totalWatchHours,
       estimated_revenue: stat.estimated_revenue,
       ad_revenue: stat.ad_revenue,
       period_start: stat.period_start,

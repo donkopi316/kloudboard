@@ -6,6 +6,9 @@ export interface SocialConnection {
   user_id: string;
   project_id?: string;
   platform: SocialPlatform;
+  /** Set when YouTube is linked via Nango Connect; OAuth tokens are stored in Nango. */
+  nango_connection_id?: string | null;
+  nango_provider_config_key?: string | null;
   access_token: string | null;
   refresh_token: string | null;
   token_expires_at: string | null;

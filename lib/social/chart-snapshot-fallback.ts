@@ -2,6 +2,16 @@ import { format } from "date-fns";
 import type { SocialChannelStats, SocialPlatform } from "@/lib/types/social.types";
 import type { PlatformStat } from "@/components/dashboard/platform-analytics-chart";
 
+function extractDateKey(value?: string | null): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  const match = /^(\d{4}-\d{2}-\d{2})/.exec(trimmed);
+  if (match) return match[1];
+  const ms = Date.parse(trimmed);
+  if (!Number.isFinite(ms)) return null;
+  return format(new Date(ms), "yyyy-MM-dd");
+}
+
 /**
  * When daily time-series rows are missing for a connection (only snapshot in DB), the chart
  * would show "No data" while Channel Breakdown still shows linked accounts. Add one synthetic
@@ -19,7 +29,11 @@ export function augmentRelevantStatsWithSnapshotFallback(
 
   const startKey = format(periodStart, "yyyy-MM-dd");
   const endKey = format(periodEnd, "yyyy-MM-dd");
-  const withDailyInRange = new Set(relevantStats.map((s) => s.connection_id));
+  // Only treat connections as "having daily rows" when period_start is groupable; otherwise
+  // we still allow snapshot fallback (avoids blocking synthetic rows on junk daily rows).
+  const withDailyInRange = new Set(
+    relevantStats.filter((s) => extractDateKey(s.period_start) != null).map((s) => s.connection_id),
+  );
 
   const todayKey = format(new Date(), "yyyy-MM-dd");
   let dayKey = todayKey;

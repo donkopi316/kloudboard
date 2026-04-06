@@ -518,8 +518,18 @@ export function PlatformAnalyticsChart({
       let hasValue = false;
       platforms.forEach((platform) => {
         const stat = statsByPlatformBucket[platform]?.[bucketKey];
-        dataPoint[platform] = stat ? getMetricValue(stat) : null;
-        if (stat) hasValue = true;
+        const hasConn = (socialConnections ?? []).some((c) => c.platform === platform);
+        if (stat) {
+          dataPoint[platform] = getMetricValue(stat);
+          hasValue = true;
+        } else if (hasConn) {
+          // Connected account but no row for this bucket — show 0 so the series renders (Recharts
+          // does not draw a line when every point is null). Matches Twitter-at-zero behavior.
+          dataPoint[platform] = 0;
+          hasValue = true;
+        } else {
+          dataPoint[platform] = null;
+        }
       });
       if (hasValue) filledBuckets++;
 

@@ -9,6 +9,10 @@ import type {
   SocialPlatform,
 } from "@/lib/types/social.types";
 import { pickLatestChannelStat } from "@/lib/social/pick-latest-channel-stat";
+import {
+  SOCIAL_CHANNEL_STATS_QUERY_TIMEOUT_MS,
+  withTimeout,
+} from "@/lib/utils/promise-timeout";
 
 export const SOCIAL_CONNECTIONS_QUERY_KEY = "socialConnections";
 
@@ -48,19 +52,32 @@ async function fetchSocialConnections(projectId?: string): Promise<SocialConnect
 
   const STATS_CAP = 8000;
 
-  const { data: statsRows, error: statsErr } = await supabase
-    .from("social_channel_stats")
-    .select("*")
-    .in("connection_id", connectionIds)
-    .gte("fetched_at", since)
-    .order("fetched_at", { ascending: false })
-    .limit(STATS_CAP);
-
-  if (statsErr) {
-    console.warn("[socialConnections] stats load:", statsErr.message);
+  let statsRows: SocialChannelStats[] = [];
+  try {
+    const res = await withTimeout(
+      supabase
+        .from("social_channel_stats")
+        .select("*")
+        .in("connection_id", connectionIds)
+        .gte("fetched_at", since)
+        .order("fetched_at", { ascending: false })
+        .limit(STATS_CAP),
+      SOCIAL_CHANNEL_STATS_QUERY_TIMEOUT_MS,
+      "social_channel_stats",
+    );
+    if (res.error) {
+      console.warn("[socialConnections] stats load:", res.error.message);
+    }
+    statsRows = (res.data ?? []) as SocialChannelStats[];
+  } catch (e) {
+    console.warn(
+      "[socialConnections] stats load failed or timed out:",
+      e instanceof Error ? e.message : e,
+    );
+    statsRows = [];
   }
 
-  const allHistoricalStats = (statsRows ?? []) as SocialChannelStats[];
+  const allHistoricalStats = statsRows as SocialChannelStats[];
   const byConn = new Map<string, SocialChannelStats[]>();
   for (const s of allHistoricalStats) {
     if (!byConn.has(s.connection_id)) byConn.set(s.connection_id, []);

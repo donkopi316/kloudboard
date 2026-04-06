@@ -55,6 +55,12 @@ import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
 import { SOCIAL_CHANNEL_STATS_UPDATED_EVENT } from "@/lib/social/stats-events";
 import { resolveSocialOAuthErrorToast } from "@/lib/social-oauth-error-toast";
+import { openYoutubeNangoConnect } from "@/lib/youtube-nango-connect";
+import {
+  SOCIAL_CHANNEL_STATS_QUERY_TIMEOUT_MS,
+  SOCIAL_TIKTOK_VIDEOS_QUERY_TIMEOUT_MS,
+  withTimeout,
+} from "@/lib/utils/promise-timeout";
 
 function formatPlatformMetricLabel(key: string): string {
   return key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
@@ -77,6 +83,8 @@ export default function AnalyticsPage() {
   >({});
   const [showConnectModal, setShowConnectModal] = useState(false);
   const [currentProjectId, setCurrentProjectId] = useState<string>("");
+  /** Server `GET /api/social/youtube/nango/status` — null until first fetch (falls back to env). */
+  const [youtubeNangoEnabled, setYoutubeNangoEnabled] = useState<boolean | null>(null);
 
   const router = useRouter();
   const supabase = createClient();
@@ -120,38 +128,61 @@ export default function AnalyticsPage() {
 
       if (connectionsData && connectionsData.length > 0) {
         const connectionIds = connectionsData.map((c: SocialConnection) => c.id);
-        const { data: statsData } = await supabase
-          .from("social_channel_stats")
-          .select("*")
-          .in("connection_id", connectionIds)
-          .order("fetched_at", { ascending: false })
-          .limit(8000);
-
-        if (statsData) {
-          setAllHistoricalStats(statsData);
-
-          const latestStats: Record<string, SocialChannelStats> = {};
-          for (const c of connectionsData) {
-            const list = statsData.filter((s) => s.connection_id === c.id);
-            const picked = pickLatestChannelStat(list, c.platform as SocialPlatform);
-            if (picked) latestStats[c.id] = picked;
-          }
-          setStats(latestStats);
-        } else {
-          setAllHistoricalStats([]);
-          setStats({});
+        let statsData: SocialChannelStats[] = [];
+        try {
+          const res = await withTimeout(
+            supabase
+              .from("social_channel_stats")
+              .select("*")
+              .in("connection_id", connectionIds)
+              .order("fetched_at", { ascending: false })
+              .limit(8000),
+            SOCIAL_CHANNEL_STATS_QUERY_TIMEOUT_MS,
+            "social_channel_stats",
+          );
+          statsData = (res.data ?? []) as SocialChannelStats[];
+        } catch (e) {
+          console.warn(
+            "[analytics] social_channel_stats:",
+            e instanceof Error ? e.message : e,
+          );
+          statsData = [];
         }
+
+        setAllHistoricalStats(statsData);
+
+        const latestStats: Record<string, SocialChannelStats> = {};
+        for (const c of connectionsData) {
+          const list = statsData.filter((s) => s.connection_id === c.id);
+          const picked = pickLatestChannelStat(list, c.platform as SocialPlatform);
+          if (picked) latestStats[c.id] = picked;
+        }
+        setStats(latestStats);
 
         const tiktokConnIds = connectionsData
           .filter((c: SocialConnection) => c.platform === "tiktok")
           .map((c: SocialConnection) => c.id);
         if (tiktokConnIds.length > 0) {
-          const { data: ttRows } = await supabase
-            .from("social_tiktok_videos")
-            .select("*")
-            .in("connection_id", tiktokConnIds);
+          let ttRows: SocialTikTokVideo[] = [];
+          try {
+            const res = await withTimeout(
+              supabase
+                .from("social_tiktok_videos")
+                .select("*")
+                .in("connection_id", tiktokConnIds),
+              SOCIAL_TIKTOK_VIDEOS_QUERY_TIMEOUT_MS,
+              "social_tiktok_videos",
+            );
+            ttRows = (res.data ?? []) as SocialTikTokVideo[];
+          } catch (e) {
+            console.warn(
+              "[analytics] social_tiktok_videos:",
+              e instanceof Error ? e.message : e,
+            );
+            ttRows = [];
+          }
           const grouped: Record<string, SocialTikTokVideo[]> = {};
-          for (const row of (ttRows ?? []) as SocialTikTokVideo[]) {
+          for (const row of ttRows) {
             if (!grouped[row.connection_id]) grouped[row.connection_id] = [];
             grouped[row.connection_id].push(row);
           }
@@ -194,6 +225,27 @@ export default function AnalyticsPage() {
   }, [loadConnections]);
 
   useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return;
+      const res = await apiFetch("/api/social/youtube/nango/status", {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      const j = (await res.json().catch(() => ({}))) as { enabled?: boolean };
+      if (cancelled) return;
+      if (res.ok && typeof j.enabled === "boolean") {
+        setYoutubeNangoEnabled(j.enabled);
+      } else {
+        setYoutubeNangoEnabled(process.env.NEXT_PUBLIC_YOUTUBE_USE_NANGO === "true");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [supabase]);
+
+  useEffect(() => {
     const onSocialStatsUpdated = () => {
       void loadConnections(currentProjectId.trim() || undefined);
     };
@@ -212,7 +264,86 @@ export default function AnalyticsPage() {
         return;
       }
 
-      const response = await apiFetch(`/api/social/${platform}/auth`, {
+      const useYoutubeNango =
+        youtubeNangoEnabled !== null
+          ? youtubeNangoEnabled
+          : process.env.NEXT_PUBLIC_YOUTUBE_USE_NANGO === "true";
+      if (platform === "youtube" && useYoutubeNango) {
+        const sessionRes = await apiFetch("/api/social/youtube/nango/connect-session", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            projectId: currentProjectId.trim() || undefined,
+          }),
+        });
+        const sessionJson = await sessionRes.json().catch(() => ({}));
+        if (!sessionRes.ok || !(sessionJson as { sessionToken?: string })?.sessionToken) {
+          const msg =
+            typeof (sessionJson as { message?: string }).message === "string"
+              ? (sessionJson as { message: string }).message
+              : "Could not start Nango session. Ensure the server has YOUTUBE_USE_NANGO=true and Nango credentials.";
+          toast({
+            title: "Could not start YouTube connection",
+            description: msg,
+            variant: "destructive",
+          });
+          return;
+        }
+        openYoutubeNangoConnect((sessionJson as { sessionToken: string }).sessionToken, {
+          onConnect: async ({ connectionId, providerConfigKey }) => {
+            const completeRes = await apiFetch("/api/social/youtube/nango/complete", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${session.access_token}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                connectionId,
+                providerConfigKey,
+                projectId: currentProjectId.trim() || undefined,
+              }),
+            });
+            const completeJson = await completeRes.json().catch(() => ({}));
+            if (!completeRes.ok) {
+              const cmsg =
+                typeof (completeJson as { message?: string }).message === "string"
+                  ? (completeJson as { message: string }).message
+                  : "Could not save the connection.";
+              toast({
+                title: "YouTube connection failed",
+                description: cmsg,
+                variant: "destructive",
+              });
+              return;
+            }
+            toast({
+              title: options?.reconnect ? "Account reconnected!" : "Account connected!",
+              description: options?.reconnect
+                ? "Your YouTube account has been reconnected successfully."
+                : "Your YouTube account has been connected.",
+            });
+            void loadConnections(currentProjectId || undefined).catch(() => {
+              /* must not block; loadConnections can time out stats internally */
+            });
+          },
+          onError: (message) => {
+            toast({
+              title: "YouTube connection failed",
+              description: message,
+              variant: "destructive",
+            });
+          },
+        });
+        return;
+      }
+
+      const authQs = currentProjectId.trim()
+        ? `?projectId=${encodeURIComponent(currentProjectId.trim())}`
+        : "";
+      const response = await apiFetch(`/api/social/${platform}/auth${authQs}`, {
         method: "GET",
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
