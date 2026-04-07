@@ -1,5 +1,11 @@
 import Nango from "@nangohq/frontend";
 
+/** Must match backend `NANGO_HOST` — Connect UI defaults to US cloud and breaks if the session was minted elsewhere. */
+function getNangoApiUrl(): string {
+  const raw = process.env.NEXT_PUBLIC_NANGO_HOST?.trim();
+  return (raw || "https://api.nango.dev").replace(/\/$/, "");
+}
+
 /**
  * Nango Connect UI uses iframe `id="connect-ui"` (@nangohq/frontend). In rare cases `ui.close()`
  * does not remove the overlay (race, SDK quirk). Force-remove any leftover node so the skeleton
@@ -29,22 +35,24 @@ function scheduleExtraDismiss(ui: { close: () => void }): void {
 }
 
 /**
- * Open Nango Connect UI for YouTube (session from POST /api/social/youtube/nango/connect-session).
+ * Open Nango Connect UI (session from POST /api/social/.../nango/connect-session).
  *
  * Important: dismiss the modal **before** awaiting `onConnect`. If we awaited first, a slow or
- * hanging `/youtube/nango/complete` would keep dismissal from running and the user could get
+ * hanging `.../nango/complete` would keep dismissal from running and the user could get
  * stuck on Nango’s loading/skeleton screen after success.
  */
-export function openYoutubeNangoConnect(
+export function openNangoConnect(
   sessionToken: string,
   handlers: {
     onConnect: (payload: { connectionId: string; providerConfigKey: string }) => void | Promise<void>;
     onError?: (message: string) => void;
   },
 ): void {
-  const nango = new Nango({});
+  const apiURL = getNangoApiUrl();
+  const nango = new Nango({ host: apiURL, connectSessionToken: sessionToken });
   const ui = nango.openConnectUI({
     sessionToken,
+    apiURL,
     onEvent: async (event) => {
       if (event.type === "connect") {
         const payload = {
@@ -73,4 +81,12 @@ export function openYoutubeNangoConnect(
     },
   });
   ui.open();
+}
+
+/** Same as `openNangoConnect` — alias for YouTube call sites. */
+export function openYoutubeNangoConnect(
+  sessionToken: string,
+  handlers: Parameters<typeof openNangoConnect>[1],
+): void {
+  openNangoConnect(sessionToken, handlers);
 }

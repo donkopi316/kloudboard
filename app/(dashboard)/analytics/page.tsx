@@ -48,14 +48,18 @@ import {
   formatRevenue,
   type SocialTikTokVideo,
 } from "@/lib/types/social.types";
-import { pickLatestChannelStat } from "@/lib/social/pick-latest-channel-stat";
+import {
+  pickLatestChannelStat,
+  enrichYoutubeStatForDetails,
+  buildYoutubeConnectionDetailRows,
+} from "@/lib/social/pick-latest-channel-stat";
 import { buildChartPlatformStats } from "@/lib/social/build-chart-platform-stats";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
-import { apiFetch } from "@/lib/api-client";
+import { apiFetch, nestHttpErrorMessage } from "@/lib/api-client";
 import { SOCIAL_CHANNEL_STATS_UPDATED_EVENT } from "@/lib/social/stats-events";
 import { resolveSocialOAuthErrorToast } from "@/lib/social-oauth-error-toast";
-import { openYoutubeNangoConnect } from "@/lib/youtube-nango-connect";
+import { openNangoConnect, openYoutubeNangoConnect } from "@/lib/youtube-nango-connect";
 import {
   SOCIAL_CHANNEL_STATS_QUERY_TIMEOUT_MS,
   SOCIAL_TIKTOK_VIDEOS_QUERY_TIMEOUT_MS,
@@ -70,6 +74,16 @@ function formatPlatformMetricValue(v: unknown): string {
   if (v === null || v === undefined) return "—";
   if (typeof v === "boolean") return v ? "Yes" : "No";
   if (typeof v === "object") return JSON.stringify(v);
+  if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) {
+    try {
+      const d = new Date(v);
+      if (!Number.isNaN(d.getTime())) {
+        return d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+      }
+    } catch {
+      /* ignore */
+    }
+  }
   return String(v);
 }
 
@@ -83,8 +97,10 @@ export default function AnalyticsPage() {
   >({});
   const [showConnectModal, setShowConnectModal] = useState(false);
   const [currentProjectId, setCurrentProjectId] = useState<string>("");
-  /** Server `GET /api/social/youtube/nango/status` — null until first fetch (falls back to env). */
+  /** Server Nango status — null until first fetch (falls back to env). */
   const [youtubeNangoEnabled, setYoutubeNangoEnabled] = useState<boolean | null>(null);
+  const [twitterNangoEnabled, setTwitterNangoEnabled] = useState<boolean | null>(null);
+  const [tiktokNangoEnabled, setTiktokNangoEnabled] = useState<boolean | null>(null);
 
   const router = useRouter();
   const supabase = createClient();
@@ -229,15 +245,35 @@ export default function AnalyticsPage() {
     void (async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return;
-      const res = await apiFetch("/api/social/youtube/nango/status", {
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      });
-      const j = (await res.json().catch(() => ({}))) as { enabled?: boolean };
+      const [ytRes, twRes, ttRes] = await Promise.all([
+        apiFetch("/api/social/youtube/nango/status", {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        }),
+        apiFetch("/api/social/twitter/nango/status", {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        }),
+        apiFetch("/api/social/tiktok/nango/status", {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        }),
+      ]);
+      const ytJson = (await ytRes.json().catch(() => ({}))) as { enabled?: boolean };
+      const twJson = (await twRes.json().catch(() => ({}))) as { enabled?: boolean };
+      const ttJson = (await ttRes.json().catch(() => ({}))) as { enabled?: boolean };
       if (cancelled) return;
-      if (res.ok && typeof j.enabled === "boolean") {
-        setYoutubeNangoEnabled(j.enabled);
+      if (ytRes.ok && typeof ytJson.enabled === "boolean") {
+        setYoutubeNangoEnabled(ytJson.enabled);
       } else {
         setYoutubeNangoEnabled(process.env.NEXT_PUBLIC_YOUTUBE_USE_NANGO === "true");
+      }
+      if (twRes.ok && typeof twJson.enabled === "boolean") {
+        setTwitterNangoEnabled(twJson.enabled);
+      } else {
+        setTwitterNangoEnabled(process.env.NEXT_PUBLIC_TWITTER_USE_NANGO === "true");
+      }
+      if (ttRes.ok && typeof ttJson.enabled === "boolean") {
+        setTiktokNangoEnabled(ttJson.enabled);
+      } else {
+        setTiktokNangoEnabled(process.env.NEXT_PUBLIC_TIKTOK_USE_NANGO === "true");
       }
     })();
     return () => {
@@ -272,7 +308,6 @@ export default function AnalyticsPage() {
         const sessionRes = await apiFetch("/api/social/youtube/nango/connect-session", {
           method: "POST",
           headers: {
-            Authorization: `Bearer ${session.access_token}`,
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
@@ -282,9 +317,8 @@ export default function AnalyticsPage() {
         const sessionJson = await sessionRes.json().catch(() => ({}));
         if (!sessionRes.ok || !(sessionJson as { sessionToken?: string })?.sessionToken) {
           const msg =
-            typeof (sessionJson as { message?: string }).message === "string"
-              ? (sessionJson as { message: string }).message
-              : "Could not start Nango session. Ensure the server has YOUTUBE_USE_NANGO=true and Nango credentials.";
+            nestHttpErrorMessage(sessionJson) ??
+            "Could not start Nango session. Ensure the server has YOUTUBE_USE_NANGO=true and Nango credentials.";
           toast({
             title: "Could not start YouTube connection",
             description: msg,
@@ -297,7 +331,6 @@ export default function AnalyticsPage() {
             const completeRes = await apiFetch("/api/social/youtube/nango/complete", {
               method: "POST",
               headers: {
-                Authorization: `Bearer ${session.access_token}`,
                 "Content-Type": "application/json",
               },
               body: JSON.stringify({
@@ -309,9 +342,7 @@ export default function AnalyticsPage() {
             const completeJson = await completeRes.json().catch(() => ({}));
             if (!completeRes.ok) {
               const cmsg =
-                typeof (completeJson as { message?: string }).message === "string"
-                  ? (completeJson as { message: string }).message
-                  : "Could not save the connection.";
+                nestHttpErrorMessage(completeJson) ?? "Could not save the connection.";
               toast({
                 title: "YouTube connection failed",
                 description: cmsg,
@@ -332,6 +363,148 @@ export default function AnalyticsPage() {
           onError: (message) => {
             toast({
               title: "YouTube connection failed",
+              description: message,
+              variant: "destructive",
+            });
+          },
+        });
+        return;
+      }
+
+      const useTwitterNango =
+        twitterNangoEnabled !== null
+          ? twitterNangoEnabled
+          : process.env.NEXT_PUBLIC_TWITTER_USE_NANGO === "true";
+      if (platform === "twitter" && useTwitterNango) {
+        const sessionRes = await apiFetch("/api/social/twitter/nango/connect-session", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            projectId: currentProjectId.trim() || undefined,
+          }),
+        });
+        const sessionJson = await sessionRes.json().catch(() => ({}));
+        if (!sessionRes.ok || !(sessionJson as { sessionToken?: string })?.sessionToken) {
+          const msg =
+            nestHttpErrorMessage(sessionJson) ??
+            "Could not start Nango session. Ensure the server has TWITTER_USE_NANGO=true and Nango credentials.";
+          toast({
+            title: "Could not start X connection",
+            description: msg,
+            variant: "destructive",
+          });
+          return;
+        }
+        openNangoConnect((sessionJson as { sessionToken: string }).sessionToken, {
+          onConnect: async ({ connectionId, providerConfigKey }) => {
+            const completeRes = await apiFetch("/api/social/twitter/nango/complete", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                connectionId,
+                providerConfigKey,
+                projectId: currentProjectId.trim() || undefined,
+              }),
+            });
+            const completeJson = await completeRes.json().catch(() => ({}));
+            if (!completeRes.ok) {
+              const cmsg =
+                nestHttpErrorMessage(completeJson) ?? "Could not save the connection.";
+              toast({
+                title: "X connection failed",
+                description: cmsg,
+                variant: "destructive",
+              });
+              return;
+            }
+            toast({
+              title: options?.reconnect ? "Account reconnected!" : "Account connected!",
+              description: options?.reconnect
+                ? "Your X account has been reconnected successfully."
+                : "Your X account has been connected.",
+            });
+            void loadConnections(currentProjectId || undefined).catch(() => {
+              /* must not block; loadConnections can time out stats internally */
+            });
+          },
+          onError: (message) => {
+            toast({
+              title: "X connection failed",
+              description: message,
+              variant: "destructive",
+            });
+          },
+        });
+        return;
+      }
+
+      const useTiktokNango =
+        tiktokNangoEnabled !== null
+          ? tiktokNangoEnabled
+          : process.env.NEXT_PUBLIC_TIKTOK_USE_NANGO === "true";
+      if (platform === "tiktok" && useTiktokNango) {
+        const sessionRes = await apiFetch("/api/social/tiktok/nango/connect-session", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            projectId: currentProjectId.trim() || undefined,
+          }),
+        });
+        const sessionJson = await sessionRes.json().catch(() => ({}));
+        if (!sessionRes.ok || !(sessionJson as { sessionToken?: string })?.sessionToken) {
+          const msg =
+            nestHttpErrorMessage(sessionJson) ??
+            "Could not start Nango session. Ensure the server has TIKTOK_USE_NANGO=true and Nango credentials.";
+          toast({
+            title: "Could not start TikTok connection",
+            description: msg,
+            variant: "destructive",
+          });
+          return;
+        }
+        openNangoConnect((sessionJson as { sessionToken: string }).sessionToken, {
+          onConnect: async ({ connectionId, providerConfigKey }) => {
+            const completeRes = await apiFetch("/api/social/tiktok/nango/complete", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                connectionId,
+                providerConfigKey,
+                projectId: currentProjectId.trim() || undefined,
+              }),
+            });
+            const completeJson = await completeRes.json().catch(() => ({}));
+            if (!completeRes.ok) {
+              const cmsg =
+                nestHttpErrorMessage(completeJson) ?? "Could not save the connection.";
+              toast({
+                title: "TikTok connection failed",
+                description: cmsg,
+                variant: "destructive",
+              });
+              return;
+            }
+            toast({
+              title: options?.reconnect ? "Account reconnected!" : "Account connected!",
+              description: options?.reconnect
+                ? "Your TikTok account has been reconnected successfully."
+                : "Your TikTok account has been connected.",
+            });
+            void loadConnections(currentProjectId || undefined).catch(() => {
+              /* must not block; loadConnections can time out stats internally */
+            });
+          },
+          onError: (message) => {
+            toast({
+              title: "TikTok connection failed",
               description: message,
               variant: "destructive",
             });
@@ -737,14 +910,25 @@ export default function AnalyticsPage() {
               </div>
               <div className="divide-y divide-gray-100">
                 {connections.map((connection) => {
-                  const stat = stats[connection.id];
                   const platform = connection.platform as SocialPlatform;
+                  const baseStat = stats[connection.id];
+                  const stat =
+                    platform === "youtube"
+                      ? enrichYoutubeStatForDetails(
+                          baseStat,
+                          allHistoricalStats.filter((s) => s.connection_id === connection.id),
+                        )
+                      : baseStat;
                   const pm = stat?.platform_metrics;
                   const pmEntries =
                     pm && typeof pm === "object"
                       ? Object.entries(pm as Record<string, unknown>).filter(
                           ([k]) => k !== "source",
                         )
+                      : [];
+                  const youtubeConnectionRows =
+                    platform === "youtube" && pmEntries.length === 0
+                      ? buildYoutubeConnectionDetailRows(connection, baseStat)
                       : [];
                   const ttVideos = tiktokVideosByConnection[connection.id] ?? [];
                   const revenueTooltip =
@@ -842,6 +1026,50 @@ export default function AnalyticsPage() {
                               ))}
                             </dl>
                           </div>
+                        ) : null}
+                        {pmEntries.length === 0 && youtubeConnectionRows.length > 0 ? (
+                          <div>
+                            <p className="text-xs font-medium text-gray-500 mb-2">
+                              Your linked YouTube account
+                            </p>
+                            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-xs">
+                              {youtubeConnectionRows.map((row, idx) => (
+                                <div
+                                  key={`yt-detail-${idx}-${row.label}`}
+                                  className="flex justify-between gap-4 border-b border-gray-100/80 pb-1.5 last:border-0"
+                                >
+                                  <dt className="text-muted-foreground shrink-0">{row.label}</dt>
+                                  <dd className="text-gray-900 text-right max-w-[70%] wrap-break-word break-all">
+                                    {row.href ? (
+                                      <a
+                                        href={row.href}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-blue-600 hover:underline font-medium"
+                                      >
+                                        {row.value}
+                                      </a>
+                                    ) : (
+                                      row.value
+                                    )}
+                                  </dd>
+                                </div>
+                              ))}
+                            </dl>
+                            <p className="text-[11px] text-muted-foreground mt-3 leading-relaxed">
+                              Follower and video counts update after a successful sync with YouTube.
+                              If numbers stay at zero, refresh stats from the dashboard or check API
+                              access in Google Cloud.
+                            </p>
+                          </div>
+                        ) : null}
+                        {pmEntries.length === 0 &&
+                        youtubeConnectionRows.length === 0 &&
+                        platform === "youtube" ? (
+                          <p className="text-xs text-muted-foreground">
+                            No channel details on file yet. Connect YouTube and run a stats refresh to
+                            load metrics.
+                          </p>
                         ) : null}
                         {platform === "tiktok" && ttVideos.length > 0 ? (
                           <div>

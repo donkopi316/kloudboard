@@ -173,3 +173,16 @@ export async function apiFetch(
 
   return response;
 }
+
+/** Nest `HttpException` JSON often uses `message: string | string[]`. */
+export function nestHttpErrorMessage(json: unknown): string | undefined {
+  const m = (json as { message?: string | string[] })?.message;
+  if (typeof m === "string" && m.trim()) return m.trim();
+  if (Array.isArray(m) && m.length) {
+    const parts = m.filter(
+      (x): x is string => typeof x === "string" && x.trim().length > 0,
+    );
+    if (parts.length) return parts.join(" ");
+  }
+  return undefined;
+}
