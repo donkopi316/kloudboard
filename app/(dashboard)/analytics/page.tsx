@@ -101,6 +101,7 @@ export default function AnalyticsPage() {
   const [youtubeNangoEnabled, setYoutubeNangoEnabled] = useState<boolean | null>(null);
   const [twitterNangoEnabled, setTwitterNangoEnabled] = useState<boolean | null>(null);
   const [tiktokNangoEnabled, setTiktokNangoEnabled] = useState<boolean | null>(null);
+  const [instagramNangoEnabled, setInstagramNangoEnabled] = useState<boolean | null>(null);
 
   const router = useRouter();
   const supabase = createClient();
@@ -245,7 +246,7 @@ export default function AnalyticsPage() {
     void (async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return;
-      const [ytRes, twRes, ttRes] = await Promise.all([
+      const [ytRes, twRes, ttRes, igRes] = await Promise.all([
         apiFetch("/api/social/youtube/nango/status", {
           headers: { Authorization: `Bearer ${session.access_token}` },
         }),
@@ -255,10 +256,14 @@ export default function AnalyticsPage() {
         apiFetch("/api/social/tiktok/nango/status", {
           headers: { Authorization: `Bearer ${session.access_token}` },
         }),
+        apiFetch("/api/social/instagram/nango/status", {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        }),
       ]);
       const ytJson = (await ytRes.json().catch(() => ({}))) as { enabled?: boolean };
       const twJson = (await twRes.json().catch(() => ({}))) as { enabled?: boolean };
       const ttJson = (await ttRes.json().catch(() => ({}))) as { enabled?: boolean };
+      const igJson = (await igRes.json().catch(() => ({}))) as { enabled?: boolean };
       if (cancelled) return;
       if (ytRes.ok && typeof ytJson.enabled === "boolean") {
         setYoutubeNangoEnabled(ytJson.enabled);
@@ -274,6 +279,11 @@ export default function AnalyticsPage() {
         setTiktokNangoEnabled(ttJson.enabled);
       } else {
         setTiktokNangoEnabled(process.env.NEXT_PUBLIC_TIKTOK_USE_NANGO === "true");
+      }
+      if (igRes.ok && typeof igJson.enabled === "boolean") {
+        setInstagramNangoEnabled(igJson.enabled);
+      } else {
+        setInstagramNangoEnabled(process.env.NEXT_PUBLIC_INSTAGRAM_USE_NANGO === "true");
       }
     })();
     return () => {
@@ -505,6 +515,77 @@ export default function AnalyticsPage() {
           onError: (message) => {
             toast({
               title: "TikTok connection failed",
+              description: message,
+              variant: "destructive",
+            });
+          },
+        });
+        return;
+      }
+
+      const useInstagramNango =
+        instagramNangoEnabled !== null
+          ? instagramNangoEnabled
+          : process.env.NEXT_PUBLIC_INSTAGRAM_USE_NANGO === "true";
+      if (platform === "instagram" && useInstagramNango) {
+        const sessionRes = await apiFetch("/api/social/instagram/nango/connect-session", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            projectId: currentProjectId.trim() || undefined,
+          }),
+        });
+        const sessionJson = await sessionRes.json().catch(() => ({}));
+        if (!sessionRes.ok || !(sessionJson as { sessionToken?: string })?.sessionToken) {
+          const msg =
+            nestHttpErrorMessage(sessionJson) ??
+            "Could not start Nango session. Ensure the server has INSTAGRAM_USE_NANGO=true and Nango credentials.";
+          toast({
+            title: "Could not start Instagram connection",
+            description: msg,
+            variant: "destructive",
+          });
+          return;
+        }
+        openNangoConnect((sessionJson as { sessionToken: string }).sessionToken, {
+          onConnect: async ({ connectionId, providerConfigKey }) => {
+            const completeRes = await apiFetch("/api/social/instagram/nango/complete", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                connectionId,
+                providerConfigKey,
+                projectId: currentProjectId.trim() || undefined,
+              }),
+            });
+            const completeJson = await completeRes.json().catch(() => ({}));
+            if (!completeRes.ok) {
+              const cmsg =
+                nestHttpErrorMessage(completeJson) ?? "Could not save the connection.";
+              toast({
+                title: "Instagram connection failed",
+                description: cmsg,
+                variant: "destructive",
+              });
+              return;
+            }
+            toast({
+              title: options?.reconnect ? "Account reconnected!" : "Account connected!",
+              description: options?.reconnect
+                ? "Your Instagram account has been reconnected successfully."
+                : "Your Instagram account has been connected.",
+            });
+            void loadConnections(currentProjectId || undefined).catch(() => {
+              /* must not block; loadConnections can time out stats internally */
+            });
+          },
+          onError: (message) => {
+            toast({
+              title: "Instagram connection failed",
               description: message,
               variant: "destructive",
             });
