@@ -316,7 +316,7 @@ export function FreelancerEconomyDashboard({
   const handleWithdraw = async (data: WithdrawFormData) => {
     const amount = Number(data.amount);
     try {
-      const res = await apiFetch("/api/wallet/withdraw", {
+      const res = await apiFetch("/api/wallet/freelancer-withdraw-dots", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

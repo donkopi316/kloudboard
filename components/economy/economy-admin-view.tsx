@@ -75,6 +75,13 @@ import {
 import { SOCIAL_CHANNEL_STATS_UPDATED_EVENT } from "@/lib/social/stats-events";
 import { PayMethodModal } from "@/components/economy/pay-method-modal";
 import { LinkAppAchModal } from "@/components/economy/link-app-ach-modal";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { computeWalletSummary } from "@/lib/mock-data/wallet";
 import type { WalletTransaction } from "@/lib/types/wallet.types";
 import { SiYoutube, SiInstagram, SiTiktok, SiFacebook, SiX } from "react-icons/si";
@@ -197,6 +204,8 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
   const [payMethodTarget, setPayMethodTarget] = useState<{ id: string; name: string; amount: number } | null>(null);
   const [walletBalance, setWalletBalance] = useState(0);
   const [linkAppAchOpen, setLinkAppAchOpen] = useState(false);
+  const [payoutProjectMode, setPayoutProjectMode] = useState<"immediate" | "accrual">("immediate");
+  const [payoutModeSaving, setPayoutModeSaving] = useState(false);
 
   // Refs for screenshot capture
   const captureRef = useRef<HTMLDivElement>(null);
@@ -410,6 +419,20 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
     [projectId, supabase],
   );
 
+  const loadPayoutProjectMode = useCallback(async () => {
+    if (!projectId) return;
+    try {
+      const res = await apiFetch(`/api/projects/${projectId}/economy/overview`, {
+        credentials: "include",
+      });
+      const json = await res.json().catch(() => ({}));
+      const mode = json?.payout_mode === "accrual" ? "accrual" : "immediate";
+      setPayoutProjectMode(mode);
+    } catch {
+      setPayoutProjectMode("immediate");
+    }
+  }, [projectId]);
+
   const loadWalletBalance = useCallback(async (): Promise<number> => {
     try {
       const cacheBust = `?t=${Date.now()}`;
@@ -484,6 +507,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
       loadData(projectId),
       loadPendingPayouts(),
       loadWalletBalance(),
+      loadPayoutProjectMode(),
     ])
       .then(([data, pendingPayouts, walletBalance]) =>
         setCachedEconomyData(cacheKey, { ...data, pendingPayouts, walletBalance })
@@ -492,7 +516,7 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
         loadingProjectIdRef.current = null;
         setLoading(false);
       });
-  }, [projectId, loadData, loadPendingPayouts, loadWalletBalance]);
+  }, [projectId, loadData, loadPendingPayouts, loadWalletBalance, loadPayoutProjectMode]);
 
   useEffect(() => {
     if (!projectId) return;
@@ -1423,6 +1447,56 @@ export function EconomyAdminView({ projectId, can }: EconomyAdminViewProps) {
                       Add
                     </Button>
                   )}
+                </div>
+                <div className="shrink-0 border-b border-gray-50 px-5 py-2 space-y-1">
+                  <label className="text-[11px] text-muted-foreground">Freelancer payout routing</label>
+                  <Select
+                    value={payoutProjectMode}
+                    disabled={payoutModeSaving}
+                    onValueChange={async (v: "immediate" | "accrual") => {
+                      setPayoutModeSaving(true);
+                      try {
+                        const { data: sessionResult } = await supabase.auth.getSession();
+                        const token = sessionResult.session?.access_token;
+                        if (!token) {
+                          toast({ title: "Sign in required", variant: "destructive" });
+                          return;
+                        }
+                        const baseUrl = `${getBackendUrl().replace(/\/$/, "")}/api`;
+                        const res = await fetch(`${baseUrl}/projects/${projectId}`, {
+                          method: "PUT",
+                          headers: {
+                            Authorization: `Bearer ${token}`,
+                            "Content-Type": "application/json",
+                          },
+                          credentials: "include",
+                          body: JSON.stringify({ payout_mode: v }),
+                        });
+                        if (!res.ok) {
+                          const errBody = await res.json().catch(() => ({}));
+                          throw new Error(errBody?.message ?? errBody?.error ?? "Update failed");
+                        }
+                        setPayoutProjectMode(v);
+                        toast({ title: "Saved", description: v === "accrual" ? "Payments accrue in freelancer wallets until they withdraw." : "Each payment routes through Dots when executed." });
+                      } catch (e) {
+                        toast({
+                          title: "Could not save",
+                          description: e instanceof Error ? e.message : "Try again",
+                          variant: "destructive",
+                        });
+                      } finally {
+                        setPayoutModeSaving(false);
+                      }
+                    }}
+                  >
+                    <SelectTrigger className="h-8 text-xs w-full max-w-[280px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="immediate">Dots per payment</SelectItem>
+                      <SelectItem value="accrual">Accrue in Kloudboard (withdraw later)</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div ref={payoutsContentRef} className="min-h-0 min-w-0 flex-1 overflow-hidden">
                   {pendingPayouts.length === 0 ? (
