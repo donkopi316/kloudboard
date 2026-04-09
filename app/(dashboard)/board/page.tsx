@@ -96,7 +96,7 @@ function BoardPageContent() {
   const { user } = useAuth();
   const { projectId } = useProjectContext();
   const { can, loading: permissionsLoading, tier, boardAccessMode, guestLabelIds } = useProjectPermissionsContext();
-  const { boardId, setBoard, boards, currentBoard, loading: boardLoading, refreshBoards, mergeBoard, showDashboard, clearBoard } = useBoard(projectId);
+  const { boardId, setBoard, boards, currentBoard, loading: boardLoading, refreshBoards, mergeBoard, showDashboard, clearBoard, hasFetchedOnce } = useBoard(projectId);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [createModalStatus, setCreateModalStatus] = useState<string | undefined>();
   const [createBoardModalOpen, setCreateBoardModalOpen] = useState(false);
@@ -127,7 +127,7 @@ function BoardPageContent() {
     boardId,
   });
 
-  const loading = permissionsLoading;
+  const loading = permissionsLoading || boardLoading;
   const loadingShellVariant = useMemo(
     () => getBoardRouteLoadingVariant(projectId),
     [projectId],

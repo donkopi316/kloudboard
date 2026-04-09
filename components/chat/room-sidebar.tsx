@@ -42,7 +42,7 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Plus, Hash, Search, Users, Inbox, Star, Clock, Globe, Circle, Mail, Briefcase, Loader2, MessageSquare, ChevronRight, ChevronDown, FolderPlus, Trash2, X } from "lucide-react";
+import { Plus, Hash, Search, Users, Inbox, Star, Clock, Globe, Circle, Mail, Briefcase, Loader2, MessageSquare, ChevronRight, ChevronDown, FolderPlus, Trash2, X, Settings, Shield, StarOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -64,6 +64,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { ChannelInfoModal } from "./channel-info-modal";
 
 function categoryCollapseStorageKey(userId: string, projectId: string) {
   return `chat_category_collapsed_v1:${userId}:${projectId}`;
@@ -268,6 +276,17 @@ export function RoomSidebar({
   const [deleteCategoryLoading, setDeleteCategoryLoading] = useState(false);
   /** Renders channel under DragOverlay so cross-category drags are not clipped by scroll overflow. */
   const [mainChannelsDragId, setMainChannelsDragId] = useState<string | null>(null);
+  // Context menu state
+  const [contextMenuChannel, setContextMenuChannel] = useState<ChatChannelWithMembers | null>(null);
+  const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
+  const [contextMenuOpen, setContextMenuOpen] = useState(false);
+  // Channel info modal (opened from context menu)
+  const [infoModalChannel, setInfoModalChannel] = useState<ChatChannelWithMembers | null>(null);
+  const [infoModalOpen, setInfoModalOpen] = useState(false);
+  const [infoModalTab, setInfoModalTab] = useState<"about" | "members" | "permissions">("about");
+  // Channel delete confirmation
+  const [channelToDelete, setChannelToDelete] = useState<ChatChannelWithMembers | null>(null);
+  const [deleteChannelLoading, setDeleteChannelLoading] = useState(false);
   const supabaseRef = useRef(createClient());
   const orderSnapshotRef = useRef({
     starredIds: [] as string[],
@@ -689,6 +708,57 @@ export function RoomSidebar({
     }
   }, [categoryToDelete, isOwner, projectId, onChannelsRefresh, toast]);
 
+  const handleChannelContextMenu = useCallback(
+    (e: React.MouseEvent, channel: ChatChannelWithMembers) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setContextMenuChannel(channel);
+      setContextMenuPos({ x: e.clientX, y: e.clientY });
+      setContextMenuOpen(true);
+    },
+    []
+  );
+
+  const handleToggleStarFromMenu = useCallback(async (channel: ChatChannelWithMembers) => {
+    const membership = channel.members.find((m: any) => m.user_id === userId);
+    const currentlyStarred = membership?.is_starred === true;
+    const newStarred = !currentlyStarred;
+    try {
+      const { error } = await supabaseRef.current
+        .from("channel_members")
+        .update({ is_starred: newStarred })
+        .eq("channel_id", channel.id)
+        .eq("user_id", userId);
+      if (error) throw error;
+      onChannelsRefresh();
+      toast({ title: newStarred ? "Channel starred" : "Channel unstarred" });
+    } catch {
+      toast({ title: "Error", description: "Failed to update star", variant: "destructive" });
+    }
+  }, [userId, onChannelsRefresh, toast]);
+
+  const confirmDeleteChannel = useCallback(async () => {
+    if (!channelToDelete || !isOwner) return;
+    setDeleteChannelLoading(true);
+    try {
+      const res = await apiFetch(
+        `/api/projects/${projectId}/chat/channels/${channelToDelete.id}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok) {
+        const t = await res.text();
+        throw new Error(t || res.statusText);
+      }
+      setChannelToDelete(null);
+      onChannelsRefresh();
+      toast({ title: "Channel deleted", description: `"${channelToDelete.name}" has been removed.` });
+    } catch {
+      toast({ title: "Error", description: "Failed to delete channel", variant: "destructive" });
+    } finally {
+      setDeleteChannelLoading(false);
+    }
+  }, [channelToDelete, isOwner, projectId, onChannelsRefresh, toast]);
+
   const dmChannelsByUserId = new Map<string, ChatChannelWithMembers>();
   dmChannels.forEach(channel => {
     const otherMember = channel.members.find((m: any) => m.user_id !== userId);
@@ -781,6 +851,7 @@ export function RoomSidebar({
                           channel={channel}
                           isSelected={!isInboxOpen && channel.id === selectedChannelId}
                           onClick={() => onChannelSelect(channel.id)}
+                          onContextMenu={(e) => handleChannelContextMenu(e, channel)}
                           userId={userId}
                           teamMembers={teamMembers}
                           isOnline={isOnline}
@@ -870,6 +941,7 @@ export function RoomSidebar({
                                 channel={channel}
                                 isSelected={!isInboxOpen && channel.id === selectedChannelId}
                                 onClick={() => onChannelSelect(channel.id)}
+                                onContextMenu={(e) => handleChannelContextMenu(e, channel)}
                                 userId={userId}
                                 teamMembers={teamMembers}
                                 isOnline={isOnline}
@@ -1004,6 +1076,7 @@ export function RoomSidebar({
                                           onClick={() =>
                                             onChannelSelect(channel.id)
                                           }
+                                          onContextMenu={(e) => handleChannelContextMenu(e, channel)}
                                           userId={userId}
                                           teamMembers={teamMembers}
                                           isOnline={isOnline}
@@ -1082,6 +1155,7 @@ export function RoomSidebar({
                                             onClick={() =>
                                               onChannelSelect(channel.id)
                                             }
+                                            onContextMenu={(e) => handleChannelContextMenu(e, channel)}
                                             userId={userId}
                                             teamMembers={teamMembers}
                                             isOnline={isOnline}
@@ -1117,6 +1191,7 @@ export function RoomSidebar({
                                       onClick={() =>
                                         onChannelSelect(channel.id)
                                       }
+                                      onContextMenu={(e) => handleChannelContextMenu(e, channel)}
                                       userId={userId}
                                       teamMembers={teamMembers}
                                       isOnline={isOnline}
@@ -1267,6 +1342,141 @@ export function RoomSidebar({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Channel right-click context menu */}
+      <DropdownMenu open={contextMenuOpen} onOpenChange={(open) => {
+        if (!open) {
+          setContextMenuOpen(false);
+          setContextMenuChannel(null);
+          setContextMenuPos(null);
+        }
+      }}>
+        <DropdownMenuTrigger asChild>
+          <div
+            style={{
+              position: "fixed",
+              left: contextMenuPos?.x ?? 0,
+              top: contextMenuPos?.y ?? 0,
+              width: 0,
+              height: 0,
+              pointerEvents: "none",
+            }}
+          />
+        </DropdownMenuTrigger>
+        {contextMenuChannel && (
+          <DropdownMenuContent
+            align="start"
+            side="bottom"
+            sideOffset={2}
+            className="w-52"
+          >
+            <DropdownMenuItem
+              onClick={() => {
+                setInfoModalChannel(contextMenuChannel);
+                setInfoModalTab("about");
+                setInfoModalOpen(true);
+              }}
+            >
+              <Settings className="h-4 w-4 mr-2" />
+              Channel Settings
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                setInfoModalChannel(contextMenuChannel);
+                setInfoModalTab("permissions");
+                setInfoModalOpen(true);
+              }}
+            >
+              <Shield className="h-4 w-4 mr-2" />
+              Permissions
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => void handleToggleStarFromMenu(contextMenuChannel)}
+            >
+              {contextMenuChannel.members.find((m: any) => m.user_id === userId)?.is_starred ? (
+                <>
+                  <StarOff className="h-4 w-4 mr-2" />
+                  Unstar Channel
+                </>
+              ) : (
+                <>
+                  <Star className="h-4 w-4 mr-2" />
+                  Star Channel
+                </>
+              )}
+            </DropdownMenuItem>
+            {isOwner && contextMenuChannel.type !== "general" && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="text-destructive focus:text-destructive"
+                  onClick={() => setChannelToDelete(contextMenuChannel)}
+                >
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Delete Channel
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        )}
+      </DropdownMenu>
+
+      {/* Channel delete confirmation */}
+      <AlertDialog
+        open={channelToDelete != null}
+        onOpenChange={(open) => {
+          if (!open && !deleteChannelLoading) setChannelToDelete(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this channel?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {channelToDelete
+                ? `This will permanently delete "#${channelToDelete.name}" and all its messages. This action cannot be undone.`
+                : null}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteChannelLoading}>
+              Cancel
+            </AlertDialogCancel>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deleteChannelLoading}
+              onClick={() => void confirmDeleteChannel()}
+            >
+              {deleteChannelLoading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                "Delete channel"
+              )}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Channel info modal (opened from context menu) */}
+      {infoModalChannel && (
+        <ChannelInfoModal
+          open={infoModalOpen}
+          onOpenChange={(open) => {
+            setInfoModalOpen(open);
+            if (!open) setInfoModalChannel(null);
+          }}
+          channel={infoModalChannel}
+          teamMembers={teamMembers}
+          userId={userId}
+          isOwner={isOwner}
+          projectId={projectId}
+          onChannelUpdated={onChannelsRefresh}
+          isOnline={isOnline}
+          getUserPresence={getUserPresence}
+          globalCan={can}
+          initialTab={infoModalTab}
+        />
+      )}
     </aside>
   );
 }
@@ -1370,9 +1580,10 @@ interface ChannelConversationItemProps {
   teamMembers: TeamMember[];
   isOnline: (userId: string) => boolean;
   isStarred?: boolean;
+  onContextMenu?: (e: React.MouseEvent) => void;
 }
 
-function ChannelConversationItem({ channel, isSelected, onClick, userId, teamMembers, isOnline, isStarred = false }: ChannelConversationItemProps) {
+function ChannelConversationItem({ channel, isSelected, onClick, userId, teamMembers, isOnline, isStarred = false, onContextMenu }: ChannelConversationItemProps) {
   const hasUnread = (channel.unread_count || 0) > 0;
   const channelName = channel.name || 'Unnamed Channel';
   const lastMessage = (channel as any).last_message;
@@ -1383,6 +1594,7 @@ function ChannelConversationItem({ channel, isSelected, onClick, userId, teamMem
     <button
       type="button"
       onClick={onClick}
+      onContextMenu={onContextMenu}
       className={cn(
         "w-full flex items-center gap-3 py-2 pl-1 pr-2 rounded-lg text-left cursor-pointer transition-all duration-150",
         isSelected

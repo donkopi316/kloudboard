@@ -55,6 +55,7 @@ import {
   ChannelPermissionKey,
   ChannelMemberPermissions,
   ChannelMemberPermissionRow,
+  DEFAULT_CHANNEL_PERMISSIONS,
 } from "@/lib/permissions/chat-channel-permissions";
 import { useChannelPermissions } from "@/hooks/use-channel-permissions";
 import { cn } from "@/lib/utils";
@@ -464,34 +465,23 @@ export function ChannelInfoModal({
         return;
       }
 
-      // Auto-provision default permissions for new member
-      if (channelDefaults && Object.keys(channelDefaults).length > 0) {
-        try {
-          await supabase
-            .from("channel_member_permissions")
-            .upsert({
-              channel_id: channel.id,
-              user_id: selectedMemberToInvite,
-              permissions: channelDefaults,
-            }, { onConflict: 'channel_id,user_id' });
-        } catch {
-          // Non-critical — permission table may not exist yet
-        }
-      }
-
-      // Auto-provision default permissions for new member
-      if (channelDefaults && Object.keys(channelDefaults).length > 0) {
-        try {
-          await supabase
-            .from("channel_member_permissions")
-            .upsert({
-              channel_id: channel.id,
-              user_id: selectedMemberToInvite,
-              permissions: channelDefaults,
-            }, { onConflict: 'channel_id,user_id' });
-        } catch {
-          // Non-critical — permission table may not exist yet
-        }
+      // Auto-provision default permissions for new member.
+      // Use channel defaults if set, otherwise fall back to safe defaults
+      // (basic messaging only — no pin/manage permissions).
+      const permissionsToProvision =
+        channelDefaults && Object.keys(channelDefaults).length > 0
+          ? channelDefaults
+          : DEFAULT_CHANNEL_PERMISSIONS;
+      try {
+        await supabase
+          .from("channel_member_permissions")
+          .upsert({
+            channel_id: channel.id,
+            user_id: selectedMemberToInvite,
+            permissions: permissionsToProvision,
+          }, { onConflict: 'channel_id,user_id' });
+      } catch {
+        // Non-critical — permission table may not exist yet
       }
 
       setLocalMemberIds(prev => [...prev, selectedMemberToInvite]);

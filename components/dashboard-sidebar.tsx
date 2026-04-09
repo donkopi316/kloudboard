@@ -210,7 +210,7 @@ function DashboardSidebarNavLink({
             <Icon size={18} strokeWidth={1.25} className={cn(active ? "opacity-100" : "opacity-70")} />
             {typeof badge === "number" && badge > 0 && (
               <span
-                className="pointer-events-none absolute right-0 top-1 size-1.5 rounded-full bg-sky-400"
+                className="pointer-events-none absolute right-0.5 top-0.5 size-2 rounded-full bg-sky-400 ring-2 ring-[#1a1a2e] animate-pulse"
                 aria-label={`${badge} unread`}
               />
             )}

@@ -29,6 +29,7 @@ export function useBoard(projectId?: string) {
   });
   const [boards, setBoards] = useState<Board[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasFetchedOnce, setHasFetchedOnce] = useState(false);
   const [showDashboard, setShowDashboard] = useState(() => {
     if (!projectId || typeof window === "undefined") return false;
     return localStorage.getItem(getDashboardKey(projectId)) === "dashboard";
@@ -85,6 +86,7 @@ export function useBoard(projectId?: string) {
       setBoards([]);
     } finally {
       setLoading(false);
+      setHasFetchedOnce(true);
     }
   }, [projectId]);
 
@@ -148,5 +150,6 @@ export function useBoard(projectId?: string) {
     mergeBoard,
     showDashboard,
     clearBoard,
+    hasFetchedOnce,
   };
 }
