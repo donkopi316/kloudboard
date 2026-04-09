@@ -205,6 +205,13 @@ export function DriveToolbar({
               <DropdownMenuItem onClick={() => onSortByChange("type")}>
                 Type {sortBy === "type" && "✓"}
               </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => onSortOrderChange("asc")}>
+                Ascending {sortOrder === "asc" && "✓"}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onSortOrderChange("desc")}>
+                Descending {sortOrder === "desc" && "✓"}
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
 

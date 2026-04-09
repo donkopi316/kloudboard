@@ -93,6 +93,8 @@ export function RoomView({
   const [typingUsers, setTypingUsers] = useState<Array<{ name: string; id: string }>>([]);
   const typingTimeoutRef = useRef<Map<string, NodeJS.Timeout>>(new Map());
   const realtimeChannelRef = useRef<any>(null);
+  const channelRef = useRef(channel);
+  channelRef.current = channel;
   const pendingOptimisticIdsRef = useRef<string[]>([]);
   const { data: preferences } = useNotificationPreferences(userId);
   const preferencesRef = useRef<NotificationPreferences | null>(null);
@@ -322,8 +324,9 @@ export function RoomView({
       snapshotMessages: ChannelMessageWithUser[],
       prev: ChannelMessageWithUser[],
     ): ChannelMessageWithUser[] => {
-      if (!channel) return prev;
-      const channelId = channel.id;
+      const ch = channelRef.current;
+      if (!ch) return prev;
+      const channelId = ch.id;
 
       const prevById = new Map<string, ChannelMessageWithUser>();
       const prevByClientId = new Map<string, ChannelMessageWithUser>();
@@ -353,8 +356,7 @@ export function RoomView({
       }
 
       const preservedOptimistic = prev.filter((m) => {
-        if ((m as any).__fromCache) return false;
-        if (m.channel_id !== channel.id) return false;
+        if (m.channel_id !== channelId) return false;
         const byId = m.id && snapshotMessages.some((s) => s.id === m.id);
         const byClientId =
           m.client_id &&
@@ -390,7 +392,7 @@ export function RoomView({
 
       return mergedWithOptimistic;
     },
-    [channel, projectId, getOrAssignLocalOrder, sortMessages, debugLogMessagesOrder],
+    [channel?.id, projectId, getOrAssignLocalOrder, sortMessages, debugLogMessagesOrder],
   );
 
   const loadMessages = useCallback(async (options?: {
@@ -678,10 +680,6 @@ export function RoomView({
     // channel's in-flight request are safely discarded inside loadMessages.
     loadingChannelIdRef.current = channel.id;
 
-    // Clear out messages immediately when switching to a different channel so
-    // the previous channel's conversation never appears under the new header,
-    // even briefly while the new messages are loading.
-    setMessages([]);
     pendingOptimisticIdsRef.current = [];
 
     // Capture lastReadAt once when switching channels
@@ -705,6 +703,7 @@ export function RoomView({
     const cachedMessages = getCachedMessages(cacheKey);
     const skipScrollToBottom = !!jumpToMessageRef.current?.messageId;
     if (cachedMessages && cachedMessages.length > 0) {
+      // Replace messages directly with cache — no blank flash between clear and restore.
       setMessages(
         cachedMessages.map((m) => ({
           ...(m as any),
@@ -716,8 +715,9 @@ export function RoomView({
       return;
     }
 
-    // Cache miss (expired or first visit): reset the "loaded once" flag so
-    // loadMessages runs in non-silent mode and shows the loading skeleton.
+    // Cache miss (expired or first visit): clear previous channel's messages
+    // and show the loading skeleton.
+    setMessages([]);
     hasLoadedOnceRef.current.delete(channel.id);
     setInitialLoading(true);
     loadMessages({ skipScrollToBottom });

@@ -2,6 +2,8 @@ import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 import { B2_BUCKETS, type B2Bucket, uploadToB2, getSignedDownloadUrl, getPublicUrl, fileToBuffer } from "@/lib/b2/client";
 
+export const maxDuration = 120;
+
 /** Supabase Storage bucket used when B2 is not configured */
 const SUPABASE_VIDEO_ATTACHMENTS_BUCKET = "video-attachments";
 

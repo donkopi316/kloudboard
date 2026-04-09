@@ -97,13 +97,13 @@ export function DriveListView({
             <th className="w-10 px-3 py-2.5"></th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-[#E4E7EB]">
+        <tbody>
           {files.map((file) => {
             return (
             <tr
               key={file.id}
               className={cn(
-                "group hover:bg-gray-50 transition-all duration-75",
+                "group hover:bg-gray-50 border-b border-[#E4E7EB]",
                 allowFileDrag && "cursor-grab active:cursor-grabbing",
                 dragOverRowId === file.id && file.type === "folder" && "bg-primary/[0.06] ring-1 ring-inset ring-primary/30",
                 draggingRowId === file.id && "opacity-30"
