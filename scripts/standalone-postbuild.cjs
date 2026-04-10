@@ -69,6 +69,79 @@ console.log(
   "source maps (~" + Math.round(freed / 1024 / 1024) + " MB)",
 );
 
+// Collect unique file references from per-route .nft.json before stripping them.
+// The root-level next-server.js.nft.json doesn't list all turbo runtime files
+// (e.g. app-route-turbo.runtime.prod.js), so we merge them in to avoid
+// "Cannot find module" errors in Amplify SSR compute.
+const serverAppDir = path.join(nextDir, "server", "app");
+const rootNft = path.join(nextDir, "next-server.js.nft.json");
+
+function collectNftFiles(dir) {
+  const allFiles = new Set();
+  function walk(d) {
+    let entries;
+    try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const full = path.join(d, e.name);
+      if (e.isDirectory()) walk(full);
+      else if (e.name.endsWith(".nft.json")) {
+        try {
+          const data = JSON.parse(fs.readFileSync(full, "utf8"));
+          if (Array.isArray(data.files)) {
+            for (const f of data.files) {
+              // Collect turbo/turbopack runtime refs that root nft.json may miss
+              if (typeof f === "string" && f.includes("turbo")) {
+                allFiles.add(f);
+              }
+            }
+          }
+        } catch {}
+      }
+    }
+  }
+  walk(dir);
+  return allFiles;
+}
+
+if (fs.existsSync(rootNft) && fs.existsSync(serverAppDir)) {
+  const turboRefs = collectNftFiles(serverAppDir);
+  if (turboRefs.size > 0) {
+    try {
+      const rootData = JSON.parse(fs.readFileSync(rootNft, "utf8"));
+      const existing = new Set(rootData.files || []);
+      let added = 0;
+      for (const ref of turboRefs) {
+        // Rebase path: per-route files are deeper, adjust relative path to root .next level
+        // Per-route: ../../node_modules/... (from server/app/route/)
+        // Root-level: ../node_modules/... (from .next/)
+        const normalized = ref.replace(/^(\.\.\/)+/, "../");
+        if (!existing.has(normalized) && !existing.has(ref)) {
+          rootData.files.push(normalized);
+          added++;
+        }
+      }
+      if (added > 0) {
+        fs.writeFileSync(rootNft, JSON.stringify(rootData));
+        console.log("[postbuild] Merged", added, "turbo runtime refs into root nft.json");
+      }
+    } catch (e) {
+      console.warn("[postbuild] Warning: could not patch root nft.json:", e.message);
+    }
+  }
+}
+
+// Strip per-route .nft.json traces inside server/app — Amplify resolves all their
+// node_modules refs into the compute artifact, pushing it over the 230MB limit.
+// The root-level nft.json (patched above) covers the needed runtime files.
+const { freed: nftFreed, count: nftCount } = walkRemoveByExt(serverAppDir, [".nft.json"]);
+if (nftCount > 0) {
+  console.log(
+    "[postbuild] Stripped",
+    nftCount,
+    "per-route .nft.json (~" + Math.round(nftFreed / 1024 / 1024) + " MB)",
+  );
+}
+
 const serverDir = path.join(nextDir, "server");
 if (!fs.existsSync(serverDir) || !fs.statSync(serverDir).isDirectory()) {
   console.error("[postbuild] ERROR: .next/server missing.");
