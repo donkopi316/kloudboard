@@ -621,6 +621,7 @@ function MessageContent({
   messageType?: string;
   voiceMetadata?: { url: string; duration: number; transcription?: string | null } | null;
   rawAttachments?: string[];
+  onCreateDM?: (userId: string) => void;
 }) {
   const [selectedMember, setSelectedMember] = useState<TeamMember | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -915,6 +916,21 @@ function MessageContent({
               <ProfileAvailabilitySummary
                 availability={memberPresence?.availability}
               />
+
+              {!isYou && onCreateDM && selectedMember.user_id && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onCreateDM(selectedMember.user_id);
+                    setProfileOpen(false);
+                    setSelectedMember(null);
+                  }}
+                  className="mt-3 w-full flex items-center justify-center gap-2 rounded-lg bg-gray-900 px-3 py-2 text-sm font-medium text-white hover:bg-gray-800 transition-colors"
+                >
+                  <MessageSquare className="h-3.5 w-3.5" />
+                  Message
+                </button>
+              )}
             </div>
           </DialogContent>
         </Dialog>
@@ -1145,6 +1161,7 @@ interface MessageListProps {
   lastReadAt?: string | null;
   /** Temporarily emphasize a row (e.g. after search / inbox jump). */
   highlightMessageId?: string | null;
+  onCreateDM?: (userId: string) => void;
 }
 
 export function MessageList({
@@ -1166,6 +1183,7 @@ export function MessageList({
   channelName,
   lastReadAt,
   highlightMessageId = null,
+  onCreateDM,
 }: MessageListProps) {
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [bulkReactions, setBulkReactions] = useState<
@@ -1577,6 +1595,7 @@ export function MessageList({
                   channelCan={channelCan}
                   isEditing={editingMessageId === message.id}
                   onEditingChange={(editing) => setEditingMessageId(editing ? message.id : null)}
+                  onCreateDM={onCreateDM}
                 />
               </div>
             </React.Fragment>
@@ -1616,6 +1635,7 @@ interface MessageItemProps {
   channelCan?: (key: string) => boolean;
   isEditing?: boolean;
   onEditingChange?: (editing: boolean) => void;
+  onCreateDM?: (userId: string) => void;
 }
 
 const MessageItem = React.memo(function MessageItem({
@@ -1641,6 +1661,7 @@ const MessageItem = React.memo(function MessageItem({
   channelCan = () => true,
   isEditing = false,
   onEditingChange,
+  onCreateDM,
 }: MessageItemProps) {
   const [isHovered, setIsHovered] = useState(false);
   const setIsEditing = useCallback((editing: boolean) => {
@@ -1950,6 +1971,7 @@ const MessageItem = React.memo(function MessageItem({
           currentUserId={userId}
           isOnline={isOnline}
           getUserPresence={getUserPresence}
+          onCreateDM={onCreateDM}
         />
       </div>
     );
@@ -2107,6 +2129,7 @@ const MessageItem = React.memo(function MessageItem({
                 messageType={message.type}
                 voiceMetadata={message.voice_metadata}
                 rawAttachments={message.attachments}
+                onCreateDM={onCreateDM}
               />
               {reactions.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 mt-1.5">
