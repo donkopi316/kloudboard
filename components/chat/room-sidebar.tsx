@@ -917,6 +917,7 @@ export function RoomSidebar({
                       isInboxOpen={isInboxOpen}
                       selectedChannelId={selectedChannelId}
                       onChannelSelect={onChannelSelect}
+                      onChannelContextMenu={handleChannelContextMenu}
                       userId={userId}
                       teamMembers={teamMembers}
                       isOnline={isOnline}
@@ -1240,7 +1241,7 @@ function FlatChannelList({
   categoryCollapsed, toggleCategoryCollapsed,
   renamingCategoryId, renameCategoryValue, setRenameCategoryValue, setRenamingCategoryId,
   handleRenameCategory, setCategoryToDelete,
-  can, isOwner, isInboxOpen, selectedChannelId, onChannelSelect,
+  can, isOwner, isInboxOpen, selectedChannelId, onChannelSelect, onChannelContextMenu,
   userId, teamMembers, isOnline,
   handleMoveChannelToCategory, postChannelReorder, sensors, projectId, onChannelsRefresh,
 }: {
@@ -1260,6 +1261,7 @@ function FlatChannelList({
   isInboxOpen: boolean;
   selectedChannelId: string | null;
   onChannelSelect: (id: string) => void;
+  onChannelContextMenu: (e: React.MouseEvent, channel: ChatChannelWithMembers) => void;
   userId: string;
   teamMembers: TeamMember[];
   isOnline: (userId: string) => boolean;
@@ -1581,6 +1583,7 @@ function FlatChannelList({
                   channel={channel}
                   isSelected={!isInboxOpen && channel.id === selectedChannelId}
                   onClick={() => onChannelSelect(channel.id)}
+                  onContextMenu={(e) => onChannelContextMenu(e, channel)}
                   userId={userId}
                   teamMembers={teamMembers}
                   isOnline={isOnline}
